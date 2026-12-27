@@ -131,7 +131,7 @@ export const listPlace = (): ListPlace | null => {
 //   and asking for it again where it shows hands the user back to the icon, as
 //   the menu's own close does.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
-// live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
+// live in `panel-routes.ts` for `panel-state.ts`.
 const VIEWS: PanelViews = Object.freeze({
   menu: {
     title: () => "Menu",
@@ -174,7 +174,7 @@ export const viewIsQuiet = (route: PanelRoute) => Boolean(viewOf(route).quiet?.(
 // Where the user stood in the list a view opened over (`listPlace`), which its way back
 // returns them to (`goBack`). Only one list stands under a view (panel-routes.js,
 // `panelRouteOver`), and it is the route the trail keeps while it stands
-// (panel-state.js, `reducePanel`), so a list opened afresh is one the user has no place
+// (panel-state.js, `pushRoute`), so a list opened afresh is one the user has no place
 // in yet.
 const place = createStateAtom<{ list: PanelRoute; at: ListPlace } | null>(null);
 const keepPlace = (list: PanelRoute, at: ListPlace) => place.set({ list, at });
@@ -210,8 +210,8 @@ export function openPanel(
   }
   if (!viewOf(route).launcher) getService(PageModes).leaveAll();
   const at = before && listPlace();
-  const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
-  if (at && next.trail.at(-2) === before) keepPlace(before, at);
+  pushRoute(route, { replace, entry });
+  if (at && panelTrail().at(-2) === before) keepPlace(before, at);
   else place.set(null);
   raisePanel();
   return transition(before);
@@ -386,7 +386,7 @@ export function openDoor(door: PanelDoor) {
   Atom.batch(() => {
     setQuery("");
     if (door !== "user" && door !== "agent") openPanel({ view: door });
-    else if (!selectWorkListTab(door, entering()).changed || !panelShows("work-list"))
+    else if (!selectWorkListTab(door, entering()) || !panelShows("work-list"))
       openPanel({ view: "work-list" });
   });
 }

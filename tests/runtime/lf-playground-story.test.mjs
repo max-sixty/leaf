@@ -70,7 +70,7 @@ const story = (state, body, kept) =>
       id: "card",
       attrs: { id: "card", label: "Which card?" },
       children,
-      ...(kept && { kept: { unsent: { mine: kept, logged: {} } } }),
+      ...(kept && { kept: { mine: kept, logged: {} } }),
     });
     const s = {
       ...["props", "resolve"].reduce(

@@ -31,13 +31,15 @@ import {
   fragmentTarget,
   resolveAnchor,
   revealAddressed,
-  visualPartLabel,
-  visualParts,
 } from "/runtime/readings/anchor-resolution.js";
 import { targetElement } from "/runtime/readings/resolved-target.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { registry } from "/runtime/state/registry.js";
-import { visualPartProblems } from "/runtime/state/visual-parts.js";
+import {
+  visualPartLabel,
+  visualPartProblems,
+  visualParts,
+} from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { handBack } from "/runtime/dom/focus-layers.js";
 
@@ -367,13 +369,12 @@ test("a visual whose lfParts reads nothing is read by the parts it marks", () =>
   });
   // A mark of the film's own that its prefixes don't admit is no part, and is what the
   // render check names.
-  const declaration = registry["lf-film"].visual;
-  assert.deepEqual(visualPartProblems(source, declaration), []);
+  assert.deepEqual(visualPartProblems(source), []);
   const mistyped = source.appendChild(document.createElement("span"));
   mistyped.dataset.lfPart = "frme:three";
   mistyped.textContent = "A third frame";
   assert.equal(inventory().length, 2);
-  assert.deepEqual(visualPartProblems(source, declaration), [
+  assert.deepEqual(visualPartProblems(source), [
     { kind: "unadmitted-parts", parts: ["frme:three"] },
   ]);
   mistyped.remove();

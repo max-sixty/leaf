@@ -137,6 +137,7 @@ import {
   marginCardNow,
   openingMoves,
   primaryNow,
+  primaryOwner,
   primaryTakes,
   record,
   release,
@@ -338,19 +339,11 @@ export function createThreadRoutes(
       const inPrimary = ({ selected, thread }                             ) =>
         Effect.scoped(
           Effect.gen(function* () {
-            const signal = AbortSignal.any([
-              yield* Effect.abortSignal,
-              selected.released,
-            ]);
+            const signal = yield* Effect.abortSignal;
             // The reader giving up its place, heard only while a wait stands on it.
-            const released = Effect.callback      ((resume) => {
-              const done = () => resume(Effect.void);
-              if (selected.released.aborted) return done();
-              selected.released.addEventListener("abort", done, { once: true });
-              return Effect.sync(() =>
-                selected.released.removeEventListener("abort", done),
-              );
-            });
+            const released = firstReading(
+              (get) => primaryOwner(get) !== selected.owner || null,
+            );
             const whileAttached =    (work                  ) =>
               Effect.raceFirst(work, released.pipe(Effect.as(undefined)));
             // The reading still puts the thread in this primary: one it moved to the page
@@ -358,7 +351,6 @@ export function createThreadRoutes(
             const mayPresent = () => {
               const now = drawnNow();
               return (
-                !selected.released.aborted &&
                 primaryNow() === selected &&
                 selected.owner.isConnected &&
                 now?.key === thread.key &&
@@ -370,7 +362,7 @@ export function createThreadRoutes(
             const arriving = restrictUserIntent(intent, mayPresent);
             // A route superseded before it reaches the primary records and asks nothing.
             if (
-              selected.released.aborted ||
+              primaryNow() !== selected ||
               !(focus === false ? intent.available() : intent())
             )
               return null;

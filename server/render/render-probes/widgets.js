@@ -102,11 +102,11 @@ export function invalidPaints() {
 export const invalidVisualProviders = (declarations) =>
   Object.entries(declarations)
     .filter(([, entry]) => entry.visual)
-    .flatMap(([tag, entry]) =>
+    .flatMap(([tag]) =>
       [...document.querySelectorAll(tag)].map((el) => ({
         code: "visual-parts",
         at: locate(el),
-        problems: visualPartProblems(el, entry.visual),
+        problems: visualPartProblems(el),
       })),
     )
     .filter((instance) => instance.problems.length);

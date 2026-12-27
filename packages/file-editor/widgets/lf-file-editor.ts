@@ -305,8 +305,9 @@ function withFile(model: Model, file: OpenFile): Model {
 
 // The words of a file that a closed page would lose, as Leaf keeps them for its next
 // opening, here or on another device: those no save has put in the file, as of the last
-// pause in the typing. Kept at each letter, a page opened elsewhere meanwhile takes up and
-// saves half a line, over which the reader's own next save then stands as a conflict.
+// pause in the typing, or what came of a request or the page being hidden since. Kept at
+// each letter, a page opened elsewhere meanwhile takes up and saves half a line, over
+// which the reader's own next save then stands as a conflict.
 const wordsAtRisk = ({ open, closed }: Model): Model["kept"] =>
   Object.fromEntries(
     [open, ...Object.values(closed)].flatMap((file) => {

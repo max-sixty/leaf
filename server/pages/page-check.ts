@@ -241,7 +241,7 @@ export const summarizeBrowserCheck = (
   if (run.screens !== null) {
     const next = run.gates.includes("render check")
       ? 'before handover, follow page-checkpoints.md, "Pre-handover review"'
-      : "look at it as the page's reader would before you serve the page";
+      : "look at them as the page's reader would before you serve the page";
     json["screens"] = formatScreensJson(run.screens, pathService, next);
   }
   return {

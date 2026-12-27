@@ -99,8 +99,14 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
+import { sameControl } from "../readings/control-name.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
-import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
+import {
+  captureCarry,
+  keepFocusAcross,
+  pageState,
+  restoreCarry,
+} from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import {
   buildPageSource,
@@ -947,7 +953,8 @@ export class Versions extends Context.Service                           ()(
           const source = pageDocument(doc);
           const carry = captureCarry(live, outgoing.source);
           const restoreSelection = keepSelectionAcross();
-          const pointedAt = underPointer();
+          const pointedAt = sameControl(underPointer());
+          const restoreFocus = keepFocusAcross();
           if (outgoing.root && !seenAssetRoots.includes(outgoing.root))
             seenAssetRoots.push(outgoing.root);
           const prior = readApplication().document;
@@ -1037,11 +1044,8 @@ export class Versions extends Context.Service                           ()(
                 Effect.provideService(AtomRegistry.AtomRegistry, registry),
               );
               restoreSelection();
-              restoreCarryScroll = restoreCarry(
-                carry.records,
-                carry.held,
-                currentIntent.handoff,
-              );
+              restoreCarryScroll = restoreCarry(carry.records, carry.held);
+              currentIntent.handoff(restoreFocus);
               show({ ...shown(), source, root: layerRoot(doc) });
             }),
             land: Effect.promise(() =>
@@ -1054,7 +1058,7 @@ export class Versions extends Context.Service                           ()(
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =
-                    control && control !== pointedAt
+                    control && control !== pointedAt()
                       ? { control, since: performance.now() }
                       : null;
                   await continuity.restoreEditingContinuity(

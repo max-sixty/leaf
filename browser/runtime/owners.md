@@ -83,6 +83,7 @@ where a package answers with the browser's own call instead.
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                    |
 | The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                        |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                     |
+| Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                               |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                  |
 | What the user reads where focus isn't where they are, in their column                                      | `readings/reading-place.js` `pageReadingBlock`                                         |
 | What stands at the reading line, and holding a node across a change anchoring can't keep still             | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                    |

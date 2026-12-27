@@ -1545,6 +1545,8 @@ const settledAttention = (
   }
   if (event.author !== "user" || contract["bookkeeping"]) return false;
   if (contract.message) return true;
+  // Only the agent can put back what a save left out of its changes.
+  if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
   return null;
 };
 

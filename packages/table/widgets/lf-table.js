@@ -78,15 +78,14 @@ const elements = (
       typeof child !== "string" && tags.includes(child.tag),
   );
 const cellsOf = (row               ) => elements(row, "td", "th");
-/** What `node` says, short of what a disclosure in it holds. */
+/** What `node` says, short of what a disclosure in it holds, with its parts apart as a
+ *  line break or a block in a cell shows them. */
 const words = (node               ) =>
   labelWords(
-    sourceText({
-      ...node,
-      children: node.children.filter(
-        (child) => typeof child === "string" || child.tag !== "details",
-      ),
-    }),
+    node.children
+      .filter((child) => typeof child === "string" || child.tag !== "details")
+      .map(sourceText)
+      .join(" "),
   );
 
 function read(widget                                                  ) {

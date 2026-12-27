@@ -1365,6 +1365,7 @@ export const Draft = Html.component({
                       (press) =>
                         keys
                           .control(press, `draft.${key}`)
+                          .children(keys.badge(h.span, `draft.${key}`))
                           .attr("data-lf-draft-action", key)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>

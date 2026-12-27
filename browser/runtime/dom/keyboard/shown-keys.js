@@ -118,11 +118,13 @@ const scopeBindings = Atom.family(({ scope, of, answers }         ) =>
     const keys                           = {};
     const within = (to                 , address                 ) =>
       to.scope === address.scope && to.of === address.of;
-    for (const { at, keys: works } of get(keyBindings)) {
-      if (!within(at, { scope, of }) && !(answers && within(at, answers))) continue;
-      const shown = (keys[at.command] ??= []);
-      for (const key of works) if (!shown.includes(key)) shown.push(key);
-    }
+    // An answer's digit first, which its badge shows ahead of keys of its own.
+    for (const from of [...(answers ? [answers] : []), { scope, of }])
+      for (const { at, keys: works } of get(keyBindings)) {
+        if (!within(at, from)) continue;
+        const shown = (keys[at.command] ??= []);
+        for (const key of works) if (!shown.includes(key)) shown.push(key);
+      }
     return keys;
   }).pipe(Atom.withEquality(Equal.equals)),
 );

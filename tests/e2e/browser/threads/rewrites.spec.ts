@@ -2673,7 +2673,7 @@ test("a rewrite reads a message's pictures with its words", async ({
   });
 });
 
-test("a rewrite opened on words another tab has since changed is refused and kept", async ({
+test("a rewrite sent as another tab changes the words is refused and kept", async ({
   browser,
   serve,
 }) => {
@@ -2688,24 +2688,25 @@ test("a rewrite opened on words another tab has since changed is refused and kep
     return { page, message, editor: message.locator(".lf-msg-editor leaf-text") };
   };
   const [a, b] = [await openTab(), await openTab()];
+  // B's save is on its way, written over the first words, when A's lands.
   await b.message.locator(".lf-msg-text").dblclick();
   await expect(b.editor).toBeFocused();
-
-  await a.page.bringToFront();
-  await a.message.locator(".lf-msg-text").dblclick();
-  await a.page.keyboard.press("ControlOrMeta+a");
-  await a.page.keyboard.type("Saved in A.");
-  // The tabs share the rewrite's draft, which A's save clears. B writes once it has heard
-  // both, so no late word of the draft lands between its keys.
-  await expect(b.editor).toHaveJSProperty("value", "Saved in A.");
-  await sending(a.page, "A's rewrite", () => a.page.keyboard.press("Enter"));
-  await expect(b.editor).toHaveJSProperty("value", "Fit the north bracket.");
-
-  await b.page.bringToFront();
-  await b.editor.focus();
   await b.page.keyboard.press("ControlOrMeta+a");
   await b.page.keyboard.type("Saved in B.");
-  await sending(b.page, "B's rewrite", () => b.page.keyboard.press("Enter"));
+  const held = await holdMatching(b.page, () => true);
+  await sending(b.page, "B's rewrite", async () => {
+    await b.page.keyboard.press("Enter");
+    const save = await held.next();
+
+    await a.page.bringToFront();
+    await a.message.locator(".lf-msg-text").dblclick();
+    await a.page.keyboard.press("ControlOrMeta+a");
+    await a.page.keyboard.type("Saved in A.");
+    await sending(a.page, "A's rewrite", () => a.page.keyboard.press("Enter"));
+    await save.continue();
+  });
+  await held.release();
+  await b.page.bringToFront();
   await consumeBrowserErrors(b.page, httpErrorConsole(400));
   await expect(b.editor).toHaveCount(0);
   await expect(b.message.locator(".lf-msg-kept")).toHaveText("unsaved edit");

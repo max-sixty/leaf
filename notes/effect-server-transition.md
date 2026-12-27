@@ -295,10 +295,8 @@ one-time verification rather than a standing CI test in `test:server`.
   pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
   `tests/browser/` (`#10097`) is retired except for `#11950`; Journeys Batches A, B, C,
   and I (`#12083`, `#12095`, `#12090`, `#12098`) are landed, removing all `leaf_dev.docs`
-  imports and `.venv` calls from `tests/e2e/`; non-PR Playwright suites run across
-  sharded CI matrix jobs (`test-e2e`, `test-macos-e2e`, `test-firefox-e2e`) with
-  `--global-timeout`, Linux `eatmydata`, and `leaf-dev suite profile` timing/budget
-  reporting.
+  imports and `.venv` calls from `tests/e2e/`; `leaf-dev suite profile` reads Playwright
+  JSON timing/budget reports alongside pytest JUnit reports.
 - `dev/ts/` replaces Python for `leaf-dev` `lint`, `effect-census`, `phone`, `suite`,
   `journey`, `preview`, `placement`, `stills`, `probe`, `words`, `generate`, `site`
   (`build`, `carry`, `demo`, `distribution`, `media`, `previews`, `verify`), and

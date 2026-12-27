@@ -5,7 +5,7 @@ import type { Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { openPage, waitForRevision } from "../../harness/waits.ts";
+import { openPage, told, waitForRevision } from "../../harness/waits.ts";
 
 const NO_ANSWER = {
   chromiumOnly: true,
@@ -135,6 +135,37 @@ test("a version adds a file to an open editor, and takes one with unsaved words 
       (words) => ({ code: "words-left-screen", words }) as const,
     ),
   );
+});
+
+test("a version that takes an editor out keeps the words typed just before", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const version = (editor: string) => leafPage("Notes", `<h1>Notes</h1>${editor}`);
+  const served = await serve(
+    version(`<lf-file-editor id="notes" source="a"></lf-file-editor>`),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Notes.\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" It");
+  // The version waits while they type, and goes in as they leave.
+  await served.publish(2, version("<p>Done.</p>"), "take the editor out");
+  await told(page);
+  await page.keyboard.type(" says");
+  await page.keyboard.press("Escape");
+  await waitForRevision(page, 2);
+  await expect(page.locator("#notes")).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Notes. It says\n");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "Notes. It says",
+  } as const);
 });
 
 test("Save draft keeps the reader's words on the line both changed, and the file's on every other", async ({

@@ -282,8 +282,6 @@ lf-playground[controls="rail"] {
     background: var(--lf-card);
   }
   :where(output) {
-    color: var(--lf-muted);
-    font: var(--lf-font-code);
     font-variant-numeric: tabular-nums;
   }
   /* What an option means shows as the user points at it (`tipping`, lf-playground.ts),
@@ -377,7 +375,6 @@ lf-playground[controls="rail"] {
   font: var(--lf-font-widget);
 
   & output {
-    color: inherit;
     font: inherit;
     font-weight: 600;
   }

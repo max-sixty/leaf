@@ -3,11 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import {
   elementAttrs,
+  isHtmlElement,
   isHtmlText,
   parseSourceDocument,
   type HtmlElement,
@@ -15,12 +16,14 @@ import {
 } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
+import { publishedSources } from "../commands/_site/build.ts";
 import {
   buildCorpus,
   buildCorpusData,
   buildCorpusEvents,
   buildCorpusFiles,
   buildCorpusPage,
+  corpusSourceRoot,
   corpusSources,
   scopedStyle,
 } from "./corpus.ts";
@@ -31,11 +34,22 @@ import {
   documentMetadata,
   exampleName,
   hasClass,
+  mediaUrl,
   productDocInputs,
   SERVED_SCHEMA_PATH,
   walkHtmlElements,
 } from "./docs.ts";
-import { compositionInputs, namedSource } from "./page-fixtures.ts";
+import { ASSETS_LOCK } from "./leaf-assets.ts";
+import {
+  authoredMarkup,
+  authoredSources,
+  compositionInputs,
+  CORPUS,
+  mediaSource,
+  namedSource,
+  pageFiles,
+  SOURCE_DIRS,
+} from "./page-fixtures.ts";
 import { PROMPT_NAMES, renderPrompts } from "./prompts.ts";
 import { REPO_ROOT } from "./repo.ts";
 
@@ -75,6 +89,29 @@ const findOne = (
   root: { readonly childNodes: ReadonlyArray<HtmlNode> },
   pred: (el: HtmlElement) => boolean,
 ): HtmlElement | undefined => walkHtmlElements(root).find(pred);
+
+const headInlineScripts = (source: string): Array<string> => {
+  const head = findOne(parseSourceDocument(source).tree, (el) => el.tagName === "head");
+  if (!head) return [];
+  return head.childNodes
+    .filter(
+      (child): child is HtmlElement =>
+        isHtmlElement(child) &&
+        child.tagName === "script" &&
+        !Object.hasOwn(elementAttrs(child), "src"),
+    )
+    .map((script) => textContent(script));
+};
+
+const styleBlocks = (
+  source: string,
+): Array<readonly [attrs: Record<string, string>, css: string]> =>
+  walkHtmlElements(parseSourceDocument(source).tree)
+    .filter(
+      (el) =>
+        el.tagName === "style" && el.namespaceURI === "http://www.w3.org/1999/xhtml",
+    )
+    .map((el) => [elementAttrs(el), textContent(el)] as const);
 
 describe("product document composition (docs.ts)", () => {
   it("names the bundled packages each catalog card's example uses", async () => {
@@ -330,20 +367,129 @@ describe("product document composition (docs.ts)", () => {
     ).toBe(true);
     expect(internalsInputs.some((p) => p.endsWith("browser/registry.json"))).toBe(true);
   });
+
+  it("composes a base arm's copy of a product document from its own asset pin", async () => {
+    const tmp = makeTempDir();
+    const xdgCache = path.join(tmp, "xdg-cache");
+    const pinned = path.join(xdgCache, "leaf-dev", "leaf-assets", "base-revision");
+    fs.mkdirSync(path.join(pinned, "examples", "media"), { recursive: true });
+    const catalogPreview = path.join(pinned, "examples", "example-comparison.jpg");
+    fs.writeFileSync(catalogPreview, "the base's preview");
+
+    const checkout = path.join(tmp, "base");
+    const lockPath = path.join(checkout, ASSETS_LOCK);
+    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({
+        repository: "max-sixty/leaf-assets",
+        revision: "base-revision",
+      }),
+    );
+    const fixture = path.join(checkout, "tests", "fixtures", "pages", "fixture.html");
+    fs.mkdirSync(path.dirname(fixture), { recursive: true });
+    fs.writeFileSync(fixture, "");
+    const document = path.join(checkout, "docs", "using.html");
+    fs.mkdirSync(path.dirname(document), { recursive: true });
+    fs.writeFileSync(
+      document,
+      '<nav class="sitenav"></nav>' +
+        '<a href="/examples/comparison/"><img alt="Comparison"></a>' +
+        '<table id="all-verbs"><tbody></tbody></table>',
+    );
+
+    const cacheLayer = ConfigProvider.layer(
+      ConfigProvider.fromEnvRecord({ XDG_CACHE_HOME: xdgCache }),
+    );
+    const { resolvedMedia, composed, inputs } = await Effect.runPromise(
+      Effect.gen(function* () {
+        const resolved = yield* mediaSource(fixture);
+        const markup = yield* authoredMarkup(document);
+        const compInputs = yield* compositionInputs(document);
+        return { resolvedMedia: resolved, composed: markup, inputs: compInputs };
+      }).pipe(Effect.provide(Layer.merge(TestLayer, cacheLayer))),
+    );
+
+    expect(resolvedMedia).toBe(path.join(pinned, "examples", "media"));
+    const tree = parseSourceDocument(composed).tree;
+    const nav = findOne(
+      tree,
+      (el) => el.tagName === "nav" && hasClass(elementAttrs(el), "sitenav"),
+    );
+    expect(nav).toBeDefined();
+    expect(
+      findOne(
+        nav!,
+        (el) => el.tagName === "a" && elementAttrs(el)["aria-current"] === "page",
+      ),
+    ).toBeDefined();
+    const verbsTable = findOne(
+      tree,
+      (el) => el.tagName === "table" && elementAttrs(el)["id"] === "all-verbs",
+    );
+    expect(verbsTable).toBeDefined();
+    expect(findOne(verbsTable!, (el) => el.tagName === "tr")).toBeDefined();
+    const images = walkHtmlElements(tree).filter((el) => el.tagName === "img");
+    expect(images).toHaveLength(1);
+    expect(elementAttrs(images[0]!)["src"]).toBe(mediaUrl(catalogPreview));
+    expect(inputs[1]).toEqual([]);
+    expect(inputs[0].some((p) => p.endsWith("browser/registry.json"))).toBe(true);
+    expect(inputs[0].some((p) => p.includes("/packages/"))).toBe(true);
+  });
 });
 
 describe("corpus composition (corpus.ts)", () => {
-  it("composes every example with disjoint ids, page files, data, bindings, and sample events", async () => {
+  it("composes every example with disjoint ids, page files, data, bindings, toc outlines, contracts, and sample events", async () => {
     const inputs = await runEffect(corpusSources());
     expect(inputs.length).toBeGreaterThan(10);
     const html = buildCorpus(inputs);
     expect(html).toContain('<lf-tabs id="corpus">');
+
+    const tocIds = (markup: string): Set<string> =>
+      new Set(
+        walkHtmlElements(parseSourceDocument(markup).tree, { enterTemplates: true })
+          .filter((el) => el.tagName === "lf-toc")
+          .map((el) => elementAttrs(el)["id"]!),
+      );
+    const expectedTocs = new Set<string>();
+    for (const source of inputs) {
+      for (const id of tocIds(fs.readFileSync(source, "utf8"))) {
+        expectedTocs.add(id);
+      }
+    }
+    expect(expectedTocs.size).toBeGreaterThan(0);
+    expect(tocIds(html)).toEqual(expectedTocs);
+
     const pageFilesMap = buildCorpusPage(inputs);
     expect(pageFilesMap.has("registry.json")).toBe(true);
-    const data = buildCorpusData(inputs, path.join(REPO_ROOT, "examples"));
+    expect(pageFilesMap.has("widgets/lf-conversation-workspace.js")).toBe(true);
+    const mergedRegistry = JSON.parse(
+      new TextDecoder().decode(pageFilesMap.get("registry.json")!),
+    ) as {
+      readonly $data?: { readonly contracts?: Record<string, unknown> };
+      readonly [key: string]: unknown;
+    };
+    expect(mergedRegistry).toHaveProperty("lf-conversation-workspace");
+    for (const example of inputs) {
+      const declPath = path.join(pageFiles(example), "registry.json");
+      if (!fs.existsSync(declPath)) continue;
+      const decl = JSON.parse(fs.readFileSync(declPath, "utf8")) as {
+        readonly $data?: { readonly contracts?: Record<string, unknown> };
+      };
+      for (const [name, contract] of Object.entries(decl.$data?.contracts ?? {})) {
+        expect(mergedRegistry.$data?.contracts?.[name]).toEqual(contract);
+      }
+    }
+
+    const examplesDir = path.join(REPO_ROOT, "examples");
+    const data = buildCorpusData(inputs, examplesDir);
+    const captures = data["$captures"] as Record<string, { readonly file?: string }>;
+    expect(Object.keys(captures).length).toBeGreaterThan(0);
+    expect(captures["gallery-source"]?.file).toBeDefined();
     expect(
-      Object.keys(data["$captures"] as Record<string, unknown>).length,
-    ).toBeGreaterThan(0);
+      fs.existsSync(path.join(examplesDir, captures["gallery-source"]!.file!)),
+    ).toBe(true);
+
     const [bindings, boundFiles] = buildCorpusFiles(inputs);
     expect(Object.keys(bindings).length).toBeGreaterThan(0);
     for (const relPath of Object.values(bindings)) {
@@ -362,6 +508,153 @@ describe("corpus composition (corpus.ts)", () => {
       .map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(parsedEvents.length).toBeGreaterThan(0);
     expect(parsedEvents.every((ev) => !("seq" in ev))).toBe(true);
+  });
+
+  it("carries every example's head inline scripts and preserves stylesheet attributes and @import ordering", async () => {
+    const inputs = await runEffect(corpusSources());
+    const composedHtml = buildCorpus(inputs);
+    const composedScripts = new Set(headInlineScripts(composedHtml));
+    let carriedScripts = 0;
+    for (const source of inputs) {
+      for (const body of headInlineScripts(fs.readFileSync(source, "utf8"))) {
+        expect(composedScripts.has(body), path.basename(source)).toBe(true);
+        carriedScripts += 1;
+      }
+    }
+    expect(
+      carriedScripts,
+      "no example has a head script, so nothing was checked",
+    ).toBeGreaterThan(0);
+
+    const composedStyles = styleBlocks(composedHtml);
+    let checkedStyles = 0;
+    for (const source of inputs) {
+      const stem = path.basename(source, ".html");
+      for (const [attrs, css] of styleBlocks(fs.readFileSync(source, "utf8"))) {
+        checkedStyles += 1;
+        const lines = css.trim().split("\n");
+        const imports = lines
+          .map((line) => line.trim())
+          .filter((line) => line.startsWith("@import"));
+        const rules = lines
+          .filter((line) => !line.trim().startsWith("@import"))
+          .join("\n")
+          .trim();
+        const attrKey = JSON.stringify(Object.entries(attrs).sort());
+        const carrying = composedStyles
+          .filter(
+            ([itemAttrs]) =>
+              JSON.stringify(Object.entries(itemAttrs).sort()) === attrKey,
+          )
+          .map(([, itemCss]) => itemCss);
+        expect(
+          carrying.some(
+            (itemCss) =>
+              itemCss.trim().startsWith(`@scope (#corpus-${stem})`) &&
+              itemCss.includes(rules),
+          ),
+          path.basename(source),
+        ).toBe(true);
+        for (const statement of imports) {
+          expect(
+            carrying.some(
+              (itemCss) => itemCss.includes(statement) && !itemCss.includes("@scope"),
+            ),
+            `${path.basename(source)}: ${statement}`,
+          ).toBe(true);
+        }
+      }
+    }
+    expect(checkedStyles).toBeGreaterThan(0);
+  });
+
+  it("rebuilds sources, stays idempotent on unchanged runs, and drops retired page files", async () => {
+    const tmp = makeTempDir();
+    const examples = path.join(tmp, "examples");
+    fs.mkdirSync(examples, { recursive: true });
+    const source = path.join(examples, "sample.html");
+    fs.writeFileSync(
+      source,
+      "<html><head><title>Sample</title></head><body><main><p>Before</p></main></body></html>",
+    );
+    const files = pageFiles(source);
+    fs.mkdirSync(files, { recursive: true });
+    fs.writeFileSync(path.join(files, "sample.js"), "// sample\n");
+    const docsDir = path.join(tmp, "docs");
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(docsDir, "examples.html"),
+      '<a class="example-link" href="/examples/sample/">Sample</a>',
+    );
+
+    const output = await runEffect(namedSource("corpus", tmp));
+    expect(fs.readFileSync(output, "utf8")).toContain("Before");
+    expect(fs.existsSync(path.join(pageFiles(output), "sample.js"))).toBe(true);
+
+    // Repeated requests leave an unchanged snapshot alone, including its preview watcher.
+    const modified = fs.statSync(output, { bigint: true }).mtimeNs;
+    expect(await runEffect(namedSource("corpus", tmp))).toBe(output);
+    expect(fs.statSync(output, { bigint: true }).mtimeNs).toBe(modified);
+
+    fs.writeFileSync(
+      source,
+      fs.readFileSync(source, "utf8").replace("Before", "After"),
+    );
+    fs.unlinkSync(path.join(files, "sample.js"));
+    expect(await runEffect(namedSource("corpus", tmp))).toBe(output);
+    expect(fs.readFileSync(output, "utf8")).toContain("After");
+    expect(fs.existsSync(path.join(pageFiles(output), "sample.js"))).toBe(false);
+  });
+
+  it("treats only the generated corpus as non-authored and refuses a colliding page name", async () => {
+    const tmp = makeTempDir();
+    const pages = {
+      notes: path.join(tmp, "examples", "corpus-notes.html"),
+      gallery: path.join(tmp, "examples", "developer", "gallery.html"),
+      fixture: path.join(tmp, "tests", "fixtures", "pages", "fixture.html"),
+    };
+    for (const [name, page] of Object.entries(pages)) {
+      fs.mkdirSync(path.dirname(page), { recursive: true });
+      fs.writeFileSync(
+        page,
+        `<html><head><title>${name}</title></head>` +
+          `<body><main><p id="${name}">${name}</p></main></body></html>`,
+      );
+    }
+    fs.mkdirSync(path.join(tmp, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "docs", "examples.html"), "");
+
+    const generated = await runEffect(namedSource("corpus", tmp));
+    expect(generated).toBe(path.join(tmp, CORPUS));
+    expect(corpusSourceRoot(generated)).toBe(path.resolve(tmp));
+    expect(fs.readFileSync(generated, "utf8")).toContain('id="corpus-corpus-notes"');
+    expect(authoredSources(tmp, SOURCE_DIRS)).toEqual(Object.values(pages));
+    expect(publishedSources(tmp)).toEqual([pages.notes, pages.gallery]);
+    expect(await runEffect(namedSource("corpus-notes", tmp))).toBe(pages.notes);
+    expect(corpusSourceRoot(pages.notes)).toBeNull();
+
+    // A page that shares the corpus's name is authored, so the name picks two sources.
+    const shadow = path.join(tmp, "examples", "developer", "corpus.html");
+    fs.writeFileSync(
+      shadow,
+      fs.readFileSync(pages.gallery, "utf8").replaceAll("gallery", "shadow"),
+    );
+    expect(publishedSources(tmp)).toContain(shadow);
+    await expect(runEffect(namedSource("corpus", tmp))).rejects.toThrow(
+      "corpus names more than one source",
+    );
+  });
+
+  it("keeps <template id=...> in allIds while excluding template descendants", () => {
+    const doc = parseSourceDocument(
+      '<!doctype html><html id="root"><body id="body">' +
+        '<lf-sample id="sample">' +
+        '<template data-sample id="sample-content">' +
+        '<p id="inside">Inner</p><template id="nested"><span id="deep"></span></template>' +
+        "</template></lf-sample>" +
+        "</body></html>",
+    );
+    expect(doc.allIds).toEqual(["root", "body", "sample", "sample-content"]);
   });
 
   it("keeps @import ahead of @scope in scopedStyle and rejects duplicate ids", () => {

@@ -1000,6 +1000,41 @@ ${paragraph}<lf-sample id="sample-held" label="Live draft" window>
   await expect(editor).toBeFocused();
 });
 
+test("a revision that rewrites a sample's template shows the new one", async ({
+  page,
+  serve,
+}) => {
+  const first = leafPage(
+    "Sample template",
+    `
+<h1 id="sample-title">Sample template</h1>
+<lf-sample id="sample-held" label="Live draft">
+  <template id="sample-source" data-sample>
+    <h1>Practice draft</h1>
+  </template>
+</lf-sample>
+`,
+  );
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  const child = page.frameLocator("#sample-held iframe");
+  await expect(child.locator("h1")).toHaveText("Practice draft");
+  const sample = page.locator("#sample-held");
+  const held = await sample.elementHandle();
+  try {
+    await served.publish(
+      2,
+      first.replace("Practice draft", "Practice revised"),
+      "Rewrite the sample",
+    );
+    await waitForRevision(page, 2);
+    await expect(child.locator("h1")).toHaveText("Practice revised");
+    expect(await sample.evaluate((el, prev) => el === prev, held)).toBe(true);
+  } finally {
+    await held?.dispose();
+  }
+});
+
 test("prose revisions keep unaffected selections and match unnamed siblings by content across insertions", async ({
   page,
   serve,

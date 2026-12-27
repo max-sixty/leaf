@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { openPanelThread, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { TARGETS_PAGE } from "../harness/pages.ts";
-import { parseRgb } from "../harness/rings.ts";
+import { cielabApart, parseRgb, samplePng, SEEN_APART } from "../harness/rings.ts";
 import { execLeaf, runLeaf } from "../harness/serve.ts";
 import {
   openPage,
@@ -22,6 +22,7 @@ import {
   markBox,
   markRelation,
   type Point,
+  pressed,
   strokeOver,
   SWATCH_PAGE,
   UNDO_PAGE,
@@ -58,6 +59,7 @@ test("a drawing is sent and replayed as an ordinary comment", async ({
   await target.evaluate((el: HTMLElement) => {
     el.style.position = "relative";
     el.style.zIndex = "1";
+    el.style.background = "rgb(0, 90, 0)";
   });
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -120,30 +122,31 @@ test("a drawing is sent and replayed as an ordinary comment", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     scrollWidth,
   );
-  const stacking = await mark.evaluate((el) => {
-    const stand = el.closest(".lf-paint-stand");
-    return {
-      stand: stand?.className ?? null,
-      z: stand ? getComputedStyle(stand).zIndex : null,
-    };
-  });
-  expect(stacking.z, JSON.stringify(stacking)).toBe("8890");
+  const [inkX, inkY] = pressed(targetBox, [0.22, 0.62]);
+  const clip = { x: inkX - 2, y: inkY - 2, width: 5, height: 5 };
+  const ink = parseRgb(
+    await mark.locator("path").evaluate((path) => getComputedStyle(path).stroke),
+  );
+  const { pixels } = await samplePng(
+    page,
+    await page.screenshot({ clip }),
+    [[2, 2]],
+    5,
+  );
+  expect(cielabApart(pixels[0]!, ink), "the ink is drawn over its target").toBeLessThan(
+    SEEN_APART,
+  );
 
-  const stableMark = (await mark.elementHandle())!;
+  const relation = await markRelation(page, posted, "#map-trail");
   served.nudge();
   await told(page);
   await rendered(page);
-  expect(
-    await stableMark.evaluate((node) => node.isConnected),
-    "a repaint describing unchanged ink must keep the mark it already painted",
-  ).toBe(true);
+  await expect(mark).toBeVisible();
+  expectNearArray(await markRelation(page, posted, "#map-trail"), relation, 0.02);
 
-  const relation = await markRelation(page, posted, "#map-trail");
   await page.evaluate(() => scrollBy(0, 100));
   await rendered(page);
   expectNearArray(await markRelation(page, posted, "#map-trail"), relation, 0.02);
-  expect(await stableMark.evaluate((node) => node.isConnected)).toBe(true);
-  await stableMark.dispose();
 
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+T");

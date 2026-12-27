@@ -7,7 +7,7 @@
  */
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Console, Context, Effect, Option } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import {
@@ -17,7 +17,7 @@ import {
   chooseArms,
   optionalBaseFlag,
 } from "../lib/arms.ts";
-import { inPage, visitEngineFlag, WINDOWS } from "../lib/browser.ts";
+import { inPage, settle, visitEngineFlag, WINDOWS } from "../lib/browser.ts";
 import { runDirectory, userError } from "../lib/cli.ts";
 import type * as KeyRoutesMod from "../../leaf_dev/in_page/key_routes.ts";
 import type * as WordsSurveyMod from "../../leaf_dev/in_page/words_survey.ts";
@@ -25,13 +25,11 @@ import { namedSource } from "../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { makeState } from "../lib/states/index.ts";
 import {
-  type DriveContext,
   formatTraceback,
   launchVisitBrowser,
   said,
   visitArms,
   VisitsLayer,
-  type VisitsServices,
 } from "../lib/visits.ts";
 
 const PAGES = [
@@ -232,22 +230,8 @@ const signature = (
 
 const runPageSurvey = async (
   page: Playwright.Page,
-  ctx: DriveContext,
   shots: string,
   outDir: string,
-  runInPage: {
-    readonly listen: () => Promise<void>;
-    readonly read: () => Promise<WordsSurveyReading>;
-    readonly focus: () => Promise<{
-      readonly kind: string;
-      readonly name: string;
-      readonly panel: boolean;
-    }>;
-    readonly routesAtRest: () => Promise<Array<[string, string]>>;
-    readonly walksHere: (
-      pageRoutes: ReadonlyArray<string>,
-    ) => Promise<Array<[string, string]>>;
-  },
 ): Promise<Array<WordRow>> => {
   await page.clock.install();
   const rows: Array<WordRow> = [];
@@ -263,12 +247,12 @@ const runPageSurvey = async (
 
   const observe = async (step: string): Promise<WordRow> => {
     await page.waitForTimeout(SETTLE_MS);
-    const now = await runInPage.read();
+    const now = await wordsSurveyInPage.call("read", page);
     const shotPath = path.join(shots, `${String(rows.length).padStart(3, "0")}.jpg`);
     writeFileSync(shotPath, await page.screenshot({ type: "jpeg", quality: 60 }));
     await page.clock.runFor(LATER_MS);
     await page.waitForTimeout(50);
-    const later = await runInPage.read();
+    const later = await wordsSurveyInPage.call("read", page);
     const row: WordRow = {
       step,
       ...now,
@@ -286,11 +270,11 @@ const runPageSurvey = async (
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
     await page.clock.runFor(LATER_MS);
-    if (signature(await runInPage.read()) === rest) return;
+    if (signature(await wordsSurveyInPage.call("read", page)) === rest) return;
     await page.reload();
-    await ctx.settle();
-    await runInPage.listen();
-    await runInPage.read();
+    await settle(page);
+    await wordsSurveyInPage.call("listen", page);
+    await wordsSurveyInPage.call("read", page);
   };
 
   const sequence = async (
@@ -308,7 +292,7 @@ const runPageSurvey = async (
 
   const goTo = async (): Promise<void> => {
     await press("g");
-    const seconds = (await runInPage.routesAtRest()).filter(
+    const seconds = (await keyRoutesInPage.call("routesAtRest", page)).filter(
       ([route, key]) =>
         route !== "navigation.go-to.back" &&
         route !== "command.reference.open" &&
@@ -331,10 +315,10 @@ const runPageSurvey = async (
     for (let i = 0; i < TAB_STOPS; i += 1) {
       await page.keyboard.press("Tab");
       await page.waitForTimeout(60);
-      const focus = await runInPage.focus();
+      const focus = await wordsSurveyInPage.call("focus", page);
       if (focus.panel || seen.has(focus.kind)) continue;
       seen.add(focus.kind);
-      const here = await runInPage.walksHere(sortedRoutes);
+      const here = await keyRoutesInPage.call("walksHere", page, sortedRoutes);
       const walks: ReadonlyArray<readonly [string | null, string]> =
         here.length > 0 ? here : WALK_KEYS.map((key) => [null, key] as const);
       for (const [route, key] of walks) {
@@ -346,9 +330,9 @@ const runPageSurvey = async (
     }
   };
 
-  await runInPage.listen();
+  await wordsSurveyInPage.call("listen", page);
   rest = signature(await observe("at rest"));
-  const routes = await runInPage.routesAtRest();
+  const routes = await keyRoutesInPage.call("routesAtRest", page);
   const available = new Set(routes.map(([route]) => route));
   for (const [route, key] of routes) {
     if (!OPENERS.has(route) && !SCROLLS.has(route) && !LAST.has(route)) {
@@ -370,21 +354,6 @@ const runPageSurvey = async (
     }
   }
   return rows;
-};
-
-const bindSurveyHelpers = (
-  services: Context.Context<VisitsServices>,
-  page: Playwright.Page,
-) => {
-  const run = Effect.runPromiseWith(services);
-  return {
-    listen: () => run(wordsSurveyInPage.call("listen", page)),
-    read: () => run(wordsSurveyInPage.call("read", page)),
-    focus: () => run(wordsSurveyInPage.call("focus", page)),
-    routesAtRest: () => run(keyRoutesInPage.call("routesAtRest", page)),
-    walksHere: (pageRoutes: ReadonlyArray<string>) =>
-      run(keyRoutesInPage.call("walksHere", page, pageRoutes)),
-  };
 };
 
 export default Command.make(
@@ -412,7 +381,6 @@ export default Command.make(
     const pages: Record<string, Record<string, PageArmLine>> = {};
     const out = yield* Effect.scoped(
       Effect.gen(function* () {
-        const services = yield* Effect.context<VisitsServices>();
         const targetNames = names.length > 0 ? names : PAGES;
         const resolvedPages: Array<readonly [string, string]> = [];
         for (const name of targetNames) {
@@ -441,14 +409,7 @@ export default Command.make(
                   window: WINDOWS.macbook,
                   scheme: "light",
                   read: () => Effect.void,
-                  run: (page, ctx) =>
-                    runPageSurvey(
-                      page,
-                      ctx,
-                      shots,
-                      outDir,
-                      bindSurveyHelpers(services, page),
-                    ),
+                  run: (page) => runPageSurvey(page, shots, outDir),
                 },
               ),
             );

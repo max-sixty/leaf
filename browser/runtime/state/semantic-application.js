@@ -748,6 +748,10 @@ export function createSemanticApplication({
 
 
 
+
+
+
+
   const inputs             = {
     document: {
       revision: null,
@@ -762,6 +766,8 @@ export function createSemanticApplication({
     reach: { reach: "unreachable" },
     missed: false,
     hostAvailable: true,
+    replying: [],
+    gone: [],
   };
   const initial = {
     ...inputs,
@@ -789,6 +795,7 @@ export function createSemanticApplication({
     reach,
     missed,
     hostAvailable,
+    gone,
   }            ) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
@@ -845,7 +852,12 @@ export function createSemanticApplication({
             ? [{ ...event, id: localId, ts: timestamp }]
             : [],
     );
-    const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
+    const folded = foldThreads(
+      [...(view?.thread.threads ?? []), ...gone],
+      gestures,
+      undone,
+      events,
+    );
     const widgets = foldWidgetStates(document.authored, projection);
     const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
@@ -1045,8 +1057,33 @@ export function createSemanticApplication({
     };
   }
 
-  // Publish `data`, which is no fold input, without running `derive`.
-  function publishMeta(changes                                       ) {
+  // The threads an undo took from the log, from another device or as this one's got
+  // through, while the user was in their reply box. Each stays, its messages going,
+  // until they leave the reply or the log holds it, so the letters they type next don't
+  // run as keys and a reply on its way keeps its thread.
+  const goneFrom = (prior                       , next            ) => {
+    const names = [
+      ...next.replying,
+      ...next.unresolved.flatMap(({ event }) =>
+        event.kind === "reply" ? event.parent : [],
+      ),
+    ];
+    if (!names.length) return [];
+    const served = ({ authoritative, document }                       ) =>
+      authoritative?.browser.views[String(document.revision)]?.thread.threads ?? [];
+    const held = threadNames(served(next));
+    const before = threadNames([...prior.gone, ...served(prior)]);
+    const gone = names.flatMap((name) =>
+      held.has(name) ? [] : (before.get(name) ?? []),
+    );
+    return [...new Set(gone)].map((thread) => ({
+      ...thread,
+      msgs: thread.msgs.map((message) => ({ ...message, withdrawing: true })),
+    }));
+  };
+
+  // Publish what is no fold input, without running `derive`.
+  function publishMeta(changes                                                    ) {
     const prior = publisher.peek();
     return publisher.publish({ ...prior, ...changes }                  );
   }
@@ -1062,6 +1099,7 @@ export function createSemanticApplication({
       if (remaining.length !== next.settled.length) next.settled = remaining;
       for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
     }
+    next.gone = goneFrom(prior, next);
     next.effective = derive(next);
     // A publication that moves nothing tells no subscriber.
     return publisher.publish(next);
@@ -1190,6 +1228,10 @@ export function createSemanticApplication({
       if (publisher.peek().authoritative)
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
+    },
+    setReplying(replying                   ) {
+      const now = publishMeta({ replying });
+      return now.gone.length ? publishFold({}) : now;
     },
     setReach(reach       ) {
       const now = publisher.peek();

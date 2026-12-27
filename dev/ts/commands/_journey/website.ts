@@ -43,12 +43,19 @@ import { errorMessage, localNowIso } from "../../../../server/platform/refusals.
 import type { EventRecord } from "../../../../server/records/events.ts";
 import { collectPageErrors } from "../../../../server/render/console.ts";
 import {
+  formatConsoleFinding,
+  type RenderFinding,
+} from "../../../../server/render/findings.ts";
+import {
   scopedRenderContext,
   scopedRenderPage,
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
+import { unfoldRow } from "../../lib/browser.ts";
 import { evidenceDirectory, userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
+import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -70,22 +77,21 @@ import {
   cleanEnv,
   clockS,
   COMMENTS,
-  execCommand,
   extractPayload,
   inputRows,
   type Isolation,
   type JourneyServices,
   type JsonRecord,
   makeHttpEnd,
+  makeUser,
   namesRelease,
   noRecord,
-  PageClient,
   recordRunContext,
   releaseAsk,
   requireValue,
   type Terminal,
   toUserError,
-  User,
+  type User,
   type UserEnd,
   VISIBLE_MESSAGE_PATIENCE,
   VISIBLE_REPLY_PATIENCE,
@@ -120,17 +126,17 @@ const standForPerson = (
 
 const observeStartup = (
   page: Playwright.Page,
-): Effect.Effect<Array<unknown>, CliError.UserError> =>
+): Effect.Effect<Array<RenderFinding>, CliError.UserError> =>
   Effect.gen(function* () {
     yield* tryPw(() => page.addInitScript({ path: STARTUP_SCRIPT }), "startup script");
     yield* tryPw(() => page.addInitScript({ path: WEBSITE_SCRIPT }), "website script");
-    const failures: Array<unknown> = [];
-    collectPageErrors(page, failures as never);
+    const failures: Array<RenderFinding> = [];
+    collectPageErrors(page, failures);
     return failures;
   });
 
-export const saidErrors = (failures: ReadonlyArray<unknown>): string =>
-  failures.length > 0 ? failures.map((f) => String(f)).join("; ") : "none";
+export const saidErrors = (failures: ReadonlyArray<RenderFinding>): string =>
+  failures.length > 0 ? failures.map(formatConsoleFinding).join("; ") : "none";
 
 export const startupReading = (
   page: Playwright.Page,
@@ -166,7 +172,7 @@ export const startupProfile = (
 const awaitPresentation = (
   page: Playwright.Page,
   url: string,
-  failures: ReadonlyArray<unknown>,
+  failures: ReadonlyArray<RenderFinding>,
   timeoutMs?: number,
 ): Effect.Effect<void, CliError.UserError> =>
   waitUntilReady(page, null, { through: "presented", timeoutMs }).pipe(
@@ -316,23 +322,6 @@ const withScriptResponseCapture = <A, E, R>(
 // BrowserEnd interactions (typing comments, opening news, reload verification)
 // ============================================================================
 
-const unfoldRow = (page: Playwright.Page): Effect.Effect<void, CliError.UserError> =>
-  tryPw(async () => {
-    const host = page.locator(".lf-floating-panel");
-    if ((await host.getAttribute("data-lf-open")) !== null) {
-      await page.locator(".lf-fp-close").click();
-      await page.waitForFunction(
-        '!document.querySelector(".lf-floating-panel")?.hasAttribute("data-lf-open")',
-      );
-    }
-    if ((await host.getAttribute("data-lf-rest")) === "mark") {
-      await page.locator("body").press(".");
-      await page.waitForFunction(
-        'document.querySelector(".lf-floating-panel")?.getAttribute("data-lf-rest") === "row"',
-      );
-    }
-  }, "unfolding floating panel row");
-
 const uncoveredWord = (
   page: Playwright.Page,
   passage: string,
@@ -380,7 +369,7 @@ const writeComment = Effect.fn("journey.writeComment")(function* (
   const { page } = session;
   let box: Playwright.Locator;
   if (passage === undefined) {
-    yield* unfoldRow(page);
+    yield* tryPw(() => unfoldRow(page), "unfolding floating panel row");
     box = page.locator(".lf-fp-field leaf-text");
     yield* tryPw(() => box.click(), "clicking page comment field");
   } else {
@@ -770,7 +759,7 @@ const localSession = Effect.fn("journey.localSession")(function* (
   yield* standForPerson(context);
   const page = yield* toUserError(scopedRenderPage(context));
   const [failures] = yield* loadPresented(page, url);
-  const stateUrl = new PageClient(url).stateUrl;
+  const stateUrl = makePageClient(url).stateUrl;
   const stateRes = yield* readState(context.request, stateUrl);
   const state = asRecord(yield* tryPw(() => stateRes.json(), "parsing local state"));
   return {
@@ -816,7 +805,7 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
         );
 
   const version = yield* checkoutVersion();
-  const user = new User(end, version, place.page, terminal);
+  const user = makeUser(end, version, place.page, terminal);
 
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
@@ -920,19 +909,18 @@ export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(functi
     }
   };
   const runLogged = (argv: ReadonlyArray<string>) =>
-    execCommand(argv[0]!, argv.slice(1), {
+    runProcess(argv[0]!, argv.slice(1), {
       cwd,
       env,
       extendEnv: false,
-      check: false,
     }).pipe(
       Effect.flatMap((res) => {
         appendLog(res.stdout);
         appendLog(res.stderr);
-        if (res.status !== 0) {
+        if (res.exitCode !== 0) {
           return Effect.fail(
             userError(
-              `${argv.join(" ")} exited ${res.status}:\n${res.stdout}${res.stderr}`,
+              `${argv.join(" ")} exited ${res.exitCode}:\n${res.stdout}${res.stderr}`,
             ),
           );
         }
@@ -1020,7 +1008,7 @@ export const openUserSession = Effect.fn("journey.openUserSession")(function* (
       readonly ok: true;
       readonly context: Playwright.BrowserContext;
       readonly page: Playwright.Page;
-      readonly failures: Array<unknown>;
+      readonly failures: Array<RenderFinding>;
       readonly url: string;
       readonly stateUrl: string;
       readonly state: Record<string, unknown>;
@@ -1066,20 +1054,29 @@ export const openUserSession = Effect.fn("journey.openUserSession")(function* (
     };
   }
   const activation = activationUrl(url, passive);
-  const activatedAttempt = yield* tryPw(
+  const getAttempt = yield* tryPw(
     () => context.request.get(activation),
     `GET ${activation}`,
-  ).pipe(
-    Effect.flatMap((res) => answered(res, activation)),
+  ).pipe(Effect.result);
+  if (getAttempt._tag === "Failure") {
+    yield* closeContext();
+    if (errorMessage(getAttempt.failure).includes("read ECONNRESET")) {
+      return { ok: false as const, reason: "lost its activation connection" };
+    }
+    return yield* getAttempt.failure;
+  }
+  const activatedAttempt = yield* answered(getAttempt.success, activation).pipe(
     Effect.result,
   );
   if (activatedAttempt._tag === "Failure") {
-    const msg = errorMessage(activatedAttempt.failure);
     yield* closeContext();
-    if (msg.includes("read ECONNRESET")) {
-      return { ok: false as const, reason: "lost its activation connection" };
+    if (getAttempt.success.status() >= 500) {
+      return {
+        ok: false as const,
+        reason: `failed: ${errorMessage(activatedAttempt.failure)}`,
+      };
     }
-    return { ok: false as const, reason: `failed: ${msg}` };
+    return yield* activatedAttempt.failure;
   }
   const activated = activatedAttempt.success;
   yield* checkFlag(
@@ -1234,9 +1231,8 @@ const runDocker = (
   options?: { readonly input?: string; readonly timeoutSeconds?: number },
 ) => {
   const timeoutS = options?.timeoutSeconds ?? 30;
-  return execCommand("docker", args, {
-    ...(options?.input !== undefined ? { input: options.input } : {}),
-    check: true,
+  return runChecked("docker", args, {
+    ...(options?.input !== undefined ? { stdin: options.input } : {}),
   }).pipe(
     Effect.timeoutOption(Duration.seconds(timeoutS)),
     Effect.flatMap(
@@ -1245,7 +1241,7 @@ const runDocker = (
           Effect.fail(
             userError(`docker ${args.join(" ")} timed out after ${timeoutS}s`),
           ),
-        onSome: (res) => Effect.succeed(res.stdout),
+        onSome: Effect.succeed,
       }),
     ),
   );
@@ -1270,12 +1266,17 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
       "utf8",
     );
     const home = yield* codexHome(path.join(root, "codex-home"), config);
-    const built = yield* execCommand(
+    const built = yield* runProcess(
       path.join(REPO_ROOT, "dev", "leaf-dev"),
       ["site", "build", "--output", site],
-      { cwd: REPO_ROOT, check: true },
+      { cwd: REPO_ROOT },
     );
     fsSync.writeFileSync(logPath, built.stdout + built.stderr);
+    if (built.exitCode !== 0) {
+      return yield* userError(
+        `site build exited ${built.exitCode}:\n${built.stdout}${built.stderr}`,
+      );
+    }
     const release = (
       JSON.parse(fsSync.readFileSync(path.join(site, SITE_MANIFEST), "utf8")) as {
         readonly release: string;
@@ -1464,21 +1465,21 @@ export const localWorker = Effect.fn("journey.localWorker")(
 
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
-        const listed = yield* execCommand("docker", [
+        const listed = yield* runProcess("docker", [
           "ps",
           "--all",
           "--quiet",
           "--filter",
           containerFilter(name),
-        ]).pipe(Effect.orElseSucceed(() => ({ status: 0, stdout: "", stderr: "" })));
+        ]).pipe(Effect.orElseSucceed(() => ({ exitCode: 0, stdout: "", stderr: "" })));
         const started = listed.stdout.trim().split(/\s+/).filter(Boolean);
         if (started.length > 0) {
-          yield* execCommand("docker", ["rm", "--force", ...started]).pipe(
+          yield* runProcess("docker", ["rm", "--force", ...started]).pipe(
             Effect.ignore,
           );
         }
         if (builtImage !== null) {
-          yield* execCommand("docker", ["image", "rm", "--force", builtImage]).pipe(
+          yield* runProcess("docker", ["image", "rm", "--force", builtImage]).pipe(
             Effect.ignore,
           );
         }
@@ -1527,7 +1528,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
       ) as { readonly release: string }
     ).release;
 
-    const dockerBuild = yield* execCommand(
+    const dockerBuild = yield* runProcess(
       "docker",
       [
         "build",
@@ -1539,9 +1540,14 @@ export const localWorker = Effect.fn("journey.localWorker")(
         imageTag,
         contextDir,
       ],
-      { cwd: REPO_ROOT, check: true },
+      { cwd: REPO_ROOT },
     );
     fsSync.writeFileSync(logPath, dockerBuild.stdout + dockerBuild.stderr);
+    if (dockerBuild.exitCode !== 0) {
+      return yield* userError(
+        `docker build exited ${dockerBuild.exitCode}:\n${dockerBuild.stdout}${dockerBuild.stderr}`,
+      );
+    }
     builtImage = imageTag;
 
     const config = parseToml(
@@ -1613,9 +1619,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
             }
             for (const container of ids.success) {
               fsSync.appendFileSync(logPath, `Container ${container} log:\n`);
-              const logs = yield* execCommand("docker", ["logs", container], {
-                check: false,
-              }).pipe(
+              const logs = yield* runProcess("docker", ["logs", container]).pipe(
                 Effect.timeoutOption(Duration.seconds(10)),
                 Effect.orElseSucceed(() => Option.none()),
               );

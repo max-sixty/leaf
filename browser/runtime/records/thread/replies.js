@@ -37,9 +37,10 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
-import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { applicationState } from "../../state/semantic-state.js";
+import { focused } from "../../dom/focus.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 
@@ -151,20 +152,30 @@ export const standsOnPage = (
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
 
-// A reply whose thread leaves the log, as one a withdrawal takes back, ends with it: the
-// writing in it ends and its dictation stops, since no box will show it again.
-const goneReplies = Atom.make((get) => {
-  const threads = get(threadStateAtom);
-  return [...get(engagedAtom)].filter((context) => {
+const focusedReply = Atom.make((get) => replyAt(focused(get)));
+/** The replies the user is in: each one they are writing, and the one whose box holds the
+ *  caret before they have typed in it. Its thread stays where they are until they leave
+ *  it, whatever takes the thread away, so what they type next goes into the box rather
+ *  than running as keys. */
+export const heldRepliesAtom = Atom.make((get) => {
+  const writing = get(engagedAtom);
+  const context = get(focusedReply);
+  return context === null ? writing : new Set(writing).add(context);
+});
+
+// Their threads, which the page keeps should the log lose one (`goneFrom`,
+// state/semantic-application.js).
+const replying = Atom.make((get) =>
+  [...get(heldRepliesAtom)].flatMap((context) => {
     const draft = threadDraft(context);
-    return draft?.part === "reply" && threadNamed(draft.name, threads) === null;
-  });
-}).pipe(Atom.withEquality(Equal.equals));
-export const endGoneReplies = Layer.effectDiscard(
-  Atom.toStream(goneReplies).pipe(
-    Stream.runForEach((contexts) =>
-      Effect.sync(() => contexts.forEach(dismissContext)),
+    return draft?.part === "reply" ? [draft.name] : [];
+  }),
+);
+export const keepRepliedThreads = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+      registry.subscribe(replying, applicationState.setReplying, { immediate: true }),
     ),
-    Effect.forkScoped,
+    (stop) => Effect.sync(stop),
   ),
 );

@@ -214,12 +214,12 @@ export const previewsCommand = Command.make(
             ? WHOLE_WINDOW.size
             : WINDOW.size;
           const stem = path.parse(source).name;
-          yield* tryAsync(async () => {
+          const png = yield* tryAsync(async () => {
             await page.setViewportSize({ width, height });
             await page.goto(`${origin}/examples/${stem}/`);
+            await settle(page);
+            return takeScreenshot(page);
           });
-          yield* settle(page);
-          const png = yield* takeScreenshot(page);
           if (errors.length > 0) {
             const detail = errors
               .slice(0, 3)

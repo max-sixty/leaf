@@ -81,6 +81,7 @@ const save = (/** @type {any} */ s) =>
     .send({
       _tag: "StartedSave",
       text: "New words",
+      unmerged: [],
       attempt: "a1",
       focused: true,
     })
@@ -366,13 +367,13 @@ test("a save keeps the words the user changed and takes the agent's other change
       "one sentence",
       change("a board", "a board, by the gate"),
       change("We put", "I put"),
-      change("We put in a board", "I put in a board, by the gate"),
+      change("a board", "a board, by the gate"),
     ],
     [
       "one word of a sentence, and another sentence",
       change("go up", "go down"),
       change("go up", "rise").replace("a board", "two boards"),
-      change("go up", "go down").replace("a board", "two boards"),
+      change("go up", "go down"),
     ],
     [
       "both rewrote a sentence",
@@ -384,19 +385,19 @@ test("a save keeps the words the user changed and takes the agent's other change
       "a sentence each at the end of a paragraph",
       change("a board.", "a board. Come and see it."),
       change("a board.", "two boards. Ask Mel."),
-      change("a board.", "two boards. Come and see it. Ask Mel."),
+      change("a board.", "two boards. Ask Mel. Come and see it."),
     ],
     [
       "the user's sentence, and one more",
       change("a board.", "a board. Come and see it."),
       change("a board.", "a board. Come and see it. Ask Mel."),
-      change("a board.", "a board. Come and see it. Ask Mel."),
+      change("a board.", "a board. Come and see it."),
     ],
     [
       "a paragraph each, one starting as the other does",
       `${was}\n\nMel`,
       `${was}\n\nMelanie brings the cake.`,
-      `${was}\n\nMel\n\nMelanie brings the cake.`,
+      `${was}\n\nMel`,
     ],
     [
       "a sentence the user wrote on from as another device saved it",
@@ -414,13 +415,13 @@ test("a save keeps the words the user changed and takes the agent's other change
       "one word the same way, and another word",
       change("Prices go", "Fees go"),
       change("Prices go up", "Fees go right up"),
-      change("Prices go up", "Fees go right up"),
+      change("Prices go", "Fees go"),
     ],
     [
       "a word each of a short sentence",
       change("Prices go up", "Rents go up"),
       change("Prices go up", "Prices go down"),
-      change("Prices go up", "Rents go down"),
+      change("Prices go up", "Rents go up"),
     ],
     [
       "a paragraph each at the end",
@@ -435,10 +436,10 @@ test("a save keeps the words the user changed and takes the agent's other change
       change("board.\n\nSee", "board.\nSee"),
     ],
   ])
-    assert.equal(mergeEdits(was, own, now), merged, name);
+    assert.equal(mergeEdits(was, own, now).text, merged, name);
 });
 
-test("a save puts the agent's sentence in its own paragraph as the user adds and drops others", () => {
+test("no sentence of the agent's lands in another paragraph as the user adds and drops them", () => {
   const [nine, elm, coat] = [
     "We open at nine.",
     "The door is on Elm Street.",
@@ -450,13 +451,13 @@ test("a save puts the agent's sentence in its own paragraph as the user adds and
       "one added before two the user changed",
       [nine, parking, `${elm} It is green.`, `${coat} Wear boots.`],
       [nine, `${elm} Ring twice.`, coat],
-      [nine, parking, `${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+      [nine, parking, `${elm} It is green.`, `${coat} Wear boots.`],
     ],
     [
       "one taken out before two the user changed",
       [`${elm} It is green.`, `${coat} Wear boots.`],
       [nine, `${elm} Ring twice.`, coat],
-      [`${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+      [`${elm} It is green.`, `${coat} Wear boots.`],
     ],
     // The agent's sentence has no paragraph left to stand in.
     [
@@ -474,7 +475,7 @@ test("a save puts the agent's sentence in its own paragraph as the user adds and
   ]) {
     const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
     assert.equal(
-      mergeEdits(text([nine, elm, coat]), text(own), text(now)),
+      mergeEdits(text([nine, elm, coat]), text(own), text(now)).text,
       text(merged),
       name,
     );
@@ -526,7 +527,7 @@ test("no sentence in the user's box goes or stands twice as the agent recuts the
       [he, sinners, must, "Night fell."],
       [he, sinners, "It must go now.", "Night fell."],
       [sinners, must, "Night fell.", he],
-      [sinners, "It must go now.", "Night fell.", he],
+      [he, sinners, "It must go now.", "Night fell."],
     ],
     [
       "every sentence in the present tense",
@@ -595,7 +596,7 @@ test("no sentence in the user's box goes or stands twice as the agent recuts the
     ],
   ])
     assert.equal(
-      mergeEdits(was.join(" "), own.join(" "), now.join(" ")),
+      mergeEdits(was.join(" "), own.join(" "), now.join(" ")).text,
       merged.join(" "),
       name,
     );
@@ -630,7 +631,48 @@ test("a translator's paragraphs save as their box holds them while the agent joi
       "He read aloud, stopping at each comma, and gazed at the garden while the kettle sang.",
     ],
   ])
-    assert.equal(mergeEdits(was, own, now), own, name);
+    assert.equal(mergeEdits(was, own, now).text, own, name);
+});
+
+test("a save tells the agent each change of its own that it leaves out", () => {
+  const was = "The fee is £184 a child. We hold a raffle. Bring a coat.\n\nJo";
+  const change = (/** @type {string} */ from, /** @type {string} */ to) =>
+    was.replace(from, to);
+  const now = change("184", "201");
+  const raffle = { was: "We hold a raffle. ", now: "" };
+  for (const [name, own, agent, unmerged] of [
+    ["in another sentence, none", change("a coat", "boots"), now, []],
+    [
+      "in the same sentence",
+      change("a child", "each"),
+      now,
+      [{ was: "The fee is £184 a child.", now: "The fee is £201 a child." }],
+    ],
+    [
+      "a sentence taken out beside the user's",
+      change("a coat", "boots"),
+      change("We hold a raffle. ", ""),
+      [raffle],
+    ],
+    [
+      "a sentence moved out of the user's paragraph",
+      change("a coat", "boots"),
+      `${change("We hold a raffle. ", "")}\n\nWe hold a raffle.`,
+      [
+        {
+          was: "We hold a raffle. Bring a coat.\n\nJo",
+          now: "Bring a coat.\n\nJo\n\nWe hold a raffle.",
+        },
+      ],
+    ],
+    [
+      "a paragraph the user put another in the place of",
+      "Parking is free.\n\nJo",
+      now,
+      [{ was: "The fee is £184 a child.", now: "The fee is £201 a child." }],
+    ],
+  ])
+    assert.deepEqual(mergeEdits(was, own, agent).unmerged, unmerged, name);
 });
 
 test("a save merges a paragraph written without spaces", () => {
@@ -640,7 +682,7 @@ test("a save merges a paragraph written without spaces", () => {
     "201",
   ];
   assert.equal(
-    mergeEdits(was, was + own, was.replace("184", now)),
+    mergeEdits(was, was + own, was.replace("184", now)).text,
     was.replace("184", now) + own,
   );
 });
@@ -669,7 +711,7 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
       ["A one. A two. A three.", "B one."],
       ["A one. A two. Mine here.", "B one."],
       ["A one. A three.", "B one. A two."],
-      ["A one. Mine here.", "B one. A two."],
+      ["A one. A two. Mine here.", "B one."],
     ],
     [
       "a sentence moved to a paragraph the user took out",
@@ -690,10 +732,10 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
       [open, "B", "C"],
       [mine, "Nobody likes it.", "B", "C"],
       ["B", open, "C"],
-      [mine, "Nobody likes it.", "B", open, "C"],
+      [mine, "Nobody likes it.", "B", "C"],
     ],
   ]) {
     const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
-    assert.equal(mergeEdits(text(was), text(own), text(now)), text(merged), name);
+    assert.equal(mergeEdits(text(was), text(own), text(now)).text, text(merged), name);
   }
 });

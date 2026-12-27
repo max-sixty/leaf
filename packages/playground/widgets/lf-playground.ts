@@ -1565,9 +1565,13 @@ export const Playground = Html.component({
       if (sent && same(sent, next))
         return $.evolve({ ...(!unsent && { mine: next }), acted: false });
       if (!unsent) {
-        // After an undo, a reload sends again only what it left unsent.
+        // After an undo, only what it left unsent goes again. Settings refused over
+        // another device's are held until `Recorded` puts them over those.
         const held = heldIn($.props);
-        const over = held && !same(held.mine, next);
+        const over =
+          held &&
+          !same(held.mine, next) &&
+          (!sent || same(rebased(logged, held.mine, next), held.mine));
         return $.evolve({
           mine: next,
           ...(!sent && { logged: next }),
@@ -1589,7 +1593,8 @@ export const Playground = Html.component({
       const now = tunedIn($.props.state);
       const settled = $.evolve({ sent: null, logged: now });
       if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));
-      const still = rebased(logged, unsent ? mine : values, now);
+      const held = same(now, logged) ? null : heldIn($.props);
+      const still = rebased(logged, held?.mine ?? (unsent ? mine : values), now);
       return settled
         .evolve({ mine: still, unsent: true, acted: false })
         .run(

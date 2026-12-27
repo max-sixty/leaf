@@ -12,7 +12,7 @@ import type {
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
 import { type ComposedRegistry, type VerbSpec, verbWriters } from "../source/registry";
-import { type EventMap, type EventRecord, getOrInsert } from "./events";
+import { type EventMap, type EventRecord, getOrInsert, knownInput } from "./events";
 import { goalSteps } from "./goals";
 import {
   type PageReading,
@@ -177,15 +177,7 @@ const pageActionClocks = (
   const reopenedSeq = new Map<string, number>();
   const settledWidgetSeq = new Map<string, number>();
   // A delivery queued before an undo may be read after it, so the whole log says which.
-  const known = new Set(
-    events.flatMap((event) =>
-      event.kind === "pickup" && event.phase === "opened"
-        ? event.events
-        : event.kind === "start" || event.kind === "task_status"
-          ? [event.item]
-          : [],
-    ),
-  );
+  const known = knownInput(events);
 
   for (const event of events) {
     if (event.kind === "task_status" && event.state === "done") {

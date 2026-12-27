@@ -275,6 +275,73 @@ test(
   },
 );
 
+test(
+  "a phone's thread opened from afar shows whole, and its words stay in sight through a reply",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const page = await openPhone(browser, served.url);
+    for (const [id, answer] of [
+      ["p30", "It is."],
+      ["p45", "The reports read it. ".repeat(24)],
+    ] as const) {
+      const root = appendComment(served, `About ${id}`, {
+        anchor: { element: id, quote: `Paragraph ${id.slice(1)}.` },
+      });
+      appendAgentReply(served, root, answer);
+      await told(page);
+      await page.locator(".lf-fp-icon").tap();
+      await panelSettled(page, true, "threads");
+      await page.locator(`.lf-fp-thread[data-lf-key="${root}"]`).tap();
+      await threadOpens(page, root);
+      const about = page.locator(`#${id}`);
+      const landed = await standing(about);
+      expectStands(landed, "foot");
+      expectInView(landed);
+      const view = page.locator(".lf-fp-view");
+      expect(
+        await view.evaluate((node) => node.scrollHeight - node.clientHeight),
+      ).toBeLessThanOrEqual(1);
+
+      await page.locator(REPLY).tap();
+      await cover(page, KEYBOARD);
+      const typing = await standing(about);
+      expectStands(typing, "foot", { top: 0, bottom: HEIGHT - KEYBOARD });
+      expectInView(typing);
+      await cover(page, 0);
+      await page.locator(CLOSE).tap();
+      await panelSettled(page, false);
+    }
+  },
+);
+
+test(
+  "a walk to words inside a box that scrolls leaves a phone's thread clear of them",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const entries = Array.from(
+      { length: 40 },
+      (_, at) => `<p id="e${at}">Entry ${at}. The vent opened.</p>`,
+    );
+    const served = await serve(
+      leafPage(
+        "The log",
+        `<h1>The log</h1>${"<p>Before the log.</p>".repeat(4)}<div id="log" data-bound="start" style="--lf-bound: 18rem">${entries.join("")}</div>${"<p>After the log.</p>".repeat(30)}`,
+      ),
+    );
+    const root = appendComment(served, "About the entry", {
+      anchor: { element: "e30", quote: "Entry 30." },
+    });
+    appendAgentReply(served, root, "The reports read it. ".repeat(40));
+    const page = await openPhone(browser, served.url);
+    await page.keyboard.press("t");
+    await threadOpens(page, root);
+    const at = await standing(page.locator("#e30"));
+    expectStands(at, at.words.top < HEIGHT / 2 ? "foot" : "top");
+    expectInView(at);
+  },
+);
+
 const lines = (count: number, line: string) => `${line}\n`.repeat(count);
 const CUT_PAGE = leafPage(
   "Readings",

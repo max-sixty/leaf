@@ -1,0 +1,373 @@
+"""Hear a person's keys on two builds of Leaf, the same keys on each, and print what NVDA
+said. `leafpage.py` keeps the pages, in WSL on this machine.
+
+    check.py MAIN MINE ROUNDS [NAME…]
+
+MAIN and MINE are commits. Each check starts on a page of its own. Nothing here judges:
+the log holds the words, and `=== NAME BUILD ROUND` starts each check.
+"""
+
+import base64
+import json
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from multiprocessing.connection import Client
+
+WSL = ["wsl", "-d", "leaf", "-u", "root", "--exec"]
+HERE = "/listen/leafpage.py"
+
+
+def linux(*command: str) -> str:
+    done = subprocess.run(
+        [*WSL, *command], capture_output=True, encoding="utf-8", check=False
+    )
+    if done.returncode:
+        raise RuntimeError(clean(f"{done.stdout}{done.stderr}"))
+    return done.stdout
+
+
+def clean(text: str) -> str:
+    """The text without a page's address, whose key lets anyone in who can reach it."""
+    return re.sub(r"(127\.0\.0\.1|localhost):\d+\S*", "ADDRESS", text)
+
+
+def desk(*command: str) -> str | tuple[bytes, str]:
+    with Client(("127.0.0.1", 7001)) as machine:
+        machine.send(command)
+        answer = machine.recv()
+    if isinstance(answer, Exception):
+        raise answer
+    return answer
+
+
+class Person:
+    def __init__(self, build: str, name: str) -> None:
+        self.build = build
+        self.focus_mode = False
+        made = json.loads(linux("python3", HERE, "new", build, name))
+        self.page = made["page"]
+        desk("open", made["url"])
+        self.press("Ctrl", note="stops the page being read out")
+        self.press("Ctrl+Home")
+
+    def hear(self, how: str, *what: str, note: str = "") -> str:
+        said = str(desk("hear", how, *what))
+        lines = [
+            clean(line[9:].strip())
+            for line in said.splitlines()
+            if not line.startswith("keys so far")
+        ]
+        for line in lines:
+            if line in ("Focus mode", "Browse mode"):
+                self.focus_mode = line == "Focus mode"
+        shown = f"{how} {' '.join(what)}" + (f"  [{note}]" if note else "")
+        print(f"{shown}\n" + "".join(f"      {line}\n" for line in lines), end="")
+        sys.stdout.flush()
+        return "\n".join(lines)
+
+    def press(self, *keys: str, note: str = "") -> str:
+        return self.hear("press", *keys, note=note)
+
+    def type(self, words: str) -> str:
+        return self.hear("type", words)
+
+    def wait(self, seconds: float = 1) -> str:
+        return self.hear("wait", str(seconds))
+
+    def leaf(self, *arguments: str) -> dict:
+        packed = json.dumps([self.build, *arguments]).encode()
+        made = linux("python3", HERE, "leaf", base64.b64encode(packed).decode())
+        return json.loads(made)
+
+    def events(self) -> list[dict]:
+        log = linux("cat", f"{self.page}/events.jsonl")
+        return [json.loads(line) for line in log.splitlines()]
+
+    def to(self, words: str, key: str = "Down", most: int = 25) -> None:
+        for _ in range(most):
+            if words in self.press(key):
+                return
+        self.look()
+        raise LookupError(f"never reached {words!r}")
+
+    def select(self, words: str, line: str) -> None:
+        """Select the line's first words natively, as Chrome itself holds them."""
+        self.to(line)
+        self.press("NVDA+Shift+F10")
+        self.press(*["Ctrl+Shift+Right"] * len(words.split()))
+        self.wait()
+
+    def passed(self, *keys: str) -> str:
+        """Give each key to the page rather than to NVDA."""
+        return self.press(*(k for key in keys for k in ("NVDA+F2", key)))
+
+    def browse(self) -> None:
+        if self.focus_mode:
+            self.press("NVDA+Space", note="the script's, to go on")
+
+    def after_close(self) -> None:
+        self.press("Down")
+        self.press("h")
+        self.press("Up")
+
+    def look(self) -> None:
+        _, tree = desk("look")
+        print("  -- the window in front:")
+        print("".join(f"  | {clean(line)}\n" for line in str(tree).splitlines()[:260]))
+
+
+HALL, FOOD = "The hall is booked for the third.", "The caterer wants a number"
+Check = Callable[[Person], None]
+CHECKS: dict[str, Check] = {}
+
+
+def check(work: Check) -> Check:
+    CHECKS[work.__name__.replace("_", "-")] = work
+    return work
+
+
+def comment(p: Person) -> None:
+    p.select("The hall is booked", HALL)
+    p.passed("c")
+    p.type("How many chairs?")
+
+
+@check
+def a_sent(p: Person) -> None:
+    """A, F (the comment box) and C (straight after, reloaded, resolved)."""
+    comment(p)
+    p.press("Enter")
+    p.press("Escape")
+    p.after_close()
+    p.browse()
+    p.press("Ctrl+Home")
+    p.to("The hall is booked")
+    p.press("NVDA+Up", note="C: the line alone")
+    p.press("F5")
+    p.press("Ctrl")
+    p.press("Ctrl+Home")
+    p.to("The hall is booked")
+    p.press("NVDA+Up", note="C: the line alone, reloaded")
+    thread = next(e["id"] for e in p.events() if e["kind"] == "comment")
+    p.leaf("thread", "resolve", p.page, thread)
+    p.wait()
+    p.press("Up")
+    p.press("Down", note="C: the line, resolved")
+    p.press("NVDA+Up")
+
+
+@check
+def a_unsent(p: Person) -> None:
+    comment(p)
+    p.press("Escape")
+    p.press("Escape")
+    p.after_close()
+
+
+@check
+def a_button(p: Person) -> None:
+    comment(p)
+    p.press("Tab")
+    p.press("Enter")
+    p.press("Escape")
+    p.after_close()
+
+
+@check
+def a_reply(p: Person) -> None:
+    """A from the thread's card, and F (the reply box)."""
+    comment(p)
+    p.press("Enter")
+    for _ in range(9):
+        if "Reply" in p.press("Tab"):
+            break
+    p.type("Eighty or so.")
+    p.press("Enter")
+    p.press("Escape")
+    p.after_close()
+
+
+@check
+def a_search(p: Person) -> None:
+    p.passed("/")
+    p.type("caterer")
+    p.press("Enter")
+    p.after_close()
+
+
+@check
+def d(p: Person) -> None:
+    p.press("x")
+    p.press("x")
+    p.press("Space")
+    p.wait()
+    p.browse()
+    p.press("Ctrl+Home")
+    p.to("The band plays")
+    for _ in range(9):
+        p.press("Down")
+    p.to("The letter", "h")
+    p.press("Down")
+    p.to("Edit", "b")
+    p.press("Enter")
+    p.press("Ctrl+End")
+    p.type(" Bring a dish.")
+    p.press("Ctrl+Enter")
+    p.press("Escape")
+    p.browse()
+    p.press("Ctrl+Home")
+    p.to("The letter", "h")
+    for _ in range(5):
+        p.press("Down")
+
+
+@check
+def f_page(p: Person) -> None:
+    p.press("NVDA+F2", "g", "NVDA+F2", "Shift+c")
+    p.look()
+
+
+def hear_message(p: Person, words: str) -> None:
+    p.press("NVDA+Down", note="reads on from here")
+    p.leaf("thread", "create", p.page, "--title", "Supper", "--text", words)
+    p.wait()
+    p.wait(3)
+
+
+@check
+def g(p: Person) -> None:
+    hear_message(p, "I changed the route.")
+    p.press("Ctrl+Home")
+    hear_message(
+        p,
+        "The caterer rang back this morning and can do eighty plates, as long as we"
+        " say by Friday which of the two menus we would like and whether anyone needs"
+        " theirs without nuts. I said we would. The band is fine too.",
+    )
+    p.press("Ctrl+Home")
+    hear_message(p, "- Book the hall\n- Ring the caterer\n- Tell the band")
+    p.press("Ctrl", note="nothing is being read now")
+    p.leaf("thread", "create", p.page, "--title", "Menu", "--text", "I chose the soup.")
+    p.wait(2)
+
+
+@check
+def h(p: Person) -> None:
+    p.leaf(
+        "thread",
+        "create",
+        p.page,
+        "--quote",
+        "The band plays at nine.",
+        "--title",
+        "The band",
+        "--text",
+        "They asked for ten.",
+    )
+    p.press("t", note="the table")
+    for _ in range(10):
+        p.press("Down")
+    p.press("Ctrl+Home")
+    p.press("t")
+    p.press("Ctrl+Alt+Down", "Ctrl+Alt+Right")
+    for _ in range(3):
+        p.press("Ctrl+Alt+Right")
+    p.press("Ctrl+Home")
+    p.passed("o")
+    p.wait()
+    p.browse()
+    for _ in range(3):
+        p.press("NVDA+Up")
+        p.press("Down")
+    p.look()
+
+
+@check
+def b_letter(p: Person) -> None:
+    """B, going to the button by NVDA's own key for a button."""
+    p.select("It holds eighty people", "It holds eighty people")
+    p.to("Comment", "b")
+    p.press("Enter")
+    p.wait()
+
+
+@check
+def b_tab(p: Person) -> None:
+    """B, going to the button by Tab in browse mode."""
+    p.select("It holds eighty people", "It holds eighty people")
+    for _ in range(6):
+        if "Comment" in p.press("Tab"):
+            break
+    p.press("Enter")
+    p.wait()
+
+
+@check
+def b_focus(p: Person) -> None:
+    """B, going to the button by Tab in focus mode."""
+    p.select("It holds eighty people", "It holds eighty people")
+    p.press("NVDA+Space")
+    for _ in range(6):
+        if "Comment" in p.press("Tab"):
+            break
+    p.press("Enter")
+    p.wait()
+
+
+@check
+def box_untouched(p: Person) -> None:
+    p.select("The hall is booked", HALL)
+    p.look()
+    for _ in range(9):
+        p.press("Down")
+    for _ in range(3):
+        p.press("Up")
+    p.press("Ctrl+Home")
+    for _ in range(5):
+        p.press("Down")
+    p.press("Ctrl+End")
+    for _ in range(8):
+        p.press("Up")
+
+
+@check
+def box_read(p: Person) -> None:
+    """The box typed in, then left by NVDA+Space to read on."""
+    comment(p)
+    p.press("NVDA+Space")
+    for _ in range(7):
+        p.press("Down")
+    for _ in range(7):
+        p.press("Up")
+    p.press("Ctrl+Home")
+    p.press("h")
+    p.press("NVDA+Ctrl+Space", note="out of what holds this")
+    p.press("Down")
+
+
+def main() -> None:
+    mainline, mine, rounds, *names = sys.argv[1:]
+    with subprocess.Popen([*WSL, "sleep", "infinity"]) as awake:
+        print(linux("python3", HERE, "setup", f"main={mainline}", f"mine={mine}"))
+        for turn in range(1, int(rounds) + 1):
+            for name in names or CHECKS:
+                for build in ("main", "mine"):
+                    print(f"\n=== {name} {build} {turn}", flush=True)
+                    began = time.monotonic()
+                    try:
+                        person = Person(build, f"{name}-{turn}")
+                        CHECKS[name](person)
+                    except (LookupError, RuntimeError, OSError) as error:
+                        print(f"!!! {clean(str(error))}")
+                    finally:
+                        # A tab left open would go on saying its own news.
+                        desk("hear", "press", "Ctrl+w")
+                    print(f"({time.monotonic() - began:.0f} s)", flush=True)
+        awake.kill()
+
+
+if __name__ == "__main__":
+    main()

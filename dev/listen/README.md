@@ -74,3 +74,10 @@ number of keys so far. What NVDA says later is in the next `hear`.
 `gh workflow run phone.yaml --ref BRANCH -f selftest=true` lets nobody in. It goes through
 `selftest.html` by `hear` alone, in both browsers, first directly and then over SSH, and
 prints everything it heard to the run's log.
+
+## Hear two builds of Leaf
+
+`gh workflow run phone.yaml --ref BRANCH -f check="MAIN MINE ROUNDS"` lets nobody in. Leaf
+runs in WSL 2 on the same machine, from the two commits named, and `check.py` presses the
+same keys on a page of each. The log holds what NVDA said. Names of checks after `ROUNDS`
+run those alone.

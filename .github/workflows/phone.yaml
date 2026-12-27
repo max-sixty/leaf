@@ -14,13 +14,16 @@ on:
         description: Try the machine out on a page of its own, and let nobody in
         type: boolean
         default: false
+      check:
+        description: 'Hear two builds of Leaf: MAIN MINE ROUNDS [NAME...] (`dev/listen/check.py`)'
+        default: ""
 
 permissions: {}
 
 jobs:
   listen:
     runs-on: windows-2025
-    timeout-minutes: 135
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -28,6 +31,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Leaf doesn't run on Windows itself.
+      - name: Start Linux
+        if: inputs.check
+        timeout-minutes: 12
+        run: |
+          export MSYS_NO_PATHCONV=1 WSL_UTF8=1
+          wsl --version || true
+          curl -fsSL -o /c/linux.tar.gz https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz
+          wsl --import leaf 'C:\linux' 'C:\linux.tar.gz' --version 2
+          wsl -d leaf -u root --exec uname -a
+          wsl -d leaf -u root --exec mkdir -p /listen
+          wsl -d leaf -u root --exec sh -c 'cat > /listen/leafpage.py' < dev/listen/leafpage.py
 
       - name: Install NVDA and the commands
         shell: pwsh
@@ -55,7 +71,16 @@ jobs:
             said=
           done
 
+      - name: Hear the pages
+        if: inputs.check
+        env:
+          CHECK: ${{ inputs.check }}
+        run: |
+          read -ra check <<< "$CHECK"
+          PYTHONUTF8=1 python 'C:\listen\check.py' "${check[@]}"
+
       - name: Let in the key's holder
+        if: "!inputs.check"
         env:
           KEY: ${{ inputs.key }}
           SELFTEST: ${{ inputs.selftest }}
@@ -118,14 +143,14 @@ jobs:
           retention-days: 5
 
       - name: Open the door
-        if: "!inputs.selftest"
+        if: "!inputs.selftest && !inputs.check"
         run: |
           cd /c/door
           curl -fsSL -o cloudflared.exe https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe
           ./cloudflared.exe tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel.log 2>&1 &
           until host=$(grep -oE '[a-z0-9.-]+\.trycloudflare\.com ' tunnel.log); do kill -0 $!; sleep 1; done
           echo "$host$(cat host.pub)" > public/known_hosts
-      - if: "!inputs.selftest"
+      - if: "!inputs.selftest && !inputs.check"
         uses: actions/upload-artifact@v7
         with:
           name: door
@@ -133,7 +158,7 @@ jobs:
           retention-days: 1
 
       - name: Wait until nobody has been connected for five minutes
-        if: "!inputs.selftest"
+        if: "!inputs.selftest && !inputs.check"
         run: |
           last=0
           while ((SECONDS < 7200 && SECONDS - last < 300)); do

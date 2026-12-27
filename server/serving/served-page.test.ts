@@ -4,7 +4,7 @@
  * `tabEvents`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Result, type Scope } from "effect";
+import { Effect, FileSystem, Layer, Result, Schema, type Scope } from "effect";
 import { describe, expect, it } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { activateSource } from "../records/activation";
@@ -35,6 +35,13 @@ import {
   servedEvent,
   tabEvents,
 } from "./served-page";
+import {
+  ServedEvent,
+  ServedLivePage,
+  ServedMessage,
+  ServedReading,
+  ServedWorkflow,
+} from "./served-state";
 
 const NOW = "2026-06-01T12:00:00+00:00";
 
@@ -816,4 +823,127 @@ describe("a thread on an element its version no longer holds", () => {
         expect((yield* thread(1)).gone_element).toBeNull();
       }),
     ));
+});
+
+describe("served-state Effect schemas", () => {
+  const decodeStrict = <S extends Schema.Codec<unknown, unknown, never, never>>(
+    schema: S,
+    value: unknown,
+  ) => Schema.decodeUnknownSync(schema, { onExcessProperty: "error" })(value);
+
+  const BASE_COMMENT = {
+    attention: true,
+    id: "c1",
+    ts: NOW,
+    author: "user",
+    kind: "comment",
+    seq: 1,
+    revision: 1,
+    text: "Hello",
+  };
+
+  it("enforces kernel event schemas, served message relaxation, and excess-property closure", () => {
+    expect(() => decodeStrict(ServedEvent, BASE_COMMENT)).not.toThrow();
+    expect(() => decodeStrict(ServedEvent, { ...BASE_COMMENT, extra: 1 })).toThrow();
+    expect(() => decodeStrict(ServedEvent, { ...BASE_COMMENT, seq: 0 })).toThrow();
+    expect(() => decodeStrict(ServedEvent, { ...BASE_COMMENT, text: "" })).toThrow();
+
+    // Served messages accept empty text (withdrawn or deleted) and reject unknown fields.
+    const withdrawn = {
+      ...BASE_COMMENT,
+      text: "",
+      content_version: "c1",
+      withdrawn: { id: "u1", ts: NOW, was: "Hello" },
+    };
+    expect(() => decodeStrict(ServedMessage, withdrawn)).not.toThrow();
+    expect(() => decodeStrict(ServedMessage, { ...withdrawn, bogus: true })).toThrow();
+    expect(() =>
+      decodeStrict(ServedMessage, {
+        ...withdrawn,
+        withdrawn: { ...withdrawn.withdrawn, bogus: 1 },
+      }),
+    ).toThrow();
+  });
+
+  it("enforces WorkflowLine pairing, DataSource mutual exclusion, and LivePage URI format", () => {
+    const workflow = {
+      id: "w1",
+      input: "c1",
+      message: "c1",
+      seq: 1,
+      revision: 1,
+      subject: { kind: "widget", id: "opt" },
+      coordinate: ["opt", "choose", "widget"],
+      task: "c1",
+      state: "running",
+      reason: null,
+      taken_in: true,
+      ts: NOW,
+      delivery_seq: 1,
+      delivery_session: null,
+      delivery_turn: null,
+      handed_seq: null,
+      detail: "Working",
+      detail_seq: 2,
+      agent: null,
+      session: null,
+      failure: null,
+      started_by: [],
+      thread: null,
+    };
+    expect(() => decodeStrict(ServedWorkflow, workflow)).not.toThrow();
+    expect(() =>
+      decodeStrict(ServedWorkflow, { ...workflow, detail_seq: null }),
+    ).toThrow();
+    expect(() =>
+      decodeStrict(ServedWorkflow, { ...workflow, revision: null }),
+    ).toThrow();
+
+    const DataSources = ServedReading.fields.data;
+    const meta = { contract: "c", revision: "r1", run: "run1", updated: NOW };
+    expect(() =>
+      decodeStrict(DataSources, {
+        version: "v1",
+        sources: { a: { ...meta, value: 1 } },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      decodeStrict(DataSources, {
+        version: "v1",
+        sources: { a: { ...meta, value: 1, error: "both" } },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeStrict(DataSources, { version: "v1", sources: { a: meta } }),
+    ).toThrow();
+
+    const livePage = {
+      page_key: "abc",
+      url: "http://127.0.0.1:41234/page/",
+      title: "Page",
+      claim_session: null,
+      session_name: null,
+      session_cwd: null,
+      agent: "Agent",
+      activity: {
+        presence: "away",
+        state: "idle",
+        reason: null,
+        intervention: null,
+        detail: "",
+        observed: "",
+        observed_kind: null,
+        counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+        ts: null,
+        next_transition_at: null,
+      },
+      questions: [],
+      threads: { open: 0, unread: 0 },
+      unread_threads: [],
+    };
+    expect(() => decodeStrict(ServedLivePage, livePage)).not.toThrow();
+    expect(() =>
+      decodeStrict(ServedLivePage, { ...livePage, url: "not a url" }),
+    ).toThrow();
+  });
 });

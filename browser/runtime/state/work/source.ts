@@ -4,6 +4,7 @@
    before the server reads its gesture. The source owns the answer's shape, so selection
    preserves that relationship for every reader. */
 import type {
+  CompleteUnion,
   ServedQuestion,
   ServedTask,
   ServedWorkflow,
@@ -14,7 +15,7 @@ import type {
 export type Question = ServedQuestion;
 /** A task on the agent, which an update opened or the agent opened itself
  * (server/records/tasks.ts). */
-export type Task = ServedTask;
+export type Task = CompleteUnion<ServedTask>;
 
 /** Whether a record is a task, on the agent's side, rather than a question
  * (server/records/standing.ts, `isTask`). */

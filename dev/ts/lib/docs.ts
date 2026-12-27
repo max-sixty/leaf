@@ -56,11 +56,11 @@ export const WORKED_EXAMPLES = "examples";
 
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
 const KERNEL_REGISTRY_PATH = path.join(ASSETS_DIR, "runtime", "kernel-registry.json");
-export const SERVED_SCHEMA_PATH = path.join(
+const SERVED_SCHEMA_SOURCE = path.join(
   REPO_ROOT,
   "server",
   "serving",
-  "state.schema.json",
+  "served-state.ts",
 );
 const INTERACTION_SCHEMA_PATH = path.join(
   REPO_ROOT,
@@ -416,6 +416,58 @@ const kindLabel = (schema: JsonObject, kind: string): string => {
   return kind;
 };
 
+const ANNOTATION_KEYS = new Set([
+  "description",
+  "title",
+  "default",
+  "examples",
+  "readOnly",
+  "writeOnly",
+]);
+
+/**
+ * Flatten Effect's `allOf` annotation wrapper (`{ allOf: [{ $ref }, { description }] }`
+ * or `{ type, allOf: [{ description }] }`) so `typeLabel` and `fieldRows` see the
+ * underlying schema and its field description directly.
+ */
+const flattenAnnotations = (obj: JsonObject): JsonObject => {
+  if (!Array.isArray(obj["allOf"])) return obj;
+  const out: JsonObject = { ...obj };
+  const remaining: Array<unknown> = [];
+  for (const part of obj["allOf"]) {
+    if (!Predicate.isObject(part)) {
+      remaining.push(part);
+      continue;
+    }
+    const keys = Object.keys(part);
+    if (keys.length > 0 && keys.every((key) => ANNOTATION_KEYS.has(key))) {
+      for (const [key, value] of Object.entries(part)) {
+        if (!Object.hasOwn(out, key)) out[key] = value;
+      }
+    } else {
+      remaining.push(part);
+    }
+  }
+  if (remaining.length === 0) {
+    delete out["allOf"];
+    return out;
+  }
+  if (
+    remaining.length === 1 &&
+    Predicate.isObject(remaining[0]) &&
+    !Object.hasOwn(out, "$ref") &&
+    !Object.hasOwn(out, "type") &&
+    !Object.hasOwn(out, "anyOf") &&
+    !Object.hasOwn(out, "oneOf") &&
+    !Object.hasOwn(out, "properties")
+  ) {
+    delete out["allOf"];
+    return { ...(remaining[0] as JsonObject), ...out };
+  }
+  out["allOf"] = remaining;
+  return out;
+};
+
 const typeLabel = (schema: unknown): string => {
   if (
     schema === true ||
@@ -425,7 +477,7 @@ const typeLabel = (schema: unknown): string => {
   }
   if (schema === false) return "nothing";
   if (!Predicate.isObject(schema)) return "any";
-  const obj = schema as JsonObject;
+  const obj = flattenAnnotations(schema as JsonObject);
   if (typeof obj["$ref"] === "string") return schemaReference(obj["$ref"]);
   if (Object.hasOwn(obj, "const")) {
     return `<code>${escapeHtmlFull(JSON.stringify(obj["const"]))}</code>`;
@@ -495,21 +547,89 @@ type FieldRow =
   | readonly [note: string]
   | readonly [fieldPath: string, type: string, required: boolean, description: string];
 
+/**
+ * When an Effect `Schema.Union` of structs has no top-level `properties`, factor
+ * fields with identical schema and requiredness across every branch to the top
+ * so each variant lists only what differs.
+ */
+const factorUnionBranches = (obj: JsonObject): JsonObject => {
+  if (Object.hasOwn(obj, "properties")) return obj;
+  const key = Array.isArray(obj["anyOf"])
+    ? "anyOf"
+    : Array.isArray(obj["oneOf"])
+      ? "oneOf"
+      : null;
+  if (key === null) return obj;
+  const branches = obj[key] as ReadonlyArray<unknown>;
+  if (
+    branches.length < 2 ||
+    !branches.every(
+      (b) =>
+        Predicate.isObject(b) && Predicate.isObject((b as JsonObject)["properties"]),
+    )
+  ) {
+    return obj;
+  }
+  const typed = branches as ReadonlyArray<JsonObject>;
+  const reqSets = typed.map(
+    (b) =>
+      new Set(
+        Array.isArray(b["required"]) ? (b["required"] as ReadonlyArray<string>) : [],
+      ),
+  );
+  const firstProps = typed[0]!["properties"] as JsonObject;
+  const sharedProps: JsonObject = {};
+  const sharedReq: Array<string> = [];
+  for (const [name, field] of Object.entries(firstProps)) {
+    const isReq = reqSets[0]!.has(name);
+    if (
+      typed.every(
+        (b, i) =>
+          Equal.equals((b["properties"] as JsonObject)[name], field) &&
+          reqSets[i]!.has(name) === isReq,
+      )
+    ) {
+      sharedProps[name] = field;
+      if (isReq) sharedReq.push(name);
+    }
+  }
+  if (Object.keys(sharedProps).length === 0) return obj;
+  return {
+    ...obj,
+    properties: sharedProps,
+    ...(sharedReq.length > 0 ? { required: sharedReq } : {}),
+    [key]: typed.map((b) => {
+      const props = Object.fromEntries(
+        Object.entries(b["properties"] as JsonObject).filter(
+          ([name]) => !Object.hasOwn(sharedProps, name),
+        ),
+      );
+      const req = (
+        Array.isArray(b["required"]) ? (b["required"] as ReadonlyArray<string>) : []
+      ).filter((name) => !Object.hasOwn(sharedProps, name));
+      return { ...b, properties: props, required: req };
+    }),
+  };
+};
+
 const fieldRows = (
   schema: unknown,
   fieldPath = "",
   skip: ReadonlySet<string> = new Set(),
 ): Array<FieldRow> => {
   if (!Predicate.isObject(schema)) return [];
-  const obj = schema as JsonObject;
+  const obj = factorUnionBranches(flattenAnnotations(schema as JsonObject));
   const rows: Array<FieldRow> = [];
   const required = new Set(
     Array.isArray(obj["required"]) ? (obj["required"] as ReadonlyArray<string>) : [],
   );
   const props = obj["properties"];
   if (Predicate.isObject(props)) {
-    for (const [name, field] of Object.entries(props as JsonObject)) {
+    for (const [name, rawField] of Object.entries(props as JsonObject)) {
       if (skip.has(name)) continue;
+      const field = Predicate.isObject(rawField)
+        ? flattenAnnotations(rawField as JsonObject)
+        : rawField;
       const at = fieldPath ? `${fieldPath}.${name}` : name;
       const description =
         Predicate.isObject(field) &&
@@ -667,39 +787,48 @@ const schemaEntry = (
 
 interface ServerSchemasModule {
   readonly readServerSchemas: () => Promise<{
+    readonly served: JsonObject;
     readonly records: Readonly<
       Record<string, { readonly since: number; readonly schema: JsonObject }>
     >;
   }>;
 }
 
+const loadServerSchemas = tryAsync(async () => {
+  const mod = (await import(
+    pathToFileURL(SERVER_SCHEMAS_MODULE).href
+  )) as ServerSchemasModule;
+  return mod.readServerSchemas();
+});
+
 /** Every numbered `@<since>` record declared across `server/`, from `build/browser/server-schemas.mjs`. */
 export const declaredRecordSchemas: Effect.Effect<
   ReadonlyMap<string, { readonly since: number; readonly schema: JsonObject }>,
   CliError.UserError
-> = tryAsync(async () => {
-  const mod = (await import(
-    pathToFileURL(SERVER_SCHEMAS_MODULE).href
-  )) as ServerSchemasModule;
-  const { records } = await mod.readServerSchemas();
-  return new Map(Object.entries(records));
-});
+> = Effect.map(loadServerSchemas, ({ records }) => new Map(Object.entries(records)));
 
-const servedEntries = (): Array<string> => {
-  const schema = structuredClone(readJsonObject(SERVED_SCHEMA_PATH));
-  const definitions = schema["$defs"] as Record<string, JsonObject>;
-  delete schema["$defs"];
-  delete schema["$schema"];
-  return [
-    schemaEntry("served-state", "<code>GET /api/state</code>", schema, [], {
-      collapsed: false,
-      gist: true,
-    }),
-    ...Object.entries(definitions).map(([name, definition]) =>
-      schemaEntry(`served-${name}`, `<code>${name}</code>`, definition),
-    ),
-  ];
-};
+/** The served-state JSON Schema compiled from `server/serving/served-state.ts`. */
+export const servedStateSchema: Effect.Effect<JsonObject, CliError.UserError> =
+  Effect.map(loadServerSchemas, ({ served }) => served);
+
+const servedEntries: Effect.Effect<Array<string>, CliError.UserError> = Effect.map(
+  servedStateSchema,
+  (raw) => {
+    const schema = structuredClone(raw);
+    const definitions = schema["$defs"] as Record<string, JsonObject>;
+    delete schema["$defs"];
+    delete schema["$schema"];
+    return [
+      schemaEntry("served-state", "<code>GET /api/state</code>", schema, [], {
+        collapsed: false,
+        gist: true,
+      }),
+      ...Object.entries(definitions).map(([name, definition]) =>
+        schemaEntry(`served-${name}`, `<code>${name}</code>`, definition),
+      ),
+    ];
+  },
+);
 
 const eventEntries = (): Array<string> => {
   const kinds = (kernelRegistry()["$events"] as JsonObject)["kinds"] as Record<
@@ -800,7 +929,7 @@ const renderSchemaList = (
 ): Effect.Effect<Array<string>, CliError.UserError> => {
   switch (name) {
     case "served":
-      return tryUser(servedEntries);
+      return servedEntries;
     case "events":
       return tryUser(eventEntries);
     case "records":
@@ -855,7 +984,7 @@ export const productDocInputs = (source: string): Array<string> => {
     ...examples,
     ...(hasComposed || hasPackaged ? registries() : []),
     ...(hasSchemas
-      ? [SERVED_SCHEMA_PATH, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
+      ? [SERVED_SCHEMA_SOURCE, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
       : []),
     ...(hasQuoted ? promptReferences() : []),
   ];

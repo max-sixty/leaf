@@ -1,7 +1,7 @@
 /** Derive structural TypeScript records from the kernel's admission schema for each
  * event record (`$events.kinds` in browser/runtime/kernel-registry.json), which the page
  * protocol holds, and the state the server serves the runtime
- * (server/serving/state.schema.json), which it doesn't; and the values of
+ * (`server/serving/served-state.ts`), which it doesn't; and the values of
  * each page-wide declaration an author writes (`$authored`), and package data
  * contracts (each package's `registry.json`, `$data.contracts`). Value constraints
  * (patterns, ranges, and conditional clauses) stay with the schemas' readers. Widget
@@ -32,6 +32,7 @@ export const ANNOTATIONS = new Set([
   "$schema",
   "$id",
   "$comment",
+  "default",
 ]);
 
 function reference(ref) {
@@ -60,6 +61,24 @@ function typeOf(input, referenceName = reference) {
   if (Object.keys(schema).length === 0) return "unknown";
   if ("const" in schema) return JSON.stringify(schema.const);
   if (schema.enum) return schema.enum.map(JSON.stringify).join(" | ");
+  if (schema.allOf) {
+    const { allOf, ...rest } = schema;
+    const parts = [...(Object.keys(rest).length ? [rest] : []), ...allOf]
+      .map((part) =>
+        typeof part === "object" && part !== null
+          ? Object.fromEntries(
+              Object.entries(part).filter(([key]) => !ANNOTATIONS.has(key)),
+            )
+          : part,
+      )
+      .filter(
+        (part) =>
+          typeof part !== "object" || part === null || Object.keys(part).length > 0,
+      );
+    if (parts.length === 0) return "unknown";
+    if (parts.length === 1) return typeOf(parts[0], referenceName);
+    return parts.map((part) => typeOf(part, referenceName)).join(" & ");
+  }
   if (schema.anyOf || schema.oneOf) {
     const { anyOf, oneOf, ...base } = schema;
     return (anyOf ?? oneOf)
@@ -68,8 +87,12 @@ function typeOf(input, referenceName = reference) {
           {
             ...base,
             ...branch,
-            properties: { ...base.properties, ...branch.properties },
-            required: [...(base.required ?? []), ...(branch.required ?? [])],
+            ...(base.properties || branch.properties
+              ? { properties: { ...base.properties, ...branch.properties } }
+              : {}),
+            ...(base.required || branch.required
+              ? { required: [...(base.required ?? []), ...(branch.required ?? [])] }
+              : {}),
           },
           referenceName,
         ),
@@ -100,7 +123,7 @@ function typeOf(input, referenceName = reference) {
     case "array":
       if (schema.prefixItems) {
         const tuple = schema.prefixItems.map((item) => typeOf(item, referenceName));
-        if (schema.items !== false)
+        if (schema.items !== false && schema.maxItems !== schema.prefixItems.length)
           tuple.push(`...(${typeOf(schema.items ?? {}, referenceName)})[]`);
         return `readonly [${tuple.join(", ")}]`;
       }
@@ -237,12 +260,12 @@ function serverSchemas(root) {
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { references, verb, records, widget } = serverSchemas(root);
+  const { references, served, verb, records, widget } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
     authored: $authored,
-    served: await read("server/serving/state.schema.json"),
+    served,
     verb,
     widget,
     // The anchored comment box's draft (`$events.draft`) beside the server's records.
@@ -317,5 +340,5 @@ async function packageDataTypes(root) {
 }
 
 export async function contractTypes(root, { events, authored, served, verb, widget }) {
-  return `/* Generated from kernel-registry.json, state.schema.json and VerbSpecSchema by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+  return `/* Generated from kernel-registry.json, served-state.ts and VerbSpecSchema by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
 }

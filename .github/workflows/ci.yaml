@@ -7,9 +7,9 @@ name: ci
 #   `journeys` tests it edits;
 # - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
-#   the tests over their directory's budget; `test-e2e` runs Linux Playwright across
-#   shards, `test-macos` and `test-macos-e2e` run them on macOS too, and `test-firefox`
-#   and `test-firefox-e2e` run those that take the `browser` fixture in Firefox.
+#   the tests over their directory's budget; `test-macos` and `test-macos-e2e` run them
+#   on macOS too, and `test-firefox` and `test-firefox-e2e` run those that take the
+#   `browser` fixture in Firefox.
 #   The daily schedule also runs the benchmark (`bench`), whose readings gate
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
@@ -25,7 +25,7 @@ on:
   workflow_call:
     inputs:
       main:
-        description: Run only `test` and `test-e2e`, without the `nightly` tier, as `main-suite` does
+        description: Run only `test`, without the `nightly` tier, as `main-suite` does
         type: boolean
   workflow_dispatch:
     inputs:
@@ -107,18 +107,20 @@ jobs:
         run: pnpm run test:server
 
       # Smoke runs unconditionally without `--only-changed` on pull requests so
-      # runtime-only changes still hit the real-browser gate. Non-PR runs execute
-      # Playwright (including `smoke`) across the sharded `test-e2e` matrix job below.
+      # runtime-only changes still hit the real-browser gate. Non-PR runs include
+      # `--project=smoke` in the single E2E step below so a smoke failure's traces
+      # are not cleared by a second Playwright run.
       - name: Run Playwright smoke tests
         if: github.event_name == 'pull_request'
         run: eatmydata pnpm run test:e2e --workers=3 --project=smoke
 
       - name: Run Playwright E2E tests
-        if: github.event_name == 'pull_request'
+        if: *goes-on
         run: >-
           eatmydata pnpm run test:e2e --workers=3
-          --project=browser --project=firefox-main --project=webkit-main --project=journeys
-          --only-changed=HEAD^1
+          --project=browser --project=firefox-main --project=webkit-main
+          ${{ !inputs.main && '--project=journeys' || '' }}
+          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '--project=smoke' }}
 
       - uses: actions/cache@v6
         with:
@@ -216,9 +218,9 @@ jobs:
           pnpm run check:hooks
 
       - name: Summarize where the suite's time went
-        if: (success() || failure()) && hashFiles('.tmp/test-results/results.xml') != ''
+        if: (success() || failure()) && (hashFiles('.tmp/test-results/results.xml') != '' || hashFiles('.tmp/test-results/playwright-results.json') != '')
         run: |
-          uv run leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
+          dev/leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
           { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload pytest results
@@ -226,49 +228,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: pytest-results-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .tmp/test-results/
-          if-no-files-found: ignore
-          retention-days: 30
-
-  # Sharded Linux Playwright suite for `main-suite`, daily `schedule`, and manual
-  # dispatches. Splitting Playwright into its own sharded matrix keeps four-hour
-  # `main-suite` and daily runs well under the six-hour job cap.
-  test-e2e:
-    if: ${{ !inputs.flake && github.event_name != 'pull_request' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: 📂 Checkout code
-        uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Install eatmydata
-        run: sudo apt-get install -y eatmydata
-
-      - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-        run: >-
-          eatmydata pnpm run test:e2e --workers=3
-          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-          --project=smoke --project=browser --project=firefox-main --project=webkit-main
-          ${{ !inputs.main && '--project=journeys' || '' }}
-
-      - name: Summarize where the shard's time went
-        if: (success() || failure()) && hashFiles('.tmp/test-results/playwright-results.json') != ''
-        run: |
-          dev/leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
-          { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      # Keep the `pytest-results-` prefix so one download pattern fetches every job's traces.
-      - &upload-e2e-results
-        name: Upload Playwright results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: pytest-results-${{ github.job }}-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .tmp/test-results/
           if-no-files-found: ignore
           retention-days: 30
@@ -531,7 +490,16 @@ jobs:
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --project=smoke --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
-      - *upload-e2e-results
+      # Keep the `pytest-results-` prefix so one download pattern fetches every job's traces.
+      - &upload-e2e-results
+        name: Upload Playwright results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-results-${{ github.job }}-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tmp/test-results/
+          if-no-files-found: ignore
+          retention-days: 30
 
   # Every test that takes the `browser` fixture among its fixtures or as an engine
   # parameter, in Firefox: `--browser firefox` lends the worker's Firefox as `browser`

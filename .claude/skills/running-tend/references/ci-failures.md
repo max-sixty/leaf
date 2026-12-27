@@ -10,10 +10,10 @@ A red run on `main` affects whoever pulls next, so treat it as live
 (`tests/AGENTS.md`, **Run what the change needs**; every `test` job also runs
 `pnpm run check`).
 
-- **Two workflows.** `main-suite` runs `ci`'s `test` and sharded `test-e2e` jobs on
-  `main`'s tip every four hours. `ci`'s daily run executes every one of its tests plus
-  `journeys`, `nightly`, `test-macos`, sharded `test-macos-e2e`, `test-firefox`, sharded
-  `test-firefox-e2e`, and `dev-tests`. When both reports need diagnosis, `main-suite`'s
+- **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every four
+  hours. `ci`'s daily run executes every one of its tests plus `journeys`, `nightly`,
+  `test-macos`, sharded `test-macos-e2e`, `test-firefox`, sharded `test-firefox-e2e`,
+  and `dev-tests`. When both reports need diagnosis, `main-suite`'s
   owns the failures it shows; the daily report diagnoses only the rest, linking the
   other report and its causes. A `test-firefox` failure reproduces with
   `--browser firefox` on its node id, and a `test-firefox-e2e` failure reproduces with

@@ -16,10 +16,10 @@ Keep every test directory within its runtime budget and keep the scheduled
 macOS run).
 
 - **Per-test tier budgets.** Read the latest finished daily `ci` run
-  (`gh run list -w ci -e schedule`): the Linux `test` and `test-e2e` shard summaries
-  list tests over budget (`leaf-dev suite profile`). Ignore a single slow run
-  (contention); once a test is over budget in two daily runs, move it to `journeys/` or
-  speed it up. Open one pull request for the moves, listing each test and its times.
+  (`gh run list -w ci -e schedule`): its `test` summary lists tests over budget
+  (`leaf-dev suite profile`). Ignore a single slow run (contention); once a test is
+  over budget in two daily runs, move it to `journeys/` or speed it up. Open one
+  pull request for the moves, listing each test and its times.
 - **`test-macos-e2e` cap.** Moving tests adds to `journeys/`, which has no per-test
   budget; check the `test-macos-e2e` shards' durations against `globalTimeout` and run
   `leaf-dev suite profile` on their `pytest-results-test-macos-e2e-shard-*` artifacts.

@@ -5,7 +5,13 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { lintLiteralTimeouts, lintNoSleepAssertions, lintRepoFiles } from "./lint.ts";
+import {
+  lintLiteralTimeouts,
+  lintNoSleepAssertions,
+  lintPageScripts,
+  lintRepoFiles,
+  runtimeReach,
+} from "./lint.ts";
 
 const tempDirs: Array<string> = [];
 afterEach(() => {
@@ -163,5 +169,87 @@ async function okCases(page: any, context: any, expect: any, test: any) {
 }
 `;
     expect(lintLiteralTimeouts(ok, "tests/e2e/browser/ok.spec.ts")).toEqual([]);
+  });
+
+  it("refuses page code written as text that names the runtime", () => {
+    const reach = runtimeReach(`
+interface HTMLScriptElement { lfReadiness?: () => null; readonly lfParts: string }
+interface HTMLElementTagNameMap { "lf-chip": HTMLElement }
+interface DocumentEventMap { "lf-layout": Event }
+interface WindowEventMap { "pending-task": Event }
+`);
+    const bad = `
+const READ = "document.currentScript.lfReadiness()";
+const WAIT = \`(async () => { \${READ}; })()\`;
+const WIDGET = \`
+import { defineWidget } from "/runtime/effect-widget.js";
+\`;
+async function cases(page: any, serve: any, tag: string) {
+  await page.evaluate("import('/runtime/widget-api.js')");
+  await page.addInitScript({ content: "addEventListener('lf-layout', go)" });
+  await page.waitForFunction("window." + "x.lfParts");
+  await page.locator("p").evaluateAll(\`import(new URL("/probes/a.js", base).href)\`);
+  await page.evaluate(WAIT);
+  await serve({ files: { [\`page/widgets/\${tag}.js\`]: WIDGET } });
+  await serve({ files: { "page/a.js": 'dispatchEvent(new Event("pending-task"))' } });
+}
+`;
+    expect(
+      lintPageScripts(bad, "tests/e2e/browser/bad.spec.ts", reach).map((f) => [
+        f.code,
+        f.values["line"],
+      ]),
+    ).toEqual(
+      [2, 4, 8, 9, 10, 11, 14].map((line) => ["page-script-runtime-reach", line]),
+    );
+
+    const ok = `
+const WIDGET = \`import { defineWidget } from "/runtime/effect-widget.js";\`;
+async function okCases(page: any, serve: any, fixture: any, WIDGET2: string) {
+  await page.evaluate(() => document.currentScript!.lfReadiness());
+  await page.evaluate((name: string) => heard(name), "from '/runtime/a.js'");
+  await page.evaluate("document.querySelector('lf-chip').lfReadinessOfMine");
+  await serve('<script>addEventListener("lf-layout", go)</script>');
+  await serve({ files: { "page/widgets/lf-a.js": fixture("a"), "page/a.html": WIDGET } });
+  await page.evaluate(page.WIDGET);
+}
+`;
+    expect(lintPageScripts(ok, "tests/e2e/browser/ok.spec.ts", reach)).toEqual([]);
+    expect(() => runtimeReach("interface Window { other: string }")).toThrow(
+      "declares no lf property or no event",
+    );
+  });
+
+  it("reads hand-written page scripts and Python tools' for names of the runtime", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "leaf-lint-reach-"));
+    tempDirs.push(root);
+    const files: ReadonlyArray<readonly [name: string, source: string]> = [
+      // The names are `runtime-globals.ts`'s own.
+      [
+        "tests/some_watch.js",
+        "/* a comment on\n * `lf-layout` */\nel.lfReadiness(); // el.lfParts\n",
+      ],
+      ["dev/leaf_dev/tool.py", "page.evaluate(\"import('/runtime/widget-api.js')\")\n"],
+      [
+        "dev/leaf_dev/in_page/typed.js",
+        'import { a } from "/runtime/widget-api.js";\n',
+      ],
+      ["dev/ts/commands/tool.ts", 'page.evaluate("root.lfDrawn");\n'],
+      ["server/a.ts", 'page.evaluate("root.lfDrawn");\n'],
+    ];
+    const paths = files.map(([name, source]) => {
+      const file = path.join(root, name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, source);
+      return file;
+    });
+    const findings = await Effect.runPromise(
+      lintRepoFiles(root, paths).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(findings.map((f) => [f.code, f.at, f.values["line"]])).toEqual([
+      ["page-script-runtime-reach", "tests/some_watch.js", 3],
+      ["page-script-runtime-reach", "dev/leaf_dev/tool.py", 1],
+      ["page-script-runtime-reach", "dev/ts/commands/tool.ts", 1],
+    ]);
   });
 });

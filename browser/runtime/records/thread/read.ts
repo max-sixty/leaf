@@ -24,11 +24,9 @@
 
    The same rendered-body and room observations record first visible agent words in
    the best-effort interaction trace. Those diagnostics need neither focus, unread
-   status nor complete exposure; they require a visible document and an actually
-   painted text range. They never change semantic state or delay presentation. A
-   surface fading in, as the Leaf menu and a view arriving in the panel do, moves no
-   box and announces nothing, so words a pass finds hidden under a running animation
-   are read again when it ends.
+   status nor complete exposure; they require a visible document and some of the body
+   in sight, a surface fading in counting from its first frame. They never change
+   semantic state or delay presentation.
 
    Go to first unread (`g u`) runs while the page has unread messages. It and a
    thread's Next unread open the exact message `firstUnreadIn` selects, even inside a
@@ -63,8 +61,6 @@ import {
   threadStateAtom,
   type ThreadCollection,
 } from "./state.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
-
 import {
   frameVisibility,
   onFrameVisibility,
@@ -137,31 +133,6 @@ function visibleInterval(
     width: box.width,
     contentHeight: body.scrollHeight,
   };
-}
-
-// An element's box can intersect the viewport while all its words are clipped or
-// below it. Measure the text itself through the one reading of what is seen.
-function wordsAreVisible(body: Element, clips: ClipCache, band: Box) {
-  if (!presented(body) || !body.checkVisibility({ opacityProperty: true }))
-    return false;
-  const text = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
-  for (let node = text.nextNode(); node; node = text.nextNode()) {
-    if (!node.textContent?.trim()) continue;
-    const holder = node.parentElement;
-    if (
-      !holder ||
-      !presented(holder) ||
-      !holder.checkVisibility({ opacityProperty: true })
-    )
-      continue;
-    range.selectNodeContents(node);
-    for (const box of range.getClientRects()) {
-      const seen = seenRect(range, clips, box);
-      if (seen && hasArea(intersect(seen, band))) return true;
-    }
-  }
-  return false;
 }
 
 export function createReadTracking({
@@ -303,7 +274,6 @@ export function createReadTracking({
     const mayRead = readAtom(reachAtom).reach === "reached" && personIsReading();
     const clips = new Map();
     const completed = new Map<string, ContentVersion>();
-    const unseenWords = [];
     for (const [node, rendered] of renderedBodies) {
       const { body, items, feedback } = rendered;
       if (!node.isConnected || !body.isConnected) {
@@ -315,11 +285,11 @@ export function createReadTracking({
       if (feedback) {
         const identity = feedback.reply_id ?? `input:${feedback.input_id}`;
         const key = `${identity}:${feedback.presentation_kind}:${feedback.surface}`;
-        if (!visibleReplies.has(key)) {
-          if (wordsAreVisible(body, clips, band)) {
-            visibleReplies.add(key);
-            getService(InteractionLog).record("reply_visible", feedback);
-          } else unseenWords.push(body);
+        const seen =
+          !visibleReplies.has(key) && presented(body) ? seenRect(body, clips) : null;
+        if (seen && hasArea(intersect(seen, band))) {
+          visibleReplies.add(key);
+          getService(InteractionLog).record("reply_visible", feedback);
         }
       }
       const owed = mayRead
@@ -364,7 +334,6 @@ export function createReadTracking({
         for (const item of owed) completed.set(versionKey(item), item);
       }
     }
-    if (unseenWords.length) passAfterFades(unseenWords);
     if (completed.size) {
       const items = [...completed.values()];
       const visit = visitGeneration;
@@ -382,24 +351,6 @@ export function createReadTracking({
     const waiting = passWaiters;
     passWaiters = [];
     for (const then of waiting) then();
-  }
-
-  // Neither the size observer nor the room announces a fade (the header). For words a
-  // pass found hidden, each animation or transition on their body, inside it, or on a
-  // box the body renders inside brings one more pass when that run ends or is
-  // cancelled. A replayed animation has a new `finished` promise and is awaited again.
-  const awaitedRuns = new WeakSet();
-  function passAfterFades(bodies: readonly Element[]) {
-    for (const body of bodies) {
-      const animations = body.getAnimations({ subtree: true });
-      for (let at = renderedParent(body); at; at = renderedParent(at))
-        animations.push(...at.getAnimations());
-      for (const { finished } of animations) {
-        if (awaitedRuns.has(finished)) continue;
-        awaitedRuns.add(finished);
-        finished.then(scheduleScan, scheduleScan);
-      }
-    }
   }
 
   // Runs `then` after the next pass over the bodies drawn, once what that pass

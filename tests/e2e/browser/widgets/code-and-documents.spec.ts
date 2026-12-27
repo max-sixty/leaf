@@ -2717,7 +2717,18 @@ test("a closed tab's document marks its data while later ones wait", async ({
 }) => {
   const served = await closedDocuments(serve, 4);
   await holdDraws(page);
-  await openHeld(page, served.url);
+  // Hold `lf-tabs.js` until the documents inside `SeatLoading` have queued their
+  // deferred draws (`data-lf-rendered`), then release it so `SeatLoading` unmounts
+  // before presentation. `Readings.close()` must cancel its queued `drawLater`
+  // callbacks so the first `drawNext` still draws `#doc-1` instead of a dead closure.
+  await confirmingResizeNotices(page, async () => {
+    await holdRoutes(page, "**/widgets/lf-tabs.js", async (heldTabs) => {
+      await page.goto(served.url, { waitUntil: "commit" });
+      await heldTabs;
+      await expect(page.locator("lf-text-document[data-lf-rendered]")).toHaveCount(4);
+    });
+    await page.waitForFunction(() => document.body.hasAttribute("data-lf-presented"));
+  });
 
   const waiting = page.locator("#doc-3 [data-lf-source]");
   await drawNext(page);

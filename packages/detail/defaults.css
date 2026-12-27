@@ -82,6 +82,7 @@ html[data-lf-interactive] lf-dial[inert]::before {
 .lf-dial-depth {
   min-block-size: var(--lf-line);
   padding-block: 0;
+  padding-inline: min(1em, 2.5vw);
 }
 .lf-dial-time {
   display: block;

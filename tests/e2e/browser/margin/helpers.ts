@@ -22,7 +22,7 @@ import {
 } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage, scrollSettled } from "../../harness/waits.ts";
+import { openPage, rendered, scrollSettled } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
@@ -95,6 +95,13 @@ export const LONG_THREAD_PAGE = leafPage(
 <p>Two layers close onto the control that opened them rather than the page.</p>
 </section>
 `,
+);
+
+/** A passage with a window of page above it, so a box beside it can stand anywhere in the
+ *  window. */
+export const LOW_PASSAGE_PAGE = leafPage(
+  "A box at the window's foot",
+  '<div style="height: 100vh"></div><p id="open">Review the open questions.</p><div style="height: 200vh"></div>',
 );
 
 export const LONG_THREAD_ROOT = {
@@ -605,3 +612,62 @@ export async function assertFollowsInEveryFrame(
     detail,
   ).toEqual([]);
 }
+
+interface ScrollWrite {
+  readonly type: string;
+  readonly attribute?: string;
+  readonly target: readonly string[];
+}
+
+interface WriteWatchWindow extends Window {
+  lfWrites?: ScrollWrite[] | null;
+  lfWriteStep?: number | null;
+}
+
+/** What Leaf wrote while `scrollerId`, or the document, scrolled by each of `steps`. */
+export async function scrollWrites(
+  page: Page,
+  steps: readonly number[],
+  scrollerId?: string,
+): Promise<ScrollWrite[]> {
+  await page.mouse.move(2, 300);
+  await rendered(page);
+  await page.evaluate(() => {
+    const win = window as WriteWatchWindow;
+    win.lfWrites = [];
+    win.lfWriteStep = null;
+  });
+  const readTop = () =>
+    page.evaluate(
+      (id) =>
+        (id ? document.getElementById(id)! : document.scrollingElement!).scrollTop,
+      scrollerId,
+    );
+  const start = await readTop();
+  for (const [index, step] of steps.entries()) {
+    await page.evaluate(
+      ([i, dy, id]: readonly [number, number, string | undefined]) => {
+        (window as WriteWatchWindow).lfWriteStep = i;
+        (id ? document.getElementById(id)! : document.scrollingElement!).scrollBy(
+          0,
+          dy,
+        );
+      },
+      [index, step, scrollerId] as const,
+    );
+    await rendered(page);
+  }
+  expect(await readTop(), "the scroll did not go where its steps lead").toBe(
+    start + steps.reduce((a, b) => a + b, 0),
+  );
+  return page.evaluate(() => {
+    const win = window as WriteWatchWindow;
+    const writes = win.lfWrites ?? [];
+    win.lfWrites = null;
+    return writes;
+  });
+}
+
+/** Those of `writes` that fell on the margin card or in it. */
+export const cardWrites = (writes: readonly ScrollWrite[]) =>
+  writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview")));

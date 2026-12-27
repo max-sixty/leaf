@@ -837,6 +837,16 @@ test("thread widget question walk orders by page passage and leaves its card on 
     await second.locator("h1").focus();
     await second.keyboard.press("q");
     await expect(second.locator(`${CARD} lf-group[data-lf-question]`)).toBeFocused();
+
+    // Escape leaves one layer a press: the card beside its passage, then Threads.
+    await second.keyboard.press("Escape");
+    await expect(second.locator(CARD)).toBeHidden();
+    await panelSettled(second, true, "threads");
+    await second.keyboard.press("Escape");
+    await panelSettled(second, false);
+    expect(await second.evaluate(() => document.activeElement === document.body)).toBe(
+      true,
+    );
   });
 });
 

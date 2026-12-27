@@ -69,9 +69,9 @@ Widgets draw the complete state, unset and undecided values included, and undo n
 rebuilds a widget or replays authored actions into the DOM. A page widget draws on the
 actions logged up to the version shown, as `restated` leaves them; a widget in a thread
 message draws on its whole thread. An unresolved gesture adds only what it decides by
-itself: a thread opened, the user's reply and its wait, a widget's own `question`, a
-refused send's words. It never changes where a workflow stands, even as time passes,
-apart from that `question` until the server's reading arrives, though a gesture taken back
+itself: a thread opened, the user's reply and its wait, whether a widget's own question
+is answered, a refused send's words. It never changes where a workflow stands, even as time passes,
+apart from that answer until the server's reading arrives, though a gesture taken back
 before the server had it goes with the workflow it opens. On a refusal the browser
 returns to the server's state.
 

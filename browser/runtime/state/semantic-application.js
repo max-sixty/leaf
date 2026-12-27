@@ -330,7 +330,7 @@ const gestureAnswers = (
 };
 
 /* The admitted inventory owns membership. Whether a widget's question is answered is
- * the widget's own word, which its gesture carries (`question`), so a gesture this tab
+ * the widget's own word, which its gesture carries (`answered`), so a gesture this tab
  * has sent answers or reopens the question as it is drawn, before its POST settles
  * it: the deck moves on, and Questions lets the item go, in the press's task. The served
  * record takes over once the log holds the gesture, and a refusal leaves the served
@@ -1292,7 +1292,7 @@ export function createSemanticApplication({
     // action, or an undo of one, carries what its widget says of its question as the
     // gesture leaves the widget's state (`answered`), asked of the root this publication
     // installs before anyone reads it, so the same publication draws the question
-    // answered or open and the POST carries the word to the log (`question`).
+    // answered or open and the POST carries the word to the log (`answered`).
     enqueue(
       event         ,
       timestamp        ,

@@ -413,7 +413,7 @@ function membersPart(element: Element, parts: Part[]) {
 
 const widgetStates = selectPart((root) => root.effective.widgets).atom;
 // The members a widget's answer picks, as the widget reads its own state: the value of
-// its `question` verb where that verb records a pick on the members it names
+// the verb that answers its question where that verb records a pick on its members
 // (`verbs`), folded from the authored initial values and every action in force
 // since, so a group authored settled with its pick `selected` marks that pick as the
 // widget does.

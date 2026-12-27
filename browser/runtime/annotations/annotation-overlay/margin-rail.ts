@@ -299,7 +299,8 @@ function markerName(entry: Entry, place: Place | null) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labelled by their kind alone, so the entry's title
-// says whose turn they are and what they are about.
+// says whose turn they are and what they are about. A question's label, and a titled
+// task's, is its own words, so the title adds its kind.
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
@@ -313,7 +314,7 @@ function readingRecord(
     title:
       choice?.kind === "comment" || choice?.kind === "draft"
         ? markerName(entry, null)
-        : null,
+        : face.label,
     // A lone receipt's label is its workflow's word, said by whoever says it; a group's
     // is its kind's name.
     voice: face.voice ?? null,

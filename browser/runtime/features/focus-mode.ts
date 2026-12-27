@@ -14,274 +14,153 @@ import { parentFocusAtom, type FocusEmbedMessage } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
-import { keeps } from "../lib/keeps.js";
+import { keeps, keepsOnEach, keepsOnOne } from "../lib/keeps.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { selectPart } from "../state/semantic-state.js";
 import { isTask, type Question } from "../state/work/source.js";
 
-const FOCUS_PARAM = "focus";
-const ATTR_FOCUS = "data-lf-focus";
-const ATTR_EXPANDED = "data-lf-focus-expanded";
-const ATTR_SLICE = "data-lf-focus-slice";
-const ATTR_HIDDEN = "data-lf-focus-hidden";
-const GROUP_SELECTOR = '[data-lf-reading-role="group"]';
+const GROUP = '[data-lf-reading-role="group"]';
+const STRUCTURE =
+  'section, article, [data-lf-reading-role="pane"], [data-lf-views] > *';
 
-type FocusConfig = Readonly<{
-  readonly target: string | null;
-  readonly expanded: boolean;
-}>;
+type Focus = Readonly<{ target: string | null; expanded: boolean }>;
+const UNFOCUSED: Focus = { target: null, expanded: false };
 
 const questionsPart = selectPart((root) =>
   root.effective.work.all.filter((item): item is Question => !isTask(item)),
 );
 const threadsPart = selectPart((root) => root.effective.thread.collection.threads);
 
-function initialFocusFromUrl(): FocusConfig {
-  const params = new URLSearchParams(location.search);
-  const raw = params.get(FOCUS_PARAM)?.trim() || null;
-  return { target: raw, expanded: false };
+/** The authored container to isolate for a focused element, from declared HTML structure:
+ *  its asking group, or the section, article or pane directly around the group where the
+ *  group is the only one there, so nearby evidence (charts, tables, prose) stays visible;
+ *  and for an element in no group, the nearest such container. */
+function sliceAround(element: Element): Element {
+  const group = element.closest(GROUP);
+  if (!group) return element.parentElement?.closest(STRUCTURE) ?? element;
+  const parent = group.parentElement;
+  return parent?.matches(STRUCTURE) && parent.querySelectorAll(GROUP).length === 1
+    ? parent
+    : group;
 }
 
-function isStructuralContainer(el: Element): boolean {
-  return (
-    el.localName === "section" ||
-    el.localName === "article" ||
-    el.getAttribute("data-lf-reading-role") === "pane" ||
-    el.parentElement?.hasAttribute("data-lf-views") === true
-  );
-}
-
-/** Resolve the authored container to isolate for `target` purely from declared HTML
- *  structure: if the target's group is the sole asking group inside its direct
- *  `<section>`/`<article>`/pane parent, keep that enclosing section so nearby evidence
- *  (charts, tables, prose) stays visible; otherwise isolate the group itself. */
-function resolveSlice(
-  target: string,
-  get: AtomRead,
-): { slice: Element; threadId: string | null } | null {
+/** What `target` names, a question, a thread or an element: its slice, null where the page
+ *  draws none, and its thread. A question about no element is the whole page's. */
+function resolveFocus(target: string, get: AtomRead) {
   const questions = get(questionsPart.atom);
-  const threads = get(threadsPart.atom);
-
-  let question: Question | null =
+  const placeOf = (id: string | null) =>
+    get(threadsPart.atom).find((thread) => thread.id === id)?.anchor?.element;
+  const named = target.startsWith("thread:") ? target.slice("thread:".length) : null;
+  const question =
     questions.find(
-      (q) =>
-        q.id === target ||
-        (q.source.kind === "widget" && q.source.id === target) ||
-        q.prompt.target === target,
-    ) ?? null;
-
-  let threadId: string | null = null;
-  let anchorId: string | null = target;
-
-  if (target.startsWith("thread:")) {
-    threadId = target.slice("thread:".length);
-    const th = threads.find((t) => t.id === threadId);
-    anchorId = th?.anchor && "element" in th.anchor ? th.anchor.element : null;
-    if (!question) {
-      question = questions.find((q) => q.thread === threadId) ?? null;
-    }
-  } else if (question) {
-    threadId = question.thread;
-    if (question.prompt.target) {
-      anchorId = question.prompt.target;
-    } else if (question.source.kind === "widget") {
-      anchorId = question.source.id;
-    } else if (threadId) {
-      const th = threads.find((t) => t.id === threadId);
-      anchorId = th?.anchor && "element" in th.anchor ? th.anchor.element : null;
-    }
-  } else if (target.startsWith("widget:")) {
-    anchorId = target.slice("widget:".length);
-  }
-
-  let element: Element | null = anchorId ? elementNamed(get, anchorId) : null;
-  if (!element && question?.source.kind === "widget") {
-    element = elementNamed(get, question.source.id);
-  }
-  if (!element || inChrome(element)) {
-    return question ? { slice: document.body, threadId } : null;
-  }
-
-  const group = element.closest(GROUP_SELECTOR);
-  let slice: Element = element;
-  if (group && !inChrome(group)) {
-    slice = group;
-    const parent = group.parentElement;
-    if (
-      parent &&
-      parent !== document.body &&
-      !inChrome(parent) &&
-      isStructuralContainer(parent) &&
-      parent.querySelectorAll(GROUP_SELECTOR).length === 1
-    ) {
-      slice = parent;
-    }
-  } else {
-    let cur: Element | null = element.parentElement;
-    while (cur && cur !== document.body && !inChrome(cur)) {
-      if (isStructuralContainer(cur)) {
-        slice = cur;
-        break;
-      }
-      cur = cur.parentElement;
-    }
-  }
-
-  return { slice, threadId };
+      ({ id, source, prompt }) =>
+        id === target ||
+        (source.kind === "widget" && source.id === target) ||
+        prompt.target === target,
+    ) ?? questions.find(({ thread }) => named !== null && thread === named);
+  const widget = question?.source.kind === "widget" ? question.source.id : null;
+  const threadId = named ?? question?.thread ?? null;
+  const place =
+    named !== null
+      ? placeOf(named)
+      : question
+        ? question.prompt.target || widget || placeOf(threadId)
+        : target.startsWith("widget:")
+          ? target.slice("widget:".length)
+          : target;
+  const element =
+    (place && elementNamed(get, place)) || (widget && elementNamed(get, widget));
+  if (element && !inChrome(element)) return { slice: sliceAround(element), threadId };
+  return question
+    ? { slice: document.body, threadId }
+    : { slice: null, threadId: null };
 }
 
-type FocusSnapshot = Readonly<{
-  readonly directive: FocusEmbedMessage | null;
-  readonly config: FocusConfig;
-  readonly source: unknown;
-  readonly waiting: boolean;
-  readonly questionCount: number;
-  readonly slice: Element | null;
-  readonly threadId: string | null;
-}>;
-
-const IDLE_SNAPSHOT: FocusSnapshot = Object.freeze({
-  directive: null,
-  config: Object.freeze({ target: null, expanded: false }),
-  source: null,
-  waiting: false,
-  questionCount: 0,
-  slice: null,
-  threadId: null,
-});
+// Every sibling outside the ancestor chain of `slice` up to `<body>`, leaving
+// `.lf-chrome` and all authored scripts, styles and widgets intact.
+function outside(slice: Element) {
+  const found: Element[] = [];
+  for (let at = slice; at !== document.body && at.parentElement; at = at.parentElement)
+    for (const child of at.parentElement.children)
+      if (child !== at && !child.classList.contains("lf-chrome")) found.push(child);
+  return found;
+}
 
 /** Reactive layer managing `?focus=<target>` slice isolation for the document's life.
  *  Pages without `?focus=` or an embedding host directive subscribe only to
  *  `parentFocusAtom` and perform zero DOM scans on page updates or teardown. */
-export const focusModeLayer = (callbacks: {
-  readonly openThread?: (threadId: string) => void;
-  readonly landSlice?: (slice: Element) => boolean;
+export const focusModeLayer = ({
+  openThread,
+  landSlice,
+}: {
+  readonly openThread: (threadId: string) => void;
+  readonly landSlice: (slice: Element) => boolean;
 }) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
-      const initial = initialFocusFromUrl();
-      let lastDirective: FocusEmbedMessage | null = null;
-      let targetLandSeq = 0;
-      let landedSeq = 0;
-      let focusMarked = false;
-      let markedSlice: Element | null = null;
-      let hiddenElements = new Set<Element>();
-
-      const clearFocusMarks = () => {
-        if (!focusMarked) return;
+      const asked = new URLSearchParams(location.search).get("focus")?.trim() || null;
+      const markSlice = keepsOnOne("data-lf-focus-slice");
+      const markHidden = keepsOnEach("data-lf-focus-hidden");
+      const mark = ({ target, expanded }: Focus, slice: Element | null) => {
         const root = document.documentElement;
-        keeps(root, ATTR_FOCUS, null);
-        keeps(root, ATTR_EXPANDED, null);
-        if (markedSlice) {
-          keeps(markedSlice, ATTR_SLICE, null);
-          markedSlice = null;
-        }
-        for (const el of hiddenElements) {
-          keeps(el, ATTR_HIDDEN, null);
-        }
-        hiddenElements.clear();
-        focusMarked = false;
+        keeps(root, "data-lf-focus", target);
+        keeps(root, "data-lf-focus-expanded", expanded ? "1" : null);
+        const shown = slice === document.body ? null : slice;
+        const alone = expanded ? null : shown;
+        markSlice(shown);
+        markHidden(new Map((alone ? outside(alone) : []).map((el) => [el, "1"])));
+        if (alone) reveal(alone, () => true);
       };
+      yield* Effect.addFinalizer(() => Effect.sync(() => mark(UNFOCUSED, null)));
 
-      const applyFocusDom = (config: FocusConfig, slice: Element | null) => {
-        if (!config.target) {
-          clearFocusMarks();
-          return;
-        }
-        focusMarked = true;
-        const root = document.documentElement;
-        const activeSlice = slice && slice !== document.body ? slice : null;
-        const nextHidden = new Set<Element>();
-
-        if (activeSlice && !config.expanded) {
-          // Hide every sibling outside the ancestor chain up to `<body>`, leaving
-          // `.lf-chrome` and all authored scripts, styles, and widgets intact.
-          let kept: Element = activeSlice;
-          let parent: Element | null = activeSlice.parentElement;
-          while (parent) {
-            for (const child of parent.children) {
-              if (child === kept || child.classList.contains("lf-chrome")) continue;
-              nextHidden.add(child);
-            }
-            if (parent === document.body) break;
-            kept = parent;
-            parent = parent.parentElement;
-          }
-        }
-
-        keeps(root, ATTR_FOCUS, config.target);
-        keeps(root, ATTR_EXPANDED, config.expanded ? "1" : null);
-
-        if (markedSlice && markedSlice !== activeSlice) {
-          keeps(markedSlice, ATTR_SLICE, null);
-        }
-        if (activeSlice) keeps(activeSlice, ATTR_SLICE, "1");
-        markedSlice = activeSlice;
-
-        for (const el of hiddenElements) {
-          if (!nextHidden.has(el)) keeps(el, ATTR_HIDDEN, null);
-        }
-        for (const el of nextHidden) {
-          if (!hiddenElements.has(el)) keeps(el, ATTR_HIDDEN, "1");
-        }
-        hiddenElements = nextHidden;
-
-        if (activeSlice && !config.expanded) reveal(activeSlice, () => true);
-      };
-
-      const combinedAtom = Atom.make((get): FocusSnapshot => {
+      const focusAtom = Atom.make((get) => {
         const directive = get(parentFocusAtom);
-        const config: FocusConfig = directive
-          ? { target: directive.target, expanded: directive.expanded ?? false }
-          : initial;
-        if (!config.target) return IDLE_SNAPSHOT;
-        // Subscribe to revision and state changes only while a focus target is active.
-        const source = get(pageSourceAtom);
-        const phase = get(runtimeAtoms.phase);
-        const questions = get(questionsPart.atom);
-        const resolved = resolveSlice(config.target, get);
+        const target = directive ? directive.target : asked;
+        if (!target)
+          return {
+            directive,
+            focus: UNFOCUSED,
+            slice: null,
+            threadId: null,
+            waiting: false,
+          };
+        // The page's revisions and state move the slice only while a target is focused.
+        get(pageSourceAtom);
         return {
           directive,
-          config,
-          source,
-          waiting: phase === "waiting",
-          questionCount: questions.length,
-          slice: resolved?.slice ?? null,
-          threadId: resolved?.threadId ?? null,
+          focus: { target, expanded: directive?.expanded ?? false },
+          ...resolveFocus(target, get),
+          waiting: get(runtimeAtoms.phase) === "waiting",
         };
       });
 
-      let lastOpenedThread: string | null = null;
-      yield* Effect.addFinalizer(() => Effect.sync(clearFocusMarks));
-
-      yield* Stream.runForEach(Atom.toStream(combinedAtom), (snap) =>
-        Effect.sync(() => {
-          if (snap.directive !== lastDirective) {
-            lastDirective = snap.directive;
-            if (snap.directive?.land) targetLandSeq += 1;
-          }
-          if (!snap.config.target && !focusMarked) return;
-          applyFocusDom(snap.config, snap.slice);
-          if (
-            snap.config.target?.startsWith("thread:") &&
-            snap.threadId &&
-            snap.threadId !== lastOpenedThread
-          ) {
-            lastOpenedThread = snap.threadId;
-            callbacks.openThread?.(snap.threadId);
-          }
-          if (snap.slice && targetLandSeq > landedSeq) {
-            reveal(snap.slice, () => true);
-            const landed = callbacks.landSlice?.(snap.slice) ?? false;
+      let heard: FocusEmbedMessage | null = null;
+      // Whether the user has yet to be landed as the last directive asked.
+      let owed = false;
+      let opened: string | null = null;
+      yield* Stream.runForEach(
+        Atom.toStream(focusAtom),
+        ({ directive, focus, slice, threadId, waiting }) =>
+          Effect.sync(() => {
+            if (directive !== heard && directive?.land) owed = true;
+            heard = directive;
+            mark(focus, slice);
+            if (
+              focus.target?.startsWith("thread:") &&
+              threadId &&
+              threadId !== opened
+            ) {
+              opened = threadId;
+              openThread(threadId);
+            }
+            if (!slice || !owed) return;
+            reveal(slice, () => true);
             // Once initial state has arrived, stop retrying even if this slice holds no
             // asking control so a later unrelated update can never steal focus.
-            if (landed || !snap.waiting) {
-              landedSeq = targetLandSeq;
-            }
-          }
-        }),
+            if (landSlice(slice) || !waiting) owed = false;
+          }),
       ).pipe(Effect.forkScoped({ startImmediately: true }));
     }),
   );

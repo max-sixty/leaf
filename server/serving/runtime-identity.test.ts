@@ -256,23 +256,30 @@ describe("a server's packages", () => {
             expect(css.join("")).not.toContain(".from-the-update");
           }),
       ),
+    { tags: ["integration"] },
   );
 
-  it.live("a server starts beside a misshapen package its page doesn't select", () =>
-    inDirectory(
-      () => BunServices.layer,
-      (dir, env) =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const { copy, page, run, serve, version } = yield* installedLeaf(dir, env);
-          yield* version("reading");
-          // An editor's lock file is a link to nowhere.
-          yield* fs.symlink("nobody@host", `${copy}/packages/diff/widgets/.#helper.js`);
-          expect(yield* read(yield* serve)).toContain("Wears 1 packages");
-          const refused = yield* run(["page", "init", "--package", "diff", page]);
-          expect(refused.exitCode).toBe(1);
-          expect(refused.stdout).toContain("must be a file or real directory");
-        }),
-    ),
+  it.live(
+    "a server starts beside a misshapen package its page doesn't select",
+    () =>
+      inDirectory(
+        () => BunServices.layer,
+        (dir, env) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const { copy, page, run, serve, version } = yield* installedLeaf(dir, env);
+            yield* version("reading");
+            // An editor's lock file is a link to nowhere.
+            yield* fs.symlink(
+              "nobody@host",
+              `${copy}/packages/diff/widgets/.#helper.js`,
+            );
+            expect(yield* read(yield* serve)).toContain("Wears 1 packages");
+            const refused = yield* run(["page", "init", "--package", "diff", page]);
+            expect(refused.exitCode).toBe(1);
+            expect(refused.stdout).toContain("must be a file or real directory");
+          }),
+      ),
+    { tags: ["integration"] },
   );
 });

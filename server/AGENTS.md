@@ -112,4 +112,12 @@ stop using it, and the orderings a change elsewhere must keep.
   strictly to narrow helpers inside `server/platform/`; `server/tsconfig.json` enforces
   `@effect/tsgo` diagnostics (`nodeBuiltinImport`, `globalDate`, `globalTimers`,
   `processEnv`, `runEffectInsideEffect`) across the rest of `server/`.
-- Verify changes with `pnpm run check:server` (Node) and `pnpm run test:server` (Bun).
+- Verify changes with `pnpm run check:server` (Node) and `pnpm run test:server [file]`
+  (Bun), including the `integration` tests of what you change, since a pull request runs
+  only those in the files it edits.
+- Tag a test `integration` when it, or a helper it calls, starts a page server or a
+  browser as a process of its own: `{ tags: ["integration"] }`, or
+  `@module-tag integration` in the header of a file whose tests nearly all do. Where a
+  test in one process proves the same contract, write that instead. If a test starts
+  neither process, tag it only when you can't bring it under its budget
+  (`tests/AGENTS.md`, "Run what the change needs").

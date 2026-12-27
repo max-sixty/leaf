@@ -22,6 +22,7 @@ import { readMark } from "../../harness/rings.ts";
 import {
   execLeaf,
   leafPage,
+  patchManifest,
   runLeaf,
   type ServedPage,
   type ServeFixture,
@@ -92,17 +93,6 @@ const serveCommentedLongDiff = (serve: ServeFixture, tail = "") =>
       },
     ],
   });
-
-async function patchManifest(
-  patch: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ files: Array<Record<string, unknown>> }> {
-  return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
-      input: patch,
-    }),
-  ) as { files: Array<Record<string, unknown>> };
-}
 
 const setPatch = async (
   served: ServedPage,

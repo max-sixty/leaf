@@ -8,7 +8,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
@@ -40,7 +40,6 @@ import {
   lineKey,
   pageWidgets,
   pageWordsInPage,
-  patchManifest,
   renderAnchors,
   selectedCommentMarksChosenStart,
   showOnPage,

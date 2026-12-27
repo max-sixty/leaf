@@ -960,6 +960,16 @@ describe("agents/thread: visual parts", () => {
       expect(yield* refused("line:99")).toContain(
         "#sent drew no part or item 'line:99' when the page was last drawn",
       );
+
+      // A widget that binds no data draws items too, which only its drawing tells.
+      const row = { element: "note", datum: "row" };
+      const items = [{ id: "row", label: "", anchor: row }];
+      yield* p.leaveDrawing({ note: { parts: [], whole: false, items } });
+      const onNote = (part: string) => p.comment("x", { element: "note", part });
+      expect((yield* onNote("row"))[0].anchor).toEqual(row);
+      expect(failureText(yield* Effect.flip(onNote("rows")))).toContain(
+        "#note drew no part or item 'rows' when the page was last drawn",
+      );
     },
   );
 

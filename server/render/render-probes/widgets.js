@@ -111,7 +111,7 @@ export const invalidVisualProviders = (declarations) =>
     )
     .filter((instance) => instance.problems.length);
 
-// What each widget that declares `visual` or `inputs` draws now, by its id
+// What each widget that declares `visual` or `inputs`, or draws items, draws now, by its id
 // (`records/render-reading.ts`): `parts`, the parts it offers a thread, which `leaf page
 // state` lists; `whole`, whether the page puts a thread on a part the visual didn't draw
 // on the whole visual (`drawsAbsentParts`) rather than nowhere; and `items`, the items of
@@ -123,15 +123,18 @@ export const invalidVisualProviders = (declarations) =>
 export const drawnVisuals = (declarations) =>
   Object.fromEntries(
     Object.entries(declarations)
-      .filter(([, entry]) => entry.visual || entry.inputs)
-      .flatMap(([tag]) => [...document.querySelectorAll(`${tag}[id]`)])
-      .filter(inPage)
-      .map((el) => [
+      .flatMap(([tag, { visual, inputs }]) =>
+        [...document.querySelectorAll(`${tag}[id]`)]
+          .filter(inPage)
+          .map((el) => ({ el, declared: visual || inputs, items: drawnItems(el) })),
+      )
+      .filter(({ declared, items }) => declared || items.length)
+      .map(({ el, items }) => [
         el.id,
         {
           parts: visualParts(el).map(({ id, label }) => ({ id, label })),
           whole: drawsAbsentParts(el),
-          items: drawnItems(el),
+          items,
         },
       ]),
   );

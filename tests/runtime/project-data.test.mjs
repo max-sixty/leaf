@@ -19,7 +19,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { defineTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import "./boot.mjs";
 import {
   drainReading,
@@ -116,6 +116,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
   document.body.innerHTML = `<main><lf-marked id="outer" source="rows"><p>Ready</p>
       <lf-marked-inner id="inner" source="rows"><p>Inner</p></lf-marked-inner>
     </lf-marked></main>`;
+  seatWidgets(document.querySelectorAll("lf-marked-inner, lf-marked"));
   const [row, inner] = document.querySelectorAll("p");
   mark(row, marks);
   mark(inner, datumMarks("api", origin));
@@ -368,6 +369,7 @@ test("readers find a widget's data as it stands in the task that drew it", () =>
   document.body.innerHTML = `<main><lf-marked id="drawn" source="rows">
       <p>Row a</p><p>Row b</p>
     </lf-marked></main>`;
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#drawn");
   const [first, second] = widget.querySelectorAll("p");
   mark(first, datumMarks("a", null));
@@ -407,6 +409,7 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   document.body.innerHTML = `<main><lf-marked id="twice" source="rows">
       <p>First</p><p>Second</p><p>Third</p>
     </lf-marked></main>`;
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const origin = { source: "rows", revision: "r1", value: "0123456789abcdef" };
   const [first, second, third] = document.querySelectorAll("p");
   mark(first, datumMarks("same", origin));
@@ -445,15 +448,6 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   document.body.replaceChildren();
 });
 
-// A widget's seat associates its `<tag>` with the data the widget draws and its module's
-// `standIn` option (host/widget-seat.js), as this stands in for here.
-const seatedData = (widget, standIn, data = {}) => {
-  widget.lfDrawn = {
-    source: { tag: widget.localName, key: widget.id, attrs: {}, children: [] },
-    widget: { data, standIn },
-  };
-};
-
 // A datum a widget hasn't drawn stands on the first drawn place its module's `standIn`
 // names for it, else on the widget, and is outdated there once the data no longer holds
 // it, which `standIn` says by leaving out the datum's own key.
@@ -464,6 +458,7 @@ test("an undrawn datum stands where its widget's data says, and is outdated once
   document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
       <p>Other row</p><p>Head</p>
     </lf-marked></main>`;
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#partial");
   const [other, head] = widget.querySelectorAll("p");
   mark(other, datumMarks("other", null));
@@ -472,8 +467,8 @@ test("an undrawn datum stands where its widget's data says, and is outdated once
   const data = { rows: { value: "the rows", origin: null } };
   const asked = [];
   const stands = (keys) => {
-    seatedData(
-      widget,
+    seatWidgets(
+      [widget],
       (...args) => {
         asked.push(args);
         return keys;
@@ -507,13 +502,14 @@ test("an undrawn datum its data still holds isn't outdated by a later revision",
   document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
       <p>Head</p>
     </lf-marked></main>`;
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#partial");
   const head = widget.querySelector("p");
   mark(
     head,
     datumMarks("head", { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" }),
   );
-  seatedData(widget, (key) => [key, "head"]);
+  seatWidgets([widget], (key) => [key, "head"]);
   const folded = resolveAnchor({
     element: "partial",
     datum: "line",
@@ -535,6 +531,7 @@ test("a widget drawing in a shadow stage has its data found as it changes", () =
     },
   });
   document.body.innerHTML = '<main><lf-shadowed id="staged"></lf-shadowed></main>';
+  seatWidgets(document.querySelectorAll("lf-shadowed"));
   const widget = document.querySelector("#staged");
   const row = (key) => {
     const p = document.createElement("p");
@@ -563,6 +560,7 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
   });
   document.body.innerHTML =
     '<main><lf-marked id="swapped" source="rows"></lf-marked></main>';
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#swapped");
   // A stage whose row `a` shows `value`.
   const staged = (value) => {
@@ -607,6 +605,7 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   document.body.innerHTML = "<main></main>";
   const widget = document.createElement("lf-marked");
   widget.id = "arriving";
+  seatWidgets([widget]);
   document.querySelector("main").append(widget);
   for (const words of ["One", "Two"]) {
     const row = document.createElement("p");
@@ -619,6 +618,79 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   document.body.replaceChildren();
 });
 
+// A widget that draws rows from what its author wrote binds no data, so its tag declares
+// no `inputs`, and its rows are its data all the same.
+test("the rows of a widget whose tag declares no inputs are its own, beside a nested widget's and within a row", async () => {
+  adoptRegistry({
+    $layer: { identity: "project-data-written" },
+    $modules: { "lf-written": true },
+    "lf-written": {},
+  });
+  // Draws its `rows` attribute, each row holding a part of its own, and then what the
+  // author wrote inside it.
+  defineTestWidget(
+    "lf-written",
+    Html.component({
+      name: "Written",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        drawRoot(h, (root) =>
+          root.children(
+            (h.props.attrs?.["data-rows"] ?? "").split(" ").map((key, at) =>
+              h.div
+                .key(`${key}${at}`)
+                .attrs(datumMarks(key, null, { label: `Row ${key}` }))
+                .children(
+                  h.span.attrs(datumMarks(`${key}/count${at}`, null)).children("3"),
+                ),
+            ),
+            drawNodes(h, h.props.children ?? []),
+          ),
+        ),
+    }),
+  );
+  const refused = hearRefusals();
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(
+    main,
+    parse(
+      '<lf-written id="outer" data-rows="a"><section data-lf-exhibit>' +
+        '<lf-written id="inner" data-rows="a"></lf-written></section></lf-written>' +
+        '<lf-written id="twice" data-rows="b b"></lf-written>' +
+        '<lf-written data-rows="c"></lf-written>',
+    ),
+  );
+  try {
+    await settle();
+    const anchors = (id) =>
+      ["a", "a/count0"].map(
+        (key) =>
+          datumAimTarget(projectedDatum(main.querySelector(id), key))?.anchor ?? null,
+      );
+    assert.deepEqual(anchors("#outer"), [
+      { element: "outer", datum: "a" },
+      { element: "outer", datum: "a/count0" },
+    ]);
+    assert.deepEqual(anchors("#inner"), [
+      { element: "inner", datum: "a" },
+      { element: "inner", datum: "a/count0" },
+    ]);
+    assert.deepEqual([...refused.values()].filter(Boolean).sort(), [
+      "<lf-written id=twice> received duplicate key b",
+      "<lf-written> needs an id to name its drawn data",
+    ]);
+  } finally {
+    tree.close();
+    document.body.replaceChildren();
+  }
+});
+
 // A comment names a datum by its widget's id, so a widget that draws data with no id
 // fails where its author sees it rather than leaving comments on its rows unnamed.
 test("a widget with no id that draws data fails", async () => {
@@ -627,6 +699,7 @@ test("a widget with no id that draws data fails", async () => {
   });
   const refused = hearRefusals();
   document.body.innerHTML = "<main><lf-marked></lf-marked></main>";
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("lf-marked");
   const row = document.createElement("p");
   row.textContent = "Row a";
@@ -652,6 +725,7 @@ test("rows drawn beside unrelated shadow stages look in none of them", () => {
    *  stages. @param {number} n */
   const checks = (n) => {
     document.body.innerHTML = '<main><lf-marked id="beside"></lf-marked></main>';
+    seatWidgets(document.querySelectorAll("lf-marked"));
     const main = document.querySelector("main");
     const widget = document.querySelector("#beside");
     for (let at = 0; at < n; at += 1) {
@@ -698,6 +772,7 @@ test("a row moved out of its widget in one step presents the widget again", asyn
   );
   document.body.innerHTML =
     '<main><lf-marked id="left"></lf-marked><div id="plain"></div></main>';
+  seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#left");
   const row = document.createElement("p");
   row.textContent = "Row a";
@@ -731,6 +806,7 @@ test("stages put one inside another in one task are looked in once", () => {
   /** How many elements hearing `n` nested stages arrive lists. @param {number} n */
   const listed = (n) => {
     document.body.innerHTML = '<main><lf-marked id="nest"></lf-marked></main>';
+    seatWidgets(document.querySelectorAll("lf-marked"));
     const widget = document.querySelector("#nest");
     projectedDatum(widget, "a");
     const hosts = Array.from({ length: n }, () => document.createElement("lf-stage"));
@@ -783,6 +859,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
     document.body.innerHTML =
       '<main><lf-marked id="one"></lf-marked><lf-marked id="two"></lf-marked>' +
       '<div id="plain"></div></main>';
+    seatWidgets(document.querySelectorAll("lf-marked"));
     const widgets = [...document.querySelectorAll("lf-marked")];
     const rows = widgets.map((widget) => {
       const row = document.createElement("p");
@@ -842,6 +919,7 @@ test("a row moved into wrappers nested in one task tells the places it came from
   const heard = (n) => {
     document.body.innerHTML =
       '<main><lf-marked id="nest"></lf-marked><div id="plain"></div></main>';
+    seatWidgets(document.querySelectorAll("lf-marked"));
     const widget = document.querySelector("#nest");
     const row = document.createElement("p");
     row.textContent = "Row a";
@@ -893,6 +971,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
       <details><summary>Two</summary><lf-marked id="two">${row}</lf-marked></details>
       <lf-marked id="shown">${row}</lf-marked>
     </main>`;
+  seatWidgets(document.querySelectorAll("lf-marked"));
   // The page has presented once, which read every widget's data as it then stood, and
   // what it put off until then, such as the comment field's editor (annotations/
   // composing/text-field.js), has arrived.

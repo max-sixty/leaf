@@ -12,7 +12,7 @@ const DrawnVisualPartSchema = Schema.Struct({
   label: Schema.String,
 });
 
-/** An item a widget that declares `inputs` drew, with the anchor a comment on it takes. */
+/** An item a widget drew, with the anchor a comment on it takes. */
 const DrawnItemSchema = Schema.Struct({
   id: Schema.String,
   label: Schema.String,

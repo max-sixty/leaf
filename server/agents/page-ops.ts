@@ -1011,7 +1011,8 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   const missing =
     item === undefined &&
     widget !== undefined &&
-    elementDeclaration(registry, widget.tag)?.inputs !== undefined &&
+    (drawn !== undefined ||
+      elementDeclaration(registry, widget.tag)?.inputs !== undefined) &&
     !visualParts(widget, registry).has(target.part!);
   const result = captureAnchor(
     document,

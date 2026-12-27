@@ -352,6 +352,12 @@ function relation(choice: Choice | null | undefined, opens: boolean) {
 const readingAttributes = (className: string) =>
   offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`);
 
+// A node the row's last commit drew, by its ref, or null.
+const found = <N extends Element>(ref: Renderer.Ref<N>) =>
+  Effect.flatMap(Renderer.Refs, (refs) =>
+    Effect.map(refs.lookup(ref), Option.getOrNull),
+  );
+
 // The user's place in the row, as its controls' focus moves (`Entered`): the control and
 // where it stood, which tells an option the draw dropped from the primary it took.
 const At = Schema.Struct({
@@ -486,9 +492,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
     ({ entry, to, control: id }) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const found = <N extends Element>(ref: Renderer.Ref<N>) =>
-          Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
         if (!row || !host.landed({ entry, to, ...(id !== null && { control: id }) }))
           return Component.noop;
@@ -529,9 +532,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   // A control of the row by its id, or the group of its options, as the commit drew it.
   const drawnControl = (id: string) =>
     Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const found = <N extends Element>(ref: Renderer.Ref<N>) =>
-        Effect.map(refs.lookup(ref), Option.getOrNull);
       if (id === MARKER) return yield* found(MarkerRef);
       if (id === MORE) return yield* found(MoreRef);
       if (id === SPILL) return yield* found(SpillRef);
@@ -547,9 +547,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     { args: { entry: Schema.String, to: Schema.Array(Schema.String) } },
     ({ entry, to }) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const found = <N extends Element>(ref: Renderer.Ref<N>) =>
-          Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
         const dropped = focusLost(readAtom);
         // A contributed control's own contribution places a user it owes a place
@@ -589,9 +586,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
     ({ entry, on, id }) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const found = <N extends Element>(ref: Renderer.Ref<N>) =>
-          Effect.map(refs.lookup(ref), Option.getOrNull);
         if (on === "more") host.pressMore(entry);
         else if (on === "marker") {
           const marker = yield* found(MarkerRef);

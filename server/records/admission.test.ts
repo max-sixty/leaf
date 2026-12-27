@@ -1853,6 +1853,13 @@ describe("an undo of an action the agent wasn't told of", () => {
       holding:
         '<lf-board id="w"><lf-column id="a"></lf-column><lf-column id="b" label="Beta"><lf-card id="k">One</lf-card></lf-column></lf-board>',
     },
+    "position record within its container": {
+      authored:
+        '<lf-board id="w"><lf-column id="a" label="Beta"><lf-card id="j">Two</lf-card><lf-card id="k">One</lf-card></lf-column></lf-board>',
+      act: { verb: "move", detail: { unit: "k", value: "a", rank: "a" } },
+      holding:
+        '<lf-board id="w"><lf-column id="a" label="Beta"><lf-card id="k">One</lf-card><lf-card id="j">Two</lf-card></lf-column></lf-board>',
+    },
     "body record": {
       authored: '<lf-draft id="w" label="Beta"><pre>Hello.</pre></lf-draft>',
       act: { verb: "edit", detail: { value: "Hi." } },

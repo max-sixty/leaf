@@ -1679,30 +1679,28 @@ const recordedFacts = (
 
 /**
  * Whether the agent may have written what the action said into the page since: into data
- * its widget draws, or into the widget's markup, which changed and holds what the action
- * records. Any change counts where the verb declares no record to look for. Taking the
- * action back then changes nothing on the page until the agent does.
+ * its widget draws, or into the widget's markup, which changed (the order of its units,
+ * for a position) and holds what the action records. Any change counts where the verb
+ * declares no record. Taking the action back then changes nothing until the agent does.
  */
 const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean => {
   const { view, registry } = readings;
-  const newest = view.revisions.at(-1);
-  if (newest !== undefined && action.kind === "action" && !unsent(action)) {
-    const { document, spoken, projection } = readings.page(newest);
+  const { page } = readings.work;
+  if (page && action.kind === "action" && !unsent(action)) {
+    const { document, spoken, projection } = page;
     const spec = projection.classified.get(action.id)?.spec;
-    const [now, then] = [newest, action.revision].map((at) =>
-      elementMarkup(view.document(at), view.resources(at), action.widget),
+    const [now, then] = [page.revision, action.revision].map((at) =>
+      spec?.record?.kind === "position"
+        ? AuthoredOrders.read(view.reading(at, registry)).of(action.widget, spec.record)
+        : elementMarkup(view.document(at), view.resources(at), action.widget),
     );
     const marks = attributeMarks(document.byId, spoken, registry);
     const held = spec && markupValue(action.meaning.unit, spec, document.byId, marks);
-    if (spec && now !== then && Equal.equals(held, foldedValue(action, spec)))
-      return true;
+    const changed = !Equal.equals(now, then);
+    if (spec && changed && Equal.equals(held, foldedValue(action, spec))) return true;
   }
-  const drawn = drawnSources(
-    action,
-    registry,
-    newest !== undefined ? view.document(newest) : undefined,
-    () => readings.thread.structure,
-  );
+  const structure = () => readings.thread.structure;
+  const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
     return (

@@ -245,8 +245,9 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   longer input (`unacknowledged`).
   It also has it when it withdraws an action the user sent whose widget the agent may
   have written it into since (`writtenSince`): its data was written after the action, or
-  its markup changed and holds what the action records. Any change to the markup counts
-  where the action's verb declares no `record`. Then only the agent can take it back.
+  its markup changed and holds what the action records. For a position, only a change in
+  the units' order counts, and where the verb declares no `record`, any change does.
+  Then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 

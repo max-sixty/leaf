@@ -710,6 +710,7 @@ const AttachEditor = Mount.makeStream(
             const options = { signal };
             const reading = draftAtom(args.draft);
             editor.value = shownDraft(args, registry.get(reading)).text;
+            const userIn = () => focused(readAtom) === editor;
             editor.addEventListener(
               "input",
               () => {
@@ -719,7 +720,7 @@ const AttachEditor = Mount.makeStream(
                 // A box keeps its controls in view as it grows, on the user's own
                 // keystrokes alone: a send settling after they scrolled away, or a draft
                 // from another tab, must not pull the page back (reply-landing.js).
-                if (focused(readAtom) === editor) followBoxGrowth(editor);
+                if (userIn()) followBoxGrowth(editor);
               },
               options,
             );
@@ -841,8 +842,8 @@ const AttachEditor = Mount.makeStream(
             const follow = (now: DraftReading | null, blank = current.blank.text) => {
               const { text, ahead } = shownDraft(current, now);
               if (text === editor.value) return;
-              const writing = focused(readAtom) === editor && document.hasFocus();
-              if (!now && blank && editor.value !== blank && writing) return;
+              const changed = blank && editor.value !== blank;
+              if (!now && changed && userIn() && document.hasFocus()) return;
               if (sessions.field(current.draft) === editor)
                 sessions.cancelDictation(current.draft);
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);

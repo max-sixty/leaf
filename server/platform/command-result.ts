@@ -259,7 +259,8 @@ export const resultCommand = <
               Effect.fail(
                 error instanceof RefusedError && notes.length > 0
                   ? new RefusedError({
-                      reason: error.reason,
+                      // A refusal's findings print without their words, so it says them.
+                      reason: [error.reason, ...notes.map((f) => f.text)].join("\n"),
                       exitCode: error.exitCode,
                       cause: error.cause,
                       findings: [...(error.findings ?? []), ...notes],
@@ -370,11 +371,19 @@ const fieldLines = (
   ];
 };
 
-/** What `resultCommand` adds to an object whose schema doesn't declare it. */
 const NOTED: Json = {
   type: "array",
   items: { type: "object" },
   description: "what Leaf noted, each with its `severity` and `text`",
+};
+
+/** `schema` with the `findings` that `resultCommand` may add, unless it declares its own. */
+const withNoted = (schema: Json): Json => {
+  const fields = (schema.properties ?? {}) as Record<string, Json>;
+  return {
+    ...schema,
+    properties: { ...fields, findings: fields["findings"] ?? NOTED },
+  };
 };
 
 /**
@@ -391,21 +400,30 @@ export const resultHelp = (
     colors ? styleText(as, text, { validateStream: false }) : text;
   const { definitions, schema } = Schema.toJsonSchemaDocument(declared.schema);
   const names = Object.keys(definitions);
-  const fields = schema.properties as Record<string, Json> | undefined;
+  // The objects the command prints: this one, or those it names under TYPES.
+  const printed =
+    declared.heading === "RESULT" ? [schema, ...listOf(schema.anyOf)] : [];
+  const noted = new Set(printed.filter(({ $ref }) => $ref !== undefined).map(typeOf));
   return [
     "",
     style("bold", declared.heading),
-    ...(fields === undefined
+    ...(schema.properties === undefined
       ? [`  ${style("dim", typeOf(schema))}`]
-      : fieldLines(
-          declared.heading === "RESULT" && fields["findings"] === undefined
-            ? { ...schema, properties: { ...fields, findings: NOTED } }
-            : schema,
-          "  ",
-          style,
-        )),
+      : fieldLines(printed.length > 0 ? withNoted(schema) : schema, "  ", style)),
     ...(names.length === 0 ? [] : ["", style("bold", "TYPES")]),
-    ...fieldLines({ properties: definitions, required: names }, "  ", style),
+    ...fieldLines(
+      {
+        properties: Object.fromEntries(
+          Object.entries(definitions).map(([name, each]) => [
+            name,
+            noted.has(name) ? withNoted(each) : each,
+          ]),
+        ),
+        required: names,
+      },
+      "  ",
+      style,
+    ),
   ]
     .map((line) => `\n${line}`)
     .join("");

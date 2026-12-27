@@ -16,7 +16,7 @@ import { ChildProcessSpawner } from "effect/process";
 import * as childProcess from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
 import { printsItself, runLeafCommand } from "./cli-presenter";
-import { jsonlLine, linesCommand, resultCommand } from "./command-result";
+import { jsonlLine, linesCommand, noteFindings, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -166,6 +166,40 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         );
       }
     }),
+  );
+
+  it.effect("says in a refusal's words what the command noted before it failed", () =>
+    Effect.gen(function* () {
+      const leaf = Command.make("leaf").pipe(
+        Command.withSubcommands([
+          resultCommand("send", {}, Schema.Struct({}), () =>
+            noteFindings({
+              code: "old-server",
+              severity: "advice",
+              refuses: false,
+              values: {},
+              said: "the server is old",
+              text: "the server is old",
+            }).pipe(
+              Effect.andThen(Effect.fail(new RefusedError({ reason: "no page" }))),
+            ),
+          ),
+        ]),
+      );
+      const lines: Array<string> = [];
+      yield* runLeafCommand(leaf, ["send"], {
+        writeStdout: (line) => Effect.sync(() => void lines.push(line)),
+      });
+      assert.deepStrictEqual(
+        lines.map((line) => JSON.parse(line)),
+        [
+          {
+            error: "no page\nthe server is old",
+            findings: [{ code: "old-server", severity: "advice" }],
+          },
+        ],
+      );
+    }).pipe(Effect.provide(CliEnvLayer)),
   );
 
   it.effect(
@@ -404,7 +438,12 @@ TYPES
     counts: {[key]: integer}
   findings?: object[] — what Leaf noted, each with its \`severity\` and \`text\`${types}`,
       );
-      assert.strictEqual(yield* helpOf("either"), `RESULT\n  Reply | Status${types}`);
+      const noted =
+        "\n    findings?: object[] — what Leaf noted, each with its `severity` and `text`";
+      assert.strictEqual(
+        yield* helpOf("either"),
+        `RESULT\n  Reply | Status${types.replace("\n  Status", `${noted}\n  Status`)}${noted}`,
+      );
       assert.strictEqual(
         yield* helpOf("tail"),
         "EACH LINE\n  seq: integer\n  [key]: any",

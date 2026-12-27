@@ -1,5 +1,5 @@
 /**
- * Leaf CLI runner wrapping Effect 4.2.1 `effect/cli` under Leaf's JSON stdout
+ * Leaf CLI runner wrapping Effect 4.2.2 `effect/cli` under Leaf's JSON stdout
  * and refusal contract.
  *
  * - Trims `CliConfig.builtIns` to `--help` (excluding `--version`, `--wizard`,

@@ -243,9 +243,18 @@ test("revisions removing or restoring code update copy and Tab stop while keepin
 
   await test.step("copy stands by a block whose own style names it !important across revisions", async () => {
     const pre = page.locator("#important");
-    expect(await pre.getAttribute("style")).toBe(
-      "color: inherit; anchor-name: --mine !important",
-    );
+    expect(
+      await pre.evaluate(({ style }) =>
+        Array.from(style, (name) => [
+          name,
+          style.getPropertyValue(name),
+          style.getPropertyPriority(name),
+        ]),
+      ),
+    ).toEqual([
+      ["color", "inherit", ""],
+      ["anchor-name", "--mine", "important"],
+    ]);
     expect(await pre.evaluate((e) => getComputedStyle(e).anchorName)).toBe("--mine");
     await pre.hover();
     await expect(copy).toBeVisible();

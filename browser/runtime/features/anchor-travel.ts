@@ -443,7 +443,7 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
  *  (`travellingTo`). A run starts its route at once, so a card a press opens draws in the
- *  press's own task (Effect 4.2.1, `FiberHandle.ts`, `run`: the fiber "runs synchronously
+ *  press's own task (Effect 4.2.2, `FiberHandle.ts`, `run`: the fiber "runs synchronously
  *  until it suspends, yields, or completes", and replacing it "requests interruption of
  *  the previous fiber without waiting for its cleanup"). Rejected: one `mode: "switch"` Command, which starts the
  *  new run only once the earlier runs' fibers "have exited, cleanup included"

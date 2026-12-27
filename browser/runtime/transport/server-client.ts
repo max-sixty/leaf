@@ -73,7 +73,6 @@ import {
   Effect,
   FiberHandle,
   FiberSet,
-  HttpClient,
   Latch,
   Layer,
   Queue,
@@ -349,7 +348,6 @@ export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make(
 
 function createServerClient({
   config,
-  httpClient,
   traffic,
   interactionLog,
   notifications,
@@ -362,7 +360,6 @@ function createServerClient({
   onBroadcastActive,
 }: {
   config: DocumentConfigShape;
-  httpClient: HttpClient.HttpClient;
   traffic: TrafficService;
   interactionLog: InteractionLogService;
   notifications: NotificationsService;
@@ -410,10 +407,7 @@ function createServerClient({
         const identity = response.headers.get("Leaf-Layer");
         return identity ? identity !== layerIdentity : undefined;
       }),
-    ).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => undefined),
-    );
+    ).pipe(Effect.orElseSucceed(() => undefined));
   });
 
   let unloadAsked = false;
@@ -615,7 +609,7 @@ function createServerClient({
       { ...init, headers: documentHeadersFn(init.headers) },
       (response) =>
         Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
-    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+    );
 
   // Whether the server has a document to give in place of this one. A reload without one
   // leaves the user the browser's own error page.
@@ -713,7 +707,6 @@ function createServerClient({
               }),
           ).pipe(
             whileAnsweringFn,
-            Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.tapError((error) =>
               error instanceof EventPostError
                 ? Effect.void
@@ -826,7 +819,6 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
     ServerClient,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
       const registry = yield* AtomRegistry.AtomRegistry;
       const traffic = yield* Traffic;
       const errors = yield* Errors;
@@ -856,16 +848,12 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       const { activateSession, service } = createServerClient({
         config,
-        httpClient,
         traffic,
         interactionLog,
         notifications,
         errors,
         sessionActive,
-        runProbe: (effect) =>
-          runProbe(Effect.provideService(effect, HttpClient.HttpClient, httpClient), {
-            onlyIfMissing: true,
-          }),
+        runProbe: (effect) => runProbe(effect, { onlyIfMissing: true }),
         runPromise,
         // Acts once the user is done (`midUse`) and the last reload wasn't too
         // recent, or they have taken the reload, and nothing they did is still being

@@ -101,7 +101,6 @@ import {
   Effect,
   Exit,
   FiberSet,
-  HttpClient,
   Layer,
   Scope,
   Semaphore,
@@ -234,8 +233,7 @@ export class SampleRuntime extends Context.Service<
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
       const runFork = yield* FiberSet.makeRuntime();
-      const runHttpPromise =
-        yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
+      const runHttpPromise = yield* FiberSet.makeRuntimePromise();
       let nextHost = 0;
 
       function loadWithinLimit<T>(
@@ -1072,7 +1070,6 @@ export function ensureSampleRuntime(
           entry.context as Context.Context<
             | AtomRegistry.AtomRegistry
             | DocumentConfig
-            | HttpClient.HttpClient
             | InteractionLog
             | ServerClient
             | Traffic

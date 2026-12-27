@@ -72,21 +72,9 @@ export const applicationPresented = () => presentation.presented();
 export const presentationStanding = () => presentation.read();
 export const whenWidgetsPresented = (widgets: readonly string[]) =>
   presentation.whenPresented(widgets.map((widget) => widgetRegion(widget)));
-export const whenApplicationRegionsPresented = (
-  regions: Iterable<string>,
-  current?: () => boolean,
-) => presentation.whenPresented(regions, current);
+export const whenApplicationRegionsPresented = presentation.whenPresented;
 export const applicationRegionsPresented = (regions: readonly string[]) =>
   presentation.presented(regions);
-export const whenProjectionRegionsPresented = (
-  widgets: readonly string[],
-  current?: () => boolean,
-) =>
-  whenApplicationRegionsPresented(
-    [...new Set(widgets)].map((widget) => widgetRegion(widget)),
-    current,
-  );
-export const watchPresentation = presentation.subscribe;
 export const readApplicationPresentation = presentation.read;
 const semanticReading = applicationState.select((root) => ({
   effective: root.effective,

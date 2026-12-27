@@ -113,7 +113,7 @@ test("drain() starts the first POST synchronously in the calling task", async (t
   const order = [];
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     order.push("post-sync");
@@ -134,7 +134,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
   let maxInFlight = 0;
   const gates = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     inFlight += 1;
@@ -167,7 +167,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
   let calls = 0;
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     calls += 1;
@@ -222,7 +222,7 @@ test("a send the server answers without taking reads as unsent until it gets thr
   applicationState.setReach({ reach: "reached" });
   let taking = false;
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     return taking
       ? accepts(JSON.parse(String(init?.body)).attempt)
@@ -252,7 +252,7 @@ test("a send the network never answers reads as unsent after two seconds, and go
   const answered = Promise.withResolvers();
   let tries = 0;
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    if (new URL(url).pathname === "/api/interaction")
+    if (new URL(url, location.href).pathname === "/api/interaction")
       return new Response(null, { status: 204 });
     tries += 1;
     await answered.promise;
@@ -280,7 +280,7 @@ test("sends behind a slow one read as unsent until each gets through", async (t)
   applicationState.setReach({ reach: "reached" });
   let answer;
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    if (new URL(url).pathname === "/api/interaction")
+    if (new URL(url, location.href).pathname === "/api/interaction")
       return new Response(null, { status: 204 });
     await new Promise((resolve) => (answer = resolve));
     return accepts(JSON.parse(String(init?.body)).attempt);
@@ -323,7 +323,7 @@ test("a send behind a refused one stays unsent until its own try gets through", 
   const second = Promise.withResolvers();
   let tries = 0;
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     const { attempt } = JSON.parse(String(init?.body));
     tries += 1;
@@ -373,7 +373,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
   let first;
   let second;
   t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     calls += 1;
@@ -429,7 +429,7 @@ test("a send while the server can't be reached waits without an error", async (t
   let calls = 0;
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
-    if (new URL(url).pathname === "/api/interaction")
+    if (new URL(url, location.href).pathname === "/api/interaction")
       return new Response(null, { status: 204 });
     calls += 1;
     if (calls === 1) throw new TypeError("Failed to fetch");
@@ -483,7 +483,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
   const { ledger, delivery } = setupDelivery(t);
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     calls += 1;
@@ -522,7 +522,7 @@ test("interrupting an in-flight POST on poll admission still pairs sends and ack
   const { ledger, delivery } = setupDelivery(t);
   let aborted = false;
   t.mock.method(globalThis, "fetch", (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction")
       return Promise.resolve(new Response(null, { status: 204 }));
     assert.equal(path, "/api/event");
@@ -557,7 +557,7 @@ test("a send abandoned with its server goes again, and the gesture behind it fol
   const posted = [];
   let answers = false;
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     const { attempt } = JSON.parse(String(init?.body));
@@ -617,7 +617,7 @@ test("a final server refusal settles without retrying and reports the server's r
   const { ledger, delivery, rejected } = setupDelivery(t);
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     calls += 1;
@@ -646,7 +646,7 @@ test("an action says what its tab had read, and a refusal names each act before 
   const { ledger, delivery } = setupDelivery(t);
   const posted = [];
   t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
-    if (new URL(url).pathname === "/api/interaction")
+    if (new URL(url, location.href).pathname === "/api/interaction")
       return new Response(null, { status: 204 });
     posted.push(JSON.parse(body));
     return Response.json(
@@ -704,7 +704,7 @@ test("an attempt starts with its browser's id, which every tab shares after a cl
 test("a refusal covers the reply it takes down before the reply's sender hears", async (t) => {
   const { ledger, delivery, covered } = setupDelivery(t);
   t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     return Response.json(
       { ok: false, final: true, error: "refused before append" },
@@ -739,7 +739,7 @@ test("an answer that says nothing of the gesture is no answer, so the gesture go
   ];
   const posted = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     const { attempt } = JSON.parse(String(init?.body));
@@ -779,7 +779,7 @@ test("an answer whose state this page can't read still says the log holds the ge
   const reported = Promise.withResolvers();
   t.mock.method(console, "error", () => {});
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     const event = JSON.parse(String(init?.body));
     if (event.kind === "error") {

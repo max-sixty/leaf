@@ -134,6 +134,81 @@ test("Save draft sends the reader's line over the newest file, with every other 
     assert.equal(story.model.open.latest, null);
   }).pipe(Effect.scoped, Effect.runSync));
 
+test("a save and a choice during a conflict leave every line but the one it stands on", () =>
+  Effect.gen(function* () {
+    const props = {
+      id: "editor",
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    };
+    const file = (
+      /** @type {string} */ revision,
+      /** @type {string[]} */ ...lines
+    ) => ({
+      ...base,
+      revision,
+      text: `${lines.join("\n")}\n`,
+    });
+    const story = yield* Story.make(FileEditor, props);
+    const typed = (/** @type {string[]} */ ...lines) =>
+      story.send(Msg.Typed({ binding, text: file("", ...lines).text }));
+    story.resolve(ReadFile, file("first", "gate", "signs", "pump"));
+    typed("gate mine", "signs", "pump")
+      .send(Msg.FileChanged({ binding }))
+      .resolve(ReadFile, file("second", "gate theirs", "signs", "pump"))
+      .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop);
+    typed("gate mine", "signs", "pump on").send(
+      Msg.Rested({ binding, generation: story.model.open.generation }),
+    );
+    const { text } = file("", "gate theirs", "signs", "pump on");
+    story
+      .expectHas(SaveFile.make({ binding, revision: "second", text }))
+      // Were the save's text kept as what the draft stands over, the next opening would
+      // put the reader's line over the other's without asking.
+      .expectHas(
+        KeepWords.make({
+          id: "editor",
+          binding,
+          words: {
+            base: file("second", "gate", "signs", "pump"),
+            text: story.model.open.text,
+            sent: null,
+          },
+          from: [],
+        }),
+      )
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .resolve(SaveFile, { ...base, revision: "saved", text })
+      .resolve(KeepWords, Component.noop);
+    assert.equal(story.model.open.latest?.revision, "saved");
+    assert.equal(story.model.open.text, file("", "gate mine", "signs", "pump on").text);
+    // The next save reaches the file with its answer lost. A choice made then keeps what
+    // was typed since, and takes the save for the reader's own.
+    typed("gate mine", "signs up", "pump on")
+      .send(Msg.Rested({ binding, generation: story.model.open.generation }))
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("The response was lost."))
+      .resolve(Announce, Component.noop);
+    typed("gate mine", "signs up now", "pump on")
+      .send(Msg.UseFile())
+      .resolve(CloseChoices, Component.noop)
+      .resolve(KeepWords, Component.noop);
+    const chosen = file("", "gate theirs", "signs up now", "pump on").text;
+    assert.equal(story.model.open.text, chosen);
+    story
+      .resolve(ReadFile, file("lost", "gate theirs", "signs up", "pump on"))
+      .resolve(KeepWords, Component.noop)
+      .expectHas(SaveFile.make({ binding, revision: "lost", text: chosen }))
+      .keepPending(WaitForFile)
+      .resolve(SaveFile, { ...base, revision: "chosen", text: chosen })
+      .resolve(KeepWords, Component.noop);
+    assert.equal(story.model.open.latest, null);
+  }).pipe(Effect.scoped, Effect.runSync));
+
 test("words a save hasn't put in the file are kept until one has", () =>
   Effect.gen(function* () {
     const props = {

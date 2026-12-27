@@ -27,7 +27,7 @@
    This module alone sets the atom, as the toggle runs, and the document's root draws
    `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)
    for the stylesheets; the margin takes focus and its card off what the layer hides,
-   and the comment marks take the durable highlight away (`comment-marks.js`, `shown`), as the
+   and the comment marks take the durable highlight away (`comment-marks.js`, `paintMarks`), as the
    drawing ink does what was sent (`drawing-ink.js`, `inkAtom`).
    Readers ask `annotationsHidden()` or read the atom, rather than the attribute, which is
    a rendering; a renderer that reads the atom repaints when it changes. The margin's pins

@@ -147,11 +147,10 @@ export {
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
 // The events the runtime says that the suite listens for: a command's run ending, the
-// page's interface standing, and, as types only, since their owners load the overlay's
-// renderer and the text field, the margin's pass and a field's own edit.
+// page's interface standing, and, as a type only, since its owner loads the text field, a
+// field's own edit.
 export { COMMAND_INVOKED } from "./dom/keyboard/key-scopes.js";
 export { PAGE_INTERFACE } from "./readings/presentation.js";
-
 
 // What a copy control says once a copy settles.
 export { COPIED, COPY_FAILED } from "./transport/copy-control.js";
@@ -200,6 +199,9 @@ export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // that sets them.
 export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
+export { invalidate } from "./base/state-atom.js";
+// Moves as the margin has laid out its rows.
+export { marginLaidOut } from "./annotations/page-geometry.js";
 export {
   frameVisibility,
   onFrameVisibility,

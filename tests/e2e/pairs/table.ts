@@ -55,12 +55,6 @@ console.log(
 );
 /** The causes already traced, each with the pairs it accounts for. */
 const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
-  "a deck deals its next card from an empty box or a page's own field, which it leaves on purpose":
-    ({ place, arrival, ran, words }) =>
-      /in a deck$/.test(place) &&
-      /^(answers|takes)/.test(arrival) &&
-      ran !== "" &&
-      (words === "empty" || place.startsWith("page's")),
   "a press takes back the same answer, just given on another device": ({
     place,
     arrival,
@@ -71,30 +65,9 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
       place === "text in a playground" &&
       arrival === "deletes another comment there" &&
       verdict === "split",
-  "a rejected suggestion hides the passage, and its comment box goes to the window's corner":
-    ({ place, arrival }) =>
-      place === "comment on a suggestion" && arrival === "rejects a suggestion",
   "an accepted suggestion's old words go, and the comment box moves up with its passage":
     ({ place, arrival }) =>
       place === "comment on a suggestion" && arrival === "accepts a suggestion",
-  "an emptied number field has no width in Firefox, so the page isn't held at it": ({
-    place,
-    arrival,
-    words,
-    engine,
-  }) =>
-    engine === "firefox" &&
-    place === "filter's number" &&
-    arrival === "moves the block" &&
-    words === "empty",
-  "a letter closes under the caret when its draft is saved on another device": ({
-    place,
-    arrival,
-    verdict,
-  }) =>
-    /^(long )?letter/.test(place) &&
-    arrival === "sends the same draft there" &&
-    verdict === "lost",
   "an input method puts its unfinished word in again after another device's words replace it":
     ({ place, arrival, doubled }) =>
       place.includes("by an input method") &&
@@ -108,31 +81,18 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "comment on a line of a diff" &&
     arrival === "new data" &&
     verdict === "kept",
-  "a card that they only opened closes as another device resolves its thread": ({
-    place,
-    arrival,
-    verdict,
-  }) =>
-    place.startsWith("reply in a card") &&
-    /^(resolves|reopens) the thread there$/.test(arrival) &&
-    verdict === "lost",
-  "a thread that the agent hasn't answered goes as another device takes its comment back":
-    ({ place, arrival, verdict }) =>
-      place.endsWith("unanswered") &&
-      arrival === "deletes the thread's comment there" &&
-      verdict === "lost",
   "a reply in a diff goes with its thread into the panel or a card, with its words": ({
     place,
     arrival,
     verdict,
   }) =>
     place.startsWith("reply on a line of a diff") &&
-    /^(removes the block|suggests|moves the thread|window)/.test(arrival) &&
+    /^(removes the block|moves the thread)/.test(arrival) &&
     verdict === "kept",
   "a reply in a card goes into the panel, with its words, as what it is about leaves the page or the window has no room beside it":
     ({ place, arrival, verdict }) =>
       place.startsWith("reply in a card") &&
-      /^(removes|suggests|window)/.test(arrival) &&
+      /^(removes|window)/.test(arrival) &&
       verdict === "kept",
   "a card that gains a heading or a message moves its reply box down while that is empty":
     ({ place, verdict, moved }) =>
@@ -160,9 +120,6 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place,
     arrival,
   }) => place === "capture an area" && /^(server gone|key refused)/.test(arrival),
-  "a suggestion wraps the question they stand at, and the keyboard's place goes to the page":
-    ({ place, arrival }) =>
-      place.startsWith("walk the ") && arrival === "suggests a change to the block",
   "a question that settles folds away the option under a hand at rest": ({
     place,
     arrival,

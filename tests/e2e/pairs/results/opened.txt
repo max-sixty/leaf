@@ -1,6 +1,7 @@
-The places of `places/opened.ts`, played on main at cbcf76c339. Firefox and WebKit fail in the
-same 178 pairs, the only ones played there beside nothing arriving.
-chromium: 2071 pairs, 178 with a fault, 59 where the version waited
+The places of `places/opened.ts`, in Chromium. All were played on main at cbcf76c339, and
+every pair at fault there again at 14ab9b037c, where 42 of the 178 are mended: a thread stays
+while the caret is in its reply box. Those 42 hold in Firefox and WebKit too.
+chromium: 2071 pairs, 136 with a fault, 59 where the version waited
 
 | | reply in a card, opened by its passage | reply in a card, opened by its marker | reply in a card, opened by Enter on its row in Threads | reply in a card, opened by its row in Threads | reply in a card, opened by t, then c | reply in the panel, opened by its row in Threads | reply in the panel, opened by Enter on its row in Threads | reply in a card, about a question, opened by its marker | reply in a card, about a question, opened by its row in Threads | reply in a card, about a question, opened by t, then c | reply in a card, about a question, opened by Enter on its row in Threads | reply in the panel, about a question, opened by its row in Threads | reply in the panel, about a question, opened by Enter on its row in Threads | comment on the page, by c | reply under a question in a message, opened by its row in Threads | reply on a line of a diff, opened by its row in Threads | comment in Design mode, by its press | comment on an option, by the question's Comment | comment on words, by a drawing | comment on words, by a capture | letter, first paragraph, by Edit | something else, by its digit | something else, already answered, by its digit | something else in a deck, by its digit | something else, by its Go to code | own textarea, by its Go to code | file editor, by its Go to code | input in a plain form, by its Go to code | own input, by its label | inbox search, by its Go to code | page's field in a question, by its Go to code | text in a playground, by its Go to code | page's field in a deck, by its Go to code | filter's search, by its Go to code | search over a question's options, by its Go to code | diff's search, by its Go to code | search a filtered table, by its Go to code | search the shortcuts, by ? | search the page, in the page map | search Fleet, by / | reply in a card, opened by its marker, unanswered | reply in a card, opened by its passage, unanswered | reply in a card, opened by its row in Threads, unanswered | reply in a card, opened by Enter on its row in Threads, unanswered | reply in a card, opened by t, then c, unanswered | reply in the panel, opened by its row in Threads, unanswered | reply in the panel, opened by Enter on its row in Threads, unanswered | reply in a card, about a question, opened by its marker, unanswered | reply in a card, about a question, opened by its row in Threads, unanswered | reply in a card, about a question, opened by Enter on its row in Threads, unanswered | reply in a card, about a question, opened by t, then c, unanswered | reply in the panel, about a question, opened by its row in Threads, unanswered | reply in the panel, about a question, opened by Enter on its row in Threads, unanswered | reply on a line of a diff, opened by its row in Threads, unanswered |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -32,11 +33,11 @@ chromium: 2071 pairs, 178 with a fault, 59 where the version waited
 | two versions at once | ✗ | ✗ | ✗ | ✗ | ✗ | · | · | · | · | · | · | · | · | · | · | · | = | = | = | = | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ✗ | ✗ | ✗ | ✗ | ✗ | · | · | · | · | · | · | · | · | · |
 | starts a task on the block | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | its session ends | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| resolves the thread there | ✗ | ✗ | ✗ | ✗ | · | · | · | ✗ | ✗ | · | ✗ | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✗ | ✗ | ✗ | ✗ | · | · | · | ✗ | ✗ | ✗ | · | · | · | · |
-| reopens the thread there | ✗ | ✗ | ✗ | ✗ | · | · | · | ✗ | ✗ | · | ✗ | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✗ | ✗ | ✗ | ✗ | · | · | · | ✗ | ✗ | ✗ | · | · | · | · |
+| resolves the thread there | · | · | · | · | · | · | · | · | · | · | · | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| reopens the thread there | · | · | · | · | · | · | · | · | · | · | · | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | replies in the thread there | ✗ | ✗ | ✗ | ✗ | · | · | · | ✗ | ✗ | · | ✗ | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✗ | ✗ | ✗ | ✗ | · | · | · | ✗ | ✗ | ✗ | · | · | · | · |
 | edits the message there | · | · | · | · | · | · | · | · | · | · | · | · | · |  |  | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| deletes the thread's comment there | · | · | · | · | · | · | · | · | · | · | · | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| deletes the thread's comment there | · | · | · | · | · | · | · | · | · | · | · | · | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | deletes another comment there | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | types in the same draft there | · | · | · | · | · | · | · | · | · | · | · | · | · | · |  | · |  |  |  | · | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | another tab reloads | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -182,37 +183,6 @@ a card that gains a heading or a message moves its reply box down while that is 
 - chromium: reply in a card, about a question, opened by Enter on its row in Threads, unanswered × moves the thread × empty: moved 88px
 - chromium: reply in a card, about a question, opened by Enter on its row in Threads, unanswered × replies in the thread there × empty: moved 88px
 
-a card that they only opened closes as another device resolves its thread: chromium 28
-
-- chromium: reply in a card, opened by its passage × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by its passage × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its marker × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by its marker × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its row in Threads × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by its row in Threads × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by Enter on its row in Threads × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by Enter on its row in Threads × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by its marker × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, about a question, opened by its marker × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by its row in Threads × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, about a question, opened by its row in Threads × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by Enter on its row in Threads × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, about a question, opened by Enter on its row in Threads × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its passage, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by its passage, unanswered × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its marker, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by its marker, unanswered × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its row in Threads, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by its row in Threads, unanswered × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by Enter on its row in Threads, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, opened by Enter on its row in Threads, unanswered × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by its marker, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, about a question, opened by its marker, unanswered × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by its row in Threads, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, about a question, opened by its row in Threads, unanswered × reopens the thread there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by Enter on its row in Threads, unanswered × resolves the thread there × empty: lost, ran "Giods, q"
-- chromium: reply in a card, about a question, opened by Enter on its row in Threads, unanswered × reopens the thread there × empty: lost, ran "Gio"
-
 a reply in a diff goes with its thread into the panel or a card, with its words: chromium 4
 
 - chromium: reply on a line of a diff, opened by its row in Threads × removes the block × empty: moved 282px
@@ -243,20 +213,3 @@ a page opened afresh holds nothing of the fields its author wrote, or of a searc
 - chromium: inbox search, by its Go to code × key refused, opened again × empty: lost
 - chromium: page's field in a question, by its Go to code × key refused, opened again × empty: lost
 - chromium: page's field in a deck, by its Go to code × key refused, opened again × empty: lost
-
-a thread that the agent hasn't answered goes as another device takes its comment back: chromium 14
-
-- chromium: reply in a card, opened by its passage, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its marker, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by Enter on its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, opened by t, then c, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in the panel, opened by its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gi"
-- chromium: reply in the panel, opened by Enter on its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gi"
-- chromium: reply in a card, about a question, opened by its marker, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by Enter on its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in a card, about a question, opened by t, then c, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"
-- chromium: reply in the panel, about a question, opened by its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gi"
-- chromium: reply in the panel, about a question, opened by Enter on its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gi"
-- chromium: reply on a line of a diff, opened by its row in Threads, unanswered × deletes the thread's comment there × empty: lost, ran "Gio"

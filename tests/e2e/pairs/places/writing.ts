@@ -101,7 +101,8 @@ function draft(
         value: string;
         unmerged?: { now: string }[];
       };
-      return [value, ...unmerged.map(({ now }) => now)].join("\n");
+      const left = unmerged.flatMap(({ now }) => (value.includes(now) ? [] : [now]));
+      return [value, ...left].join("\n");
     },
   };
 }

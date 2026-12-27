@@ -875,7 +875,7 @@ function sweepStopFields(
  *  that needs attention, with its row focused. */
 function parking(reading: RailReading, entry: RailEntry) {
   const { model } = reading;
-  const { pages, entries, parked, selectedKey: shown } = railOf(reading);
+  const { pages, parked, selectedKey: shown } = railOf(reading);
   const nowParked = !isParked(entry, parked);
   const as = nowParked ? entry.parkSignature : null;
   const nextParked = { ...parked, [entry.key]: as };

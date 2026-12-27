@@ -253,6 +253,23 @@ test("a widget's draft joined from two copies keeps what either says beside its 
   await writesSettled();
 });
 
+test("fields two devices changed at once each keep their newer words", async () => {
+  for (const [ctx, saved] of [
+    ["widget:file:editor both", {}],
+    ["widget:file:editor put-away", { gone: "saved since" }],
+  ]) {
+    saveDraft(ctx, "", { phone: "a line", laptop: "one", ...saved });
+    await writesSettled();
+    // The laptop wrote on in its field, and put away one this document still holds.
+    writtenElsewhere(ctx, "", { phone: "a line", laptop: "one two" });
+    const joined = told(ctx);
+    saveDraft(ctx, "", { phone: "a line more", laptop: "one", ...saved });
+    const both = { phone: "a line more", laptop: "one two" };
+    assert.deepEqual((await joined)?.payload, both, ctx);
+    assert.deepEqual(server.get(ctx)?.payload, both, ctx);
+  }
+});
+
 test("an ink edit and a text edit survive either write order, including removing ink", async () => {
   for (const [before, after] of [
     [null, ink],

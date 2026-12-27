@@ -103,33 +103,37 @@ describe("an installed copy", () => {
     },
   );
 
-  it("builds one bundle for several first hooks, and runs it from then on", async () => {
-    const { follow, home, leaf, root } = install();
+  it(
+    "builds one bundle for several first hooks, and runs it from then on",
+    { tags: ["integration"] },
+    async () => {
+      const { follow, home, leaf, root } = install();
 
-    const first = await Promise.all([0, 1, 2, 3].map(follow));
-    expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
-    await vi.waitUntil(() => bundled(root), settled);
-    expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
+      const first = await Promise.all([0, 1, 2, 3].map(follow));
+      expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
+      await vi.waitUntil(() => bundled(root), settled);
+      expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
 
-    // The bundle goes with its folder, as Codex copies the one it was given.
-    fs.renameSync(root, path.join(home, "before"));
-    fs.cpSync(path.join(home, "before"), root, { recursive: true });
-    fs.rmSync(path.join(home, "before"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, "server/main.ts"),
-      "throw new Error('from source');",
-    );
-    expect(await leaf("page", "list")).toEqual(listed);
-    const page = path.join(home, "page");
-    expect((await leaf("page", "init", page)).code).toBe(0);
-    fs.writeFileSync(
-      path.join(page, "index.html"),
-      "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
-    );
-    const { code, out } = await leaf("page", "check", page, "--render");
-    expect(out).not.toContain("Failed to load");
-    expect(code).toBe(0);
-  });
+      // The bundle goes with its folder, as Codex copies the one it was given.
+      fs.renameSync(root, path.join(home, "before"));
+      fs.cpSync(path.join(home, "before"), root, { recursive: true });
+      fs.rmSync(path.join(home, "before"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, "server/main.ts"),
+        "throw new Error('from source');",
+      );
+      expect(await leaf("page", "list")).toEqual(listed);
+      const page = path.join(home, "page");
+      expect((await leaf("page", "init", page)).code).toBe(0);
+      fs.writeFileSync(
+        path.join(page, "index.html"),
+        "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
+      );
+      const { code, out } = await leaf("page", "check", page, "--render");
+      expect(out).not.toContain("Failed to load");
+      expect(code).toBe(0);
+    },
+  );
 
   it("keeps an old version's build out of the version that replaced it", async () => {
     const { follow, home, leaf, root } = install();

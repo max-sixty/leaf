@@ -1,7 +1,8 @@
 /* The two lists, Questions and Tasks, the application publishes: the server's selection
-   (`served_state.work_lists`), with this tab's unresolved sends placed against it. Each
-   case adopts a whole reading the server folded (`tests/served-records.ts`), so the
-   lists it starts from are the ones `page state` prints. */
+   (server/records/activity.ts, `workLists`), with this tab's unresolved sends placed
+   against it. Each case adopts a whole reading the server folded
+   (`tests/served-records.ts`), so the lists it starts from are the ones `page state`
+   prints. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";

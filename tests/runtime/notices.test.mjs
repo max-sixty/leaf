@@ -249,6 +249,28 @@ test("the user's own words yield active background news without dropping a foreg
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
+test("a foreground notice interrupts background news, which comes back unannounced", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  notice("Agent replied — open Threads", { background: true });
+  t.mock.timers.tick(30);
+  assert.equal(readAtom(announcementAtom)?.words, "Agent replied — open Threads");
+
+  notice("Saved");
+  assert.equal(readAtom(noticeReadingAtom).message, "Saved");
+  t.mock.timers.tick(30);
+  const said = readAtom(announcementAtom);
+  assert.equal(said?.words, "Saved");
+
+  t.mock.timers.tick(NOTICE_MS);
+  assert.deepEqual(
+    [readAtom(noticeReadingAtom).visible, readAtom(noticeReadingAtom).message],
+    [true, "Agent replied — open Threads"],
+  );
+  t.mock.timers.tick(30);
+  assert.equal(readAtom(announcementAtom), said);
+});
+
 test("repeated answerStep extends the step window without bouncing answeringStepAtom to false", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());

@@ -135,6 +135,25 @@ test("ReplaceErrors updates open errors list in place without advancing openingI
   );
 });
 
+test("Writing stands the row until it is done, and a fold on this page stays through views", () => {
+  const menu = (acts) => acts.pushRoute({ view: "menu" });
+  const writing = after(INITIAL_PANEL_STATE, (acts) => acts.standRow());
+  assert.equal(writing.restHere, "row");
+  for (const done of [menu, (acts) => acts.closeRoutes(), (acts) => acts.doneWriting()])
+    assert.equal(after(writing, done).restHere, null);
+
+  let aside = after(writing, (acts) => acts.restRoutes("mark", "mark"));
+  for (const act of [
+    menu,
+    (acts) => acts.closeRoutes(),
+    (acts) => acts.doneWriting(),
+  ]) {
+    aside = after(aside, act);
+    assert.equal(aside.restHere, "mark");
+  }
+  assert.equal(after(aside, (acts) => acts.standRow()).restHere, "row");
+});
+
 test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, and empty-trail identity invariants", () => {
   const threads = { view: "threads" };
   let s = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute(threads));
@@ -172,17 +191,13 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
     after(closedAgain, (acts) => acts.closeRoutes()),
     closedAgain,
   );
-  assert.equal(
-    after(closedAgain, (acts) => acts.clearRoutes()),
-    closedAgain,
-  );
 
   // ClearRow preserves unfolded, while Close clears unfolded.
   let openState = after(INITIAL_PANEL_STATE, (acts) =>
     acts.pushRoute({ view: "work-list" }),
   );
   openState = after(openState, (acts) => acts.toggleUnfolded("done:you"));
-  const cleared = after(openState, (acts) => acts.clearRoutes());
+  const cleared = after(openState, (acts) => acts.standRow());
   assert.equal(cleared.trail.length, 0);
   assert.equal(cleared.unfolded.has("done:you"), true);
 
@@ -203,13 +218,13 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   // SetRest empties a non-empty trail, clears searching/threadExpanded, keeps unfolded,
   // clears fieldExpanded only for "mark", and preserves empty-trail identity.
   let openExpanded = after(s, (acts) => acts.toggleExpand());
-  openExpanded = after(openExpanded, (acts) => acts.restRoutes("row"));
+  openExpanded = after(openExpanded, (acts) => acts.restRoutes("row", null));
   assert.equal(openExpanded.trail.length, 0);
   assert.equal(openExpanded.searching, false);
   assert.equal(openExpanded.threadExpanded, false);
   assert.equal(openExpanded.unfolded.has("resolved"), true);
   assert.equal(
-    after(openExpanded, (acts) => acts.restRoutes("row")).trail,
+    after(openExpanded, (acts) => acts.restRoutes("row", null)).trail,
     openExpanded.trail,
   );
 

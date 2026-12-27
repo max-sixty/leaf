@@ -8,8 +8,8 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Effect, Layer } from "/vendor/effect-ui.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
@@ -29,6 +29,8 @@ const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { newAttempt } = await import("/runtime/state/storage.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
+const { StateApplication } = await import("/runtime/host/state-application.js");
+const { Versions } = await import("/runtime/features/version.js");
 const { createCommandLedger, createSender } =
   await import("/runtime/records/pending/dispatch.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
@@ -72,7 +74,7 @@ const accepts = (attempt) => {
   });
 };
 
-function setupDelivery(t) {
+function setupDelivery(t, { stateApplicationLayer } = {}) {
   const ledger = createPendingLedger({
     newAttempt: () => `attempt-${++attempts}`,
     enqueue: (event) => applicationState.enqueue(event, "2026-12-01T00:00:00Z"),
@@ -80,22 +82,29 @@ function setupDelivery(t) {
   const applied = [];
   const rejected = [];
   const covered = [];
+  const refuse = ledger.refuse;
+  ledger.refuse = (entry, cover) =>
+    refuse(entry, (attempt) => {
+      covered.push(attempt);
+      cover(attempt);
+    });
   const core = coreServicesLayer;
+  const appLayer =
+    stateApplicationLayer ??
+    Layer.succeed(StateApplication, {
+      stateInHand: () => runtime.state,
+      receiveState: (state) =>
+        Effect.sync(() => {
+          applied.push(state);
+        }),
+      settle: (commit) => Effect.sync(commit),
+    });
   const restoreDelivery = provideDocumentLayer(
     document,
     Delivery.layer({
       ledger,
-      applyAcceptedState: async (state) => {
-        applied.push(state);
-      },
-      settleRejected: async (entry, state, cover) => {
-        rejected.push({ attempt: entry.event.attempt, state });
-        return ledger.refuse(entry, (attempt) => {
-          covered.push(attempt);
-          cover(attempt);
-        });
-      },
-    }).pipe(Layer.provideMerge(core)),
+      accountRefused: (attempts) => rejected.push(...attempts),
+    }).pipe(Layer.provideMerge(appLayer), Layer.provideMerge(core)),
   );
   const delivery = getService(Delivery);
   t.after(() => {
@@ -632,8 +641,7 @@ test("a final server refusal settles without retrying and reports the server's r
   await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
 
   assert.equal(calls, 1);
-  assert.equal(rejected.length, 1);
-  assert.equal(rejected[0].attempt, handle.event.attempt);
+  assert.deepEqual(rejected, [handle.event.attempt]);
   assert.equal(await handle.answer, null);
   await setImmediate();
   assert.equal(
@@ -799,4 +807,114 @@ test("an answer whose state this page can't read still says the log holds the ge
   assert.equal((await second.answer).attempt, second.event.attempt);
   assert.equal(applied.length, 1);
   assert.match(await reported.promise, /state in event response/u);
+});
+
+test("accepted state is in hand before ledger.accept and its scoped application does not block the next send", async (t) => {
+  const firstApplyGate = Promise.withResolvers();
+  let firstReading = null;
+  const stateApplicationLayer = StateApplication.layer({
+    accountPending: () => {},
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(
+        Versions,
+        /** @type {any} */ ({
+          prepareActivation: (state) =>
+            state.reading === firstReading
+              ? Effect.promise(() => firstApplyGate.promise).pipe(Effect.as(null))
+              : Effect.succeed(null),
+          rereads: Stream.empty,
+        }),
+      ),
+    ),
+  );
+  const { ledger, delivery } = setupDelivery(t, { stateApplicationLayer });
+  const stateApplication = getService(StateApplication);
+
+  const posted = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url, location.href).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    const { attempt } = JSON.parse(String(init?.body));
+    posted.push(attempt);
+    const event = admittedEvent(attempt);
+    const nextState = servedState({
+      taken: ++seq,
+      reading: `r-${seq}`,
+      events: [event],
+    });
+    nextState.layer.identity = undefined;
+    if (posted.length === 1) firstReading = nextState.reading;
+    return Response.json({ ok: true, event, needs_reply: false, state: nextState });
+  });
+
+  const first = ledger.enqueue({ kind: "comment", text: "first" });
+  const second = ledger.enqueue({ kind: "comment", text: "second" });
+  let inHandAtAccept = null;
+  const stopSendingWatch = documentRuntime.registry.subscribe(
+    sendingAtom,
+    (attempts) => {
+      if (inHandAtAccept === null && !attempts.includes(first.event.attempt))
+        inHandAtAccept = stateApplication.stateInHand()?.reading ?? null;
+    },
+  );
+  t.after(stopSendingWatch);
+
+  let firstResolved = false;
+  void first.answer.then(() => {
+    firstResolved = true;
+  });
+
+  // Drain finishes POSTing both gestures without waiting for first's state application.
+  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+  await setImmediate();
+  assert.deepEqual(posted, [first.event.attempt, second.event.attempt]);
+  assert.equal(inHandAtAccept, firstReading);
+  assert.equal(firstResolved, false);
+  assert.equal((await second.answer).attempt, second.event.attempt);
+
+  // Settling first's state application resolves first.answer.
+  firstApplyGate.resolve();
+  assert.equal((await first.answer).attempt, first.event.attempt);
+});
+
+test("bookkeeping delivery reports accepted, refused, or unreached and applies returned state", async (t) => {
+  const { delivery, applied } = setupDelivery(t);
+  let mode = "accept";
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url, location.href).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    if (mode === "unreached") throw new TypeError("Failed to fetch");
+    if (mode === "refused")
+      return Response.json({ ok: false, final: true, error: "gone" }, { status: 400 });
+    return Response.json({
+      ok: true,
+      event: {
+        id: `ev-${++seq}`,
+        seq,
+        kind: "seen",
+        revision: 1,
+        ts: "2026-12-01T00:00:00Z",
+      },
+      state: servedState({ taken: ++seq, reading: `r-${seq}` }),
+    });
+  });
+
+  assert.equal(
+    await delivery.deliverBookkeeping({ kind: "seen", revision: 1 }),
+    "accepted",
+  );
+  assert.equal(applied.length, 1);
+
+  mode = "refused";
+  assert.equal(
+    await delivery.deliverBookkeeping({ kind: "seen", revision: 1 }),
+    "refused",
+  );
+
+  mode = "unreached";
+  assert.equal(
+    await delivery.deliverBookkeeping({ kind: "seen", revision: 1 }),
+    "unreached",
+  );
 });

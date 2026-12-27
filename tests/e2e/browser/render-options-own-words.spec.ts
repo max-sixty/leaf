@@ -434,9 +434,9 @@ test(
 );
 
 for (const [leave, keys] of [
-  ["Escape", ["Backspace", "z", "Space", "Enter"]],
+  ["Escape", ["Delete", "z", "Space", "Enter"]],
   // Tab goes on to Add, which Space and Enter press.
-  ["Tab", ["Backspace", "z"]],
+  ["Tab", ["Delete", "z"]],
 ] as const) {
   test(
     `keys pressed after leaving the field with ${leave} leave its words alone`,
@@ -473,7 +473,7 @@ test(
     await page.keyboard.press("Escape");
     await rendered(page);
     expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
-    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
     await rendered(page);
     expect(await field.evaluate((el: HTMLInputElement) => el.value)).toBe(
       "Oil the gate",

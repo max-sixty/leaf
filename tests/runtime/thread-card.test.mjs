@@ -7,7 +7,6 @@ import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
@@ -266,7 +265,7 @@ const mountPreview = async (preview) => {
   const host = document.createElement("div");
   document.body.append(host);
   const view = mountChrome(
-    Component.provide(Margin, preview.chrome(NoRail, Layer.empty)),
+    Component.provide(Margin, preview.chrome(NoRail, [], Layer.empty)),
     host,
     Atom.make({}),
   );
@@ -351,7 +350,7 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   }
 });
 
-test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
+test("a thread preview mounts with nothing shown before any conversation is selected", async (t) => {
   const { createMarginCard } =
     await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
@@ -379,15 +378,6 @@ test("a thread preview mounts with no thread's commands before any conversation 
   t.after(() => {
     unmount();
   });
-  // With no thread selected, no thread's command stands.
-  t.after(documentRuntime.registry.mount(OutsideScopes.atom));
-  assert.deepEqual(
-    documentRuntime.registry
-      .get(OutsideScopes.atom)
-      .flatMap(({ rows }) => rows.map(({ command }) => command))
-      .filter((command) => command.startsWith("thread.")),
-    [],
-  );
 });
 
 test("the card's selection tracks open, switch without transient null, canonical-ID refresh, a step on from a thread the inventory drops, and close", async (t) => {

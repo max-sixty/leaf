@@ -12,6 +12,7 @@ import {
   openThreads,
   PANEL_THREAD,
   undo,
+  undoOffered,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -20,12 +21,14 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   paneScrollBehavior,
   rendered,
   resized,
   rootOverflow,
+  roundTrip,
   scrollSettled,
   sending,
   told,
@@ -1493,7 +1496,16 @@ test("each part's row says where its question stands", async ({ page, serve }) =
     page.locator("#reopened .lf-pick").first().click(),
   );
   await expect(answer("reopened")).toHaveText("Alpha");
-  await undo(page);
+  // The row reopens from the press, before the log admits the undo.
+  const withdrawal = await holdMatching(page, () => true);
+  await undoOffered(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  const sent = await withdrawal.next();
+  await status("reopened", "inbox");
+  await expect(answer("reopened")).toHaveCount(0);
+  await sent.continue();
+  await withdrawal.release();
+  await roundTrip(page);
   await status("reopened", "inbox");
   await expect(answer("reopened")).toHaveCount(0);
   await expect(summary("reopened")).toHaveText("Two routes");

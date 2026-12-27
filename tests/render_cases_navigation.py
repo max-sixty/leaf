@@ -96,11 +96,6 @@ def wait_for_pending_mark(page):
     )
 
 
-def anchored_comment_box_quote(page):
-    """The passage the anchored comment box's description names."""
-    return page.locator("#lf-anchored-comment-box-quote").text_content()
-
-
 # Every kind of destination the g sequence offers, on one page: the tests add comments, this
 # fixture supplies a decision, and the authored document supplies links and a disclosure.
 # They stand together so one sequence must distinguish direct panels from numbered lists.

@@ -1,11 +1,25 @@
 /* Compiled from keyboard.ts by build/typescript.mjs; edit that file. */ /* What the keyboard offers where the user is: its reading (dom/keyboard/key-reading.ts,
    `KeyReading`), which the listener, `?` and the Leaf menu all read. And the keys a
-   test gives an element of its own, as an owner outside Effect UI gives its own
-   (dom/keyboard/outside-keys.ts). */
-import { Atom } from "/vendor/effect-ui.js";
-import { askKey, declareKeys, keyReading, readAtom } from "/runtime/check-api.js";
+   test gives an element of its own, reported as a widget reports its own
+   (dom/keyboard/key-scopes.ts, `KeyScopeHere`). */
+import {
+  Component,
+  Effect,
+  Exit,
+  Html,
+  Schema,
+  Scope,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {
+  askKey,
+  documentRuntime,
+  keyReading,
+  KeyScopeHere,
+  mountRoot,
+  readAtom,
+} from "/runtime/check-api.js";
 import { undoOffered as undoRuns } from "../../dev/leaf_dev/in_page/key_routes.js";
-
 
 
 
@@ -89,14 +103,34 @@ export function giveKeys(element         , scope                  )       {
     ...row,
   }));
   const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
-  const withdraw = declareKeys(
-    Atom.make(()                      => [
-      { ...scope, scope: name, stands: "around", rows },
-    ]),
-    ({ command, does }, _scope, binding) => {
-      if (does === "runs") runs.get(command)?.(binding);
+  const Pressed = UiSchema.TaggedEnum({
+    Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+  });
+  const Owner = Html.component({
+    name: "TestKeys",
+    model: Schema.Null,
+    message: Pressed,
+  }).make({
+    init: () => null,
+    update: ($, { command, binding }) => {
+      queueMicrotask(() => runs.get(command)?.(binding));
+      return $.model;
     },
+    view: (h) =>
+      KeyScopeHere(h, {
+        key: "keys",
+        props: { scope: { ...scope, scope: name, stands: "around", rows } },
+        onEmit: { Pressed: (pressed) => pressed },
+      }),
+  });
+  const root = Scope.makeUnsafe();
+  Effect.runSync(
+    mountRoot(Owner, {}, document.createElement("div"), { key: name }).pipe(
+      Scope.provide(root),
+      Effect.provide(documentRuntime.layer),
+    ),
   );
+  const withdraw = () => void Effect.runFork(Scope.close(root, Exit.void));
   owners.set(element, { name, withdraw });
   named(element, name, true);
 }

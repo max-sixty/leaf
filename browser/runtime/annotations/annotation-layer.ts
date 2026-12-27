@@ -37,12 +37,12 @@
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
    million. */
+import { Command, Effect } from "/vendor/effect-ui.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { annotationsHiddenAtom } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
-import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
+import { pageCommand } from "../dom/keyboard/key-scopes.js";
 
 const hidden = stateOf(annotationsHiddenAtom);
 
@@ -50,32 +50,47 @@ export { annotationsHiddenAtom };
 export const annotationsHidden = hidden.peek;
 
 const TOGGLE = "annotations.toggle";
+class ToggleAnnotations extends Command.Service<ToggleAnnotations>()(
+  "leaf/ToggleAnnotations",
+  { args: {} },
+) {}
 // A notice while the press's result stands, about the annotations
 // (transport/notifications.js, `about`); hiding them offers Show annotations as its press.
-function toggleAnnotations() {
-  const on = !hidden.peek();
-  hidden.set(on);
-  const stands = (get: AtomRead) => get(hidden.atom) === on;
-  getService(Notifications).notice(on ? "Annotations hidden" : "Annotations shown", {
-    about: "annotations",
-    stands,
-    press: on ? { action: "show-annotations", command: TOGGLE, stands } : null,
-  });
-}
+export const annotationLayerCommands = ToggleAnnotations.toLayer(
+  Effect.map(
+    Notifications,
+    ({ notice }) =>
+      () =>
+        Effect.sync(() => {
+          const on = !hidden.peek();
+          hidden.set(on);
+          const stands = (get: AtomRead) => get(hidden.atom) === on;
+          notice(on ? "Annotations hidden" : "Annotations shown", {
+            about: "annotations",
+            stands,
+            press: on ? { action: "show-annotations", command: TOGGLE, stands } : null,
+          });
+        }),
+  ),
+);
 
 // The layer's row of the page's, reached through Go-to as `g H` and by a finger from the
 // menu's Annotations.
-declarePageCommand((get) => {
-  const shown = !get(hidden.atom);
-  return {
-    command: TOGGLE,
-    title: shown ? "hide annotations" : "show annotations",
-    keys: [],
-    through: { command: GO_TO_OPEN, binding: "Shift+h" },
-    does: "runs",
-    touch: {
-      words: shown ? "Hide annotations" : "Show annotations",
-      group: "annotate",
-    },
-  };
-}, toggleAnnotations);
+export const AnnotationLayerKeys = pageCommand(
+  "AnnotationLayerKeys",
+  (get) => {
+    const shown = !get(hidden.atom);
+    return {
+      command: TOGGLE,
+      title: shown ? "hide annotations" : "show annotations",
+      keys: [],
+      through: { command: GO_TO_OPEN, binding: "Shift+h" },
+      does: "runs",
+      touch: {
+        words: shown ? "Hide annotations" : "Show annotations",
+        group: "annotate",
+      },
+    };
+  },
+  () => ToggleAnnotations.make({}),
+);

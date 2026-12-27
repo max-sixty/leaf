@@ -813,11 +813,16 @@ test("scrolling the hints measures no target inside a closed disclosure", async 
   await expect(hintsOf(page)).toHaveCount(3);
 
   const reads = await page.evaluateHandle(() => {
-    const counted = { hidden: 0, all: 0 };
+    // Each hidden read's stack names the caller in the failure message.
+    Error.stackTraceLimit = 40;
+    const counted = { hidden: 0, all: 0, stacks: [] as string[] };
     const read = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () {
       counted.all += 1;
-      if (this.id.startsWith("hidden-")) counted.hidden += 1;
+      if (this.id.startsWith("hidden-")) {
+        counted.hidden += 1;
+        counted.stacks.push(`${this.id}\n${new Error().stack}`);
+      }
       return read.call(this);
     };
     document.scrollingElement!.scrollTo({ top: 600, behavior: "smooth" });
@@ -830,7 +835,7 @@ test("scrolling the hints measures no target inside a closed disclosure", async 
   await rendered(page);
   const counted = await reads.jsonValue();
   expect(counted.all).toBeGreaterThan(0);
-  expect(counted.hidden).toBe(0);
+  expect(counted.hidden, counted.stacks.join("\n----\n")).toBe(0);
 });
 
 test("a partly clipped target keeps its hint in sight", async ({ page, serve }) => {

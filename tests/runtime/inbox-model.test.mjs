@@ -17,7 +17,6 @@ import {
   prefetchCandidates,
   provenanceLabel,
   snoozeSignature,
-  toggleSnoozed,
 } from "../../packages/inbox/widgets/inbox-model.js";
 
 const BASE = { protocol: "http:", hostname: "leaf.maxroos.com" };
@@ -115,8 +114,7 @@ test("buildFocusUrl and buildOpenPageUrl rewrite host via shared same-host-url h
 
 test("snooze signature resurfaces automatically when question changes", () => {
   const [d1] = flattenLiveDecisions([livePage()]);
-  const { next: snoozed, nowSnoozed } = toggleSnoozed({}, d1);
-  assert.equal(nowSnoozed, true);
+  const snoozed = { [d1.key]: snoozeSignature(d1) };
   assert.equal(isSnoozed(d1, snoozed), true);
   assert.equal(snoozeSignature(d1), "widget:choice-1:Pick backoff schedule");
 
@@ -134,10 +132,6 @@ test("snooze signature resurfaces automatically when question changes", () => {
     }),
   ]);
   assert.equal(isSnoozed(d2, snoozed), false);
-
-  const { next: unsnoozed, nowSnoozed: second } = toggleSnoozed(snoozed, d1);
-  assert.equal(second, false);
-  assert.equal(isSnoozed(d1, unsnoozed), false);
 });
 
 test("partitionDecisions filters and separates snoozed items; prefetch skips active page", () => {
@@ -192,7 +186,7 @@ test("partitionDecisions filters and separates snoozed items; prefetch skips act
     }),
   ]);
 
-  const { next: snoozed } = toggleSnoozed({}, items[3]);
+  const snoozed = { [items[3].key]: snoozeSignature(items[3]) };
   const part = partitionDecisions(items, snoozed, "");
   assert.deepEqual(
     part.open.map((d) => d.key),

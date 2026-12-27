@@ -16,7 +16,7 @@
  * is one of its own, and its first page otherwise.
  *
  * State boundaries:
- * - Parked entries (session or page key -> park signature) record through the
+ * - Each parked entry (session or page key -> park signature) records through the
  *   `unsent: true` `park` verb so snoozes survive tab closes, sync across browsers
  *   reaching this machine's Fleet server, undo with ⌘Z, and never create agent
  *   attention when a session claims the page. Park parks a whole session. Parking the
@@ -195,7 +195,6 @@ import {
   sweepStops,
   syncRailOrder,
 
-  toggleParked,
   visiblePagesInSections,
   waitingTitle,
 } from "./model.js";
@@ -672,8 +671,13 @@ const KEPT_KEYS = [
 
 function readParked(state                         )            {
   const reading = state?.park;
-  return reading && "action" in reading && reading.action
-    ? (reading.detail.parked             )
+  return reading && "units" in reading
+    ? Object.fromEntries(
+        Object.entries(reading.units).map(([key, { detail }]) => [
+          key,
+          detail.as                 ,
+        ]),
+      )
     : {};
 }
 
@@ -685,11 +689,11 @@ function keepValue(
   return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
 }
 
-const recordPark = (parked           , entry           , nowParked         ) =>
+const recordPark = (entry           , as               ) =>
   RecordAction.make({
     verb: "park",
-    detail: { parked },
-    says: nowParked ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
+    detail: { entry: entry.key, as },
+    says: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
   }).pipe(Command.asNoop);
 
 function resurfacedWords(entries                      )                {
@@ -872,7 +876,9 @@ function sweepStopFields(
 function parking(reading             , entry           ) {
   const { model } = reading;
   const { pages, entries, parked, selectedKey: shown } = railOf(reading);
-  const { parked: nextParked, nowParked } = toggleParked(entries, parked, entry);
+  const nowParked = !isParked(entry, parked);
+  const as = nowParked ? entry.parkSignature : null;
+  const nextParked = { ...parked, [entry.key]: as };
   const { shut: nowHidden, order, seq } = railOf(reading, nextParked);
   const holds = (key                    ) =>
     entry.pages.some((page) => page.page_key === key);
@@ -901,7 +907,7 @@ function parking(reading             , entry           ) {
   };
   return {
     fields,
-    record: recordPark(nextParked, entry, nowParked),
+    record: recordPark(entry, as),
     focus: next ? FocusRowCmd.make({ key: next.page_key }) : null,
   };
 }
@@ -1876,9 +1882,7 @@ const Fleet = Html.component({
       const drawnParked = new Set($.model.parkedKeys);
       const resurfaced = entries.filter(
         (entry) =>
-          drawnParked.has(entry.key) &&
-          Object.hasOwn(parked, entry.key) &&
-          !isParked(entry, parked),
+          drawnParked.has(entry.key) && parked[entry.key] && !isParked(entry, parked),
       );
       const step = $.evolve({
         railOrder: () => order,

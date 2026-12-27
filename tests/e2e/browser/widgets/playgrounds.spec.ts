@@ -4534,12 +4534,11 @@ for (const then of [
 
     await phone.route("**/api/event", refuse);
     for (const name of ["Lit", "Wide"]) {
+      const before = await keptActs(phone);
       await phone.getByLabel(name).check();
       await expect
-        .poll(async () => (await readTraffic(phone)).sends, {
-          message: `${name} was never sent`,
-        })
-        .toBeGreaterThan(0);
+        .poll(() => keptActs(phone), { message: `${name} was never recorded` })
+        .not.toBe(before);
     }
     await sending(page, "the note", () => note.fill("Side door"));
     const reloads = then.includes("reload");

@@ -971,9 +971,12 @@ const unsentLayer = (show                                             , post    
             }
             const last = lastIn(read, act)?.detail;
             const answer = widget ? standingAnswer(read, widget) : "";
-            const later = left
-              .slice(at + 1)
-              .some((other) => !other.undoes && other.place === place);
+            const here = read(runtimeAtoms.unresolved).map((other) =>
+              notSent(read, other),
+            );
+            const later = [...left.slice(at + 1), ...here].some(
+              (other) => other && !other.undoes && other.place === place,
+            );
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
             if (one.typed && one.over === overIn(read, act) && !later && !wakes) {

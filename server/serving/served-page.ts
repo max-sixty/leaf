@@ -70,7 +70,7 @@ import {
   versionDescriptors,
   versionRevisions,
 } from "../source/revisions";
-import { revisionPath } from "./page-paths";
+import { revisionDocument } from "../source/page-paths";
 
 /**
  * The event as the browser receives it: the logged record less its `facts`,
@@ -399,7 +399,7 @@ export const buildBrowserState = (
     [...revisionEvents(events)].map(([revision, { activation }]) => [
       revision,
       {
-        url: `/${revisionPath(`${activation}.html`)}`,
+        url: `/${revisionDocument(activation!)}`,
         version: stamps.get(revision) ?? null,
       },
     ]),

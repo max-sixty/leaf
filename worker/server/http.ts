@@ -82,7 +82,7 @@ import {
   siteMetadata,
 } from "./manifest";
 import { Publications } from "./storage";
-import { revisionPath } from "../../server/serving/page-paths";
+import { revisionPath } from "../../server/source/page-paths";
 
 const RELEASED_RESOURCE_RE = new RegExp(
   `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,

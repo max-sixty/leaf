@@ -72,7 +72,7 @@ import {
   resolveDependency,
   resourceType,
 } from "./urls";
-import { revisionDocument, versionDocument } from "../serving/page-paths";
+import { revisionDocument, versionDocument } from "./page-paths";
 
 const PAGE_DECLARATIONS = "/page/registry.json";
 const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;

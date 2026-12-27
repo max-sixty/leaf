@@ -72,7 +72,7 @@ import {
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { capturePageSnapshot } from "./snapshot";
-import { versionDocument } from "../serving/page-paths";
+import { versionDocument } from "../source/page-paths";
 
 const textEncoder = new TextEncoder();
 

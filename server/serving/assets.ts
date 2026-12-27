@@ -31,7 +31,7 @@ import {
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
-import { revisionPath } from "./page-paths";
+import { revisionPath } from "../source/page-paths";
 
 export const REVISION_DOC_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}\.html$/;
 export const VERSION_DOC_RE = /^v([1-9][0-9]*)\.html$/;

@@ -107,7 +107,7 @@ import {
   revisionDocument,
   revisionPath,
   versionDocument,
-} from "../../server/serving/page-paths";
+} from "../../server/source/page-paths";
 
 export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;

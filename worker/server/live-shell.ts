@@ -35,7 +35,7 @@ import {
   revisionDocument,
   revisionPath,
   versionDocument,
-} from "../../server/serving/page-paths";
+} from "../../server/source/page-paths";
 
 const textEncoder = new TextEncoder();
 

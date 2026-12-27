@@ -68,7 +68,7 @@ import {
 } from "./runtime";
 import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
 import { buildNewsResponse } from "./sse";
-import { revisionPath } from "./page-paths";
+import { revisionPath } from "../source/page-paths";
 
 const SamplePostSchema = Schema.Union([
   Schema.Struct({

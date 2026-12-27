@@ -1248,6 +1248,7 @@ export function createMarginCard({
                     rises,
                   });
                   watch();
+                  // `.then`, not `await`: the tests' word watch follows a press through nothing else.
                   return driver
                     .position(
                       floatingUi.computePosition,

@@ -1040,10 +1040,14 @@ export async function axeFindings(
 /** Every stop of the page's Tab order that shows nothing of where the keyboard is, and
  *  every ring a stop leaves cut or covered. A ring lit across several stops is named
  *  once. */
-export async function tabStopFindings(page: Page): Promise<string[]> {
+export async function tabStopFindings(page: Page): Promise<{
+  readonly unseen: string[];
+  readonly ringsNotWhole: string[];
+}> {
   await focusRingsInPage.call("startSweep", page);
   await focusInPage.call("releaseFocus", page);
-  const findings: string[] = [];
+  const unseen: string[] = [];
+  const ringsNotWhole: string[] = [];
   const faulted = new Set<string>();
   const faults = async () =>
     (await ringsDrawn(page)).filter((ring) => ring.fault && !faulted.has(ring.who));
@@ -1051,29 +1055,33 @@ export async function tabStopFindings(page: Page): Promise<string[]> {
   for (let presses = 0; presses < 400; presses += 1) {
     await page.keyboard.press("Tab");
     await rendered(page);
-    const [stop, unseen] = await renderControlsInPage.call("walkedStop", page);
+    const [stop, lost] = await renderControlsInPage.call("walkedStop", page);
     if (stop === "seen") {
       await focusInPage.call("releaseFocus", page);
-      return findings;
+      return { unseen, ringsNotWhole };
     }
     if (stop === "empty") {
       outside += 1;
-      if (outside > 2) return [...findings, "Tab never entered the page"];
+      if (outside > 2) {
+        unseen.push("Tab never entered the page");
+        return { unseen, ringsNotWhole };
+      }
       continue;
     }
     outside = 0;
-    if (unseen) {
-      findings.push(`nothing shows the keyboard on ${unseen}`);
+    if (lost) {
+      unseen.push(`nothing shows the keyboard on ${lost}`);
     }
     // What the runtime moves in answer to the scroll Tab made can trail the landing.
     if ((await faults()).length === 0) continue;
     await pageAtRest(page);
     for (const ring of await faults()) {
       faulted.add(ring.who);
-      findings.push(ring.fault!);
+      ringsNotWhole.push(ring.fault!);
     }
   }
-  return [...findings, "the Tab order never came round"];
+  unseen.push("the Tab order never came round");
+  return { unseen, ringsNotWhole };
 }
 
 const ORDER_SENSITIVE = [

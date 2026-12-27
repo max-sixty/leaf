@@ -1,6 +1,11 @@
 /** Focus rings, element marks and drawn colours as a browser test reads them. */
-import { expect, type Locator, type Page } from "playwright/test";
-import { type DrawnRing, focusRingsInPage, readRings } from "./ring-reader.ts";
+import { expect, type Locator, type Page, test } from "playwright/test";
+import {
+  type DrawnRing,
+  focusRingsInPage,
+  PseudoRingUnmeasured,
+  readRings,
+} from "./ring-reader.ts";
 import { rendered } from "./waits.ts";
 
 export type Rgb = readonly [number, number, number];
@@ -195,10 +200,16 @@ export function readMark(locator: Locator): Promise<ElementMark | null> {
   });
 }
 
-/** Every visible focus ring on `page`, read once the runtime has rendered. */
+/** Every visible focus ring on `page`, read once the runtime has rendered. It skips the
+ *  rest of the test where the engine can't measure a ring, so what came before still ran. */
 export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
   await rendered(page);
-  return readRings(page);
+  try {
+    return await readRings(page);
+  } catch (error) {
+    if (error instanceof PseudoRingUnmeasured) test.skip(true, error.message);
+    throw error;
+  }
 }
 
 export async function currentLocationRing(page: Page): Promise<DrawnRing | null> {

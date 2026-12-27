@@ -11,6 +11,15 @@ export const focusRingsInPage = inPage<typeof FocusRings>(
   "dev/leaf_dev/in_page/focus_rings.js",
 );
 
+/** A pseudo-element wears a ring in an engine whose DevTools can't measure its box. */
+export class PseudoRingUnmeasured extends Error {
+  override readonly name = "PseudoRingUnmeasured";
+
+  constructor() {
+    super("measures a pseudo-element's ring through Chromium's DevTools protocol");
+  }
+}
+
 const ringSessions = new WeakMap<Page, Promise<CDPSession>>();
 
 function ringSession(page: Page): Promise<CDPSession> {
@@ -44,6 +53,9 @@ async function pseudoRectangles(
       delete (globalThis as { __lfRingBoxes?: unknown }).__lfRingBoxes;
     });
     return candidates.map(() => null);
+  }
+  if (page.context().browser()?.browserType().name() !== "chromium") {
+    throw new PseudoRingUnmeasured();
   }
   const cdp = await ringSession(page);
   await cdp.send("DOM.getDocument", { depth: 0 });
@@ -102,7 +114,8 @@ async function pseudoRectangles(
 }
 
 /** Every visible focus ring on `page`, with what cuts or covers it. It opens Chromium's
- *  DevTools only where a pseudo-element wears the ring, so the rest reads in Firefox. */
+ *  DevTools only where a pseudo-element wears the ring, so the rest reads in Firefox,
+ *  where that one ring throws `PseudoRingUnmeasured`. */
 export async function readRings(page: Page): Promise<DrawnRing[]> {
   const candidates = await focusRingsInPage.call("ringCandidates", page);
   if (candidates.length === 0) return [];

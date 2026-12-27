@@ -726,10 +726,13 @@ test("a keyed move is said once, in the live region and not in the panel's field
   await sending(page, "the move", () =>
     keyMove(page, "#card-heater", "Enter", "ArrowRight", "Enter"),
   );
+  const moves = async () =>
+    (await said()).filter((words) => words.includes("Moved to"));
+  await expect.poll(moves).toEqual(["Moved to Done"]);
+  // The server's answer has been read and drawn, and says nothing more.
+  await told(page);
   await rendered(page);
-  expect((await said()).filter((words) => words.includes("Moved to"))).toEqual([
-    "Moved to Done",
-  ]);
+  expect(await moves()).toEqual(["Moved to Done"]);
   await expect(page.locator(".lf-floating-panel")).not.toContainText("Moved to Done");
 });
 

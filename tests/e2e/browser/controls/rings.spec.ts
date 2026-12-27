@@ -3,7 +3,7 @@
  *  fade-lifted scrollers, and projected marks. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
 import type * as FocusRings from "../../../../dev/leaf_dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
@@ -1170,14 +1170,16 @@ test("controls show keyboard focus without ringing pointer activation", async ({
   ).toBe("none");
 });
 
-/** Every way a ring can fail to be seen, planted on one control, and the fault the
- *  reader names, or null where the ring is whole. The runtime's sweeps pass when the
- *  reader finds nothing, so a blind reader would pass them all. */
-const RING_PLANTS: readonly {
+interface RingPlant {
   readonly name: string;
   readonly css: string;
   readonly fault: string | null;
-}[] = [
+}
+
+/** Every way a ring can fail to be seen, planted on one control, and the fault the
+ *  reader names, or null where the ring is whole. The runtime's sweeps pass when the
+ *  reader finds nothing, so a blind reader would pass them all. */
+const RING_PLANTS: readonly RingPlant[] = [
   { name: "a whole ring", css: "", fault: null },
   {
     name: "an ancestor's hidden overflow",
@@ -1235,6 +1237,10 @@ const RING_PLANTS: readonly {
         background: red }`,
     fault: "left edge",
   },
+];
+
+/** The same for a ring on a pseudo-element, whose box only Chromium's DevTools measures. */
+const PSEUDO_RING_PLANTS: readonly RingPlant[] = [
   {
     name: "a pseudo-element's ring outside its control",
     css: `#control { outline: none }
@@ -1252,10 +1258,12 @@ const RING_PLANTS: readonly {
   },
 ];
 
-test("the ring reader names each way a ring is cut, covered or missing", async ({
-  page,
-  serve,
-}) => {
+/** Read `plants` in turn on one focused control, and return what plants a sheet there. */
+async function readPlants(
+  page: Page,
+  serve: ServeFixture,
+  plants: readonly RingPlant[],
+): Promise<(css: string) => Promise<void>> {
   const served = await serve(
     leafPage(
       "Ring reader",
@@ -1279,7 +1287,7 @@ test("the ring reader names each way a ring is cut, covered or missing", async (
     page.locator("#plant").evaluate((sheet, text) => {
       sheet.textContent = text;
     }, css);
-  for (const { name, css, fault } of RING_PLANTS) {
+  for (const { name, css, fault } of plants) {
     await test.step(name, async () => {
       await plant(css);
       const ring = await currentLocationRing(page);
@@ -1293,6 +1301,14 @@ test("the ring reader names each way a ring is cut, covered or missing", async (
         ).toBe(true);
     });
   }
+  return plant;
+}
+
+test("the ring reader names each way a ring is cut, covered or missing", async ({
+  page,
+  serve,
+}) => {
+  const plant = await readPlants(page, serve, RING_PLANTS);
 
   // A ring cast as a shadow counts, and a lift, a wash or a wider band does not.
   for (const [shadow, cut] of [
@@ -1317,4 +1333,11 @@ test("the ring reader names each way a ring is cut, covered or missing", async (
   expect(await focusRings.call("seenStop", page)).toBeNull();
   await plant("#control { outline: none !important }");
   expect(await focusRings.call("seenStop", page)).toContain("button#control");
+});
+
+test("the ring reader measures a pseudo-element's ring where it is drawn", async ({
+  page,
+  serve,
+}) => {
+  await readPlants(page, serve, PSEUDO_RING_PLANTS);
 });

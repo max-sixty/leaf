@@ -124,11 +124,11 @@ for (const source of AUTHORED_SOURCES) {
     findings["narrowed untouched"] = await untouchedResizeFindings(
       await stillPage(browser, served.url, RESIZE_PATH[0]),
     );
-    if (!RINGS_NOT_WHOLE.has(stem)) {
-      findings["Tab stops"] = await tabStopFindings(
-        await stillPage(browser, served.url, RESIZE_PATH[0]),
-      );
-    }
+    const stops = await tabStopFindings(
+      await stillPage(browser, served.url, RESIZE_PATH[0]),
+    );
+    findings["Tab stops"] = stops.unseen;
+    if (!RINGS_NOT_WHOLE.has(stem)) findings["focus rings"] = stops.ringsNotWhole;
     // After the last page opens, since one opened later can still be sent these words.
     findings["typed boxes"] = await typedBoxFindings(page);
     findings["unshown context keys"] = await unshownKeyFindings(page, source);

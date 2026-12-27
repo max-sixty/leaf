@@ -7,6 +7,7 @@ import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   oneFrame,
   panelMenu,
+  panelSettled,
   panelTab,
   preferredRest,
   putPreviewAway,
@@ -221,13 +222,15 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   await fromBody(page, "c");
   await expect(field(page)).toBeFocused();
   await expectRest(page, "row");
+  await panelSettled(page, false);
   await page.keyboard.type("Half a thought");
   await press(page, "Escape");
   await expectRest(page, "mark");
-  await settled(page);
+  await panelSettled(page, false);
 
   await fromBody(page, "c");
   await expectValue(page, "Half a thought");
+  await panelSettled(page, false);
   await page.keyboard.type(", now whole");
   await press(page, "ControlOrMeta+Enter");
   await expect(viewOf(page, "thread")).toBeVisible();

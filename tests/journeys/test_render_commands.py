@@ -460,7 +460,7 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
         for name in view["files"]
     }
     assert re.fullmatch(
-        r"desktop; <div id=board> scrolls \d+px past what it shows",
+        r"desktop, the whole page; <div id=board> scrolls \d+px past what it shows",
         shows["desktop-1920px-1.png"],
     ), shows
     assert not [name for name in shows if name.startswith("widest-")], shows

@@ -397,7 +397,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
                 yield* Effect.promise(() => assetRes.arrayBuffer()),
               );
               expect(assetRes.headers.get("Leaf-Body-SHA256")).toBe(sha256Hex(body));
-              expect(body).toEqual(new Uint8Array(runtime.source.get(logical)!.data));
+              expect(body).toEqual(
+                new Uint8Array(execAfterPrewarm.resources.get(logical)!.data),
+              );
             }
 
             // A sample's page may read them from its opaque origin.

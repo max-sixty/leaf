@@ -1959,3 +1959,53 @@ test("a pane frame comment preview is not confined to its body", async ({
       geometry.box.bottom > geometry.pane.bottom,
   ).toBe(true);
 });
+
+test("a let-go keeps the user in the pane they read", async ({ page, serve }) => {
+  await openPage(page, (await serve(READING_REGIONS_PAGE)).url);
+  await resized(page, 1440, 900);
+  await paneScrollBehavior(page.locator("#left-reading"), "bounded");
+
+  await test.step("Threads opened over a pane hands it back the reading keys", async () => {
+    await page.locator("#right-head").focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+t");
+    await expect(page.locator(panelView("threads"))).toBeFocused();
+    await page.keyboard.press("Escape");
+    await panelSettled(page, false);
+    await stepped(page, "d", "#right-reading > :not(header, footer)");
+  });
+
+  await test.step("a pane showing no words where it stands keeps them too", async () => {
+    const left = "#left-reading > :not(header, footer)";
+    await page.locator(left).evaluate((body) => {
+      body.scrollTop = 400;
+    });
+    await page.locator("#left-head").focus();
+    await page.keyboard.press("Escape");
+    await stepped(page, "u", left, "<");
+  });
+});
+
+test("a landing reads the pane in view once the last one flowed out of the window", async ({
+  page,
+  serve,
+}) => {
+  const flowing = READING_REGIONS_PAGE.replace(
+    '<lf-pane id="left-reading"',
+    '<section><lf-pane id="left-reading"',
+  ).replace("    </lf-pane>\n  </div>", "    </lf-pane></section>\n  </div>");
+  expect(flowing.split("</section>")).toHaveLength(2);
+  await openPage(page, (await serve(flowing)).url);
+  await resized(page, 1440, 900);
+  const split = page.locator("#reading-split");
+  await page.locator("#left-start").click();
+  const remaining = () =>
+    split.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+  while ((await remaining()) >= 1) await stepped(page, "d", "#reading-split");
+  const bottom = await split.evaluate((box) => box.scrollTop);
+  await page.keyboard.press("g");
+  await page.keyboard.press("p");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#right-subject")).toBeFocused();
+  expect(await split.evaluate((box) => box.scrollTop)).toBe(bottom);
+});

@@ -287,13 +287,13 @@ test("a markdown preview draws the file's HTML and the pictures beside it", asyn
   );
   const styled = preview.getByText("Styled");
   const attrs = await styled.evaluate((d) =>
-    [...d.attributes].map((a) => `${a.name}=${a.value}`),
+    Object.fromEntries([...d.attributes].map((a) => [a.name, a.value])),
   );
-  expect(attrs).toEqual([
-    "class=note",
-    "style=color: teal",
-    "data-lf-address=preview:preview",
-  ]);
+  expect(attrs).toEqual({
+    class: "note",
+    style: "color: teal;",
+    "data-lf-address": "preview:preview",
+  });
   await expect(styled).toHaveCSS("color", "rgb(0, 128, 128)");
   await expect(page.locator("#preview")).toHaveCount(1);
   await expect(preview.locator("lf-options, lf-option")).toHaveCount(0);

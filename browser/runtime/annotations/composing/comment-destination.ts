@@ -40,6 +40,7 @@ import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { PageModes, type PageModesService } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -99,6 +100,7 @@ type Comment = Context.Service.Shape<typeof CommentBox>;
 type Acting = Readonly<{
   comment: Comment;
   field: Context.Service.Shape<typeof PageField>;
+  modes: PageModesService;
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
@@ -191,7 +193,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
     return {
       ...commenting("thread"),
       box: reply,
-      go: async ({ comment, threads }) => {
+      go: async ({ comment, modes, threads }) => {
         const at =
           reply ??
           (await threads.threadActions.open(threadId!, {
@@ -200,6 +202,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
           }));
         if (!at) return;
         comment.standDown();
+        if (takesNoWords(get, at)) modes.leaveAll();
         landInThread(at);
       },
     };
@@ -250,12 +253,11 @@ export const commentBox = (get: AtomRead, here: Here) => get(reachFrom(here)).bo
 // with the panel standing open the key that promised "comment" answered "close". The row
 // names the destination in front of the user rather than the capability. A selection made
 // before the anchor pass has run can't be quoted yet, and commenting on the page instead
-// is not what the user asked for, so the press waits. A box that takes no words now, as
-// the panel's field while a mode stands, is no place for c to write; words selected on the
-// page still are.
+// is not what the user asked for, so the press waits. While a page mode stands, writing in
+// the panel's field ends it.
 const pageKeysFrom = weakFamily((here: Here) =>
   Atom.make((get): readonly KeyScope[] => {
-    const { title, box } = get(reachFrom(here));
+    const { title } = get(reachFrom(here));
     return [
       {
         scope: "page",
@@ -267,12 +269,7 @@ const pageKeysFrom = weakFamily((here: Here) =>
             title,
             keys: ["c"],
             travels: true,
-            does:
-              !anchoringIsReady(get) && selectsPageWords(get)
-                ? "pending"
-                : holdsSelectedWords(get) || !takesNoWords(get, box)
-                  ? "runs"
-                  : "unavailable",
+            does: !anchoringIsReady(get) && selectsPageWords(get) ? "pending" : "runs",
           },
           {
             command: "comment.page",
@@ -369,6 +366,7 @@ export const commentLayer = Layer.effectDiscard(
     const acting = {
       comment: yield* CommentBox,
       field: yield* PageField,
+      modes: yield* PageModes,
       threads: yield* ThreadActions,
     };
     for (const keys of [pageKeysFrom(here), boxKeys])

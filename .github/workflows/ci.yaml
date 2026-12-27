@@ -116,9 +116,15 @@ jobs:
       # runtime-only changes still hit the real-browser gate. Non-PR runs include
       # `--project=smoke` in the single E2E step below so a smoke failure's traces
       # are not cleared by a second Playwright run.
+      #
+      # They run on the joined runtime of that bundle, with the tests of what a page's
+      # script or an outside package imports. The rest of the browser tests hold back and
+      # change the runtime's own modules, so they run on those.
       - name: Run Playwright smoke tests
         if: github.event_name == 'pull_request'
-        run: pnpm run test:e2e --workers=3 --project=smoke
+        run: |
+          pnpm run test:e2e --workers=3 --project=smoke --project=browser smoke.spec.ts public-api.spec.ts
+          rm -r dist
 
       - name: Run Playwright E2E tests
         if: *goes-on

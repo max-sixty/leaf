@@ -592,27 +592,25 @@ test("a workspace page tab gives its only block its box before upgrade", async (
   expectNear(upgraded.block, first.block, 0.5);
 });
 
+const evidenceTables = (where: string) =>
+  (["wide", "available"] as const)
+    .map(
+      (space) =>
+        `<table id="${where}-${space}" data-width="${space}"><thead><tr>${rep(12, (i) => `<th>Case ${i}</th>`)}</tr></thead>` +
+        `<tbody><tr>${"<td>Result</td>".repeat(12)}</tr></tbody></table>`,
+    )
+    .join("");
+
 for (const layout of ["column", "workspace"] as const) {
   test(`wide evidence in a page tab takes the room it would outside one (${layout})`, async ({
     browser,
     serve,
   }) => {
-    const tables = (where: string) => {
-      const heads = rep(12, (i) => `<th>Case ${i}</th>`);
-      const cells = "<td>Result</td>".repeat(12);
-      return (["wide", "available"] as const)
-        .map(
-          (space) =>
-            `<table id="${where}-${space}" data-width="${space}"><thead><tr>${heads}</tr></thead>` +
-            `<tbody><tr>${cells}</tr></tbody></table>`,
-        )
-        .join("");
-    };
     const content =
-      `<h1 id="t">Evidence in page tabs</h1><p id="prose">Prose.</p>${tables("out")}` +
-      `<lf-tabs id="root-tabs" flow="page"><lf-tab id="compare" label="Compare">${tables("in")}` +
+      `<h1 id="t">Evidence in page tabs</h1><p id="prose">Prose.</p>${evidenceTables("out")}` +
+      `<lf-tabs id="root-tabs" flow="page"><lf-tab id="compare" label="Compare">${evidenceTables("in")}` +
       '</lf-tab><lf-tab id="notes" label="Notes"><p>Notes.</p></lf-tab></lf-tabs>' +
-      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${tables("boxed")}` +
+      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${evidenceTables("boxed")}` +
       '</lf-tab><lf-tab id="boxed-other" label="Other"><p>Other.</p></lf-tab></lf-tabs></section>';
     const served = await serve(leafPage("Evidence in page tabs", content, { layout }));
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
@@ -2907,7 +2905,6 @@ test("a strip marks its open tab by the way it runs", async ({ browser, serve })
     expect(drawer.filledRow).toBe(true);
     expect(drawer.linedRow).toBe(false);
     expect(drawer.rule).toBe(0);
-    await page.close();
   }
 
   // A horizontal strip runs across a row and draws only the open tab's rule under forced colors.
@@ -2939,20 +2936,9 @@ for (const layout of ["column", "workspace"] as const) {
     browser,
     serve,
   }) => {
-    const tables = (where: string) => {
-      const heads = rep(12, (i) => `<th>Case ${i}</th>`);
-      const cells = "<td>Result</td>".repeat(12);
-      return (["wide", "available"] as const)
-        .map(
-          (space) =>
-            `<table id="${where}-${space}" data-width="${space}"><thead><tr>${heads}` +
-            `</tr></thead><tbody><tr>${cells}</tr></tbody></table>`,
-        )
-        .join("");
-    };
     const content =
-      `<h1 id="t">Evidence</h1><p id="prose">Prose.</p>${tables("in")}` +
-      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${tables("boxed")}` +
+      `<h1 id="t">Evidence</h1><p id="prose">Prose.</p>${evidenceTables("in")}` +
+      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${evidenceTables("boxed")}` +
       '</lf-tab><lf-tab id="boxed-other" label="Other"><p>Other.</p></lf-tab></lf-tabs></section>';
     const parts = leafPage(
       "Evidence in a view",
@@ -3156,11 +3142,19 @@ test("a workspace inside views flows when its view or root font is narrow", asyn
       };
     });
 
+  const expectFlowing = async (target: Page, width: number, label: string) => {
+    await resized(target, width, 720);
+    const flowed = await readState(target);
+    expect(flowed.fullHeight, label).toBe("");
+    expect(flowed.headPos, label).toBe("static");
+    expect(flowed.partHeight, label).toBeGreaterThanOrEqual(1200);
+    expect(flowed.barVisible, label).toBe(false);
+  };
+
   await openPage(
     page,
     (await serve(leafPage("Release check", body, { layout: null }))).url,
   );
-  await rendered(page);
 
   for (const width of [1280, 952]) {
     await resized(page, width, 720);
@@ -3171,12 +3165,7 @@ test("a workspace inside views flows when its view or root font is narrow", asyn
     expect(full.barVisible, `width=${width}`).toBe(false);
   }
   for (const width of [951, 800]) {
-    await resized(page, width, 720);
-    const flowed = await readState(page);
-    expect(flowed.fullHeight, `width=${width}`).toBe("");
-    expect(flowed.headPos, `width=${width}`).toBe("static");
-    expect(flowed.partHeight, `width=${width}`).toBeGreaterThanOrEqual(1200);
-    expect(flowed.barVisible, `width=${width}`).toBe(false);
+    await expectFlowing(page, width, `width=${width}`);
   }
 
   // Padded `main` narrows the shell container below 44rem at 1015px viewport width.
@@ -3192,13 +3181,7 @@ test("a workspace inside views flows when its view or root font is narrow", asyn
       )
     ).url,
   );
-  await rendered(paddedPage);
-  await resized(paddedPage, 1015, 720);
-  const padded = await readState(paddedPage);
-  expect(padded.fullHeight).toBe("");
-  expect(padded.headPos).toBe("static");
-  expect(padded.partHeight).toBeGreaterThanOrEqual(1200);
-  expect(padded.barVisible).toBe(false);
+  await expectFlowing(paddedPage, 1015, "padded 1015");
 
   // Larger root font (20px) collapses both the 41.5rem side rail and 44rem workspace.
   const zoomedPage = await browser.newPage();
@@ -3213,7 +3196,6 @@ test("a workspace inside views flows when its view or root font is narrow", asyn
       )
     ).url,
   );
-  await rendered(zoomedPage);
   await resized(zoomedPage, 730, 600);
   const zoomed = await readState(zoomedPage);
   expect(zoomed.barVisible).toBe(true);
@@ -3344,23 +3326,12 @@ test("a queue stands its items under their groups", async ({
     { label: null, placed: true, ruled: true, tabs: ["i-d"] },
     { label: "FYI", placed: true, ruled: true, tabs: ["i-e", "i-f"] },
   ]);
-  const geometry = await thin.evaluate(() => ({
-    bar: document
-      .querySelector("#queue > .lf-tabbar")!
-      .getBoundingClientRect()
-      .toJSON() as DOMRect,
-    strip: document
-      .querySelector("#queue > .lf-tabstrip")!
-      .getBoundingClientRect()
-      .toJSON() as DOMRect,
-    panel: document
-      .querySelector("#queue > lf-tab:not([hidden])")!
-      .getBoundingClientRect()
-      .toJSON() as DOMRect,
-  }));
-  expectNear(geometry.panel.width, geometry.bar.width, 1);
-  expectNear(geometry.strip.top, geometry.bar.bottom + 4, 1);
-  expect(geometry.strip.bottom).toBeLessThanOrEqual(800);
+  const barBox = await boxOf(bar);
+  const stripBox = await boxOf(thinStrip);
+  const thinPanel = thin.locator("#queue > lf-tab:not([hidden])");
+  expectNear((await boxOf(thinPanel)).width, barBox.width, 1);
+  expectNear(stripBox.y, barBox.y + barBox.height + 4, 1);
+  expect(stripBox.y + stripBox.height).toBeLessThanOrEqual(800);
 
   const thinTabs = thin.locator("#queue").getByRole("tab");
   await expect(thinTabs.first()).toBeFocused();
@@ -3412,16 +3383,10 @@ test("a queue stands its items under their groups", async ({
   await thin.waitForFunction(
     () => !document.querySelector("#queue > .lf-tabstrip")!.matches(":popover-open"),
   );
-  const narrowDesktop = await thin.evaluate(() => ({
-    strip: document.querySelector("#queue > .lf-tabstrip")!.getBoundingClientRect()
-      .width,
-    panel: document
-      .querySelector("#queue > lf-tab:not([hidden])")!
-      .getBoundingClientRect().width,
-  }));
-  expect(narrowDesktop.strip).toBeGreaterThanOrEqual(190);
-  expect(narrowDesktop.strip).toBeLessThan(230);
-  expect(narrowDesktop.panel).toBeGreaterThan(480);
+  const rail = (await boxOf(thinStrip)).width;
+  expect(rail).toBeGreaterThanOrEqual(190);
+  expect(rail).toBeLessThan(230);
+  expect((await boxOf(thinPanel)).width).toBeGreaterThan(480);
 });
 
 test("side views keep reading place across workspace round trips", async ({

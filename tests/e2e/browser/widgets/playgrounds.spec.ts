@@ -5938,7 +5938,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
   await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
 
   // A refused choice leaves the configuration the user sent in the controls.
-  const refuseRoute = await page.route("**/api/event", async (route) => {
+  await page.route("**/api/event", async (route) => {
     const body = route.request().postDataJSON() as { verb?: string } | null;
     if (body?.verb !== "choose") {
       await route.continue();
@@ -5949,15 +5949,11 @@ test("playground keeps a page script's edits until reset or a new choice", async
       json: { ok: false, final: true, error: "refused before append" },
     });
   });
-  try {
-    await field.fill("refused-region");
-    await sending(page, "the refused query configuration", () => submit.click());
-    await expect(field).toHaveValue("refused-region");
-    await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
-    await consumeBrowserErrors(page, httpErrorConsole(400));
-  } finally {
-    await refuseRoute.dispose();
-  }
+  await field.fill("refused-region");
+  await sending(page, "the refused query configuration", () => submit.click());
+  await expect(field).toHaveValue("refused-region");
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
 test("a short workspace shows more below its playground regions", async ({
@@ -5973,39 +5969,23 @@ test("a short workspace shows more below its playground regions", async ({
       height: 12,
     };
     const marked = await page.screenshot({ clip });
-    const had = await body.evaluate((el) =>
-      window.lfUnwatched(() => {
-        const present = el.hasAttribute("data-lf-more-below");
-        el.removeAttribute("data-lf-more-below");
-        return present;
-      }),
-    );
+    const had = await body.evaluate((el) => {
+      const present = el.hasAttribute("data-lf-more-below");
+      el.removeAttribute("data-lf-more-below");
+      return present;
+    });
     const bare = await page.screenshot({ clip });
     await body.evaluate(
-      (el, restore) =>
-        window.lfUnwatched(() => el.toggleAttribute("data-lf-more-below", restore)),
+      (el, restore) => el.toggleAttribute("data-lf-more-below", restore),
       had,
     );
-    const points: [number, number][] = [];
-    for (let y = 0; y < clip.height; y += 1) {
-      for (let x = 0; x < clip.width; x += 1) points.push([x, y]);
-    }
-    const [a, b] = await Promise.all([
-      samplePng(page, marked, points, clip.width),
-      samplePng(page, bare, points, clip.width),
-    ]);
-    let changed = 0;
-    for (let i = 0; i < a.pixels.length; i += 1) {
-      const p = a.pixels[i]!;
-      const q = b.pixels[i]!;
-      if (
-        Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) >
-        24
-      ) {
-        changed += 1;
-      }
-    }
-    return changed;
+    const points = Array.from(
+      { length: clip.width * clip.height },
+      (_, i): [number, number] => [i % clip.width, Math.floor(i / clip.width)],
+    );
+    const a = (await samplePng(page, marked, points, clip.width)).pixels;
+    const b = (await samplePng(page, bare, points, clip.width)).pixels;
+    return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
   };
 
   const { html, options } = readExample("notification-playground", {

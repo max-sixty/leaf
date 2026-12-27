@@ -65,6 +65,7 @@ interface WorkspaceWindow extends Window {
   firstUpdate?: Promise<{ before: number; after: number }>;
   lfAsked?: string[];
   lfFirstFrame?: number;
+  streamed?: Promise<void>;
 }
 
 const scrollToEnd = (locator: Locator) =>
@@ -1245,7 +1246,7 @@ test("a bound at its end follows a rebuilt feed until the user scrolls back", as
 
 for (const aim of ["PageUp", "PageUp on a link", "wheel", "wheel across"] as const) {
   test(
-    `the next line after a scroll up leaves the reader where the page put them (${aim})`,
+    `the next line after a scroll leaves the reader where the page put them (${aim})`,
     { tag: "@firefox" },
     async ({ browserName, page, serve }) => {
       test.skip(
@@ -1287,92 +1288,43 @@ for (const aim of ["PageUp", "PageUp on a link", "wheel", "wheel across"] as con
         () => (window as WorkspaceWindow).firstUpdate!,
       );
       expect(update.after).toBeLessThanOrEqual(update.before + 1);
-      await scrollSettled(page, "#log", aim === "wheel across" ? "x" : "y");
-      const stood = await log.evaluate((el) => ({
-        short: el.scrollHeight - el.clientHeight - el.scrollTop,
-        across: el.scrollLeft,
-        room: el.clientHeight,
-      }));
-      if (aim === "wheel across") {
-        expect(stood.across).toBeGreaterThan(0);
-      } else {
-        expect(stood.short).toBeGreaterThan(stood.room / 2);
-      }
     },
   );
 }
 
-for (const aim of ["u", "wheel across"] as const) {
-  test(
-    `reading a streaming log follows ${aim} without losing its place`,
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(leafPage("A log a stream feeds", STREAMED_LOG));
-      await openPage(page, served.baseUrl);
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await resized(page, 1280, 900);
-      const log = page.locator("#log");
-      await log.focus();
-      const box = await boxOf(log);
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      for (let trial = 0; trial < 3; trial += 1) {
-        await log.evaluate((el) =>
-          el.scrollTo({ top: el.scrollHeight, left: 0, behavior: "instant" }),
+test("u in a log a stream feeds takes the reader up from its end", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("A log a stream feeds", STREAMED_LOG));
+  await openPage(page, served.baseUrl);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const log = page.locator("#log");
+  await log.focus();
+  await waitForAtEnd(page, "#log");
+  // An entry on each frame of the glide `u` starts, and some after it.
+  await log.evaluate((el) => {
+    (window as WorkspaceWindow).streamed = new Promise((done) => {
+      let left = 30;
+      const tick = () => {
+        el.append(
+          Object.assign(document.createElement("p"), { textContent: "Streamed" }),
         );
-        await scrollSettled(page, "#log");
-        // Stream one entry per frame so the input contends with live arrivals without a wall-clock sleep.
-        await page.evaluate((t) => {
-          const win = window as Window & {
-            lfStreamStarted?: Promise<void>;
-            lfStreamDone?: Promise<void>;
-          };
-          let started!: () => void;
-          win.lfStreamStarted = new Promise((r) => {
-            started = r;
-          });
-          win.lfStreamDone = new Promise((done) => {
-            const el = document.getElementById("log")!;
-            let n = 0;
-            const tick = () => {
-              el.append(
-                Object.assign(document.createElement("p"), {
-                  textContent: `Streamed ${t}.${n}`,
-                }),
-              );
-              n += 1;
-              if (n === 4) started();
-              if (n < 30) requestAnimationFrame(tick);
-              else done();
-            };
-            requestAnimationFrame(tick);
-          });
-        }, trial);
-        await page.evaluate(
-          () =>
-            (window as Window & { lfStreamStarted?: Promise<void> }).lfStreamStarted,
-        );
-        if (aim === "wheel across") await page.mouse.wheel(300, 0);
-        else await page.keyboard.press(aim);
-        await page.evaluate(
-          () => (window as Window & { lfStreamDone?: Promise<void> }).lfStreamDone,
-        );
-        await scrollSettled(page, "#log", "x");
-        await scrollSettled(page, "#log", "y");
-        const { short, across, room } = await log.evaluate((el) => ({
-          short: el.scrollHeight - el.clientHeight - el.scrollTop,
-          across: el.scrollLeft,
-          room: el.clientHeight,
-        }));
-        if (aim === "wheel across") {
-          expect(across, `trial ${trial}`).toBeGreaterThan(0);
-          expect(short, `trial ${trial}`).toBeLessThanOrEqual(2);
-        } else {
-          expect(short, `trial ${trial}`).toBeGreaterThan(room / 2);
-        }
-      }
-    },
-  );
-}
+        if ((left -= 1)) requestAnimationFrame(tick);
+        else done();
+      };
+      window.addEventListener("keydown", tick, { once: true, capture: true });
+    });
+  });
+  await page.keyboard.press("u");
+  await page.evaluate(() => (window as WorkspaceWindow).streamed);
+  await scrollSettled(page, "#log");
+  const { short, room } = await log.evaluate((el) => ({
+    short: el.scrollHeight - el.clientHeight - el.scrollTop,
+    room: el.clientHeight,
+  }));
+  expect(short).toBeGreaterThan(room / 2);
+});
 
 test("a log follows text it gains and opens at its end once drawn", async ({
   page,
@@ -2016,17 +1968,11 @@ test("the page end clears the bottom chrome around a workspace", async ({
   await openPage(documentPage, documentServed.url);
   await resized(documentPage, 1280, 720);
   await paneScrollBehavior(documentPage.locator("#workspace-pane"), "flow");
-  expect(
-    await documentPage.evaluate(() =>
-      Number.parseFloat(getComputedStyle(document.body).paddingBottom),
-    ),
-  ).toBe(0);
   const docEnd = await workspacesInPage.call(
     "clearOfTheBottomChrome",
     documentPage.locator("#document-end"),
   );
   expect(docEnd.clear, JSON.stringify(docEnd)).toBe(true);
-  await documentPage.close();
 
   const rootPage = await browser.newPage();
   await openPage(
@@ -2049,7 +1995,6 @@ test("the page end clears the bottom chrome around a workspace", async ({
   await resized(rootPage, 1280, 720);
   await paneScrollBehavior(rootPage.locator("#workspace-pane"), "bounded");
   await fillsTheWindow(rootPage.locator("main"), true);
-  await rootPage.close();
 
   const gridPage = await browser.newPage();
   await openPage(

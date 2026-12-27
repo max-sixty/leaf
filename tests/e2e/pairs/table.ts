@@ -90,10 +90,6 @@ const CAUSES: Causes = {
     arrival,
   }) =>
     /^(picking|marking|press|click)/.test(place) && arrival === "makes the same pick",
-  "a card lifted by keys goes back as the page reloads for a new Leaf": ({
-    place,
-    arrival,
-  }) => place === "move a card by keys" && arrival === "Leaf updates",
   "a press on an answer is dropped within a second of a version wrapping its question":
     ({ place, arrival }) =>
       /^(picking|marking|press|click)/.test(place) &&

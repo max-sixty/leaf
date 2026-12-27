@@ -858,6 +858,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
     const activeLabel = () => page.locator(":focus").getAttribute("aria-label");
     expect(await markers.count()).toBeGreaterThan(1);
     await markers.first().focus();
+    const stood = await scrollTop(page);
     await page.keyboard.press("Home");
     const first = await activeLabel();
     expect(first).toBeTruthy();
@@ -875,6 +876,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
 
     await page.keyboard.press("Home");
     expect(await activeLabel()).toBe(first);
+    expect(await scrollTop(page)).toBe(stood);
   });
 
   const place = (kind: "pin" | "rail") =>

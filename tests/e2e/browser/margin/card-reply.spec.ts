@@ -11,7 +11,12 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn, samplePng } from "../../harness/rings.ts";
-import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import {
   holdMatching,
@@ -23,6 +28,7 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  select,
   sending,
   told,
 } from "../../harness/waits.ts";
@@ -43,6 +49,7 @@ import {
   markerFor,
 } from "../threads/support.ts";
 import {
+  claimPage,
   COMMENT_ON_QUESTION,
   commentOn,
   expectBoxNear,
@@ -54,6 +61,7 @@ import {
   openNewPage,
   PANE_PIN_PAGE,
   readCardOutline,
+  readEdges,
   THREAD_BARS_TAKE_ROOM,
 } from "./helpers.ts";
 
@@ -3480,6 +3488,201 @@ test("New reply leads through each reply the user has not got to", async ({
   await rendered(page);
   await expect(second).not.toBeInViewport();
   await expect(press).toHaveCount(0);
+});
+
+test("New reply takes the user to the answer's start and gives way to their next turn", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
+  const { page, preview, transcript } = await openLongThread(browser, served);
+  const press = preview.locator(".lf-new-reply");
+  const answers = async (words: string) => {
+    await agentSays(page, served, `${words} ${"Someone stays on call. ".repeat(120)}`);
+    await expect(press).toHaveText("New reply");
+    await rendered(page);
+    return preview.locator(".lf-msg", { hasText: words }).locator(".lf-msg-head");
+  };
+
+  await test.step("read at the end, the turn it answers stays above it", async () => {
+    await sendTurn(page, preview, "And the mobile cohort?");
+    const stood = await transcript.evaluate((list) => {
+      const box = list as HTMLElement & { lfScrolled?: number[] };
+      box.lfScrolled = [];
+      box.addEventListener("scroll", () => box.lfScrolled!.push(box.scrollTop));
+      return box.scrollTop;
+    });
+    await answers("At the end.");
+    // New reply stands in place of the jump to the end, which the transcript never
+    // reaches on its way.
+    await expect(transcript).toHaveAttribute("data-lf-awaits", "");
+    await expect(preview.locator('.lf-thread-jump[data-lf-jump="end"]')).toBeHidden();
+    const scrolled = await transcript.evaluate(
+      (list) => (list as HTMLElement & { lfScrolled?: number[] }).lfScrolled!,
+    );
+    expect(Math.max(stood, ...scrolled) - stood).toBeLessThan(100);
+    const [list, asked, at] = await Promise.all([
+      transcript.boundingBox(),
+      preview.locator(".lf-msg", { hasText: "And the mobile cohort?" }).boundingBox(),
+      press.boundingBox(),
+    ]);
+    expect(asked!.y).toBeGreaterThanOrEqual(list!.y - 0.5);
+    expect(asked!.y + asked!.height).toBeLessThanOrEqual(at!.y);
+  });
+
+  for (const [route, act] of [
+    ["a press", () => press.click()],
+    ["a key", () => press.press("Enter")],
+    ["a turn", () => sendTurn(page, preview, "Thanks.")],
+  ] as const) {
+    await test.step(`read back, ${route} takes it away`, async () => {
+      await sendTurn(page, preview, `And before ${route}?`);
+      await transcript.hover();
+      await page.mouse.wheel(0, -500);
+      await expect.poll(() => readPastEnd(transcript)).toBeGreaterThan(200);
+      await scrollSettled(page, TRANSCRIPT_SEL);
+      const stood = await scrollTopOf(transcript);
+      const head = await answers(`Answered before ${route}.`);
+      expect(await scrollTopOf(transcript)).toBe(stood);
+      await act();
+      await expect(press).toHaveCount(0);
+      if (route === "a turn") return;
+      await expect(preview.locator(".lf-page-thread")).toBeFocused();
+      await expect(head).toBeInViewport();
+    });
+  }
+});
+
+test("agent work leaves a transcript where the user scrolled it", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
+  // Scroll anchoring is off, since it can put back a place that placing the card moved.
+  const { page, preview, transcript } = await longThreadInReply(browser, served);
+  await claimPage(served.pageDir, isolatedSession.env);
+  const lastTurn = LONG_THREAD.at(-1)!.id;
+  const holds = async (read: (list: Locator) => Promise<number>) => {
+    const place = await read(transcript);
+    await runLeaf(
+      ["task", "status", served.pageDir, lastTurn, "running", "--text", "Reading"],
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(preview).toContainText("On it");
+    await rendered(page);
+    expectNear(await read(transcript), place, 1);
+    served.appendEvent({ kind: "handover", author: "agent" });
+    await told(page);
+    await rendered(page);
+    expectNear(await read(transcript), place, 1);
+  };
+  const [place, room] = [await scrollTopOf(transcript), await overflowOf(transcript)];
+  expect(place).toBeGreaterThan(0);
+  expect(place).toBeLessThan(room - 20);
+  await holds(scrollTopOf);
+  await transcript.hover();
+  await page.mouse.wheel(0, room);
+  await expect.poll(() => readPastEnd(transcript)).toBeLessThan(1);
+  await scrollSettled(page, TRANSCRIPT_SEL);
+  // At its end the transcript follows the work it gains there.
+  await holds(readPastEnd);
+});
+
+test("a capped card's head line and Send stay in reach as its transcript scrolls", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
+  const { page, preview, transcript } = await openLongThread(browser, served);
+
+  // The words read there can be selected as the page's can.
+  const words = preview.locator(".lf-msg-body p").nth(5);
+  await words.scrollIntoViewIfNeeded();
+  const box = (await words.boundingBox())!;
+  await select(page, [box.x + 1, box.y + 10], [box.x + 180, box.y + 10]);
+  const selected = await page.evaluate(() => getSelection()!.toString());
+  expect(selected.length).toBeGreaterThan(10);
+  expect(await words.innerText()).toContain(selected);
+
+  await preview.locator("leaf-text").click();
+  await page.keyboard.insertText("A reply under way");
+  const send = preview.locator(".lf-compose-submit");
+  await send.focus();
+  await resized(page, 1440, 480);
+  await rendered(page);
+  await expect(send).toBeFocused();
+  const controls = ["Resolve thread", "Close thread card", "Send"].map((name) =>
+    preview.getByRole("button", { name, exact: true }),
+  );
+  const readBoxes = () => Promise.all(controls.map((control) => readEdges(control)));
+  await transcript.evaluate((list) => list.scrollTo(0, 0));
+  await rendered(page);
+  const before = await readBoxes();
+  const card = await readEdges(preview);
+  expect(card.top).toBeGreaterThanOrEqual(7);
+  expect(card.bottom).toBeLessThanOrEqual(472.5);
+  for (const { top, bottom } of before) {
+    expect(top).toBeGreaterThanOrEqual(card.top);
+    expect(bottom).toBeLessThanOrEqual(card.bottom);
+  }
+  await transcript.evaluate((list) => list.scrollTo(0, list.scrollHeight));
+  await rendered(page);
+  expect(await readBoxes()).toEqual(before);
+});
+
+test("drafting in a pane holds the card and its first line when its room runs out", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANE_PIN_PAGE, { events: [commentOn("pane-top")] });
+  const lines = Array.from(
+    { length: 40 },
+    (_, n) => `Line ${n}: Keep the export per tenant.`,
+  );
+  // A paste grows the draft past its room at once, typing line by line.
+  for (const [width, height, route] of [
+    [1440, 900, "paste"],
+    [1000, 700, "paste"],
+    [1440, 600, "typing"],
+  ] as const) {
+    await test.step(`${route} at ${width}x${height}`, async () => {
+      const page = await openNewPage(browser, served.url, {
+        viewport: { width, height },
+      });
+      await paneScrollBehavior(page.locator("#pin-pane"), "bounded");
+      await markerFor(page, "pane-top").click();
+      const editor = page.locator(".lf-margin-preview leaf-text");
+      await expect(editor).toBeFocused();
+      await rendered(page);
+      const before = await cardAndReply(page);
+      const stays = async () => {
+        await rendered(page);
+        const now = await cardAndReply(page);
+        for (const edge of ["cardTop", "turn", "editorTop"] as const)
+          expectNear(now[edge], before[edge], 0.5, { edge, before, now });
+      };
+      if (route === "paste") {
+        await page.keyboard.insertText(lines.join("\n"));
+        await stays();
+      } else {
+        for (const [n, line] of lines.entries()) {
+          if (n) await page.keyboard.press("Shift+Enter");
+          await page.keyboard.insertText(line);
+          await stays();
+        }
+      }
+      expect(await overflowOf(editor)).toBeGreaterThan(0);
+      await page.keyboard.type(" End");
+      await stays();
+      const caret = await focusedEditorCaret(page);
+      expect(caret.selection).toBe(caret.length);
+      expect(caret.caretTop).toBeGreaterThanOrEqual(caret.boxTop);
+      expect(caret.caretBottom).toBeLessThanOrEqual(caret.boxBottom);
+      await page.close();
+    });
+  }
 });
 
 test("a card at the end of a tall message never passes the next one's start", async ({

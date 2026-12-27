@@ -17,9 +17,10 @@ import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
   cielabApart,
-  contrastRatio,
-  drawnPassage,
+  drawnPassage as readDrawnPassage,
+  parseRgb,
   readMark,
+  type Rgb,
   SEEN_APART,
   tokenColour,
 } from "../../harness/rings.ts";
@@ -41,6 +42,43 @@ import { commentNote, INLINE_PAGE, markPoint, PANEL, userComment } from "./helpe
 test.use({ watchShifts: false });
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
+
+function contrastRatio(one: Rgb, other: Rgb): number {
+  const luminance = (rgb: Rgb) =>
+    rgb
+      .map((channel) => channel / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const [a, b] = [luminance(one), luminance(other)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+async function drawnPassage(page: Page, passage: readonly [string, string]) {
+  const { ground, ink } = await readDrawnPassage(page, passage);
+  const { box, own } = await page.evaluate(([id, text]: readonly [string, string]) => {
+    const walker = document.createTreeWalker(
+      document.getElementById(id)!,
+      NodeFilter.SHOW_TEXT,
+    );
+    let node = walker.nextNode() as Text | null;
+    while (node && !node.data.includes(text)) node = walker.nextNode() as Text | null;
+    const r = new Range();
+    const start = node!.data.indexOf(text);
+    r.setStart(node!, start);
+    r.setEnd(node!, start + text.length);
+    const b = r.getBoundingClientRect();
+    return {
+      box: {
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        width: Math.round(b.width),
+        height: Math.round(b.height),
+      },
+      own: getComputedStyle(node!.parentElement!).color,
+    };
+  }, passage);
+  return { ground, ink, own: parseRgb(own), box };
+}
 
 interface MarksWindow extends Window {
   lfTestMark?: Highlight | undefined;

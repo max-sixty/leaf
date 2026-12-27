@@ -77,8 +77,7 @@ jq -r '.results.results[] | select(.success | not)
   `SOUL.md` replaced by that file's text, and declares an arm per distinct text.
 - `provider.mjs` is the subject, carrying the arm's text as its instructions, and
   `grade.mjs` is the judge, which reads the situation, the answer and the rubric.
-  Both ask through `dev/leaf_dev/ask.mjs` (`MODELS` and `JUDGE_MODELS` in
-  `dev/leaf_dev/arms.py` pin their models).
+  Both ask through `dev/leaf_dev/ask.mjs` (`dev/arms.json` pins their models).
 
 ## Scoring a change, and keeping a situation
 

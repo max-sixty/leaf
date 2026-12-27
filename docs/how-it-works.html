@@ -679,11 +679,12 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
-            <code>leaf file bind</code>. With <code>leaf connection bind</code> it can
-            let a page read any address on one HTTPS site with one of your credentials,
-            which Leaf then keeps in <code>~/.local/state/leaf</code>. A page can also
-            ask the agent’s model a question. Whoever holds the key can do the same
-            through the page.
+            <code>leaf file bind</code>. A script on that page can then read any file
+            you can. With <code>leaf connection bind</code> the agent can let a page
+            read any address on one HTTPS site with one of your credentials, which Leaf
+            then keeps in <code>~/.local/state/leaf</code>. A page can also ask the
+            agent’s model a question. Whoever holds the key can do the same through the
+            page.
           </p>
           <p id="access-replace">
             The key stays the same until you replace it. It is in
@@ -1162,13 +1163,15 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
           >
-          gives each agent’s setting to stop it asking, and what that allows. Apart from
-          the sandbox, Claude Code and Antigravity rarely ask about Leaf’s commands in
-          their auto modes, though Antigravity asks before it writes the page’s file.
-          Antigravity’s default mode asks about every command, and in Claude Code’s
-          manual mode you approve most of them. Leaf’s skill allows the ones that only
-          read or change a page, but Claude usually writes them in a line that also sets
-          a variable or runs something else, and Claude Code asks about those.
+          gives each agent’s setting to stop it asking, and what that allows. Letting a
+          sandboxed agent reach Leaf ends the sandbox, since through Leaf it can run any
+          program as you. Apart from the sandbox, Claude Code and Antigravity rarely ask
+          about Leaf’s commands in their auto modes, though Antigravity asks before it
+          writes the page’s file. Antigravity’s default mode asks about every command,
+          and in Claude Code’s manual mode you approve most of them. Leaf’s skill allows
+          the ones that only read or change a page, but Claude usually writes them in a
+          line that also sets a variable or runs something else, and Claude Code asks
+          about those.
         </p>
       </section>
 

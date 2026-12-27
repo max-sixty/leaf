@@ -182,7 +182,7 @@ export function seatOf(get: AtomRead, item: WorkListItem): Seat {
 
 // Items of any list in the walk's order: by where each is arrived at on the page, and
 // those with no place there after, in the list's own order.
-export const inWalkOrder = <T extends WorkListItem>(
+const inWalkOrder = <T extends WorkListItem>(
   get: AtomRead,
   items: readonly T[],
 ) => byRenderedOrder(items, (item) => seatOf(get, item).place);

@@ -104,9 +104,8 @@ const deliver = (values) => {
     },
     taken,
   );
-  return { version, delivered: notifyDataSubscribers() };
+  return notifyDataSubscribers();
 };
-const dataVersion = () => document.body.getAttribute("data-lf-data-version");
 
 /** @param {string} html @param {any} [options] */
 const parse = (html, options = {}) => {
@@ -150,9 +149,9 @@ const hearing = async (run) => {
   }
 };
 
-test("a custom element's drawing begun as it first connects, nested in widgets with no id, holds the page and the data version", async () => {
+test("a custom element's drawing begun as it first connects, nested in widgets with no id, holds the page", async () => {
   drawings.length = 0;
-  await deliver({ feed: "one" }).delivered;
+  await deliver({ feed: "one" });
   const { host, close } = mount(
     `<lf-bound source="feed"><lf-plain><div><x-slow></x-slow></div></lf-plain></lf-bound>`,
   );
@@ -163,21 +162,18 @@ test("a custom element's drawing begun as it first connects, nested in widgets w
     // The loading view's drawing gives way to the one the widget places.
     await settled();
     assert.equal(host.querySelectorAll("x-slow").length, 1);
-    const before = dataVersion();
-    const { version, delivered } = deliver({ feed: "two" });
+    const delivered = deliver({ feed: "two" });
     await settled();
     assert.equal(host.querySelector("output")?.textContent, "two");
-    assert.equal(dataVersion(), before);
+    assert.equal(applicationPresented(), false);
     for (const drawing of drawings) drawing.resolve();
     await delivered;
-    assert.equal(dataVersion(), version);
-    await whenApplicationPresented();
   } finally {
     close();
   }
 });
 
-test("a custom element in a widget that reads no data holds that widget's drawing and no delivery to another", async () => {
+test("a custom element in a widget that reads no data holds that widget's drawing and no other", async () => {
   drawings.length = 0;
   const { close } = mount(
     `<lf-bound id="reader" source="feed"></lf-bound>` +
@@ -187,9 +183,6 @@ test("a custom element in a widget that reads no data holds that widget's drawin
     await settled();
     assert.equal(applicationRegionsPresented(["widget:holder:render"]), false);
     assert.equal(applicationRegionsPresented(["widget:reader:render"]), true);
-    const { version, delivered } = deliver({ feed: "unrelated" });
-    await delivered;
-    assert.equal(dataVersion(), version);
     for (const drawing of drawings) drawing.resolve();
     await whenApplicationPresented();
   } finally {
@@ -240,16 +233,13 @@ test("each drawing of one message holds its own custom element's work", async ()
     await whenApplicationPresented();
     const mine = first.draw();
     const other = second.draw();
-    const before = dataVersion();
-    const { version, delivered } = deliver({ feed: "to both" });
+    const delivered = deliver({ feed: "to both" });
     mine.resolve();
     await settled();
-    assert.equal(dataVersion(), before);
     assert.equal(applicationRegionsPresented(["widget:shown-twice:render"]), false);
-    // The drawing that goes gives up its own work, and the delivery waits for no more.
+    // The drawing that goes gives up its own work, and the page waits for no more.
     copies.set(1);
     await delivered;
-    assert.equal(dataVersion(), version);
     assert.equal(applicationRegionsPresented(["widget:shown-twice:render"]), true);
     other.resolve();
   } finally {

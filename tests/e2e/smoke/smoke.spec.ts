@@ -48,7 +48,6 @@ test("ship-review questions are directly answerable", async ({ page, serve }) =>
     "aria-checked",
     "true",
   );
-  await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "2");
   await page.locator("#off-workaround-review .lf-pick").first().click();
   await expectQuestionsAnswered(page, "0/3");
   await undo(page);

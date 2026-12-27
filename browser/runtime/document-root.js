@@ -153,7 +153,6 @@ import {
 } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
-import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
 import { LiveRegion, Notifications } from "./transport/notifications.js";
@@ -569,7 +568,6 @@ const LeafRoot = Component.provide(LeafDocument, [
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
   DocumentConfig.layer,
-  leafHttpLayer,
   ServerClock.layer,
   Traffic.layer,
   UserInputs.layer,

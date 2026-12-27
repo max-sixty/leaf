@@ -65,12 +65,3 @@ export {
 // shipped bundle.
 export { MessageLog } from "effect/ui/MessageLog";
 export * as Fiber from "effect/Fiber";
-export {
-  FetchHttpClient,
-  Headers,
-  HttpBody,
-  HttpClient,
-  HttpClientError,
-  HttpClientRequest,
-  HttpClientResponse,
-} from "effect/http";

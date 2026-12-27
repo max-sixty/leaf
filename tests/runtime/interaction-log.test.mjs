@@ -5,7 +5,6 @@ import { beforeEach, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
-import { leafHttpLayer } from "/runtime/transport/http.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { Layer } from "/vendor/effect-ui.js";
@@ -42,7 +41,6 @@ beforeEach((t) => {
           Layer.mergeAll(
             Layer.succeed(DocumentConfig, readDocumentConfig(document)),
             UserInputs.layer,
-            leafHttpLayer,
           ),
         ),
       ),

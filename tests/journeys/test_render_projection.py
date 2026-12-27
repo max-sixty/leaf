@@ -341,8 +341,8 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     after that reaches the page by a later read, past the presentation boundary, so
     the page moves rather than teleports, and until it lands a gate reading the page
     reads the authored widget — here, one standing 120px out of place with its words
-    over the paragraphs below it. `data-lf-applied` for the gate's own read is the
-    page's statement that the move has landed.
+    over the paragraphs below it. The page's readiness for the gate's own read is its
+    statement that the move has landed.
 
     The window is load-shaped — a busy server, a few hundred milliseconds — which is
     how this page can pass at a desk and report words drawn over words under a full
@@ -499,8 +499,8 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     stamp_page(d, honored, "t")
     third = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(third.locator("#col-done #card-importer")).to_be_visible()
-    # Absence only counts once replay has decided every action.
-    third.wait_for_function("() => document.body.dataset.lfApplied === '1'")
+    # Absence only counts once the page has drawn every action.
+    rendered(third)
     expect(third.locator("#card-importer")).not_to_have_attribute(
         "data-lf-user-override", "1"
     )

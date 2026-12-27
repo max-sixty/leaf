@@ -5682,3 +5682,43 @@ test("a finger on an option sets it, under words that stand on the page", async 
   await expect(page.locator("#said")).toHaveText("loud at 30");
   await expect(page.locator(PICTURES)).toHaveCount(0);
 });
+
+// Each save leaves the page to keep the words and what the log held as they were typed.
+test("words typed as a save lands survive a reload where the tab's storage has room for one copy", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Van",
+    `<h1>Van</h1><lf-playground id="van" label="Van" controls="top"><form>
+<label id="story">Story <textarea name="story"></textarea></label>
+<button>Book it</button></form><p>Preview</p></lf-playground>`,
+  );
+  const story = page.getByLabel("Story");
+  const long = "Two short. ".repeat(2000);
+  const posts: Route[] = [];
+  await page.route("**/api/event", (route) => void posts.push(route));
+  await story.fill(long);
+  await expect.poll(() => posts.length).toBe(1);
+  // Leaves the store less room than another copy of the words takes.
+  await page.evaluate((room) => {
+    let filler = "x".repeat(1 << 18);
+    for (let n = 0; filler; n += 1)
+      try {
+        sessionStorage.setItem(`filler-${n}`, filler);
+      } catch {
+        filler = filler.slice(filler.length >> 1).slice(1);
+      }
+    sessionStorage.setItem("filler-0", "x".repeat((1 << 18) - room));
+  }, long.length / 2);
+  await story.press("End");
+  await story.pressSequentially("Ribbon");
+  await posts[0]!.continue();
+  await expect.poll(async () => (await readTraffic(page)).acked).toBe(1);
+  await story.pressSequentially(" ran out");
+  await page.route("**/api/event", refuse);
+  await reloadReady(page);
+  await expect(story).toHaveValue(`${long}Ribbon ran out`);
+});

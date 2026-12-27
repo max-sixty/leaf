@@ -9,6 +9,8 @@
   a box or a draft. No crash is needed, and nothing says so.
 - **Steps**: `python dev/history_fuzz/mixed_file_two_devices.py TREE webkit 20 reload`, on
   d51566fb54, about 1 try in 30. None in 19 on 09729e9a84. Seed 800441 lost a whole phrase.
+- **Cause**: two pages write one draft at once, and the join can't tell which page changed
+  which field (`browser/runtime/records/drafts.ts`). Mended on `widgets/joined-fields`.
 - **The same with one device and a good signal**: `mixed_file_reloaded.py TREE tab webkit 20`.
   They type in a second tab of the browser, go on in the first, and load it again. 1 try in 41
   in WebKit lost the letters since the last pause, and none in 40 in Chromium. With `claude`,

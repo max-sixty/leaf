@@ -488,7 +488,7 @@ export async function surfaceFindings(
 
   const settledState = async (reading: readonly string[]) => {
     // Any trip can be the one that shows a thread whole, which reads it.
-    const stable = reading.map((line) => line.replace(/, \d+ unread threads?/, ""));
+    const stable = reading.map((line) => line.replace(/(?:, | · )\d+ unread threads?/, ""));
     const liveLines = splitLines(
       await page.locator(".lf-live").ariaSnapshot({ boxes: true }),
     );

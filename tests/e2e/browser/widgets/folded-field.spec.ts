@@ -8,10 +8,18 @@ import { storedDrafts } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage, told, waitUntilReady } from "../../harness/waits.ts";
-import { expectPanelSays, press, storedDraftText } from "../drafts/helpers.ts";
+import { openPage, panelSettled, told, waitUntilReady } from "../../harness/waits.ts";
+import { panelMenuAt } from "../floating-panel/helpers.ts";
+import {
+  expectPanelSays,
+  fieldPress,
+  press,
+  storedDraftText,
+} from "../drafts/helpers.ts";
 
 const DRAFT = "widget:answer:ask";
+const DESKTOP = { viewport: { width: 1280, height: 800 } };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const WORDS = "Because the old one leaks";
 const PAGE = (opens: string) =>
   leafPage(
@@ -28,7 +36,7 @@ async function halfTyped(page: Page, serve: ServeFixture, dir: string, opens: st
       "lf-folded": {
         description: "An answer behind a button.",
         attributes: {
-          properties: { opens: { enum: ["shut", "kept"] } },
+          properties: { opens: { enum: ["shut", "kept", "never"] } },
           required: ["id", "opens"],
         },
         content: "empty",
@@ -95,8 +103,51 @@ test("resume writing goes to the widget whose form is shut", async ({
   await page.locator("h1").click();
   await press(page, "g", "i");
   await expectPanelSays(page, "Your words are kept here");
+  await expect(fieldPress(page)).toHaveText("Move to a comment");
   await standInWidget(page);
+  await expect(fieldPress(page)).toHaveCount(0);
 });
+
+for (const by of ["mouse", "finger"] as const)
+  test(`words of a widget that offers no field move to a comment by ${by}`, async ({
+    browser,
+    isolatedSession,
+    serve,
+  }) => {
+    const page = await browser.newPage(by === "finger" ? PHONE : DESKTOP);
+    // The notice's time never runs out, so a slow machine still finds its press.
+    await page.addInitScript((time) => {
+      const later = setTimeout;
+      window.setTimeout = ((run: TimerHandler, after?: number, ...rest: unknown[]) =>
+        after === time ? 0 : later(run, after, ...rest)) as typeof setTimeout;
+    }, 4000);
+    const served = await halfTyped(page, serve, isolatedSession.dir, "shut");
+    if (by === "finger") {
+      const menu = await panelMenuAt(page, undefined, { touch: true });
+      await menu.locator(".lf-fp-item", { hasText: "Fold to the icon" }).tap();
+      await panelSettled(page, false);
+    }
+    await served.publish(2, PAGE("never"), "answer");
+    await openPage(page, served.baseUrl);
+    await expect(page.locator("#ask")).toHaveText("Answered");
+    const move = fieldPress(page);
+    if (by === "finger") {
+      const go = await panelMenuAt(page, "navigate", { touch: true });
+      await go.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
+      await expect(page.locator(".lf-fp-peek")).toHaveText("Your words are kept here");
+      await page.locator(".lf-fp-icon").tap();
+      await move.tap();
+    } else {
+      await press(page, "g", "i");
+      await expectPanelSays(page, "Your words are kept here");
+      expect(await storedDraftText(page, DRAFT)).toBe(WORDS);
+      await move.click();
+    }
+    await expect(comment(page)).toBeFocused();
+    await expect(comment(page)).toHaveJSProperty("value", WORDS);
+    expect(await storedDraftText(page, DRAFT)).toBeNull();
+    await page.close();
+  });
 
 test("words of a widget a new version drops join the page's comment", async ({
   isolatedSession,

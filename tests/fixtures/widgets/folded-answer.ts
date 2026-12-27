@@ -1,5 +1,5 @@
 /* A widget whose field stands only once its button is pressed. With `opens="kept"` it
- * starts open where its draft holds words. */
+ * starts open where its draft holds words, and with `opens="never"` it offers no field. */
 import {
   Command,
   Component,
@@ -46,10 +46,12 @@ const FoldedAnswer = Html.component({
   view: (h, { open }) =>
     drawRoot(h, (root) =>
       root.children(
-        h.button
-          .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
-          .on("click", Message.Toggled())
-          .children("Write an answer"),
+        h.props.attrs?.["opens"] === "never"
+          ? "Answered"
+          : h.button
+              .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
+              .on("click", Message.Toggled())
+              .children("Write an answer"),
         open
           ? WidgetField(h, {
               key: "answer",

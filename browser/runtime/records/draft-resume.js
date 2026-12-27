@@ -23,6 +23,7 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
+  activeDraft,
   atEnd,
   draftHoldsWork,
   draftWidget,
@@ -44,6 +45,7 @@ import {
   findDraftHost,
   firstEditorForContext,
   hasEditorsForContext,
+  shownIn,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
@@ -165,7 +167,18 @@ export function createWritingResume({
   const refuse = (ctx        ) => {
     const kept = draftHoldsWork(ctx);
     if (kept && draftWidget(ctx)) {
-      getService(Notifications).notice("Your words are kept here");
+      // Only the user can tell a form that is shut from one that has gone.
+      getService(Notifications).notice("Your words are kept here", {
+        press: runtime.showsActive
+          ? {
+              action: "move-to-comment",
+              command: null,
+              run: () => moveToPage(ctx) && resumeDraft(PAGE_DRAFT),
+              anywhere: true,
+              stands: (get) => Boolean(activeDraft(get, ctx)) && !shownIn(ctx, get),
+            }
+          : null,
+      });
       return;
     }
     if (!kept) dropWritingPlace(ctx);

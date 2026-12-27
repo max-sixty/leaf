@@ -544,8 +544,7 @@ test("a subject stands at the element it names, or nowhere", () => {
 });
 
 test("a region asks the user where its markup holds a widget that asks, before any reading lists the question", async () => {
-  // A side list keeps room on a panel's row for the answer to what its markup asks,
-  // from before the first reading lists the question.
+  // The reading dial's first paint shows the questions its regions hold.
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   adoptRegistry({

@@ -11,6 +11,16 @@
   for another device. The same in Firefox and WebKit, each way, on c2b37f23. On 09729e9a84
   "two" is lost too.
 
+## A file editor that a version takes out takes the last words typed in it
+
+- **Doing**: typing in a file editor as a version without that editor arrives, which waits
+  for them to leave it. They press Escape within about half a second of the last letter.
+- **Lost**: what they typed since the editor last saved. It is in neither the file nor a
+  draft, and nothing says so.
+- **Steps**: `python dev/history_fuzz/mixed_editor_removed.py TREE 300 chromium`, on d1b485b1.
+  At 100 ms the same in Firefox and WebKit, and in Chromium on 09729e9a84 and 8fdb491b5. At
+  700 ms the words are saved. Seed 700061 met it, three replays of three.
+
 ## A question refuses every answer once a version takes out an option they had picked
 
 - **Doing**: picking an option of a question that takes several. The agent's next version

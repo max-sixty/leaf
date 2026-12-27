@@ -615,16 +615,19 @@ export async function resizeFindings(
   return [];
 }
 
-/** Narrowing an untouched page keeps its initial reading place in the window. */
+/** Narrowing an untouched page keeps its initial reading place in the window. The page
+ *  is wide again afterwards. */
 export async function untouchedResizeFindings(page: Page): Promise<string[]> {
   expect(page.viewportSize()?.width).toBe(RESIZE_PATH[0]);
   await rendered(page);
   if (!(await renderCheckInPage.call("notePlace", page))) return [];
   await resized(page, RESIZE_PATH.at(-1)!, 900);
   await rendered(page);
-  if (await renderCheckInPage.call("placeShown", page)) return [];
+  const shown = await renderCheckInPage.call("placeShown", page);
   const said = await renderCheckInPage.call("placeWords", page);
   const scrolled = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+  await resized(page, RESIZE_PATH[0], 900);
+  if (shown) return [];
   return [
     `opened at ${RESIZE_PATH[0]}px and scrolled by no one, narrowed to ` +
       `${RESIZE_PATH.at(-1)}px: the page scrolled to ${scrolled}px, away from its ` +

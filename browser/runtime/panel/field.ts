@@ -754,8 +754,9 @@ export function createField({
       return;
     }
     if (loadDraft(PAGE_DRAFT)?.text.trim()) {
-      if (!parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) return;
-      noticeDraftKept();
+      const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
+      if (!parked) return;
+      noticeDraftKept(parked);
       const host = panelNodes()?.host;
       if (host) letGo(host);
       return;
@@ -916,7 +917,8 @@ export function createField({
   const askAgent = (words: string) =>
     putAwayThen(() => {
       if (loadDraft(PAGE_DRAFT)?.text !== words) {
-        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
+        if (parked) noticeDraftKept(parked);
         saveDraft(PAGE_DRAFT, words);
       }
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });

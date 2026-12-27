@@ -2114,6 +2114,7 @@ test("a thread's copy keys act on the message the user is in", async ({
     .evaluateAll((rows) =>
       rows.map((row) => (row as HTMLElement).dataset["lfCommand"]),
     );
+  expect(listed).toContain("message.copy");
   expect(listed.indexOf("message.copy")).toBeLessThan(listed.indexOf("message.link"));
   await page.keyboard.press("Escape");
 

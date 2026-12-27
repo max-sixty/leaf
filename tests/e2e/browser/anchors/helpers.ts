@@ -15,7 +15,7 @@ import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { PANEL_THREAD, selectionField } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import { panelSettled, rendered } from "../../harness/waits.ts";
 import { widgetFixture } from "../projection/helpers.ts";
@@ -82,17 +82,6 @@ export function readExample(name: string): {
       : {}),
     ...(fs.existsSync(patchPath) ? { patch: fs.readFileSync(patchPath, "utf8") } : {}),
   };
-}
-
-export async function patchManifest(
-  patch: string,
-  env: NodeJS.ProcessEnv,
-): Promise<unknown> {
-  return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
-      input: patch,
-    }),
-  ) as unknown;
 }
 
 export const CELLS_STYLE =

@@ -10,5 +10,6 @@ export default {
     // come ahead of the developer's own.
     env: { PATH: `${failing}:${process.env.PATH ?? ""}` },
     testTimeout: 300_000,
+    tags: [{ name: "integration" }],
   },
 };

@@ -773,6 +773,15 @@ describe("agents/claude-code-module", () => {
     expect(yield* readLaunches(dir, true)).toEqual([]);
   });
 
+  test("a bare leaf runs the session's copy ahead of another's on PATH", function* () {
+    const inherited = `/another/copy/bin:${(yield* readEnv("PATH")) ?? "/usr/bin:/bin"}`;
+    const { dir, cc } = yield* withPlugin("cc-path", recordLauncher, {
+      env: { PATH: inherited },
+    });
+    yield* cc.emit("prompt.submit", { text: "hi" });
+    expect(yield* take(cc.environ)).toEqual({ PATH: `${dir}/bin:${inherited}` });
+  });
+
   test("the module runs leaf hook at each event its delivery reads", function* () {
     const removed = "/merged-worktree";
     const { dir, cc } = yield* withPlugin(

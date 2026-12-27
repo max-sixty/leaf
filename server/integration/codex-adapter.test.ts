@@ -1,6 +1,8 @@
 /**
  * The detached Codex adapter (`leaf codex run`) as a Codex task's own commands and
  * hooks start, replace and end it, each run through `bin/leaf`.
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

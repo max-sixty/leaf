@@ -55,7 +55,7 @@ import { resolveEffectiveOrigin } from "../../server/serving/security";
 import { PageServices } from "../../server/serving/service-record";
 import { readLayerRecord } from "../../server/source/layer";
 import { safeUnquote } from "../../server/source/urls";
-import { canonicalPath } from "../../server/storage/files";
+import { canonicalPath, REVISION_NAME_RE } from "../../server/storage/files";
 import type { StateHome } from "../../server/storage/state-home";
 import {
   type AgentHarnessService,
@@ -82,8 +82,11 @@ import {
   siteMetadata,
 } from "./manifest";
 import { Publications } from "./storage";
+import { revisionPath } from "../../server/source/page-paths";
 
-const RELEASED_RESOURCE_RE = /^\/revisions\/(r([1-9][0-9]*)-[a-f0-9]{16})\/(.+)$/;
+const RELEASED_RESOURCE_RE = new RegExp(
+  `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,
+);
 
 const AgentStartPayloadSchema = Schema.Struct({
   event: Schema.String.check(Schema.isNonEmpty()),
@@ -279,7 +282,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const resource = deliveredResource(
         artifact,
         `/${resourceRel}`,
-        deliveryAddress(pageRoot, `${pageEntry.assets}/revisions/${name}`),
+        deliveryAddress(pageRoot, `${pageEntry.assets}/${revisionPath(name!)}`),
       );
       if (resource === undefined) return null;
       return yield* resourceResponse(resource, {

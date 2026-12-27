@@ -1396,11 +1396,14 @@ test("trusted gestures own counted rendering until settled while synthetic, hove
   );
 
   await stepPage(browser, "server news seals open press rendering", async (page) => {
+    // The news follows `click`, the press's last event. Started from `pointerdown`, a
+    // loaded machine can deliver the press's `pointerup` and `click` after the news,
+    // and the click's own first frames then rightly own the move.
     await page.goto(
       dataUrl(
         `<!doctype html><body style="margin:0"><script data-lf-entry>document.currentScript.lfRenderingState=()=>({updatesSettled:false,preparationsSettled:true});</script>
         <button id="press">Press</button><div id="above"></div><div id="below">Below.</div>
-        <script>press.addEventListener("pointerdown",()=>{const until=performance.now()+65;while(performance.now()<until){}
+        <script>press.addEventListener("click",()=>{const until=performance.now()+65;while(performance.now()<until){}
           requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>lfWatchPlatform.microtask(()=>{
             document.body.setAttribute("data-lf-reading","news");above.style.height="40px";document.body.dataset.done="true";
           }))));});</script></body>`,

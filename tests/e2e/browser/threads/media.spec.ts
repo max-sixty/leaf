@@ -3,12 +3,16 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  dispatchTouch,
+  modeExit,
   openDevtools,
+  openPanelThread,
   pageComment,
   PANEL_THREAD,
   panelField,
@@ -18,20 +22,41 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import { samplePng } from "../../harness/rings.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import {
   addressCode,
+  contentFrameOf,
+  expectPanelSays,
   holdRoutes,
   oneFrame,
   openPage,
+  panelControl,
+  panelSettled,
+  pressVisible,
   rendered,
   resized,
   scrollSettled,
   sending,
   told,
+  waitUntilReady,
 } from "../../harness/waits.ts";
-import { appendComment, drawOver, openCaptureArea, widgetFiles } from "./support.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { expectDesignMode } from "../aim/helpers.ts";
+import {
+  appendComment,
+  drawOver,
+  openCaptureArea,
+  seatPatch,
+  widgetFiles,
+} from "./support.ts";
 
 test.use({ watchShifts: false });
 
@@ -45,6 +70,7 @@ const widgetPreparation = inPage<typeof WidgetPreparation>(
 const SAMPLE_PNG = "051bee487bfb5d13.png";
 const OTHER_PNG = "006a318b091c6d1d.png";
 const PAIR_PNG = "298268218fde4619.png";
+const SAMPLE_MARKDOWN = `![Attached image](/media/${SAMPLE_PNG})`;
 const examplePng = (name: string) =>
   fs.readFileSync(path.join(exampleMediaDir(), name));
 const mediaName = (data: Uint8Array, ext: string) =>
@@ -196,7 +222,7 @@ const openSized = async (
   extra: Record<string, unknown> = {},
 ) => openPage(await browser.newPage({ viewport: { width, height }, ...extra }), url);
 
-async function openCapturePage(browser: Browser, serve: ServeFixture) {
+async function openCapturePage(browser: Browser, serve: ServeFixture, touch = false) {
   const served = await serve(CAPTURE_PAGE, {
     files: widgetFiles(
       "lf-capture-art",
@@ -210,15 +236,18 @@ async function openCapturePage(browser: Browser, serve: ServeFixture) {
       "capture-art.js",
     ),
   });
-  const page = await openSized(browser, served.url, 1200, 900, {
+  const [width, height] = touch ? [390, 844] : [1200, 900];
+  const page = await openSized(browser, served.url, width, height, {
     deviceScaleFactor: 2,
+    hasTouch: touch,
+    isMobile: touch,
   });
   await page.locator("#capture-target").scrollIntoViewIfNeeded();
   await scrollSettled(page);
   await page.evaluate(() => scrollTo(0, Math.round(scrollY)));
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
-  return page;
+  return { page, served };
 }
 
 async function openReplyDraft(
@@ -231,7 +260,7 @@ async function openReplyDraft(
   await openPage(page, served.url);
   await page.keyboard.press("t");
   await expect(page.locator(PANEL_THREAD)).toBeVisible();
-  return { thread, box: panelField(page) };
+  return { served, thread, box: panelField(page) };
 }
 
 for (const editor of ["comment", "reply"] as const) {
@@ -1038,7 +1067,7 @@ test("capture leaves selected content visible through drag, and keyboard moves, 
   browser,
   serve,
 }) => {
-  const page = await openCapturePage(browser, serve);
+  const { page } = await openCapturePage(browser, serve);
 
   await test.step("selected content stays unobscured through small and reversed drags", async () => {
     const target = (await page.locator("#capture-copy").boundingBox())!;
@@ -1137,7 +1166,7 @@ test("a capture that fails to draw says so over the box, which keeps the words t
   browser,
   serve,
 }) => {
-  const page = await openCapturePage(browser, serve);
+  const { page } = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
@@ -1177,7 +1206,7 @@ test(
   "capture's keys claim the page until Escape puts it away",
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
-    const page = await openCapturePage(browser, serve);
+    const { page } = await openCapturePage(browser, serve);
     await page.keyboard.press("?");
     await page
       .locator(
@@ -1677,3 +1706,598 @@ test(
     expect(await back(true)).toEqual(plain);
   },
 );
+
+/** Pick a capture's corner a pixel or more inside `target`, on a whole pixel. */
+async function cornerIn(target: Locator, inset: number) {
+  const box = (await target.boundingBox())!;
+  return [Math.trunc(box.x) + inset, Math.trunc(box.y) + inset] as const;
+}
+
+/** Drag out a capture and return its picture, with the bytes the page stored for it. */
+async function captureArea(
+  page: Page,
+  served: ServedPage,
+  from: readonly [number, number],
+  to: readonly [number, number],
+) {
+  const surface = await openCaptureArea(page);
+  await dragMouse(page, ...from, ...to, 5);
+  await attachOn(page, () => page.mouse.up());
+  await expect(surface).toBeHidden();
+  const picture = page.locator(".lf-compose-media-item img");
+  await expect(picture).toHaveAttribute("src", /\/media\//);
+  const src = (await picture.getAttribute("src"))!;
+  const file = new URL(src, page.url()).pathname.split("/").at(-1)!;
+  return { src, file, png: fs.readFileSync(path.join(served.pageDir, "media", file)) };
+}
+
+test("a capture keeps the pixels of a scrolled page and a shadow tree, on the comment it anchors", async ({
+  browser,
+  serve,
+}) => {
+  const { page, served } = await openCapturePage(browser, serve);
+  const [left, top] = await cornerIn(page.locator("#capture-target"), 10);
+  const { src, file, png } = await captureArea(
+    page,
+    served,
+    [left, top],
+    [left + 360, top + 180],
+  );
+  expect(
+    await samplePng(page, png, [
+      [40, 80],
+      [440, 280],
+    ]),
+  ).toEqual({
+    width: 720,
+    height: 360,
+    pixels: [
+      [30, 80, 240],
+      [10, 150, 30],
+    ],
+  });
+  const field = page.locator(".lf-anchored-comment-box leaf-text");
+  await expect(field).toBeFocused();
+  await writeField(field, "Inspect this captured diagram.");
+  await sending(page, "the anchored screenshot comment", () =>
+    field.press("ControlOrMeta+Enter"),
+  );
+  const sent = (await served.readEvents()).at(-1)!;
+  expect(sent).toMatchObject({
+    kind: "comment",
+    anchor: { element: "capture-target" },
+    text: expect.stringMatching(
+      new RegExp(`^Inspect this captured diagram\\.[^]*/media/${file}`),
+    ),
+  });
+  await page.reload();
+  await waitUntilReady(page);
+  const thread = await openPanelThread(page, String(sent.id));
+  await expect(thread.locator(".lf-message-media img")).toHaveAttribute("src", src);
+});
+
+test("a capture draws a live sample, and says when an image near it could not be drawn", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Capture a live sample",
+      '<h1>Capture a live sample</h1><lf-sample id="capture-sample" label="practice">' +
+        '<template id="capture-sample-page" data-sample><h1>Practice</h1>' +
+        '<section id="child-paint" style="height:200px;background:rgb(200,40,40)"></section>' +
+        "</template></lf-sample>",
+    ),
+  );
+  const page = await openSized(browser, served.url, 1200, 900, {
+    deviceScaleFactor: 2,
+  });
+  const warnings: string[] = [];
+  page.on("console", (message) => warnings.push(message.text()));
+  await expect(page.locator("#capture-sample")).toHaveAttribute(
+    "data-lf-load-state",
+    "ready",
+  );
+  // Another origin without CORS: the user sees the image, and SnapDOM cannot read it.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const image = document.createElement("img");
+        image.id = "unreadable";
+        image.src = new URL("icon.svg", location.href).href.replace(
+          "127.0.0.1",
+          "localhost",
+        );
+        image.onload = image.onerror = resolve;
+        document.querySelector("#capture-sample")!.before(image);
+      }),
+  );
+  const iframe = page.locator("#capture-sample iframe");
+  const frame = (await iframe.boundingBox())!;
+  const [left, top] = await cornerIn(page.locator("#unreadable"), 1);
+  const { png } = await captureArea(
+    page,
+    served,
+    [left, top],
+    [Math.trunc(frame.x + frame.width) - 1, Math.trunc(frame.y) + 260],
+  );
+  const paint = (await (
+    await contentFrameOf(iframe)
+  )
+    .locator("#child-paint")
+    .boundingBox())!;
+  const at = [
+    Math.round((paint.x + 20 - left) * 2),
+    Math.round((paint.y + 20 - top) * 2),
+  ] as const;
+  expect((await samplePng(page, png, [at])).pixels).toEqual([[200, 40, 40]]);
+  expect(warnings.filter((text) => text.includes("cross-origin iframe"))).toEqual([]);
+  await expectPanelSays(page, "An image near this area could not be drawn");
+  await consumeBrowserErrors(page, "localhost", "ERR_FAILED");
+
+  // SnapDOM goes on watching the page's mutations, and once threw as a removed link's
+  // subtree changed. An uncaught error fails the test.
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "http://127.0.0.1:9/elsewhere";
+    link.append(document.createElement("span"));
+    document.querySelector("main")!.append(link);
+  });
+  await oneFrame(page);
+  await page.evaluate(() => {
+    const link = document.querySelector('main > a[href$="/elsewhere"]')!;
+    link.firstElementChild!.setAttribute("data-moved", "");
+    link.remove();
+  });
+  await oneFrame(page);
+});
+
+test("a capture draws a turned sample as the user sees it", async ({
+  browser,
+  serve,
+}) => {
+  // Turned a quarter, the sample shows down what its window holds across, so the top
+  // half of its frame is the window's start half: its foot corner, then its top one.
+  const corner = (inset: string, colour: string) =>
+    `<div style="position:fixed;inset:${inset};background:${colour}"></div>`;
+  const served = await serve(
+    leafPage(
+      "Capture a turned sample",
+      '<h1>Capture a turned sample</h1><div id="turn"><lf-sample id="turned-sample" label="practice" window>' +
+        `<template id="turned-sample-page" data-sample>${corner("0 50% 50% 0", "rgb(200,40,40)")}` +
+        `${corner("50% 50% 0 0", "rgb(40,40,200)")}</template></lf-sample></div>`,
+      { head: "<style>#turn{rotate:90deg;margin-block:150px}</style>" },
+    ),
+  );
+  const page = await openSized(browser, served.url, 1280, 720);
+  await expect(page.locator("#turned-sample")).toHaveAttribute(
+    "data-lf-load-state",
+    "ready",
+  );
+  const iframe = page.locator("#turned-sample iframe");
+  const frame = (await iframe.boundingBox())!;
+  const [left, top] = await cornerIn(iframe, 1);
+  const { png } = await captureArea(
+    page,
+    served,
+    [left, top],
+    [Math.trunc(frame.x + frame.width) - 1, Math.trunc(frame.y + frame.height / 2)],
+  );
+  const at = (share: number) =>
+    [
+      Math.round(frame.x + frame.width * share - left),
+      Math.round(frame.y + frame.height / 4 - top),
+    ] as const;
+  expect((await samplePng(page, png, [at(1 / 4), at(3 / 4)])).pixels).toEqual([
+    [40, 40, 200],
+    [200, 40, 40],
+  ]);
+});
+
+test("a finger's drag captures on its lift, and a tap captures nothing", async ({
+  browser,
+  serve,
+}) => {
+  const { page, served } = await openCapturePage(browser, serve, true);
+  const cdp = await openDevtools(page);
+  await page.evaluate(() => {
+    const touches: Event[] = [];
+    Object.assign(window, { captureTouches: touches });
+    window.addEventListener("touchstart", (event) => touches.push(event), {
+      capture: true,
+      passive: true,
+    });
+  });
+  const lastTouchTaken = (back: number) =>
+    page.evaluate(
+      (n) =>
+        (window as unknown as { captureTouches: Event[] }).captureTouches.at(-n)!
+          .defaultPrevented,
+      back,
+    );
+  const drag = async (dx: number, dy: number) => {
+    const target = (await page.locator("#capture-target").boundingBox())!;
+    const [x, y] = [Math.trunc(target.x) + 10, Math.trunc(target.y) + 20];
+    await dispatchTouch(cdp, "touchStart", [[x, y]]);
+    await dispatchTouch(cdp, "touchMove", [[x + dx, y + dy]]);
+    await dispatchTouch(cdp, "touchEnd", []);
+  };
+  const before = await served.readEvents();
+  const items = page.locator(".lf-compose-media-item");
+
+  const openTouchCaptureArea = async (): Promise<Locator> => {
+    await pressVisible(
+      page,
+      await panelControl(page, "command:capture.area.open", "annotate", {
+        touch: true,
+      }),
+      { touch: true },
+    );
+    const surface = page.getByRole("region", { name: "Capture area", exact: true });
+    await expect(surface).toBeVisible();
+    await expect(surface.locator(".lf-region-selection")).toBeHidden();
+    await panelSettled(page, false);
+    return surface;
+  };
+
+  let surface = await openTouchCaptureArea();
+  await drag(3, 2);
+  await rendered(page);
+  await expect(surface).toBeVisible();
+  await expect(surface.locator(".lf-region-selection")).toBeHidden();
+  await modeExit(page).tap();
+  await expect(surface).toBeHidden();
+  // The capture takes its own touches whole, so none of them flings the page.
+  expect([await lastTouchTaken(2), await lastTouchTaken(1)]).toEqual([true, false]);
+  await expect(items).toHaveCount(0);
+
+  surface = await openTouchCaptureArea();
+  // The lift ends the capture, and the tap after it is a press of its own, before any
+  // work the drag queued runs.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1);
+  await attachOn(page, async () => {
+    await drag(180, 130);
+    await expect(surface).toBeHidden();
+    // The picture is drawn after a frame, which the paused clock holds too.
+    await page.clock.runFor(50);
+  });
+  const picture = items.locator("img");
+  await expect(picture).toHaveJSProperty("naturalWidth", 360);
+  await expect(picture).toHaveJSProperty("naturalHeight", 260);
+  await pressVisible(page, btn(page, "Remove image", true), { touch: true });
+  expect(await items.count()).toBe(0);
+  await page.clock.resume();
+  await expect(items).toHaveCount(0);
+  expect(await lastTouchTaken(1)).toBe(false);
+  expect(await served.readEvents()).toEqual(before);
+});
+
+/** Open a comment on the first file of a diff, whose box stands in the widget's tree. */
+async function openFileComment(page: Page, served: ServedPage) {
+  await openPage(page, served.url);
+  const comment = page.locator("lf-diff .lf-diff-file-comment").first();
+  await comment.click();
+  const bar = page.locator(
+    'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"]',
+  );
+  const field = bar.locator("leaf-text");
+  await expect(field).toBeFocused();
+  return { comment, bar, field };
+}
+const fileDiffPage = (serve: ServeFixture) =>
+  serve(
+    leafPage(
+      "File comment",
+      `<h1>Review</h1><lf-diff id="patch"><pre>${seatPatch()}</pre></lf-diff>`,
+    ),
+  );
+
+test("a picture in a diff's comment box keeps the box's layout and keyboard routes", async ({
+  page,
+  serve,
+}) => {
+  const served = await fileDiffPage(serve);
+  const { bar, field } = await openFileComment(page, served);
+  const { width } = (await field.boundingBox())!;
+  await pasteImage(field, examplePng(SAMPLE_PNG));
+  const view = btn(bar, "View image", true);
+  const remove = btn(bar, "Remove image", true);
+  await expect(view.locator("img")).toBeVisible();
+  // The shelf takes a line above the field, with its whole removal inside the box.
+  const [picture, words] = [(await view.boundingBox())!, (await field.boundingBox())!];
+  expect(picture.y + picture.height).toBeLessThanOrEqual(words.y);
+  expect(words.width).toBeCloseTo(width, 0);
+  expect((await remove.boundingBox())!.y).toBeGreaterThanOrEqual(
+    (await bar.boundingBox())!.y,
+  );
+  expect(
+    await remove.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const root = button.getRootNode() as ShadowRoot;
+      return [box.top + 1, box.bottom - 1].every((y) =>
+        button.contains(root.elementFromPoint(box.left + box.width / 2, y)),
+      );
+    }),
+  ).toBe(true);
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(view).toBeFocused();
+  await page.keyboard.press("Enter");
+  const viewer = viewerOf(page);
+  await expect(viewer.locator("img.pswp__img")).toBeVisible();
+  await closeEsc(page, viewer);
+  await expect(view).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(bar.locator(".lf-compose-media")).toBeHidden();
+  await expect(field).toBeFocused();
+
+  await pasteImage(field, examplePng(SAMPLE_PNG));
+  await sending(page, "the image in a file comment", () =>
+    field.press("ControlOrMeta+Enter"),
+  );
+  const sent = page.locator("#patch .lf-message-media img");
+  await expect(sent).toBeVisible();
+  const drawn = await sent.evaluate((image: HTMLImageElement) => {
+    const box = image.getBoundingClientRect();
+    return {
+      height: box.height,
+      ratio: box.width / box.height,
+      natural: image.naturalWidth / image.naturalHeight,
+      most: Math.min(innerHeight * 0.6, 480),
+    };
+  });
+  expect(drawn.height).toBeLessThanOrEqual(drawn.most);
+  expect(drawn.ratio).toBeCloseTo(drawn.natural, 1);
+  await sent.click();
+  await expect(viewer).toBeVisible();
+});
+
+test("a tap back into a diff's comment box after its picture was viewed goes on writing", async ({
+  browser,
+  serve,
+}) => {
+  const served = await fileDiffPage(serve);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  const { comment, field } = await openFileComment(page, served);
+  const post = async (words: string) => {
+    await page.keyboard.type(words);
+    await expect(field).toHaveJSProperty("value", words);
+    await sending(page, "the file comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    return (await served.readEvents()).at(-1)!;
+  };
+  const first = await post("Earlier file comment.");
+
+  await comment.click();
+  await expect(field).toBeFocused();
+  await pasteImage(field, examplePng(SAMPLE_PNG));
+  await btn(page, "View image", true).tap();
+  const viewer = viewerOf(page);
+  await expect(viewer).toBeVisible();
+  await closeEsc(page, viewer);
+  await field.tap();
+  await expect(field).toBeFocused();
+  const sent = await post("Image checked.");
+  expect(sent).toMatchObject({
+    kind: "comment",
+    anchor: first["anchor"],
+    text: `Image checked.\n\n${SAMPLE_MARKDOWN}`,
+  });
+  // A press the page took as one on the commented file would have entered Design mode.
+  expect(sent).not.toHaveProperty("about");
+  await expectDesignMode(page, false);
+});
+
+test("a pasted image survives the reply's reload and opens from the message sent", async ({
+  page,
+  serve,
+}) => {
+  const { served, thread: root, box } = await openReplyDraft(page, serve);
+  const image = page.locator(".lf-fp-card .lf-compose-media-item img");
+  const send = btn(page.locator(".lf-fp-field"), "Send", true);
+  await pasteImage(box, examplePng(SAMPLE_PNG));
+  await expect(box).toHaveJSProperty("value", "");
+  await expect(image).toHaveAttribute("src", new RegExp(`/media/${SAMPLE_PNG}$`));
+  await expect(send).toHaveAttribute("aria-disabled", "false");
+
+  await page.reload();
+  await waitUntilReady(page);
+  const thread = await openPanelThread(page, root);
+  await expect(image).toBeVisible();
+  // The draft holds the picture's Markdown beside the words, which leaves the caret
+  // where the user put it.
+  await writeField(box, "Fault here");
+  await box.evaluate((field) => (field as HTMLTextAreaElement).setSelectionRange(6, 6));
+  await box.pressSequentially("is ");
+  await expect(box).toHaveJSProperty("value", "Fault is here");
+  await sending(page, "the reply holding the pasted image", () => send.click());
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "reply",
+    parent: root,
+    text: `Fault is here\n\n${SAMPLE_MARKDOWN}`,
+  });
+
+  const open = thread.locator(
+    ".lf-msg[data-lf-author=user] .lf-msg-body [data-lf-media-url]",
+  );
+  const url = page.url();
+  const viewer = viewerOf(page);
+  const shown = viewer.locator("img.pswp__img");
+  await open.click();
+  await expect(shown).toHaveAttribute("src", new RegExp(`/media/${SAMPLE_PNG}$`));
+  expect(await viewer.evaluate((dialog) => dialog.matches(":modal"))).toBe(true);
+  expect(page.url()).toBe(url);
+  await btn(viewer, "Close image viewer").click();
+  await expect(viewer).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // The browser says a dialog closed after the task that closed it. An image opened in
+  // that task keeps its picture and the focus once the word of the last one arrives.
+  await open.click();
+  await expect(shown).toBeVisible();
+  await open.evaluate(
+    (trigger) =>
+      new Promise((resolve) => {
+        const dialog = document.querySelector<HTMLDialogElement>("#lf-media-viewer")!;
+        dialog.addEventListener("close", resolve, { once: true });
+        (window as Window & { lfUnwatched<T>(act: () => T): T }).lfUnwatched(() => {
+          dialog.close();
+          (trigger as HTMLElement).click();
+        });
+      }),
+  );
+  await expect(shown).toBeVisible();
+  await expect(btn(viewer, "Close image viewer")).toBeFocused();
+  await closeEsc(page, viewer);
+  await expect(open).toBeFocused();
+});
+
+const REPORT = leafPage(
+  "Screenshot report",
+  `<h1>Screenshot report</h1><p>The release passed.</p><figure id="screenshot"><a href="/media/${SAMPLE_PNG}">` +
+    `<img src="/media/${SAMPLE_PNG}" width="1800" height="746" alt="Release output with two highlighted changes"></a>` +
+    `<figcaption>Release output after the fix.</figcaption></figure><figure id="diagram"><a href="/media/${DIAGRAM}">` +
+    `<img src="/media/${DIAGRAM}" alt="Release flow"></a></figure>`,
+);
+const reportPage = (serve: ServeFixture) =>
+  serve(REPORT, {
+    files: {
+      [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG),
+      [`media/${DIAGRAM}`]: DIAGRAM_SVG,
+    },
+  });
+
+test("a linked image waits for the viewer's tools, then fits its stage", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await reportPage(serve)).url);
+  await resized(page, 1440, 500);
+  const viewer = viewerOf(page);
+  const shown = viewer.locator("img.pswp__img");
+  const zoom = btn(viewer, "Zoom to actual size", true);
+  const stage = viewer.locator(".lf-media-viewer-stage");
+  await holdRoutes(page, "**/photoswipe.esm.js", async (held) => {
+    await page.locator("#screenshot a").click();
+    await held;
+    await expect(viewer.locator("img:visible")).toHaveCount(0);
+    await expect(zoom).toBeDisabled();
+    // Who reads the page from outside waits for the image, not the empty viewer.
+    await rendered(page, ["updatesSettled"]);
+    expect(await widgetPreparation.call("preparationsSettled", page)).toBe(false);
+  });
+  await expect(shown).toBeVisible();
+  await expect(zoom).toBeEnabled();
+  await expect(zoom).toHaveAttribute("aria-keyshortcuts", "z");
+  const [room, image] = [(await stage.boundingBox())!, (await shown.boundingBox())!];
+  expect(image.y).toBeGreaterThanOrEqual(room.y + 16);
+  expect(image.y + image.height).toBeLessThanOrEqual(room.y + room.height - 15);
+  await closeEsc(page, viewer);
+
+  // An image that states no size fills the room it fits in, even a room narrower than
+  // the 300px the browser gives such an image, and zooms past that fit.
+  await resized(page, 320, 500);
+  await page.locator("#diagram a").click();
+  await expect(shown).toBeVisible();
+  const drawn = (await shown.boundingBox())!;
+  const spare = await stage.evaluate((el, { width, height }) => {
+    const inset = getComputedStyle(el);
+    const within = (...sides: string[]) =>
+      sides.reduce((sum, side) => sum + parseFloat(side), 0);
+    return Math.min(
+      el.clientWidth - within(inset.paddingLeft, inset.paddingRight) - width,
+      el.clientHeight - within(inset.paddingTop, inset.paddingBottom) - height,
+    );
+  }, drawn);
+  expect(Math.abs(spare)).toBeLessThan(1);
+  await expect(zoom).toBeEnabled();
+});
+
+for (const exported of [false, true])
+  test(`a linked image zooms, pans and returns to the report (${exported ? "exported" : "served"})`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await reportPage(serve);
+    if (exported) {
+      const out = path.join(isolatedSession.dir, "report.html");
+      await runLeaf(
+        ["page", "export", served.pageDir, "--out", out, "--runtime"],
+        isolatedSession.env,
+      );
+      await page.goto(pathToFileURL(out).href);
+      await waitUntilReady(page);
+    } else await openPage(page, served.url);
+    const viewer = viewerOf(page);
+    const shown = viewer.locator("img.pswp__img");
+    const zoom = btn(viewer, "Zoom to actual size", true);
+    const fit = btn(viewer, "Fit image", true);
+    const link = page.locator("#screenshot a");
+    const place = () => page.evaluate(() => [location.href, scrollY]);
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await rendered(page);
+      await link.scrollIntoViewIfNeeded();
+      await link.focus();
+      const before = await place();
+      await page.keyboard.press("Enter");
+      await zoom.click();
+      await expect(fit).toBeVisible();
+      await expect(shown).toHaveCSS("width", "1800px");
+      const zoomed = (await shown.boundingBox())!;
+      if (!exported && width === 1440) {
+        // A key typed in the command search is the search's, not the viewer's.
+        await page.keyboard.press("?");
+        const help = page.getByRole("dialog", {
+          name: "Keyboard shortcuts",
+          exact: true,
+        });
+        const search = help.getByRole("combobox", { name: "Search commands" });
+        await search.press("ArrowRight");
+        await search.pressSequentially("z");
+        await expect(search).toHaveJSProperty("value", "z");
+        await rendered(page);
+        expect(await shown.boundingBox()).toEqual(zoomed);
+        await closeEsc(page, help);
+      }
+      await page.keyboard.press("ArrowRight");
+      expect((await shown.boundingBox())!.x).toBeLessThan(zoomed.x);
+      await page.keyboard.press("z");
+      await expect(zoom).toBeVisible();
+      if (exported) {
+        // An exported page takes no comments, so its viewer has no `c`.
+        await page.keyboard.press("c");
+        await rendered(page);
+        await expect(viewer).toBeVisible();
+      }
+      await closeEsc(page, viewer);
+      await expect(link).toBeFocused();
+      expect(await place()).toEqual(before);
+    }
+
+    // An image that fits whole at its own size can still be enlarged by the wheel, and
+    // Fit puts it back.
+    await page.setViewportSize({ width: 2200, height: 1600 });
+    await link.click();
+    await expect(shown).toBeVisible();
+    await expect(zoom).toBeDisabled();
+    await page.mouse.move(1100, 800);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    await expect(fit).toBeEnabled();
+    await fit.click();
+    await expect(shown).toHaveCSS("width", "1800px");
+  });

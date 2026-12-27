@@ -33,7 +33,6 @@ import { pageRange, selectionBackward, selectionEnds } from "./native-selection.
 import { overCharacter } from "./geometry.js";
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
 import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
-import { HOLD } from "../lib/widget-events.js";
 import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -53,7 +52,6 @@ import {
   renderedParent,
   viewHolder,
 } from "../lib/shadow-tree.js";
-import {                createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -186,45 +184,6 @@ export function reveal(el                , mayReveal               ) {
   void ready.catch(() => {});
   return { ready, pending };
 }
-
-// The user's hand on a widget, in the layer's own word: a drag, a keyboard grab or a
-// scrub the log has not taken yet. The element says it with an `lf-hold` event whose
-// promise settles as the hand comes off (`HOLD`, lib/widget-events.js), and settles it
-// as the element leaves the page too, since one that left with the hand up would hold
-// every waiter for the rest of the page's life. This module holds each one, and
-// everything that has to wait for the hand asks here: `dragHeld` is whether any stands.
-// The hand holds back what would replace or take back the nodes under it. A new
-// revision waits for it in `midComposition` (annotations/composing/engagement.js),
-// which `admitted` (features/version.js, `prepareActivation`) reads beside the pending
-// gestures; ⌘Z waits in `available` (records/undo.js). Every other widget goes on
-// drawing. An element that holds only its own drawing, as while an editor stands in
-// place of its words, says no `lf-hold`: what a revision waits for under a text field
-// in use is another rule (annotations/composing/engagement.js).
-//
-// A revision waits for a pointer that is down anywhere without being told
-// (dom/press.js, `pressHeld`). A grab by keyboard has no pointer, and Undo's availability
-// follows these hands as a signal, so a pointer's would drop its chip at every press.
-//
-// Held is half of records/undo.js's `available`, so taking it up or putting it
-// down moves core's ⌘Z row — a row no widget declares. The hands are an
-// atom that row's owner reads through `get`, so the row moves as they do. A widget's own
-// rows that change with the grab are the widget's to report, from the draw that changes
-// them (`withKeys`).
-const hands = createStateAtom                    (new Set());
-
-export const dragHeld = (get          ) => get(hands.atom).size > 0;
-
-document.addEventListener(HOLD, (event) => {
-  const move = (on         ) => {
-    const held = new Set(hands.peek());
-    if (on) held.add(event);
-    else held.delete(event);
-    hands.set(held);
-  };
-  move(true);
-  const ended = () => move(false);
-  Promise.resolve(event.complete).then(ended, ended);
-});
 
 // A container that takes a gesture on its whole box has to tell one aimed at itself from
 // one aimed at what it holds or what holds it. This is the second: the nearest thing

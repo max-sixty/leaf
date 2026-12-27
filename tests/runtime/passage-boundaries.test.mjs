@@ -22,6 +22,7 @@ import { gc } from "bun";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   blockAt,
   findQuote,
@@ -123,6 +124,62 @@ test("whether a box settled away is answered without reading the children of a b
     assert.equal(reads, 0);
   } finally {
     column.remove();
+  }
+});
+
+// The panel holding a reply is Leaf's own apparatus, which counts as nothing left only
+// inside the suggestion asked about.
+test("an accepted suggestion settles away only where nothing of it is left, in a reply as on the page", () => {
+  Object.assign(registry, {
+    "lf-suggestion": { inline: true },
+    $decisions: {
+      "lf-suggestion": {
+        verb: "decide",
+        retires: { accept: ["lf-old"], reject: ["lf-new"] },
+      },
+    },
+    $layer: { identity: "settled-in-a-reply" },
+  });
+  const suggestions = (/** @type {string} */ at) =>
+    `<lf-suggestion id="${at}-kept"><lf-old>sixty</lf-old><lf-new>ninety</lf-new></lf-suggestion>` +
+    `<lf-suggestion id="${at}-emptied"><lf-old>sixty</lf-old></lf-suggestion>`;
+  document.body.innerHTML =
+    `<main><p>${suggestions("page")}</p></main>` +
+    `<div class="lf-chrome"><div>${suggestions("reply")}</div></div>`;
+  applicationState.identify(1);
+  const accepted = {
+    tag: "lf-suggestion",
+    specs: new Map(),
+    positions: {},
+    state: {
+      decide: { action: "decide", value: null, detail: { outcome: "accept" } },
+    },
+  };
+  const all = [...document.querySelectorAll("lf-suggestion")];
+  applicationState.captureDocument({
+    ...applicationState.peek().document,
+    registry: {},
+    descriptors: new Map(),
+    authored: new Map(all.map(({ id }) => [id, accepted])),
+  });
+  try {
+    assert.deepEqual(
+      all.map((el) => [el.id, settledAway(readAtom, el)]),
+      [
+        ["page-kept", false],
+        ["page-emptied", true],
+        ["reply-kept", false],
+        ["reply-emptied", true],
+      ],
+    );
+  } finally {
+    delete registry["lf-suggestion"];
+    delete registry.$decisions;
+    applicationState.captureDocument({
+      ...applicationState.peek().document,
+      authored: new Map(),
+    });
+    document.body.replaceChildren();
   }
 });
 

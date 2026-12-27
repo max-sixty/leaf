@@ -20,14 +20,16 @@ keeps a turn going.
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
   (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
-  (`session-changes.ts`).
+  (`session-changes.ts`), or Antigravity has restarted
+  (`askForEndpoint` in `harnesses/antigravity.ts`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`remedies` again), with new input where no watch
   follows the turn.
-- **A session's start** (`SessionStart`): after a compaction, what to read again and the
-  user's `instructions` from `~/.config/leaf/config.toml`, if the session holds a page
-  (`reloadSkill` in `hooks.ts`). In a session that a conversation was moved to, the
-  pages it couldn't take (`takeMoved` in `reconnect.ts`).
+- **A session's start** (`SessionStart`): after a compaction or a clear, which pages the
+  session holds, what to read again before work on them and the user's `instructions`
+  from `~/.config/leaf/config.toml`, if it holds any (`reloadSkill` in `hooks.ts`). In a
+  session that carries on from another, the pages it couldn't take (`serveResumed` in
+  `reconnect.ts`).
 
 ### Turns that Leaf starts
 

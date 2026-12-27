@@ -1,11 +1,9 @@
 """Read and prepare one complete authored page fixture.
 
 The source owns its package selection, versions, history, data and media addresses.
-A product document's markup is read with the parts other sources own composed into it
-(`leaf_dev.docs`). Preparation supplies local companion media and resolves any
-remaining addresses from the checkout's pinned asset tree, or a build's explicit draft
-tree. Preview, publication and render probes share this boundary rather than adding
-content inputs in their callers.
+Preparation supplies local companion media and resolves any remaining addresses from
+the checkout's pinned asset tree. The render harness and Python arm builders share this
+boundary rather than adding content inputs in their callers.
 """
 
 import functools
@@ -14,17 +12,15 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
 import click
 
-from leaf_dev import ROOT, docs
+from leaf_dev import ROOT
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
-    PRODUCT_DOCS,
     bound_files,
     data_operations,
     example_versions,
@@ -120,21 +116,20 @@ def source_manifest(source: Path) -> Path | None:
     )
 
 
-def source_packages(source: Path, base: Path = ROOT) -> list[str]:
-    """The packages `source` selects, as `page init` takes them when it runs in `base`:
-    this checkout's root for `arms.run_leaf`, the selected runtime for `preview.leaf`.
+def source_packages(source: Path) -> list[str]:
+    """The packages `source` selects, as `page init` takes them when run in `ROOT`.
     A manifest's path names a directory every checkout holds, so it stays as written.
     """
     # A page directory's `index.html` takes the selection its layer record keeps. The
     # record names each package copy the page holds by its path from the page
     # directory. The copy is one directory wherever `page init` runs, so that path is
-    # restated from `base`.
+    # restated from `ROOT`.
     page = source.parent
     if (packages := layer_packages(page)) is not None:
         return [
             value
             if re.fullmatch(HTML_NAME, value)
-            else os.path.relpath(page / value, base)
+            else os.path.relpath(page / value, ROOT)
             for value in packages
         ]
     manifest = source_manifest(source) or DEFAULT_PACKAGES
@@ -184,55 +179,17 @@ def media_source(source: Path) -> Path:
     return layer_media(manifest) or media
 
 
-def product_document(path: Path) -> bool:
-    """Whether `path` is a product document of a checkout, this one or an arm's copy,
-    which its builder composes from this checkout's owners (`leaf_dev.docs`)."""
-    checkout = assets_checkout(path)
-    return checkout is not None and path.parent == checkout / PRODUCT_DOCS
-
-
-def authored_markup(path: Path, assets: Path | None = None) -> str:
-    """The markup a builder installs for one authored version: the file as written, and
-    for a product document, with what other sources own composed into it."""
-    markup = path.read_text(encoding="utf-8")
-    if not product_document(path):
-        return markup
-    return docs.compose(path, markup, assets=assets)
-
-
-def composition_inputs(path: Path) -> tuple[list[Path], list[Path]]:
-    """Composition inputs besides `path` and the asset pin, including discovery trees."""
-    from leaf_dev import corpus
-
-    if root := corpus.source_root(path):
-        return corpus.composition_inputs(root)
-    return (docs.inputs(path) if product_document(path) else []), []
-
-
-def refresh_composition(source: Path) -> None:
-    """Materialize a generated fixture before reading its markup and companions."""
-    from leaf_dev import corpus
-
-    if root := corpus.source_root(source):
-        corpus.generate(root)
-
-
 def read_fixture(
     source: Path,
     *,
     runtime: Path = ROOT,
     env: dict[str, str] | None = None,
-    base: Path = ROOT,
 ) -> PageFixture:
     """Read authored companions using the runtime that will consume produced data.
 
-    Source and runtime are independent: a paired preview can share one authored input
-    while each arm supplies its own package producer and matching data contract, and
-    admits and acknowledges the seed with its own Leaf (`admit_events`).
-
-    `base` is the directory the fixture's builder runs `page init` in
-    (`source_packages`), which is not always the runtime: `arms.run_leaf` runs an
-    arm's launcher from this checkout's root.
+    Source and runtime are independent: a paired run can share one authored input while
+    each arm supplies its own package producer and matching data contract, and admits
+    and acknowledges the seed with its own Leaf (`admit_events`).
     """
     seed = seed_log(source)
     bound = bound_files(source)
@@ -240,7 +197,7 @@ def read_fixture(
         source=source,
         bound_files=bound if bound.is_dir() else None,
         bindings=file_bindings(source),
-        packages=tuple(source_packages(source, base)),
+        packages=tuple(source_packages(source)),
         media=media_source(source),
         data=tuple(data_operations(source, runtime=runtime, env=env)),
         versions=tuple(example_versions(source)),
@@ -287,7 +244,6 @@ def import_referenced_media(
     *,
     source: Path,
     runtime: Path = ROOT,
-    assets: Path | None = None,
     env: dict[str, str] | None = None,
 ) -> None:
     """Materialize authored media addresses from the source checkout's asset tree.
@@ -295,22 +251,16 @@ def import_referenced_media(
     Revision capture (`captureCandidateArtifact`) reports every missing `/media/`
     reference across HTML, CSS, live samples, `page/` files, and `page/` `$modules`; asset
     filenames do not select page content. Local media already copied into the page
-    wins. A build may supply unpublished assets explicitly, so draft markup is
-    validated against its own bytes rather than the ordinary pin. Unresolved
-    references keep capture's ordinary refusal.
+    wins. Unresolved references keep capture's ordinary refusal.
     """
     checkout = assets_checkout(source)
-    if assets is None and checkout is None:
+    if checkout is None:
         return
 
     @functools.cache
     def selected_media() -> dict[str, Path]:
-        """Index the selected asset tree only when a missing reference needs it."""
-        if assets is not None:
-            directory = assets
-        else:
-            assert checkout is not None
-            directory = pinned_assets(checkout)
+        """Index the pinned asset tree only when a missing reference needs it."""
+        directory = pinned_assets(checkout)
         return {
             media_name(candidate.read_bytes(), candidate.suffix): candidate
             for candidate in sorted(directory.rglob("*"))
@@ -402,42 +352,36 @@ def prepare_page(
     seed_log: bool = True,
     current_note: str = "Draft as authored",
     earlier_note: str = "Earlier draft",
-    each_version: Callable[[Path], None] | None = None,
-    dressed: Callable[[str], str] | None = None,
-    assets: Path | None = None,
 ) -> None:
     """Build one page directory from an authored fixture.
 
-    `leaf-dev preview` and the render harness's `serve` build through here (`leaf-dev
-    site build` uses `dev/ts/commands/_site/build.ts`). The saved source is written before the data operations, because
-    `leaf data set` validates a source against the page's markup and the active
-    revision is the one that has to bind it. Versions are then stamped oldest first,
-    and each seed event is admitted once the revision it names is stamped, so a
-    revised example reads in the order it happened: a version, what the user said
-    about it, then the version that answered and the reply that says so. An ack
-    acknowledges the seed, since a seed is history: an unacknowledged one would hand
-    the next agent session questions the log already answers.
+    The render harness's `serve` and `serving.build_source` build through here
+    (`leaf-dev preview` and `leaf-dev site build` use `dev/ts/lib/fixtures.ts`). The
+    saved source is written before the data operations, because `leaf data set`
+    validates a source against the page's markup and the active revision is the one
+    that has to bind it. Versions are then stamped oldest first, and each seed event is
+    admitted once the revision it names is stamped, so a revised example reads in the
+    order it happened: a version, what the user said about it, then the version that
+    answered and the reply that says so. An ack acknowledges the seed, since a seed is
+    history: an unacknowledged one would hand the next agent session questions the log
+    already answers.
 
     The `.files/` companion is copied into the page directory's `files/` and each of
-    its bindings granted there, so the grant travels with the page directory to a
-    preview, the site's container or a test, and each copy edits its own files.
-
-    `each_version` is called with each version's source once it is stamped and the
-    seed events it holds are in the log, so it reads the page as a builder leaves it
-    at that version. `dressed` gives each version's markup what its host adds to it.
+    its bindings granted there, so the grant travels with the page directory to a test
+    or arm run, and each copy edits its own files.
     """
     selection = package_selection_args(fixture.packages)
     if initialize:
         run_leaf("page", "init", *selection, str(page))
-    for tree in page_file_trees(fixture.source, assets):
+    for tree in page_file_trees(fixture.source):
         shutil.copytree(tree, page / "page", dirs_exist_ok=True)
     if fixture.bound_files is not None:
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)
     for binding, path in fixture.bindings.items():
         run_leaf("file", "bind", str(page), binding, str(page / PAGE_FILES_DIR / path))
-    markup = {version: authored_markup(version, assets) for version in fixture.versions}
-    if dressed is not None:
-        markup = {version: dressed(written) for version, written in markup.items()}
+    markup = {
+        version: version.read_text(encoding="utf-8") for version in fixture.versions
+    }
     (page / "index.html").write_text(markup[fixture.source], encoding="utf-8")
     if fixture.media.is_dir():
         shutil.copytree(fixture.media, page / "media", dirs_exist_ok=True)
@@ -447,7 +391,6 @@ def prepare_page(
         run_leaf,
         source=fixture.source,
         runtime=fixture.runtime,
-        assets=assets,
         env=fixture.env,
     )
     _seed_data(fixture, page, run_leaf)
@@ -470,5 +413,3 @@ def prepare_page(
                 acknowledge=last,
             )
             del pending[:admitted]
-        if each_version is not None:
-            each_version(version)

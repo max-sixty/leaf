@@ -204,7 +204,8 @@ const FIELD_READINGS                          = Object.freeze([
   // Words selected on the page, while they stand, inside a mode too, after the Go-to
   // word while its sequence waits. A press on the field comments on them
   // (annotations/composing/page-selection.ts, `selectedWords`), the one route a finger
-  // has to them; the user chose that over a worded step standing in the marks' place,
+  // has to them, so to a finger an open thread's field says them too until a reply is
+  // begun in it; the user chose that over a worded step standing in the marks' place,
   // which took a mode's steps away while it stood, accepting that a press on the field
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
@@ -212,7 +213,6 @@ const FIELD_READINGS                          = Object.freeze([
   // a draft the mode chip names them.
   {
     says: "selection",
-    field: "page",
     claims: (f) =>
       f.selected === null
         ? null

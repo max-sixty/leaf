@@ -10,6 +10,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   panelSettled,
@@ -364,6 +365,145 @@ test("q walks what waits on you and Questions counts it", async ({ page, serve }
   await expectQuestions(page, 1);
 });
 
+const CUES = leafPage(
+  "Cues",
+  '<h1 id="h">Cues</h1><p id="one">Cue 10 runs long.</p><p id="two">Cue 30 has a typo.</p>' +
+    '<p id="three">Cue 50 is late.</p><p id="four">Cue 70 overlaps.</p>' +
+    '<lf-group id="file-ask" label="Which file?"><h2 id="file-ask-h">Which file?</h2>' +
+    '<lf-options id="file"><lf-option id="srt">Plain</lf-option><lf-option id="ass">Styled</lf-option></lf-options></lf-group>',
+);
+const [CUE_ONE, CUE_TWO] = ["d4000001", "d4000005"];
+const typedFast = async (page: Page, ...keys: readonly string[]) => {
+  for (const key of keys) {
+    if (key.length > 1 && key !== "Enter") await page.keyboard.type(key, { delay: 30 });
+    else await page.keyboard.press(key);
+    await page.waitForTimeout(30);
+  }
+};
+
+const IN_OPTIONS = ["d4000011", "d4000021", "d4000031"] as const;
+const optionsThread = (id: string, at: number) => [
+  userComment("Look here.", { element: ["two", "three", "four"][at] }, { id }),
+  {
+    id: `${id}-q`,
+    kind: "reply",
+    author: "agent" as const,
+    agent: "Agent",
+    parent: id,
+    responds: id,
+    revision: 1,
+    text:
+      `Which fix?\n\n<lf-options id="fix-${id}"><lf-option id="cut-${id}">Cut it</lf-option>` +
+      `<lf-option id="split-${id}">Split it</lf-option></lf-options>`,
+  },
+];
+
+// With options, one thread is put away with an answer and the next with none.
+for (const [next, threads, keys, expected] of [
+  [
+    "in words",
+    [CUE_ONE, CUE_TWO].map((id, at) =>
+      askedThread(id, "Look here.", "Fix this cue?", { element: at ? "two" : "one" }),
+    ),
+    ["c", "second answer", "Enter", "r"],
+    [
+      ["reply", CUE_TWO],
+      ["resolve", CUE_TWO],
+    ],
+  ],
+  [
+    "with options",
+    [
+      askedThread(CUE_ONE, "Look here.", "Fix this cue?", { element: "one" }),
+      ...IN_OPTIONS.map(optionsThread),
+    ],
+    ["r", "q", "1", "q", "2"],
+    [
+      ["resolve", IN_OPTIONS[0]],
+      ["action", `cut-${IN_OPTIONS[1]}`],
+      ["action", `split-${IN_OPTIONS[2]}`],
+    ],
+  ],
+] as const)
+  test(`q straight after r goes on to the next question (${next})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(CUES, { events: threads.flat() });
+    await openPage(page, served.url);
+    await expectQuestions(page, threads.length + 1);
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, `Question 1 of ${threads.length + 1}`);
+
+    const held = await holdMatching(page, () => true);
+    await typedFast(page, "c", "first answer", "Enter", "r", "q", ...keys);
+    expect(held.pending).toBeGreaterThan(0);
+    await held.release();
+    await roundTrip(page);
+    const said = (await served.readEvents()).filter(
+      ({ author, kind }) =>
+        author === "user" && ["reply", "resolve", "action"].includes(kind),
+    );
+    expect(
+      said.map((event) => [
+        event.kind,
+        event["parent"] ??
+          event["thread"] ??
+          (event["detail"] as { value: readonly string[] }).value[0],
+      ]),
+    ).toEqual([["reply", CUE_ONE], ["resolve", CUE_ONE], ...expected]);
+  });
+
+test("q stops again at a thread whose resolve is undone before the log has it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(CUES, {
+    events: [CUE_ONE, CUE_TWO].flatMap((id, at) =>
+      askedThread(id, "Look here.", "Fix this cue?", { element: at ? "two" : "one" }),
+    ),
+  });
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 3");
+  const held = await holdMatching(page, () => true);
+  await page.keyboard.press("r");
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 2 of 3");
+  await held.release();
+  await roundTrip(page);
+});
+
+test("q still reaches an answer that failed in a thread resolved before it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(CUES, {
+    events: [
+      userComment("Tighten this.", { element: "one" }, { id: CUE_ONE }),
+      { id: "d4000009", kind: "resolve", author: "user", thread: CUE_ONE, revision: 1 },
+      {
+        id: "d4000010",
+        kind: "reply",
+        author: "agent",
+        agent: "Agent",
+        parent: CUE_ONE,
+        responds: CUE_ONE,
+        revision: 1,
+        failure: "turn_failed",
+        text: "The turn ended without an answer.",
+      },
+    ],
+  });
+  await openPage(page, served.url);
+  await expectQuestions(page, 2);
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+});
+
 test("the field's end offers a walk's press while it would move the user", async ({
   page,
   serve,
@@ -437,6 +577,29 @@ test(
       const box = (await press.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + from);
       await expect(page.locator("#channel-ask")).toBeFocused();
+      await page.close();
+    }
+  },
+);
+
+test(
+  "a press that goes to a thread's question frames it, in its card and in a phone's panel",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    test.skip(browserName === "firefox", "iPhone viewport uses mobile touch emulation");
+    const asked = "d4000003";
+    const { url } = await serve(QUEUE_PAGE, {
+      events: askedThread(asked, "Weekly?", "Weekly or daily?", { element: "cadence" }),
+    });
+    for (const [surface, device] of [
+      [".lf-margin-preview", {}],
+      [".lf-fp-view", devices["iPhone 15"]],
+    ] as const) {
+      const page = await openPage(await browser.newPage(device), url);
+      await fieldPress(page).click();
+      await expect(
+        page.locator(`${surface} .lf-msg[data-lf-event="${asked}-q"]:focus-visible`),
+      ).toBeVisible();
       await page.close();
     }
   },

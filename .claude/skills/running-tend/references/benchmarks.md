@@ -6,7 +6,7 @@ failing CI, so `tend-review-runs` weighs the report instead of a hard cutoff.
 
 Read the latest scheduled `ci` run (`gh run list -w ci -e schedule`): its
 `bench-report-*` artifact holds the browser, documents, Firefox, and server tables,
-their fitted growth (`n^k`), and functions over limit (`dev/leaf_dev/commands/bench.py`'s
+their fitted growth (`n^k`), and functions over limit (`dev/ts/commands/bench.ts`'s
 header defines the readings, growth limits, and runner-sensitive timings). Artifacts stay
 available for 30 days; `dev/bench/data.js` on `gh-pages` tracks 64-section CPU and
 `shown` history.

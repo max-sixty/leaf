@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Path } from "effect";
+import { FileLock } from "../platform/file-lock";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -439,6 +440,45 @@ describe("agents/wake", () => {
         assert.isFalse(yield* wake.wakePendingPage(pageDir));
         assert.isNull(yield* watchAfter(1));
         assert.include(yield* watchAfter(6), "Are they steel?");
+
+        // A watch waiting on the page lock while the server wakes and records `lastWake`
+        // must read the updated state inside the transaction rather than double-waking.
+        yield* sessions.promptTurn(harness.session, "t-4");
+        yield* sessions.closeTurn(harness.session, { turnId: "t-4" });
+        // `watchAfter` recorded its wakes ahead of the real clock.
+        yield* sessions.updateState(harness.session, (cur) =>
+          Effect.succeed([
+            { ...cur, lastWake: undefined, wokenByPage: undefined },
+            undefined,
+          ] as const),
+        );
+        const fileLock = yield* FileLock;
+        const pageLog = pathService.join(pageDir, EVENTS_FILE);
+        const reachedLock = yield* Deferred.make<void>();
+        const watchingLocked = yield* withPageTransaction(pageDir, {}, () =>
+          Effect.gen(function* () {
+            const fiber = yield* Effect.forkChild(
+              watchBetweenTurns(harness, stop, { maxPasses: 1 }).pipe(
+                Effect.provideService(
+                  FileLock,
+                  FileLock.of({
+                    ...fileLock,
+                    withLock: (lockPath, use, opts) =>
+                      (lockPath === pageLog
+                        ? Deferred.succeed(reachedLock, undefined)
+                        : Effect.void
+                      ).pipe(Effect.andThen(fileLock.withLock(lockPath, use, opts))),
+                  }),
+                ),
+              ),
+            );
+            yield* Effect.raceFirst(Deferred.await(reachedLock), Fiber.await(fiber));
+            assert.isUndefined(fiber.pollUnsafe());
+            yield* wake.noteWoken(harness.session);
+            return fiber;
+          }),
+        );
+        assert.isNull(yield* Fiber.join(watchingLocked));
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

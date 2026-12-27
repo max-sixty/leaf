@@ -36,7 +36,7 @@ import {
 import { cmdInit } from "./vendoring";
 
 const ORIGIN = "http://leaf.test:4000";
-const CHANGED = "What waits on the user changed since your last order:\n";
+const CHANGED = "What waits on the user changed since you last looked:\n";
 const textEncoder = new TextEncoder();
 
 const leafPageHtml = (title: string, body: string, layout = "column") =>
@@ -190,7 +190,7 @@ describe("packages/fleet/scripts/order.ts", () => {
   );
 
   inTempDir(
-    "wakes the holder on a new reply after the user read an existing thread",
+    "marks a reply after the user read its thread, and wakes the holder once one asks",
     function* ({ fs, path, dir }) {
       const scriptsDir = yield* fleetScriptsDir;
       const leafBin = yield* launcher();
@@ -295,8 +295,8 @@ exec ${shellQuote(leafBin)} "$@"`,
           );
 
         const agent = { author: "agent", agent: "Claude", session: "s1" };
-        const reply = (id: string, text: string) =>
-          say({ kind: "reply", id, parent: "t", text, ...agent });
+        const reply = (id: string, text: string, asks?: { question: true }) =>
+          say({ kind: "reply", id, parent: "t", text, ...agent, ...asks });
         const read = (message: string) =>
           say({
             kind: "read",
@@ -330,13 +330,16 @@ exec ${shellQuote(leafBin)} "$@"`,
 
         yield* read("t");
         yield* read("r0");
-        yield* reply("r", "Blocked on you");
-        const woken = `${CHANGED}- Neighbor: new messages in "an untitled thread"\n`;
-        assert.strictEqual(yield* said("watch"), woken);
+        yield* reply("r", "The numbers are in");
+        assert.include(yield* said("rows"), "[1] (changed) Neighbor\n");
 
-        yield* said("keep");
-        yield* reply("r2", "Still blocked");
-        assert.strictEqual(yield* said("watch"), woken);
+        yield* reply("r2", "Which column?", { question: true });
+        const woken = yield* said("watch");
+        assert.isTrue(
+          woken.startsWith(`${CHANGED}- Neighbor: a question asked, `),
+          woken,
+        );
+        assert.include(woken, 'new messages in "an untitled thread"');
       }).pipe(Effect.provide(makeLiveLayer(stateHome)));
     },
   );
@@ -392,7 +395,7 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
   );
 
   inTempDir(
-    "skips the holder's own pages and a thread the user read during watch",
+    "wakes only for a question on another session's page, and then tells all that changed",
     function* ({ path, dir }) {
       const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
       const ago = yield* anHourAgoIso;
@@ -421,15 +424,23 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
         yield* runOrder(fleet, "watch", [rows]),
         `${CHANGED}- Asks: a question asked, "Which column?"\n`,
       );
-      yield* runOrder(fleet, "keep", []);
-      assert.include(yield* runOrderRefused(fleet, "keep", []), "Nothing to keep");
-      assert.include(yield* runOrderRefused(fleet, "watch", [rows]), "server stopped");
+      const answered = makeFleetRow(ORIGIN, "asks", "Asks", "Claude", 0, 0, ago);
+      const replied = makeFleetRow(ORIGIN, "read", "Read", "Claude", 0, 1, ago);
+      (replied["unread_threads"] as Array<Record<string, unknown>>)[0]!["last_unread"] =
+        "m9";
+      assert.include(
+        yield* runOrderRefused(fleet, "watch", [rows, [answered, replied]]),
+        "server stopped",
+      );
+      const other = makeFleetRow(ORIGIN, "other", "Other", "Codex", 1, 0, ago);
       assert.strictEqual(
         yield* runOrder(fleet, "watch", [
-          rows,
-          [makeFleetRow(ORIGIN, "asks", "Asks", "Claude", 0, 0, ago)],
+          [answered, replied],
+          [answered, replied, other],
         ]),
-        `${CHANGED}- Asks: 2 questions answered\n`,
+        `${CHANGED}- Asks: 2 questions answered\n` +
+          '- Read: new messages in "an untitled thread"\n' +
+          '- Other: a question asked, "untitled"\n',
       );
     },
   );
@@ -454,7 +465,6 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
         yield* runOrder(fleet, "watch", [[bAsks]]),
         `${CHANGED}- B: a question asked, "Which column?"\n`,
       );
-      yield* runOrder(fleet, "keep", []);
       assert.include(
         yield* runOrderRefused(fleet, "watch", [[a, bAsks]]),
         "server stopped",
@@ -484,7 +494,6 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
         yield* runOrder(fleet, "watch", [[copyAsks, otherAsks]]),
         `${CHANGED}- Other: a question asked, "untitled"\n`,
       );
-      yield* runOrder(fleet, "keep", []);
       assert.strictEqual(
         yield* runOrder(fleet, "watch", [
           [copyAsks, otherAsks],

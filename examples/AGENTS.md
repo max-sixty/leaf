@@ -27,8 +27,8 @@ regression journeys that don't belong in the showcase under `tests/fixtures/page
 
 The suite fails when a widget, idiom, declared attribute or enum value of the shipped
 vocabulary appears on none of these pages. Where a content shape changes what a user
-sees, a page shows it too. The corpus (`dev/leaf_dev/corpus.py`) composes them all on one
-page, but for those that need a document of their own (`whole_document`), such as a page
+sees, a page shows it too. The corpus (`dev/ts/lib/corpus.ts`) composes them all on one
+page, but for those that need a document of their own (`wholeDocument`), such as a page
 that selects `ui` alone and draws the whole window.
 
 ## Companions
@@ -60,4 +60,4 @@ A page's typefaces, each beside its licence, and any other file of its own too l
 the tree live at their path in `<stem>.page/` there too, and every builder adds them to
 the ones here. Data of more than about 400 KB lives under `examples/data/`, and the
 page's `.data.json` names it as an `asset` capture. Publish either with
-`leaf_dev.leaf_assets`'s `clone` and `publish`.
+`cloneAssets` and `publishAssets` (`dev/ts/lib/leaf-assets.ts`).

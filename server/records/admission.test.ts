@@ -783,6 +783,49 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
+  test("Done records none of the picked options a revision removed", () => {
+    const registry = composeDefaultLayer();
+    const page = (options: string) =>
+      createSourceReading(
+        parseSourceDocument(
+          `<main><lf-options id="roof" multiple>${options}</lf-options></main>`,
+        ),
+        registry,
+      );
+    const felt = '<lf-option id="felt">Felt</lf-option>';
+    const steel = '<lf-option id="steel">Steel</lf-option>';
+    const view = createMemoryPageView({
+      revisions: new Map([
+        [1, page(felt + steel)],
+        [2, page(steel)],
+      ]),
+    });
+    const act = { kind: "action", author: "user", widget: "roof" } as const;
+    const pick = Result.getOrThrow(
+      admit(view, [], {
+        ...act,
+        revision: 1,
+        verb: "choose",
+        detail: { value: ["felt", "steel"] },
+        answered: false,
+      }),
+    );
+    const sent = Result.getOrThrow(
+      admit(view, [pick], {
+        ...act,
+        revision: 2,
+        verb: "answer",
+        detail: { value: ["steel"], words: [] },
+        answered: true,
+      }),
+    );
+    expect(sent["facts"]).toEqual({
+      says: { steel: "Steel" },
+      names: {},
+      picked: ["steel"],
+    });
+  });
+
   test("unread-action: only over another's later action on the same thing", () => {
     const view = makeView();
     const act = (widget: string, verb: string, detail: object, more: object = {}) => ({
@@ -1094,16 +1137,17 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(undoReact)).toBe(true);
     const logWithUndo = Result.isSuccess(undoReact) ? [...log, undoReact.success] : log;
+    const late = { kind: "reply", parent: "react1", revision: 1 };
     expectRefused(
-      admit(view, logWithUndo, {
-        kind: "reply",
-        author: "user",
-        parent: "react1",
-        revision: 1,
-        text: "too late",
-      }),
+      admit(view, logWithUndo, { ...late, author: "agent", text: "too late" }),
       "withdrawn-parent",
     );
+    expectRefused(
+      admit(view, logWithUndo, { ...late, author: "user", emoji: "👍" }),
+      "withdrawn-parent",
+    );
+    const typed = admit(view, logWithUndo, { ...late, author: "user", text: "mine" });
+    expect(Result.isSuccess(typed)).toBe(true);
 
     expectRefused(
       admit(view, log, {

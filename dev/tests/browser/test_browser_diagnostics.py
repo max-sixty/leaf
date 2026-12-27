@@ -9,10 +9,16 @@ from render_harness import (
     watched,
 )
 
-from leaf_dev.website import observe_startup
+from leaf_dev.render_probes import collect_page_errors
 
 
-@pytest.mark.parametrize("collector", [watched, observe_startup])
+def _collect_errors(page):
+    failures = []
+    collect_page_errors(page, failures)
+    return failures
+
+
+@pytest.mark.parametrize("collector", [watched, _collect_errors])
 def test_uncaught_errors_keep_the_throw_site_in_each_document(browser, collector):
     """Identical messages in separate documents must keep their distinct call sites."""
     page = browser.unwatched.new_page()

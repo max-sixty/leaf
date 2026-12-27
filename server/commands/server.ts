@@ -36,7 +36,7 @@ const ServerLayer = LiveServingLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
 const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
 
-const ServerStartResultSchema = Schema.Struct({
+export const ServerStartResultSchema = Schema.Struct({
   url: Schema.String,
   sidecar_url: Schema.optionalKey(Schema.String),
   page: Schema.String,
@@ -47,6 +47,11 @@ const ServerStartResultSchema = Schema.Struct({
   questions: Schema.optionalKey(Schema.Int),
   tasks: Schema.optionalKey(Schema.Int),
   source_error: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+export const ServerRunLineSchema = Schema.Struct({
+  url: Schema.NonEmptyString,
+  lifetime: Schema.String,
 });
 
 const ServerStopResultSchema = Schema.Struct({
@@ -168,10 +173,13 @@ const serverRunCommand = Command.make(
             port: portVal,
             watchCaller: true,
           });
-          yield* writeFdLine(
-            1,
-            jsonlLine({ url: handle.url, lifetime: "temporary" }),
-          ).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
+          const line: typeof ServerRunLineSchema.Type = {
+            url: handle.url,
+            lifetime: "temporary",
+          };
+          yield* writeFdLine(1, jsonlLine(line)).pipe(
+            Effect.catchTag("BrokenPipeError", () => Effect.void),
+          );
           yield* handle.awaitShutdown;
           return;
         }

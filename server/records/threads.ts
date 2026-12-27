@@ -362,6 +362,32 @@ const filterStringMap = (
   return out;
 };
 
+const withoutMembers = (
+  action: EventMap["action"],
+  dropped: (member: string) => boolean,
+): EventMap["action"] => {
+  if (action.meaning.state?.record?.["kind"] !== "attribute") return action;
+  const value = action.detail["value"] as ReadonlyArray<string>;
+  const gone = new Set(value.filter(dropped));
+  if (gone.size === 0) return action;
+  return {
+    ...action,
+    detail: {
+      ...action.detail,
+      value: value.filter((member) => !gone.has(member)),
+    },
+    meaning: {
+      ...action.meaning,
+      depends: action.meaning.depends.filter((id) => !gone.has(id)),
+    },
+    facts: {
+      ...action.facts,
+      says: filterStringMap(action.facts?.says, gone),
+      names: filterStringMap(action.facts?.names, gone),
+    },
+  };
+};
+
 export const restatedReading = (
   action: EventMap["action"],
   restated: ReadonlySet<string>,
@@ -369,30 +395,13 @@ export const restatedReading = (
   if (action.meaning.state?.record?.["kind"] !== "attribute") {
     return null;
   }
-  const value = action.detail["value"] as ReadonlyArray<string>;
-  if (!value.some((member) => restated.has(member))) {
-    return action;
-  }
-  const kept = value.filter((member) => !restated.has(member));
-  const words = action.detail["words"] as ReadonlyArray<string> | undefined;
-  if (kept.length === 0 && !words?.length) return null;
-  const { answer: _answer, ...restMeaning } = action.meaning;
-  return {
-    ...action,
-    detail: {
-      ...action.detail,
-      value: kept,
-    },
-    meaning: {
-      ...restMeaning,
-      depends: action.meaning.depends.filter((id) => !restated.has(id)),
-    },
-    facts: {
-      ...action.facts,
-      says: filterStringMap(action.facts?.says, restated),
-      names: filterStringMap(action.facts?.names, restated),
-    },
-  };
+  const reading = withoutMembers(action, (member) => restated.has(member));
+  if (reading === action) return action;
+  const value = reading.detail["value"] as ReadonlyArray<string>;
+  const words = reading.detail["words"] as ReadonlyArray<string> | undefined;
+  if (value.length === 0 && !words?.length) return null;
+  const { answer: _answer, ...meaning } = reading.meaning;
+  return { ...reading, meaning };
 };
 
 const unsentReading = (
@@ -526,12 +535,17 @@ export class InForce {
     if (event.kind === "action") return this.admit(event);
     if (event.kind === "undo") return this.withdraw(event.undoes);
     if (event.restated !== undefined && event.revision !== undefined) {
-      return this.restate(event.revision, event.restated);
+      return this.restate(event.revision, event.restated, event.kept);
     }
     return [];
   }
 
-  private admit(action: EventMap["action"]): Array<Change> {
+  private admit(logged: EventMap["action"]): Array<Change> {
+    const held = this.inside.get(logged.widget);
+    const action =
+      held === undefined
+        ? logged
+        : withoutMembers(logged, (member) => !held.has(member));
     if (sends(action)) {
       getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
@@ -585,13 +599,18 @@ export class InForce {
     return after !== before ? [{ coordinate, before, after }] : [];
   }
 
-  private restate(revision: number, restated: ReadonlyArray<string>): Array<Change> {
+  private restate(
+    revision: number,
+    restated: ReadonlyArray<string>,
+    kept: EventRecord["kept"] = {},
+  ): Array<Change> {
     const hit = new Map<string, Map<string, Set<string>>>();
     for (const identity of restated) {
       this.floors.set(identity, Math.max(this.floors.get(identity) ?? 0, revision));
       const restingIds = this.resting.get(identity);
       if (restingIds === undefined) continue;
       for (const actionId of restingIds) {
+        if (actionId === kept[identity]) continue;
         const key = this.coordOfId.get(actionId);
         if (key === undefined) continue;
         const current = this.at.get(key)?.get(actionId);

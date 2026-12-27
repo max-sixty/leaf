@@ -32,7 +32,7 @@ claimed as passing.
 
 Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`,
 runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
-`pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
+`pnpm run test:e2e --project=smoke|browser|journeys|smoke-firefox|browser-firefox|firefox-main|webkit-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
@@ -40,7 +40,8 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests
   may still start a subprocess or a server.
-- `smoke/`: the browser journeys both landing gates keep, every run.
+- `tests/e2e/smoke/`: the Playwright browser journeys both landing gates keep, every
+  run (`--project=smoke`, and `--project=smoke-firefox` nightly).
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
@@ -50,9 +51,9 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
 and `process/` by its subject. Put new browser and journey tests in
-`tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
-`tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
-them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
+`tests/e2e/smoke/`, `tests/e2e/browser/`, or `tests/e2e/journeys/` rather than Python
+`tests/browser/` or `tests/journeys/` (which hold only existing unmigrated tests until
+`#10097` retires them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
 or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
 on `main` and on a pull request that changes its file. Move a test earlier by making it
 cheaper.
@@ -62,9 +63,10 @@ every tier; both landing gates add the later-tier tests whose own source the cha
 edits (`--changed-since`, whose misses `pytest_collection_modifyitems` lists, with how
 to run offline).
 
-CLI output and agent-facing text are regtest recordings, normalized for temporary paths
-and ids but never for instruction text; after an intentional change, reset only the
-affected test (`--regtest-reset -n0 <node-id>`) and read the diff. Linux evidence comes
+Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
+temporary paths and ids but never for instruction text; after an intentional change,
+update only the affected test (`pnpm run test:server <file> -t <name> -u`) and read the
+diff. Linux evidence comes
 from the candidate's and base's GitHub Actions runs on Ubuntu 24.04; local Docker only
 reproduces a concrete Worker or container failure.
 
@@ -84,10 +86,10 @@ whole browser file, a tier, or the other engines on the head you hand over, disp
 `ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
 nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
-pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
-bundle lock check. The website's delivery checks (the site build and
-`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing
-they fail (`worker/README.md`, "Local development").
+pre-commit and pytest don't, which its `package.json` script lists. The website's
+delivery checks (the site build and `leaf-dev site verify website-worker`) run only in
+`publish-site`, which deploys nothing they fail (`worker/README.md`, "Local
+development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
@@ -241,7 +243,8 @@ so that change reaches what is measured: an assertion that nothing moved spans a
 transition that would move without the rule. When a size transition can run in both
 directions, test both growing and shrinking, since the two directions expose different
 faults (such as unclipped overflow while growing, or a size cap clamping the first frame
-while shrinking). `test_page_fixture_renders` runs every authored page through the render
+while shrinking). `tests/e2e/journeys/render-check-fixtures.spec.ts` runs every authored
+page through the render
 check and its journeys, so a new widget or page needs no case of its own, and a new
 surface or typed box joins a journey by its keys or route. A sweep over controls pins
 the ids or count it walks, before and after any reload, and asserts that the set is

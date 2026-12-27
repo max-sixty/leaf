@@ -31,12 +31,7 @@ import {
   formatConsoleFinding,
   type RenderFinding,
 } from "../../../server/render/findings.ts";
-import {
-  type HeldServerState,
-  rendered,
-  SERVED_TIMEOUT_MS,
-  waitUntilReady,
-} from "../../../server/render/probes.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import {
   armEntries,
@@ -48,29 +43,23 @@ import {
   spawnTempServer,
 } from "./arms.ts";
 import {
-  asBrowserFn,
-  goToThreads,
   launchEngine,
   loadPage,
-  openMenu,
   openTab,
-  panelTab,
   type Scheme,
-  scrollSettled,
   settle,
   slowCpu,
   takeScreenshot,
-  ticked,
-  unfoldRow,
   type ViewportWindow,
   type VisitEngine,
 } from "./browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
 import { type IosSafariSession, type IosTab, launchIosSafari } from "./ios-safari.ts";
-import { PageClient, type PageStateSnapshot } from "./page-client.ts";
+import { makePageClient, type PageStateSnapshot } from "./page-client.ts";
 import {
   type LeafRunner,
   preparePage,
+  readEventLines,
   readFixture,
   refreshComposition,
   safeRealPath,
@@ -149,7 +138,7 @@ export const launchVisitBrowser = (
 export const screenshotTab = (
   tab: VisitTab,
 ): Effect.Effect<Uint8Array, CliError.UserError> =>
-  isIosTab(tab) ? tab.screenshot : takeScreenshot(tab);
+  isIosTab(tab) ? tab.screenshot : tryAsync(() => takeScreenshot(tab));
 
 // --- ServedPage ---
 
@@ -175,15 +164,6 @@ export interface ServedPage {
     ChildProcessSpawner.ChildProcessSpawner
   >;
 }
-
-const readLogLines = (logPath: string) =>
-  tryUser(() =>
-    fs
-      .readFileSync(logPath, "utf8")
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as Record<string, unknown>),
-  );
 
 const ARM_RECORDS_HELPER = path.join(import.meta.dirname, "arm-records.ts");
 
@@ -259,13 +239,13 @@ export const admitLogEvents = (
   logPath: string,
 ): Effect.Effect<void, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
-    const lines = yield* readLogLines(logPath);
+    const lines = yield* tryUser(() => readEventLines(logPath));
     if (lines.length === 0) return;
     yield* runArmRecords(armDir, pageDir, { events: lines, logPath });
   });
 
 /** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */
-const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
+export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   armDir: string,
   source: string,
   scratch: string,
@@ -305,7 +285,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     run: safeRealPath(stateDir),
     authored_source: safeRealPath(source),
   };
-  const logLines = logPath ? yield* readLogLines(logPath) : [];
+  const logLines = logPath ? yield* tryUser(() => readEventLines(logPath)) : [];
   yield* runArmRecords(armDir, pageDir, {
     observations: [runContext],
     events: logLines,
@@ -313,7 +293,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   });
 
   const address = yield* spawnTempServer(armDir, stateDir, pageDir);
-  const rawClient = new PageClient(address);
+  const rawClient = makePageClient(address);
 
   return {
     directory: pageDir,
@@ -321,7 +301,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     arm: armDir,
     state: stateDir,
     client: {
-      state: () => run(rawClient.state()),
+      state: () => run(rawClient.state),
       post: (event) => run(rawClient.post(event)),
     },
     leaf: (args, options) =>
@@ -338,7 +318,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
 
 // --- Startup, layout shifts, and main-thread long animation frames ---
 
-interface RawLongFrame {
+export interface LongFrame {
   readonly start: number;
   readonly end: number;
   readonly render: number;
@@ -351,35 +331,42 @@ interface RawLongFrame {
   }>;
 }
 
-const summarizeMainThread = (
-  frames: ReadonlyArray<RawLongFrame>,
-): Record<string, unknown> => {
-  const owners = new Map<string, [number, number]>();
+/** Attribute long-frame work inside `[start, end]`, apportioning forced layout with its script. */
+export const mainThread = (
+  frames: ReadonlyArray<LongFrame>,
+  start: number,
+  end: number,
+): { readonly owners: Record<string, [number, number]>; readonly render: number } => {
+  const inside = (begin: number, ms: number): number =>
+    Math.max(0, Math.min(end, begin + ms) - Math.max(start, begin));
+  const owners: Record<string, [number, number]> = {};
   let render = 0;
-  let longest = 0;
-  let blocking = 0;
   for (const frame of frames) {
-    render += Math.max(0, frame.render);
-    longest = Math.max(longest, frame.end - frame.start);
-    blocking += frame.blocking;
+    render += inside(frame.end - frame.render, frame.render);
     for (const script of frame.scripts) {
-      if (script.ms <= 0) continue;
-      let spent = owners.get(script.owner);
-      if (!spent) {
-        spent = [0, 0];
-        owners.set(script.owner, spent);
-      }
-      spent[0] += script.ms;
-      spent[1] += script.forced;
+      const ms = inside(script.start, script.ms);
+      if (ms === 0) continue;
+      const spent = (owners[script.owner] ??= [0, 0]);
+      spent[0] += ms;
+      spent[1] += (script.forced * ms) / script.ms;
     }
   }
+  return { owners, render };
+};
+
+const summarizeMainThread = (
+  frames: ReadonlyArray<LongFrame>,
+): Record<string, unknown> => {
+  const attributed = mainThread(frames, -Infinity, Infinity);
+  const longest = frames.reduce((max, f) => Math.max(max, f.end - f.start), 0);
+  const blocking = frames.reduce((sum, f) => sum + f.blocking, 0);
   const round1 = (n: number) => Math.round(n * 10) / 10;
   return {
     long_frames: frames.length,
     longest_frame_ms: round1(longest),
     blocking_ms: round1(blocking),
-    render_ms: round1(render),
-    scripts: [...owners.entries()]
+    render_ms: round1(attributed.render),
+    scripts: Object.entries(attributed.owners)
       .sort((a, b) => b[1][0] - a[1][0])
       .map(([owner, [ms, forced]]) => ({
         owner,
@@ -391,33 +378,49 @@ const summarizeMainThread = (
 
 const readMainThread = (page: Playwright.Page) =>
   tryAsync(async () => {
-    const measured = (await page.evaluate(
-      asBrowserFn(`async () => {
-        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        const result = window.__leafMainThread.reading();
-        window.__leafMainThread.reset();
-        return result;
-      }`),
-    )) as {
-      readonly supported: boolean;
-      readonly frames?: ReadonlyArray<RawLongFrame>;
-    };
+    const measured = await page.evaluate(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => window.setTimeout(resolve, 0)),
+      );
+      const mt = (
+        window as unknown as {
+          readonly __leafMainThread: {
+            reading(): {
+              readonly supported: boolean;
+              readonly frames?: ReadonlyArray<LongFrame>;
+            };
+            reset(): void;
+          };
+        }
+      ).__leafMainThread;
+      const result = mt.reading();
+      mt.reset();
+      return result;
+    });
     return measured.supported
       ? summarizeMainThread(measured.frames ?? [])
       : { supported: false };
   });
 
 const readStartup = (page: Playwright.Page) =>
-  tryAsync(() => page.evaluate("window.__leafStartup.reading()"));
+  tryAsync(() =>
+    page.evaluate(() =>
+      (
+        window as unknown as { readonly __leafStartup: { reading(): unknown } }
+      ).__leafStartup.reading(),
+    ),
+  );
 
 const readLayoutShifts = (page: Playwright.Page) =>
   tryAsync(() =>
-    page.evaluate(
-      asBrowserFn(`async () => {
-        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        return window.__leafStartup.layoutShifts();
-      }`),
-    ),
+    page.evaluate(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => window.setTimeout(resolve, 0)),
+      );
+      return (
+        window as unknown as { readonly __leafStartup: { layoutShifts(): unknown } }
+      ).__leafStartup.layoutShifts();
+    }),
   );
 
 // --- Recording (Playwright trace + video) ---
@@ -486,25 +489,7 @@ export const loadPlaywrightExpect = Effect.fn("visits.loadPlaywrightExpect")(
 
 export interface DriveContext {
   readonly expect: typeof import("playwright/test").expect;
-  readonly run: <A>(
-    effect: Effect.Effect<A, CliError.UserError, VisitsServices>,
-  ) => Promise<A>;
   readonly requireServed: () => ServedPage;
-  readonly settle: () => Promise<void>;
-  readonly load: (url: string) => Promise<void>;
-  readonly scrollSettled: (scroller?: string | null, axis?: "x" | "y") => Promise<void>;
-  readonly rendered: (options?: {
-    readonly facts?: ReadonlyArray<string>;
-  }) => Promise<void>;
-  readonly waitUntilReady: (
-    state?: HeldServerState | null,
-    options?: { readonly through?: string },
-  ) => Promise<void>;
-  readonly ticked: () => Promise<void>;
-  readonly unfoldRow: () => Promise<void>;
-  readonly openMenu: () => Promise<Playwright.Locator>;
-  readonly goToThreads: (frame?: Playwright.FrameLocator) => Promise<void>;
-  readonly panelTab: (name: string) => Playwright.Locator;
   readonly holdWaitLease: () => Promise<void>;
   readonly leaf: (
     args: ReadonlyArray<string>,
@@ -540,7 +525,6 @@ export interface Visit {
 const makeDriveContext = (
   services: Context.Context<VisitsServices>,
   visitScope: Scope.Scope,
-  page: Playwright.Page,
   served: ServedPage | null,
   expect: typeof import("playwright/test").expect,
 ): DriveContext => {
@@ -553,21 +537,7 @@ const makeDriveContext = (
   };
   return {
     expect,
-    run,
     requireServed,
-    settle: () => run(settle(page)),
-    load: (url) => run(loadPage(page, url)),
-    scrollSettled: (scroller = null, axis = "y") =>
-      run(scrollSettled(page, scroller, axis)),
-    rendered: (options) =>
-      run(rendered(page, options).pipe(Effect.mapError(asUserError))),
-    waitUntilReady: (state, options) =>
-      run(waitUntilReady(page, state, options).pipe(Effect.mapError(asUserError))),
-    ticked: () => run(ticked(page)),
-    unfoldRow: () => run(unfoldRow(page)),
-    openMenu: () => run(openMenu(page)),
-    goToThreads: (frame) => run(goToThreads(page, frame)),
-    panelTab: (name) => panelTab(page, name),
     holdWaitLease: () =>
       run(
         Effect.gen(function* () {
@@ -603,13 +573,13 @@ const holdWidgets = (
         held.push(route);
       });
       await page.goto(address, { waitUntil: "commit" });
-      const handle = await page.waitForFunction(
-        asBrowserFn(
-          "() => performance.getEntriesByType('paint').some(entry => entry.name === 'first-contentful-paint')",
-        ),
+      const handle = await page.waitForFunction(() =>
+        performance
+          .getEntriesByType("paint")
+          .some((entry) => entry.name === "first-contentful-paint"),
       );
       await handle.dispose();
-      await page.evaluate(asBrowserFn("() => document.fonts.ready"));
+      await page.evaluate(() => document.fonts.ready);
     });
   });
 
@@ -755,14 +725,14 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
               await page.addInitScript({ path: STARTUP_SCRIPT });
             });
             if (options.throttle) {
-              yield* slowCpu(page, options.throttle);
+              yield* tryAsync(() => slowCpu(page, options.throttle!));
             }
 
             visit.doing = "load";
             if (!leaf) {
               yield* tryAsync(() => page.goto(address));
             } else if (state.upgraded) {
-              yield* loadPage(page, address);
+              yield* tryAsync(() => loadPage(page, address));
               visit.reading["startup"] = yield* readStartup(page);
             } else {
               yield* holdWidgets(page, address);
@@ -772,7 +742,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
             };
             visit.reading["main_thread"] = mainThread;
 
-            const ctx = makeDriveContext(services, visitScope, page, served, expect!);
+            const ctx = makeDriveContext(services, visitScope, served, expect!);
 
             const interactionExit = yield* Effect.exit(
               maybeRecord(
@@ -789,7 +759,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
                   }
                   visit.doing = "settle";
                   if (leaf && state.upgraded) {
-                    yield* settle(page);
+                    yield* tryAsync(() => settle(page));
                   }
                   if (options.run) {
                     visit.reading["result"] = returned;

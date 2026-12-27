@@ -2,6 +2,7 @@
  *  were laid out, in the room the column and margins hold, and marked where cut. */
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
+import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   holdRoutes,
@@ -11,7 +12,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { askedAgain, TYPED_PARTS_PAGE } from "../startup/helpers.ts";
+import { askedAgain } from "../startup/helpers.ts";
 import { expectClose } from "../threads/support.ts";
 import { crop, FAN_OUT, PHONE, show, wideWidth } from "./helpers.ts";
 

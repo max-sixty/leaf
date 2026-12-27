@@ -36,6 +36,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { recordPickup } from "../margin/helpers.ts";
 import { appendComment, LANDING_WORDS } from "../threads/support.ts";
 
 export { pageComment, selectWords };
@@ -422,8 +423,9 @@ export async function pasteImage(field: Locator, png: Buffer): Promise<void> {
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
-/** Block `/api/state*` and `/api/drafts` on `page` before navigation until `restore()`. */
-export async function cutOff(page: Page): Promise<{ restore(): void }> {
+/** Block `/api/state*` and `/api/drafts` on `page` until `restore()`, and again after
+ *  `cut()`. */
+export async function cutOff(page: Page): Promise<{ restore(): void; cut(): void }> {
   let live = false;
   await page.route("**/api/state*", (route) =>
     live ? route.continue() : refuse(route),
@@ -434,6 +436,9 @@ export async function cutOff(page: Page): Promise<{ restore(): void }> {
   return {
     restore() {
       live = true;
+    },
+    cut() {
+      live = false;
     },
   };
 }
@@ -505,3 +510,14 @@ export async function callOnActiveShadow<T>(
   })) as { result: { value: T } };
   return called.result.value;
 }
+
+/** Record that the agent has been told of every edit saved so far, so that its next
+ *  rewrite of a draft takes effect. */
+export const tellOfEdits = async (page: Page, served: ServedPage) => {
+  const edits = (await served.readEvents()).filter(({ kind }) => kind === "action");
+  await recordPickup(
+    page,
+    served,
+    edits.map(({ id }) => String(id)),
+  );
+};

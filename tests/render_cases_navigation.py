@@ -3,13 +3,9 @@
 import hashlib
 import json
 
-from interact_support import WIDGET_FIXTURES
-from leaf_support import read_events, run_leaf, set_data
+from leaf_support import read_events, run_leaf
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
-from render_cases_interaction import (
-    SUGGESTION_PAGE,
-)
 from render_harness import (
     leaf_page,
     rendered,
@@ -120,24 +116,6 @@ def wait_for_pending_mark(page):
 def anchored_comment_box_quote(page):
     """The passage the anchored comment box's description names."""
     return page.locator("#lf-anchored-comment-box-quote").text_content()
-
-
-def mark_shows_beside_anchored_comment_box(page):
-    """Whether any of the anchored comment box's own mark is on screen and not behind the box. The mark
-    is the only thing naming the passage the box is about, so a box covering all of it is a
-    box about nothing — which no state may reach."""
-    return page.evaluate("""() => {
-        const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
-        const rects = [...(CSS.highlights.get('lf-pending') ?? [])]
-            .flatMap(r => [...r.getClientRects()])
-            .concat([...document.querySelectorAll('[data-lf-mark~=pending]')]
-                .map(e => e.getBoundingClientRect()));
-        const onScreen = (r) => r.right > 0 && r.left < innerWidth
-                             && r.bottom > 48 && r.top < innerHeight;
-        const behind = (r) => r.left >= box.left && r.right <= box.right
-                           && r.top >= box.top && r.bottom <= box.bottom;
-        return rects.some(r => onScreen(r) && !behind(r));
-    }""")
 
 
 # Every kind of destination the g sequence offers, on one page: the tests add comments, this
@@ -298,19 +276,6 @@ def actions(page_dir):
     return [e for e in read_events(page_dir) if e["kind"] == "action"]
 
 
-NESTED_SUGGESTION = (
-    SUGGESTION_PAGE.replace(
-        "<lf-new>Switch the north feeder to thistle in autumn.</lf-new>",
-        "<lf-new>Switch the north feeder to thistle in autumn."
-        '<lf-group id="blend-decision" label="Which seed blend?"><h2 id="blend-decision-h">Which seed blend?</h2>'
-        '<lf-options id="blend">'
-        '<lf-option id="blend-nyjer">Nyjer only</lf-option>'
-        '<lf-option id="blend-mixed">Mixed thistle</lf-option>'
-        "</lf-options></lf-group></lf-new>",
-    )
-    .replace('<p id="insert">', '<div id="insert">')
-    .replace("</lf-suggestion></p>\n<lf-board", "</lf-suggestion></div>\n<lf-board")
-)
 # A diff of three files, one per thing the colouring has to get right: a Python file
 # whose second hunk moves a docstring across lines and whose two sides disagree about
 # what is open, a yaml file (the grammar that reads a leading `-` as a sequence bullet
@@ -411,21 +376,6 @@ def compose(page, passage, text=None):
         write(page.locator(".lf-response-control"), text)
 
 
-# A project widget whose body is entirely supplied at runtime. Two rows deliberately say
-# the same word: text and document order cannot identify either one, while each record's
-# key can.
-DATA_PROJECTION_PAGE = leaf_page(
-    "data projection",
-    """
-<h1 id="title">Deployments</h1>
-<p id="lede">Live status follows.</p>
-<lf-feed id="deployments" source="deployments"></lf-feed>
-""",
-)
-
-DATA_PROJECTION_MODULE = (WIDGET_FIXTURES / "data-feed.js").read_text()
-
-
 def value_digest(value):
     """What a widget names a part of its data by (`runtime/lib/digest.js`)."""
     encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
@@ -435,57 +385,3 @@ def value_digest(value):
 def line_key(path, side, words):
     """The key of the line of a diff's `path` that alone reads `words` on its `side`."""
     return json.dumps([path, side, words], separators=(",", ":"), ensure_ascii=False)
-
-
-def data_projection_page(serve):
-    feed = {
-        "description": "A project-supplied live feed.",
-        "attributes": {
-            "properties": {
-                "source": {"type": "string"},
-            },
-            "required": ["id", "source"],
-        },
-        "content": "empty",
-        "inputs": {
-            "rows": {
-                "contract": "deployment-rows",
-                "source": "source",
-                "property": "value",
-            }
-        },
-        "example": '<lf-feed id="feed-example" source="deployments"></lf-feed>',
-    }
-    contract = {
-        "description": "Current deployment status rows.",
-        "schema": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "key": {"type": "string", "minLength": 1},
-                    "value": {"type": "string"},
-                },
-                "required": ["key", "value"],
-                "additionalProperties": False,
-            },
-        },
-    }
-    url = serve(
-        DATA_PROJECTION_PAGE,
-        layer_registry={
-            "lf-feed": feed,
-            "$data": {"contracts": {"deployment-rows": contract}},
-        },
-        layer_widgets={"lf-feed.js": DATA_PROJECTION_MODULE},
-    )
-    d = serve.page_dir
-    set_data(
-        d,
-        "deployments",
-        [
-            {"key": "api", "value": "Ready"},
-            {"key": "worker", "value": "Ready"},
-        ],
-    )
-    return url

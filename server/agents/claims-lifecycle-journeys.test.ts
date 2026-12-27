@@ -788,7 +788,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
 
         yield* claimSession(page, { id: "reconnect-control" });
         yield* writeServiceRecord(page, port, { serverId: "retired-server" });
-        for (const source of ["startup", "clear", "compact"] as const) {
+        for (const source of ["startup", "compact"] as const) {
           yield* startHook("reconnect-control", source);
           assert.isUndefined(yield* svcs.runningServer(page), source);
         }

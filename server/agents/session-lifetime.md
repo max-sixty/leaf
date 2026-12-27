@@ -11,7 +11,8 @@ each part works.
 One lifecycle record per session (`schemas.ts`) holds its **owner**, its current
 **generation** and its latest **turn**. A claim names a generation. A prompt or a claim
 after the session ended starts a new one, a resume can take up the one it left, and a
-session that another's conversation is moved to starts with its pages ("Serving again").
+session that carries on from another, as after `/clear`, starts with its pages ("Serving
+again").
 The owner is what keeps the session alive: a process, or something that outlives one,
 such as a background job's record or a desktop chat (`ownerLives`). When a harness
 process exits, or says it has ended a session it owned, that session ends.
@@ -35,7 +36,7 @@ than reading its stamps. Whether a turn is running now is `claimantTurn`'s to sa
 
 A page has at most one **claim** (`claims.ts`), which names the session and generation
 that receive its input. `leaf server start` from an agent harness, `leaf page claim`,
-the prompt hook and the start hook of a session that a conversation was moved to publish
+the prompt hook and the start hook of a session that carries on from another publish
 one. It stops counting when the page is closed or released, another session claims the
 page, or its generation or owner ends. Ending a generation is one write to the session's
 record, so it ends every claim the session holds without touching a page. A page with a
@@ -148,7 +149,10 @@ updates that the session holding the page before took and left unanswered.
   starts and, in place of the last, as each run settles.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
-  over the input before the turn's first model step.
+  over the input before the turn's first model step. The address it sends to belongs to
+  Antigravity's process, which gives it to the agent's commands and not to hooks. So the
+  first prompt after a restart asks the agent to run `leaf server start`, which records the
+  new one. It asks once for each restart, whether or not the user allows the command.
 - **Codex**: the adapter (`codex-adapter.ts`), a detached process, one for each Codex
   session. It queues a pointer to the delivery as the session's next message. It lasts
   as long as the session holds a page, whatever the pages' status, because Codex's
@@ -230,6 +234,16 @@ session by that word where its SessionEnd hasn't reached Leaf yet, so the two ca
 in either order. A copy, such as a fork of a session that goes on running, has no such
 record and takes nothing. The agent hears of a page the hook couldn't take.
 
+`/clear` on Claude Code also ends the session and starts another, in the same process,
+and the new one's start hook takes the pages the same way. Claude Code names the session
+it cleared only as that one ends, so Leaf's module passes the name on (`LEAF_CLEARED`).
+Where another terminal has since resumed the cleared session, its pages stay there.
+
+A session whose page a start takes, whether after a clear, a move or a resume, lists that
+page in its own state (`movedPages`). When it's resumed, it takes back each page it
+lists whose holder has ended, and the page leaves its list only once taken. A page that
+another running session holds stays there.
+
 Before it opens the turn, the prompt hook takes back and serves each such page that
 isn't up, as where no start hook ran or a start was refused. The agent hears only of a
 page whose start was refused then. A start still under way when the hook must end goes
@@ -254,7 +268,7 @@ of its pages. A nudge that fails after it was sent is retried with a growing del
 then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
-out, after a resume until the first prompt starts a watch, and where the user
+out, after a resume or a clear until the first prompt starts a watch, and where the user
 interrupted the turn in which the session claimed its first page, since the watch that
 started with that turn found no page and exited. The adapter and the host open turns
 themselves and take none.

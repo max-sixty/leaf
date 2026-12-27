@@ -1,6 +1,7 @@
 /** Shared fixtures and helpers reused across margin Playwright specs. */
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import {
   type Browser,
   type BrowserContextOptions,
@@ -438,26 +439,11 @@ export async function unfold(item: Locator): Promise<void> {
   }
 }
 
-let cachedAxeSource: string | undefined;
-export function loadAxeSource(): string {
-  if (cachedAxeSource !== undefined) return cachedAxeSource;
-  const libDir = path.join(REPO_ROOT, ".venv", "lib");
-  for (const entry of fs.readdirSync(libDir)) {
-    const p = path.join(
-      libDir,
-      entry,
-      "site-packages/axe_playwright_python/axe.min.js",
-    );
-    if (fs.existsSync(p)) return (cachedAxeSource = fs.readFileSync(p, "utf8"));
-  }
-  throw new Error(`axe.min.js not found under ${libDir}`);
-}
-
 /** Words axe could not check contrast for because another box overlaps them (`bgOverlap`). */
 export async function overlappedWords(page: Page): Promise<string[]> {
   await page.evaluate((src) => {
     if (!("axe" in window)) (0, eval)(src);
-  }, loadAxeSource());
+  }, axe.source);
   return page.evaluate(async () => {
     const { axe } = window as unknown as {
       axe: {

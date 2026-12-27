@@ -16,9 +16,11 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
+  draftControl,
   holdMatching,
   openPage,
   panelView,
+  pressDraftControl,
   rendered,
   roundTrip,
   sending,
@@ -38,7 +40,15 @@ import {
   PANEL_REPLY,
   panelThread,
 } from "../threads/support.ts";
-import { BOX, draftTexts, press, restarting } from "./helpers.ts";
+import {
+  BOX,
+  draftTexts,
+  expectPanelSays,
+  fieldPress,
+  press,
+  restarting,
+  tellOfEdits,
+} from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -108,6 +118,35 @@ const refuseWith = (route: Route) =>
       final: true,
     },
   });
+
+test("an undo offers Resume writing only for words the user can't see", async ({
+  page,
+  serve,
+}) => {
+  const { reply } = await openThreadOn(page, serve);
+  const word = fieldPress(page).locator(".lf-compose-press-word", {
+    hasText: "Resume writing",
+  });
+  await sendReply(page, "Make it five.");
+  await roundTrip(page);
+  await undo(page);
+  await expect(reply).toHaveJSProperty("value", "Make it five.");
+  await rendered(page);
+  await expect(word).toHaveCount(0);
+
+  await press(page, "Escape", "Escape", "Escape");
+  await sendComment(page, "Seven is a lot.");
+  await roundTrip(page);
+  await press(page, "Escape", "Escape");
+  await undo(page);
+  await expect(word).toHaveCount(1);
+
+  await page.locator("#pick-a").click();
+  await roundTrip(page);
+  await undo(page);
+  await expectPanelSays(page, "Undone");
+  await expect(word).toHaveCount(0);
+});
 
 test(
   "undo takes a reply back before the log answers, and nothing brings it back",
@@ -872,3 +911,54 @@ for (const left of ["taken back", "refused"] as const)
       expect(await draftTexts(page)).toEqual(["Make it five."]);
     },
   );
+
+const letter = (second: string, mark = "") =>
+  leafPage(
+    "Letter",
+    "<h1>Letter</h1><textarea id='note' aria-label='Note'></textarea>" +
+      `<lf-draft id="first"><pre>Rent rises.</pre></lf-draft>` +
+      `<lf-draft id="second"${mark}><pre>${second}</pre></lf-draft>`,
+  );
+
+test(
+  "undo says why it leaves an edit the agent has rewritten, and takes nothing older",
+  EVERY_ENGINE,
+  async ({ page, serve }) => {
+    const served = await serve(letter("Call us."));
+    await openPage(page, served.baseUrl);
+    const shown = (id: string) => page.locator(`#${id} .lf-draft-body`);
+    const save = async (id: string, words: string) => {
+      await draftControl(page, "edit", id).click();
+      await writeField(page.locator(`#${id} leaf-text`), words);
+      await sending(page, "the save", () => pressDraftControl(page, "save", id));
+      await expect(shown(id)).toHaveText(words);
+    };
+    await save("first", "Rent rises by five.");
+    await save("second", "Call us on Monday.");
+    await tellOfEdits(page, served);
+    await waitForRevision(
+      page,
+      await reviseSource(served, letter("Write to us.", " restated")),
+    );
+    await expect(shown("second")).toHaveText("Write to us.");
+
+    const said = page.locator(".lf-live");
+    const why = "Not undone: changed in a later version";
+    // In a field with typing to undo, the press is the browser's.
+    const note = page.locator("#note");
+    await note.click();
+    await page.keyboard.type("Hm");
+    await undo(page);
+    await expect(note).toHaveValue("");
+    await rendered(page);
+    await expect(said).not.toContainText(why);
+
+    await page.locator("h1").click();
+    await undo(page);
+    await expect(said).toContainText(why);
+    await roundTrip(page);
+    expect(await taken(served)).toEqual([]);
+    await expect(shown("first")).toHaveText("Rent rises by five.");
+    await expect(shown("second")).toHaveText("Write to us.");
+  },
+);

@@ -1386,7 +1386,8 @@ const parentError = (
       logged.id === event.parent && msgKinds.has(logged.kind) && !logged.no_reply,
   );
   if (!exists) return makeFinding("unknown-parent", { parent: event.parent });
-  if (unshown(readings.events, readings.withdrawn).has(event.parent)) {
+  const says = event.author === "user" && Predicate.isString(event.text);
+  if (!says && unshown(readings.events, readings.withdrawn).has(event.parent)) {
     return makeFinding("withdrawn-parent", { parent: event.parent });
   }
   return null;
@@ -1545,6 +1546,8 @@ const settledAttention = (
   }
   if (event.author !== "user" || contract["bookkeeping"]) return false;
   if (contract.message) return true;
+  // Only the agent can put back what a save left out of its changes.
+  if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
   return null;
 };
 
@@ -1759,10 +1762,6 @@ export const onThisPage = (
 export interface AdmitEventOptions {
   /** Explicit RFC 3339 timestamp stamped uniformly onto admitted events. */
   readonly now: string;
-  /** Optional deterministic id allocator (defaults to `newEventId`). */
-  readonly allocateId?: (
-    events: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  ) => string;
   /** Optional explicit agent identity applied via `voiced`. */
   readonly voice?: AgentVoice;
 }
@@ -1780,10 +1779,9 @@ export const admitEvent = (
   options: AdmitEventOptions,
 ): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
-  const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
-    id: Object.hasOwn(input, "id") ? String(input["id"]) : allocateId(events),
+    id: Object.hasOwn(input, "id") ? String(input["id"]) : newEventId(events),
     ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : options.now,
     seq: nextSeq,
   };
@@ -1833,7 +1831,11 @@ export const admitEvent = (
     // The agent was told of the event, so it is told of the withdrawal, whether it has
     // yet to read the event or has already acted on it.
     const withdrawn = events.find((logged) => logged.id === event.undoes)!;
-    attention = withdrawn.attention || writtenSince(readings, withdrawn) ? true : null;
+    const kept = events.some(({ kept = {} }) =>
+      Object.values(kept).includes(withdrawn.id),
+    );
+    attention =
+      withdrawn.attention || kept || writtenSince(readings, withdrawn) ? true : null;
   }
   if (attention === null) {
     const candidate: EventRecord = Object.assign({}, event, { attention: true });

@@ -1,7 +1,7 @@
 /**
  * Each harness's registration of Leaf's hooks: harness naming, Codex trust
  * statusMessage bounds, carrying-hook timeouts, Claude Code background watch
- * (`background-watch.ts`), SessionStart compact/resume/fork wiring, Codex
+ * (`background-watch.ts`), SessionStart compact/resume/clear/fork wiring, Codex
  * async SessionEnd, `--if-claimed`, and Codex startup claiming without prompt.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -306,17 +306,18 @@ describe("agents/hook-registration", () => {
 
   // Claude Code holds every fork's first reply until this hook returns, and its job's record
   // names the session a conversation was moved from only until then.
-  it.live("a fork launches Leaf only where a conversation was moved", () =>
+  it.live("a fork or a clear launches Leaf only where it leaves another session", () =>
     Effect.gen(function* () {
       const pathService = yield* Path.Path;
-      const hook = startHook("fork");
+      const hook = startHook("clear|fork");
       assert.isNotTrue(hook.async);
       const dir = yield* tempDir;
       yield* writeStub(pathService.join(dir, "bin/leaf"), "echo ran");
-      for (const [record, stdout] of [
-        [undefined, ""],
-        [{ sessionId: "s2" }, ""],
-        [{ sessionId: "s2", movedFromSessionId: "s1" }, "ran\n"],
+      for (const [cleared, record, stdout] of [
+        [undefined, undefined, ""],
+        ["s1", undefined, "ran\n"],
+        [undefined, { sessionId: "s2" }, ""],
+        [undefined, { sessionId: "s2", movedFromSessionId: "s1" }, "ran\n"],
       ] as const) {
         if (record !== undefined) {
           yield* writeFile(
@@ -328,6 +329,7 @@ describe("agents/hook-registration", () => {
           env: {
             CLAUDE_PLUGIN_ROOT: dir,
             CLAUDE_JOB_DIR: record === undefined ? undefined : dir,
+            LEAF_CLEARED: cleared,
           },
           stdin: "{}",
         });

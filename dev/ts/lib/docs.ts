@@ -79,7 +79,7 @@ const EVENTS_REFERENCE =
   "https://github.com/max-sixty/leaf/blob/main/server/records/events.md";
 
 /** The site's route bar, the brand first. */
-const SITE_NAV: ReadonlyArray<readonly [href: string, label: string]> = [
+export const SITE_NAV: ReadonlyArray<readonly [href: string, label: string]> = [
   ["/", "leaf"],
   ["/examples/", "Examples"],
   ["/using/", "Using"],

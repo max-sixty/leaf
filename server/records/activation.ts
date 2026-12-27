@@ -37,7 +37,7 @@ import {
 } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { type AgentVoice, admitEvents, loadPageSnapshotView } from "./admission";
-import { type EventRecord, readEvents } from "./events";
+import { type EventRecord, knownInput, readEvents } from "./events";
 import { pageReading, replaced } from "./projection";
 import { type SourceCheck, checkSource, revisionMoves } from "./source-checks";
 import {
@@ -184,12 +184,27 @@ const replacementFields = Effect.fnUntraced(function* (
   }
   const prevLoaded = yield* loadRevision(pageDir, active, events);
   const previous = pageReading(prevLoaded.reading, events, active);
+  const waits = events.findLast((event) => event.activation !== undefined)?.kept ?? {};
   const restated = [...checked.reading.document.restated]
-    .filter((id) => !previous.document.restated.has(id))
+    .filter((id) => !previous.document.restated.has(id) || id in waits)
     .sort();
+  // The words the user saved in a draft stand over a rewrite of it by an agent that
+  // hasn't been told of them.
+  const told = knownInput(events);
+  const words = ({ document }: Pick<SourceReading, "document">, id: string) =>
+    document.byId.get(id)?.body?.trim();
+  const kept: Record<string, string> = {};
+  for (const { event } of previous.projection.actions.values()) {
+    const { id, widget, detail, meaning } = event;
+    if (meaning.state?.record?.kind !== "body" || told.has(id)) continue;
+    const put = words(checked.reading, widget);
+    if (put === String(detail["value"]).trim()) continue;
+    if (restated.includes(widget) || put !== words(previous, widget)) kept[widget] = id;
+  }
   const fields: Record<string, unknown> = {
     replaced: replaced(previous, checked.reading),
     ...(restated.length > 0 ? { restated } : {}),
+    ...(Object.keys(kept).length > 0 ? { kept } : {}),
   };
   return { fields, previousReading: prevLoaded.reading };
 });

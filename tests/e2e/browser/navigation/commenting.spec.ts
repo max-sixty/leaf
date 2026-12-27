@@ -1,5 +1,6 @@
 /** Commenting with `c`: what a comment lands on, where its box opens, and how its
  *  keys type and send. */
+import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -38,7 +39,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { loadAxeSource } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
 import {
@@ -134,7 +134,7 @@ async function expectStoredDrawing(page: Page, text: string): Promise<void> {
 }
 
 async function seriousAxeViolations(page: Page) {
-  await page.evaluate(loadAxeSource());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       d: Document,
@@ -1615,7 +1615,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   const served = await serve(html);
   await served.publish(2, html, "two");
   appendComment(served, "A thread on the page.");
-  await openPage(page, served.url);
+  await openPage(page, served.baseUrl);
 
   const panel = page.locator(".lf-floating-panel");
   const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');

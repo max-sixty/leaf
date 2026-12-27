@@ -3,7 +3,7 @@
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
-   `modeClose`), the selected words a press on the page's field comments on, the page's
+   `modeClose`), the selected words a press on the field comments on, the page's
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
@@ -18,6 +18,7 @@ import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import {
   commentOnWords,
   offeredWords,
+  offersToFinger,
 } from "../annotations/composing/page-selection.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
@@ -548,7 +549,10 @@ export function createField({
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked = page ? get(offeredWords) : null;
+    const picked =
+      page || (offersToFinger(get) && !holdsDraft(get, replyContext(key)))
+        ? get(offeredWords)
+        : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -679,11 +683,12 @@ export function createField({
       thread: key,
       threadId: panelThread(get)?.id ?? null,
       says: {
-        label: key
-          ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
-          : now.says === "selection"
+        label:
+          now.says === "selection"
             ? "Comment on the selection"
-            : PAGE_FIELD_NAME,
+            : key
+              ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
+              : PAGE_FIELD_NAME,
         hint: wordsText(now.words),
         hintParts: fieldHint(now),
         enters: now.end,
@@ -800,11 +805,11 @@ export function createField({
     const { signal } = off;
     const takeWords = (event              ) => {
       taken = null;
-      if (!pressedEditor(event, PAGE_BOX)) return;
+      if (!pressedEditor(event)) return;
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
-      else if (says === "notice") taken = opens;
+      else if (says === "notice" && pressedEditor(event, PAGE_BOX)) taken = opens;
     };
     const holdWords = (event            ) => {
       if (!taken) return;
@@ -816,8 +821,7 @@ export function createField({
     const enterPressed = (event            ) => {
       const act = taken;
       taken = null;
-      if (act && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
-        act();
+      if (act && !pressIsKeyboardActivation(event) && pressedEditor(event)) act();
       else if (modeSays(readAtom) !== null) {
         const editor = pressedEditor(event);
         if (!editor) return;

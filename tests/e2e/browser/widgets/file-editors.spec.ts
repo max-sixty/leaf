@@ -1,11 +1,11 @@
 /** What an `lf-file-editor` does with a reader's words when a save doesn't land. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { openPage, waitForRevision } from "../../harness/waits.ts";
+import { openPage, told, waitForRevision } from "../../harness/waits.ts";
 
 const NO_ANSWER = {
   chromiumOnly: true,
@@ -137,6 +137,37 @@ test("a version adds a file to an open editor, and takes one with unsaved words 
   );
 });
 
+test("a version that takes an editor out keeps the words typed just before", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const version = (editor: string) => leafPage("Notes", `<h1>Notes</h1>${editor}`);
+  const served = await serve(
+    version(`<lf-file-editor id="notes" source="a"></lf-file-editor>`),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Notes.\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" It");
+  // The version waits while they type, and goes in as they leave.
+  await served.publish(2, version("<p>Done.</p>"), "take the editor out");
+  await told(page);
+  await page.keyboard.type(" says");
+  await page.keyboard.press("Escape");
+  await waitForRevision(page, 2);
+  await expect(page.locator("#notes")).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Notes. It says\n");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "Notes. It says",
+  } as const);
+});
+
 test("Save draft keeps the reader's words on the line both changed, and the file's on every other", async ({
   isolatedSession,
   page,
@@ -208,4 +239,57 @@ test("Save draft keeps the reader's words on the line both changed, and the file
     code: "words-left-screen",
     words: "GateSignsPavement, kerbPumpLights",
   } as const);
+});
+
+test("words typed with no signal are there when the page is opened again", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "One\nTwo\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  const context = await browser.newContext();
+  const silent = () => {};
+  const open = async () => openPage(await context.newPage(), served.baseUrl);
+  const lines = (page: Page, text: string) =>
+    page.locator("#notes .cm-line", { hasText: text });
+  const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
+  const tabs = [await open(), await open()] as const;
+  await context.route("**/api/**", silent);
+  await lines(tabs[0], "Two").click();
+  await tabs[0].keyboard.press("End");
+  await tabs[0].keyboard.type(" and a half");
+  await expect(status(tabs[0])).toContainText("Saving changes");
+  await tabs[0].close();
+  await lines(tabs[1], "One").click();
+  await tabs[1].keyboard.press("End");
+  await tabs[1].keyboard.type(" and a bit");
+  await tabs[1].close();
+  await context.unroute("**/api/**", silent);
+  // Leaf's server takes in one tab's words at a time, so the next opening may have the
+  // first's alone, and the one after has both.
+  const again = await open();
+  await expect(lines(again, "Two and a half")).toBeVisible();
+  await expect(status(again)).toContainText("Auto-saves");
+  const last = await open();
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("One and a bit\nTwo and a half\n");
+  await expect(status(last)).toContainText("Auto-saves");
+
+  // Once they're in the file, a later opening has the file alone.
+  fs.writeFileSync(file, "One\n", "utf8");
+  await expect(lines(last, "Two")).toHaveCount(0);
+  const later = await open();
+  await expect(status(later)).toContainText("Auto-saves");
+  await expect(lines(later, "Two")).toHaveCount(0);
+  await context.close();
 });

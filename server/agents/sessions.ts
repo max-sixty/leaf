@@ -191,6 +191,7 @@ const preservePersistentState = (state: SessionState): SessionState => ({
   hookRoot: state.hookRoot,
   queuedLines: state.queuedLines,
   antigravityEndpoint: state.antigravityEndpoint,
+  movedPages: state.movedPages,
 });
 
 const hasStateFields = (state: SessionState): boolean =>
@@ -202,7 +203,10 @@ const hasStateFields = (state: SessionState): boolean =>
 
 /**
  * The claims that name `sessionId`, found by its links, or every claim on the machine.
- * One that can't be read is left without its `claim`, since it may name the session.
+ * Machine-wide scans (`sessionId === undefined`, used by `leaf page list` and
+ * `knownPages`) skip individual corrupt claims so one damaged file neither fails other
+ * sessions' listings nor drops all claimed pages from housekeeping; session-scoped reads
+ * propagate `RecordCorruptError`.
  */
 export const readClaims = Effect.fn("sessions.readClaims")(function* (
   home: StateHome["Service"],
@@ -210,9 +214,9 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
 ): Effect.fn.Return<
   ReadonlyArray<{
     readonly payloadPath: string;
-    readonly claim: PageClaim | undefined;
+    readonly claim: PageClaim;
   }>,
-  PlatformError.PlatformError,
+  RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
@@ -221,14 +225,16 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   ).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
   const claims = yield* Effect.forEach(names, (name) => {
     const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
-    return PAGE_CLAIM.read(payloadPath).pipe(
+    const read = PAGE_CLAIM.read(payloadPath).pipe(
       Effect.map((claim) =>
         claim !== undefined && (sessionId === undefined || claim.id === sessionId)
           ? [{ payloadPath, claim }]
           : [],
       ),
-      Effect.orElseSucceed(() => [{ payloadPath, claim: undefined }]),
     );
+    return sessionId === undefined
+      ? read.pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed([])))
+      : read;
   });
   return claims.flat();
 });
@@ -494,12 +500,15 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       ): Effect.Effect<boolean, PlatformError.PlatformError> =>
         withFsPath(
           Effect.gen(function* () {
-            for (const { claim } of yield* readClaims(home, sessionId)) {
-              if (claim === undefined || (yield* pageStands(claim.page))) return true;
+            const moved = (yield* readState(sessionId))?.movedPages ?? [];
+            const named = yield* readClaims(home, sessionId);
+            for (const page of [...moved, ...named.map(({ claim }) => claim.page)]) {
+              if (yield* pageStands(page)) return true;
             }
             return false;
           }),
-        );
+          // A damaged claim may name the session.
+        ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed(true)));
 
       const pruneStateForRestartLocked = (
         sessionId: string,
@@ -1198,7 +1207,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         let retired = 0;
         for (const filePath of files) {
           const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath)).pipe(
-            Effect.orElseSucceed(() => undefined),
+            Effect.catchTag("RecordCorruptError", () => Effect.undefined),
           );
           if (record === undefined) continue;
           const live = isSessionLive(record);

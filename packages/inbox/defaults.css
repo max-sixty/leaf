@@ -124,11 +124,6 @@ lf-inbox {
     min-inline-size: 0;
   }
 
-  .lf-inbox-search-wrap {
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
   .lf-inbox-search {
     inline-size: 100%;
   }
@@ -158,14 +153,6 @@ lf-inbox {
     gap: var(--lf-sp-3);
   }
 
-  .lf-inbox-shell[data-lf-layout="queue"][data-lf-view="queue"] .lf-inbox-focus-pane {
-    display: none;
-  }
-
-  .lf-inbox-shell[data-lf-layout="queue"][data-lf-view="focus"] .lf-inbox-queue-pane {
-    display: none;
-  }
-
   .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-queue-pane {
     flex: 0 0 clamp(17rem, 27%, 23rem);
     border-inline-end: 1px solid var(--lf-rule);
@@ -180,6 +167,18 @@ lf-inbox {
 
   .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-back-btn {
     display: none;
+  }
+
+  /* Queue shows one pane at a time, as Split does where it is narrow. */
+  .lf-inbox-shell[data-lf-layout="queue"] {
+    --lf-inbox-one-pane: 1;
+  }
+
+  @container style(--lf-inbox-one-pane: 1) {
+    [data-lf-view="queue"] .lf-inbox-focus-pane,
+    [data-lf-view="focus"] .lf-inbox-queue-pane {
+      display: none;
+    }
   }
 
   .lf-inbox-group {
@@ -426,6 +425,10 @@ lf-inbox {
    * hide the layout toggle, and drop the top header bar while focused so phone chrome
    * stays one compact bar. */
   @container lf-inbox (width < 56rem) {
+    .lf-inbox-shell {
+      --lf-inbox-one-pane: 1;
+    }
+
     .lf-inbox-layout-toggle {
       display: none;
     }
@@ -437,14 +440,6 @@ lf-inbox {
     .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-queue-pane {
       flex: 1 1 0;
       border-inline-end: 0;
-    }
-
-    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-focus-pane {
-      display: none;
-    }
-
-    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="focus"] .lf-inbox-queue-pane {
-      display: none;
     }
 
     .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-bar {

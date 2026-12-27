@@ -102,10 +102,10 @@ const safeDecode = (value: string): string => {
   }
 };
 
-const productPage = (out: string, sourceName: string): string =>
+export const productPage = (out: string, sourceName: string): string =>
   path.join(out, "_leaf", "pages", fileStem(sourceName));
 
-const publishedSources = (root: string = REPO_ROOT): Array<string> =>
+export const publishedSources = (root: string = REPO_ROOT): Array<string> =>
   authoredSources(root, [WORKED_EXAMPLES, DEVELOPER_GALLERIES]);
 
 /** Open an example's markup with the site's first two routes inside `<body>`. */

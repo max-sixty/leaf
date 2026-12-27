@@ -186,6 +186,8 @@ it:
   held, so no reader has to parse an earlier revision.
 - **`restated`**, the ids the new revision marks `restated` and the old one didn't,
   which take back the user's decisions resting on them ("Widget answers").
+- **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
+  of as this revision rewrote the draft or marked it `restated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
   dropped: on the thread's element where that survives, and otherwise nowhere, which
   detaches the thread. It never picks other words: only the agent knows what its rewrite
@@ -207,15 +209,18 @@ say. An action's undo therefore brings back the action before it at the same key
 
 A withdrawn message disappears unless a task stands on the thread it opened, or a later
 message still in force, other than a progress line, replies to it. Then it keeps its
-place with no words, and its `withdrawn` field holds what it said. Either way it is no
-longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
-answer the agent already gave it still settles the inputs before it.
+place with no words, and its `withdrawn` field holds what it said. Only the user's own
+words may still reply to one that has disappeared, since they may be typing them as the
+undo arrives from another device. Either way it is no longer an input: the agent owes it
+nothing, and it and its edits reopen nothing. An answer the agent already gave it still
+settles the inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
 on the page, such as a pick of an option that a later revision restated, the shortcut
-does nothing rather than reach past it to an older one. The server serves the list it
-walks (`../serving/served-page.ts`), and the browser applies no rule of its own.
+does nothing rather than reach past it to an older one, and a notice says why. The
+server serves the list it walks (`../serving/served-page.ts`), and the browser applies
+no rule of its own.
 
 ## Authorship and attention
 
@@ -235,8 +240,9 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - The user's other input has it when its verb declares `attention: true`, or when it
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`attentionReading` in `workflows.ts`).
-- An `undo` has it whenever the event it withdraws did, since the agent may have been
-  told of that event. The withdrawn event itself is no longer input (`unacknowledged`).
+- An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
+  since the agent may have been told of that event. The withdrawn event itself is no
+  longer input (`unacknowledged`).
   It also has it when it withdraws an action the user sent on a widget whose data was
   written after the action (`writtenSince`). That data may hold what the action said,
   and then only the agent can take it back.
@@ -244,7 +250,8 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   failure never have it.
 
 Two things without it still reach the agent, in the next delivery that something else
-causes (`deliverable` in `../agents/delivery.ts`): what a render reading advises, and
+causes, or with the user's next message in chat (`deliverable` in
+`../agents/delivery.ts`): what a render reading advises, and
 what the user has changed through a widget, such as a saved draft or a moved card. The
 delivery carries each change as it then stands, so it leaves out one the user replaced
 or took back before the agent heard of it. It also leaves out what they haven't sent: an
@@ -350,16 +357,27 @@ the user's decisions:
    widget leaves the pick whole, along with whatever they have changed on it since they
    last sent it (`unsent`), which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives. One that would stop applying at once is refused
-   (`staleDecisionError`), so the tab gives the user back what they did, and so is an
-   edit of a widget's words that the live revision no longer holds.
+   comes back. A pick also leaves out each member the page's markup no longer holds in
+   the widget, `restated` or not. That asks nothing again, a pick left with no members
+   still stands, and a member a later revision brings back is picked again unless the
+   user has picked since. An action from a tab still showing the old revision is read
+   the same way when it arrives. One that `restated` would stop applying at once is
+   refused (`staleDecisionError`), so the tab gives the user back what they did, and so
+   is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
    late doesn't answer it, and nor does an undo that leaves no action made since, even
    where an older decision stands again. Editing the markup without `restated` asks
    nothing again.
+
+**The user's own words outlast a revision whose author wasn't told of them**
+(`knownInput`). Where the user has saved a draft (a `body` record) and the agent hasn't
+been handed that edit, a revision that rewrites the draft names the edit in `kept`, and
+the edit stands even if the revision marks the draft `restated`; undone, it leaves the
+draft as that revision wrote it. The edit then reaches the agent as input it must hear
+(`unacknowledged`), and the mark, left on, takes the edit back at the next revision after
+that.
 
 The server serves each decision as it now stands (`detail`, and the `value` recorded in
 it), and the browser folds that rather than the detail the event was logged with.

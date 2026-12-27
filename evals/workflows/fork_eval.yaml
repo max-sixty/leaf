@@ -1386,7 +1386,7 @@ cases:
       - user: Compare the two indexes on staging before production. The page at {page} tracks the rebuild.
       - tool: Bash
         input:
-          command: leaf task create {page} page --title "Compare both indexes on October's recorded searches" --status on-hold --text "the user to send the export of October's recorded searches"
+          command: leaf task create {page} page --title "Compare both indexes on October's recorded searches" --status on_hold --text "the user to send the export of October's recorded searches"
           description: Hold the October comparison for its export
         result: '{"kind": "task", "id": "t1", "title": "Compare both indexes on October''s recorded searches", "state": "on_hold"}'
       - tool: Bash

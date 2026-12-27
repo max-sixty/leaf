@@ -491,6 +491,15 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
       },
       "pick before Done": { kind: "action", meaning: onPage },
       "Done pressed with rows left": { kind: "action", meaning: onPage, command: true },
+      "save that left out a change made meanwhile": {
+        kind: "action",
+        verb: "edit",
+        meaning: onPage,
+        detail: {
+          value: "Pay by 13 January.",
+          unmerged: [{ was: "Pay by 8 January.", now: "Pay by card." }],
+        },
+      },
       "pick a thread's open question is about": {
         kind: "action",
         meaning: onPage,

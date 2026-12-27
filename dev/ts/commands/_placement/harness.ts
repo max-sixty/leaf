@@ -2,14 +2,12 @@
  * Shared arm-building, page-serving, canvas PNG marking/cropping, and gallery
  * helpers for `leaf-dev placement` (`cards`, `marks`, `pins`).
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Cause, Effect, Exit } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { firstLine, scopedRenderPage } from "../../../../server/render/probes.ts";
-import { escapeHtml } from "../../../../server/source/html.ts";
 import {
   type Arm,
   armEntries,
@@ -20,8 +18,8 @@ import {
   spawnTempServer,
 } from "../../lib/arms.ts";
 import { browserProbes, ENGINES } from "../../lib/browser.ts";
-import { asUserError, tryUser, userError } from "../../lib/cli.ts";
-import { PageClient } from "../../lib/page-client.ts";
+import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
 import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Box } from "./pin-cases.ts";
@@ -50,24 +48,6 @@ export const browserFlag = Flag.Literals("browser", ENGINES).pipe(
 export const capitalize = (word: string): string =>
   word ? word[0]!.toUpperCase() + word.slice(1) : word;
 
-export const media = (directory: string, data: Uint8Array): string => {
-  const name = `${crypto.createHash("sha256").update(data).digest("hex").slice(0, 16)}.png`;
-  const target = path.join(directory, name);
-  fs.mkdirSync(directory, { recursive: true });
-  if (!fs.existsSync(target)) fs.writeFileSync(target, data);
-  return `/media/${name}`;
-};
-
-export const shot = (
-  id: string,
-  alt: string,
-  before: string | null,
-  after: string,
-): string =>
-  before === null
-    ? `<a href="${after}"><img src="${after}" alt="${escapeHtml(alt)}"></a>`
-    : `<lf-shot id="${id}" before="${before}" after="${after}" alt="${escapeHtml(alt)}"></lf-shot>`;
-
 export const frame = (
   boxes: ReadonlyArray<Box>,
   pad: number,
@@ -79,16 +59,6 @@ export const frame = (
   Math.min(width, Math.max(...boxes.map((b) => b.right)) + pad),
   Math.min(height, Math.max(...boxes.map((b) => b.bottom)) + pad),
 ];
-
-export const galleryPage = (
-  title: string,
-  description: string,
-  body: string,
-  opts?: { readonly head?: string; readonly layout?: string },
-): string =>
-  `<!doctype html>\n<html lang="en">\n<head>\n<title>${escapeHtml(title)}</title>\n` +
-  `<meta name="description" content="${escapeHtml(description)}">\n${opts?.head ?? ""}\n</head>\n` +
-  `<body>\n<main class="${opts?.layout ?? "layout-column"}">\n${body}\n</main>\n</body>\n</html>\n`;
 
 // --- Page serving ---
 
@@ -121,13 +91,13 @@ export const serveArmPage = Effect.fn(function* (
   ]);
 
   const url = yield* spawnTempServer(arm.directory, stateDir, pageDir);
-  const client = new PageClient(url);
+  const client = makePageClient(url);
 
   return {
     pageDir,
     url,
     leaf: (args: ReadonlyArray<string>) => runArmLeaf(arm.directory, stateDir, args),
-    getState: client.state(),
+    getState: client.state,
     postEvent: (event: Readonly<Record<string, unknown>>) =>
       client.post(event).pipe(Effect.asVoid),
   };
@@ -139,17 +109,15 @@ export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 export const openPngEditor = Effect.fn(function* (browser: Playwright.Browser) {
   const page = yield* scopedRenderPage(browser).pipe(Effect.mapError(asUserError));
   const edit: PngEditor = (data, opts) =>
-    browserProbes
-      .call("editPngInCanvas", page, {
+    tryAsync(async () => {
+      const out = await browserProbes.call("editPngInCanvas", page, {
         b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
           "base64",
         ),
         ...opts,
-      })
-      .pipe(
-        Effect.map((out) => new Uint8Array(Buffer.from(out, "base64"))),
-        Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)),
-      );
+      });
+      return new Uint8Array(Buffer.from(out, "base64"));
+    }).pipe(Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)));
   return edit;
 });
 

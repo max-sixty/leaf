@@ -7,10 +7,11 @@
    step Escape takes at the page's place (dom/keyboard/key-reading.ts, `PLACES`), after
    every surface, mode and selection standing beside it has had its turn.
 
-   That step depends on where the user is, one at a time: letting go of a thread, a
-   question or a control of the page's, which waits for the page's own listeners
-   (`last`), since a popup of the page's may close on the same Escape and keep focus on its
-   trigger; back to the page from Leaf's chrome; and, in a live sample or an embedded page
+   That step depends on where the user is, one at a time: back to a question from a field in
+   it, so its digits answer; letting go of a thread, a question or a control of the page's,
+   which waits for the page's own listeners (`last`), since a popup of the page's may close
+   on the same Escape and keep focus on its trigger; back to the page from Leaf's chrome;
+   and, in a live sample or an embedded page
    with nothing held, back to the containing page. That step only moves focus, which a user
    without a keyboard can't see, so Android's back passes it over (`keyOnly`). A finger's
    press puts the user nowhere they would step back from, so after one Android's back
@@ -22,23 +23,22 @@
    says where the user is and hears each press as a view does. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
   Equal,
-  Html,
   Schema,
-  UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
-import { fingerLed, focused } from "../../dom/focus.js";
+import { fingerLed, focusDestination, focused } from "../../dom/focus.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { heldThread } from "../../records/thread/focus.js";
-import { readAtom,               } from "../../base/state-atom.js";
+
 import { heldQuestion } from "../../records/current-target.js";
 import { MAC } from "../../lib/keys.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
@@ -46,8 +46,7 @@ import { DISCLOSE } from "./disclosure.js";
 import { followsLink } from "../../dom/keyboard/text-entry.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { KeyScope,             } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 
 // Every walk, Go-to and link that moves the page leaves a history entry where the user
 // stood (features/anchor-travel.js), so the browser's own Back is the way back to it. Leaf
@@ -78,6 +77,7 @@ const BROWSER                    = [
 // Escape's step at the page's place, from where the user is (the header).
 const LET_GO = "navigation.release";
 const BACK_TO_PAGE = "navigation.page";
+const BACK_TO_QUESTION = "navigation.question";
 const HOST_RETURN = "navigation.return";
 const escapeAt = (get          )                => {
   const on = focused(get, document);
@@ -98,7 +98,16 @@ const escapeAt = (get          )                => {
       keys: ["Escape"],
       does: "runs",
     };
-  const held = heldThread(get) || heldQuestion(get) || !inUi(focused(get));
+  const question = heldQuestion(get);
+  if (question && question !== on && typesText(on))
+    return {
+      command: BACK_TO_QUESTION,
+      title: "back to the question",
+      keys: ["Escape"],
+      does: "runs",
+      last: true,
+    };
+  const held = heldThread(get) || question || !inUi(focused(get));
   return held
     ? { command: LET_GO, title: "let go", keys: ["Escape"], does: "runs", last: true }
     : {
@@ -159,65 +168,43 @@ const pageScopes = Atom.make((get)                      => {
     },
   ];
 }).pipe(Atom.withEquality(Equal.equals));
-const PageScopes = UiAtom.share(pageScopes, {
-  name: "PageScopes",
-  schema: Schema.Array(KeyScope),
-});
 
 // What a press of one of the page's commands does, as Escape's step and the disclosure's
 // arrow do it at the moment of the press.
-const PressPage = Command.make(
-  "PageKeys.press",
-  { args: { command: Schema.String } },
-  ({ command }) =>
-    Effect.sync(() => {
+class PressPage extends Command.Service           ()("PageKeys.press", {
+  args: { command: Schema.String },
+}) {}
+const pressPage = PressPage.toLayer(
+  Effect.map(AtomRegistry.AtomRegistry, (registry) => {
+    const get           = (atom) => registry.get(atom);
+    const press = (command        ) => {
       switch (command) {
         case LET_GO:
-          release();
-          break;
+          return release();
         case BACK_TO_PAGE:
-          letGo();
-          break;
+          return letGo();
+        case BACK_TO_QUESTION: {
+          const question = heldQuestion(get);
+          return question && focusDestination(question, "return");
+        }
         case HOST_RETURN:
-          notifyParent({ type: "leaf-embed", kind: "return" });
-          break;
+          return notifyParent({ type: "leaf-embed", kind: "return" });
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
-          nativePress(focused(readAtom))?.();
-          break;
+          return nativePress(focused(get))?.();
       }
-      return Component.noop;
-    }),
+    };
+    return ({ command }) => Effect.sync(() => void press(command));
+  }),
 );
 
-const PageKeysMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
-/** The page's own keys, reported while the chrome draws them. */
-export const PageKeys = Html.component({
-  name: "PageKeys",
-  model: Schema.Null,
-  message: PageKeysMessage,
-  reads: { scopes: PageScopes },
-}).make({
-  init: () => null,
-  update: {
-    // A sample's return is a message to its host, which the sample's other Commands
-    // send through the same port.
-    Pressed: ($, { command }) =>
-      $.run(
-        command === HOST_RETURN && inSample
-          ? TellHost.make({ message: { type: "return" } })
-          : PressPage.make({ command }),
-      ),
-  },
-  view: (h) =>
-    contents(
-      h,
-      h.reads.scopes.map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.title ?? scope.scope,
-          props: { scope },
-          onEmit: { Pressed: ({ command }) => PageKeysMessage.Pressed({ command }) },
-        }),
-      ),
-    ),
-});
+/** The page's own keys, reported while the chrome draws them. A sample's return is a
+ *  message to its host, which the sample's other Commands send through the same port. */
+export const PageKeys = Component.provide(
+  reportedKeys                      ("PageKeys", pageScopes, ({ command }) =>
+    command === HOST_RETURN && inSample
+      ? TellHost.make({ message: { type: "return" } })
+      : PressPage.make({ command }),
+  ),
+  [pressPage],
+);

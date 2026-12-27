@@ -73,7 +73,7 @@ import {
 import { observePreparations } from "/runtime/base/rendering.js";
 import { tabValue } from "/runtime/state/storage.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
-import { registeredVisualParts } from "/runtime/state/visual-parts.js";
+import { visualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
@@ -307,14 +307,14 @@ function outputParts(/** @type {HTMLElement} */ el) {
         label: output.textContent || "empty",
       })),
   };
-  return () => registeredVisualParts(el).map((part) => part.id);
+  return () => visualParts(el).map((part) => part.id);
 }
 
 test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
-      visual: true,
+      visual: { prefixes: ["output:"] },
     },
   });
   const id = `verdict-${tags}`;
@@ -4361,52 +4361,28 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
   }
 });
 
-test("a kept record is kept an entry to a key, so an update writes only changed entries and removes closed ones", async () => {
+test("a kept record is written whole under one key and read back by the next mount", async () => {
   const { el, written, remount, restore } = await mountKeeper("drafts");
-  const typed = async (/** @type {string} */ file, /** @type {string} */ text) => {
+  const applied = async (/** @type {Record<string, string>} */ draft) => {
     written.length = 0;
-    keptDraftInput.set({ op: "typed", file, text });
+    keptDraftInput.set(draft);
     /** @type {HTMLButtonElement} */ (el().querySelector(".apply-draft")).click();
     await settled();
     return [...written];
   };
-  const closed = async (/** @type {string} */ file) => {
-    written.length = 0;
-    keptDraftInput.set({ op: "closed", file });
-    /** @type {HTMLButtonElement} */ (el().querySelector(".apply-draft")).click();
-    await settled();
-    return [...written];
-  };
+  const kept = () => readKeptMembers(readAtom, el().id, ["drafts"]);
+  const typed = (/** @type {string} */ file, /** @type {string} */ text) =>
+    applied({ op: "typed", file, text });
+  const write = ["kept", "drafts"];
   try {
-    // A new entry writes itself, then the member's own key listing the entries.
-    assert.deepEqual(await typed("a.md", "one"), [
-      ["kept", "drafts", "a.md"],
-      ["kept", "drafts"],
-    ]);
-    assert.deepEqual(await typed("b.md", "two"), [
-      ["kept", "drafts", "b.md"],
-      ["kept", "drafts"],
-    ]);
-    // Typing in one file writes that file's entry alone.
-    assert.deepEqual(await typed("b.md", "two more"), [["kept", "drafts", "b.md"]]);
-    assert.deepEqual(await typed("b.md", "two more"), []);
-    assert.deepEqual(await closed("a.md"), [
-      ["kept", "drafts", "a.md"],
-      ["kept", "drafts"],
-    ]);
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["drafts"]), {
-      drafts: { "b.md": "two more" },
-    });
+    assert.deepEqual(await typed("a.md", "one"), [write]);
+    assert.deepEqual(await typed("b.md", "two more"), [write]);
+    assert.deepEqual(await applied({ op: "closed", file: "a.md" }), [write]);
+    assert.deepEqual(kept(), { drafts: { "b.md": "two more" } });
 
-    // The next mount starts from the stored entries and writes only newly added ones.
     await remount();
-    assert.deepEqual(await typed("c.md", "three"), [
-      ["kept", "drafts", "c.md"],
-      ["kept", "drafts"],
-    ]);
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["drafts"]), {
-      drafts: { "b.md": "two more", "c.md": "three" },
-    });
+    assert.deepEqual(await typed("c.md", "three"), [write]);
+    assert.deepEqual(kept(), { drafts: { "b.md": "two more", "c.md": "three" } });
   } finally {
     restore();
   }

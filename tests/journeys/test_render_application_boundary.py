@@ -127,11 +127,11 @@ def test_a_settled_delivery_activates_one_fresh_document_with_continuity(
     assert page.evaluate("scrollY") > 0
 
     try:
-        (serve.page_dir / "page" / "helper.js").write_text(
-            'export const label = "second";'
-        )
         stamp_page(
-            serve.page_dir, activation_page(LIVE_V2), "activate the complete page"
+            serve.page_dir,
+            activation_page(LIVE_V2),
+            "activate the complete page",
+            page_files={"helper.js": 'export const label = "second";'},
         )
         told(page)
 

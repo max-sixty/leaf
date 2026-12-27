@@ -13,11 +13,7 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  pageScriptsRan,
-  type SourceElement,
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
 import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
@@ -48,16 +44,15 @@ import {
   widgetDataOf,
 } from "../base/ui-marks.js";
 import {
-  registeredVisualPart,
-  registeredVisualPartLabel,
-  revealRegisteredVisualPart,
+  admitsVisualPart,
   drawsAbsentParts,
-  registeredVisualPartAt,
-  registeredVisualParts,
   focusedVisualPart,
+  revealVisualPart,
+  visualPart,
+  visualPartAt,
   visualPartFocus,
-  visualPartAdmission,
-  declaredVisuals,
+  visualPartLabel,
+  visualParts,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -222,9 +217,7 @@ export const projectedDatum = (source: Element | null, key: string) => {
 // where a change to its data moves one, and else each draw.
 export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.datum) return "";
-  const widget = anchor.element
-    ? (sourceNodeById(get, anchor.element) as SourceElement | undefined)
-    : undefined;
+  const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);
@@ -275,12 +268,20 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
 // (`data-lf-address`), such as a heading of a document or a file around its lines, or
 // else the one row it draws for the datum. It is found in the widget's own drawing, so
 // no nested widget's place answers for it.
-export const addressedElement = (source: Element, key: string): Element | null =>
+const drawnFor = (source: Element, key: string): Element | null =>
   visualPart(source, key)?.element ??
   queryAllUnder(source, `[${ADDRESS}="${CSS.escape(key)}"]`).find(
     (element) => drawingWidget(element) === source,
   ) ??
   projectedDatum(source, key);
+// The address each widget last answered a trip to a key with (`revealAddressed`), which
+// can differ from the key: a link names a diff's line by its number, and the diff draws
+// it under its words. Without it, Back to such a link would take the line for hidden.
+const answers = new WeakMap<Element, Map<string, Shown>>();
+export const addressedElement = (source: Element, key: string): Element | null => {
+  const answer = answers.get(source)?.get(key);
+  return drawnFor(source, key) ?? (answer ? drawnFor(source, answer) : null);
+};
 
 // The element a widget draws for the member an action names (`unit`): what the member's
 // key addresses, or the member's own element by its id, else the whole widget.
@@ -292,14 +293,13 @@ export const memberElement = (source: Element, unit: string | undefined): Elemen
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.
 export const addressedFocus = (source: Element, key: string) =>
-  (admitsVisualPart(source, key) ? visualPartFocus(source, key) : null) ??
-  addressedElement(source, key);
+  visualPartFocus(source, key) ?? addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and what
-// the trip comes to is awaited (readings/widget-reveals.js): the address the widget drew
-// the place under, null where it has no such place, undefined where nothing answered.
+// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and the
+// trip is awaited (readings/widget-reveals.js), after which `addressedElement` finds the
+// place under the address the widget drew it under.
 // Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
 // and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
@@ -314,13 +314,16 @@ export function revealAddressed(
   widget: TravelledWidget,
   key: string,
   mayReveal: () => boolean,
-): Promise<Shown> | null {
+): Promise<void> | null {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const trip = askWidget(widget, key);
   const release = holdRendering();
-  void trip.then(() => release());
-  return trip;
+  return askWidget(widget, key).then((at) => {
+    release();
+    // A press overtaken by a newer one brings no answer, and an earlier one stands.
+    if (at !== undefined)
+      answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+  });
 }
 
 // The same for each part of a page widget an anchor names: its visual part, or each
@@ -377,51 +380,8 @@ export const awaitsDrawing = (
   placement: ResolvedTarget | null | undefined,
 ) => standsIn(anchor, placement) && placement?.status === "fallback";
 
-// Which elements are visuals of their own, for the reader of a visual's marks.
-declaredVisuals((element) => Boolean(registry[element.localName]?.visual));
-
-// A generated visual part keeps an id its provider's declaration admits.
-const visualAdmission = (visual: Element | null) =>
-  visual ? visualPartAdmission(registry[visual.localName]?.visual ?? null) : null;
-
 const wholeVisualSurface = (element: Element | null) =>
   element && registry[element.localName]?.visual ? element : null;
-
-/** The admitted parts in their registered inventory order. */
-export function visualParts(visual: Element) {
-  const admits = visualAdmission(visual);
-  if (!admits) return [];
-  return registeredVisualParts(visual).filter((part) => admits(part.id));
-}
-
-const admitsVisualPart = (visual: Element, part: string) =>
-  visualAdmission(visual)?.(part) ?? false;
-
-function visualPart(visual: Element, part: string) {
-  return admitsVisualPart(visual, part) ? registeredVisualPart(visual, part) : null;
-}
-
-function revealVisualPart(visual: Element, part: string) {
-  return admitsVisualPart(visual, part)
-    ? revealRegisteredVisualPart(visual, part)
-    : null;
-}
-
-function visualPartAt(visual: Element, target: Node | null) {
-  const admits = visualAdmission(visual);
-  return admits
-    ? registeredVisualPartAt(
-        visual,
-        target instanceof Element ? target : (target?.parentElement ?? null),
-        (part) => admits(part.id),
-      )
-    : null;
-}
-
-export const visualPartLabel = (visual: Element | null, part: string) =>
-  visual && admitsVisualPart(visual, part)
-    ? registeredVisualPartLabel(visual, part)
-    : null;
 
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
@@ -1145,8 +1105,7 @@ export const drawnItems = (widget: Element) =>
 // a whole, as Select mode's, keeps it whole.
 export function focusTargetAt(node: Element): AimTarget | null {
   const visual = visualAt(node, { unclaimed: false });
-  const admits = visual?.element === node ? visualAdmission(node) : null;
-  const part = admits && focusedVisualPart(node, (found) => admits(found.id));
+  const part = visual?.element === node ? focusedVisualPart(node) : null;
   return visual && part ? partTarget(visual, part) : aimTargetAt(node);
 }
 
@@ -1277,11 +1236,13 @@ export function resolveAnchor(
   if (anchor.detached) return null;
   if (anchor.datum) {
     const source = elementOf(anchor);
+    // A key alone says what its item shows, whichever source supplies it.
+    const held = Boolean(anchor.identity) || anchor.value !== undefined;
     const datums = currentDatums(
       source,
       anchor.datum,
       anchor.identity ?? null,
-      anchor.source ?? null,
+      held ? (anchor.source ?? null) : null,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
     // name a location within one value (such as a call in a tree), so those are held to
@@ -1455,16 +1416,11 @@ const pageElement = (id: string) => targetElement(resolveAnchor({ element: id })
 // spells, as `named` finds one, which by default reads the id as the anchor `{element}`
 // is, so content a revision settled away names nothing. Failing that, a widget and a
 // key, whose `place` is the element the widget draws for the key (`addressedElement`),
-// or for the address it answered a trip to the key with (`shown`, `revealAddressed`),
-// and null until it draws one. A fresh
-// load's arrival, a followed link, Back and Forward, and a reply's reference all read
-// their destination through this.
+// and null until it draws one. A fresh load's arrival, a followed link, Back and
+// Forward, and a reply's reference all read their destination through this.
 export function fragmentAddress(
   fragment: string | null | undefined,
-  {
-    named = pageElement,
-    shown,
-  }: { named?: (id: string) => Element | null; shown?: Shown } = {},
+  { named = pageElement }: { named?: (id: string) => Element | null } = {},
 ): { id: string; element: Element; key: string | null; place: Element | null } | null {
   if (!fragment) return null;
   const id = fragmentId(fragment);
@@ -1477,7 +1433,7 @@ export function fragmentAddress(
     id: keyed.id,
     element,
     key: keyed.key,
-    place: shown === null ? null : addressedElement(element, shown ?? keyed.key),
+    place: addressedElement(element, keyed.key),
   };
 }
 

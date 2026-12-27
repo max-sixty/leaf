@@ -37,6 +37,7 @@ import {
   Sessions,
   turnIdOf,
 } from "../../../../server/agents/sessions.ts";
+import { WholePageStateSchema } from "../../../../server/commands/page-state.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
@@ -52,6 +53,7 @@ import {
   isAnswer,
   loggedFragment,
 } from "../../../../server/records/threads.ts";
+import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { spliceText } from "../../../../server/serving/delivery.ts";
 import { PageServices, pageUrl } from "../../../../server/serving/service-record.ts";
 import {
@@ -75,14 +77,14 @@ import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.
 import armsPins from "../../../arms.json";
 import distributionPayload from "../../../distribution-payload.json";
 import { armEnvironment, copyWorkingTree } from "../../lib/arms.ts";
-import { evidenceDirectory, userError } from "../../lib/cli.ts";
-import { PageClient } from "../../lib/page-client.ts";
+import { decodeJson, evidenceDirectory, userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
 import {
   pageTimings,
   type SampleRow,
   type SessionRecordsLoader,
 } from "../../lib/page-timings.ts";
-import { runProcess } from "../../lib/process.ts";
+import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs, type PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
@@ -639,47 +641,6 @@ export const samplesPath = Effect.fn("journey.samplesPath")(function* () {
 /** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
 export const cleanEnv = armEnvironment;
 
-export interface CommandOutput {
-  readonly status: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-/** Run a subprocess via `dev/ts/lib/process.ts` (`runProcess`), returning exit code and captured output. */
-export const execCommand = Effect.fn("journey.execCommand")(function* (
-  command: string,
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string | undefined;
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly extendEnv?: boolean | undefined;
-    readonly input?: string | Uint8Array | undefined;
-    readonly check?: boolean | undefined;
-  },
-): Effect.fn.Return<
-  CommandOutput,
-  CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner
-> {
-  const { stdout, stderr, exitCode } = yield* runProcess(command, args, {
-    cwd: options?.cwd ?? process.cwd(),
-    ...(options?.env !== undefined ? { env: options.env } : {}),
-    extendEnv: options?.extendEnv ?? options?.env === undefined,
-    ...(options?.input !== undefined ? { stdin: options.input } : {}),
-  }).pipe(
-    Effect.mapError((cause) =>
-      userError(`${command} failed: ${errorMessage(cause)}`, cause),
-    ),
-  );
-  const status = exitCode < 0 ? 128 : exitCode;
-  if (options?.check && status !== 0) {
-    return yield* userError(
-      `${command} ${args.join(" ")} exited ${status}:\n${stdout}${stderr}`,
-    );
-  }
-  return { status, stdout, stderr };
-});
-
 /** Run `<arm>/bin/leaf` with a clean environment (and optional state home). */
 export const runLeaf = Effect.fn("journey.runLeaf")(function* (
   arm: string,
@@ -687,18 +648,15 @@ export const runLeaf = Effect.fn("journey.runLeaf")(function* (
   args: ReadonlyArray<string>,
   options?: {
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly check?: boolean | undefined;
     readonly input?: string | undefined;
   },
 ) {
   const base = options?.env ? { ...options.env } : cleanEnv();
   if (state !== null) base["XDG_STATE_HOME"] = state;
-  return yield* execCommand(path.join(arm, "bin", "leaf"), args, {
-    cwd: REPO_ROOT,
+  return yield* runChecked(path.join(arm, "bin", "leaf"), args, {
     env: base,
     extendEnv: false,
-    input: options?.input,
-    check: options?.check,
+    ...(options?.input !== undefined ? { stdin: options.input } : {}),
   });
 });
 
@@ -716,18 +674,20 @@ export const extractPayload = Effect.fn("journey.extractPayload")(function* (
 
 /** HEAD commit hash, marked `+working-tree` when the working tree's plugin payload differs. */
 export const checkoutVersion = Effect.fn("journey.checkoutVersion")(function* () {
-  const commit = (yield* execCommand(
-    "git",
-    ["-C", REPO_ROOT, "rev-parse", "HEAD^{commit}"],
-    {
-      check: true,
-    },
-  )).stdout.trim();
-  const changed = (yield* execCommand(
-    "git",
-    ["-C", REPO_ROOT, "status", "--porcelain", "--", ...PAYLOAD],
-    { check: true },
-  )).stdout.trim();
+  const commit = (yield* runChecked("git", [
+    "-C",
+    REPO_ROOT,
+    "rev-parse",
+    "HEAD^{commit}",
+  ])).trim();
+  const changed = (yield* runChecked("git", [
+    "-C",
+    REPO_ROOT,
+    "status",
+    "--porcelain",
+    "--",
+    ...PAYLOAD,
+  ])).trim();
   return changed.length > 0 ? `${commit}+working-tree` : commit;
 });
 
@@ -738,21 +698,20 @@ export const prepareReviewPage = Effect.fn("journey.prepareReviewPage")(function
   pageDir: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  yield* runLeaf(arm, state, ["page", "init", "--package", "reading", pageDir], {
-    check: true,
-  });
+  yield* runLeaf(arm, state, ["page", "init", "--package", "reading", pageDir]);
   yield* fs
     .copyFile(
       path.join(REPO_ROOT, "examples", "triage-board.html"),
       path.join(pageDir, "index.html"),
     )
     .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  yield* runLeaf(
-    arm,
-    state,
-    ["page", "stamp", pageDir, "--text", "Release triage for review."],
-    { check: true },
-  );
+  yield* runLeaf(arm, state, [
+    "page",
+    "stamp",
+    pageDir,
+    "--text",
+    "Release triage for review.",
+  ]);
 });
 
 /** Record a developer run's declared purpose in the page's observations log. */
@@ -1040,8 +999,8 @@ export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
       }
     });
   } else {
-    const out = yield* execCommand("ps", ["axeww", "-o", "pid=,args="], {}).pipe(
-      Effect.orElseSucceed(() => ({ status: 1, stdout: "", stderr: "" })),
+    const out = yield* runProcess("ps", ["axeww", "-o", "pid=,args="]).pipe(
+      Effect.orElseSucceed(() => ({ exitCode: 1, stdout: "", stderr: "" })),
     );
     matches.push(...leftRunningPidsFromPs(out.stdout, root, selfPid));
   }
@@ -1064,8 +1023,6 @@ export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
   return stopped;
 });
 
-export { PageClient };
-
 export const postComment = (
   url: string,
   step: string,
@@ -1075,7 +1032,7 @@ export const postComment = (
     const entry = COMMENTS[step];
     const [section, body] =
       text === undefined ? [entry?.[0], entry?.[1] ?? ""] : [undefined, text];
-    const event = yield* new PageClient(url).post({
+    const event = yield* makePageClient(url).post({
       kind: "comment",
       attempt: attempt(step),
       text: body,
@@ -1155,13 +1112,9 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
     readPageState: (pageDir: string) =>
       runLeaf(REPO_ROOT, env["XDG_STATE_HOME"] ?? null, ["page", "state", pageDir], {
         env,
-        check: true,
       }).pipe(
         Effect.flatMap((out) =>
-          Effect.try({
-            try: () => JSON.parse(out.stdout) as Record<string, unknown>,
-            catch: (e) => userError(`invalid page state JSON: ${errorMessage(e)}`, e),
-          }),
+          decodeJson(WholePageStateSchema, out, "invalid page state JSON"),
         ),
       ),
   };
@@ -1222,12 +1175,11 @@ export const activityOf = (
   CliError.UserError,
   ChildProcessSpawner.ChildProcessSpawner
 > =>
-  leaf.readPageState(pageDir).pipe(
-    Effect.map((state) => {
-      const act = (state["activity"] ?? {}) as Readonly<Record<string, unknown>>;
-      return [String(act["presence"] ?? ""), String(act["state"] ?? "")] as const;
-    }),
-  );
+  leaf
+    .readPageState(pageDir)
+    .pipe(
+      Effect.map((state) => [state.activity.presence, state.activity.state] as const),
+    );
 
 const settledBetween = Effect.fn("journey.settledBetween")(function* (
   leaf: LeafState,
@@ -1368,7 +1320,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
 export interface BrowserSession {
   readonly context: Playwright.BrowserContext;
   readonly page: Playwright.Page;
-  readonly failures: Array<unknown>;
+  readonly failures: Array<RenderFinding>;
   readonly url: string;
   readonly stateUrl: string;
   readonly state: JsonRecord;
@@ -1450,7 +1402,7 @@ export const makeHttpEnd = (
   pageDir: string,
   pause: (seconds: number) => Effect.Effect<void, CliError.UserError, JourneyServices>,
 ): UserEnd => {
-  const client = new PageClient(url);
+  const client = makePageClient(url);
   const source = (active: JsonRecord) =>
     toUserError(
       loadRevision(pageDir, Number(active["revision"])).pipe(
@@ -1463,7 +1415,7 @@ export const makeHttpEnd = (
     name: "http",
     url,
     pause,
-    state: client.state(),
+    state: client.state,
     events: readPageEvents(pageDir),
     source,
     names: (active, marker) =>
@@ -1472,7 +1424,7 @@ export const makeHttpEnd = (
       Effect.gen(function* () {
         profile.started = yield* clockS;
         const posted = yield* postComment(url, "release", releaseAsk(marker));
-        const state = yield* client.state();
+        const state = yield* client.state;
         profile.observe(state, yield* clockS);
         profile.eventIds.push(posted);
         const events = Array.isArray(state["events"])
@@ -1659,232 +1611,254 @@ export interface TerminalView {
   >;
 }
 
-export class User {
+export interface User {
   readonly end: UserEnd;
   readonly version: string;
   readonly pageDir: string | null;
   readonly terminal: TerminalView | null;
-  case: JourneyCase = "waiting";
-  readonly ids: Record<string, string> = {};
-  readonly profiles: Record<string, AgentProfile> = {};
-  sent: Array<string> = [];
-  readonly steps: Array<Record<string, unknown>> = [];
-  releaseReading: Record<string, unknown> = {};
-
-  constructor(
-    end: UserEnd,
-    version: string,
-    pageDir: string | null = null,
-    terminal: TerminalView | null = null,
-  ) {
-    this.end = end;
-    this.version = version;
-    this.pageDir = pageDir;
-    this.terminal = terminal;
-  }
-
-  release(
+  case: JourneyCase;
+  readonly ids: Record<string, string>;
+  readonly profiles: Record<string, AgentProfile>;
+  sent: Array<string>;
+  readonly steps: Array<Record<string, unknown>>;
+  releaseReading: Record<string, unknown>;
+  readonly release: (
     deps?: RunJourneyDeps,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      this.releaseReading = yield* runJourney(this.end, this.version, deps);
-      const comment = asRecord(this.releaseReading["comment"]);
-      const ids = comment["eventIds"] as ReadonlyArray<string>;
-      this.ids["release"] = ids.at(-1)!;
-    });
-  }
-
-  releaseAlone(
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly releaseAlone: (
     deps?: RunJourneyDeps,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const started = yield* clockS;
-      yield* this.release(deps);
-      yield* this.passed("release", started);
-    });
-  }
-
-  write(
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly write: (
     name: string,
-  ): Effect.Effect<
+  ) => Effect.Effect<
+    () => Effect.Effect<string, CliError.UserError, JourneyServices>,
+    CliError.UserError,
+    JourneyServices
+  >;
+  readonly comment: (
+    name: string,
+  ) => Effect.Effect<string, CliError.UserError, JourneyServices>;
+  readonly answered: (
+    name: string,
+  ) => Effect.Effect<boolean, CliError.UserError, JourneyServices>;
+  readonly fork: (
+    name: string,
+  ) => Effect.Effect<JsonRecord | null, CliError.UserError, JourneyServices>;
+  readonly timing: (
+    name: string,
+  ) => Effect.Effect<string, CliError.UserError, JourneyServices>;
+  readonly passed: (
+    name: string,
+    started: number,
+    ...details: ReadonlyArray<string>
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly sample: Effect.Effect<
+    Record<string, unknown>,
+    CliError.UserError,
+    JourneyServices
+  >;
+}
+
+export const makeUser = (
+  end: UserEnd,
+  version: string,
+  pageDir: string | null = null,
+  terminal: TerminalView | null = null,
+): User => {
+  const ids: Record<string, string> = {};
+  const profiles: Record<string, AgentProfile> = {};
+  const steps: Array<Record<string, unknown>> = [];
+
+  const fork = Effect.fnUntraced(function* (
+    name: string,
+  ): Effect.fn.Return<JsonRecord | null, CliError.UserError, JourneyServices> {
+    if (pageDir === null) return null;
+    const obs = yield* toUserError(
+      readObservations(pageDir, { types: ["fork_outcome"] }),
+    );
+    const target = ids[name];
+    for (let i = obs.length - 1; i >= 0; i--) {
+      const record = obs[i]!;
+      const inputs = record["inputs"];
+      if (Array.isArray(inputs) && inputs.includes(target)) return record;
+    }
+    return null;
+  });
+
+  const timing = Effect.fnUntraced(function* (
+    name: string,
+  ): Effect.fn.Return<string, CliError.UserError, JourneyServices> {
+    const rows = yield* end.timings();
+    const milestones = rows[ids[name]!]?.milestones ?? {};
+    const forked = yield* fork(name);
+    const opened = milestones["opened"];
+    const answered = milestones["answered"];
+    return (
+      `\`${name}\` ` +
+      (opened !== undefined
+        ? `picked up after ${opened.elapsed_s.toFixed(1)} s`
+        : "never picked up") +
+      `, answered after ${answered !== undefined ? answered.elapsed_s.toFixed(1) : "—"} s` +
+      (forked !== null ? `; ${forkSummary(forked)}` : "")
+    );
+  });
+
+  const write = Effect.fnUntraced(function* (
+    name: string,
+  ): Effect.fn.Return<
     () => Effect.Effect<string, CliError.UserError, JourneyServices>,
     CliError.UserError,
     JourneyServices
   > {
-    return Effect.gen({ self: this }, function* () {
-      const send = yield* this.end.write(name);
-      return () =>
-        Effect.gen({ self: this }, function* () {
-          const [id, profile] = yield* send();
-          this.ids[name] = id;
-          this.profiles[name] = profile;
-          this.sent.push(name);
-          return id;
-        });
+    const send = yield* end.write(name);
+    return Effect.fnUntraced(function* () {
+      const [id, profile] = yield* send();
+      ids[name] = id;
+      profiles[name] = profile;
+      user.sent.push(name);
+      return id;
     });
-  }
+  });
 
-  comment(name: string): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return this.write(name).pipe(Effect.flatMap((send) => send()));
-  }
-
-  answered(name: string): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const id = this.ids[name]!;
-      yield* this.end.wait(id);
-      const events =
-        this.pageDir !== null
-          ? yield* readPageEvents(this.pageDir)
-          : yield* this.end.events;
-      return deploymentAnswer(events, id) !== null;
-    });
-  }
-
-  fork(
-    name: string,
-  ): Effect.Effect<JsonRecord | null, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      if (this.pageDir === null) return null;
-      const obs = yield* toUserError(
-        readObservations(this.pageDir, { types: ["fork_outcome"] }),
-      );
-      const target = this.ids[name];
-      for (let i = obs.length - 1; i >= 0; i--) {
-        const record = obs[i]!;
-        const inputs = record["inputs"];
-        if (Array.isArray(inputs) && inputs.includes(target)) return record;
-      }
-      return null;
-    });
-  }
-
-  timing(name: string): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const rows = yield* this.end.timings();
-      const milestones = rows[this.ids[name]!]?.milestones ?? {};
-      const fork = yield* this.fork(name);
-      const opened = milestones["opened"];
-      const answered = milestones["answered"];
-      return (
-        `\`${name}\` ` +
-        (opened !== undefined
-          ? `picked up after ${opened.elapsed_s.toFixed(1)} s`
-          : "never picked up") +
-        `, answered after ${answered !== undefined ? answered.elapsed_s.toFixed(1) : "—"} s` +
-        (fork !== null ? `; ${forkSummary(fork)}` : "")
-      );
-    });
-  }
-
-  passed(
+  const passed = Effect.fnUntraced(function* (
     name: string,
     started: number,
     ...details: ReadonlyArray<string>
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const approved = this.terminal ? this.terminal.approved : [];
-      const seconds = (yield* clockS) - started;
-      const step: Record<string, unknown> = {
-        step: name,
-        seconds: Math.round(seconds * 10) / 10,
-        comments: [...this.sent],
-      };
-      if (approved.length > 0) {
-        step["approved"] = [...approved];
-        approved.length = 0;
-      }
-      this.steps.push(step);
-      const timings: Array<string> = [];
-      for (const s of this.sent) timings.push(yield* this.timing(s));
-      this.sent = [];
-      const approvedLines = (
-        (step["approved"] as ReadonlyArray<string> | undefined) ?? []
-      )
-        .map((p) => `\n  approved: ${p}`)
-        .join("");
-      const detailLines = [...timings, ...details].map((l) => `\n  ${l}`).join("");
-      yield* Console.error(
-        `${name}: passed in ${seconds.toFixed(0)} s${approvedLines}${detailLines}`,
-      );
-    });
-  }
+  ): Effect.fn.Return<void, CliError.UserError, JourneyServices> {
+    const approved = terminal ? terminal.approved : [];
+    const seconds = (yield* clockS) - started;
+    const step: Record<string, unknown> = {
+      step: name,
+      seconds: Math.round(seconds * 10) / 10,
+      comments: [...user.sent],
+    };
+    if (approved.length > 0) {
+      step["approved"] = [...approved];
+      approved.length = 0;
+    }
+    steps.push(step);
+    const timings: Array<string> = [];
+    for (const s of user.sent) timings.push(yield* timing(s));
+    user.sent = [];
+    const approvedLines = (
+      (step["approved"] as ReadonlyArray<string> | undefined) ?? []
+    )
+      .map((p) => `\n  approved: ${p}`)
+      .join("");
+    const detailLines = [...timings, ...details].map((l) => `\n  ${l}`).join("");
+    yield* Console.error(
+      `${name}: passed in ${seconds.toFixed(0)} s${approvedLines}${detailLines}`,
+    );
+  });
 
-  sample(): Effect.Effect<
-    Record<string, unknown>,
-    CliError.UserError,
-    JourneyServices
-  > {
-    return Effect.gen({ self: this }, function* () {
-      const events = this.pageDir !== null ? yield* readPageEvents(this.pageDir) : [];
+  const release = Effect.fnUntraced(function* (
+    deps?: RunJourneyDeps,
+  ): Effect.fn.Return<void, CliError.UserError, JourneyServices> {
+    user.releaseReading = yield* runJourney(end, version, deps);
+    const comment = asRecord(user.releaseReading["comment"]);
+    const eventIds = comment["eventIds"] as ReadonlyArray<string>;
+    ids["release"] = eventIds.at(-1)!;
+  });
+
+  const user: User = {
+    end,
+    version,
+    pageDir,
+    terminal,
+    case: "waiting",
+    ids,
+    profiles,
+    sent: [],
+    steps,
+    releaseReading: {},
+    release,
+    releaseAlone: Effect.fnUntraced(function* (deps?: RunJourneyDeps) {
+      const started = yield* clockS;
+      yield* release(deps);
+      yield* passed("release", started);
+    }),
+    write,
+    comment: (name) => write(name).pipe(Effect.flatMap((send) => send())),
+    answered: Effect.fnUntraced(function* (name: string) {
+      const id = ids[name]!;
+      yield* end.wait(id);
+      const events =
+        pageDir !== null ? yield* readPageEvents(pageDir) : yield* end.events;
+      return deploymentAnswer(events, id) !== null;
+    }),
+    fork,
+    timing,
+    passed,
+    sample: Effect.gen(function* () {
+      const events = pageDir !== null ? yield* readPageEvents(pageDir) : [];
       let rows: Record<string, SampleRow> = {};
-      if (this.terminal !== null) {
-        const session = this.terminal.session;
-        const records = yield* this.terminal.records;
-        rows = yield* this.end.timings((milestone) =>
+      if (terminal !== null) {
+        const session = terminal.session;
+        const records = yield* terminal.records;
+        rows = yield* end.timings((milestone) =>
           Effect.succeed(milestone.session === session ? records : undefined),
         );
       }
 
-      const replied = (name: string) =>
-        Effect.gen({ self: this }, function* () {
-          const fork = yield* this.fork(name);
-          const reading: Record<string, unknown> = {};
-          if (fork !== null) {
-            const kept: Record<string, unknown> = {};
-            for (const key of FORK_READING) {
-              if (key in fork && fork[key] !== undefined) kept[key] = fork[key];
-            }
-            reading["fork"] = kept;
+      const replied = Effect.fnUntraced(function* (name: string) {
+        const forked = yield* fork(name);
+        const reading: Record<string, unknown> = {};
+        if (forked !== null) {
+          const kept: Record<string, unknown> = {};
+          for (const key of FORK_READING) {
+            if (key in forked && forked[key] !== undefined) kept[key] = forked[key];
           }
-          if (this.terminal !== null) {
-            reading["reply"] = rows[this.ids[name]!]?.reply ?? null;
-          }
-          return reading;
-        });
+          reading["fork"] = kept;
+        }
+        if (terminal !== null) {
+          reading["reply"] = rows[ids[name]!]?.reply ?? null;
+        }
+        return reading;
+      });
 
       const comments: Record<string, Record<string, unknown>> = {};
-      for (const [name, profile] of Object.entries(this.profiles)) {
+      for (const [name, profile] of Object.entries(profiles)) {
         const answer = yield* requireValue(
-          deploymentAnswer(events, this.ids[name]!),
+          deploymentAnswer(events, ids[name]!),
           `\`${name}\` has no answer`,
         );
-        const reading = yield* this.end.reading(
+        const reading = yield* end.reading(
           profile,
-          rows[this.ids[name]!]?.milestones ?? {},
+          rows[ids[name]!]?.milestones ?? {},
           answer,
         );
         comments[name] = { ...reading, ...(yield* replied(name)) };
       }
 
-      let release: Record<string, unknown> = { ...this.releaseReading };
-      if ("release" in this.ids && Predicate.isObject(release["comment"])) {
-        release = {
-          ...release,
+      let releaseObj: Record<string, unknown> = { ...user.releaseReading };
+      if ("release" in ids && Predicate.isObject(releaseObj["comment"])) {
+        releaseObj = {
+          ...releaseObj,
           comment: {
-            ...(release["comment"] as Record<string, unknown>),
+            ...(releaseObj["comment"] as Record<string, unknown>),
             ...(yield* replied("release")),
           },
         };
       }
-      for (const step of this.steps) {
+      for (const step of steps) {
         const approved = step["approved"];
         const names = (step["comments"] as ReadonlyArray<string>) ?? [];
         if (approved !== undefined) {
           for (const name of names) {
             if (comments[name]) comments[name]!["approved"] = approved;
           }
-          if (step["step"] === "release" && Predicate.isObject(release["comment"])) {
-            release = {
-              ...release,
+          if (step["step"] === "release" && Predicate.isObject(releaseObj["comment"])) {
+            releaseObj = {
+              ...releaseObj,
               comment: {
-                ...(release["comment"] as Record<string, unknown>),
+                ...(releaseObj["comment"] as Record<string, unknown>),
                 approved,
               },
             };
           }
         }
       }
-      const steps = this.steps.map((step) => ({
+      const mappedSteps = steps.map((step) => ({
         ...step,
         comments: Object.fromEntries(
           ((step["comments"] as ReadonlyArray<string>) ?? []).map((n) => [
@@ -1894,260 +1868,279 @@ export class User {
         ),
       }));
       return {
-        userEnd: this.end.name,
-        case: this.case,
-        ...release,
-        steps,
+        userEnd: end.name,
+        case: user.case,
+        ...releaseObj,
+        steps: mappedSteps,
       };
-    });
-  }
-}
+    }),
+  };
 
-export abstract class Terminal implements TerminalView {
-  session = "";
-  readonly trace: Array<PhaseRecord> = [];
-  readonly approved: Array<string> = [];
-  runningCommands = new Map<string, string>();
-  commands: Array<string> = [];
-  readonly counted: Record<string, string> = {};
+  return user;
+};
+
+export interface TerminalDriver {
+  readonly session: string;
   readonly leaf: LeafState;
-
-  constructor(leaf: LeafState) {
-    this.leaf = leaf;
-  }
-
-  abstract hear(
+  readonly approved?: Array<string>;
+  readonly trace?: Array<PhaseRecord>;
+  readonly runningCommands?: Map<string, string>;
+  readonly commands?: Array<string>;
+  readonly records?: Effect.Effect<
+    ReadonlyArray<PhaseRecord>,
+    CliError.UserError,
+    JourneyServices
+  >;
+  readonly hear: (
     seconds: number,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices>;
-  abstract idle(): Effect.Effect<boolean, CliError.UserError, JourneyServices>;
-  abstract say(text: string): Effect.Effect<void, CliError.UserError, JourneyServices>;
-  abstract work(
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly idle: Effect.Effect<boolean, CliError.UserError, JourneyServices>;
+  readonly say: (
+    text: string,
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly work?: (
     turn?: string,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices>;
-  pressEscape?(): Effect.Effect<void, CliError.UserError, JourneyServices>;
-  compact?(): Effect.Effect<
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly workStartMessage?: string;
+  readonly listening?: Effect.Effect<boolean, CliError.UserError, JourneyServices>;
+  readonly failure?: (
+    what: string,
+    limit: number,
+  ) => Effect.Effect<CliError.UserError, never, JourneyServices>;
+  readonly awaitCommand?: (
+    text: string,
+    what: string,
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly pressEscape?: () => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly compact?: () => Effect.Effect<
     () => Effect.Effect<ReadonlyArray<JsonRecord>, CliError.UserError, JourneyServices>,
     CliError.UserError,
     JourneyServices
   >;
-  leave?(): Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly leave?: () => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly afterBetween?: (
+    pageDir: string,
+    name: string,
+  ) => Effect.Effect<ReadonlyArray<string>, CliError.UserError, JourneyServices>;
+  readonly afterPassed?: (user: User) => void;
+}
 
-  listening(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
-    return this.leaf.waitIsLive(this.session);
-  }
+export type Terminal = ReturnType<typeof makeTerminal>;
 
-  get records(): Effect.Effect<
-    ReadonlyArray<PhaseRecord>,
-    CliError.UserError,
-    JourneyServices
-  > {
-    return Effect.succeed(this.trace);
-  }
+/** Compose a harness's primitive `TerminalDriver` record with the shared journey steps. */
+export const makeTerminal = (driver: TerminalDriver) => {
+  const { session, leaf, hear, idle, say } = driver;
+  const trace = driver.trace ?? [];
+  const approved = driver.approved ?? [];
+  const runningCommands = driver.runningCommands ?? new Map<string, string>();
+  const commands = driver.commands ?? [];
+  const counted: Record<string, string> = {};
 
-  failure(
-    what: string,
-    limit: number,
-  ): Effect.Effect<CliError.UserError, never, JourneyServices> {
-    return Effect.succeed(
-      userError(
-        `${what} within ${limit.toFixed(0)} s. The agent's last commands:\n` +
-          this.commands
-            .slice(-8)
-            .map((c) => `  ${c}`)
-            .join("\n"),
-      ),
-    );
-  }
+  const listening = driver.listening ?? Effect.suspend(() => leaf.waitIsLive(session));
 
-  until(
-    done: () => Effect.Effect<boolean, CliError.UserError, JourneyServices>,
+  const failure: NonNullable<TerminalDriver["failure"]> =
+    driver.failure ??
+    ((what, limit) =>
+      Effect.succeed(
+        userError(
+          `${what} within ${limit.toFixed(0)} s. The agent's last commands:\n` +
+            commands
+              .slice(-8)
+              .map((c) => `  ${c}`)
+              .join("\n"),
+        ),
+      ));
+
+  type Done = () => Effect.Effect<boolean, CliError.UserError, JourneyServices>;
+
+  const until = Effect.fnUntraced(function* (
+    done: Done,
     what: string,
     limit: number = STEP_LIMIT,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const deadline = (yield* clockS) + limit;
-      while (!(yield* done())) {
-        if ((yield* clockS) >= deadline) return yield* yield* this.failure(what, limit);
-        yield* this.hear(0.5);
-      }
-    });
-  }
+  ) {
+    const deadline = (yield* clockS) + limit;
+    while (!(yield* done())) {
+      if ((yield* clockS) >= deadline) return yield* yield* failure(what, limit);
+      yield* hear(0.5);
+    }
+  });
 
-  settle(
-    done: () => Effect.Effect<boolean, CliError.UserError, JourneyServices>,
-    what: string,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const deadline = (yield* clockS) + STEP_LIMIT;
-      while ((yield* clockS) < deadline) {
-        yield* this.hear(0.5);
-        if ((yield* this.idle()) && (yield* done())) {
-          yield* this.hear(QUIET);
-          if ((yield* this.idle()) && (yield* done())) return;
-        }
+  const settle = Effect.fnUntraced(function* (done: Done, what: string) {
+    const deadline = (yield* clockS) + STEP_LIMIT;
+    while ((yield* clockS) < deadline) {
+      yield* hear(0.5);
+      if ((yield* idle) && (yield* done())) {
+        yield* hear(QUIET);
+        if ((yield* idle) && (yield* done())) return;
       }
-      return yield* yield* this.failure(what, STEP_LIMIT);
-    });
-  }
+    }
+    return yield* yield* failure(what, STEP_LIMIT);
+  });
 
-  titled(
+  const titled = Effect.fnUntraced(function* (
     pageDir: string,
     name: string,
     thread: string,
-  ): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const deadline = (yield* clockS) + TITLE_PATIENCE;
-      while (true) {
-        const obs = yield* toUserError(
-          readObservations(pageDir, {
-            types: ["thread_title_generated", "thread_title_failed"],
-          }),
-        );
-        for (const record of obs) {
-          if (record["thread"] !== thread) continue;
-          if (record.type === "thread_title_failed") {
-            const detail = typeof record["detail"] === "string" ? record["detail"] : "";
-            return yield* userError(
-              `the page server failed to title \`${name}\`'s thread: ` +
-                `${String(record["error"] ?? "")} ${detail}`.trim(),
-            );
-          }
-          const cost =
-            typeof record["costUsd"] === "number"
-              ? `, $${record["costUsd"].toFixed(5)}`
-              : "";
-          return (
-            `titled in ${String(record["durationMs"])} ms by ${String(record["model"])}, ` +
-            `${String(record["inputTokens"])} input tokens${cost}`
+  ) {
+    const deadline = (yield* clockS) + TITLE_PATIENCE;
+    while (true) {
+      const obs = yield* toUserError(
+        readObservations(pageDir, {
+          types: ["thread_title_generated", "thread_title_failed"],
+        }),
+      );
+      for (const record of obs) {
+        if (record["thread"] !== thread) continue;
+        if (record.type === "thread_title_failed") {
+          const detail = typeof record["detail"] === "string" ? record["detail"] : "";
+          return yield* userError(
+            `the page server failed to title \`${name}\`'s thread: ` +
+              `${String(record["error"] ?? "")} ${detail}`.trim(),
           );
         }
-        if ((yield* clockS) > deadline) {
-          return yield* userError(`the page server did not title \`${name}\`'s thread`);
-        }
-        yield* this.hear(0.5);
+        const cost =
+          typeof record["costUsd"] === "number"
+            ? `, $${record["costUsd"].toFixed(5)}`
+            : "";
+        return (
+          `titled in ${String(record["durationMs"])} ms by ${String(record["model"])}, ` +
+          `${String(record["inputTokens"])} input tokens${cost}`
+        );
       }
-    });
-  }
+      if ((yield* clockS) > deadline) {
+        return yield* userError(`the page server did not title \`${name}\`'s thread`);
+      }
+      yield* hear(0.5);
+    }
+  });
 
-  between(
+  const awaitCommand: NonNullable<TerminalDriver["awaitCommand"]> =
+    driver.awaitCommand ??
+    ((text, what) =>
+      until(
+        () =>
+          Effect.sync(() =>
+            [...runningCommands.values()].some((cmd) => cmd.includes(text)),
+          ),
+        what,
+      ));
+
+  const work: NonNullable<TerminalDriver["work"]> =
+    driver.work ??
+    Effect.fnUntraced(function* (turn: string = USER_TURN) {
+      yield* say(turn);
+      yield* awaitCommand(
+        SLEEP,
+        driver.workStartMessage ?? "the user's turn did not start its command",
+      );
+    });
+
+  const between = Effect.fnUntraced(function* (
     pageDir: string,
     name: string,
     comments: Readonly<Record<string, string>> = {},
-  ): Effect.Effect<Array<string>, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      Object.assign(this.counted, comments);
-      const holds = () =>
-        settledBetween(this.leaf, pageDir, this.session, this.counted).pipe(
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        );
-      yield* this.settle(holds, `${name}: the session did not settle`).pipe(
-        Effect.catch(() =>
-          settledBetween(this.leaf, pageDir, this.session, this.counted).pipe(
-            Effect.andThen(
-              Effect.fail(userError(`${name}: the session did not settle`)),
-            ),
-          ),
+  ) {
+    Object.assign(counted, comments);
+    const holds = () =>
+      settledBetween(leaf, pageDir, session, counted).pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+    yield* settle(holds, `${name}: the session did not settle`).pipe(
+      Effect.catch(() =>
+        settledBetween(leaf, pageDir, session, counted).pipe(
+          Effect.andThen(Effect.fail(userError(`${name}: the session did not settle`))),
         ),
-      );
-      yield* this.until(
-        () => this.listening(),
-        `${name}: Leaf does not listen for the session`,
-        60,
-      );
-      const lines: Array<string> = [];
-      for (const [step, thread] of Object.entries(comments)) {
-        lines.push(`\`${step}\` ${yield* this.titled(pageDir, step, thread)}`);
-      }
-      return lines;
-    });
-  }
+      ),
+    );
+    yield* until(() => listening, `${name}: Leaf does not listen for the session`, 60);
+    const lines: Array<string> = [];
+    for (const [step, thread] of Object.entries(comments)) {
+      lines.push(`\`${step}\` ${yield* titled(pageDir, step, thread)}`);
+    }
+    if (driver.afterBetween !== undefined) {
+      lines.push(...(yield* driver.afterBetween(pageDir, name)));
+    }
+    return lines;
+  });
 
-  passed(
+  const passed = Effect.fnUntraced(function* (
     user: User,
     pageDir: string,
     name: string,
     started: number,
     comments: ReadonlyArray<string> = [],
     detail?: string,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const map = Object.fromEntries(comments.map((each) => [each, user.ids[each]!]));
-      const lines = yield* this.between(pageDir, name, map);
-      yield* user.passed(
-        name,
-        started,
-        ...lines,
-        ...(detail !== undefined ? [detail] : []),
-      );
-    });
-  }
-
-  awaitCommand(
-    text: string,
-    what: string,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return this.until(
-      () =>
-        Effect.sync(() =>
-          [...this.runningCommands.values()].some((cmd) => cmd.includes(text)),
-        ),
-      what,
+  ) {
+    const map = Object.fromEntries(comments.map((each) => [each, user.ids[each]!]));
+    const lines = yield* between(pageDir, name, map);
+    yield* user.passed(
+      name,
+      started,
+      ...lines,
+      ...(detail !== undefined ? [detail] : []),
     );
-  }
+    driver.afterPassed?.(user);
+  });
 
-  userTurn(
+  const userTurn = Effect.fnUntraced(function* (
     pageDir: string,
     turn: string = USER_TURN,
-  ): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.work(turn);
-      yield* this.until(
-        () =>
-          this.leaf.pageClaim(pageDir).pipe(Effect.map((c) => isTurnOpen(c?.session))),
-        "the page's claim did not hold the user's turn open",
-      );
-      const claim = yield* claimedOf(this.leaf, pageDir);
-      return yield* requireValue(turnIdOf(claim.session), "claim has no open turn id");
-    });
-  }
+  ) {
+    yield* work(turn);
+    yield* until(
+      () => leaf.pageClaim(pageDir).pipe(Effect.map((c) => isTurnOpen(c?.session))),
+      "the page's claim did not hold the user's turn open",
+    );
+    const claim = yield* claimedOf(leaf, pageDir);
+    return yield* requireValue(turnIdOf(claim.session), "claim has no open turn id");
+  });
 
-  setup(
-    pageDir: string,
-    request: string = REQUEST,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.say(request);
-      yield* this.settle(
+  return {
+    session,
+    leaf,
+    trace,
+    approved,
+    runningCommands,
+    commands,
+    counted,
+    records: driver.records ?? Effect.succeed(trace),
+    hear,
+    idle,
+    say,
+    work,
+    listening,
+    failure,
+    until,
+    settle,
+    titled,
+    between,
+    passed,
+    awaitCommand,
+    userTurn,
+    setup: Effect.fnUntraced(function* (pageDir: string, request: string = REQUEST) {
+      yield* say(request);
+      yield* settle(
         () =>
-          Effect.gen({ self: this }, function* () {
-            const server = yield* this.leaf.runningServer(pageDir);
-            return server !== null && (yield* this.listening());
+          Effect.gen(function* () {
+            const server = yield* leaf.runningServer(pageDir);
+            return server !== null && (yield* listening);
           }),
         "setup: the page was not served with Leaf listening for the session",
       );
-    });
-  }
-
-  release(user: User): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      if (user.case === "working") yield* this.work();
+    }),
+    release: Effect.fnUntraced(function* (user: User) {
+      if (user.case === "working") yield* work();
       yield* user.release();
-      yield* this.settle(
+      yield* settle(
         () => Effect.succeed(true),
         "release: the turn that answered did not end",
       );
-    });
-  }
-
-  midTurn(
-    user: User,
-    pageDir: string,
-  ): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const turn = yield* this.userTurn(pageDir);
+    }),
+    midTurn: Effect.fnUntraced(function* (user: User, pageDir: string) {
+      const turn = yield* userTurn(pageDir);
       const comment = yield* user.comment("mid-turn");
-      yield* this.until(() => this.idle(), "mid-turn: the user's turn did not end");
+      yield* until(() => idle, "mid-turn: the user's turn did not end");
       yield* checkFlag(
         yield* user.answered("mid-turn"),
         "mid-turn: the user's turn ended without answering the comment",
@@ -2156,26 +2149,20 @@ export abstract class Terminal implements TerminalView {
         (yield* pickedUpTurns(pageDir, comment)).includes(turn),
         `mid-turn: the comment was not picked up in the user's turn ${turn}`,
       );
-      yield* this.settle(
+      yield* settle(
         () => user.answered("mid-turn"),
         "mid-turn: the comment was not answered",
       );
-      const claim = yield* claimedOf(this.leaf, pageDir);
+      const claim = yield* claimedOf(leaf, pageDir);
       yield* checkFlag(
         turnIdOf(claim.session) === turn,
         "mid-turn: the comment started a turn of its own",
       );
       return comment;
-    });
-  }
-
-  answeredTwice(
-    user: User,
-    pageDir: string,
-  ): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
+    }),
+    answeredTwice: Effect.fnUntraced(function* (user: User, pageDir: string) {
       const asked = yield* user.comment("answered-twice");
-      yield* this.settle(
+      yield* settle(
         () => user.answered("answered-twice"),
         "answered-twice: the agent did not ask its question",
       );
@@ -2197,10 +2184,10 @@ export abstract class Terminal implements TerminalView {
       const option = fragment.lfElements[optIdx]!;
       const label = option.attrs["label"] ?? option.attrs["id"] ?? "";
       const server = yield* requireValue(
-        yield* this.leaf.runningServer(pageDir),
+        yield* leaf.runningServer(pageDir),
         "no page server",
       );
-      const client = new PageClient(server.url);
+      const client = makePageClient(server.url);
       const words = String(
         (yield* client.post({
           kind: "reply",
@@ -2209,7 +2196,7 @@ export abstract class Terminal implements TerminalView {
           text: `Let's go with “${label}”.`,
         }))["id"],
       );
-      yield* this.until(
+      yield* until(
         () => pickedUpTurns(pageDir, words).pipe(Effect.map((t) => t.length > 0)),
         "answered-twice: the session did not take the words in",
       );
@@ -2227,7 +2214,7 @@ export abstract class Terminal implements TerminalView {
           answered: true,
         }))["id"],
       );
-      yield* this.settle(
+      yield* settle(
         () =>
           Effect.gen(function* () {
             const w = yield* answersFor(pageDir, words);
@@ -2245,9 +2232,8 @@ export abstract class Terminal implements TerminalView {
         replies.length === 1,
         `answered-twice: the pick has ${replies.length} answers, not one`,
       );
-      const pageState = yield* this.leaf.readPageState(pageDir);
-      const workflows = (pageState["workflows"] ?? []) as ReadonlyArray<JsonRecord>;
-      const owed = workflows
+      const pageState = yield* leaf.readPageState(pageDir);
+      const owed = pageState.workflows
         .map((item) => item["input"])
         .filter((inp) => inp === words || inp === pick);
       yield* checkFlag(
@@ -2269,60 +2255,48 @@ export abstract class Terminal implements TerminalView {
           : "the pick reached the session after the words") +
         `; the one answer: ${JSON.stringify(String(replies[0]!["text"] ?? "").slice(0, 200))}`
       );
-    });
-  }
-
-  escape(
-    user: User,
-    pageDir: string,
-  ): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const turn = yield* this.userTurn(pageDir);
-      yield* this.pressEscape!();
-      yield* this.settle(
-        () => this.listening(),
+    }),
+    escape: Effect.fnUntraced(function* (user: User, pageDir: string) {
+      const turn = yield* userTurn(pageDir);
+      yield* driver.pressEscape!();
+      yield* settle(
+        () => listening,
         "escape: the session did not settle listened for after Escape",
       );
-      const claim = yield* claimedOf(this.leaf, pageDir);
+      const claim = yield* claimedOf(leaf, pageDir);
       yield* checkFlag(
         turnIdOf(claim.session) === turn,
         "escape: a turn opened after Escape with no new input",
       );
-      const [presence, state] = yield* activityOf(this.leaf, pageDir);
+      const [presence, state] = yield* activityOf(leaf, pageDir);
       yield* checkFlag(
         presence === "here" && (state === "waiting" || state === "idle"),
         `escape: the page reads ${presence} and ${state}, not here and idle, after Escape`,
       );
-      const stayed = isTurnOpen((yield* this.leaf.pageClaim(pageDir))?.session, turn);
+      const stayed = isTurnOpen((yield* leaf.pageClaim(pageDir))?.session, turn);
       yield* user.comment("escape");
-      yield* this.settle(
+      yield* settle(
         () => user.answered("escape"),
         "escape: the comment was not answered",
       );
       return stayed;
-    });
-  }
-
-  edited(
-    user: User,
-    pageDir: string,
-  ): Effect.Effect<string, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
+    }),
+    edited: Effect.fnUntraced(function* (user: User, pageDir: string) {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const [first, second] = EDITED_NAMES;
       const release = pathService.join(pathService.dirname(pageDir), ".leaf-edited");
-      const turn = yield* this.userTurn(pageDir, heldTurn(release));
+      const turn = yield* userTurn(pageDir, heldTurn(release));
       const server = yield* requireValue(
-        yield* this.leaf.runningServer(pageDir),
+        yield* leaf.runningServer(pageDir),
         "no page server",
       );
       const comment = yield* postComment(server.url, "edited");
-      yield* this.until(
+      yield* until(
         () => pickedUpTurns(pageDir, comment).pipe(Effect.map((t) => t.includes(turn))),
         "edited: the user's turn was not handed the comment",
       );
-      yield* this.awaitCommand(
+      yield* awaitCommand(
         pathService.basename(release),
         "edited: the user's turn did not go on to its second command",
       );
@@ -2331,7 +2305,7 @@ export abstract class Terminal implements TerminalView {
         "edited: the user's turn answered the comment it was told to leave",
       );
       const edit = String(
-        (yield* new PageClient(server.url).post({
+        (yield* makePageClient(server.url).post({
           kind: "edit",
           message: comment,
           base: comment,
@@ -2339,9 +2313,9 @@ export abstract class Terminal implements TerminalView {
           text: nameManager(second),
         }))["id"],
       );
-      const since = yield* this.compact!();
+      const since = yield* driver.compact!();
       yield* toUserError(fs.writeFileString(release, ""));
-      yield* this.settle(
+      yield* settle(
         () => answersFor(pageDir, edit).pipe(Effect.map((r) => r.length > 0)),
         "edited: the edit was not answered",
       );
@@ -2389,24 +2363,24 @@ export abstract class Terminal implements TerminalView {
         `edited: the answer does not name ${second}\n${detail}`,
       );
       return detail;
-    });
-  }
-
-  quit(pageDir: string): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.leave!();
+    }),
+    quit: Effect.fnUntraced(function* (pageDir: string) {
+      yield* driver.leave!();
       yield* checkFlag(
-        !isSessionLive(yield* this.leaf.sessionRecord(this.session)),
+        !isSessionLive(yield* leaf.sessionRecord(session)),
         "quit: the session ended without Leaf's SessionEnd",
       );
       yield* checkFlag(
-        !(yield* this.leaf.claimIsActive(yield* this.leaf.pageClaim(pageDir))),
+        !(yield* leaf.claimIsActive(yield* leaf.pageClaim(pageDir))),
         "quit: the ended session's claim on the page is still active",
       );
       yield* checkFlag(
-        !(yield* this.listening()),
+        !(yield* listening),
         "quit: Leaf still listens for the ended session",
       );
-    });
-  }
-}
+    }),
+    ...(driver.pressEscape !== undefined ? { pressEscape: driver.pressEscape } : {}),
+    ...(driver.compact !== undefined ? { compact: driver.compact } : {}),
+    ...(driver.leave !== undefined ? { leave: driver.leave } : {}),
+  };
+};

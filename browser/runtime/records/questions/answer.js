@@ -58,8 +58,7 @@ function widgetStatic                                      (
          {
   const registered = get(widgetMetaAtom(tag))?.[name];
   if (typeof registered !== "function") return null;
-  const source =
-    (sourceNodeById(get, id)                             ) ?? addressableAt(id);
+  const source = sourceNodeById(get, id) ?? addressableAt(id);
   return {
     call: registered                              ,
     source,

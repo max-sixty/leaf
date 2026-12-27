@@ -348,7 +348,7 @@ const FindingSchema = Schema.Struct({
   text: Schema.String,
 }).annotate({ identifier: "Finding" });
 
-const WholePageStateSchema = Schema.Struct({
+export const WholePageStateSchema = Schema.Struct({
   page: Schema.String.annotateKey({ description: "canonical page directory" }),
   layer: LayerSchema,
   title: Schema.String,

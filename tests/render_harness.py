@@ -26,9 +26,6 @@ Playwright's default Chromium launch selects its separate headless shell. The
 matching build is installed once with `playwright install chromium --only-shell`.
 """
 
-import base64
-import difflib
-import gzip
 import hashlib
 import io
 import itertools
@@ -51,7 +48,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, wraps
 from pathlib import Path
-from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
@@ -60,13 +56,10 @@ import pytest
 from in_page import (
     copy_outcomes,
     draft_drawing,
-    focus,
     keyboard,
     landing,
     panel_motion,
     question_counts,
-    reader,
-    rest,
     tab_drafts,
     thread_reading,
     version_picker,
@@ -94,8 +87,6 @@ from page_probes import (
     evaluate_probe,
     holding_frames,
     install_window_errors,
-    leaf_frame,
-    placed,
     served,
     window_finding,
 )
@@ -116,7 +107,6 @@ from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
-    chromium_metrics,
     devtools,
     on_tab,
     open_menu,
@@ -200,8 +190,11 @@ ANCHOR_SOURCES = (
 )
 
 
-def stamp_page(page_dir: Path, html: str, text: str) -> dict:
-    """Save HTML as the next revision and stamp that exact source.
+def stamp_page(
+    page_dir: Path, html: str, text: str, *, page_files: dict[str, str] | None = None
+) -> dict:
+    """Save HTML, with any `page_files` under `page/` it changes, as the next revision
+    and stamp that exact source.
 
     The source and its stamp land in one step (`page stamp --replace`): a live tab
     reads state when its news names a changed source, and that read activates it,
@@ -211,12 +204,15 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
     order = max(list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")
     previous = authored_files(page_dir / "index.html", page_dir / "page")
+    changed = {
+        f"page/{name}": body.encode() for name, body in (page_files or {}).items()
+    }
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
     try:
         candidate.mkdir()
-        for name, data in previous.items():
+        for name, data in {**previous, **changed}.items():
             (candidate / name).parent.mkdir(parents=True, exist_ok=True)
             (candidate / name).write_bytes(data)
         (candidate / "index.html").write_text(source, encoding="utf-8")
@@ -245,23 +241,6 @@ def wait_for_revision(page, revision: int) -> None:
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
-
-
-def with_deck_keys(source: str) -> str:
-    """`source` with a slide deck's shortcut code on the document, as a page's inline
-    script adds it. Leaf runs a page's scripts once it has drawn the page
-    (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
-    asks nothing of the key does."""
-    script = """<script>
-window.deckHeard = [];
-document.addEventListener('keydown', (event) => {
-  window.deckHeard.push(event.key);
-  event.preventDefault();
-});
-</script>
-"""
-    return source.replace("</head>", f"{script}</head>", 1)
 
 
 # A widget whose module the page's presentation waits for. A page that holds it stands
@@ -520,7 +499,7 @@ TOKEN = "test-page-key"
 
 @cache
 def _leaf_bun() -> str:
-    """The Bun executable `bin/leaf` selects (`>= 1.4.5`)."""
+    """The Bun executable `bin/leaf` selects (`>= 1.5.0`)."""
     return subprocess.check_output(
         [str(ROOT / "bin" / "leaf"), "--root"],
         env={**os.environ, "BUN_OPTIONS": "--print process.execPath"},
@@ -763,7 +742,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
     Handed an example's path rather than its markup, it also lays in the three
     things that example ships beside itself: the media it names, external data,
     and the event log, where it has one. The log for the same reason
-    `test_page_fixtures_pass_check` reads one — a page is what its markup and its
+    `tests/e2e/journeys/interact-product.spec.ts` reads one — a page is what its markup and its
     current log make together, and a corpus that reads only the markup is reading
     half of it. A thread and any widget a message carries exist nowhere else, so
     without this every sweep is green over a page the user never gets.
@@ -1093,30 +1072,6 @@ def sending(page, what):
     round_trip(page)
 
 
-# The same arrangement for a test that holds the wire open with `page.route`, and the one
-# place the ledger is the wrong fact to state it over. The runtime counts a send as it
-# makes it, while the driver is handed the request over its own connection a beat later,
-# so `traffic.sends == 1` is already true while the route list is still empty and the
-# `held[0]` behind the wait raises IndexError on a machine loaded enough to lose that
-# beat. The same gap opens on a list of the requests the handler let through: the send is
-# counted before the route the handler would append even exists here. The list the test
-# goes on to read is what the wait belongs over, and `_until` cannot carry it: its only
-# wake-up is the ledger repainting, and a paused request paints nothing further, so a
-# route that lands after the send's paint would wait out the whole deadline. The browser's
-# own record already shows the send was made, so this repeats a driver call — the thing
-# that dispatches the route here — until the list has it.
-def long_press(page, point):
-    """Send what a touch engine sends as a press it holds becomes a long press, a
-    `contextmenu` at the finger, which Chromium's injected touch never sends. Says whether the page let the platform's menu
-    open."""
-    return page.evaluate(
-        """([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent(
-          'contextmenu', {bubbles: true, cancelable: true, composed: true,
-            pointerType: 'touch', clientX: x, clientY: y}))""",
-        [point["x"], point["y"]],
-    )
-
-
 # Design mode's legend, a box on each item the page names while the mode stands
 # (annotations/design.js): the mode as the page shows it.
 DESIGN_LEGEND = ".lf-legend-box"
@@ -1154,6 +1109,18 @@ def cursor_at(page, x, y):
     )
 
 
+# The same arrangement for a test that holds the wire open with `page.route`, and the one
+# place the ledger is the wrong fact to state it over. The runtime counts a send as it
+# makes it, while the driver is handed the request over its own connection a beat later,
+# so `traffic.sends == 1` is already true while the route list is still empty and the
+# `held[0]` behind the wait raises IndexError on a machine loaded enough to lose that
+# beat. The same gap opens on a list of the requests the handler let through: the send is
+# counted before the route the handler would append even exists here. The list the test
+# goes on to read is what the wait belongs over, and `_until` cannot carry it: its only
+# wake-up is the ledger repainting, and a paused request paints nothing further, so a
+# route that lands after the send's paint would wait out the whole deadline. The browser's
+# own record already shows the send was made, so this repeats a driver call — the thing
+# that dispatches the route here — until the list has it.
 def holding(page, held, count, what):
     """Wait until `held` has collected `count` requests the route put there. Call it
     before reading the list, since the ledger counts a send before the route's
@@ -1320,106 +1287,6 @@ def comment_note(page, holder):
     return page.locator(".lf-mark-note").nth(index)
 
 
-@contextmanager
-def _accessibility(page):
-    """Read nodes of the browser's accessibility tree, by selector, Playwright locator
-    (which reaches into shadow trees) or backend node: what a screen reader is given,
-    not the DOM attributes that asked for it."""
-    cdp = devtools(page)
-
-    def ax(selector=None, *, locator=None, subtree=False, **at):
-        if selector is not None:
-            root = cdp.send("DOM.getDocument")["root"]["nodeId"]
-            at = cdp.send("DOM.querySelector", {"nodeId": root, "selector": selector})
-        if locator is not None:
-            locator.evaluate("(node) => { window.__lfAccessibleNode = node; }")
-            held = cdp.send(
-                "Runtime.evaluate",
-                {
-                    "expression": """(() => {
-                      const node = window.__lfAccessibleNode;
-                      delete window.__lfAccessibleNode;
-                      return node;
-                    })()"""
-                },
-            )
-            at = {"objectId": held["result"]["objectId"]}
-        node = cdp.send(
-            "Accessibility.getPartialAXTree", {**at, "fetchRelatives": False}
-        )["nodes"][0]
-        if not subtree:
-            return node
-        nodes = {
-            n["nodeId"]: n for n in cdp.send("Accessibility.getFullAXTree")["nodes"]
-        }
-
-        def read(node):
-            children = [
-                reading
-                for child in node.get("childIds", [])
-                if child in nodes
-                for reading in read(nodes[child])
-            ]
-            if node.get("ignored"):
-                return children
-            return [
-                {
-                    "role": node["role"]["value"],
-                    "name": node.get("name", {}).get("value", ""),
-                    "value": node.get("value", {}).get("value", ""),
-                    "children": children,
-                }
-            ]
-
-        return read({**nodes[node["nodeId"]], "ignored": False})[0]
-
-    try:
-        yield ax
-    finally:
-        cdp.detach()
-
-
-def accessible_tree(locator):
-    """What a screen reader is given at and under the element `locator` names: the node
-    the browser's accessibility tree holds for it, as `role`, `name`, `value` and
-    `children`, each child read the same way, with each node the browser ignores
-    replaced by its children. A role locator can't stand in for it, since Playwright's
-    own reading misses `aria-hidden` on a shadow ancestor of slotted content, and reads
-    no value."""
-    with _accessibility(locator.page) as ax:
-        return ax(locator=locator, subtree=True)
-
-
-def accessible_details(page, selector):
-    """The names of what the element `selector` names as its details."""
-    with _accessibility(page) as ax:
-        return [
-            ax(backendNodeId=related["backendDOMNodeId"])["name"]["value"]
-            for prop in ax(selector).get("properties", [])
-            if prop["name"] == "details"
-            for related in prop["value"].get("relatedNodes", [])
-        ]
-
-
-def plant_quiet_word(page, selector, holding):
-    """Hang a word for a user listening (`.lf-quiet`, the shape a widget's quiet word
-    takes) at the end of the first `selector` element whose text holds `holding`, and
-    return it as a locator."""
-    page.evaluate(
-        """([selector, holding]) => {
-          const holder = [...document.querySelectorAll(selector)]
-            .find((el) => el.textContent.includes(holding));
-          const word = Object.assign(document.createElement('span'), {
-            id: 'planted-quiet', className: 'lf-ui lf-quiet', textContent: 'quiet word',
-          });
-          word.dataset.lfGen = '1';
-          holder.append(word);
-        }""",
-        [selector, holding],
-    )
-    return page.locator("#planted-quiet")
-
-
 # The other direction of the same trip. Nothing a test writes into the page directory
 # announces itself — a declared status, a changed wait lease, an appended event all reach
 # the page when it next reads — so an assertion made straight after the write is waiting
@@ -1537,34 +1404,6 @@ def hide_and_show(page):
       showAs("hidden");
       showAs("visible");
     }}""")
-
-
-def preferred_rest(page):
-    """The reader's choice of where the panel rests, from the host's cookie, or None
-    where the reader has made none."""
-    return page.evaluate(
-        """() => {
-          const kept = document.cookie.split("; ")
-            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
-          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
-        }"""
-    )
-
-
-# A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
-# with a `Tail`, a patch against that reading (`server/serving/tail.ts`). A test that
-# reads or rewrites the reading itself drops the header, so the server answers whole.
-def fetch_whole_state(route, **fetch):
-    """Fetch this state read, or this event with the state its answer carries, as a
-    whole reading; return the response and its body. `fetch` overrides the request
-    as `Route.fetch` takes it."""
-    headers = {
-        name: value
-        for name, value in route.request.headers.items()
-        if name != "leaf-held-basis"
-    }
-    response = route.fetch(headers=headers, **fetch)
-    return response, response.json()
 
 
 # A tab a test holds stale is stale only while nothing reaches it: a state read brings
@@ -1777,30 +1616,6 @@ _MODULE_TYPE_REFUSED = re.compile(
     r'\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a '
     r"disallowed MIME type"
 )
-
-
-# How Firefox words a request in CORS mode that got no usable answer, as every request
-# of an opaque frame such as a sample's is: an error for the request and, for a module,
-# a warning that the document may not run it.
-_CORS_LOAD_FAILED = re.compile(
-    r'\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at '
-    r'(\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: '
-    r"“([^”]+)”)"
-)
-
-
-def failed_load(problem):
-    """The address a browser problem says failed to load, or None: Chromium's console
-    error for a resource names it as its location, Firefox's warning for a module that
-    did not load names it in its words, and so do both lines Firefox writes for a
-    request in CORS mode."""
-    text = problem.values.get("text") or ""
-    if text.startswith("Failed to load resource:"):
-        return problem.values.get("url")
-    if module := _MODULE_LOAD_FAILED.match(text):
-        return module[1]
-    cors = _CORS_LOAD_FAILED.match(text)
-    return cors and (cors[1] or cors[2])
 
 
 def _named_problems(captured):
@@ -2217,18 +2032,6 @@ def http_error_console(status):
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
 
 
-EXPORT_BUNDLE = re.compile(
-    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
-)
-
-
-def export_bundle(exported: str) -> dict:
-    """The document and resources that `exported`, a `--runtime` export, unpacks."""
-    packed = EXPORT_BUNDLE.search(exported)
-    assert packed is not None
-    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
-
-
 def said(problem):
     """The first line of what the page itself said in a browser problem: a console
     entry, an uncaught exception, or a window error. None for a health sensor's
@@ -2476,15 +2279,6 @@ def panel_field(page):
     """The editor standing in the panel's field now: the page comment's (`name` is
     `comment`) or, while a thread's view is open, that thread's reply (`reply`)."""
     return page.locator(".lf-fp-field leaf-text")
-
-
-def field_press(page):
-    """The press the panel field's end offers while the field says its words at rest
-    (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
-    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and
-    the key that makes it the `kbd` after it."""
-    return page.locator(".lf-fp-field .lf-compose-press")
 
 
 def mode_exit(page):
@@ -2864,30 +2658,6 @@ def open_page(
         upgraded=upgraded,
     )
     return page
-
-
-def over_plain_http(browser, local_url):
-    """A context reading `local_url` by this machine's name over plain HTTP, as another
-    machine reads a page `leaf --host` serves, and the URL to open in it. Such a page is
-    no secure context, so it has no Clipboard API; the context may read the clipboard
-    back from `local_url`, which is one.
-
-    The browser lower-cases a URL's host, so the route rewrites that spelling to
-    loopback; the machine's name needn't resolve there, as on CI's macOS runner."""
-    host = gethostname().lower()
-    context = allow_clipboard(browser.new_context())
-
-    def fetch_from_loopback(route):
-        try:
-            response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
-        except PlaywrightError:
-            # The server stops before the context closes, and the page may still ask.
-            refuse(route)
-        else:
-            route.fulfill(response=response)
-
-    context.route(f"http://{host}:**/*", fetch_from_loopback)
-    return context, local_url.replace("127.0.0.1", host)
 
 
 def page_path(url):
@@ -3795,11 +3565,6 @@ def preview_parts(target, route="pointer"):
     return [part for part in parts if part]
 
 
-def preview_text(target):
-    """The words `target`'s tooltip shows a resting pointer, run together."""
-    return "".join(preview_parts(target))
-
-
 def resized(page, width, height):
     """Resize and wait for the page's listeners and rendering update.
 
@@ -3925,20 +3690,6 @@ def select_words(page, passage):
     locator.click(click_count=3, position={"x": x, "y": y})
 
 
-# The browser's speech recognizer, replaced at its boundary as tests/runtime's
-# dictation tests replace it: each instance records whether it was aborted, and a
-# test hears words through its `onresult`.
-FAKE_RECOGNITION = """
-window.lfRecognizers = [];
-window.SpeechRecognition = class {
-  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
-  start() { setTimeout(() => this.onstart?.()); }
-  stop() { setTimeout(() => this.onend?.()); }
-  abort() { this.aborted = true; }
-};
-"""
-
-
 def word_point(locator, word):
     """The middle of `word` where the browser drew it, first inside `locator`, so a
     gesture lands on letters rather than on blank space in a block's box. Text that
@@ -4048,88 +3799,6 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
     )
 
 
-def scroll_followers(writes, frames=None):
-    """The places a scroll writes on more than two of its `frames`, a gesture's frames
-    or a pass's steps, and on more than a third of them, as findings.
-
-    A position written from scroll events is written on every step, a frame behind the
-    browser, which carries a box that CSS lays out (an anchor, a sticky offset, a scroll
-    timeline) with the scroll itself. A state the scroll changes is written only where
-    the scroll crosses it, and a scroll crosses more as it goes further, as a section
-    shorter than a pass is current once each way for each of its two edges, or a tag
-    steps clear of each neighbour crossing beside it, so the scroll is allowed a share
-    of its frames. A write that changes nothing needs no reading here: the browser
-    fixture fails it wherever it happens (`write_watch.js`)."""
-    places = {}
-    for w in writes:
-        places.setdefault(w["key"], []).append(w)
-    found = []
-    for written in places.values():
-        first = written[0]
-        what = (
-            f"{first['type']} {first['attribute'] or ''} on {placed(first['target'])}"
-        )
-        on = {w["step"] for w in written}
-        if len(on) > max(2, (frames or 0) / 3):
-            found.append(f"{what} follows the scroll, written on {len(on)} steps")
-    return found
-
-
-def reader_state(page):
-    """Accessible content, controls, and their rendered boxes, plus focus and caret.
-
-    Compare two readings from the same journey, not a saved implementation snapshot.
-    Accessibility owns names, roles, values, and control states; Playwright's boxes
-    expose accessible element geometry, not every detail of painted text. Browser
-    focus affordances and visible fields' source/selection are read separately.
-    Hidden caches, wrapper classes, app-owned attributes, and equivalent styles are
-    irrelevant.
-    Node/listener retention belongs to `live_counts`, not this reading.
-    """
-    focused = page.locator(":focus")
-    native = reader.browser_state(page)
-    return [
-        *page.locator(":root").aria_snapshot(boxes=True).splitlines(),
-        "focus: "
-        + (focused.last.aria_snapshot(boxes=True) if focused.count() else "none"),
-        *("field: " + json.dumps(field) for field in native["fields"]),
-        *("keyboard stop: " + json.dumps(stop) for stop in native["stops"]),
-    ]
-
-
-def state_changes(before, after):
-    """Differences between two reader_state readings, with enough context to act."""
-    return [
-        line
-        for line in difflib.unified_diff(before, after, lineterm="", n=0)
-        if not line.startswith(("---", "+++", "@@"))
-    ]
-
-
-def live_counts(page):
-    """What the page's renderer holds after a full collection, as {what: count}: its DOM
-    nodes, those in its documents, comments included, and every detached node something
-    still retains, and its event listeners. A count that climbs across repetitions of one
-    gesture is a leak whether what it counts piles up in the page or behind it."""
-    with chromium_metrics(page) as metrics:
-        page.request_gc()
-        counts = metrics()
-    return {"nodes": counts["Nodes"], "event listeners": counts["JSEventListeners"]}
-
-
-def still_page(browser, url, width=1200):
-    """The page at `url` with reduced motion and a fixed wall-clock date.
-
-    Age labels stay fixed; timers, rendering and observer delivery still run. Tests
-    of timer behavior explicitly advance this context's controlled timer clock.
-    """
-    context = browser.new_context(
-        viewport={"width": width, "height": 900}, reduced_motion="reduce"
-    )
-    context.clock.set_fixed_time(time.time())
-    return open_page(browser, url, context=context)
-
-
 # The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
 # failed read and otherwise only repaints.
 TICK_MS = 2000
@@ -4144,90 +3813,6 @@ def ran_its_clock(page):
     page.evaluate(
         "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
     )
-
-
-# Two of the page's timer ticks (`TICK_MS`, host/state-feed.js), advanced explicitly so a
-# slow machine still executes the callbacks the reading covers.
-REST_SECONDS = 5
-
-
-def left_alone(page):
-    """Prepare a still_page and its Leaf frames for their reading: rendered, the focus
-    released and the pointer off its controls, and arrival notices retired. Advance its
-    controlled timer clock through every due callback while Date.now stays fixed.
-
-    The icon's peek also shows while the pointer rests on the icon or the
-    panel's field, or the focus on the icon, as after a press on the panel, so
-    both leave before the notices are waited out.
-    """
-
-    def prepare_children(parent):
-        for frame in parent.child_frames:
-            if leaf_frame(frame):
-                wait_until_ready(frame)
-                # A frame its parent doesn't draw has no rendering update to wait for:
-                # Firefox runs none in a hidden tab's frame, Chromium none in a closed
-                # disclosure's.
-                if frame.frame_element().evaluate("frame => frame.checkVisibility()"):
-                    rendered(frame)
-            prepare_children(frame)
-
-    rendered(page)
-    prepare_children(page.main_frame)
-    focus.release_focus(page)
-    page.mouse.move(2, 300)
-    deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-    # A passing notice stands in the panel's empty field or in the icon's peek
-    # (transport/notifications.js).
-    notice = (
-        ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])"
-    )
-    while any(frame.locator(notice).count() for frame in page.frames):
-        assert time.monotonic() < deadline, "the arrival notice never retired"
-        # still_page fixes Date.now but its timer clock otherwise runs in real time.
-        # Run every callback until the notice retires; fast_forward would skip ticks.
-        page.clock.run_for(100)
-    rendered(page)
-
-
-def at_rest(page):
-    """What the page does while nobody touches it, as findings: each place it writes,
-    each frame it asks for, each time it moves the focus, and each animation it runs
-    without end, in its own document and each one it frames, such as a live sample.
-
-    It starts once the still_page is `left_alone` and advances the timer clock through
-    `REST_SECONDS`, running each due callback. Frames are counted where they are asked
-    for, so a loop that writes nothing but still wakes the page every frame is named too."""
-    left_alone(page)
-    frames = page.frames
-    for frame in frames:
-        rest.arm(frame)
-    page.clock.run_for(REST_SECONDS * 1000)
-    findings = []
-    for frame in frames:
-        reading = rest.read(frame)
-        where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
-        places = {
-            f"{w['type']} {w['attribute'] or ''} on {placed(w['target'])}"
-            for w in reading["writes"]
-        }
-        findings += [
-            *(f"{place} written at rest{where}" for place in sorted(places)),
-            *(
-                f"a frame asked for {site} ran {n} times at rest{where}"
-                for site, n in reading["frames"].items()
-            ),
-            *(
-                [f"the focus moved {reading['focus']} times at rest{where}"]
-                if reading["focus"]
-                else []
-            ),
-            *(
-                f"{animation} runs without end{where}"
-                for animation in reading["endless"]
-            ),
-        ]
-    return findings
 
 
 def _browser_engine(browser) -> str:

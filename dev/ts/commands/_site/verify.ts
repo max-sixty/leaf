@@ -19,7 +19,7 @@ import {
   scopedRenderPage,
 } from "../../../../server/render/probes.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
-import { launchHeadlessShell } from "../../lib/browser.ts";
+import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import { checkFlag, type JourneyServices } from "../_journey/shared.ts";
 import {
@@ -365,58 +365,78 @@ export const shownIds = (state: Readonly<Record<string, unknown>>): Set<string> 
 };
 
 const SAVED_STATE_PAGE = `
-import json, os
-from pathlib import Path
-root = Path(os.environ["LEAF_SITE_ROOT"])
-manifest = json.loads((root / ${JSON.stringify(SITE_MANIFEST)}).read_text())
-page = root / manifest["pages"]["/examples/heat-loss"]["directory"]
+import fs from "node:fs";
+import path from "node:path";
+const root = process.env.LEAF_SITE_ROOT;
+const manifest = JSON.parse(fs.readFileSync(path.join(root, ${JSON.stringify(SITE_MANIFEST)}), "utf8"));
+const page = path.join(root, manifest.pages["/examples/heat-loss"].directory);
 `;
 
-/** Python script executed inside a verifier-owned container to seed private state. */
-const SAVED_STATE_FIXTURE = `${SAVED_STATE_PAGE}
-import urllib.request
-url = "http://127.0.0.1:8080/examples/heat-loss/"
-def ask(path, body=None):
-    data = None if body is None else json.dumps(body).encode()
-    request = urllib.request.Request(url + path, data, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(request) as response:
-        return json.load(response)
-def write(name, **event):
-    event = {"attempt": f"saved-state-{name}", "revision": active["revision"], **event}
-    answer = ask("api/event", event)
-    ask("_leaf/agent/fail", {"event": answer["event"]["id"], "failure": "startup_failed"})
-    return answer["event"]["id"]
-before = ask("api/state")["active"]["revision"]
-stylesheet = "#saved-state-recall { font-weight: 600; }\\n"
-(page / "page").mkdir(exist_ok=True)
-(page / "page/saved-state-recall.css").write_text(stylesheet)
-source = (page / "index.html").read_text()
-source = source.replace("</head>", '<link rel="stylesheet" href="/page/saved-state-recall.css"></head>')
-source = source.replace("</main>", '<p id="saved-state-recall">Saved private document</p></main>')
-(page / "index.html").write_text(source)
-state = ask("api/state")
-active = state["active"]
-if active["revision"] == before:
-    raise RuntimeError(f"the revised document did not activate: {state.get('source_error')}")
-choice = write("choice", kind="action", widget="heat-first", verb="choose", detail={"value": ["heat-opt-window"]}, answered=True)
-comment = write("comment", kind="comment", text="Saved before the container stopped.")
-active = ask("api/state")["active"]
-print(json.dumps({"revision": active["revision"], "revision_name": Path(active["url"]).name, "comment": comment, "choice": choice, "stylesheet": stylesheet}))
+/** Bun script executed inside a verifier-owned container to seed private state. */
+export const savedStateFixture = (origin = "http://127.0.0.1:8080"): string =>
+  `${SAVED_STATE_PAGE}
+const url = ${JSON.stringify(`${origin}/examples/heat-loss/`)};
+const ask = async (endpoint, body) => {
+  const response = await fetch(
+    url + endpoint,
+    body === undefined
+      ? undefined
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+  );
+  if (!response.ok) {
+    throw new Error(\`\${endpoint} returned \${response.status}: \${await response.text()}\`);
+  }
+  return response.json();
+};
+const before = (await ask("api/state")).active.revision;
+const stylesheet = "#saved-state-recall { font-weight: 600; }\\n";
+fs.mkdirSync(path.join(page, "page"), { recursive: true });
+fs.writeFileSync(path.join(page, "page", "saved-state-recall.css"), stylesheet);
+let source = fs.readFileSync(path.join(page, "index.html"), "utf8");
+source = source.replaceAll("</head>", '<link rel="stylesheet" href="/page/saved-state-recall.css"></head>');
+source = source.replaceAll("</main>", '<p id="saved-state-recall">Saved private document</p></main>');
+fs.writeFileSync(path.join(page, "index.html"), source);
+const state = await ask("api/state");
+let active = state.active;
+if (active.revision === before) {
+  throw new Error(\`the revised document did not activate: \${state.source_error}\`);
+}
+const write = async (name, event) => {
+  const answer = await ask("api/event", {
+    attempt: \`saved-state-\${name}\`,
+    revision: active.revision,
+    ...event,
+  });
+  await ask("_leaf/agent/fail", {
+    event: answer.event.id,
+    failure: "startup_failed",
+  });
+  return answer.event.id;
+};
+const choice = await write("choice", {
+  kind: "action",
+  widget: "heat-first",
+  verb: "choose",
+  detail: { value: ["heat-opt-window"] },
+  answered: true,
+});
+const comment = await write("comment", {
+  kind: "comment",
+  text: "Saved before the container stopped.",
+});
+active = (await ask("api/state")).active;
+console.log(JSON.stringify({
+  revision: active.revision,
+  revision_name: path.posix.basename(active.url),
+  comment,
+  choice,
+  stylesheet,
+}));
 `;
-
-const goToThreads = (page: Playwright.Page): Effect.Effect<void, CliError.UserError> =>
-  tryPw(async () => {
-    if (
-      (await page.locator(".lf-floating-panel").getAttribute("data-lf-open")) ===
-      "threads"
-    ) {
-      return;
-    }
-    await page.evaluate("document.activeElement?.blur()");
-    await page.keyboard.press("g");
-    await page.keyboard.press("Shift+t");
-    await page.locator('.lf-fp-view[data-lf-route="threads"]').waitFor();
-  }, "opening Threads view");
 
 const verifySavedState = Effect.fn("site.verify.savedState")(function* (
   browser: Playwright.Browser,
@@ -439,13 +459,13 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
     `fixture allocated ${allocated.length} page containers`,
   );
   const container = allocated[0]!;
-  const seeded = yield* worker.python<{
+  const seeded = yield* worker.bun<{
     readonly revision: number;
     readonly revision_name: string;
     readonly comment: string;
     readonly choice: string;
     readonly stylesheet: string;
-  }>(container, SAVED_STATE_FIXTURE);
+  }>(container, savedStateFixture());
 
   const warmProfile = yield* Effect.scoped(
     Effect.gen(function* () {
@@ -479,9 +499,9 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
   // record, just as a replacement container must. Published baseline assets stay
   // intact. The container stops first, since its server would publish the emptied
   // files as the session's own change.
-  const pagePath = yield* worker.python<string>(
+  const pagePath = yield* worker.bun<string>(
     container,
-    `${SAVED_STATE_PAGE}print(json.dumps(str(page)))\n`,
+    `${SAVED_STATE_PAGE}console.log(JSON.stringify(page));\n`,
   );
   yield* worker.stop(container);
   yield* worker.empty(container, [
@@ -615,16 +635,16 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
         wokenList.length === 1,
         `expected one woken container, found ${wokenList.length}`,
       );
-      const sourceRestored = yield* worker.python<boolean>(
+      const sourceRestored = yield* worker.bun<boolean>(
         wokenList[0]!,
-        `${SAVED_STATE_PAGE}print(json.dumps('saved-state-recall' in (page / 'index.html').read_text()))\n`,
+        `${SAVED_STATE_PAGE}console.log(JSON.stringify(fs.readFileSync(path.join(page, "index.html"), "utf8").includes("saved-state-recall")));\n`,
       );
       yield* checkFlag(sourceRestored, "the next write lost the private source");
 
       // Opening the thread focuses its reply box, and a text box's focus starts the
       // session's container (`prewarmContainer`), so it comes after the reads and
       // the write above, which must each find the container stopped.
-      yield* goToThreads(page);
+      yield* tryPw(() => goToThreads(page), "opening Threads view");
       yield* tryPw(
         () =>
           page

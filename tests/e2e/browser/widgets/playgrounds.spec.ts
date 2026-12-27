@@ -1350,6 +1350,25 @@ test("words sent while the next version waits do not come back", async ({
   await consumeBrowserErrors(page, { code: "words-left-screen" });
 });
 
+test("a slider's number reads as the words around it do", async ({ page, serve }) => {
+  await openDoc(
+    serve,
+    page,
+    "Rows",
+    `<h1>Rows</h1><lf-playground id="rows" controls="rail" label="How many rows?"><form>
+<label>Rows <input type="range" name="row" min="1" max="9" value="4"></label>
+<p id="beside"><output for="row">4</output> ms</p><button>Use it</button></form>
+<output name="summary">Draw <output for="row">4</output> rows.</output></lf-playground>`,
+  );
+  const look = (selector: string) =>
+    page.locator(selector).evaluate((node) => {
+      const { color, fontFamily, fontSize } = getComputedStyle(node);
+      return { color, fontFamily, fontSize };
+    });
+  expect(await look("#beside output")).toEqual(await look("#beside"));
+  expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
+});
+
 test("a number beside a slider follows it after a save changes it", async ({
   page,
   serve,
@@ -4482,8 +4501,14 @@ test("an explorer's settings show on the user's other device", async ({
   await expect(first.getByLabel("Points")).toHaveValue("64");
 });
 
-for (const reloads of [false, true])
-  test(`a setting that reaches the server late leaves the words typed on another device (reloads=${reloads})`, async ({
+for (const then of [
+  "",
+  ", after a reload",
+  ", but for one taken back",
+  ", but for one unticked",
+  ", with one unticked and restored",
+])
+  test(`settings that reach the server late leave the words typed on another device${then}`, async ({
     browser,
     page,
     serve,
@@ -4514,18 +4539,79 @@ for (const reloads of [false, true])
         .toBeGreaterThan(0);
     }
     await sending(page, "the note", () => note.fill("Side door"));
+    const reloads = then.includes("reload");
     if (reloads) await reloadReady(phone);
+    const wide = !then.includes("but for");
+    if (then.includes("unticked")) await phone.getByLabel("Wide").uncheck();
+    if (/back|restored/.test(then)) await phone.keyboard.press("ControlOrMeta+z");
+    await expect(phone.getByLabel("Wide")).toBeChecked({ checked: wide });
     await phone.unroute("**/api/event", refuse);
 
-    const all = { lit: true, wide: true, note: "Side door" };
+    const all = { lit: true, ...(wide && { wide }), note: "Side door" };
     await expect.poll(() => lastValues(served)).toEqual([all]);
     for (const device of [page, phone]) {
       await expect(device.getByLabel("Note")).toHaveValue("Side door");
-      for (const name of ["Lit", "Wide"])
-        await expect(device.getByLabel(name)).toBeChecked();
+      await expect(device.getByLabel("Lit")).toBeChecked();
+      await expect(device.getByLabel("Wide")).toBeChecked({ checked: wide });
     }
     if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
+
+const ORDERS = leafPage(
+  "Orders",
+  `<h1>Orders</h1><lf-playground id="orders" label="Packing"><form>${["Arch", "Jars", "Urns"].map((name) => `<label>${name} <select name="${name.toLowerCase()}"><option>To pack</option><option>Ready</option></select></label>`).join("")}</form></lf-playground>`,
+);
+const order = (page: Page, name: string) =>
+  page.locator(`select[name="${name.toLowerCase()}"]`);
+const keptActs = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.includes("lf-unsent-act:"))
+      .join(),
+  );
+async function markOffline(page: Page, name: string, state = "Ready") {
+  const before = await keptActs(page);
+  await order(page, name).selectOption(state);
+  await page.getByRole("heading", { name: "Orders" }).click();
+  await expect.poll(() => keptActs(page)).not.toBe(before);
+}
+async function undoMark(page: Page, name: string, state = "To pack") {
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(order(page, name)).toHaveValue(state);
+}
+
+for (const undoes of [false, true])
+  for (const leaves of ["reloads", "closes"])
+    test(
+      `marks made without a signal last as the tab ${leaves} (undoes=${undoes})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await openLive(serve, page, ORDERS);
+        await sending(page, "the jars", () =>
+          order(page, "Jars").selectOption("Ready"),
+        );
+        await roundTrip(page);
+        await page.route("**/api/**", refuse);
+        await markOffline(page, "Arch");
+        if (undoes) {
+          await markOffline(page, "Jars", "To pack");
+          await undoMark(page, "Jars", "Ready");
+        }
+        await expect(order(page, "Arch")).toHaveValue("Ready");
+        const again = leaves === "closes" ? await page.context().newPage() : page;
+        if (leaves === "closes") {
+          await page.close();
+          await openPage(again, served.url);
+        } else {
+          await page.unroute("**/api/**", refuse);
+          await reloadReady(page);
+        }
+        const marked = { arch: "Ready", jars: "Ready" };
+        await expect.poll(() => lastValues(served)).toEqual([marked]);
+        for (const name of ["Arch", "Jars"])
+          await expect(order(again, name)).toHaveValue("Ready");
+      },
+    );
 
 test("a setting that comes with a new version shows on the other device", async ({
   browser,
@@ -5625,4 +5711,44 @@ test("a finger on an option sets it, under words that stand on the page", async 
   await dwelt(page);
   await expect(page.locator("#said")).toHaveText("loud at 30");
   await expect(page.locator(PICTURES)).toHaveCount(0);
+});
+
+// Each save leaves the page to keep the words and what the log held as they were typed.
+test("words typed as a save lands survive a reload where the tab's storage has room for one copy", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Van",
+    `<h1>Van</h1><lf-playground id="van" label="Van" controls="top"><form>
+<label id="story">Story <textarea name="story"></textarea></label>
+<button>Book it</button></form><p>Preview</p></lf-playground>`,
+  );
+  const story = page.getByLabel("Story");
+  const long = "Two short. ".repeat(2000);
+  const posts: Route[] = [];
+  await page.route("**/api/event", (route) => void posts.push(route));
+  await story.fill(long);
+  await expect.poll(() => posts.length).toBe(1);
+  // Leaves the store less room than another copy of the words takes.
+  await page.evaluate((room) => {
+    let filler = "x".repeat(1 << 18);
+    for (let n = 0; filler; n += 1)
+      try {
+        sessionStorage.setItem(`filler-${n}`, filler);
+      } catch {
+        filler = filler.slice(filler.length >> 1).slice(1);
+      }
+    sessionStorage.setItem("filler-0", "x".repeat((1 << 18) - room));
+  }, long.length / 2);
+  await story.press("End");
+  await story.pressSequentially("Ribbon");
+  await posts[0]!.continue();
+  await expect.poll(async () => (await readTraffic(page)).acked).toBe(1);
+  await story.pressSequentially(" ran out");
+  await page.route("**/api/event", refuse);
+  await reloadReady(page);
+  await expect(story).toHaveValue(`${long}Ribbon ran out`);
 });

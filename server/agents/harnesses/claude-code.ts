@@ -9,6 +9,7 @@ import {
   FileSystem,
   Option,
   Path,
+  type PlatformError,
   Predicate,
   Schema,
 } from "effect";
@@ -18,6 +19,7 @@ import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
+import type { RecordCorruptError } from "../../storage/records";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
 import {
@@ -423,7 +425,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return false;
       });
 
-    const movedFrom = (harness: HarnessInstance): Effect.Effect<string | null> =>
+    const movedFrom = (
+      harness: HarnessInstance,
+    ): Effect.Effect<string | null, RefusedError> =>
       owner(harness).pipe(
         Effect.flatMap((resolved) => {
           if (resolved.kind !== "job") return Effect.succeed(null);
@@ -437,7 +441,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
             ),
           );
         }),
-        Effect.orElseSucceed(() => null),
       );
 
     const readInboundSetting = (
@@ -610,16 +613,16 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         Effect.provideService(Path.Path, pathService),
       );
 
-    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
+    const normalizeHookPayload = (
+      payload: HookPayload,
+    ): Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const prompt = payload.prompt_id ?? "";
         if (!prompt || payload.hook_event_name === "SessionStart") {
           return payload;
         }
         const sid = payload.session_id ?? "";
-        const record = sid
-          ? yield* sessions.readLifecycle(sid).pipe(Effect.orElseSucceed(() => null))
-          : null;
+        const record = sid ? yield* sessions.readLifecycle(sid) : null;
         return { ...payload, turn_id: claudeCodeTurn(prompt, record) };
       });
 

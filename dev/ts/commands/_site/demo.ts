@@ -28,6 +28,7 @@ import { HookTransport } from "../../../../server/agents/hook-transport.ts";
 import { Hooks } from "../../../../server/agents/hooks.ts";
 import { Sessions } from "../../../../server/agents/sessions.ts";
 import { Thread } from "../../../../server/agents/thread.ts";
+import { ServerStartResultSchema } from "../../../../server/commands/server.ts";
 import { LiveLayer } from "../../../../server/live-layer.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
@@ -45,15 +46,16 @@ import {
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
+import type * as QuotesMod from "../../../leaf_dev/in_page/quotes.ts";
 import {
-  callInPage,
+  inPage,
   launchHeadlessShell,
   openTab,
   settle,
   takeScreenshot,
   type ViewportWindow,
 } from "../../lib/browser.ts";
-import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
+import { asUserError, decodeJson, tryAsync, userError } from "../../lib/cli.ts";
 import { publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { packageSelectionArgs, sourcePackages } from "../../lib/page-fixtures.ts";
 import { collectText, runChecked } from "../../lib/process.ts";
@@ -103,33 +105,16 @@ const revisedDemoSource = (original: string): string => {
   return original.replace(pattern, DEMO_REVISED);
 };
 
-const QUOTES_MOD = "dev/leaf_dev/in_page/quotes.js";
-
-interface DemoBrowserGlobal {
-  scrollBy(x: number, y: number): void;
-  readonly document: {
-    querySelector(selector: string): { readonly content?: string } | null;
-  };
-  readonly CSS: {
-    readonly highlights: {
-      get(name: string): { readonly size: number } | undefined;
-    };
-  };
-}
+const quotesInPage = inPage<typeof QuotesMod>("dev/leaf_dev/in_page/quotes.js");
 
 const revisionEqualsFn = (expected: string): boolean =>
-  (globalThis as unknown as DemoBrowserGlobal).document.querySelector(
-    'meta[name="lf-revision"][data-lf-runtime]',
-  )?.content === expected;
+  document.querySelector<HTMLMetaElement>('meta[name="lf-revision"][data-lf-runtime]')
+    ?.content === expected;
 
 const selectText = (page: Playwright.Page, selector: string, text: string) =>
   Effect.gen(function* () {
-    const selected = yield* callInPage<string | null>(
-      page,
-      QUOTES_MOD,
-      "selectWords",
-      selector,
-      text,
+    const selected = yield* tryAsync(() =>
+      quotesInPage.call("selectWords", page, selector, text),
     );
     if (selected !== text) {
       return yield* userError(
@@ -201,38 +186,24 @@ const spawnWaitProcess = (
     };
   });
 
-interface DeliveryEvent {
-  readonly id: string;
-  readonly kind: string;
-}
+type DemoWaiter = Effect.Success<ReturnType<typeof makeDemoWaiter>>;
 
 /**
  * One background `leaf wait`, taking each delivery as Claude Code's hooks do:
  * reads the delivered batch, records delivery, and rearms the wait.
  */
-export class DemoWaiter {
-  private handle: WaitProcessHandle;
-  private readonly sessionId: string;
-  private readonly env: Readonly<Record<string, string>>;
+export const makeDemoWaiter = Effect.fnUntraced(function* (options: {
+  readonly sessionId: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly handle: WaitProcessHandle;
+}) {
+  const { sessionId, env } = options;
+  const handleRef = yield* Ref.make(options.handle);
 
-  constructor(options: {
-    readonly sessionId: string;
-    readonly env: Readonly<Record<string, string>>;
-    readonly handle: WaitProcessHandle;
-  }) {
-    this.sessionId = options.sessionId;
-    this.env = options.env;
-    this.handle = options.handle;
-  }
-
-  receive = (): Effect.Effect<
-    ReadonlyArray<DeliveryEvent>,
-    CliError.UserError,
-    HookTransport | Delivery | Sessions
-  > => {
-    const self = this;
-    return Effect.gen(function* () {
-      const { code, stdout, stderr } = yield* self.handle.wait;
+  return {
+    receive: Effect.gen(function* () {
+      const handle = yield* Ref.get(handleRef);
+      const { code, stdout, stderr } = yield* handle.wait;
 
       let batches: ReadonlyArray<{
         readonly events?: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -243,7 +214,7 @@ export class DemoWaiter {
         const delivery = yield* Delivery;
         const sessions = yield* Sessions;
         const [plans] = yield* hookTransport
-          .readPlans(self.sessionId)
+          .readPlans(sessionId)
           .pipe(Effect.mapError(asUserError));
         const planned = plans
           .map((p) => p.batch)
@@ -252,11 +223,11 @@ export class DemoWaiter {
           .recordDelivery(planned)
           .pipe(Effect.mapError(asUserError));
         const record = yield* sessions
-          .readLifecycle(self.sessionId)
+          .readLifecycle(sessionId)
           .pipe(Effect.mapError(asUserError));
         if (record !== null) {
           yield* delivery
-            .receiveHeld(recorded, self.sessionId, record)
+            .receiveHeld(recorded, sessionId, record)
             .pipe(Effect.mapError(asUserError));
         }
         batches = recorded.batches;
@@ -271,22 +242,13 @@ export class DemoWaiter {
         id: String(ev["id"] ?? ""),
         kind: String(ev["kind"] ?? ""),
       }));
-    });
+    }),
+    rearm: spawnWaitProcess(["wait"], env).pipe(
+      Effect.flatMap((next) => Ref.set(handleRef, next)),
+    ),
+    stop: Ref.get(handleRef).pipe(Effect.flatMap((h) => h.stop)),
   };
-
-  rearm = (): Effect.Effect<
-    void,
-    CliError.UserError,
-    Scope.Scope | ChildProcessSpawner.ChildProcessSpawner
-  > => {
-    const self = this;
-    return Effect.gen(function* () {
-      self.handle = yield* spawnWaitProcess(["wait"], self.env);
-    });
-  };
-
-  stop = (): Effect.Effect<void> => this.handle.stop;
-}
+});
 
 interface PageStateResponse extends HeldServerState {
   readonly activity: { readonly presence: string };
@@ -453,7 +415,7 @@ const timeCard = (browser: Playwright.Browser, still: Uint8Array, words: string)
           <p>${words}</p>`,
         ),
       );
-      return yield* takeScreenshot(page);
+      return yield* tryAsync(() => takeScreenshot(page));
     }),
   );
 
@@ -473,19 +435,14 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
     Effect.gen(function* () {
       const state = yield* fetchState(page, url);
       yield* waitUntilReady(page, state).pipe(Effect.mapError(asUserError));
-      frames.push([yield* takeScreenshot(page), duration]);
+      frames.push([yield* tryAsync(() => takeScreenshot(page)), duration]);
     });
 
   yield* waitForListening(page, url);
   yield* tryAsync(() =>
-    page
-      .locator("#plan-request")
-      .evaluate((step: { getBoundingClientRect(): { readonly top: number } }) => {
-        (globalThis as unknown as DemoBrowserGlobal).scrollBy(
-          0,
-          step.getBoundingClientRect().top - 8,
-        );
-      }),
+    page.locator("#plan-request").evaluate((step) => {
+      scrollBy(0, step.getBoundingClientRect().top - 8);
+    }),
   );
   yield* selectText(page, DEMO_STEP, "This happens in the");
   yield* shot(250);
@@ -502,20 +459,18 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
   yield* shot(400);
   yield* tryAsync(async () => {
     await page.keyboard.insertText(DEMO_COMMENT);
-    await page.waitForFunction(() => {
-      const g = globalThis as unknown as DemoBrowserGlobal;
-      return (
-        g.document.querySelector(".lf-anchored-comment-box-draft") !== null &&
-        (g.CSS.highlights.get("lf-pending")?.size ?? 0) > 0
-      );
-    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".lf-anchored-comment-box-draft") !== null &&
+        (CSS.highlights.get("lf-pending")?.size ?? 0) > 0,
+    );
   });
   yield* shot(2900);
 
   yield* tryAsync(() =>
     page.locator(".lf-response-control").press("ControlOrMeta+Enter"),
   );
-  const events = yield* waiter.receive();
+  const events = yield* waiter.receive;
   const comment = events.find((e) => e.kind === "comment");
   if (!comment) return yield* userError("the demo waiter received no comment event");
   yield* waitForTitle(pageDir, moduleFailure);
@@ -556,7 +511,7 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
       { text: DEMO_REPLY, quote: DEMO_REVISED },
     )
     .pipe(Effect.mapError(asUserError));
-  yield* waiter.rearm();
+  yield* waiter.rearm;
   yield* tryAsync(() =>
     page.getByText(DEMO_REPLY, { exact: true }).first().waitFor({ state: "visible" }),
   );
@@ -571,7 +526,7 @@ const shootCard = (browser: Playwright.Browser, url: string) =>
       yield* tryAsync(() => page.goto(url));
       const state = yield* waitForListening(page, url);
       const rev = renderedRevision(url, state);
-      yield* tryAsync(async () => {
+      return yield* tryAsync(async () => {
         await page.waitForFunction(revisionEqualsFn, String(rev));
         await page
           .locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -580,9 +535,9 @@ const shootCard = (browser: Playwright.Browser, url: string) =>
         await page.waitForSelector(
           ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]",
         );
+        await settle(page);
+        return takeScreenshot(page);
       });
-      yield* settle(page);
-      return yield* takeScreenshot(page);
     }),
   );
 
@@ -625,30 +580,30 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
             "utf8",
           );
           yield* run(["page", "stamp", pageDir, "--text", "Plan for account deletion"]);
-          const started = JSON.parse(yield* run(["server", "start", pageDir])) as {
-            readonly url: string;
-          };
+          const started = yield* decodeJson(
+            ServerStartResultSchema,
+            yield* run(["server", "start", pageDir]),
+            "server start",
+          );
 
-          const waiter = new DemoWaiter({
+          const waiter = yield* makeDemoWaiter({
             sessionId,
             env: demoEnv,
             handle: yield* spawnWaitProcess(["wait", pageDir], demoEnv),
           });
           let stopped = false;
           yield* Effect.addFinalizer(() =>
-            waiter
-              .stop()
-              .pipe(
-                Effect.andThen(
-                  stopped
-                    ? Effect.void
-                    : run(["server", "stop", pageDir]).pipe(
-                        Effect.catch((err) =>
-                          Console.error(`demo server stop failed: ${err.message}`),
-                        ),
+            waiter.stop.pipe(
+              Effect.andThen(
+                stopped
+                  ? Effect.void
+                  : run(["server", "stop", pageDir]).pipe(
+                      Effect.catch((err) =>
+                        Console.error(`demo server stop failed: ${err.message}`),
                       ),
-                ),
+                    ),
               ),
+            ),
           );
 
           const browser = yield* launchHeadlessShell();
@@ -664,7 +619,7 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
           );
           const demoGif = yield* encodeGif(frames, scratch);
           const cardPng = yield* shootCard(browser, started.url);
-          yield* waiter.stop();
+          yield* waiter.stop;
           yield* run(["server", "stop", pageDir]);
           stopped = true;
           return { "demo.gif": demoGif, "session-card.png": cardPng } as const;

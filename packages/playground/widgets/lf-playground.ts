@@ -1235,6 +1235,8 @@ const Model = Schema.Struct({
   logged: Values,
   sent: Schema.NullOr(Values),
   unsent: Schema.Boolean,
+  /** What `mine` was before its last change, which an undo puts back. */
+  had: Values,
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
    *  and what they left there. */
   replaced: Schema.NullOr(
@@ -1302,7 +1304,7 @@ const heldIn = ({ kept }: Props) =>
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props: Props, model: Model, mine: Values) =>
   [
-    { ...model, mine, unsent: true, acted: true },
+    { ...model, mine, had: model.mine, unsent: true, acted: true },
     [Pause.make(), ...hold(props, { mine, logged: model.logged })],
   ] as const;
 
@@ -1506,6 +1508,7 @@ export const Playground = Html.component({
       logged: held?.logged ?? tunedIn(props.state),
       sent: null,
       unsent: Boolean(held),
+      had: {},
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
@@ -1556,7 +1559,7 @@ export const Playground = Html.component({
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
-      const { mine, logged, sent, unsent } = $.model;
+      const { mine, logged, sent, unsent, had } = $.model;
       const next = tunedIn($.props.state);
       // The page shows what this tab gave the log at once.
       if (sent && same(sent, next))
@@ -1568,7 +1571,9 @@ export const Playground = Html.component({
         const over =
           held &&
           !same(held.mine, next) &&
-          (!sent || same(rebased(logged, held.mine, next), held.mine));
+          (!sent ||
+            same(had, next) ||
+            same(rebased(logged, held.mine, next), held.mine));
         return $.evolve({
           mine: next,
           ...(!sent && { logged: next }),
@@ -1585,8 +1590,8 @@ export const Playground = Html.component({
     // since over it, and goes again where another device's settings had come first.
     Recorded: ($, { values, admitted }) => {
       const { mine, logged, sent, unsent } = $.model;
-      // A later one holds the whole form too.
-      if (!sent || !same(values, sent)) return $;
+      // A later one holds the whole form too, and can hold the same settings.
+      if (values !== sent) return $;
       const now = tunedIn($.props.state);
       const settled = $.evolve({ sent: null, logged: now });
       if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));

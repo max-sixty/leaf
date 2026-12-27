@@ -182,8 +182,8 @@ Leaf alone.
 
 Every provider runs in a fresh workspace outside the repository, under a home of its
 own using only the host's login, so runs spend the signed-in accounts'
-usage and never an API key. `dev/arms.json` pins
-the author and judge models.
+usage and never an API key. `models` and `judge_models` in `dev/arms.json` pin the
+author and judge models.
 
 On Linux, only Claude Code's single turns get a `/tmp` of their own, through Bubblewrap,
 which `leaf-dev setup` installs. Every other session there shares the machine's, so run

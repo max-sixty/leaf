@@ -26,7 +26,7 @@ pnpm run eval:view
 
 Running `eval:legibility` captures the views from this working tree into
 `.tmp/control-legibility/` via `views.py`, then runs Promptfoo on the host's signed-in
-login (pinned in `dev/arms.json`) and writes `results.json`
+login (`models` and `judge_models` in `dev/arms.json`) and writes `results.json`
 there. Set `EVAL_HARNESS` and `EVAL_JUDGE_HARNESS` to select the reader and judge
 harnesses (`dev/leaf_dev/ask.mjs`). To capture screenshots and `tests.json` without
 calling any model:

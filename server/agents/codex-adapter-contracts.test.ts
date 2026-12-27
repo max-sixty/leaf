@@ -4,9 +4,8 @@
  * state machine (`server/agents/codex.ts`, `codex-adapter.ts`, `codex-dialog.ts`,
  * `codex-transcript.ts`, `hook-transport.ts`, `hooks.ts`, `delivery.ts`).
  *
- * Covers the uncovered contracts retired from `tests/model/test_codex_adapter.py`
- * without overlapping `server/integration/codex-adapter.test.ts` or
- * `server/agents/hooks.test.ts`. Runs deterministically with `TestClock`, fake
+ * Covers what `server/integration/codex-adapter.test.ts` and
+ * `server/agents/hooks.test.ts` leave out. Runs deterministically with `TestClock`, fake
  * `ChildProcessSpawner`, and fake local Unix App Server.
  */
 import { BunServices } from "@effect/platform-bun";

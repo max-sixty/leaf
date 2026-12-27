@@ -1762,10 +1762,6 @@ export const onThisPage = (
 export interface AdmitEventOptions {
   /** Explicit RFC 3339 timestamp stamped uniformly onto admitted events. */
   readonly now: string;
-  /** Optional deterministic id allocator (defaults to `newEventId`). */
-  readonly allocateId?: (
-    events: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  ) => string;
   /** Optional explicit agent identity applied via `voiced`. */
   readonly voice?: AgentVoice;
 }
@@ -1783,10 +1779,9 @@ export const admitEvent = (
   options: AdmitEventOptions,
 ): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
-  const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
-    id: Object.hasOwn(input, "id") ? String(input["id"]) : allocateId(events),
+    id: Object.hasOwn(input, "id") ? String(input["id"]) : newEventId(events),
     ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : options.now,
     seq: nextSeq,
   };

@@ -68,7 +68,11 @@ class Troubles:
         if thing == "ed" and p.chance(50):
             return self.agent_writes_file(0, also=p.chance(30))
         near = thread["on"] if thread else thing
+        if near == "dr" and self.holds and p.chance(60):
+            self.rewrite_letter(p)
         what = self.source.change(p, near)
+        if self.source.restated == {"dr"}:
+            what += ", and restate dr"
         self.save()
         self.rewrote()
         if p.chance(20):
@@ -79,6 +83,21 @@ class Troubles:
         self.say("  the agent writes:", what)
         # Its first words say what kind it was, and the rest which thing.
         return "the agent writes: " + ", and ".join(" ".join(x.split()[:-1]) for x in what.split(", and "))
+
+    def rewrite_letter(self, p):
+        """The next version puts its own letter in place of what stands (`restated`). An
+        agent that knows of a save writes on from it, so no word of the person's goes. One
+        that doesn't writes from its own last version, and Leaf holds that back."""
+        saves = [e for e in self.standing() if e.get("widget") == "dr" and e.get("verb") == "edit"]
+        if saves:
+            knows = saves[-1]["id"] in self.told()
+            if not knows and p.chance(50):
+                ran = self.leaf.run("task", "status", self.leaf.page, saves[-1]["id"], "running", "--text", "Reading your edit.")
+                knows = ran.code == 0
+                self.count_as("the agent takes up a saved letter")
+            if knows:
+                self.source.take_up(saves[-1]["detail"]["value"])
+        self.source.rewrites = True
 
     def agent_writes_file(self, line, also=False):
         """Some words more on a line of the file, and on the other end of it."""

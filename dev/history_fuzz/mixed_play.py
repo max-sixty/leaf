@@ -92,6 +92,8 @@ class Play(Troubles):
         self.undos = 0
         # The act whose box a person has open, and what words a second comment is to be on.
         self.box = self.same = None
+        # Which device last typed in each box, and when.
+        self.hands: dict[tuple, tuple] = {}
         # The agent's words in the file, each with its line, less those chosen against.
         self.wrote: list[tuple] = []
         self.against: set[str] = set()
@@ -99,6 +101,8 @@ class Play(Troubles):
         self.hurts = 0
         # Whether a form was set on one device and written anew as another was away.
         self.form_asleep = False
+        # Whether this Leaf holds a rewrite back for a save the agent doesn't know (#12096).
+        self.holds = all("unmerged" in (x / "server/source/registry.ts").read_text() for x in mixed_leaf.COPIES)
         # Letters and forms the agent has written anew.
         self.rewritten: set[str] = set()
         # Saves of the letter that a version was written over before the agent read them.
@@ -292,7 +296,7 @@ class Play(Troubles):
         ending = ending or p.by_weight({"send": 11, "leave": 3, "leave, undo": 2, "leave, keys": 3, "elsewhere": 1, "stay": 2, "reload": 1, "reload, away": 2})
         self.typed[word] = entry = {
             "kind": name, "place": place, "thing": thing, "device": d.name, "state": "typing", "quote": got.get("quote"), "also": got.get("also"),
-            "thread": got.get("thread"), "name": got.get("name"), "moment": moment, "ending": ending, "trouble": "none", "engine": d.engine, "hand": d.hand,
+            "thread": got.get("thread"), "name": got.get("name"), "moment": moment, "ending": ending, "trouble": "none", "engine": d.engine, "hand": d.hand, "was": view["text"],
         }
         self.count_as(f"write {name}")
         self.count_as(f"by {d.hand} in {d.engine}")
@@ -301,13 +305,22 @@ class Play(Troubles):
             entry["trouble"] = self.trouble(d, thing, p, "a box just opened")
         # Numbered from its first letters on, since where two devices write in one box Leaf
         # takes a text that holds the other for both of them.
+        self.apart(d, place, thing)
         d.type(f"{lead}r{self.count}.a")
+        self.apart(d, place, thing, typed=True)
         if moment == "typing":
             entry["trouble"] = self.trouble(d, thing, p, "half a word typed")
         if amid and not late:
             entry["trouble"] = amid()
+        self.apart(d, place, thing)
         d.type("lly " + word)
+        self.apart(d, place, thing, typed=True)
         view = d.view()
+        if word not in words_in(view["text"] or "") and f"ally {word}" in (view["text"] or ""):
+            # Another device's text came in under the caret, and the word stands amid another.
+            entry["state"] = "forgiven"
+            self.count_as("a word typed amid another, as the text changes on another device")
+            return word
         if word not in words_in(view["text"] or ""):
             # The box went, or the caret left it, while the person typed on.
             entry["cut"] = [view["place"], view["text"], view["focus"]]
@@ -342,6 +355,17 @@ class Play(Troubles):
         elif ending != "stay":
             self.leave(d, place, thing, p, ending)
         return word
+
+    def apart(self, d, place, thing, typed=False):
+        """Nobody types on two devices in one box at once, where a letter or two can go, so
+        a second passes between them."""
+        box = (place, thing)
+        if typed:
+            self.hands[box] = (d, time.monotonic())
+            return
+        other, at = self.hands.get(box, (d, 0))
+        if other is not d:
+            self.pump(max(0, 1000 - (time.monotonic() - at) * 1000))
 
     def into_paragraph(self, d, text, p):
         """The caret to the end of some paragraph, whose last sentence is mostly gone on with
@@ -447,6 +471,11 @@ class Play(Troubles):
         for entry in self.typed.values():
             if entry["device"] == d.name and entry["state"] == "draft":
                 entry["undone"] = True
+        self.pump(150)
+        if any(x.startswith("Undone: Edited the draft") for x in d.js("mx.said.slice(-2)")):
+            mine = [x for x in self.typed.values() if x["kind"] == "letter" and x["device"] == d.name and x["state"] == "sent"]
+            for entry in mine[-1:]:
+                entry["taken back"] = True
         self.say(d.name, "presses undo")
         self.count_as("undo")
 
@@ -589,6 +618,9 @@ class Play(Troubles):
         same = p.chance(50)
         end = "a tab dropped with no signal" if same else known.CLOSED
         words = [x for w, x in self.typed.items() if int(w[1:]) > since]
+        if self.leaf.frozen:
+            for entry in self.typed.values():
+                entry["unheard"] = entry["state"] == "draft" and entry["device"] == d.name
         for entry in [*words, *(x for x in self.expect.values() if x["thing"] == thing)]:
             entry["trouble"] = end
         # An answer that never went is said to be unsent, but a form shows what it was set to.
@@ -749,6 +781,10 @@ class Play(Troubles):
         else:
             self.net(d, "pass")
         self.forget()
+        if ended and any(x.startswith("Not sent: Changed") for x in self.notices):
+            # The form changed on the other device since, and the page says what didn't go.
+            self.count_as("a form's setting named as not sent")
+            return
         wrong = []
         for _ in range(40):
             self.pump(250)
@@ -939,6 +975,16 @@ class Play(Troubles):
             if d.view()["revision"] != live():
                 raise Stop("the page goes down for good", d.name, d.view(), live())
 
+    def told(self, before=None):
+        """The acts the agent has been handed or has begun work on, by the log."""
+        got = set()
+        for e in self.events()[:before]:
+            if e["kind"] == "pickup" and e.get("phase") == "opened":
+                got |= {*e["events"]}
+            elif e["kind"] in ("start", "task_status"):
+                got.add(e["item"])
+        return got
+
     def standing(self):
         events = self.events()
         gone = {e["undoes"] for e in events if e["kind"] == "undo"}
@@ -1029,19 +1075,21 @@ class Play(Troubles):
     def check_letter(self):
         """What stood in the letter's box, and that no version took out, was saved, once."""
         saves = [e for e in self.standing() if e.get("widget") == "dr" and e.get("verb") == "edit"]
+        if self.holds:
+            self.check_held(saves)
         if not saves:
             return
         saved = SENTENCE.findall(saves[-1]["detail"]["value"].lower())
-        # Until #12096 is on main: a version written before the agent has read a save takes
+        # Before #12096: a version written before the agent has read a save takes
         # the words out of the letter, and a save leaves out what the agent changed meanwhile.
         shows = [d.js("() => document.getElementById('dr')?.textContent") for d in self.devices]
-        for w in {w for w in words_in(saves[-1]["detail"]) if w in self.typed} - self.gone:
+        for w in set() if self.holds else {w for w in words_in(saves[-1]["detail"]) if w in self.typed} - self.gone:
             if saves[-1]["id"] in self.unread and all(x and w not in words_in(x) for x in shows):
                 self.gone.add(w)
                 self.count_as("KNOWN a letter's saved words gone as the agent's version came")
         boxed = {x for e in self.typed.values() for x in SENTENCE.findall((e.get("box") or "").lower())}
         left = {x for x in SENTENCE.findall(self.source.letter_text().lower()) if x not in saved and x not in boxed} - self.gone
-        if left and any(all(x not in SENTENCE.findall(t.lower()) for t in shows if t) for x in left):
+        if not self.holds and left and any(all(x not in SENTENCE.findall(t.lower()) for t in shows if t) for x in left):
             self.gone |= left
             self.count_as("KNOWN what the agent changed in a letter left out of a save")
         still = {*SENTENCE.findall(self.source.letter_text().lower())}
@@ -1056,10 +1104,76 @@ class Play(Troubles):
             # its own back in the box beside the other's, and the person sees both there.
             self.count_as("KNOWN a refused paragraph back in the box beside the one that stands")
             return
+        blocks = [x for x in saves[-1]["detail"]["value"].split("\n\n") if x.strip()]
+        half = len(blocks) // 2
+        if twice and len(self.devices) > 1 and half and all({*SENTENCE.findall(a.lower())} & {*SENTENCE.findall(b.lower())} for a, b in zip(blocks[:half], blocks[half:])):
+            # Nothing is lost, and the person sees both.
+            self.count_as("KNOWN a letter saved with two devices' copies of it joined")
+            return
         for w, entry in self.typed.items():
             if entry.get("box") and w in words_in(saves[-1]["detail"]):
                 known.stop(self, [x for x in SENTENCE.findall(entry["box"].lower()) if x in still and x not in saved], "a sentence of a letter lost", w, entry, "saved", saves[-1]["detail"]["value"], "the agent has", self.source.letter_text())
                 known.stop(self, len(saved) != len({*saved}), "a letter that says a sentence twice", w, entry, "saved", saves[-1]["detail"]["value"], "the agent has", self.source.letter_text())
+
+    def revision(self, activation):
+        """The page's markup as it stood in a version."""
+        at = self.leaf.page / "revisions"
+        parts = json.loads((at / f"{activation.partition('-')[2]}.json").read_text())
+        return (at / f"{parts['html'].partition(':')[2]}.html").read_text()
+
+    def check_held(self, saves):
+        """#12096: the letter shows the person's last save until the agent knows of it, what a
+        save left out of the agent's changes is named in it, and an undone save gives the
+        agent's version back."""
+        if "dr" not in self.source.there():
+            return
+        events = self.events()
+        at = {e["id"]: n for n, e in enumerate(events)}
+        standing = saves[-1] if saves else None
+        for n, e in enumerate(events):
+            if e["kind"] == "activation" and "dr" in e.get("restated", ()) and standing and n > at[standing["id"]]:
+                known = standing["id"] in self.told(n)
+                if not known and e.get("kept", {}).get("dr") != standing["id"]:
+                    raise Stop("a version replaces a letter's save that the agent wasn't told of", standing, e)
+                self.count_as("a letter written anew over a save, " + ("which the agent knew" if known else "held back"))
+                if known:
+                    standing = None
+        if any("letter" in place for d in self.devices for place, _ in d.js("mx.boxes()")) or any(k.startswith("widget") and ":dr" in k for k in self.drafts()):
+            return
+        want = standing["detail"]["value"] if standing else self.source.letter_text()
+        parts = lambda text: sorted({*SENTENCE.findall(text.lower()), *words_in(text)})
+        for look in range(20):
+            shows = [d.js("() => document.querySelector('#dr .lf-draft-body')?.textContent") for d in self.devices]
+            if None in shows:
+                return
+            if all(parts(x) == parts(want) for x in shows):
+                break
+            self.pump(250)
+        else:
+            raise Stop("a letter shows neither the save that stands nor the agent's version", want, shows, saves[-2:], self.source.letter_text())
+        if not saves and any(e.get("widget") == "dr" for e in events):
+            self.count_as("a letter back to the agent's version after an undo")
+        if not standing:
+            return
+        # What the agent wrote before the save, that no box held, and that the save left out.
+        boxed = {x for e in self.typed.values() for text in (e.get("was"), e.get("box")) for x in SENTENCE.findall((text or "").lower())}
+        # What a version held back brought is no save's to name: its own record has it.
+        so_far = set()
+        for e in events:
+            if e["kind"] == "activation":
+                now = {*SENTENCE.findall(self.revision(e["activation"]).lower())}
+                if e.get("kept", {}).get("dr"):
+                    boxed |= now - so_far
+                so_far |= now
+        told = json.dumps([e["detail"].get("unmerged") for e in events if e.get("widget") == "dr" and e.get("verb") == "edit"]).lower()
+        written = [e for e in events[: at[standing["id"]]] if e["kind"] == "activation"]
+        before = {*SENTENCE.findall(self.revision(written[-1]["activation"]).lower())} if written else set()
+        left = {x for x in SENTENCE.findall(self.source.letter_text().lower()) if x in before and x not in want.lower() and x not in boxed}
+        if left:
+            untold = {x for x in left if x not in told}
+            self.count_as("what the agent changed in a letter left out of a save, and named in it")
+            if untold:
+                raise Stop("what the agent changed in a letter is left out of a save, and it isn't told", sorted(untold), standing, self.source.letter_text())
 
     def places(self):
         found: dict[str, list] = {}
@@ -1092,7 +1206,7 @@ class Play(Troubles):
         """The pages show the same answers, and those the person gave."""
         for d in self.devices:
             # A page that says it turned an answer down has told the person to give it again.
-            if any("The agent has rewritten this" in x for x in d.js("mx.said")):
+            if any("The agent has rewritten this" in x for x in [*self.notices, *d.js("mx.said")]):
                 self.count_as("an answer refused aloud, as the agent restated its question")
                 self.expect = {k: v for k, v in self.expect.items() if v["device"] != d.name}
         wrong = None
@@ -1176,9 +1290,14 @@ class Play(Troubles):
         events = self.events()
         gone = {e["undoes"] for e in events if e["kind"] == "undo"}
         # An undone act the agent never heard of has nothing to say, and neither has its undo.
-        quiet = {e["id"] for e in events if e["kind"] == "undo" and not self.heard[e["undoes"]]} | gone
+        held = {x for e in events for x in (e.get("kept") or {}).values()}
+        quiet = {e["id"] for e in events if e["kind"] == "undo" and not self.heard[e["undoes"]] and e["undoes"] not in held} | gone
         quiet |= {e["id"] for e in events if e["kind"] == "edit" and e.get("message") in gone}
-        return [e for e in events if e.get("author") == "user" and e.get("attention") and not self.heard[e["id"]] and e["id"] not in quiet]
+        known = self.told()
+        # A save held back for reaches the agent, unless it has since been told of a later one.
+        later = max((n for n, e in enumerate(events) if e.get("widget") == "dr" and e["id"] in known and e["id"] not in gone), default=-1)
+        owed = lambda n, e: e.get("attention") or e["id"] in held and e["id"] not in known and n > later
+        return [e for n, e in enumerate(events) if e.get("author") == "user" and owed(n, e) and not self.heard[e["id"]] and e["id"] not in quiet]
 
     def check_heard(self):
         """An agent that waits is woken for all it hasn't heard."""

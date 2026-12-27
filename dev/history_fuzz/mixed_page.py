@@ -4,6 +4,7 @@
 A part is one entry of `PARTS` (its packages and the questions in it), one method that
 writes its markup, and, where a version can change it, one entry of `KINDS`."""
 
+import re
 import json
 from copy import deepcopy
 
@@ -58,6 +59,8 @@ class Page:
         self.lead: dict[str, str] = {}
         self.settled: set[str] = set()
         self.restated: set[str] = set()
+        # Whether the next change to the letter replaces what the person saved in it.
+        self.rewrites = False
         self.gone: set[str] = set()
         # Paragraphs of a few sentences, and the one the person last typed in.
         self.letter = {n: [self.sentence() for _ in range(3)] for n in ("a1", "b2", "c3")}
@@ -99,6 +102,12 @@ class Page:
     def change(self, p, near=None):
         """One change, said in a few words."""
         self.restated = set()
+        try:
+            return self.changed(p, near)
+        finally:
+            self.rewrites = False
+
+    def changed(self, p, near):
         if self.gone and p.chance(60):
             back = p.of(sorted(self.gone))
             self.gone.discard(back)
@@ -123,6 +132,8 @@ class Page:
         elif kind.startswith("letter"):
             self.touched.add(at)
             self.letter_changes(p, kind)
+            if self.rewrites:
+                self.restated = {"dr"}
         elif kind == "form start":
             self.touched.add(at)
             self.start[p.of(["title", "note"])] = self.words(2)
@@ -181,6 +192,9 @@ class Page:
         said = self.letter[block]
         # Mostly the end of the paragraph, where people go on writing.
         n = max(0, len(said) - 2) if p.chance(60) else p.below(max(1, len(said) - 1))
+        if any(re.search(r"\br\d", x) for x in (said if kind == "letter drop" else said[n:])):
+            # Never the person's own words, once the agent has taken them up.
+            kind = p.of(["letter turn", "letter add"])
         if kind == "letter drop" and len(blocks) > 2:
             del self.letter[block]
         elif kind == "letter reword":
@@ -200,6 +214,10 @@ class Page:
             self.letter = {b: self.letter[b] for b in [*blocks[1:], blocks[0]]}
         else:
             self.letter[f"n{self.count}"] = [self.sentence()]
+
+    def take_up(self, text):
+        """The letter as the person saved it, for the agent to write on from."""
+        self.letter = {f"t{n}": re.split(r"(?<=\.) ", block) for n, block in enumerate(text.strip().split("\n\n")) if block.strip()}
 
     def letter_text(self):
         return "\n\n".join(" ".join(said) for said in self.letter.values())
@@ -241,7 +259,7 @@ class Page:
         return f'<lf-pane id="pane" label="Record"><div><p>A record.</p>{self.question("pa", "h3")}</div></lf-pane>\n'
 
     def part_letter(self):
-        return "" if "dr" in self.gone else f'<lf-draft id="dr"><pre>\n{self.letter_text()}</pre></lf-draft>\n'
+        return "" if "dr" in self.gone else f'<lf-draft id="dr"{" restated" if "dr" in self.restated else ""}><pre>\n{self.letter_text()}</pre></lf-draft>\n'
 
     def part_form(self):
         if "pg" in self.gone:

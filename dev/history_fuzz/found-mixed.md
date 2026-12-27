@@ -1,5 +1,14 @@
 # Found on `main` by the mixed histories
 
+## Ctrl+Z after "Use file version" gives nothing back if the agent writes the file again
+
+- **Doing**: their line of a file clashes with the agent's. They press Use file version, and
+  think better of it. The agent has meanwhile written the file once more.
+- **Wrong**: Ctrl+Z, which otherwise gives their words back, gives nothing back.
+- **Steps**: `python dev/history_fuzz/mixed_choice_undone.py TREE after chromium`, the same in
+  Firefox and WebKit, on cbcf76c339, and in Chromium on 09729e9a84. With `never` the words
+  come back. Seed 700453 met it.
+
 ## A form's setting they took back with no signal is sent once the signal returns
 
 - **Doing**: ticking a box of a form with no signal, and pressing Ctrl+Z. The page says

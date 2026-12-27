@@ -317,6 +317,9 @@ def open_page(h, d, thing, p):
 
 
 def open_file(h, d, thing, p):
+    # Enter in the editor is a line of the file, so the keyboard only comes to it.
+    if d.hand == "keys" and d.js("(at) => mx.focus(at)", "#ed .cm-content"):
+        return {"at": thing}
     if not d.press("#ed .cm-content", 30, 10):
         raise No("no file to type in")
     return {"at": thing}

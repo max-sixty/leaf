@@ -103,13 +103,31 @@ shortest history that was kept of it. `results.jsonl` holds the counts behind th
 says which seeds of two runs ended differently, and how far they did the same.
 
 
+Eighteen seeds played twice on d1b485b1 ended the same each time, and fifteen of them did
+exactly the same acts, so a seed whose end differs between two commits is worth a replay.
+
+## A version written over a saved letter
+
+On a Leaf that has #12096, the agent at times replaces a saved letter with its own
+(`restated`). One that knows of the save, as after `leaf task status`, first takes up what
+it says. One that doesn't is held back. The player stops where the letter then shows
+neither the save that stands nor the agent's version, or where a save leaves out what the
+agent changed and doesn't name it. On an older Leaf it passes both by.
+
+## What it draws more of
+
+Half the pages have the file editor, and a quarter are about it. Two devices never type in
+one box within a second of each other, where a letter or two can go.
+
 ## What it doesn't mix
 
 The Decision Inbox, code and timelines, a long press, an on-screen keyboard, a turned phone,
 Back, two tabs of one browser, paste and drop, and a playground's presets.
 
 `mixed_dropped_option.py`, `mixed_undone_comment.py`, `mixed_editor_removed.py`,
-`mixed_retried_file.py`, `mixed_resolved_box.py` and `mixed_undone_setting.py` play by hand the faults this player found on `main` (found-mixed.md).
+`mixed_retried_file.py`, `mixed_resolved_box.py`, `mixed_undone_setting.py` and
+`mixed_choice_undone.py` play by hand the faults this player found on `main`
+(found-mixed.md).
 
 ## The files, and how to add to them
 

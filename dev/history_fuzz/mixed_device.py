@@ -170,6 +170,9 @@ class Device:
             self.open()
 
     def goto(self):
+        # What the page said goes with the loading.
+        with suppress(Exception):
+            self.h.notices += self.js("mx.said")
         for turn in range(30):
             # A server that is starting refuses for a while.
             try:

@@ -38,7 +38,10 @@ def generate(seed):
         devices.append([engine, rng.choices(["mouse", "touch", "keys"], [5, 3, 2])[0]])
     parts = rng.sample(list(PARTS), rng.randint(3, 6))
     ids = {"letter": "dr", "form": "pg", "table": "rows", "board": "bd", "said": "s1", "file": "ed", **DRAWN}
-    about = rng.choice(parts)
+    if "file" not in parts and rng.random() < 0.34:
+        # The file editor is new, so half the pages have one.
+        parts.append("file")
+    about = "file" if "file" in parts and rng.random() < 0.5 else rng.choice(parts)
     hot = ids.get(about) or rng.choice([q for q, part in PLACE.items() if part == about])
     if rng.random() < 0.15:
         hot = "p1"

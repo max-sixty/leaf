@@ -58,6 +58,11 @@ def lost(h, word, entry):
     if "cut" in entry and entry["thing"].removeprefix("thread:") in gone:
         # The second find of found-mixed.md, until its mend is on main.
         return "a reply being typed as its thread's comment is taken back"
+    if entry.get("taken back"):
+        return "a letter's save taken back before it was sent"
+    if entry.get("unheard"):
+        # A write that nothing answers or fails is kept only by the tab.
+        return "words typed as the server hung, in a tab that was then dropped"
     undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)
     later = any((int(w[1:]) > int(word[1:]) or x["device"] != entry["device"]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
     if undone and entry["kind"] == "field":

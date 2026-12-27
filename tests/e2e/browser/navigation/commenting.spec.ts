@@ -1934,3 +1934,44 @@ test("c comments on a card its board still shows, and not on one it has carried 
     expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
   });
 });
+
+test(
+  "a field that lands the user on the page is a dialog of its own, not the page's text",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Hall",
+        `<p id="before"><button id="b1" type="button">Before</button></p>
+<p id="said">The hall is booked for the third.</p>
+<p id="after"><button id="b2" type="button">After</button></p>`,
+      ),
+    );
+    await openPage(page, served.url);
+
+    await compose(page, "#said");
+    const box = page.getByRole("dialog", { name: /^Respond to “The hall/ });
+    await expect(box.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Confirmed?");
+    await page.keyboard.press("Enter");
+    const card = page.getByRole("dialog");
+    await expect(card.locator(".lf-page-thread")).toBeFocused();
+    await expect(box).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("body")).toBeFocused();
+    await page.keyboard.press("Tab");
+    // WebKit's Tab starts at the top of the page after any `blur()`.
+    await expect(page.locator(browserName === "webkit" ? "#b1" : "#b2")).toBeFocused();
+
+    await page.keyboard.press("/");
+    const search = page.getByRole("dialog", { name: "Search page" });
+    await expect(search.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.type("booked");
+    // A listener reading on from the field finds the rest of the search in the dialog.
+    await expect(search.getByRole("button", { name: "Next match" })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toBeFocused();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("booked");
+  },
+);

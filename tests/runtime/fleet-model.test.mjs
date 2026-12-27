@@ -39,7 +39,6 @@ import {
   sweepStopAnswered,
   sweepStops,
   syncRailOrder,
-  toggleParked,
   waitingTitle,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
@@ -620,6 +619,8 @@ test("a row draws its title heavier where something on the page waits on the use
 });
 
 const entriesOf = (pages) => railEntries(normalizePages(pages, BASE));
+const parkedAt = (...entries) =>
+  Object.fromEntries(entries.map((entry) => [entry.key, entry.parkSignature]));
 
 test("park parks a whole session until any of its pages changes", () => {
   const two = (ts) => [
@@ -627,34 +628,12 @@ test("park parks a whole session until any of its pages changes", () => {
     livePage({ page_key: "p2", claim_session: "s", activity: { ts } }),
   ];
   const [session] = entriesOf(two("2026-12-16T20:00:00Z"));
-  const toggled = toggleParked([session], {}, session);
-  assert.equal(toggled.nowParked, true);
-  assert.equal(isParked(session, toggled.parked), true);
-  assert.deepEqual([...parkedPages([session], toggled.parked)], ["p1", "p2"]);
+  const parked = parkedAt(session);
+  assert.equal(isParked(session, parked), true);
+  assert.deepEqual([...parkedPages([session], parked)], ["p1", "p2"]);
 
   const [changed] = entriesOf(two("2026-12-16T20:05:00Z"));
-  assert.equal(isParked(changed, toggled.parked), false);
-});
-
-test("toggling a park keeps parks of offline pages and drops parks a live page outgrew", () => {
-  const [a, b, c] = entriesOf([
-    livePage({ page_key: "a", title: "A" }),
-    livePage({ page_key: "b", title: "B" }),
-    livePage({ page_key: "c", title: "C" }),
-  ]);
-  let parked = toggleParked([a, b, c], {}, a).parked;
-  parked = toggleParked([a, b, c], parked, b).parked;
-  parked = toggleParked([a, b, c], parked, c).parked;
-
-  const [cChanged] = entriesOf([
-    livePage({ page_key: "c", title: "C", activity: { ts: "2026-12-16T20:05:00Z" } }),
-  ]);
-  // B is offline while A unparks; C is live with a new standing.
-  const toggled = toggleParked([a, cChanged], parked, a);
-  assert.equal(toggled.nowParked, false);
-  assert.equal(isParked(a, toggled.parked), false);
-  assert.equal(isParked(b, toggled.parked), true);
-  assert.equal("c" in toggled.parked, false);
+  assert.equal(isParked(changed, parked), false);
 });
 
 test("dedupedUnreadThreads omits threads already surfaced in questions", () => {
@@ -756,7 +735,7 @@ test("intervention changes unpark a parked page and stalled nudges need attentio
   const [running] = entriesOf([
     livePage({ page_key: "p1", activity: { state: "running" } }),
   ]);
-  const { parked } = toggleParked([running], {}, running);
+  const parked = parkedAt(running);
   const [terminal] = entriesOf([
     livePage({
       page_key: "p1",
@@ -786,8 +765,7 @@ test("the collapsed bar counts questions and terminal waits, never an unheld pag
   assert.equal(questionTotal(pages, new Set()), 3);
   const entries = railEntries(pages);
   const entry = (key) => entries.find((each) => each.key === key);
-  let parked = toggleParked(entries, {}, entry("live")).parked;
-  parked = toggleParked(entries, parked, entry("term")).parked;
+  const parked = parkedAt(entry("live"), entry("term"));
   assert.equal(questionTotal(pages, parkedPages(entries, parked)), 0);
 });
 
@@ -821,7 +799,7 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   );
   const entries = railEntries(pages);
   const entry = (key) => entries.find((each) => each.key === key);
-  const parked = toggleParked(entries, {}, entry("p")).parked;
+  const parked = parkedAt(entry("p"));
   const stops = sweepStops(pages, parkedPages(entries, parked));
   assert.deepEqual(
     stops.map((stop) => [stop.pageKey, stop.item, stop.target, stop.thread]),
@@ -856,11 +834,11 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
 
   // Stepping passes over the stops of a page parked since the Sweep began, and finds
   // none once every stop's page is parked.
-  const parkedA = toggleParked(entries, parked, entry("a")).parked;
+  const parkedA = { ...parked, ...parkedAt(entry("a")) };
   const hiddenA = parkedPages(entries, parkedA);
   assert.equal(nextSweepStop(stops, 1, 1, hiddenA), 0);
   assert.equal(nextSweepStop(stops, 0, -1, hiddenA), 1);
-  const parkedAll = toggleParked(entries, parkedA, entry("t")).parked;
+  const parkedAll = { ...parkedA, ...parkedAt(entry("t")) };
   assert.equal(nextSweepStop(stops, 0, 1, parkedPages(entries, parkedAll)), null);
 
   // An unheld page's question is no stop, even with nothing else waiting.
@@ -881,10 +859,10 @@ test("parking the shown page shows the next one that needs attention", () => {
   );
   const entries = railEntries(pages);
   const entry = (key) => entries.find((each) => each.key === key);
-  const parked = toggleParked(entries, {}, entry("b")).parked;
+  const parked = parkedAt(entry("b"));
   // After B comes R (running) and Q (quiet), then A, wrapping: A needs attention.
   assert.equal(pageAfterPark(pages, parkedPages(entries, parked), "b")?.page_key, "a");
-  const parkedA = toggleParked(entries, parked, entry("a")).parked;
+  const parkedA = { ...parked, ...parkedAt(entry("a")) };
   assert.equal(pageAfterPark(pages, parkedPages(entries, parkedA), "b")?.page_key, "r");
 });
 

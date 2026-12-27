@@ -18,6 +18,7 @@ import {
   holdRoutes,
   openPage,
   readTraffic,
+  refuse,
   rendered,
   roundTrip,
   sending,
@@ -1101,6 +1102,55 @@ test(
     await expect(framed.locator(".lf-page-thread")).toBeFocused();
   },
 );
+
+test.describe("parks from two places", () => {
+  // A park another device made moves the rows with no input here.
+  test.use({ watchShifts: false });
+
+  for (const [act, where] of [
+    ["park", "tab"],
+    ["park", "device"],
+    ["unpark", "device"],
+  ] as const)
+    test(`${act} with no signal stands beside a park made meanwhile in another ${where}`, async ({
+      browser,
+      page,
+      serve,
+    }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      const FILM = "Cut the film";
+      const POLES = "Mount the poles";
+      const pages = [listed("a".repeat(32), FILM), listed("b".repeat(32), POLES)];
+      const rows = (on: Page) => on.locator("lf-fleet .lf-fleet-row-shell");
+      const press = async (on: Page, name: "Park" | "Unpark", title: string) => {
+        const menu = await openRowMenu(on, rows(on).filter({ hasText: title }), title);
+        await menu.getByRole("button", { name, exact: true }).click();
+      };
+
+      await listPages(page, pages);
+      await openPage(page, served.url);
+      if (act === "unpark")
+        await sending(page, "a park", () => press(page, "Park", FILM));
+      const context = where === "tab" ? page.context() : await browser.newContext();
+      const other = await context.newPage();
+      await listPages(other, pages);
+      await openPage(other, served.url);
+      await other.route("**/api/event", refuse);
+      if (act === "unpark") {
+        await other.getByRole("button", { name: /Parked/ }).click();
+        await press(other, "Unpark", FILM);
+      } else await press(other, "Park", FILM);
+      await sending(page, "a park", () => press(page, "Park", POLES));
+      await other.unroute("**/api/event", refuse);
+
+      const unparked = act === "unpark" ? [FILM] : [];
+      await expect(page.getByRole("button", { name: /Parked/ })).toContainText(
+        String(2 - unparked.length),
+      );
+      await expect(rows(page)).toHaveCount(unparked.length);
+      await expect(rows(page)).toContainText(unparked);
+    });
+});
 
 test("the address names the shown page and a Sweep steps through what waits", async ({
   page,

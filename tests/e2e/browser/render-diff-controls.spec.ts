@@ -3,7 +3,11 @@
  *  manifest evidence checks, resolved and inline threads, file-tree standalone and
  *  search behavior, and evidence disclosure motion. */
 import type { Locator } from "playwright/test";
+import type * as Aims from "../../in_page/aims.ts";
+import { openDevtools } from "../harness/actions.ts";
+import { SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
 import { leafPage, patchManifest } from "../harness/serve.ts";
 import {
   holdMatching,
@@ -21,6 +25,7 @@ import { consumeBrowserErrors } from "../harness/watches.ts";
 import { lineKey } from "./drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
+const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 const SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>";
 
@@ -1400,6 +1405,49 @@ test("a file tree offers search only where its list scrolls", async ({
   expect([after.x, after.y]).toEqual([before.x, before.y]);
 });
 
+test("a call tree's fold toggle takes a finger above a one-line summary", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Call toggle",
+      '<lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData("calls", callDiff(callNode("root", [callNode("step")])));
+  await served.setData(
+    "patch-data",
+    await patchManifest(ONE_FILE_PATCH, isolatedSession.env),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await openDevtools(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await openPage(page, served.url);
+  const widget = page.locator("#calls");
+  const toggle = widget.locator(".lf-call-toggle");
+  await expect(toggle).toBeVisible();
+  // One line of summary leaves the tools row only as tall as the toggle's face, so
+  // the row's own padding has to hold the reach that `lf-call-diff`'s clip would cut.
+  const summary = widget.locator(".lf-call-summary");
+  expect(
+    await summary.evaluate(
+      (el) =>
+        el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBeLessThan(1.5);
+  const measured = await aimsInPage.all("flooredAims", widget, {
+    selectors: ".lf-call-toggle",
+    deadline: SERVED_TIMEOUT_MS,
+  });
+  expect(measured.floor).toBe(44);
+  expect(measured.seen).toBe(1);
+  expect(measured.short).toEqual([]);
+});
+
 // Explicitly scrubs native CSS transitions on ::details-content.
 test.describe("evidence fold transitions", () => {
   test.use({ watchShifts: false });
@@ -1526,3 +1574,67 @@ test.describe("evidence fold transitions", () => {
     },
   );
 });
+
+test(
+  "a narrow rename keeps both file names whole before either folder",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const before = "legacy/worktrunk/skills/worktrunk/reference/original.py";
+    const after = "plugins/worktrunk/skills/worktrunk/reference/config.py";
+    const patch =
+      `diff --git a/${before} b/${after}\nsimilarity index 50%\n` +
+      `rename from ${before}\nrename to ${after}\n--- a/${before}\n+++ b/${after}\n` +
+      "@@ -1 +1 @@\n-old()\n+new()\n";
+    const served = await serve(
+      leafPage(
+        "Rename allocation",
+        `<lf-diff id="patch"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
+        { layout: null },
+      ),
+    );
+    await openPage(page, served.url);
+    const head = page.locator("#patch .lf-diff-head");
+    const read = () =>
+      head.evaluate((el) => {
+        const path = el.querySelector(".lf-diff-path")!;
+        const arrow = path.querySelector(".lf-diff-arrow")!;
+        const margins = getComputedStyle(arrow);
+        const names = [...path.querySelectorAll(".lf-diff-base")].map((base) => {
+          const words = new Range();
+          words.selectNodeContents(base);
+          const { left, right, width } = base.getBoundingClientRect();
+          return { left, right, width, whole: words.getBoundingClientRect().width };
+        });
+        const { left, right, width } = arrow.getBoundingClientRect();
+        return {
+          names,
+          arrow: { left, right },
+          folders: [...path.querySelectorAll(".lf-diff-dir")].map(
+            (dir) => dir.getBoundingClientRect().width,
+          ),
+          fits:
+            names.reduce((sum, name) => sum + name.whole, 0) +
+              width +
+              parseFloat(margins.marginLeft) +
+              parseFloat(margins.marginRight) <=
+            path.getBoundingClientRect().width,
+        };
+      });
+
+    const fitted = new Set<boolean>();
+    for (const width of [280, 390, 800, 280]) {
+      await resized(page, width, 900);
+      const { names, arrow, folders, fits } = await read();
+      fitted.add(fits);
+      for (const name of names)
+        expect(name.width).toBeGreaterThan(fits ? name.whole - 0.5 : 0);
+      if (!fits) expect(folders.every((folder) => folder === 0)).toBe(true);
+      expect(arrow.left).toBeGreaterThan(names[0]!.right);
+      expect(names[1]!.left).toBeGreaterThan(arrow.right);
+    }
+    expect([...fitted], "a width that fits both names and one that doesn't").toEqual([
+      false,
+      true,
+    ]);
+  },
+);

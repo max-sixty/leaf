@@ -309,6 +309,10 @@ test("a draft the chrome stands down says so and keeps an address", async ({
   await putAway(() => page.keyboard.press("Escape"));
   await press(page, "g", "i");
   await cameBack();
+  // Sent, the words are no longer kept, though the new thread's reply box is a place
+  // to write in.
+  await sending(page, "the resumed comment", () => page.keyboard.press("Enter"));
+  await expectPanelSays(page, "Draft kept", false);
 });
 
 test("picture paste belongs to the anchored comment box, not the shared text field", async ({
@@ -659,6 +663,7 @@ test("a pasted image is a whole draft and leaves with the send that took it", as
   expect((await served.readEvents()).at(-1)!["text"]).toBe(imageMarkdown);
   const said = await page.evaluate(() => (window as UploadFocusWindow).__said ?? []);
   expect(said.filter((words) => words.includes("Draft kept"))).toEqual([]);
+  await expectPanelSays(page, "Draft kept", false);
 
   const typed = "A second comment, and no image with it.";
   await composeWith(page, "#p5", typed);

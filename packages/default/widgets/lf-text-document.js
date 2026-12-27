@@ -853,6 +853,7 @@ const Value = InputReading               ();
 // The reading of a document no source supplies.
 const NO_VALUE        = Object.freeze({ value: null, origin: null });
 const Drawn = Schema.UndefinedOr(Value);
+
 // Whether the page lets a document make its first draw now, or `later`, once the page
 // has presented (`drawLater`); null until the readings have looked.
 const Turn = Schema.NullOr(Schema.Literals(["now", "later"]));
@@ -890,7 +891,8 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   MeasuredLines: { columns: Schema.Number, tab: Schema.Number },
   Overflowed: { overflows: Schema.Boolean },
   EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
-  // What the document draws from has changed, or its first draw's turn has.
+  // The input's value may draw `now`, or first draws `later`; or, with no `turn`, what the
+  // Markdown preview is built from besides the value has changed.
   Revised: { turn: Schema.optional(Turn) },
 });
 
@@ -1110,12 +1112,12 @@ class Readings {
            panels                                                      ;
            signal             ;
   #controller = new AbortController();
-  // Whether the document has come to draw first (`follow`).
-  asked = false;
+  // Whether the document may draw, once it has come to draw first (`follow`).
+  turn                   = null;
   // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
   previewShown = false;
   // The value the view names, from the Model.
-  named                    = undefined;
+  named        = undefined;
   // The box the page first painted, which the first drawing's measure reads
   // (`holdSource`).
   firstBox                = null;
@@ -1211,31 +1213,32 @@ class Readings {
       );
   }
 
-  // Each draw of the root hands the Mount its args. A document the page shows draws as
-  // soon as it can (`ready`); one it doesn't, as in a closed tab, first draws once the
-  // page has presented (`drawLater`), and the page counts the draw as an arrival. Drawn
-  // in page order, a reload on the last of many tabs would show its document only after
-  // all the documents before it. Drawn before presentation, they would hold it back, and
-  // Firefox, which styles a closed tab's rows too, would restyle every one of them as
-  // the page presented. A new value the view names is measured in the task that
-  // committed its marks and rows.
-  follow({ drawn, ready }                                              ) {
-    if (ready && !this.asked) {
-      this.asked = true;
-      const draw = () => {
-        if (!this.signal.aborted)
-          this.send(TextDocumentMessage.Revised({ turn: "now" }));
-      };
-      if (this.host.checkVisibility()) draw();
+  // Each draw of the root hands the Mount its args. A value that is `ready` and isn't
+  // drawn draws now, by a message sent here because `update` hears of new props before
+  // it can read the grammar and folder they ask for. A document the page doesn't show, as
+  // in a closed tab, first draws once the page has presented (`drawLater`), and the page
+  // counts the draw as an arrival. Drawn in page order, a reload on the last of many tabs
+  // would show its document only after all the documents before it. Drawn before
+  // presentation, they would hold it back, and Firefox, which styles a closed tab's rows
+  // too, would restyle every one of them as the page presented. A new value the view
+  // names is measured in the task that committed its marks and rows.
+  follow({ value, drawn, ready }                                                ) {
+    if (ready && value !== drawn && this.turn !== "later") {
+      if (this.turn || this.host.checkVisibility()) this.draw("now");
       else {
-        this.send(TextDocumentMessage.Revised({ turn: "later" }));
-        drawLater(draw);
+        this.draw("later");
+        drawLater(() => this.draw("now"));
       }
     }
     if (drawn === this.named) return;
     if (this.named === undefined) this.observe();
     this.named = drawn;
     this.measure();
+  }
+
+  draw(turn                 ) {
+    this.turn = turn;
+    if (!this.signal.aborted) this.send(TextDocumentMessage.Revised({ turn }));
   }
 
   // Measured once drawn, since until then the host wears the source face
@@ -1259,7 +1262,7 @@ const SourceTab = Renderer.ref         ("TextDocument.source");
 // draw and tells `update` what it measured.
 export const ReadingsMount = Mount.makeStream(
   "Readings",
-  { args: { drawn: Drawn, ready: Schema.Boolean } },
+  { args: { value: Value, drawn: Drawn, ready: Schema.Boolean } },
   (host             , _initial, changes) =>
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
@@ -1447,7 +1450,6 @@ export const TextDocument = Html.component({
         const language = languageOf(props);
         return language ? { language } : undefined;
       },
-      onChange: () => TextDocumentMessage.Revised({}),
     },
   },
   reads: {
@@ -1470,9 +1472,7 @@ export const TextDocument = Html.component({
     previewBlock: null,
   }),
   onPropsChange: (props, previous) =>
-    props.value !== previous.value ||
-    props.attrs?.preview !== previous.attrs?.preview ||
-    props.id !== previous.id
+    props.attrs?.preview !== previous.attrs?.preview || props.id !== previous.id
       ? TextDocumentMessage.Revised({})
       : undefined,
   update: {
@@ -1500,16 +1500,16 @@ export const TextDocument = Html.component({
           },
         }).pipe(Command.asNoop),
       ),
-    // Draws the value the input names now, once its turn has come and its grammar has
-    // loaded, and until then leaves what is drawn. The Markdown preview is built again
+    // Draws the value the input names now, where the readings say so and its grammar has
+    // loaded, and otherwise leaves what is drawn. The Markdown preview is built again
     // for a new value, preview kind, id or folder, unless the folder is already that of
     // a file still to draw.
-    Revised: ($, { turn = $.model.turn }) => {
+    Revised: ($, { turn }) => {
       const { model, props } = $;
       const value = props.value ?? NO_VALUE;
       const drawn =
         turn === "now" && loaded(props, $.queries.grammar) ? value : model.drawn;
-      if (drawn === undefined) return $.evolve({ turn });
+      if (drawn === undefined) return $.evolve({ turn: turn ?? $.model.turn });
       const source = textOf(drawn.value);
       const file = fileOf(drawn.value);
       const before = model.drawn?.value ?? null;
@@ -1530,7 +1530,7 @@ export const TextDocument = Html.component({
                   : `md:${id || "doc"}:${file ?? ""}`,
               );
       return $.evolve({
-        turn,
+        turn: turn ?? model.turn,
         drawn,
         listing: drawn === model.drawn ? model.listing : relist(model.listing, source),
         previewNodes,
@@ -1712,7 +1712,9 @@ export const TextDocument = Html.component({
       (preview === "html" && drawn !== undefined && loadedFrame !== source);
     return drawRoot(h, (root) =>
       root
-        .onMount(ReadingsMount({ drawn, ready: loaded(h.props, h.queries.grammar) }))
+        .onMount(
+          ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
+        )
         .children(
           busy && Busy(h, { key: "busy" }),
           failure !== null &&

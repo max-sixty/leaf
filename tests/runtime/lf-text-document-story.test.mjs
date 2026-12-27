@@ -150,10 +150,14 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveText(/** @type {any} */ (file).text.replace(/\s+/g, " ").trim());
     // The grammar has loaded and the page shows the document, so it draws.
     s.loaded("grammar", true);
-    s.expectMount(ReadingsMount({ drawn: undefined, ready: true }));
+    s.expectMount(
+      ReadingsMount({ value: readmeReading, drawn: undefined, ready: true }),
+    );
     s.expectMount(Listing);
     s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
-    s.expectMount(ReadingsMount({ drawn: readmeReading, ready: true }));
+    s.expectMount(
+      ReadingsMount({ value: readmeReading, drawn: readmeReading, ready: true }),
+    );
     s.expectMount(PreviewEdit);
     s.expectMount(Listing);
     named(readme, "3");
@@ -164,6 +168,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.props(toml);
     named(readme, "3");
     s.loaded("grammar", true);
+    s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
     named(config, "4");
     // A grammar that doesn't load shows why, with the text it was for, and leaves the
     // file on screen.

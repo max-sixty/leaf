@@ -34,6 +34,7 @@ import {
   LAYER_FILE,
   orLayerUnavailable,
   type PackageSnapshot,
+  packagesBase,
   packageStamp,
   type PayloadProvenance,
   payloadProvenance,
@@ -348,15 +349,16 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
 const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageCopies")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
-    canonicalPageDir: string,
+    canonicalPageDir: string | null,
   ): Effect.fn.Return<
     ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
     const pathService = yield* Path.Path;
-    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     const out = new Map<string, ReadonlyMap<string, Uint8Array>>();
+    if (canonicalPageDir === null) return out;
+    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     for (const pkg of packages) {
       const canonicalPkg = yield* canonicalPath(pkg.root);
       if (!isWithinDir(canonicalPkg, copiesDir)) continue;
@@ -400,7 +402,7 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
 );
 
 class LayerKey extends Data.Class<{
-  readonly pageDir: string;
+  readonly pageDir: string | null;
   readonly pkgStamp: string;
   readonly packages: string;
 }> {}
@@ -620,7 +622,7 @@ export class ServingRuntime extends Context.Service<
               const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
               const packages = yield* readLayerPackages(
                 { packages: packageNames },
-                key.pageDir,
+                key.pageDir ?? "",
               );
               const { files } = yield* checkLayer(packages, []).pipe(
                 orLayerUnavailable,
@@ -644,7 +646,7 @@ export class ServingRuntime extends Context.Service<
         pkgStamp: string,
       ) {
         const key = new LayerKey({
-          pageDir,
+          pageDir: packagesBase(packages, pageDir),
           pkgStamp,
           packages: JSON.stringify(packages),
         });

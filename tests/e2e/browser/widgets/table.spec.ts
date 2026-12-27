@@ -563,7 +563,7 @@ test(
 test("a row is heard with the parts of a cell apart", async ({ page, serve }) => {
   const html = branches(["nav", null]).replace(
     "<td>0 commits</td>",
-    "<td>Has one<small style=\"display: block\">not known whether tuned</small></td>",
+    '<td>Has one<small style="display: block">not known whether tuned</small></td>',
   );
   const served = await serve(html, { packages: ["table"] });
   await openPage(page, served.baseUrl);

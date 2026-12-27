@@ -6,10 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { expect } from "playwright/test";
+import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
 import { test as baseTest } from "../harness/fixtures.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 
-export const SITE_MANIFEST = "_leaf/site.json";
+export { SITE_MANIFEST };
 
 export interface RunningWebsiteServer {
   readonly origin: string;

@@ -543,7 +543,7 @@ test("the public catalog is a visual index of full-page routes", async ({
 
 test("every published page stands as a live page with bounded workspaces", async ({
   browser,
-  hostedSite,
+  servedExample,
 }) => {
   // Every wait inside is bounded; the sweep grows with the corpus.
   test.setTimeout(0);
@@ -553,7 +553,8 @@ test("every published page stands as a live page with bounded workspaces", async
 
   for (const source of pages) {
     const stem = path.basename(source, ".html");
-    await navigateReady(page, `${hostedSite.origin}/examples/${stem}/`);
+    const { url } = servedExample(stem);
+    await navigateReady(page, url);
     await expectShowing(page, exampleVersionCount(source));
     await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
       "aria-label",
@@ -632,11 +633,9 @@ test("an example paints while its patch module loads and presentation keeps the 
 
 test("a website example keeps its version identity, diff comparison, and history", async ({
   browser,
-  builtSite,
-  hostedSite,
+  servedExample,
 }) => {
-  const pageDir = path.join(builtSite, "examples", "live-progress");
-  const url = `${hostedSite.origin}/examples/live-progress/`;
+  const { pageDir, url } = servedExample("live-progress");
   const mappings = versionRevisionsMap(readPageEvents(pageDir));
   const versions = [...mappings.entries()]
     .sort(([a], [b]) => a - b)
@@ -702,11 +701,11 @@ test("a nested page keeps one draft across its version addresses", async ({
 
 test("published examples run their page script and page widget", async ({
   browser,
-  hostedSite,
+  servedExample,
 }) => {
   const notifPage = await openPage(
     await browser.newPage(),
-    `${hostedSite.origin}/examples/notification-playground/`,
+    servedExample("notification-playground").url,
   );
   const pressure = notifPage.getByRole("slider", {
     name: "Concurrent release events",
@@ -721,7 +720,7 @@ test("published examples run their page script and page widget", async ({
 
   const explorerPage = await openPage(
     await browser.newPage(),
-    `${hostedSite.origin}/examples/data-explorer/`,
+    servedExample("data-explorer").url,
   );
   const showing = explorerPage.locator("#planets .count strong");
   await expect(showing).toHaveText("5,840");
@@ -767,13 +766,10 @@ test("published typed media loads from its page", async ({ browser, hostedSite }
 
 test("a published example has no agent claim and answers /api/view", async ({
   browser,
-  hostedSite,
+  servedExample,
 }) => {
-  const pageDir = path.join(hostedSite.siteDir, "examples", "triage-board");
-  const page = await openPage(
-    await browser.newPage(),
-    `${hostedSite.origin}/examples/triage-board/`,
-  );
+  const { pageDir, url } = servedExample("triage-board");
+  const page = await openPage(await browser.newPage(), url);
   await expect(page.locator(".sitenote")).toHaveCount(0);
   expect(await page.locator(".lf-fp-icon").getAttribute("data-lf-tone")).toBe("ready");
   expect(await sitePage.call("servedClaim", page)).toEqual({
@@ -843,11 +839,11 @@ test("a shipped log opens its example on its anchored thread with live widget", 
 
 test("shipped data opens in its package projection", async ({
   browser,
-  hostedSite,
+  servedExample,
 }) => {
   const page = await openPage(
     await browser.newPage(),
-    `${hostedSite.origin}/examples/orders-store/`,
+    servedExample("orders-store").url,
   );
   const metric = page
     .locator('lf-metric[source="orders"][key="checkout_writes"]')

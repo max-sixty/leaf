@@ -373,11 +373,17 @@ describe("built site and edge shells", () => {
       const canonical = `<link rel="canonical" href="${pageRoot}/" data-lf-runtime>`;
       for (const documentPath of documents) {
         const html = fs.readFileSync(documentPath, "utf8");
-        const head = html.slice(0, html.indexOf("</head>"));
+        const headEnd = html.indexOf("</head>");
+        expect(headEnd, `${documentPath}: missing </head>`).toBeGreaterThan(-1);
+        const head = html.slice(0, headEnd);
         expect(head, documentPath).toContain(canonical);
         expect(head, documentPath).toContain(`content="${SITE_ORIGIN}${page.image}"`);
         const parsed = parseSourceDocument(html);
-        const ogTitle = walkHtmlElements(parsed.tree).find((el) => {
+        const headEl = walkHtmlElements(parsed.tree).find(
+          (el) => el.tagName === "head",
+        );
+        expect(headEl, `${documentPath}: missing <head>`).toBeDefined();
+        const ogTitle = walkHtmlElements(headEl!).find((el) => {
           if (el.tagName !== "meta") return false;
           const attrs = elementAttrs(el);
           return attrs["property"] === "og:title";

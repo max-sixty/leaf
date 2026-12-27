@@ -1142,7 +1142,7 @@ describe("records/questions", () => {
       );
       const gatedTask = viewOf(gated).tasks.find((t) => t.id === "p2");
       assert.deepStrictEqual(
-        gatedTask?.source.kind === "task" ? gatedTask.gates : undefined,
+        gatedTask !== undefined && "gates" in gatedTask ? gatedTask.gates : undefined,
         ["widget:choice"],
       );
       assert.deepStrictEqual(

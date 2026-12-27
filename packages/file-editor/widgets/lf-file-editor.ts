@@ -10,7 +10,9 @@
  * another device can open on it. An editor reads one only as it takes a file up, and
  * clears only what it kept itself, so two live buffers never meet in it, with no log to
  * settle between them. Where two editors leave words of one file unsaved, the next to
- * open has both. Kept isn't saved, as the agent reads the file, so leaving the page asks first.
+ * open has both, but for a line they each changed, which a later one asks about
+ * (`keptWords`). Kept isn't saved, as the agent reads the file, so leaving the page
+ * asks first.
  * A save can reach the file while its answer never reaches the page, as when a reload
  * cancels the request, so the draft also records the text it sent; a read or a stale
  * answer that then finds that text on disk takes it as the version the draft stands
@@ -135,6 +137,7 @@ const Draft = Schema.Struct({
   sent: Schema.NullOr(Schema.String),
 });
 const decodeDraft = Schema.decodeUnknownOption(Draft);
+type Kept = typeof Draft.Type & { from: string[] };
 const Failure = Schema.Struct({
   kind: Schema.Literals(["read", "save"]),
   message: Schema.String,
@@ -162,7 +165,8 @@ const OpenFile = Schema.Struct({
   slow: Schema.Boolean,
   loading: Schema.Boolean,
   comparing: Schema.Boolean,
-  recovering: Schema.Boolean,
+  // The documents whose kept words this one took up, until it has read the file.
+  recovering: Schema.NullOr(Schema.Array(Schema.String)),
   generation: Schema.Number,
 });
 // Text the editor is to take in once, as `returned` and `jump` are requests it acts on
@@ -273,7 +277,7 @@ const textOf = (model: Model, props: Props) =>
     ? null
     : { key: model.open.binding, name: label(props, model.open), text: model.heldText };
 
-function initialFile(binding: string, draft: typeof Draft.Type | undefined): OpenFile {
+function initialFile(binding: string, draft: Kept | undefined): OpenFile {
   return {
     binding,
     base: draft?.base ?? null,
@@ -286,7 +290,7 @@ function initialFile(binding: string, draft: typeof Draft.Type | undefined): Ope
     slow: false,
     loading: false,
     comparing: false,
-    recovering: Boolean(draft),
+    recovering: draft?.from ?? null,
     generation: 0,
   };
 }
@@ -319,18 +323,19 @@ const keptIn = (id: string, binding: string): Record<string, unknown> => ({
 export const KeepWords = Command.make(
   "KeepFileWords",
   {
-    // `all` says that `words` hold every document's, as they do once taken up.
+    // `from` names the documents whose words `words` now hold.
     args: {
       id: Schema.String,
       binding: Schema.String,
       words: Schema.NullOr(Draft),
-      all: Schema.Boolean,
+      from: Schema.Array(Schema.String),
     },
   },
-  ({ id, binding, words, all }) =>
+  ({ id, binding, words, from }) =>
     Effect.sync(() => {
-      const { [HERE]: _, ...others } = all ? {} : keptIn(id, binding);
-      const kept = words ? { ...others, [HERE]: words } : others;
+      const kept = keptIn(id, binding);
+      for (const document of [HERE, ...from]) delete kept[document];
+      if (words) kept[HERE] = words;
       const { save, clear } = draft(id, "file", binding);
       if (Object.keys(kept).length) save("", kept);
       else clear();
@@ -351,8 +356,8 @@ const keeping = ({ id }: Props, { model, commands }: Next): Next => {
     commands: [
       ...commands,
       ...moved.map((binding) => {
-        const all = !kept[binding] && Boolean(fileFor(model, binding)?.recovering);
-        return KeepWords.make({ id, binding, words: words[binding] ?? null, all });
+        const from = (!kept[binding] && fileFor(model, binding)?.recovering) || [];
+        return KeepWords.make({ id, binding, words: words[binding] ?? null, from });
       }),
     ],
   };
@@ -362,29 +367,30 @@ const step = ($: Update, next: Next, ...others: readonly FileCommand[]) => {
   return $.set(model).run(...commands, ...others);
 };
 
-// The words kept of each file the editor may write, by binding: every document's, each
-// put over the next one's version of the file, where the later stands on a line that both
-// changed. It reads them only as it takes a file up, since a page that has the file open
-// holds its own.
-const keptWords = ({ id, writable }: Props, bindings: readonly string[]) =>
-  Object.fromEntries(
-    bindings.flatMap((binding) => {
-      if (!id || !writable) return [];
-      const kept = Object.values(keptIn(id, binding)).flatMap((words) =>
-        Option.toArray(decodeDraft(words)),
-      );
-      const last = kept.pop();
-      if (!last) return [];
-      const words = kept.reduceRight((later, { base, text }) => {
-        const moved = mergeFileText(base.text, text, later.base.text).text;
-        return {
-          ...later,
-          text: mergeFileText(later.base.text, later.text, moved).text,
-        };
-      }, last);
-      return [[binding, words] as const];
-    }),
-  );
+// The words kept of each file the editor may write, by binding: every document's, put
+// over the last one's version of the file. Those that differ from the last's on a line
+// stay in the draft. By a later opening the file has the last's, and the two stand there
+// as a conflict. It reads them only as it takes a file up, since a page that has the file
+// open holds its own.
+const keptWords = ({ id, writable }: Props, bindings: readonly string[]) => {
+  const found: Record<string, Kept> = {};
+  for (const binding of id && writable ? bindings : []) {
+    for (const [document, kept] of Object.entries(keptIn(id!, binding)).reverse()) {
+      const words = Option.getOrNull(decodeDraft(kept));
+      const last = found[binding];
+      if (!words) continue;
+      if (!last) found[binding] = { ...words, from: [document] };
+      else {
+        const { base, text, from } = last;
+        const moved = mergeFileText(words.base.text, words.text, base.text);
+        const both = mergeFileText(base.text, text, moved.text);
+        if (moved.clash || both.clash) continue;
+        found[binding] = { ...last, text: both.text, from: [...from, document] };
+      }
+    }
+  }
+  return found;
+};
 
 const announce = (words: string) => Announce.make({ words }).pipe(Command.asNoop);
 
@@ -595,7 +601,7 @@ function choose($: Update, text: string) {
   const chosen = {
     ...adopt(open, open.latest, text),
     failure: null,
-    recovering: false,
+    recovering: null,
     comparing: false,
     slow: false,
   };
@@ -863,7 +869,7 @@ export const FileEditor = Html.component({
       return ended(
         $,
         file,
-        { ...next, recovering: false, sent: null, failure: null },
+        { ...next, recovering: null, sent: null, failure: null },
         adoption,
       );
     },

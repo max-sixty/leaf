@@ -24,3 +24,13 @@ export function registerTestWidget(tag, component) {
 export function defineTestWidget(tag, component, options) {
   return registerTestWidget(tag, defineWidget(tag, component, options));
 }
+
+/** Associate each of `widgets`, elements a test wrote itself, with its Source, the `data`
+ *  it draws and its module's `standIn` option, as its seat does (host/widget-seat.js). */
+export function seatWidgets(widgets, standIn, data = {}) {
+  for (const element of widgets)
+    element.lfDrawn = {
+      source: { tag: element.localName, key: element.id, attrs: {}, children: [] },
+      widget: { data, standIn },
+    };
+}

@@ -13,6 +13,7 @@ import {
   draftControl,
   openPage,
   pressDraftControl,
+  rendered,
   roundTrip,
   sending,
   told,
@@ -380,7 +381,7 @@ test("a moved card identifies its user origin across tabs", async ({
   const third = await browser.newPage();
   await openPage(third, served.versionUrl(2));
   await expect(third.locator("#col-done #card-importer")).toBeVisible();
-  await third.waitForFunction(() => document.body.dataset["lfApplied"] === "1");
+  await rendered(third);
   await expect(third.locator("#card-importer")).not.toHaveAttribute(
     "data-lf-user-override",
     "1",

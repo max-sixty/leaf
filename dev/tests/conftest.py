@@ -9,7 +9,6 @@ from conftest import (  # noqa: F401
     _playwright,
     _webkit,
     browser,
-    codex_env,
     dead_pid,
     firefox_browser,
     headless_shell,

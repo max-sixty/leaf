@@ -57,16 +57,15 @@
  *   the fold, since its hints show it (`panelRow`). Versions opens over a mode, the
  *   menu behind it, and gives it back on Escape; while the menu stands its search holds the
  *   field, and the mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
- *   menu the field takes no words
- *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
+ *   menu the field takes words again once the user goes to write in it, which ends the
+ *   mode (field-readings.js, `still`). Until then it offers no microphone, and the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape
  *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
  *   name beside its way out over the name first, at the row's far end from the ✕ it
- *   names; one word over "In Draw mode"; and a mode that
- *   stops the field's writing over a reply, its Send and the microphone standing
- *   beside the mode's ✕. On the page too the ✕ is the mode's way out for a pointer.
- *   A draft the field holds
- *   stays, unwritable, through the mode. The ✕ takes a symbol's width, the folded
+ *   names; one word over "In Draw mode"; and going to write ending the mode, over a
+ *   field that took no words until the user left the mode themselves. On the page too
+ *   the ✕ is the mode's way out for a pointer. A draft the field holds stays,
+ *   unwritable, through the mode. The ✕ takes a symbol's width, the folded
  *   icon's, beside the field; more room would stand it apart from the field, which the
  *   user questioned. An open view has its ✕ on a line of its own, its
  *   head line or its tabs (**Opened**), but for a mode's ✕, which keeps its place in
@@ -377,7 +376,11 @@ import { wordsText } from "../base/voice.js";
 
 
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
-import { noticeReadingAtom, noticeWords } from "../transport/notifications.js";
+import {
+  noticeReadingAtom,
+  noticeWords,
+  peekPress,
+} from "../transport/notifications.js";
 import {
   focusDestination,
   lastPlace,
@@ -694,7 +697,7 @@ function panelCore({
     return {
       kind: "notice"         ,
       words: Array.isArray(words) ? words : [words],
-      opens: get(noticeReadingAtom).opens !== null,
+      opens: peekPress(get(noticeReadingAtom)) !== null,
     };
   }
   // Where the user goes, while the box stands (`bind`), and where they stood on the

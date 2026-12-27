@@ -36,13 +36,19 @@ const SETTLE_MS = 250;
 const NOTCH = 100;
 // How far the pointer moves at each step of a hover, about a line of the page's text.
 const LINE = 24;
-// A wheel, a hover or Tab takes RUN steps one way and then as many back, so it stays
+// A wheel or a hover takes RUN steps one way and then as many back, so it stays
 // among the same few rows or stops at every size, the smallest page's included.
 const RUN = 4;
-const WAYS: ReadonlyArray<number> = [
-  ...Array<number>(RUN).fill(1),
-  ...Array<number>(RUN).fill(-1),
+const ways = (run: number): ReadonlyArray<number> => [
+  ...Array<number>(run).fill(1),
+  ...Array<number>(run).fill(-1),
 ];
+const WAYS = ways(RUN);
+// Tab takes three stops each way, from the first option through the own-words field to
+// its Dictate button. A fourth reaches Done, and Shift+Tab from Done skips Dictate,
+// which shows only while the field has focus, so each round would end a stop further
+// back and soon leave the question (`tab-across` reads that cost).
+const TAB_WAYS = ways(3);
 
 const THREAD_TEXT =
   "Bench thread.\n\n" +
@@ -480,15 +486,34 @@ const aimAtDepth = async (tab: Tab): Promise<Goals> => {
   return { painted: ["shows", [`#dial-section-1 ${shown}`, ""]] };
 };
 
+const FIRST_OPTION = ".lf-pick";
+
 const focusOption = async (tab: Tab): Promise<Goals> => {
-  await tab.page.locator(".lf-pick").first().focus();
+  await tab.page.locator(FIRST_OPTION).first().focus();
   await tab.quiet(600);
   return {};
 };
 
+// A walk that ends anywhere but where it began has left the stops it was to measure.
+const backAtOption = async (tab: Tab): Promise<void> => {
+  const back = await tab.page.evaluate(
+    (selector) => document.activeElement === document.querySelector(selector),
+    FIRST_OPTION,
+  );
+  if (!back)
+    throw userError(`${tab.page.url()}: the Tab walk ended off its first option`);
+};
+
 const tabStep = async (tab: Tab): Promise<void> => {
-  const way = WAYS[tab.sample % WAYS.length]!;
+  const way = TAB_WAYS[tab.sample % TAB_WAYS.length]!;
   await tab.page.keyboard.press(way > 0 ? "Tab" : "Shift+Tab");
+};
+
+// The listing's own stop, from which one Tab crosses every row to the stop after it.
+const focusListing = async (tab: Tab): Promise<Goals> => {
+  await tab.page.locator("lf-text-document .lf-text-document-source").first().focus();
+  await tab.quiet(600);
+  return {};
 };
 
 const walkStep = async (tab: Tab): Promise<void> => {
@@ -1334,11 +1359,23 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     needs: "lf-file-editor",
   }),
   tab: makeInput(tabStep, {
-    count: 16,
+    count: 18,
     ready: focusOption,
+    leave: backAtOption,
     each: false,
     after: 100,
     needs: "lf-option",
+  }),
+  // The first Tab across a long listing: Chromium's search for the next stop styles and
+  // lays out each run of rows it skips (`content-visibility: auto`, text-document.css),
+  // so this grows with the listing. It runs before any input that scrolls the listing
+  // into view, since a run drawn once is cheap to cross again.
+  "tab-across": makeInput(key("Tab"), {
+    ready: focusListing,
+    leave: (tab) => unfocusPage(tab.page),
+    after: 100,
+    needs: "lf-text-document",
+    whole: true,
   }),
   walk: makeInput(walkStep, {
     count: 8,

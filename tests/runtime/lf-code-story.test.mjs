@@ -19,6 +19,9 @@ import {
   rowsOf,
 } from "../../packages/default/widgets/lf-code.js";
 
+const INPUTS = {
+  playhead: { contract: "source-lines", reference: "for", property: "playhead" },
+};
 const props = {
   id: "snippet",
   attrs: {},
@@ -152,7 +155,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     }),
   );
   adoptRegistry({
-    "lf-code-held": { content: "data" },
+    "lf-code-held": { content: "data", inputs: INPUTS },
     $modules: { "lf-code-held": true },
   });
   defineTestWidget("lf-code-held", Component.provide(Code, coloring));
@@ -208,7 +211,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
 
 test("docked notes keep data-lf-authored on their wrapper span so authoredHolder never returns lf-note", async () => {
   adoptRegistry({
-    "lf-code-notes-holder": { content: "data" },
+    "lf-code-notes-holder": { content: "data", inputs: INPUTS },
     "lf-note": { content: "markup" },
     $modules: { "lf-code-notes-holder": true },
   });

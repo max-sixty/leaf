@@ -134,7 +134,6 @@ import {
   FiberHandle,
   FiberMap,
   FiberSet,
-  HttpClient,
   KeyValueStore,
   Layer,
   Option,
@@ -578,18 +577,14 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         yield* KeyValueStore.KeyValueStore,
         UnsentEntrySchema,
       );
-      const runRead = yield* FiberHandle.makeRuntime
-
-
-
-       ().pipe(Effect.map(unhandledRunner));
-      const writeMap = yield* FiberMap.make        ();
-      const runWrite = yield* FiberMap.runtime(writeMap)                       ().pipe(
-        Effect.map(unhandledKeyedRunner),
-      );
-      const runBeside = yield* FiberSet.makeRuntime                       ().pipe(
+      const runRead = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
+      const writeMap = yield* FiberMap.make        ();
+      const runWrite = yield* FiberMap.runtime(writeMap)().pipe(
+        Effect.map(unhandledKeyedRunner),
+      );
+      const runBeside = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
 
       // What the news last said of the drafts (`hearDraftsInLayer`).
       let news                    = null;
@@ -598,49 +593,50 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       // A read that lands behind the news, which named a later version of the same store
       // while it was out, reads again. A read that fails stops, and the clock's tick
       // tries again (`catchUp`).
-      const readDraftsOnce                                                    =
-        Effect.gen(function* () {
-          const payload = yield* executeHttp(
-            config.pageUrl("api/drafts"),
-            { headers: serverClient.documentHeaders() },
-            (response) =>
-              Effect.gen(function* () {
-                if (!serverClient.admitResponse(response)) {
-                  return yield* new DraftTransferError({
-                    message: "drafts belong to another delivery",
-                  });
-                }
-                if (!response.ok) {
-                  return yield* new DraftTransferError({
-                    message: `drafts returned HTTP ${response.status}`,
-                  });
-                }
-                return (yield* Effect.tryPromise(() =>
-                  response.json(),
-                ))                 ;
-              }),
-          ).pipe(serverClient.whileAnswering);
-          yield* Effect.sync(() => hearReading(payload, flushWaiting));
-          tellAllUnsent();
-        }).pipe(
-          Effect.repeat({
-            while: () => news?.store === heard.store && behind(news),
-          }),
-          Effect.ignore,
-        );
+      const readDraftsOnce                      = Effect.gen(function* () {
+        const payload = yield* executeHttp(
+          config.pageUrl("api/drafts"),
+          { headers: serverClient.documentHeaders() },
+          (response) =>
+            Effect.gen(function* () {
+              if (!serverClient.admitResponse(response)) {
+                return yield* new DraftTransferError({
+                  message: "drafts belong to another delivery",
+                });
+              }
+              if (!response.ok) {
+                return yield* new DraftTransferError({
+                  message: `drafts returned HTTP ${response.status}`,
+                });
+              }
+              return (yield* Effect.tryPromise(() => response.json()))                 ;
+            }),
+        ).pipe(serverClient.whileAnswering);
+        yield* Effect.sync(() => hearReading(payload, flushWaiting));
+        tellAllUnsent();
+      }).pipe(
+        Effect.repeat({
+          while: () => news?.store === heard.store && behind(news),
+        }),
+        Effect.ignore,
+      );
 
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
 
-      // This document's unanswered writes of `ctx` whose words are done with: not one it
-      // is sending, nor one a page before it kept and it has yet to take in.
-      const writtenOver = (ctx        , { ours, record }           ) => {
+      // The generations of `ctx` whose words are done with, which the server refuses from
+      // then on: this document's unanswered writes, and the one a settlement goes over.
+      // Not one it is sending, nor one a page before it kept and it has yet to take in.
+      const writtenOver = (ctx        , { ours, record, pending }           ) => {
         const standing = new Set([
           record.attempt,
           ...sending.keys(),
           ...(left.get(ctx) ?? []).map((entry) => entry.record.attempt),
         ]);
-        return [...ours].filter((attempt) => !standing.has(attempt));
+        const over = record.settled ? pending?.attempt : null;
+        return [...ours, ...(over ? [over] : [])].filter(
+          (attempt) => !standing.has(attempt),
+        );
       };
 
       /** @param expect the generations the write may replace, null for none
@@ -651,7 +647,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         unanswered          ,
         record             ,
         keepalive          = false,
-      )                                                                    =>
+      )                                             =>
         executeHttp(
           config.pageUrl("api/draft"),
           {

@@ -5,7 +5,7 @@
    page-owned elements are stamped as Leaf's root draws them (readings/authored-tree.js,
    `computeDeclaredMarks`).
 
-   The page has three readiness facts, all three written on `body` rather than on the
+   The page has two readiness facts, both written on `body` rather than on the
    root element. A reader waiting on the root sees an empty `dataset` forever, with every
    module loaded, nothing logged and nothing failed — which reads exactly like a page
    that never started, and sends the search to the server, the page key and the page's
@@ -13,8 +13,6 @@
 
    - `data-lf-upgraded` means widget imports, asynchronous upgrades, geometry, and
      drawings have finished.
-   - `data-lf-applied` is the event coverage of the last complete semantic projection
-     committed to the DOM.
    - `data-lf-presented` means the page's first draw has crossed the semantic-interaction
      boundary: the first reading's projection, or the authored page where no reading came.
 

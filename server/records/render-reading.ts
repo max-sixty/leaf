@@ -12,7 +12,7 @@ const DrawnVisualPartSchema = Schema.Struct({
   label: Schema.String,
 });
 
-/** An item a widget that declares `inputs` drew, with the anchor a comment on it takes. */
+/** An item a widget drew, with the anchor a comment on it takes. */
 const DrawnItemSchema = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
@@ -184,8 +184,8 @@ export const writeVisuals = Effect.fn("renderReading.writeVisuals")(function* (
 });
 
 /**
- * What each visual, and each widget that draws data, drew, by its id, where the page's
- * render reading or on-demand visual cache matches `(digest, data)`; `{}` otherwise.
+ * What each widget drew, by its id, where the page's render reading or on-demand
+ * visual cache matches `(digest, data)`; `{}` otherwise.
  */
 export const drawnVisuals = Effect.fn("renderReading.drawnVisuals")(function* (
   pageDir: string,

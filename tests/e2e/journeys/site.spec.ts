@@ -294,6 +294,24 @@ for (const name of ["index", "how-it-works", "internals"] as const) {
   });
 }
 
+// A figure caption in the product docs draws its title on a line of its own above its
+// text, so page search finds the title's last word and the text's first apart.
+for (const [stem, words] of [
+  ["extending", "window The workspace"],
+  ["internals", "there The quote"],
+] as const) {
+  test(`page search reads a docs caption's title apart from its text on ${stem}`, async ({
+    browser,
+    hostedSite,
+  }) => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await navigateReady(page, `${hostedSite.origin}/${stem}/`);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill(words);
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
+  });
+}
+
 test("the data-structures tables read on a phone without sideways scroll", async ({
   browser,
   hostedSite,

@@ -1,8 +1,5 @@
-/* Shared FetchHttpClient transport layer and Web Request/Response bridge.
-   Centralizes FetchHttpClient configuration (`TracerPropagationEnabled: false` so browser
-   cross-origin preflights receive no unexpected `b3`/`traceparent` headers) and passes
-   `RequestInit` options such as `keepalive` and `credentials` through Effect context.
-   An answer the server holds open, such as the page's news, is read as a stream
+/* The runtime's requests: `fetch`, whose request ends with the scope that made it. An
+   answer the server holds open, such as the page's news, is read as a stream
    (`streamHttp`).
 
    Everything here asks the page's own server, and each request names the page the
@@ -11,19 +8,7 @@
    server to refuse the tab rather than take its words or answer with its own
    (server/serving/page-server.ts). So lint refuses a plain `fetch` in the runtime
    (`browserGlobals`, eslint.config.mjs). */
-import {
-  Effect,
-  FetchHttpClient,
-  Headers,
-  HttpBody,
-  HttpClient,
-  HttpClientError,
-  HttpClientRequest,
-  HttpClientResponse,
-  Layer,
-  Option,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Effect, Stream } from "/vendor/effect-ui.js";
 import { PAGE_SCOPE } from "../state/storage.js";
 
 /** `fetch` from the page's server, naming the page (`Leaf-Page`). */
@@ -37,117 +22,61 @@ export const pageFetch = (
   return globalThis.fetch(input, { ...init, headers });
 };
 
-/** Shared browser HTTP layer using `pageFetch` (passed string URLs so page-level
- *  fetch wrappers inspect paths as with native `fetch`) without trace-header injection. */
-export const leafHttpLayer = Layer.mergeAll(
-  FetchHttpClient.layer,
-  Layer.succeed(FetchHttpClient.Fetch, ((input, init) =>
-    pageFetch(input instanceof URL ? input.href : input, init)) as typeof fetch),
-  Layer.succeed(HttpClient.TracerPropagationEnabled, false),
-);
-
-/** The request sent, and its answer's head: the request lives as long as the scope
- *  (`HttpClient.withScope`). */
-const send = Effect.fnUntraced(function* (url: string, init: RequestInit) {
-  const method = (init.method ?? "GET").toUpperCase();
-  const requestHeaders = Headers.fromInput(init.headers as Headers.Input);
-  const contentType =
-    requestHeaders["content-type"] ??
-    (init.body instanceof window.Blob && init.body.type ? init.body.type : undefined);
-  const body =
-    init.body === undefined || init.body === null
-      ? HttpBody.empty
-      : HttpBody.raw(init.body, contentType ? { contentType } : undefined);
-  const request = HttpClientRequest.make(method as never)(url, {
-    headers: requestHeaders,
-    body,
-  });
-  const {
-    method: _method,
-    headers: _headers,
-    body: _body,
-    signal: _signal,
-    ...fetchInit
-  } = init;
-  return yield* HttpClient.withScope(yield* HttpClient.HttpClient)
-    .execute(request)
-    .pipe(
-      Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-    );
-});
-
-const toWebResponse = (response: HttpClientResponse.HttpClientResponse): Response =>
-  Option.getOrThrowWith(
-    HttpClientResponse.toWeb(response),
-    () => new Error("Unexpected non-Web HTTP response"),
+// The request sent, and its answer's head. Closing the scope aborts the request, a body
+// still arriving included.
+const send = (url: string, init: RequestInit) =>
+  Effect.flatMap(Effect.abortSignal, (closed) =>
+    Effect.tryPromise({
+      try: () =>
+        pageFetch(url, {
+          ...init,
+          signal: init.signal ? AbortSignal.any([init.signal, closed]) : closed,
+        }),
+      catch: (error) => error,
+    }),
   );
 
-const abortError = (signal: AbortSignal) =>
-  signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
-
-const raceSignal = <A, E, R>(
-  signal: AbortSignal | undefined,
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, unknown, R> =>
-  !signal
-    ? effect
-    : Effect.suspend(() => {
-        if (signal.aborted) return Effect.fail(abortError(signal));
-        const aborted = Effect.callback<never, unknown>((resume) => {
-          const onAbort = () => resume(Effect.fail(abortError(signal)));
-          signal.addEventListener("abort", onAbort, { once: true });
-          return Effect.sync(() => signal.removeEventListener("abort", onAbort));
-        });
-        return Effect.raceFirst(effect, aborted);
-      });
-
-const unwrapClientError = (error: unknown) =>
-  HttpClientError.isHttpClientError(error) &&
-  "cause" in error.reason &&
-  error.reason.cause !== undefined
-    ? error.reason.cause
-    : error;
-
-/** Execute an HTTP request using the active Effect `HttpClient`, forwarding `RequestInit`,
- *  and run `read` within one `HttpClient.withScope` lifetime so cancellation aborts
- *  in-flight response bodies as well as headers. */
-export function executeHttp<A, E = unknown>(
+/** Sends a request and runs `read` on its answer. Interrupting either aborts the
+ *  request, a body still arriving included. */
+export const executeHttp = <A, E = unknown>(
   url: string,
   init: RequestInit,
   read: (response: Response) => Effect.Effect<A, E>,
-): Effect.Effect<A, unknown, HttpClient.HttpClient> {
-  return raceSignal(
-    init.signal ?? undefined,
-    Effect.scoped(
-      send(url, init).pipe(
-        Effect.flatMap((response) => read(toWebResponse(response))),
-        Effect.mapError(unwrapClientError),
-      ),
-    ),
+): Effect.Effect<A, unknown> => Effect.scoped(Effect.flatMap(send(url, init), read));
+
+/** What `read` makes of the file at `url`, failing where the server doesn't serve it. */
+export const readServed = <A>(url: string, read: (response: Response) => Promise<A>) =>
+  executeHttp(url, {}, (response) =>
+    Effect.tryPromise({
+      try: () => {
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        return read(response);
+      },
+      catch: (error) => error,
+    }),
   );
-}
 
 /** The body of an answer the server holds open, as it arrives. The request goes out when
  *  the stream is first pulled, `admit` reads the answer's head before any of its body
  *  and fails the stream with its own error where it refuses the answer, and ending the
- *  stream aborts the request (`HttpClient.withScope`).
+ *  stream aborts the request.
  *
  *  The request bypasses the HTTP cache. Firefox holds a second request for an address
  *  until the cache entry the first request is writing completes, and a held answer
  *  never completes, so another tab of the page would hear nothing. */
-export function streamHttp<E>(
+export const streamHttp = <E>(
   url: string,
   init: RequestInit,
   admit: (response: Response) => Effect.Effect<void, E>,
-): Stream.Stream<Uint8Array, unknown, HttpClient.HttpClient> {
-  // `Stream.unwrap` runs the request in the stream's scope, which `HttpClient.withScope`
-  // ties the request's lifetime to.
-  return Stream.unwrap(
+): Stream.Stream<Uint8Array, unknown> =>
+  // `Stream.unwrap` runs the request in the stream's scope.
+  Stream.unwrap(
     Effect.gen(function* () {
       const response = yield* send(url, { ...init, cache: "no-store" });
-      yield* admit(toWebResponse(response));
-      return response.stream;
+      yield* admit(response);
+      return Stream.fromReadableStream({
+        evaluate: () => response.body!,
+        onError: (error) => error,
+      });
     }),
-  ).pipe(Stream.mapError(unwrapClientError));
-}
+  );

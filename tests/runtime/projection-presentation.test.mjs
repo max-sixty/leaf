@@ -1,17 +1,15 @@
 /* Seated widgets draw projection origin marks (`data-lf-restated`,
    `data-lf-user-override`, `data-lf-reported`) and quiet spoken words reactively from
-   `unitOriginsAtom` alongside Page Map rows, and `projectionStamp` stamps
-   `data-lf-applied` once affected widget regions settle. */
+   `unitOriginsAtom` alongside Page Map rows. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Html, Layer, Schema, Scope } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { projectionStamp } from "/runtime/records/projection/presentation.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -59,7 +57,6 @@ const reading = (events, restated = [], { inForce = true } = {}) => {
                 rank: null,
                 in_force: inForce,
               })),
-              actions: current.filter((e) => e.kind === "action").map((e) => e.id),
               desired: current.slice(-1).map((e) => e.id),
             },
           },
@@ -110,9 +107,7 @@ applicationState.captureDocument({
   ]),
   descriptors: new Map(),
 });
-Effect.runSync(Layer.buildWithScope(projectionStamp, Scope.makeUnsafe()));
-
-test("a seated widget draws and clears restated, user-override, and reported marks alongside quiet words, Page Map rows, and data-lf-applied", async () => {
+test("a seated widget draws and clears restated, user-override, and reported marks alongside quiet words and Page Map rows", async () => {
   const inventory = createAnnotationInventory();
   const originIds = () =>
     readAtom(inventory.atom)
@@ -129,7 +124,6 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     await afterDraw(() => {});
     const choice = document.getElementById("choice");
     assert.ok(choice);
-    assert.equal(document.body.getAttribute("data-lf-applied"), String(log.length));
     assert.equal(choice.getAttribute(RESTATED), "1");
     assert.equal(choice.getAttribute("data-lf-user-override"), "1");
     assert.match(choice.textContent, /rewritten since the decision/);
@@ -151,10 +145,6 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     applicationState.adopt(reading(withReport));
     await whenApplicationPresented();
     await afterDraw(() => {});
-    assert.equal(
-      document.body.getAttribute("data-lf-applied"),
-      String(withReport.length),
-    );
     assert.equal(choice.getAttribute("data-lf-reported"), "1");
     assert.ok(originIds().includes("state-origin:reported:choice"));
 
@@ -164,36 +154,6 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.hasAttribute("data-lf-reported"), false);
     assert.equal(originIds().includes("state-origin:reported:choice"), false);
   } finally {
-    tree.close();
-  }
-});
-
-test("data-lf-applied names a coverage only once the widgets it covers have drawn it", async () => {
-  const template = document.createElement("template");
-  template.innerHTML = '<lf-choice id="choice"></lf-choice>';
-  const tree = mountTree(document.body, walkSource(template.content));
-  // What the widget shows at the moment the page writes each coverage.
-  const stamped = [];
-  const { body } = document;
-  body.setAttribute = function (name, value) {
-    if (name === "data-lf-applied")
-      stamped.push([value, document.getElementById("choice")?.getAttribute(RESTATED)]);
-    return Element.prototype.setAttribute.call(this, name, value);
-  };
-  try {
-    await whenApplicationPresented();
-    const restated = [...log, action(log.length + 1)];
-    applicationState.adopt(reading(restated, ["choice"]));
-    await whenApplicationPresented();
-    const plain = [...restated, action(restated.length + 1)];
-    applicationState.adopt(reading(plain, []));
-    await whenApplicationPresented();
-    assert.deepEqual(stamped, [
-      [String(restated.length), "1"],
-      [String(plain.length), null],
-    ]);
-  } finally {
-    delete body.setAttribute;
     tree.close();
   }
 });

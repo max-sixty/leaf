@@ -1055,6 +1055,46 @@ test("a package restyles an idiom whatever its rule weighs", async ({
   });
 });
 
+test("a widget's plain rule in defaults.css restyles its answers, which still show the one chosen", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const look = path.join(isolatedSession.dir, "rating");
+  addTestWidgetPackage(look, "lf-rating", {
+    moduleFixture: "design-rating.js",
+    declaration: {
+      description: "Rates a design.",
+      attributes: { properties: { rate: { type: "string" } }, required: ["id"] },
+      content: "empty",
+      verbs: { rate: { record: { attr: "rate" } } },
+      example: '<lf-rating id="example-rating"></lf-rating>',
+    },
+  });
+  fs.writeFileSync(
+    path.join(look, "defaults.css"),
+    "lf-rating button { background-color: rgb(255, 0, 0); padding: 9px; }\n",
+    "utf8",
+  );
+  const served = await serve(
+    leafPage("Rating", '<h1>Rating</h1><lf-rating id="r" rate="2"></lf-rating>'),
+    { packages: [look] },
+  );
+  await openPage(page, served.url);
+  const [rest, chosen] = await page.locator("#r button").evaluateAll((buttons) =>
+    buttons.slice(0, 2).map((button) => {
+      const { backgroundColor, paddingLeft, borderTopWidth } = getComputedStyle(button);
+      return { backgroundColor, paddingLeft, borderTopWidth };
+    }),
+  );
+  expect(rest).toEqual({
+    backgroundColor: "rgb(255, 0, 0)",
+    paddingLeft: "9px",
+    borderTopWidth: "1px",
+  });
+  expect(chosen?.backgroundColor).not.toBe(rest?.backgroundColor);
+});
+
 test(
   "a package restyles the chrome by its parts",
   { tag: "@webkit" },

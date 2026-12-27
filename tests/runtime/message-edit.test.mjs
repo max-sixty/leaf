@@ -8,7 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { SESSION } from "/runtime/records/editor-sessions.js";
-import { Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { fieldRoot, type } from "./comment-fields.mjs";
 import { hostKeyboard } from "./keyboard-host.mjs";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -177,7 +177,7 @@ test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
 
   // Words written since stay, after the ones coming back.
   saveDraft(ctx, "A newer draft");
-  await undo.undoLast();
+  await Effect.runPromise(undo.undoLast);
   assert.equal(
     loadDraft(ctx)?.text,
     "  The last discarded rewrite\nwith its spacing.  \n\nA newer draft",
@@ -187,7 +187,7 @@ test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   clearDraft(ctx);
 
   await discard("again", "Taken back with its revision");
-  await undo.undoLast();
+  await Effect.runPromise(undo.undoLast);
   assert.equal(
     loadDraft(rewriteContext("again"))?.text,
     "Taken back with its revision",
@@ -209,7 +209,7 @@ test("a discard made while no undo list is held is ordered once the list arrives
   applicationState.adopt(reading(["later", "older"]));
   assert.equal(takes().press?.command(readAtom), null);
   applicationState.adopt(reading(["older"]));
-  await undo.undoLast();
+  await Effect.runPromise(undo.undoLast);
   clearDraft(rewriteContext("between"));
 });
 

@@ -50,11 +50,15 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import {
+  afterWake,
+  answerAsAnotherRuntime,
   askedAgain,
   blurActive,
   collectErrorTexts,
+  holdRuntimeReloadAtLeaf,
   pagePath,
   setVisibility,
+  wakePage,
   widgetFixture,
 } from "./helpers.ts";
 
@@ -161,29 +165,6 @@ async function typeIntoWho(
   await page.keyboard.type(words);
 }
 
-function afterWake<T>(wait: Promise<T>, served: Served, text?: string): Promise<T> {
-  wakePage(served, text);
-  return wait;
-}
-
-async function holdRuntimeReloadAtLeaf(
-  page: Page,
-  served: Served,
-  whileHeld: () => Promise<void>,
-) {
-  const unroute = await answerAsAnotherRuntime(page);
-  try {
-    await holdRoutes(page, "**/leaf.js", async (held) => {
-      await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
-      await held;
-      await page.waitForFunction(() => document.readyState !== "loading");
-      await whileHeld();
-    });
-  } finally {
-    await unroute();
-  }
-}
-
 async function withDeferredRuntimeReload(
   page: Page,
   served: Served,
@@ -225,39 +206,6 @@ async function reloadIntoRevision(page: Page, served: Served, source: string) {
   } finally {
     await route.dispose().catch(() => {});
   }
-}
-
-async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<void>> {
-  let answers = true;
-  const handler = async (route: Route) => {
-    const url = route.request().url();
-    if (!answers || url.includes("/api/news")) {
-      await route.continue().catch(() => {});
-      return;
-    }
-    try {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
-      });
-      if (url.endsWith("/registry.json")) answers = false;
-    } catch {
-      await route.abort("failed").catch(() => {});
-    }
-  };
-  const apiRoute = await page.route("**/api/**", handler);
-  const regRoute = await page.route("**/registry.json", handler);
-  return async () => {
-    if (!page.isClosed()) {
-      await apiRoute.dispose().catch(() => {});
-      await regRoute.dispose().catch(() => {});
-    }
-  };
-}
-
-function wakePage(served: Served, text = "Wake.") {
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
 }
 
 async function restartUnderAnotherRuntime(page: Page, served: Served) {

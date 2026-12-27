@@ -782,7 +782,7 @@ test("the icon menu Comment on the page opens field", async ({ page, serve }) =>
   await panelSettled(page, true, "menu");
   await page.getByRole("combobox", { name: "Search menu" }).focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["g", "C"]);
+  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["c"]);
   await commentRow.click();
   await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
   await expect(panel).not.toHaveAttribute("data-lf-open", /.+/);

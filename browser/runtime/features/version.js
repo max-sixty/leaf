@@ -1120,7 +1120,7 @@ export class Versions extends Context.Service                           ()(
               );
               show({ ...shown(), source, root: layerRoot(doc) });
             }),
-            land: () =>
+            land: Effect.promise(() =>
               continuity.landContinuity(async () => {
                 continuity.releaseHolds();
                 settleDocumentLayout();
@@ -1149,19 +1149,23 @@ export class Versions extends Context.Service                           ()(
                 });
                 notifications.gesture("version");
               }),
+            ),
           };
         }
 
         // Changed executable identity requires a fresh document.
-        const reloadInto = (target                ) => {
-          latestAsked.set(false);
-          const marked = new URL(location.href);
-          marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-          reloadAt(marked);
-          // The new document owns the continuation. Keeping this activation pending
-          // prevents the old realm from applying state while navigation commits.
-          return new Promise       (() => {});
-        };
+        const reloadInto = (target                )                       =>
+          Effect.sync(() => {
+            latestAsked.set(false);
+            const marked = new URL(location.href);
+            marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
+            reloadAt(marked);
+          }).pipe(
+            // The new document owns the continuation. Keeping this activation pending
+            // prevents the old realm from applying state while navigation commits, while
+            // staying interruptible so closing the document's scope does not hang.
+            Effect.andThen(Effect.interruptible(Effect.never)),
+          );
 
         // The move a state asks of the live root, prepared ahead of the commit that
         // makes it: its admission, which answers the install and the revision that
@@ -1203,10 +1207,10 @@ export class Versions extends Context.Service                           ()(
           // An answer a newer one has overtaken is dropped at the commit, so it says
           // nothing of what the newest revision waits on.
           const admitted =
-               (
+            (
               engaged                            ,
               hands                            ,
-              install         ,
+              install                        ,
             ) =>
             () => {
               if (
@@ -1228,7 +1232,7 @@ export class Versions extends Context.Service                           ()(
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
-              () => reloadInto(target),
+              reloadInto(target),
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;
@@ -1257,7 +1261,7 @@ export class Versions extends Context.Service                           ()(
           const loaded = exit.value;
           const { doc, nodes } = loaded;
           // Admission and install run in one serialized step (host/state-application.js,
-          // `runSerialized`), so the plan made as admission is asked is the one the
+          // `settle`), so the plan made as admission is asked is the one the
           // install draws.
           return () => {
             if (superseded()) return null;
@@ -1270,7 +1274,7 @@ export class Versions extends Context.Service                           ()(
             return admitted(
               (get) => host.midComposition(get, plan.intact),
               handsUnderWay,
-              () => activateRevision(loaded, target, plan),
+              Effect.sync(() => activateRevision(loaded, target, plan)),
             )();
           };
         });

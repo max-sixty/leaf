@@ -21,10 +21,11 @@ async function frame() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-const { Context, Effect, Exit, Layer, Scope, Stream } =
+const { Context, Effect, Exit, Fiber, Layer, Scope, Stream } =
   await import("/vendor/effect-ui.js");
 const { documentContextFor } = await import("/runtime/base/document-context.js");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { applicationState, stateApplying } =
+  await import("/runtime/state/semantic-state.js");
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const { Versions } = await import("/runtime/features/version.js");
@@ -82,7 +83,7 @@ test("a reading arriving while a gesture's frame is owed is adopted after that f
     "now",
   );
   nextRender(() => {});
-  void application.receiveState(reading());
+  void Effect.runPromise(application.receiveState(reading()));
   await settle();
   assert.equal(adopted(), false);
   await frame();
@@ -97,7 +98,7 @@ test("a reading arriving while a gesture's frame is owed is adopted after that f
 test("a reading with no gesture in flight is adopted without waiting for a frame", async () => {
   assert.deepEqual(applicationState.peek().unresolved, []);
   nextRender(() => {});
-  void application.receiveState(reading());
+  void Effect.runPromise(application.receiveState(reading()));
   await settle();
   assert.equal(adopted(), true);
   while (asked.length) await frame();
@@ -135,15 +136,15 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
   const view = elsewhere.browser.views[1];
   elsewhere.active = { ...elsewhere.active, revision: 2 };
   elsewhere.browser.views = { 2: { ...view, basis: { ...view.basis, revision: 2 } } };
-  await application.receiveState(holdingMessage(elsewhere));
+  await Effect.runPromise(application.receiveState(holdingMessage(elsewhere)));
   assert.equal(adopted(), false);
   assert.equal(widgetDescriptorFor(replacement), null);
   assert.equal(addressableAt("refused-widget"), null);
 
   let shown = false;
-  const showing = application
-    .receiveState(holdingMessage(reading()))
-    .then(() => (shown = true));
+  const showing = Effect.runPromise(
+    application.receiveState(holdingMessage(reading())),
+  ).then(() => (shown = true));
   await settle();
   assert.equal(adopted(), true);
   assert.equal(widgetDescriptorFor(replacement)?.document.message, "refused-message");
@@ -163,21 +164,21 @@ test("concurrent state admissions serialize and release the permit on failure", 
     const id = ++calls;
     return Effect.succeed(() => ({
       revision: state.active.revision,
-      install: async () => {
+      install: Effect.gen(function* () {
         events.push(`start:${id}`);
         if (id === 1) {
-          await gate.promise;
+          yield* Effect.promise(() => gate.promise);
           events.push(`fail:${id}`);
-          throw new Error("install failed");
+          return yield* Effect.fail(new Error("install failed"));
         }
         events.push(`done:${id}`);
         return null;
-      },
+      }),
     }));
   });
 
-  const first = serialized.receiveState(reading());
-  const second = serialized.receiveState(reading());
+  const first = Effect.runPromise(serialized.receiveState(reading()));
+  const second = Effect.runPromise(serialized.receiveState(reading()));
   await settle();
   assert.deepEqual(events, ["start:1"]);
 
@@ -185,4 +186,77 @@ test("concurrent state admissions serialize and release the permit on failure", 
   await assert.rejects(first, /install failed/);
   await second;
   assert.deepEqual(events, ["start:1", "fail:1", "start:2", "done:2"]);
+});
+
+test("a throw inside adopt clears stateApplying and inHand and releases the permit", async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+
+  const baseline = reading();
+  await Effect.runPromise(application.receiveState(baseline));
+  assert.equal(application.stateInHand()?.taken, baseline.taken);
+
+  // `events: null` passes preparation and `canAdopt`, then throws synchronously inside
+  // `applicationState.adopt` (a defect in `Effect.gen`).
+  const broken = { ...reading(), events: null };
+
+  await assert.rejects(Effect.runPromise(application.receiveState(broken)), TypeError);
+  assert.equal(stateApplying.now, false);
+  assert.equal(application.stateInHand()?.taken, baseline.taken);
+
+  const next = reading();
+  await Effect.runPromise(application.receiveState(next));
+  assert.equal(adopted(), true);
+  assert.equal(application.stateInHand()?.taken, next.taken);
+});
+
+test("interrupting after install starts finishes the commit, while reload stays interruptible", async () => {
+  const steps = [];
+  const drawGate = Promise.withResolvers();
+  const uninterruptible = makeStateApplication((state) =>
+    Effect.succeed(() => ({
+      revision: state.active.revision,
+      install: Effect.sync(() => {
+        steps.push("install");
+        return {
+          document: applicationState.peek().document,
+          draw: Effect.promise(() => drawGate.promise).pipe(
+            Effect.andThen(Effect.sync(() => steps.push("draw"))),
+          ),
+          land: Effect.sync(() => steps.push("land")),
+        };
+      }),
+    })),
+  );
+
+  const commitFiber = Effect.runFork(uninterruptible.receiveState(reading()));
+  assert.deepEqual(steps, ["install"]);
+  assert.equal(adopted(), true);
+
+  const interrupting = Effect.runPromise(Fiber.interrupt(commitFiber));
+  await settle();
+  assert.deepEqual(steps, ["install"]);
+
+  drawGate.resolve();
+  await interrupting;
+  assert.deepEqual(steps, ["install", "draw", "land"]);
+
+  const reloadSteps = [];
+  const reloading = makeStateApplication((state) =>
+    Effect.succeed(() => ({
+      revision: state.active.revision,
+      install: Effect.sync(() => {
+        reloadSteps.push("reload");
+      }).pipe(Effect.andThen(Effect.interruptible(Effect.never))),
+    })),
+  );
+
+  const prior = reloading.stateInHand();
+  const reloadState = reading();
+  const reloadFiber = Effect.runFork(reloading.receiveState(reloadState));
+  assert.deepEqual(reloadSteps, ["reload"]);
+  assert.equal(reloading.stateInHand(), reloadState);
+
+  await Effect.runPromise(Fiber.interrupt(reloadFiber));
+  assert.equal(reloading.stateInHand()?.taken, prior?.taken);
 });

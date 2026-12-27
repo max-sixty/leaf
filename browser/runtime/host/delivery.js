@@ -1,5 +1,6 @@
-/* Compiled from delivery.ts by build/typescript.mjs; edit that file. */ /* Event delivery. Pending records and application effects are supplied by the
-   browser application owner; this module owns only POST, retry, and queue progress.
+/* Compiled from delivery.ts by build/typescript.mjs; edit that file. */ /* Event delivery. Pending records are supplied by the browser application owner and state
+   application comes from `StateApplication`; this module owns POST, retry, queue progress,
+   and bookkeeping sends.
 
    Gestures go through one ordered queue: each waits for the one before it, and the
    user is told when one cannot get through. What became of a gesture (`outcomeOf`) and
@@ -10,16 +11,18 @@
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {
   AtomRegistry,
+  Cause,
   Context,
   Effect,
   FiberHandle,
+  FiberSet,
   Layer,
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
-import { applicationState, readApplication } from "../state/semantic-state.js";
+import { applicationState } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
 import {
@@ -28,6 +31,7 @@ import {
 
 
 } from "../transport/server-client.js";
+import { StateApplication,                              } from "./state-application.js";
 import { afterScript } from "../base/rendering.js";
 
 import { Errors,                    } from "../transport/errors.js";
@@ -81,18 +85,6 @@ const outcomeOf = (
 
 
 
-const applyAnswerState = (
-  apply            ,
-  state       ,
-  reportCarried                                      ,
-) => apply(state).catch((error) => reportCarried(error, "state in event response"));
-
-
-
-
-
-
-
 
 
 
@@ -110,7 +102,7 @@ const applyAnswerState = (
 // when it goes (records/thread/workflow.js): the send has a workflow, on a message its
 // thread draws.
 const drawsReceipt = (
-  { effective }                                    ,
+  { effective }                                          ,
   attempt        ,
 ) => {
   const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
@@ -121,10 +113,11 @@ const drawsReceipt = (
 
 function createDelivery({
   ledger,
-  applyAcceptedState,
-  settleRejected,
+  accountRefused,
   unreachable,
   serverClient,
+  stateApplication,
+  applications,
   errors,
   runDrain,
   read,
@@ -137,7 +130,25 @@ function createDelivery({
 
 
 
+
+
  ) {
+  const applyAnswerState = (
+    state       ,
+    context = "state in event response",
+  )                      =>
+    stateApplication
+      .receiveState(state)
+      .pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.sync(() =>
+                serverClient.reportCarried(Cause.squash(cause), context),
+              ),
+        ),
+      );
+
   const attemptOnce = (
     entry       ,
     retrying                                           ,
@@ -224,15 +235,24 @@ function createDelivery({
   )                                              =>
     accepted
       ? Effect.succeed([])
-      : Effect.tryPromise({
-          try: () => settleRejected(entry, state, cover),
-          catch: (error) => error,
+      : Effect.gen(function* () {
+          if (state) yield* applyAnswerState(state, "state in refused event response");
+          return yield* stateApplication.settle(() => {
+            const dependents = ledger.refuse(entry, cover);
+            accountRefused?.([
+              entry.event.attempt,
+              ...dependents.map(({ attempt }) => attempt),
+            ]);
+            return dependents;
+          });
         }).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              serverClient.reportCarried(error, "event settlement");
-              return [];
-            }),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.sync(() => {
+                  serverClient.reportCarried(Cause.squash(cause), "event settlement");
+                  return [];
+                }),
           ),
         );
 
@@ -246,9 +266,12 @@ function createDelivery({
       const thing = applicationState.entry(entry.event.attempt)?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
       refusals.get(thing)?.clear();
+      // Fork into Delivery's layer-owned FiberSet (starting synchronously so `inHand`
+      // records `state` before `ledger.accept` notifies `sendingAtom` subscribers) so
+      // applying the accepted answer's state never blocks draining the next queued send.
       const application =
         accepted && state
-          ? applyAnswerState(applyAcceptedState, state, serverClient.reportCarried)
+          ? yield* FiberSet.run(applications, applyAnswerState(state))
           : null;
       if (accepted) ledger.accept(entry, accepted);
       if (refusal) coverRefusal(entry.event.attempt);
@@ -262,7 +285,7 @@ function createDelivery({
         coverRefusal(attempt);
         covered.push(attempt);
       });
-      if (application) void application.finally(() => entry.resolve(accepted));
+      if (application) application.addObserver(() => entry.resolve(accepted));
       else {
         entry.resolve(accepted);
         // Answer listeners restore their draft and other rejected mechanical state.
@@ -299,27 +322,27 @@ function createDelivery({
     );
   };
 
-  return { drain, drainEffect };
-}
+  // Send one bookkeeping event and apply the state its answer carries. Resolves
+  // "accepted" once that state is applied, "refused" when the server's answer is final,
+  // and "unreached" when no complete answer came back, which a later send may still get.
+  const deliverBookkeepingEffect = (
+    event                ,
+  )                                                      =>
+    Effect.gen(function* () {
+      const answered = yield* serverClient
+        .postEventEffect(event)
+        .pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed(null),
+          ),
+        );
+      if (!answered) return "unreached";
+      if (answered.state) yield* applyAnswerState(answered.state);
+      const outcome = outcomeOf(answered, event.attempt);
+      return !outcome ? "unreached" : "logged" in outcome ? "accepted" : "refused";
+    });
 
-// Send one bookkeeping event and apply the state its answer carries. Resolves
-// "accepted" once that state is applied, "refused" when the server's answer is final,
-// and "unreached" when no complete answer came back, which a later send may still get.
-async function deliverBookkeeping(
-  event                ,
-  applyState            ,
-  serverClient                     ,
-)                                                {
-  let answered             ;
-  try {
-    answered = await serverClient.postEvent(event);
-  } catch {
-    return "unreached";
-  }
-  if (answered.state)
-    await applyAnswerState(applyState, answered.state, serverClient.reportCarried);
-  const outcome = outcomeOf(answered, event.attempt);
-  return !outcome ? "unreached" : "logged" in outcome ? "accepted" : "refused";
+  return { drain, drainEffect, deliverBookkeepingEffect };
 }
 
 export class Delivery extends Context.Service                           ()(
@@ -330,32 +353,39 @@ export class Delivery extends Context.Service                           ()(
       Delivery,
       Effect.gen(function* () {
         const serverClient = yield* ServerClient;
+        const stateApplication = yield* StateApplication;
         const errors = yield* Errors;
         const notifications = yield* Notifications;
         const registry = yield* AtomRegistry.AtomRegistry;
-        const unreachable = () => readApplication().reach.reach === "unreachable";
+        const read           = (atom) => registry.get(atom);
+        const unreachable = () =>
+          registry.get(applicationState.atom).reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime                    ();
-        const { drain, drainEffect } = createDelivery({
+        const applications = yield* FiberSet.make();
+        const runBookkeeping = yield* FiberSet.runtimePromise(applications)();
+        const { drain, drainEffect, deliverBookkeepingEffect } = createDelivery({
           ...options,
           unreachable,
           serverClient,
+          stateApplication,
+          applications,
           errors,
           runDrain,
-          read: (atom) => registry.get(atom),
+          read,
         });
         return {
           drain: (sent) => {
             if (
               sent &&
               unreachable() &&
-              !drawsReceipt(readApplication(), sent.event.attempt)
+              !drawsReceipt(registry.get(applicationState.atom), sent.event.attempt)
             )
               notifications.notice("Not sent yet");
             drain();
           },
           drainEffect,
-          deliverBookkeeping: (event, applyState) =>
-            deliverBookkeeping(event, applyState, serverClient),
+          deliverBookkeeping: (event) =>
+            runBookkeeping(deliverBookkeepingEffect(event)),
         };
       }),
     );

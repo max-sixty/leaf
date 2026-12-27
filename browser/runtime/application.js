@@ -328,31 +328,10 @@ export function applicationLayer({
       }),
     ),
   );
-  const deliveryLayer = Layer.unwrap(
-    Effect.gen(function* () {
-      const { receiveState, runSerialized } = yield* StateApplication;
-      const { reportCarried } = yield* ServerClient;
-      return Delivery.layer({
-        ledger,
-        applyAcceptedState: receiveState,
-        settleRejected: async (entry, state, cover) => {
-          if (state)
-            await receiveState(state).catch((error) =>
-              reportCarried(error, "state in refused event response"),
-            );
-          return runSerialized(async () => {
-            const dependents = ledger.refuse(entry, cover);
-            drawnAnswers([
-              entry.event.attempt,
-              ...dependents.map(({ attempt }) => attempt),
-            ]);
-            return dependents;
-          });
-        },
-      });
-    }),
-  );
-  const stateLayer = Layer.mergeAll(StateFeed.layer({}), deliveryLayer).pipe(
+  const stateLayer = Layer.mergeAll(
+    StateFeed.layer,
+    Delivery.layer({ ledger, accountRefused: drawnAnswers }),
+  ).pipe(
     Layer.provideMerge(
       StateApplication.layer({
         accountPending: (events) => drawnAnswers(ledger.present(events)),
@@ -365,7 +344,6 @@ export function applicationLayer({
     Effect.gen(function* () {
       const travel = yield* AnchorTravel;
       const delivery = yield* Delivery;
-      const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
       const comment = yield* CommentBox;
@@ -482,10 +460,7 @@ export function applicationLayer({
         markRead: async (messages                  ) => {
           applicationState.markRead(messages);
           try {
-            return await delivery.deliverBookkeeping(
-              { kind: "read", messages },
-              receiveState,
-            );
+            return await delivery.deliverBookkeeping({ kind: "read", messages });
           } finally {
             applicationState.settleMarkRead(messages);
           }
@@ -648,11 +623,11 @@ export function applicationLayer({
         ),
         keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
-        // keeps a send alive past its document (transport/server-client.js, `postEvent`).
+        // keeps a send alive past its document (transport/server-client.js, `postEventEffect`).
         // Nothing draws it ahead of the answer.
         sinceSeenLayer({
           markSeen: (revision) =>
-            delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
+            delivery.deliverBookkeeping({ kind: "seen", revision }),
           versionsShown: (get) => panelShows("versions", get),
           sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
         }),

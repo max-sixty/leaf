@@ -39,19 +39,31 @@ const { DocumentConfig, runtime } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Versions } = await import("/runtime/features/version.js");
 // No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
-const startFeed = (t, options, firstRead, rereads = Stream.empty) => {
+// When `app` is null, wires the real `StateApplication.layer` over `prepareActivation`.
+const startFeed = (
+  t,
+  app,
+  firstRead,
+  rereads = Stream.empty,
+  prepareActivation = () => Effect.succeed(null),
+) => {
   const revisions = Layer.succeed(
     Versions,
-    /** @type {any} */ ({ prepareActivation: () => Effect.succeed(null), rereads }),
+    /** @type {any} */ ({ prepareActivation, rereads }),
   );
   const core = coreServicesLayer;
-  const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
-    Layer.provideMerge(revisions),
-    Layer.provideMerge(core),
-  );
-  const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
+  const appLayer = (
+    app
+      ? Layer.succeed(StateApplication, {
+          stateInHand: app.stateInHand,
+          receiveState: app.receiveState,
+          settle: (commit) => Effect.sync(commit),
+        })
+      : StateApplication.layer({ accountPending: () => {} })
+  ).pipe(Layer.provideMerge(revisions), Layer.provideMerge(core));
+  const feedLayer = StateFeed.layer.pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
-  getService(StateFeed).startFeed(firstRead);
+  Effect.runFork(getService(StateFeed).startFeed(firstRead));
 };
 const read = () =>
   Effect.runPromise(
@@ -257,23 +269,27 @@ test("a return stays interrupted until its refreshed reading is actually present
       const preparation = Promise.withResolvers();
       const paint = Promise.withResolvers();
       const painted = [];
-      const receiveState = async (answer) => {
-        if (answer.reading === "initial") {
-          applicationState.adopt(answer);
-          return;
-        }
-        if (mode === "rejected") throw new Error("state presentation failed");
-        if (mode === "overtaken" && answer.reading === "first") {
-          await preparation.promise;
-          assert.equal(applicationState.overtaken(answer), true);
-          return;
-        }
-        stateApplying.now = true;
-        applicationState.adopt(answer);
-        await paint.promise;
-        painted.push(readingIsContinuous());
-        stateApplying.now = false;
-      };
+      const receiveState = (answer) =>
+        Effect.tryPromise({
+          try: async () => {
+            if (answer.reading === "initial") {
+              applicationState.adopt(answer);
+              return;
+            }
+            if (mode === "rejected") throw new Error("state presentation failed");
+            if (mode === "overtaken" && answer.reading === "first") {
+              await preparation.promise;
+              assert.equal(applicationState.overtaken(answer), true);
+              return;
+            }
+            stateApplying.now = true;
+            applicationState.adopt(answer);
+            await paint.promise;
+            painted.push(readingIsContinuous());
+            stateApplying.now = false;
+          },
+          catch: (error) => error,
+        });
       startFeed(
         t,
         {
@@ -349,7 +365,7 @@ test("a return the news found current while a read was out closes on the clock",
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (state) => applicationState.adopt(state),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -408,7 +424,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -468,12 +484,13 @@ test("the page asks for no reading it already has in hand", async (t) => {
   // names it; until then the answer is in hand, as `host/state-application.js` keeps it.
   const preparing = new Map();
   let inHand = null;
-  const receiveState = async (answer) => {
-    inHand = answer;
-    await preparing.get(answer.reading)?.promise;
-    applicationState.adopt(answer);
-    if (inHand === answer) inHand = null;
-  };
+  const receiveState = (answer) =>
+    Effect.promise(async () => {
+      inHand = answer;
+      await preparing.get(answer.reading)?.promise;
+      applicationState.adopt(answer);
+      if (inHand === answer) inHand = null;
+    });
   const prepare = (reading) => {
     preparing.set(reading, Promise.withResolvers());
     return () => preparing.get(reading).resolve();
@@ -506,7 +523,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
 
   // A gesture's POST answer arrives outside the feed, and the news names it.
   const posted = prepare("posted");
-  const applying = receiveState(state("posted"));
+  const applying = Effect.runPromise(receiveState(state("posted")));
   news = "posted";
   clock();
   look();
@@ -599,18 +616,22 @@ test("a read and a send wait while the news stream stands and end when the strea
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
   await setImmediate();
   const serverClient = getService(ServerClient);
   let ended = false;
-  const sent = serverClient
-    .postEvent({ kind: "comment", text: "sent", attempt: "attempt-sent" })
-    .catch(() => {
-      ended = true;
-    });
+  const sent = Effect.runPromise(
+    serverClient.postEventEffect({
+      kind: "comment",
+      text: "sent",
+      attempt: "attempt-sent",
+    }),
+  ).catch(() => {
+    ended = true;
+  });
   server.say("moved");
   await setImmediate();
   await setImmediate();
@@ -860,7 +881,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -931,9 +952,9 @@ test("a hold's end reads the page at once, in place of a read still out", async 
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
-    Promise.resolve({ state: state("initial") }),
+    { state: state("initial"), fault: null },
     Stream.fromEffect(Effect.promise(() => holdEnds)),
   );
   await setImmediate();
@@ -1007,7 +1028,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -1069,4 +1090,121 @@ test("a reader of the other live pages follows them on the page's news stream", 
     "unsubscribing left the list's stream",
   );
   assert.equal(server.streams.at(-1).pages, false);
+});
+
+test("a reread during an in-flight state application does not cancel the application", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  heldTimers(t);
+  const localState = (reading) => {
+    const answer = state(reading);
+    answer.layer.identity = undefined;
+    return answer;
+  };
+  const drawGate = Promise.withResolvers();
+  const rereadGate = Promise.withResolvers();
+  const steps = [];
+  /** @type {AbortSignal[]} */
+  const fetchSignals = [];
+  const server = newsServer(() => "initial");
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/event") return Response.json({ ok: true });
+    assert.equal(path, "/api/state");
+    fetchSignals.push(init.signal);
+    if (fetchSignals.length === 1) return Response.json(localState("first"));
+    if (fetchSignals.length === 2)
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+      );
+    return Response.json(localState("latest"));
+  });
+
+  startFeed(
+    t,
+    null,
+    { state: localState("initial"), fault: null },
+    Stream.fromEffect(Effect.promise(() => rereadGate.promise)),
+    (candidate) =>
+      Effect.succeed(
+        candidate.reading === "first"
+          ? () => ({
+              revision: candidate.active.revision,
+              install: Effect.sync(() => {
+                steps.push("install");
+                return {
+                  document: applicationState.peek().document,
+                  draw: Effect.promise(() => drawGate.promise).pipe(
+                    Effect.andThen(Effect.sync(() => steps.push("draw"))),
+                  ),
+                  land: Effect.sync(() => steps.push("land")),
+                };
+              }),
+            })
+          : null,
+      ),
+  );
+  const settle = async () => {
+    for (let step = 0; step < 5; step++) await setImmediate();
+  };
+  await settle();
+
+  // First state enters draw and pauses while a second state read hangs on the network.
+  server.say("first");
+  await settle();
+  assert.deepEqual(steps, ["install"]);
+  assert.equal(runtime.reading, "first");
+
+  server.say("second");
+  await settle();
+  assert.equal(fetchSignals.length, 2);
+  assert.equal(fetchSignals[1].aborted, false);
+
+  // Reread replaces the read loop and aborts the hung fetch, without cancelling "first".
+  rereadGate.resolve();
+  await settle();
+  assert.equal(fetchSignals[1].aborted, true);
+  assert.equal(fetchSignals.length, 3);
+  assert.deepEqual(steps, ["install"]);
+
+  // Completing the paused draw finishes landing "first", then adopts the reread's "latest".
+  drawGate.resolve();
+  await settle();
+  assert.deepEqual(steps, ["install", "draw", "land"]);
+  assert.equal(runtime.reading, "latest");
+  assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a throw inside adopt marks reach broken and removes the state from inHand", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  t.mock.method(console, "error", () => {});
+  heldTimers(t);
+  const localState = (reading) => {
+    const answer = state(reading);
+    answer.layer.identity = undefined;
+    return answer;
+  };
+  const server = newsServer(() => "initial");
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/event") return Response.json({ ok: true });
+    assert.equal(path, "/api/state");
+    // `events: null` passes preparation and `canAdopt`, then throws synchronously inside
+    // `applicationState.adopt` (a defect that `Effect.catch` alone would miss).
+    return Response.json({ ...localState("exploding"), events: null });
+  });
+
+  startFeed(t, null, { state: localState("initial"), fault: null });
+  const settle = async () => {
+    for (let step = 0; step < 5; step++) await setImmediate();
+  };
+  await settle();
+  assert.equal(runtime.reading, "initial");
+
+  server.say("exploding");
+  await settle();
+  assert.equal(applicationState.peek().reach.reach, "broken");
+  assert.equal(getService(StateApplication).stateInHand()?.reading, "initial");
+  assert.equal(stateApplying.now, false);
 });

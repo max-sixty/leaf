@@ -793,14 +793,17 @@ function fileGaps({ isPartial, hunks, deletionLines }                  )        
     hunkBoundary(tail.additionStart, tail.additionCount) + tail.additionCount;
   const after = deletionLines.length - oldEnd;
   return [
-    ...hunks.map((hunk, index) =>
-      gap(
+    ...hunks.map((hunk, index) => {
+      const hidden = hunkBoundary(hunk.deletionStart, hunk.deletionCount);
+      // Pierre counts the new side's hidden lines. Where a patch leaves its earlier hunks
+      // out, the base can hide fewer, and no gap starts before the base's first line.
+      return gap(
         index,
-        hunkBoundary(hunk.deletionStart, hunk.deletionCount),
+        hidden,
         hunkBoundary(hunk.additionStart, hunk.additionCount),
-        hunk.collapsedBefore,
-      ),
-    ),
+        Math.min(hunk.collapsedBefore, hidden),
+      );
+    }),
     gap(hunks.length, oldEnd + after, newEnd + after, after),
   ].filter(({ size }) => size > 0);
 }

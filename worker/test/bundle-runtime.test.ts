@@ -7,7 +7,10 @@ import { execFileSync } from "node:child_process";
 import { parseSync } from "oxc-parser";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { publicRuntimeEntries, runtimeEntries } from "../../server/platform/join-runtime.ts";
+import {
+  publicRuntimeEntries,
+  runtimeEntries,
+} from "../../server/platform/join-runtime.ts";
 import { bundleLayer, bundleSite } from "../bundle-runtime.mjs";
 
 const temporary: string[] = [];

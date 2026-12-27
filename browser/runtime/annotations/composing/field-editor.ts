@@ -2,8 +2,7 @@
  * Markdown preview that draws the field's source the way a sent message reads.
  *
  * This module and its sibling `field-editor-*.js` modules need CodeMirror, so the text
- * field loads them together, on request (text-field.js says when), and one chunk holds
- * them (`build/runtime-bundle.mjs`). text-field.js owns the field's behavior and its
+ * field loads them together, on request (text-field.js says when). text-field.js owns the field's behavior and its
  * contract with owners; this module wires CodeMirror's state (`fieldState`),
  * reconfiguration transactions, and history helpers from its siblings, each owning one
  * concern. The compartments are shared by every field's state, as a compartment names a

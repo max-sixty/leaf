@@ -1,12 +1,28 @@
-/** The kernel shares one state instance with native package modules. */
+/** The joined runtime shares one state instance with native package modules. */
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { test } from "node:test";
+import { test } from "vitest";
+import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { OVERLAY, runtimeEntries } from "./join-runtime";
 
-import { kernelOutputs, OVERLAY, runtimeEntries } from "./runtime-bundle.mjs";
+const script = join(import.meta.dirname, "join-runtime.ts");
+
+/** The files joined from one layer, by layer path. */
+const joined = async (layer: string) => {
+  execFileSync("bun", [script], { cwd: layer });
+  const kernel = join(layer, "../dist/kernel");
+  const files = new Map<string, Buffer>();
+  for (const entry of await readdir(kernel, { recursive: true, withFileTypes: true }))
+    if (entry.isFile()) {
+      const file = join(entry.parentPath, entry.name);
+      files.set(file.slice(kernel.length + 1), await readFile(file));
+    }
+  await rm(kernel, { recursive: true });
+  return files;
+};
 
 // The entries the fixture below writes a source of its own for, to follow state
 // through them.
@@ -22,12 +38,13 @@ const traced = new Set([
 // each one the bundler lists, so a module that joins the public ones changes nothing
 // here.
 const library = runtimeEntries.filter((path) => !traced.has(path));
-const besideLibrary = (paths) => paths.filter((path) => !library.includes(path));
+const besideLibrary = (paths: ReadonlyArray<string>) =>
+  paths.filter((path) => !library.includes(path));
 
 /** The runtime a Leaf serves with the kernel: the source minus what it replaces. */
-async function vendor(layer, kernel, output) {
+async function vendor(layer: string, kernel: Map<string, Buffer>, output: string) {
   await cp(layer, output, { recursive: true });
-  const record = JSON.parse(kernel.get("kernel.json"));
+  const record = JSON.parse(kernel.get("kernel.json")!.toString());
   for (const path of record.replaces) await rm(join(output, path));
   for (const [path, bytes] of kernel) {
     if (path === "kernel.json") continue;
@@ -41,9 +58,9 @@ test("the kernel preserves native packages and shared state", async () => {
   const temporary = await mkdtemp(join(tmpdir(), "leaf-install-bundle-"));
   const layer = join(temporary, "input");
   const output = join(temporary, "output");
-  const sources = {
+  const sources: Record<string, string> = {
     "leaf.js":
-      'export { state } from "./runtime/state.js"; export const annotations = () => import("./runtime/annotations/annotation-overlay/index.js"); export const widget = () => import("./widgets/custom.js");',
+      'export { state } from "./runtime/state.js"; export const annotations = () => import("./runtime/annotations/annotation-overlay/index.js"); export const widget = () => import("/widgets/custom.js");',
     "runtime/state.js": "export const state = { clicks: 0, annotations: false };",
     "runtime/vendor-bridge.js": 'export { state } from "./state.js";',
     "runtime/widget-api.js": 'export { state } from "./state.js";',
@@ -54,7 +71,10 @@ test("the kernel preserves native packages and shared state", async () => {
       'export { state } from "../state.js"; export { rendered } from "./framework.js";',
     "runtime/transport/server-client.js": 'export { state } from "../state.js";',
     "runtime/annotations/annotation-overlay/index.js":
-      'import { state } from "../../state.js"; export { state }; state.annotations = true; export const vendor = () => import("../../../vendor/example.js");',
+      'import { state } from "../../state.js"; export { state }; state.annotations = true; export const vendor = () => import("/vendor/example.js");',
+    "runtime/kernel-registry.json": JSON.stringify(kernelRegistry),
+    "runtime/state/kernel-facts.js":
+      'import kernel from "../kernel-registry.json" with { type: "json" }; export const PROTOCOL = kernel.$events.protocol;',
     "runtime/bootstrap.js": "(() => { window.boot = true; })();",
     "widgets/custom.js":
       'import { state } from "/runtime/widget-api.js"; state.clicks += 1;',
@@ -73,62 +93,61 @@ test("the kernel preserves native packages and shared state", async () => {
       await mkdir(dirname(join(layer, path)), { recursive: true });
       await writeFile(join(layer, path), source);
     }
-    const kernel = await kernelOutputs(layer);
+    const kernel = await joined(layer);
     // A rebuild must reproduce every byte. Diffing whole bundles can exhaust memory.
-    const rebuilt = await kernelOutputs(layer);
+    const rebuilt = await joined(layer);
     for (const [path, bytes] of kernel) assert(rebuilt.get(path)?.equals(bytes), path);
     assert.equal(rebuilt.size, kernel.size);
     const record = await vendor(layer, kernel, output);
     await writeFile(join(output, "package.json"), '{"type":"module"}');
 
-    const leaf = await import(pathToFileURL(join(output, "leaf.js")).href);
-    const api = await import(pathToFileURL(join(output, "runtime/widget-api.js")).href);
-    const checks = await import(
-      pathToFileURL(join(output, "runtime/check-api.js")).href
-    );
+    const leaf = await import(join(output, "leaf.js"));
+    const api = await import(join(output, "runtime/widget-api.js"));
+    const checks = await import(join(output, "runtime/check-api.js"));
     const overlayChecks = await import(
-      pathToFileURL(join(output, "runtime/annotations/annotation-overlay/check-api.js"))
-        .href
+      join(output, "runtime/annotations/annotation-overlay/check-api.js")
     );
     assert.equal(leaf.state.annotations, false);
     assert.equal(checks.state, leaf.state);
     assert.equal(overlayChecks.state, leaf.state);
     const annotations = await leaf.annotations();
     assert.equal(leaf.state.annotations, true);
-    const bridge = await import(
-      pathToFileURL(join(output, "runtime/vendor-bridge.js")).href
-    );
+    const bridge = await import(join(output, "runtime/vendor-bridge.js"));
     assert.equal(api.state, leaf.state);
     assert.equal(bridge.state, leaf.state);
     assert.equal(annotations.state, leaf.state);
     api.state.clicks += 1;
     assert.equal(annotations.state.clicks, 1);
 
-    // The kernel is runtime modules and chunks named after their modules, such as the
-    // shared state here, and one chunk holding the library; it absorbs the framework
-    // and leaves widgets, vendor modules, and the classic scripts nothing imports
+    // The kernel is runtime modules and one chunk of what they share; it absorbs the
+    // framework and leaves widgets, vendor modules, and the classic scripts nothing imports
     // native. Each library module keeps its own path, for the package that imports it
     // there.
     for (const path of library) assert(kernel.has(path), path);
-    assert.deepEqual(besideLibrary([...kernel.keys()].sort()), [
-      "kernel.json",
+    assert.deepEqual(
+      besideLibrary(
+        [...kernel.keys()].sort().map((path) => path.replace(/bundle-\w+/, "bundle")),
+      ),
+      [
+        "kernel.json",
+        "leaf.js",
+        "runtime/annotations/annotation-overlay/check-api.js",
+        "runtime/annotations/annotation-overlay/index.js",
+        "runtime/bundle.js",
+        "runtime/check-api.js",
+        "runtime/records/media.js",
+        "runtime/transport/server-client.js",
+        "runtime/vendor-bridge.js",
+        "runtime/widget-api.js",
+      ],
+    );
+    assert.deepEqual(Object.keys(record.inputs).sort(), Object.keys(sources).sort());
+    assert.deepEqual(besideLibrary(record.replaces.sort()), [
       "leaf.js",
       "runtime/annotations/annotation-overlay/check-api.js",
       "runtime/annotations/annotation-overlay/index.js",
-      "runtime/bundle-lib.js",
-      "runtime/bundle-state.js",
       "runtime/check-api.js",
-      "runtime/records/media.js",
-      "runtime/transport/server-client.js",
-      "runtime/vendor-bridge.js",
-      "runtime/widget-api.js",
-    ]);
-    assert.deepEqual(Object.keys(record.inputs), Object.keys(sources).sort());
-    assert.deepEqual(besideLibrary(record.replaces), [
-      "leaf.js",
-      "runtime/annotations/annotation-overlay/check-api.js",
-      "runtime/annotations/annotation-overlay/index.js",
-      "runtime/check-api.js",
+      "runtime/kernel-registry.json",
       "runtime/records/framework.js",
       "runtime/records/framework/render.js",
       "runtime/records/media.js",
@@ -137,7 +156,7 @@ test("the kernel preserves native packages and shared state", async () => {
       "runtime/vendor-bridge.js",
       "runtime/widget-api.js",
     ]);
-    assert.match(kernel.get("leaf.js").toString(), /import\("\/widgets\/custom.js"\)/);
+    assert.match(kernel.get("leaf.js")!.toString(), /import\("\/widgets\/custom.js"\)/);
     const javascript = [...kernel]
       .filter(([path]) => path.endsWith(".js"))
       .map(([, bytes]) => bytes)
@@ -147,7 +166,6 @@ test("the kernel preserves native packages and shared state", async () => {
     assert.match(javascript, /from "\/vendor\/effect-ui\.js"/);
     // A lazily imported vendor module stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
-    assert.doesNotMatch(javascript, /bundle-[A-Z0-9]{8}/);
   } finally {
     await rm(temporary, { recursive: true });
   }

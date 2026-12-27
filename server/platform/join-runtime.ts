@@ -85,10 +85,13 @@ export const joinRuntime = async () => {
     ]),
   );
   const scanner = new Bun.Transpiler({ loader: "js" });
-  const widgetImports = modules
-    .filter((file) => file.startsWith("widgets/"))
-    .flatMap((file) => scanner.scanImports(fs.readFileSync(file)))
-    .map((each) => path.posix.join("widgets", each.path.replace(/^\//, "../")))
+  const nativeImports = modules
+    .filter((file) => !file.startsWith("runtime/"))
+    .flatMap((file) =>
+      scanner
+        .scanImports(fs.readFileSync(file))
+        .map((each) => path.resolve("/", path.dirname(file), each.path).slice(1)),
+    )
     .filter((file) => file.startsWith("runtime/"));
   const factsFile = "runtime/state/kernel-facts.js";
   const facts = Object.entries(
@@ -96,7 +99,7 @@ export const joinRuntime = async () => {
   ).map(([name, value]) => `export const ${name} = ${literal(value)};`);
   const { metafile, outputs } = await Bun.build({
     entrypoints: [
-      ...new Set([...runtimeEntries, ...checkEntries, ...widgetImports]),
+      ...new Set([...runtimeEntries, ...checkEntries, ...nativeImports]),
     ].map((file) => `./${file}`),
     root: ".",
     target: "browser",

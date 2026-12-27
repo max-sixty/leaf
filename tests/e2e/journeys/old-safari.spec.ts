@@ -146,7 +146,9 @@ test(
             ...PRESSED,
           ],
           { cwd: REPO_ROOT },
-        );
+        ).catch(({ message, stdout }: Error & { stdout: string }) => {
+          throw new Error(`${message}\n${stdout}`);
+        });
       }),
     );
 

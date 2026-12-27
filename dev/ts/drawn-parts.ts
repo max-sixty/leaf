@@ -1,8 +1,8 @@
 /**
  * Bring UI states (`lib/states/`) up in the WebKit of the Playwright this process
- * resolves, and write for each STATE pictures of its window and its whole page, `OUT/STATE.window.png` and
- * `OUT/STATE.page.png`, and the box of every part it shows, `OUT/STATE.json`, or the
- * error that kept the browser from reaching it, with the browser's version:
+ * resolves, and write for each STATE pictures of its window and its whole page,
+ * `OUT/STATE.window.png` and `OUT/STATE.page.png`, and in `OUT/STATE.json` the browser's
+ * version with the box of every part it shows, or the error that kept it from the state:
  *
  *     bun dev/ts/drawn-parts.ts OUT STATE...
  *

@@ -854,8 +854,8 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents and, since
-  // `default` precedes every selected package, the diff package's prose diff, with
+  // The array comparisons of the default package: jsdiff's for its text documents and,
+  // since `default` precedes every selected package, the diff package's prose diff, and
   // node-diff3's three-way one for its drafts. A runtime bundle `$public-modules`
   // doesn't name is no package's to import.
   "array-diff": () => ({

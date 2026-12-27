@@ -367,7 +367,10 @@ test("a save takes in each paragraph only the agent changed, else stands as type
       letter("The fee is £201.", clubs, coat),
       letter("The fee is £201.", clubs, "Bring boots."),
       letter("The fee is £201.", clubs, coat),
-      [{ was: coat, now: "Bring boots." }],
+      [
+        { was: fee, now: "The fee is £201." },
+        { was: coat, now: "Bring boots." },
+      ],
     ],
     [
       "a paragraph the user changed and the agent moved",
@@ -380,11 +383,22 @@ test("a save takes in each paragraph only the agent changed, else stands as type
       ],
     ],
     [
+      "a sentence the user moved and the agent took out",
+      letter("Hello.", clubs, `${coat} ${fee}`),
+      letter("Hello.", clubs, coat),
+      letter("Hello.", clubs, `${coat} ${fee}`),
+      [{ was: `Hello. ${fee}`, now: "Hello." }],
+      letter(`Hello. ${fee}`, clubs, coat),
+    ],
+    [
       "one sentence out of a paragraph, each to another",
       letter("The fee", clubs, `${coat} is £184.`),
       letter("The fee", `${clubs} is £184.`, coat),
       letter("The fee", clubs, `${coat} is £184.`),
-      [{ was: clubs, now: `${clubs} is £184.` }],
+      [
+        { was: "The fee is £184.", now: "The fee" },
+        { was: clubs, now: `${clubs} is £184.` },
+      ],
     ],
     [
       "lines with no blank one between them, which are one paragraph",
@@ -406,7 +420,6 @@ test("a save takes in each paragraph only the agent changed, else stands as type
     assert.deepEqual(joined(from, own, now), { text, unmerged }, name);
 });
 
-// Each letter once lost, moved or doubled words of one side's, unseen by the other.
 test("a save of a paragraph the agent changed too is what the user typed", () => {
   const [nine, elm, coat] = [
     "Come at nine.",
@@ -414,40 +427,40 @@ test("a save of a paragraph the agent changed too is what the user typed", () =>
     "Wear a coat.",
   ];
   const [hung, came, must] = ["He hung there.", "The sinners came up.", "It must go."];
-  for (const [pull, was, own, now] of [
+  for (const [name, was, own, now] of [
     [
-      "#11846",
+      "a price beside a sentence of theirs (#11846)",
       "The term costs £184 a child.",
       "The term costs £184 a child. Cheques are fine too.",
       "The term costs £201 a child.",
     ],
     [
-      "#11987",
+      "a sentence beside a paragraph of theirs (#11987)",
       letter(nine, elm, coat),
       letter(nine, "Parking is free.", `${elm} It is green.`, `${coat} And boots.`),
       letter(nine, `${elm} Ring twice.`, coat),
     ],
     [
-      "#12065",
+      "two sentences joined, one of which they reworded (#12065)",
       `${hung} ${came} ${must}`,
       `${hung} ${came} Something had to be done.`,
       `${hung} The sinners came up and it must go.`,
     ],
     [
-      "#12078",
+      "a sentence moved into their paragraph (#12078)",
       letter(`${hung} ${came}`, must),
       letter(`${hung} ${came}`, "It must go now."),
       letter(hung, `${came} ${must}`),
     ],
     [
-      "#12096",
+      "a price in their sentence, and the next one out (#12096)",
       "The fee is £184 a child. We hold a raffle.",
       "The fee is £184 each. We hold a raffle.",
       "The fee is £201 a child.",
     ],
   ]) {
     const { text, unmerged } = joined(was, own, now);
-    assert.equal(text, own, pull);
-    assert.ok(unmerged.length, pull);
+    assert.equal(text, own, name);
+    assert.ok(unmerged.length, name);
   }
 });

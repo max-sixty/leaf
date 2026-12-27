@@ -687,25 +687,20 @@ const paragraphs = (text        ) => text.split(/(\n\s*\n)/);
 
 /** What a save of `own`, written from `was`, holds where the draft now reads `now`: the
  *  paragraphs each side changed, whole. Where both changed one place, or places that
- *  touch, `text` is `own` exactly, and `unmerged` lists every change of `now`'s it leaves
- *  out. */
+ *  touch, `text` is `own` exactly, and `unmerged` lists every change that `now` made. */
 export function joined(was        , own        , now        ) {
   const [base, mine, theirs] = [paragraphs(was), paragraphs(own), paragraphs(now)];
-  // One change made by both counts as a clash too, since each may have moved the same
-  // sentence out of a paragraph and into another, where it would then stand twice.
+  // A change both made alike is a clash too: each may have moved its sentence to a
+  // different paragraph, and the join would hold it twice.
   const parts = diff3Merge(mine, base, theirs, { excludeFalseConflicts: false });
   if (parts.every(({ ok }) => ok))
     return { text: parts.flatMap(({ ok }) => ok ).join(""), unmerged: [] };
-  const changes = (text          ) =>
-    diffPatch(base, text).map(({ buffer1, buffer2 }) => ({
-      at: buffer1.offset,
-      was: buffer1.chunk.join(""),
-      now: buffer2.chunk.join(""),
-    }));
-  const typed = changes(mine).map((change) => JSON.stringify(change));
-  const unmerged = changes(theirs)
-    .filter((change) => !typed.includes(JSON.stringify(change)))
-    .map(({ was, now }) => ({ was, now }));
+  // One the user made as well is listed: they may have moved the words that the agent
+  // took out.
+  const unmerged = diffPatch(base, theirs).map(({ buffer1, buffer2 }) => ({
+    was: buffer1.chunk.join(""),
+    now: buffer2.chunk.join(""),
+  }));
   return { text: own, unmerged };
 }
 

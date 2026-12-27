@@ -191,25 +191,26 @@ integrate the returned files.
 ## Check and review
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
-picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. A fix to
-wording or spacing needs no second check, and neither does a revision that answers a
-message, unless its `handling` asks for one: it would delay the user, and `leaf server
-start` and a reply check the saved source. For a message in chat, `leaf page state <page>`
-prints an error in it as `source.error`. Check again after a revision that adds what only
-a browser can fail to draw, such as a chart or a script.
+pictures it saves (`browser.screens`): the page as it opens, up to eight screens down,
+in the user's window and at a phone's width. Fix what the user would notice there, such
+as an empty chart, a table that can't be read on a phone or a decision pushed out of
+view. A fix to wording or spacing needs no second check, and neither does a revision
+that answers a message, unless its `handling` asks for one: it would delay the user, and
+`leaf server start` and a reply check the saved source. For a message in chat, `leaf
+page state <page>` prints an error in it as `source.error`. Check again after a revision
+that adds what only a browser can fail to draw, such as a chart or a script.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
 back doesn't take it out. So try its controls on a copy of the page's directory, made
 before you serve the page: `leaf server start <copy> --lifetime persistent`, then
 `leaf server stop <copy>`.
 
-A page the user will rely on for long, that holds much or whose layout is mostly your own
-gets one review more, before its first handoff (`references/page-checkpoints.md`,
-"Pre-handover review"). It finds what markup checks can't, such as unreadable tables and
-broken phone layouts, and takes minutes, so a quick page that the user reacts to once gets
-none. A record, which is a page used beyond this conversation, always gets one, and a
-version note after it ("Stamp checkpoints" there).
+A page the user will rely on for long, that holds much or whose layout is mostly your
+own gets one review more, before its first handoff (`references/page-checkpoints.md`,
+"Pre-handover review"). It adds the page's other colour scheme and a try at the reader's
+task, by pointer and keyboard. A quick page that the user reacts to once gets none. A
+record, which is a page used beyond this conversation, always gets one, and a version
+note after it ("Stamp checkpoints" there).
 
 ## Hand over the page
 

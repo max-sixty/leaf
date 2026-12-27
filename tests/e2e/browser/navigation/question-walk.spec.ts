@@ -2160,6 +2160,52 @@ test("q goes on from a question answered in words in a thread about the whole pa
   await expect(page.locator("#three-ask")).toBeFocused();
 });
 
+test("q goes on through a goal from the question its steps are about", async ({
+  page,
+  serve,
+}) => {
+  const ask = (id: string) =>
+    `<lf-group id="${id}-ask" label="Is ${id} right?"><h2>Is ${id} right?</h2><lf-options id="${id}"><lf-option id="${id}-yes">Yes</lf-option><lf-option id="${id}-no">No</lf-option></lf-options></lf-group>`;
+  const step = (id: string, element: string) => ({
+    ...askedAt(id, { element }),
+    question: true,
+    text: `What about ${id}?`,
+    parent_task: "goal",
+  });
+  const served = await serve(
+    leafPage(
+      "A goal's asks",
+      `<h1>A goal's asks</h1>${ask("one")}<p id="para">A paragraph.</p>${ask("last")}`,
+    ),
+    {
+      events: [
+        {
+          kind: "task",
+          author: "agent",
+          agent: "Claude",
+          id: "goal",
+          subject: { kind: "element", id: "para" },
+          title: "The goal",
+        },
+        step("scope", "one-ask"),
+        step("cost", "para"),
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expect(page.locator("#one-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await expect(page.locator("#one-yes")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+  for (const id of ["scope", "cost"]) {
+    await page.keyboard.press("q");
+    await expect(
+      page.locator(`[data-lf-thread="about-${id}"]:focus-within`).first(),
+    ).toBeVisible();
+  }
+});
+
 test("travel to an answered question clears the Questions view that would cover it", async ({
   page,
   serve,

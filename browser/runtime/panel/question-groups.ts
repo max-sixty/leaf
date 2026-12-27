@@ -221,17 +221,15 @@ export function heldQuestions(get: AtomRead): WorkListItem[] {
   });
 }
 // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
-// the items that lead their walk stops: the list's one order, which the walk follows
-// too. The groups and their order are read from what waits on the user, what has ended
-// (`heldQuestions`) and what `items` adds, not from which items remain, so the list, which keeps an answered item in its seat, and the walk, which steps over it,
-// stand in one order: a plan's goals in the plan's order, else each group where the
+// the items that lead their walk stops: one order, which the list and the walk share. The
+// groups are read from what waits on the user, what has ended and `items`, so answering a
+// question moves no group: a plan's goals in the plan's order, else each group where the
 // first item it holds comes in page order. A group's items stand by their steps' order
 // in a goal, else in page order. Items arrived at in one place, such as a question in a
 // thread and an update to send again there, are one stop of the walk, so they stand
-// together in the first of their groups. A list leaves out of that order what it draws
-// on another item's card (`carrying`, the record ids each card carries), so a question
-// a decision's card carries, standing on a row of its own once the decision is
-// answered, moves no group while the card holds it.
+// together in the first of their groups. An item stands under the goal of any question it
+// carries (`carrying`, the record ids by the item's), and a carried one that isn't in
+// `items` moves no group.
 export function questionGroupsWith(
   get: AtomRead,
   items: readonly WorkListItem[],

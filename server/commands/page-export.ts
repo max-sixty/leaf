@@ -199,11 +199,9 @@ const connectionBindCommand = resultCommand(
       ),
     ),
     maxRequests: Flag.Int("max-requests").pipe(
-      Flag.withSchema(PositiveInt),
       Flag.withDefault(200),
-      Flag.withDescription(
-        "Requests the page may make until NAME is bound again (default: 200).",
-      ),
+      Flag.withSchema(PositiveInt),
+      Flag.withDescription("Requests the page may make until NAME is bound again."),
     ),
   },
   ConnectionBindResultSchema,

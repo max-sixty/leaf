@@ -415,16 +415,23 @@ function diffInlineNodes(
   for (const run of runs) {
     const len = run.text.length;
     if (run.kind === "same") {
+      // The later text's atoms, cut again wherever one of the earlier text's ends.
+      const now = sliceAtoms(aAtoms, aPos, aPos + len).values();
+      let atom = now.next().value;
       for (const was of sliceAtoms(bAtoms, bPos, bPos + len)) {
-        for (const piece of sliceAtoms(aAtoms, aPos, aPos + was.text.length)) {
+        for (let left = was.text.length; left > 0 && atom;) {
+          const piece = atom.node ? atom : { ...atom, text: atom.text.slice(0, left) };
           const styleDiffers =
             was.key !== piece.key && Boolean(piece.node || piece.text.trim());
           if (styleDiffers) changed = true;
           children.push(...styledAtoms([piece], keyFor, styleDiffers));
+          left -= piece.text.length;
+          const rest = atom.text.slice(piece.text.length);
+          atom = rest ? { ...atom, text: rest } : now.next().value;
         }
-        aPos += was.text.length;
       }
       bPos += len;
+      aPos += len;
     } else {
       changed = true;
       const removed = run.kind === "delete";

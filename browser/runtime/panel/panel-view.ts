@@ -454,16 +454,6 @@ const fieldBox = (
             : null,
         );
 };
-const peekPress = (h: H, action: string, pressed: FloatingPanelMessage) =>
-  actionPress(h, "inline", "lf-compose-press", undefined, { key: action }, (press) =>
-    press
-      .attr("data-lf-control", "")
-      .attr("tabindex", "-1")
-      .on("mousedown", () => undefined, keepsFocus)
-      .on("click", pressed)
-      .onMount(StandsWhereTheUserIs({}))
-      .children(actionName(action)),
-  );
 const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
   if (peek === null) return [];
   if (peek.kind === "notice")
@@ -485,7 +475,23 @@ const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
       .attr("data-lf-voice", "leaf")
       .on("click", pressed)
       .children(peek.words),
-    action ? peekPress(h, action, pressed) : null,
+    action
+      ? actionPress(
+          h,
+          "inline",
+          "lf-compose-press",
+          undefined,
+          { key: action },
+          (press) =>
+            press
+              .attr("data-lf-control", "")
+              .attr("tabindex", "-1")
+              .on("mousedown", () => undefined, keepsFocus)
+              .on("click", pressed)
+              .onMount(StandsWhereTheUserIs({}))
+              .children(actionName(action)),
+        )
+      : null,
   ];
 };
 const SayResolved = Command.make(

@@ -195,8 +195,7 @@
      typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
      holds its last turn above the field) instead of lifting the panel top and dropping it
      back down on send. The 80dvh floor keeps short split-screen windows from squeezing
-     the stage under a multi-line draft. An expanded panel (thread Expand or More room)
-     still uses the full viewport headroom. */
+     the stage under a multi-line draft. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
     --lf-fp-card-max-height: min(
       var(--lf-fp-card-headroom),
@@ -2612,6 +2611,7 @@
     @container style(--lf-keyboard) {
       .lf-floating-panel:has(.lf-msg:is(:focus-within, :active) .lf-msg-editor) {
         --lf-fp-gap: 4px;
+        --lf-fp-peek-room: 0px;
         --lf-fp-edit-alone: 1;
       }
     }

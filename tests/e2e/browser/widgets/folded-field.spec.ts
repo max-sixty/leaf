@@ -13,6 +13,7 @@ import { holdRoutes, openPage, waitUntilReady } from "../../harness/waits.ts";
 import { panelMenuAt } from "../floating-panel/helpers.ts";
 import {
   expectPanelSays,
+  fieldPress,
   press,
   readCaret,
   storedDraftText,
@@ -88,7 +89,7 @@ test("a reload that shuts a widget's form leaves its words with the widget", asy
 }) => {
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await reloaded(page);
-  await expectPanelSays(page, "Words kept here");
+  await expectPanelSays(page, "Draft kept");
   expect(Object.keys(await storedDrafts(page))).toEqual([DRAFT]);
   await expect(comment(page)).toHaveJSProperty("value", "");
   await page.locator("#ask button").first().click();
@@ -102,7 +103,7 @@ test("resume writing brings a shut form's words to the page's comment", async ({
 }) => {
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await reloaded(page);
-  await expectPanelSays(page, "Words kept here");
+  await expectPanelSays(page, "Draft kept");
   await press(page, "g", "i");
   await inComment(page);
 });
@@ -124,9 +125,9 @@ test("an answer to a question since closed stays with it until the user asks for
   await expect.poll(() => storedDraftText(page, draft)).toBe(WORDS);
   await publishUnheard(page, () => served.publish(2, question("closed"), "close"));
   await expect(page.locator("#where leaf-text")).toHaveCount(0);
-  await expectPanelSays(page, "Words kept here");
+  await expectPanelSays(page, "Draft kept");
   expect(await storedDraftText(page, draft)).toBe(WORDS);
-  await press(page, "g", "i");
+  await fieldPress(page).click();
   await inComment(page);
   expect(await storedDraftText(page, draft)).toBeNull();
 });
@@ -143,7 +144,7 @@ test("the menu's Resume writing brings them there by finger", async ({
   });
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await reloaded(page);
-  await expectPanelSays(page, "Words kept here");
+  await expectPanelSays(page, "Draft kept");
   const menu = await panelMenuAt(page, "navigate", { touch: true });
   await menu.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
   await inComment(page);
@@ -225,7 +226,7 @@ test("resume writing pressed before the widget has drawn leaves its words there"
     await expect(page.locator("#ask[inert]")).toHaveCount(1);
     await expect(comment(page)).toBeVisible();
     await press(page, "g", "i");
-    await expectPanelSays(page, "Words kept here");
+    await expectPanelSays(page, "Draft kept");
     expect(Object.keys(await storedDrafts(page))).toEqual([DRAFT]);
   });
   await waitUntilReady(page);

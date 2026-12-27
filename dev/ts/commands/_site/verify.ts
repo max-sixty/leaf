@@ -19,7 +19,7 @@ import {
   scopedRenderPage,
 } from "../../../../server/render/probes.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
-import { launchHeadlessShell } from "../../lib/browser.ts";
+import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import { checkFlag, type JourneyServices } from "../_journey/shared.ts";
 import {
@@ -373,8 +373,9 @@ const page = path.join(root, manifest.pages["/examples/heat-loss"].directory);
 `;
 
 /** Bun script executed inside a verifier-owned container to seed private state. */
-const SAVED_STATE_FIXTURE = `${SAVED_STATE_PAGE}
-const url = "http://127.0.0.1:8080/examples/heat-loss/";
+export const savedStateFixture = (origin = "http://127.0.0.1:8080"): string =>
+  `${SAVED_STATE_PAGE}
+const url = ${JSON.stringify(`${origin}/examples/heat-loss/`)};
 const ask = async (endpoint, body) => {
   const response = await fetch(
     url + endpoint,
@@ -437,20 +438,6 @@ console.log(JSON.stringify({
 }));
 `;
 
-const goToThreads = (page: Playwright.Page): Effect.Effect<void, CliError.UserError> =>
-  tryPw(async () => {
-    if (
-      (await page.locator(".lf-floating-panel").getAttribute("data-lf-open")) ===
-      "threads"
-    ) {
-      return;
-    }
-    await page.evaluate("document.activeElement?.blur()");
-    await page.keyboard.press("g");
-    await page.keyboard.press("Shift+t");
-    await page.locator('.lf-fp-view[data-lf-route="threads"]').waitFor();
-  }, "opening Threads view");
-
 const verifySavedState = Effect.fn("site.verify.savedState")(function* (
   browser: Playwright.Browser,
   worker: LocalWorkerHandle,
@@ -478,7 +465,7 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
     readonly comment: string;
     readonly choice: string;
     readonly stylesheet: string;
-  }>(container, SAVED_STATE_FIXTURE);
+  }>(container, savedStateFixture());
 
   const warmProfile = yield* Effect.scoped(
     Effect.gen(function* () {
@@ -657,7 +644,7 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
       // Opening the thread focuses its reply box, and a text box's focus starts the
       // session's container (`prewarmContainer`), so it comes after the reads and
       // the write above, which must each find the container stopped.
-      yield* goToThreads(page);
+      yield* tryPw(() => goToThreads(page), "opening Threads view");
       yield* tryPw(
         () =>
           page

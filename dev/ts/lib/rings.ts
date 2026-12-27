@@ -3,13 +3,9 @@
  * over `dev/leaf_dev/in_page/focus_rings.ts`.
  */
 import { TokenType, tokenize } from "@csstools/css-tokenizer";
-import { Effect, type FileSystem, type Path } from "effect";
-import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import { rendered } from "../../../server/render/probes.ts";
-import { inPage, takeScreenshot } from "./browser.ts";
-import { asUserError, tryAsync } from "./cli.ts";
 import type * as FocusRingsMod from "../../leaf_dev/in_page/focus_rings.ts";
+import { inPage, rendered, takeScreenshot } from "./browser.ts";
 
 type RingCandidate = ReturnType<typeof FocusRingsMod.ringCandidates>[number];
 type RingPseudo = RingCandidate["pseudo"];
@@ -151,150 +147,135 @@ const winningDeclaration = (
   return important ?? normal;
 };
 
-const readRingBoxes = (
+const readRingBoxes = async (
   page: Playwright.Page,
   wants: ReadonlyArray<{ readonly pseudo: RingPseudo; readonly carrier: RingCarrier }>,
-): Effect.Effect<
-  {
-    readonly rules: Array<string>;
-    readonly rectangles: Array<RingBox | null>;
-  },
-  CliError.UserError
-> =>
-  tryAsync(async () => {
-    const cdp = await getRingSession(page);
-    await cdp.send("DOM.getDocument", { depth: 0 });
-    const group = { objectGroup: "lf-rings" };
-    const evaluated = (await cdp.send("Runtime.evaluate", {
-      expression: "globalThis.__lfRingBoxes",
-      ...group,
-    })) as { readonly result: { readonly objectId: string } };
-    await cdp.send("Runtime.evaluate", {
-      expression: "delete globalThis.__lfRingBoxes",
-    });
-    const listed = (await cdp.send("Runtime.getProperties", {
-      objectId: evaluated.result.objectId,
-      ownProperties: true,
+): Promise<{
+  readonly rules: Array<string>;
+  readonly rectangles: Array<RingBox | null>;
+}> => {
+  const cdp = await getRingSession(page);
+  await cdp.send("DOM.getDocument", { depth: 0 });
+  const group = { objectGroup: "lf-rings" };
+  const evaluated = (await cdp.send("Runtime.evaluate", {
+    expression: "globalThis.__lfRingBoxes",
+    ...group,
+  })) as { readonly result: { readonly objectId: string } };
+  await cdp.send("Runtime.evaluate", {
+    expression: "delete globalThis.__lfRingBoxes",
+  });
+  const listed = (await cdp.send("Runtime.getProperties", {
+    objectId: evaluated.result.objectId,
+    ownProperties: true,
+  })) as {
+    readonly result: ReadonlyArray<{
+      readonly name: string;
+      readonly value?: { readonly objectId?: string };
+    }>;
+  };
+  const ids = new Map<number, string>();
+  for (const prop of listed.result) {
+    if (/^\d+$/.test(prop.name) && prop.value?.objectId) {
+      ids.set(Number(prop.name), prop.value.objectId);
+    }
+  }
+
+  const rules: Array<string> = [];
+  const rectangles: Array<RingBox | null> = [];
+  for (let index = 0; index < wants.length; index += 1) {
+    const { pseudo, carrier } = wants[index]!;
+    const { nodeId } = (await cdp.send("DOM.requestNode", {
+      objectId: ids.get(index)!,
+    })) as { readonly nodeId: number };
+    const styles = (await cdp.send("CSS.getMatchedStylesForNode", {
+      nodeId,
     })) as {
-      readonly result: ReadonlyArray<{
-        readonly name: string;
-        readonly value?: { readonly objectId?: string };
+      readonly matchedCSSRules: ReadonlyArray<CdpRuleMatch>;
+      readonly inlineStyle?: CdpRule["style"];
+      readonly pseudoElements?: ReadonlyArray<{
+        readonly pseudoType: string;
+        readonly matches: ReadonlyArray<CdpRuleMatch>;
       }>;
     };
-    const ids = new Map<number, string>();
-    for (const prop of listed.result) {
-      if (/^\d+$/.test(prop.name) && prop.value?.objectId) {
-        ids.set(Number(prop.name), prop.value.objectId);
-      }
-    }
 
-    const rules: Array<string> = [];
-    const rectangles: Array<RingBox | null> = [];
-    for (let index = 0; index < wants.length; index += 1) {
-      const { pseudo, carrier } = wants[index]!;
-      const { nodeId } = (await cdp.send("DOM.requestNode", {
-        objectId: ids.get(index)!,
-      })) as { readonly nodeId: number };
-      const styles = (await cdp.send("CSS.getMatchedStylesForNode", {
-        nodeId,
-      })) as {
-        readonly matchedCSSRules: ReadonlyArray<CdpRuleMatch>;
-        readonly inlineStyle?: CdpRule["style"];
-        readonly pseudoElements?: ReadonlyArray<{
-          readonly pseudoType: string;
-          readonly matches: ReadonlyArray<CdpRuleMatch>;
-        }>;
-      };
-
-      let matches: Array<CdpRuleMatch>;
-      if (pseudo) {
-        const entry = styles.pseudoElements?.find((p) => p.pseudoType === pseudo);
-        if (!entry) throw new Error(`missing pseudo-element ${pseudo} styles`);
-        matches = [...entry.matches];
-        const { node } = (await cdp.send("DOM.describeNode", { nodeId })) as {
-          readonly node: {
-            readonly pseudoElements?: ReadonlyArray<{
-              readonly pseudoType: string;
-              readonly backendNodeId: number;
-            }>;
-          };
+    let matches: Array<CdpRuleMatch>;
+    if (pseudo) {
+      const entry = styles.pseudoElements?.find((p) => p.pseudoType === pseudo);
+      if (!entry) throw new Error(`missing pseudo-element ${pseudo} styles`);
+      matches = [...entry.matches];
+      const { node } = (await cdp.send("DOM.describeNode", { nodeId })) as {
+        readonly node: {
+          readonly pseudoElements?: ReadonlyArray<{
+            readonly pseudoType: string;
+            readonly backendNodeId: number;
+          }>;
         };
-        const pseudoNode = node.pseudoElements?.find((p) => p.pseudoType === pseudo);
-        if (!pseudoNode) throw new Error(`missing pseudo-element ${pseudo} node`);
-        const { model } = (await cdp.send("DOM.getBoxModel", {
-          backendNodeId: pseudoNode.backendNodeId,
-        })) as { readonly model: { readonly border: ReadonlyArray<number> } };
-        const xs = [
-          model.border[0]!,
-          model.border[2]!,
-          model.border[4]!,
-          model.border[6]!,
-        ];
-        const ys = [
-          model.border[1]!,
-          model.border[3]!,
-          model.border[5]!,
-          model.border[7]!,
-        ];
-        rectangles.push({
-          left: Math.min(...xs),
-          right: Math.max(...xs),
-          top: Math.min(...ys),
-          bottom: Math.max(...ys),
-        });
-      } else {
-        matches = [...styles.matchedCSSRules];
-        if (styles.inlineStyle) {
-          matches.push({ rule: { origin: "inline", style: styles.inlineStyle } });
-        }
-        rectangles.push(null);
+      };
+      const pseudoNode = node.pseudoElements?.find((p) => p.pseudoType === pseudo);
+      if (!pseudoNode) throw new Error(`missing pseudo-element ${pseudo} node`);
+      const { model } = (await cdp.send("DOM.getBoxModel", {
+        backendNodeId: pseudoNode.backendNodeId,
+      })) as { readonly model: { readonly border: ReadonlyArray<number> } };
+      const xs = [
+        model.border[0]!,
+        model.border[2]!,
+        model.border[4]!,
+        model.border[6]!,
+      ];
+      const ys = [
+        model.border[1]!,
+        model.border[3]!,
+        model.border[5]!,
+        model.border[7]!,
+      ];
+      rectangles.push({
+        left: Math.min(...xs),
+        right: Math.max(...xs),
+        top: Math.min(...ys),
+        bottom: Math.max(...ys),
+      });
+    } else {
+      matches = [...styles.matchedCSSRules];
+      if (styles.inlineStyle) {
+        matches.push({ rule: { origin: "inline", style: styles.inlineStyle } });
       }
-
-      const won = winningDeclaration(matches, carrier);
-      const drew = won !== undefined && RING_TOKEN[carrier].test(won[1]);
-      rules.push(drew ? matchedSelector(won[0]) : "");
+      rectangles.push(null);
     }
-    await cdp.send("Runtime.releaseObjectGroup", group);
-    return { rules, rectangles };
-  });
+
+    const won = winningDeclaration(matches, carrier);
+    const drew = won !== undefined && RING_TOKEN[carrier].test(won[1]);
+    rules.push(drew ? matchedSelector(won[0]) : "");
+  }
+  await cdp.send("Runtime.releaseObjectGroup", group);
+  return { rules, rectangles };
+};
 
 /** Read every visible focus ring on `page`, its winning CSS rule, and any cut/cover faults. */
-export const ringsDrawn = (
+export async function ringsDrawn(
   page: Playwright.Page,
-): Effect.Effect<
-  Array<DrawnRingWithRule>,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* () {
-    const browser = page.context().browser();
-    if (browser?.browserType().name() !== "chromium") return [];
-    yield* rendered(page).pipe(Effect.mapError(asUserError));
-    const candidates = yield* focusRingsInPage.call("ringCandidates", page);
-    if (candidates.length === 0) return [];
-    const { rules, rectangles } = yield* readRingBoxes(page, candidates);
-    const immediate = yield* focusRingsInPage.call("ringsDrawn", page, rectangles);
-    const answers =
-      immediate !== null
-        ? immediate
-        : yield* takeScreenshot(page).pipe(
-            Effect.flatMap((shot) =>
-              focusRingsInPage.call(
-                "confirmRings",
-                page,
-                Buffer.from(shot.buffer, shot.byteOffset, shot.byteLength).toString(
-                  "base64",
-                ),
-                page.viewportSize()?.width ?? null,
-              ),
-            ),
-          );
-    const drawn: Array<DrawnRingWithRule> = [];
-    for (let i = 0; i < answers.length; i += 1) {
-      const seen = answers[i]!;
-      const rule = rules[i] ?? "";
-      if (seen.mark && !seen.focused && !rule) continue;
-      drawn.push({ ...seen, rule });
-    }
-    return drawn;
-  });
+): Promise<Array<DrawnRingWithRule>> {
+  const browser = page.context().browser();
+  if (browser?.browserType().name() !== "chromium") return [];
+  await rendered(page);
+  const candidates = await focusRingsInPage.call("ringCandidates", page);
+  if (candidates.length === 0) return [];
+  const { rules, rectangles } = await readRingBoxes(page, candidates);
+  const immediate = await focusRingsInPage.call("ringsDrawn", page, rectangles);
+  const answers =
+    immediate !== null
+      ? immediate
+      : await focusRingsInPage.call(
+          "confirmRings",
+          page,
+          Buffer.from(await takeScreenshot(page)).toString("base64"),
+          page.viewportSize()?.width ?? null,
+        );
+  const drawn: Array<DrawnRingWithRule> = [];
+  for (let i = 0; i < answers.length; i += 1) {
+    const seen = answers[i]!;
+    const rule = rules[i] ?? "";
+    if (seen.mark && !seen.focused && !rule) continue;
+    drawn.push({ ...seen, rule });
+  }
+  return drawn;
+}

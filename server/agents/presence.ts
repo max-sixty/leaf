@@ -350,7 +350,7 @@ export interface PresenceService {
     pageDir: string,
     resolved: ResolvedClaim | null,
     options?: { readonly process?: boolean | undefined },
-  ) => Effect.Effect<LiveFacts>;
+  ) => Effect.Effect<LiveFacts, RecordCorruptError | PlatformError.PlatformError>;
   readonly presence: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
@@ -457,7 +457,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         pageDir: string,
         resolved: ResolvedClaim | null,
         options?: { readonly process?: boolean | undefined },
-      ): Effect.fn.Return<LiveFacts> {
+      ): Effect.fn.Return<LiveFacts, RecordCorruptError | PlatformError.PlatformError> {
         const withProcess = options?.process ?? true;
         const active =
           resolved !== null && (yield* claims.isActive(resolved)) ? resolved : null;

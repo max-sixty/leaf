@@ -240,8 +240,10 @@ export function createThreadRoutes(
       shows,
       part = null,
       focusIn = (landed) => landed,
+      focusVisible = false,
       intent,
     }
+
 
 
 
@@ -255,6 +257,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
+            focusVisible,
             scroll: shows ? [partLanding(at, part)] : [],
           }
         );
@@ -413,6 +416,7 @@ export function createThreadRoutes(
                 shows: navigationStep,
                 part,
                 focusIn,
+                focusVisible: focus === "visible",
                 intent: arriving,
               }),
             );

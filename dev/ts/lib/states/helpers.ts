@@ -5,11 +5,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
-import { asBrowserFn, inPage, panelView, textField } from "../browser.ts";
-import { decodeDeliveryJson } from "../cli.ts";
 import type * as RaisedErrorsMod from "../../../leaf_dev/in_page/raised_errors.ts";
 import type * as StateDrivesMod from "../../../leaf_dev/in_page/state_drives.ts";
 import type * as ThreadsInPanelMod from "../../../leaf_dev/in_page/threads_in_panel.ts";
+import {
+  browserProbes,
+  goToThreads,
+  inPage,
+  openMenu,
+  panelView,
+  settle,
+  textField,
+  ticked,
+  waitUntilReady,
+} from "../browser.ts";
+import { decodeDeliveryJsonSync } from "../cli.ts";
 import type { AsyncPageClient, DriveContext } from "../visits.ts";
 
 export const stateDrivesInPage = inPage<typeof StateDrivesMod>(
@@ -25,10 +35,12 @@ export const threadsInPanelInPage = inPage<typeof ThreadsInPanelMod>(
 // A thread the user opens stands where the window has room for it: a margin card beside
 // the column, or the floating panel's view of it on a phone or for a user who chose the
 // panel for threads (`threadsInPanel.choose`), which focus enters as it opens.
-const OPEN_THREAD = asBrowserFn(
-  "() => document.querySelector('.lf-margin-preview:not([hidden])')" +
-    " || document.activeElement?.closest('.lf-fp-opened')",
-);
+const openThreadPresent = (): boolean =>
+  Boolean(
+    document.querySelector(".lf-margin-preview:not([hidden])") ||
+    document.activeElement?.closest(".lf-fp-opened"),
+  );
+
 export const THREAD = ":is(.lf-margin-preview, .lf-fp-opened)";
 export const THREAD_REGION = ".lf-margin-preview:visible, .lf-fp-opened:visible";
 
@@ -42,20 +54,6 @@ export const LONG_DRAFT =
   "concept? So when the agent is working on something, they're working on a task?" +
   "\n\nwhat else do we need to move around for that to work?";
 
-export const NOTE_OF = `id => {
-  const notes = document.getElementById(id).ariaDetailsElements ?? [];
-  const note = notes.find((node) => node.matches('.lf-mark-note'));
-  if (!note) throw new Error(\`#\${id} names no comment note\`);
-  note.focus();
-}`;
-
-export const PROXY_OF = `(label, whole) => {
-  const proxy = [...document.querySelectorAll('.lf-visual-action')].find((node) =>
-    node.textContent.includes(label),
-  );
-  (whole ? proxy.parentElement.querySelector('.lf-visual-action') : proxy).focus();
-}`;
-
 export const assertPresent = <T>(
   value: T | null | undefined,
   message = "expected value to be present",
@@ -67,29 +65,22 @@ export const assertPresent = <T>(
 /** Press Tab so subsequent focus draws as keyboard focus, after Tab's step timer ends. */
 export async function keyboardModality(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("Tab");
-  await page.evaluate(asBrowserFn("() => new Promise((done) => setTimeout(done))"));
+  await page.evaluate(() => new Promise<void>((done) => window.setTimeout(done)));
 }
 
 /** Wait past the pointer dwell before a tooltip/preview opens (600 ms), refusing coarse pointers. */
-export async function restPastDwell(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  if (await page.evaluate<boolean>("matchMedia('(pointer: coarse)').matches")) {
+export async function restPastDwell(page: Playwright.Page): Promise<void> {
+  if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
     throw new Error(
       "a tooltip the pointer rests on: under a finger no pointer rests (--no-touch gives this window a mouse)",
     );
   }
   await page.waitForTimeout(800);
-  await ctx.settle();
+  await settle(page);
 }
 
-export async function wordLines(
-  page: Playwright.Page,
-  ctx: DriveContext,
-  words: string,
-) {
-  return ctx.run(stateDrivesInPage.call("wordLines", page, words));
+export async function wordLines(page: Playwright.Page, words: string) {
+  return stateDrivesInPage.call("wordLines", page, words);
 }
 
 /** Paste the feature gallery's screenshot into `field` and wait for its preview.
@@ -103,22 +94,20 @@ export async function pasteScreenshot(
 ): Promise<void> {
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/api/media")),
-    field.evaluate(
-      asBrowserFn(`async field => {
-      const response = await fetch('/media/051bee487bfb5d13.png');
+    field.evaluate(async (node) => {
+      const response = await fetch("/media/051bee487bfb5d13.png");
       const image = await response.blob();
       const transfer = new DataTransfer();
-      transfer.items.add(new File([image], 'pasted.png', {type: 'image/png'}));
-      const paste = new Event('paste', {bubbles: true, cancelable: true});
-      Object.defineProperty(paste, 'clipboardData', {value: transfer});
-      field.dispatchEvent(paste);
-    }`),
-    ),
+      transfer.items.add(new File([image], "pasted.png", { type: "image/png" }));
+      const paste = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, "clipboardData", { value: transfer });
+      node.dispatchEvent(paste);
+    }),
   ]);
   await ctx
     .expect(page.getByRole("button", { name: "Remove image", exact: true }))
     .toBeVisible();
-  await ctx.settle();
+  await settle(page);
 }
 
 /** Run `leaf COMMAND VERB PAGE ...ARGS` as the agent on the served page. */
@@ -149,11 +138,7 @@ export async function withoutNews(page: Playwright.Page): Promise<void> {
 }
 
 /** Move the page's clock and `/api/state`'s `now` to `now` and wait for the tick. */
-export async function clockAt(
-  page: Playwright.Page,
-  ctx: DriveContext,
-  now: DateTime.Utc,
-): Promise<void> {
+export async function clockAt(page: Playwright.Page, now: DateTime.Utc): Promise<void> {
   const iso = DateTime.formatIso(now);
   await page.route("**/api/state*", async (route) => {
     const response = await route.fetch();
@@ -162,16 +147,13 @@ export async function clockAt(
     await route.fulfill({ response, json: state });
   });
   await page.clock.setFixedTime(iso);
-  await ctx.ticked();
-  await ctx.settle();
+  await ticked(page);
+  await settle(page);
 }
 
 /** Advance the clock 40 minutes after the agent said it was on an item. */
-export async function onItAged(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await clockAt(page, ctx, DateTime.add(DateTime.nowUnsafe(), { minutes: 40 }));
+export async function onItAged(page: Playwright.Page): Promise<void> {
+  await clockAt(page, DateTime.add(DateTime.nowUnsafe(), { minutes: 40 }));
 }
 
 /** Open thread `key` from Threads in the floating panel after choosing threads-in-panel. */
@@ -180,8 +162,8 @@ export async function openThread(
   ctx: DriveContext,
   key: string,
 ): Promise<void> {
-  await ctx.run(threadsInPanelInPage.call("choose", page));
-  await ctx.goToThreads();
+  await threadsInPanelInPage.call("choose", page);
+  await goToThreads(page);
   await page.locator(`.lf-fp-thread[data-lf-key="${key}"]`).click();
   await ctx
     .expect(page.locator(`${panelView("thread")} .lf-msg`).first())
@@ -191,20 +173,18 @@ export async function openThread(
 /** Open the thread card (or floating panel view on a phone) by clicking `marker`. */
 export async function openCard(
   page: Playwright.Page,
-  ctx: DriveContext,
   marker: Playwright.Locator,
 ): Promise<number> {
-  await marker.evaluate(
-    asBrowserFn(
-      "m => { const box = m.getBoundingClientRect();" +
-        " if (box.top < 0 || box.bottom > innerHeight)" +
-        " scrollBy(0, box.top - innerHeight / 3); }",
-    ),
-  );
-  await ctx.settle();
-  const before = await page.evaluate<number>("scrollY");
+  await marker.evaluate((m) => {
+    const box = m.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) {
+      scrollBy(0, box.top - innerHeight / 3);
+    }
+  });
+  await settle(page);
+  const before = await page.evaluate(() => scrollY);
   await marker.click();
-  await page.waitForFunction(OPEN_THREAD);
+  await page.waitForFunction(openThreadPresent);
   return before;
 }
 
@@ -218,19 +198,48 @@ export async function commentOn(ctx: DriveContext, section: string): Promise<voi
   });
 }
 
-/** Focus the proxy `focusFn` selects with keyboard modality. */
+/** Focus the proxy `focus` selects with keyboard modality. */
 export async function focusProxy(
   page: Playwright.Page,
-  ctx: DriveContext,
-  focusFn: string,
-  ...args: ReadonlyArray<string>
+  focus: () => Promise<void>,
 ): Promise<void> {
   await page.keyboard.press("Tab");
-  await page.evaluate(asBrowserFn(`([...args]) => (${focusFn})(...args)`), [...args]);
-  await page.waitForFunction(
-    asBrowserFn("() => document.activeElement?.closest('.lf-details-shelf, lf-gloss')"),
+  await focus();
+  await page.waitForFunction(() =>
+    Boolean(document.activeElement?.closest(".lf-details-shelf, lf-gloss")),
   );
-  await ctx.settle();
+  await settle(page);
+}
+
+/** Focus the comment note linked by `ariaDetailsElements` on `#id`. */
+export async function focusNoteOf(page: Playwright.Page, id: string): Promise<void> {
+  await page.evaluate((targetId: string) => {
+    const notes = document.getElementById(targetId)?.ariaDetailsElements ?? [];
+    const note = notes.find((node) => node.matches(".lf-mark-note"));
+    if (!note) throw new Error(`#${targetId} names no comment note`);
+    (note as HTMLElement).focus();
+  }, id);
+}
+
+/** Focus a visual-action proxy matching `label` (or its container's first action when `whole`). */
+export async function focusVisualProxy(
+  page: Playwright.Page,
+  label: string,
+  whole = false,
+): Promise<void> {
+  await page.evaluate(
+    ([want, pickWhole]) => {
+      const proxy = [
+        ...document.querySelectorAll<HTMLElement>(".lf-visual-action"),
+      ].find((node) => node.textContent?.includes(want));
+      if (!proxy) throw new Error(`no visual-action proxy matching ${want}`);
+      const target = pickWhole
+        ? proxy.parentElement?.querySelector<HTMLElement>(".lf-visual-action")
+        : proxy;
+      target?.focus();
+    },
+    [label, whole] as const,
+  );
 }
 
 /** Post an agent reply in `root`'s thread too long to fit whole in a card. */
@@ -266,9 +275,7 @@ export async function summarizePlanBackups(ctx: DriveContext): Promise<void> {
 /** Answer the user's waiting turn with a long agent reply through `leaf wait`. */
 export async function answerTheTurn(ctx: DriveContext): Promise<void> {
   const served = ctx.requireServed();
-  const delivery = await ctx.run(
-    decodeDeliveryJson(await ctx.leaf(["wait", served.directory])),
-  );
+  const delivery = decodeDeliveryJsonSync(await ctx.leaf(["wait", served.directory]));
   const ref = assertPresent(
     delivery.batches.flatMap((b) => b.events).find((ev) => ev.answer?.ref)?.answer?.ref,
     "delivery held no answer ref",
@@ -312,7 +319,7 @@ export async function goToQuestions(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await page.evaluate(asBrowserFn("() => document.activeElement?.blur()"));
+  await browserProbes.call("blurActive", page);
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+q");
   await ctx.expect(page.locator(panelView("work-list"))).toBeVisible();
@@ -338,12 +345,10 @@ export async function errorAbout(
   ctx: DriveContext,
   box: string,
 ): Promise<void> {
-  await ctx.run(
-    raisedErrorsInPage.call(
-      "raiseAbout",
-      page.locator(`${box} leaf-text`),
-      "Draft kept; can't be edited here",
-    ),
+  await raisedErrorsInPage.call(
+    "raiseAbout",
+    page.locator(`${box} leaf-text`),
+    "Draft kept; can't be edited here",
   );
   await ctx.expect(page.locator(`${box} .lf-compose-error`)).toBeVisible();
 }
@@ -369,7 +374,7 @@ export async function agentAtWork(
     "--text",
     "Naming the services",
   ]);
-  await ctx.waitUntilReady(await client.state(), { through: "state" });
+  await waitUntilReady(page, await client.state(), { through: "state" });
   await page.locator(".lf-at-work-bar").waitFor();
 }
 
@@ -377,11 +382,8 @@ export function dialDepth(page: Playwright.Page, word: string): Playwright.Locat
   return page.locator("lf-dial").getByRole("radio", { name: word });
 }
 
-export async function moreMenu(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await ctx.openMenu();
+export async function moreMenu(page: Playwright.Page): Promise<void> {
+  await openMenu(page);
   await page.locator(".lf-fp-menu").waitFor();
 }
 
@@ -389,7 +391,7 @@ export async function captureMenu(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await moreMenu(page, ctx);
+  await moreMenu(page);
   await page.locator('.lf-fp-item[data-lf-row="group:annotate"]').click();
   await page.locator('.lf-fp-item[data-lf-row="command:capture.area.open"]').click();
   await ctx
@@ -410,8 +412,8 @@ export async function versionsMenu(
     "Moved the question about shared notebooks into its own section and put " +
       "the backup list ahead of the other services in step three",
   ]);
-  await ctx.waitUntilReady(await served.client.state());
-  await moreMenu(page, ctx);
+  await waitUntilReady(page, await served.client.state());
+  await moreMenu(page);
   await page.locator('.lf-fp-item[data-lf-row="versions"]').click();
   await page.locator(".lf-fp-version").first().waitFor();
 }

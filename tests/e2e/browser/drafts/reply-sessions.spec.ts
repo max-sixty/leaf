@@ -539,6 +539,82 @@ test("a card kept as the agent resolves its thread goes once the user leaves it"
   );
 });
 
+for (const surface of ["panel", "margin"] as const) {
+  test(
+    `a reply being typed stays as its comment is taken back elsewhere (${surface})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(LONG_PAGE, {
+        events: anchoredEvents([["p3", "Is this right?"]]),
+      });
+      const root = await threadRoot(served, surface);
+      await openPage(page, served.url);
+      const { field } = await openReply(page, surface, root);
+      await page.keyboard.type("It says ");
+      await served.postEvent({ kind: "undo", undoes: root });
+      await told(page);
+      await rendered(page);
+      await expect(field).toBeFocused();
+      await page.keyboard.type("two short");
+      await expect(field).toHaveJSProperty("value", "It says two short");
+      // The draft's settling can be read before the state that holds the reply.
+      const answered = Promise.withResolvers<void>();
+      await page.route("**/api/event", async (route) => {
+        const response = await route.fetch();
+        await answered.promise;
+        await route.fulfill({ response });
+      });
+      await page.route("**/api/state*", async (route) => {
+        await answered.promise;
+        await route.continue();
+      });
+      const settled = page.waitForResponse("**/api/drafts*");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await (await settled).finished();
+      await rendered(page);
+      const messages = page
+        .locator(surface === "panel" ? PANEL_THREAD : ".lf-margin-preview")
+        .locator(".lf-msg");
+      await expect(messages).toContainText([/bit|page/, "It says two short"]);
+      answered.resolve();
+      await expect(messages).toContainText(["Deleted", "It says two short"]);
+      const reply = (await served.readEvents()).at(-1)!;
+      expect([reply.kind, reply["parent"], reply["text"]]).toEqual([
+        "reply",
+        root,
+        "It says two short",
+      ]);
+    },
+  );
+}
+
+test("a comment taken back under a reply goes once the user leaves the reply", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    events: anchoredEvents([["p3", "Is this right?"]]),
+  });
+  const root = await threadRoot(served, "margin");
+  await openPage(page, served.url);
+  const held = await holdMatching(page, () => true);
+  await page.keyboard.press("ControlOrMeta+z");
+  const undo = await held.next();
+  const { thread, field } = await openReply(page, "margin", root);
+  await page.keyboard.type("It says ");
+  await undo.continue();
+  await held.release();
+  await told(page);
+  await rendered(page);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("two short");
+  await expect(field).toHaveJSProperty("value", "It says two short");
+  await page.locator("h1").click();
+  await expect(thread).toBeHidden();
+  await expect(markerFor(page, "p3")).toHaveAttribute("data-lf-kinds", "draft");
+  expect(await storedDraftText(page, `reply:${root}`)).toBe("It says two short");
+});
+
 for (const how of ["press", "type", "c", "tab"] as const) {
   test(`the user's own act in an opened box begins their reply (${how})`, async ({
     page,

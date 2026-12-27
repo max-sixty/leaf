@@ -50,11 +50,7 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
-import {
-  createSearchCountsFamily,
-  makeSearchIndex,
-  rangeStartNode,
-} from "./search-counts.js";
+import { searchCounts } from "./search-counts.js";
 
 type Key = Readonly<{ id: string; maxLevel: number }>;
 type Section = Readonly<{
@@ -271,14 +267,9 @@ const marksAtom = Atom.family((key: Key) =>
   }),
 );
 
-const searchAtom = createSearchCountsFamily({
-  name: "Toc.search",
-  ready: () => true,
-  revision: (get) => get(drawing),
-  build: (key: Key, get) => {
-    const { starts, rowOf } = get(drawnAtom(key));
-    return makeSearchIndex(starts.length, (match) => rowOf(rangeStartNode(match)));
-  },
+const searchAtom = searchCounts("Toc.search", (key: Key, get) => {
+  const { starts, rowOf } = get(drawnAtom(key));
+  return { size: starts.length, slotOf: rowOf };
 });
 
 type Row = Omit<Section, "destination"> & { marks: Marks };

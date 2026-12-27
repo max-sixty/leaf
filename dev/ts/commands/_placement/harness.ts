@@ -20,7 +20,7 @@ import {
   spawnTempServer,
 } from "../../lib/arms.ts";
 import { browserProbes, ENGINES } from "../../lib/browser.ts";
-import { asUserError, tryUser, userError } from "../../lib/cli.ts";
+import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { makePageClient } from "../../lib/page-client.ts";
 import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -139,17 +139,15 @@ export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 export const openPngEditor = Effect.fn(function* (browser: Playwright.Browser) {
   const page = yield* scopedRenderPage(browser).pipe(Effect.mapError(asUserError));
   const edit: PngEditor = (data, opts) =>
-    browserProbes
-      .call("editPngInCanvas", page, {
+    tryAsync(async () => {
+      const out = await browserProbes.call("editPngInCanvas", page, {
         b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
           "base64",
         ),
         ...opts,
-      })
-      .pipe(
-        Effect.map((out) => new Uint8Array(Buffer.from(out, "base64"))),
-        Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)),
-      );
+      });
+      return new Uint8Array(Buffer.from(out, "base64"));
+    }).pipe(Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)));
   return edit;
 });
 

@@ -50,6 +50,17 @@ export default defineConfig<LeafTestOptions>({
   testDir: "../tests/e2e",
   outputDir: "../.tmp/test-results/playwright",
   globalSetup: "../tests/e2e/harness/global-setup.ts",
+  // Stop inside GitHub Actions' six-hour job limit so an overrun exits non-zero
+  // (summoning tend) and still writes the JSON timing report.
+  ...(process.env["CI"]
+    ? {
+        globalTimeout: 330 * 60_000,
+        reporter: [
+          ["list"],
+          ["json", { outputFile: "../.tmp/test-results/playwright-results.json" }],
+        ],
+      }
+    : {}),
   // Leave setup headroom above the handover progress budget so fixture startup
   // does not preempt a stalled handover's stage-specific diagnostic.
   timeout: HANDOVER_DEADLINE_MS + 60_000,

@@ -10,11 +10,12 @@ A red run on `main` affects whoever pulls next, so treat it as live
 (`tests/AGENTS.md`, **Run what the change needs**; every `test` job also runs
 `pnpm run check`).
 
-- **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every three
-  hours. `ci`'s daily run executes every one of its tests plus `journeys`, `nightly`,
-  `test-macos`, `test-firefox`, and `dev-tests`. When both reports need diagnosis,
-  `main-suite`'s owns the failures it shows; the daily report diagnoses only the rest,
-  linking the other report and its causes. A `test-firefox` failure reproduces with
+- **Two workflows.** `main-suite` runs `ci`'s `test` and sharded `test-e2e` jobs on
+  `main`'s tip every four hours. `ci`'s daily run executes every one of its tests plus
+  `journeys`, `nightly`, `test-macos`, sharded `test-macos-e2e`, `test-firefox`, sharded
+  `test-firefox-e2e`, and `dev-tests`. When both reports need diagnosis, `main-suite`'s
+  owns the failures it shows; the daily report diagnoses only the rest, linking the
+  other report and its causes. A `test-firefox` failure reproduces with
   `--browser firefox` on its node id.
 - **Cancellation vs timeout.** A `test` job that held a runner and still ended cancelled
   hit its timeout and is a failure. One with `runner_id` 0 was replaced while it waited.
@@ -49,8 +50,9 @@ Fix the durable cause rather than patching one occurrence.
   interface when a test goes red** in `/tend-ci-runner:fix-a-bug` describes. Say in it
   what remains uncertain, and proceed without waiting for an answer.
 - **Find the introducing pull request.** A `tend-ci-cause` issue records the first
-  failing `ci` run and commit (`journeys` and `test-macos` run only nightly, so the
-  introducing PR usually passed PR CI). Search PRs merged since the last passing run —
+  failing `ci` run and commit (`journeys`, `test-macos`, `test-macos-e2e`,
+  `test-firefox`, and `test-firefox-e2e` run only nightly, so the introducing PR usually
+  passed PR CI). Search PRs merged since the last passing run —
   and earlier for intermittent failures — using `git bisect run` over the test's node
   id when the range is wide. Link that PR in the fix's description with the author's
   intent and why the repair changes the code or the test.
@@ -59,15 +61,16 @@ Fix the durable cause rather than patching one occurrence.
 
 - **Website verification.** The sandbox lacks Docker; dispatch the non-deploying
   `verify-website` workflow per `worker/README.md`, **Local development**.
-- **`test-macos`-only failures.** The scheduled `test-macos` job takes four to five
-  hours, so reproduce a macOS-only failure by dispatching that test alone via `ci`'s
-  `flake` input (`dev/ts/commands/_suite/flake.ts`'s header). A red dispatch on
-  `main` files a CI failure report, so push the fix's base to its own branch and run
-  the "before" dispatch there rather than on `main`. Before/after evidence is the base
-  branch failing and the fix branch passing every copy in enough copies that the base's
-  failure rate would expect three failures (for example, 54 copies for 1 of 18). If
-  dispatch cannot reproduce it, use the failing scheduled run as "before" and the next
-  scheduled run on `main` after merge as "after".
+- **macOS-only failures.** Reproduce a macOS-only failure by dispatching that test alone
+  via `ci`'s `flake` input (`dev/ts/commands/_suite/flake.ts`'s header, covering both
+  pytest and Playwright specs). A red dispatch on `main` files a CI failure report, so
+  push the fix's base to its own branch and run the "before" dispatch there rather than
+  on `main`. Before/after evidence is the base branch failing and the fix branch passing
+  every copy in enough copies that the base's failure rate would expect three failures
+  (for example, 54 copies for 1 of 18). If dispatch cannot reproduce it, use the failing
+  scheduled run as "before" and the next scheduled run on `main` after merge as "after".
+  For a `test-macos-e2e` Playwright failure, inspect its trace in the
+  `pytest-results-test-macos-e2e-shard-*` artifact.
 
 - **A new user's first run.** The last step of `dev-tests` (`leaf-dev journey
   first-run`) needs Docker too. Its log ends with the command that failed and all it

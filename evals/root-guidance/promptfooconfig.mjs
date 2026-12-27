@@ -13,7 +13,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { python } from "../../dev/leaf_dev/arms.mjs";
 
 const HERE = import.meta.dirname;
 const ROOT = path.resolve(HERE, "../..");
@@ -33,10 +32,7 @@ function rootText(read) {
   return around.join(soul.slice(soul.indexOf("\n") + 1).replace(/^\n+/, ""));
 }
 
-const base = python(
-  "-c",
-  "import json; from leaf_dev.arms import merge_base; print(json.dumps(merge_base()))",
-);
+const base = git("merge-base", "HEAD", "origin/main").trim();
 const arms = {
   base: rootText((file) => git("show", `${base}:${file}`)),
   head: rootText((file) => readFileSync(path.join(ROOT, file), "utf8")),

@@ -1,4 +1,4 @@
-"""Fetch and publish the binary files Leaf keeps in max-sixty/leaf-assets.
+"""Fetch the binary files Leaf keeps in max-sixty/leaf-assets.
 
 Every tracked byte ships in every install, so Leaf's tree is text and its images live
 in a separate Git repository instead, each at the path its reader would look for it in

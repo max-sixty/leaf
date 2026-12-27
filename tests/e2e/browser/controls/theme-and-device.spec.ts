@@ -1231,3 +1231,69 @@ for (const theme of ["ui", "reading"] as const)
       });
     expect(await face("#box")).toEqual(await face("#line"));
   });
+
+const TAILWIND_BASE_RESET =
+  "@layer base { *, ::before, ::after { margin: 0; padding: 0; border: 0 solid; }" +
+  " button, input { background: transparent; border-radius: 0; font: inherit;" +
+  " color: inherit; } }";
+
+test("a page's reset leaves Leaf's controls their faces", async ({ page, serve }) => {
+  const body =
+    '<h1>Retention</h1><p id="own">Words.</p><p id="controls"></p>' +
+    '<lf-group id="window-q" label="How long?">' +
+    '<lf-options id="window"><lf-option id="short" label="30 days"><strong>30 days</strong> ' +
+    'In budget.</lf-option><lf-option id="long" label="90 days"><strong>90 days</strong> ' +
+    "Covers the hold.</lf-option></lf-options></lf-group>";
+  const readFaces = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        ["press", "field", "window", "short"].map((id) => {
+          const style = getComputedStyle(document.getElementById(id)!);
+          return [
+            id,
+            [
+              style.paddingTop,
+              style.paddingLeft,
+              style.borderTopWidth,
+              style.borderTopLeftRadius,
+              style.backgroundColor,
+              style.fontFamily,
+            ],
+          ];
+        }),
+      ),
+    );
+
+  const plainServed = await serve(leafPage("Retention", body), { reading: false });
+  await openPage(page, plainServed.url);
+  await controlsTheme.call("addLeafControls", page);
+  const expected = await readFaces();
+  expect(expected["press"]![0]).not.toBe("0px");
+  expect(expected["short"]![2]).not.toBe("0px");
+
+  const resetServed = await serve(
+    leafPage("Retention", body, { head: `<style>${TAILWIND_BASE_RESET}</style>` }),
+    { reading: false },
+  );
+  await openPage(page, resetServed.url);
+  await controlsTheme.call("addLeafControls", page);
+  expect(await readFaces()).toEqual(expected);
+  expect(
+    await page.evaluate(
+      () => getComputedStyle(document.getElementById("own")!).marginTop,
+    ),
+    "the reset still clears the page's own elements",
+  ).toBe("0px");
+
+  // An author's own layer outranks the theme's look.
+  const themedServed = await serve(
+    leafPage("Retention", body, {
+      head: "<style>@layer base { h1 { font-size: 80px; } }</style>",
+    }),
+  );
+  await openPage(page, themedServed.url);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.querySelector("h1")!).fontSize),
+    "a page's own layer lost to the theme",
+  ).toBe("80px");
+});

@@ -7,24 +7,6 @@ from render_harness import leaf_page
 from leaf_dev.browser import devtools
 
 
-def centre(locator):
-    box = locator.bounding_box()
-    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
-
-def tap(page, at):
-    """A finger's tap, which a mouse-driven page hears as a touch press, where the
-    browser's touch emulation would also make the pointer coarse."""
-    cdp = devtools(page)
-    x, y = at
-    cdp.send(
-        "Input.dispatchTouchEvent",
-        {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
-    )
-    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    cdp.detach()
-
-
 def swipe(page, start, end):
     """A finger dragging the page, which the browser takes for a scroll and cancels. By
     the times its touches carry it rests a second before it lifts, so the page stops
@@ -48,13 +30,6 @@ def swipe(page, start, end):
         touch("touchMove", step / 50, at)
     touch("touchEnd", 1.2)
     cdp.detach()
-
-
-def drag(page, start, end):
-    page.mouse.move(*start)
-    page.mouse.down()
-    page.mouse.move(*end, steps=8)
-    page.mouse.up()
 
 
 SAMPLE_STARTUP_FAILURE = """<script type="module">

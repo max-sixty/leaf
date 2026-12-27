@@ -27,7 +27,7 @@ import {
   renderAim,
   shownWindow,
 } from "../browser/aim/helpers.ts";
-import { TYPED_PARTS_PAGE } from "../browser/startup/helpers.ts";
+import { TYPED_PARTS_PAGE } from "../harness/pages.ts";
 import { boxOf, rep } from "../browser/widgets/helpers.ts";
 
 test.use({ watchShifts: false });

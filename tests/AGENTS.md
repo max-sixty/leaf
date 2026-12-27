@@ -85,10 +85,10 @@ whole browser file, a tier, or the other engines on the head you hand over, disp
 `ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
 nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
-pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
-bundle lock check. The website's delivery checks (the site build and
-`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing
-they fail (`worker/README.md`, "Local development").
+pre-commit and pytest don't, which its `package.json` script lists. The website's
+delivery checks (the site build and `leaf-dev site verify website-worker`) run only in
+`publish-site`, which deploys nothing they fail (`worker/README.md`, "Local
+development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
@@ -242,7 +242,8 @@ so that change reaches what is measured: an assertion that nothing moved spans a
 transition that would move without the rule. When a size transition can run in both
 directions, test both growing and shrinking, since the two directions expose different
 faults (such as unclipped overflow while growing, or a size cap clamping the first frame
-while shrinking). `test_page_fixture_renders` runs every authored page through the render
+while shrinking). `tests/e2e/journeys/render-check-fixtures.spec.ts` runs every authored
+page through the render
 check and its journeys, so a new widget or page needs no case of its own, and a new
 surface or typed box joins a journey by its keys or route. A sweep over controls pins
 the ids or count it walks, before and after any reload, and asserts that the set is

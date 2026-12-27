@@ -11,11 +11,10 @@ import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-import click
 from playwright.sync_api import (
     Browser,
     BrowserContext,
@@ -161,18 +160,6 @@ FIREFOX_PREFS = {
 }
 
 
-def engine_option(command):
-    """Give a command the engine it opens pages in (`launch`), as `--browser`."""
-    return click.option(
-        "--browser",
-        "engine",
-        type=click.Choice(ENGINES),
-        default="chromium",
-        help="The engine to run in: Playwright's Chromium shell, Firefox or WebKit, or "
-        "Safari on an iPhone simulator through WebDriver.",
-    )(command)
-
-
 def playwright_disabled_features(playwright) -> str:
     """The --disable-features switch Playwright passes its Chromium, which a launch
     disabling more features must extend and ignore: Chromium keeps only the last of a
@@ -292,27 +279,6 @@ def tab(
         yield open_render_page(context)
     finally:
         context.close()
-
-
-def parse_window(value: str) -> Window:
-    """The window `--viewport` names, or one under a mouse at the size it spells as
-    WIDTHxHEIGHT."""
-    if value in WINDOWS:
-        return WINDOWS[value]
-    width, _, height = value.partition("x")
-    if not (width.isdigit() and height.isdigit()):
-        raise click.BadParameter(
-            f"{value!r} is neither WIDTHxHEIGHT nor a window: {', '.join(WINDOWS)}"
-        )
-    return Window((int(width), int(height)))
-
-
-def chosen_window(own: Window, viewport: Window | None, touch: bool | None) -> Window:
-    """The window a tab opens in when its command would open `own`: the window
-    `--viewport` gave, if any, in its place, and under a finger or a mouse where
-    `--touch` or `--no-touch` says so."""
-    window = viewport or own
-    return window if touch is None else replace(window, touch=touch)
 
 
 # The style `screenshot` adds to the page and its open shadow roots for the shot.

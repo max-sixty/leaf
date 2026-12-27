@@ -34,8 +34,8 @@ const declaredAncestors = (element         ) => {
 
 // Whether an element stands strictly inside an `exhibit` widget in the authored
 // document, so what it holds is quoted material rather than controls (`quoted` below).
-// The exhibit itself is no mention, as the server reads it (`structure.quoted_in`);
-// `tests/exhibit_cases.json` holds both runtimes to one set of cases.
+// The exhibit itself is no mention, as the server reads it (server/source/html.ts,
+// `quotedIn`); `tests/exhibit_cases.json` holds both runtimes to one set of cases.
 const quotedBy = (element         ) => {
   for (let node = element.parentElement; node; node = node.parentElement)
     if (exhibits(node, runtime.registry[node.localName])) return true;

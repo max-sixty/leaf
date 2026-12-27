@@ -45,6 +45,9 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
+- Server tests, which sit beside the code in `server/` and `worker/server/`: under 3 s,
+  every run, except those tagged `integration` (`server/AGENTS.md`, "Conventions"), which
+  run every four hours on `main` and on a pull request that changes their file.
 - `tests/e2e/phones/`: what people do with a phone, on a simulated iPhone and Android
   phone; nightly (`phone-suite`), and no change waits for it. A fault goes here only where
   it needs the phone's own keyboard, bars or finger.
@@ -63,9 +66,10 @@ every tier; both landing gates add the later-tier tests whose own source the cha
 edits (`--changed-since`, whose misses `pytest_collection_modifyitems` lists, with how
 to run offline).
 
-CLI output and agent-facing text are regtest recordings, normalized for temporary paths
-and ids but never for instruction text; after an intentional change, reset only the
-affected test (`--regtest-reset -n0 <node-id>`) and read the diff. Linux evidence comes
+Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
+temporary paths and ids but never for instruction text; after an intentional change,
+update only the affected test (`pnpm run test:server <file> -t <name> -u`) and read the
+diff. Linux evidence comes
 from the candidate's and base's GitHub Actions runs on Ubuntu 24.04; local Docker only
 reproduces a concrete Worker or container failure.
 
@@ -98,7 +102,8 @@ no rerun: name it in the pull request as inherited, check that someone is fixing
 (`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
 
-Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
+Both gates leave most of `browser/`, `journeys/` and the server's `integration` tests to
+main's own runs. The maintainer
 decided this deliberately, because running every test on each change costs far too much.
 They also chose not to make `test` a required check on `main`. So a pull request may
 land green and break a test it never ran, and a red main is no reason to widen a change,

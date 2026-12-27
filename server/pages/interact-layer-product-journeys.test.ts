@@ -643,75 +643,88 @@ describe("Settled groups, reply markup, and wire journeys", () => {
       }),
     ));
 
-  it("validates reply widget markup against the current layer", () =>
-    J.withJourneyPage("leaf-reply-markup-", (c) =>
-      Effect.gen(function* () {
-        const noDiag = J.pagePackages(c.dir).filter((p) => p !== "diagram");
-        yield* c.ok(["page", "init", c.pageDir, ...J.pkgFlags(noDiag)]);
-        yield* c.stamp();
-        yield* c.ok(["page", "init", c.pageDir, ...J.pkgFlags(J.pagePackages(c.dir))]);
-        yield* c.stamp();
-        yield* appendRawRecord(c.pageDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          attention: true,
-          text: "hm",
-        });
-        const ref = yield* J.responseRef(c.pageDir, "c1");
-        const reply = (m: string) =>
-          c.cli(["thread", "reply", "--done", ref, "--text", `See:\n\n${m}`]);
-        const bads = [
-          [
-            '<lf-diagram id="f">\n<pre>graph LR</pre><b>x</b></lf-diagram>',
-            'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text',
-          ],
-          [
-            '<lf-diagram id="f-raw">\n<script type="text/plain">\ngraph LR\n  A --> B\n</script></lf-diagram>',
-            'a thread message can\'t hold a <script type="text/plain"> body',
-          ],
-        ] as const;
-        for (const [m, msg] of bads) {
-          const r = yield* reply(m);
-          expect(r.exitCode).not.toBe(0);
-          expect(JSON.parse(r.stdout).error).toContain(msg);
-        }
-        const good = yield* reply(
-          '<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
-        );
-        expect(good.exitCode, good.stdout + good.stderr).toBe(0);
-        const last = (yield* c.events()).at(-1)!;
-        expect([last.kind, last.author]).toEqual(["reply", "agent"]);
-        expect(last.kind === "reply" && last.text).toMatch(/^See:\n\n<lf-diagram/);
-      }),
-    ));
+  it(
+    "validates reply widget markup against the current layer",
+    { tags: ["integration"] },
+    () =>
+      J.withJourneyPage("leaf-reply-markup-", (c) =>
+        Effect.gen(function* () {
+          const noDiag = J.pagePackages(c.dir).filter((p) => p !== "diagram");
+          yield* c.ok(["page", "init", c.pageDir, ...J.pkgFlags(noDiag)]);
+          yield* c.stamp();
+          yield* c.ok([
+            "page",
+            "init",
+            c.pageDir,
+            ...J.pkgFlags(J.pagePackages(c.dir)),
+          ]);
+          yield* c.stamp();
+          yield* appendRawRecord(c.pageDir, {
+            kind: "comment",
+            id: "c1",
+            author: "user",
+            revision: 1,
+            attention: true,
+            text: "hm",
+          });
+          const ref = yield* J.responseRef(c.pageDir, "c1");
+          const reply = (m: string) =>
+            c.cli(["thread", "reply", "--done", ref, "--text", `See:\n\n${m}`]);
+          const bads = [
+            [
+              '<lf-diagram id="f">\n<pre>graph LR</pre><b>x</b></lf-diagram>',
+              'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text',
+            ],
+            [
+              '<lf-diagram id="f-raw">\n<script type="text/plain">\ngraph LR\n  A --> B\n</script></lf-diagram>',
+              'a thread message can\'t hold a <script type="text/plain"> body',
+            ],
+          ] as const;
+          for (const [m, msg] of bads) {
+            const r = yield* reply(m);
+            expect(r.exitCode).not.toBe(0);
+            expect(JSON.parse(r.stdout).error).toContain(msg);
+          }
+          const good = yield* reply(
+            '<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
+          );
+          expect(good.exitCode, good.stdout + good.stderr).toBe(0);
+          const last = (yield* c.events()).at(-1)!;
+          expect([last.kind, last.author]).toEqual(["reply", "agent"]);
+          expect(last.kind === "reply" && last.text).toMatch(/^See:\n\n<lf-diagram/);
+        }),
+      ),
+  );
 
-  it("ships messages verbatim over /api/state without duplicating them in wire events", () =>
-    J.withJourneyPage("leaf-wire-msg-", (c) =>
-      Effect.gen(function* () {
-        yield* c.stamp();
-        yield* appendRawRecord(c.pageDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          attention: true,
-          text: "two things:\n\n- one\n- **two**",
-        });
-        const ref = yield* J.responseRef(c.pageDir, "c1");
-        const body =
-          'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>';
-        yield* c.ok(["thread", "reply", "--done", ref, "--text", body]);
-        const srv = yield* startPageServer({ pageDir: c.pageDir });
-        const res = yield* J.apiReq(srv, "/api/state");
-        expect(res.status).toBe(200);
-        const state = JSON.parse(res.text);
-        const [cm, rm] = state.browser.views["1"].thread.threads[0].msgs;
-        expect(cm.text).toBe("two things:\n\n- one\n- **two**");
-        expect(rm.text).toMatch(/^Fixed in `poll\(\)`\.\n\n<lf-diagram/);
-        const wireIds = new Set(state.events.map((e: { id: string }) => e.id));
-        expect([wireIds.has(cm.id), wireIds.has(rm.id)]).toEqual([false, false]);
-      }),
-    ));
+  it(
+    "ships messages verbatim over /api/state without duplicating them in wire events",
+    { tags: ["integration"] },
+    () =>
+      J.withJourneyPage("leaf-wire-msg-", (c) =>
+        Effect.gen(function* () {
+          yield* c.stamp();
+          yield* appendRawRecord(c.pageDir, {
+            kind: "comment",
+            id: "c1",
+            author: "user",
+            revision: 1,
+            attention: true,
+            text: "two things:\n\n- one\n- **two**",
+          });
+          const ref = yield* J.responseRef(c.pageDir, "c1");
+          const body =
+            'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>';
+          yield* c.ok(["thread", "reply", "--done", ref, "--text", body]);
+          const srv = yield* startPageServer({ pageDir: c.pageDir });
+          const res = yield* J.apiReq(srv, "/api/state");
+          expect(res.status).toBe(200);
+          const state = JSON.parse(res.text);
+          const [cm, rm] = state.browser.views["1"].thread.threads[0].msgs;
+          expect(cm.text).toBe("two things:\n\n- one\n- **two**");
+          expect(rm.text).toMatch(/^Fixed in `poll\(\)`\.\n\n<lf-diagram/);
+          const wireIds = new Set(state.events.map((e: { id: string }) => e.id));
+          expect([wireIds.has(cm.id), wireIds.has(rm.id)]).toEqual([false, false]);
+        }),
+      ),
+  );
 });

@@ -45,7 +45,8 @@ import {
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
-import { CODEX_MODEL, isCodexRateLimited } from "../../server/agents/inference/types";
+import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
+import { isCodexRateLimited } from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {

@@ -107,7 +107,7 @@ export const messageKey = (message: { id: string; attempt?: string | null }) =>
 // a message this tab sent went by before the log named it. A key that is an attempt
 // can't be another thread's name: an attempt is 32 hex digits or more (state/storage.js,
 // `newAttempt`) or one of the server's prefixed ones, and the log's ids are 8
-// (`event_log.new_event_id`).
+// (server/records/admission.ts, `newEventId`).
 export function threadNames<
   T extends {
     id: string;
@@ -128,7 +128,7 @@ export function threadNames<
 
 // A message whose words the user may rewrite: one of their own that the log holds and
 // they aren't taking back, with words to revise. A reaction or a bare drawing has none
-// (`event_contracts._edit_error`).
+// (server/records/admission.ts, `editError`).
 export const editable = (message: {
   author?: string;
   pending?: boolean;
@@ -222,11 +222,12 @@ export const outletOf = (message: {
     : (message.anchor.element ?? null);
 
 // The user's own pending gestures, folded into the server's threads in the order this
-// tab made them, as `events.build_threads` folds the log. A comment opens a thread where
-// it was written; a reply joins the thread it answers; a rewrite shows as its message's
-// new words; resolution changes the thread's state, and a turn reopens a resolved one.
-// The gestures leave again when the server accepts or refuses them, so this is a reading of
-// the same outbox and log the server projects rather than a second store beside it.
+// tab made them, as `buildThreads` (server/records/threads.ts) folds the log. A comment
+// opens a thread where it was written; a reply joins the thread it answers; a rewrite
+// shows as its message's new words; resolution changes the thread's state, and a turn
+// reopens a resolved one. The gestures leave again when the server accepts or refuses
+// them, so this is a reading of the same outbox and log the server projects rather than
+// a second store beside it.
 //
 // A gesture taken back before the log had it leaves in the press. What taking back a logged
 // message leaves depends on what else the log holds, such as whether an answer stands on it
@@ -319,11 +320,12 @@ export function foldThreads(
       if (!named) continue;
       const thread = own(named);
       thread.msgs = [...thread.msgs, gesture];
-      // A reaction leaves a closed thread closed (`events._resumes`).
+      // A reaction leaves a closed thread closed (server/records/threads.ts,
+      // `resumes`).
       if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
-      // the edit's own pending id (`events.exchange`).
+      // the edit's own pending id (server/records/threads.ts, `exchange`).
       const named = byName.get(gesture.message);
       const at = named?.msgs.findIndex(({ id }) => id === gesture.message) ?? -1;
       const message = named?.msgs[at];

@@ -65,7 +65,11 @@ import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { makeSampleRegistry } from "../../server/serving/samples";
 import { shouldCarryDeliveryHeaders } from "../../server/serving/security";
-import { PageServices } from "../../server/serving/service-record";
+import {
+  PageServices,
+  PREVIEW_FILE,
+  SERVICE_FILE,
+} from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { DATA_SOURCE_RECORD } from "../../server/source/data";
 import { FILE_BINDINGS_RECORD } from "../../server/source/file-bindings";
@@ -99,6 +103,11 @@ import {
   readSiteManifest,
   siteMetadata,
 } from "./manifest";
+import {
+  revisionDocument,
+  revisionPath,
+  versionDocument,
+} from "../../server/source/page-paths";
 
 export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;
@@ -112,9 +121,9 @@ const UNRECORDED: ReadonlySet<string> = new Set([
   SERVING_LOCK,
   READER_FILE,
   DRAFTS_LOCK,
-  "service.json",
+  SERVICE_FILE,
   SERVER_LOCK,
-  "preview.json",
+  PREVIEW_FILE,
   OBSERVATIONS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   DRAFTS_FILE,
@@ -511,7 +520,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     loaded.reading.document,
     revision,
     {
-      url: `/revisions/${loaded.name}.html`,
+      url: `/${revisionDocument(loaded.name)}`,
       tx,
       process: false,
       publication: PUBLICATION,
@@ -530,7 +539,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   if (captured.state.activity.answers.length === 0) paths.add("api/news");
   for (const [rev, name] of yield* snapshotSource.revisionNames) {
     paths.add(`api/state?revision=${rev}`);
-    paths.add(`revisions/${name}`);
+    paths.add(revisionPath(name));
     if ((yield* publishedRevisionRoot(snapshotSource, pageEntry, rev)) !== null)
       continue;
     const exec = yield* snapshotSource.executingFor(rev);
@@ -539,12 +548,12 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       ...Object.keys(exec.widgetAliases),
     ])) {
       if (!logical.startsWith(`/${MEDIA_DIR}/`)) {
-        paths.add(`revisions/${exec.identity}${logical}`);
+        paths.add(`${revisionPath(exec.identity)}${logical}`);
       }
     }
   }
   for (const version of (yield* snapshotSource.versionRevisionsMap).keys()) {
-    paths.add(`versions/v${version}.html`);
+    paths.add(versionDocument(version));
   }
   const mediaEntries = yield* fs
     .readDirectoryEntries(pathService.join(pageDir, MEDIA_DIR))

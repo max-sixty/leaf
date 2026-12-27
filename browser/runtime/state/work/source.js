@@ -17,7 +17,7 @@
 
 
 /** Whether a record is a task, on the agent's side, rather than a question
- * (`standing.is_task`). */
+ * (server/records/standing.ts, `isTask`). */
 export const isTask =                            (
   record   ,
 )                                                                =>
@@ -33,8 +33,8 @@ export const ended = (outcome        ) =>
   ({ next_actor: null, state: "ended", reason: null, outcome })         ;
 
 /** The task an update the user handed over opens while someone owes it a move
- * (`tasks.update_task`): `source` is the input's id, which is the task's id
- * too, and `subject` the thread or widget it stands on. */
+ * (server/records/tasks.ts, `updateTask`): `source` is the input's id, which is the
+ * task's id too, and `subject` the thread or widget it stands on. */
 export const updateTask = (
   source        ,
   subject                           ,

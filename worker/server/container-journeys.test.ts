@@ -1,6 +1,8 @@
 /**
  * Real spawned website container (`worker/server/main.ts`) journeys over a real
  * HTTP Durable Object page store (`startFakePageStore`) and fake/real Codex.
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

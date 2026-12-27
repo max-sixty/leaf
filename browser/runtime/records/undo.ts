@@ -971,9 +971,15 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
             }
             const last = lastIn(read, act)?.detail;
             const answer = widget ? standingAnswer(read, widget) : "";
-            const later = left
-              .slice(at + 1)
-              .some((other) => !other.undoes && other.place === place);
+            // This page's own act there stands too, from its gesture: the reading that
+            // `over` digests may not hold it yet.
+            const later =
+              left
+                .slice(at + 1)
+                .some((other) => !other.undoes && other.place === place) ||
+              read(runtimeAtoms.unresolved).some(
+                (other) => !other.undoes && notSent(read, other)?.place === place,
+              );
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
             if (one.typed && one.over === overIn(read, act) && !later && !wakes) {

@@ -131,10 +131,8 @@ describe("deployment configuration", () => {
     );
     // Codex runs commands in a login shell, whose profile resets `PATH` for root, so each
     // command the agent runs is linked where that shell looks, and the build tries one.
-    expect(dockerfile).toContain(
-      'ln -s "$LEAF_INSTALL/bin/leaf" "$LEAF_INSTALL/worker/server/answer-choice" /usr/local/bin/',
-    );
-    expect(dockerfile).toContain("bash -lc 'answer-choice --help'");
+    expect(dockerfile).toContain('ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/');
+    expect(dockerfile).toContain("bash -lc 'leaf --version && jq --version'");
     expect(codexConfig).toMatchObject({
       model_provider: "leaf-http",
       model_providers: {

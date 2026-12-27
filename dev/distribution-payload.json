@@ -17,7 +17,7 @@
   "package.json",
   "leaf-distribution.json",
   "worker/server",
-  "worker/hosted-agent",
+  "worker/example-nav",
   "worker/hosted-agent.md",
   "worker/codex-config.toml"
 ]

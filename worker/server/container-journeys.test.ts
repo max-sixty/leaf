@@ -33,7 +33,6 @@ import {
 
 const UPLOADED_RELEASE = "1".repeat(64);
 const ANSWER = "Here is your answer.";
-const ANNOUNCED = "I'll say at the top what this page is for.";
 
 /**
  * Fake Codex App Server speaking RFC 6455 JSON-RPC over a Unix domain socket.
@@ -407,22 +406,9 @@ const shownAgentReplies = (pageUrl: string) =>
 /** Start a local fake OpenAI Responses API server for real `codex` turns. */
 const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
   readonly refusals: number;
-  readonly goPath?: string | undefined;
-  readonly holdBeforeAnswer: boolean;
 }) {
   const free = Promise.withResolvers<void>();
-  if (!options.holdBeforeAnswer) {
-    free.resolve();
-  }
   let asked = 0;
-
-  const message = (text: string, phase: string) => ({
-    type: "message",
-    id: `msg_${phase}`,
-    role: "assistant",
-    phase,
-    content: [{ type: "output_text", text }],
-  });
 
   const server = yield* Effect.acquireRelease(
     Effect.sync(() =>
@@ -441,7 +427,15 @@ const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
           );
           let items: ReadonlyArray<Readonly<Record<string, unknown>>> | null;
           if (ran || delivered.length === 0) {
-            items = [message("Done.", "final_answer")];
+            items = [
+              {
+                type: "message",
+                id: "msg_1",
+                role: "assistant",
+                phase: "final_answer",
+                content: [{ type: "output_text", text: "Done." }],
+              },
+            ];
           } else {
             asked += 1;
             if (asked <= options.refusals) {
@@ -461,21 +455,16 @@ const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
                   .filter((ref): ref is string => typeof ref === "string"),
               );
               assert.strictEqual(refs.length, 1);
-              let command = `leaf thread reply ${refs[0]} --done --text '${ANSWER}'`;
-              const announced: Array<Readonly<Record<string, unknown>>> = [];
-              if (options.goPath !== undefined) {
-                announced.push(message(ANNOUNCED, "commentary"));
-                const waitCmd = `until [ -e ${shellQuote(options.goPath)} ]; do sleep 0.05; done`;
-                command = `${waitCmd}; ${command}`;
-              }
-              const call = {
-                type: "custom_tool_call",
-                id: "ctc_1",
-                call_id: "call_1",
-                name: "exec",
-                input: `await tools.exec_command(${JSON.stringify({ cmd: command })})`,
-              };
-              items = [...announced, call];
+              const cmd = `leaf thread reply ${refs[0]} --done --text '${ANSWER}'`;
+              items = [
+                {
+                  type: "custom_tool_call",
+                  id: "ctc_1",
+                  call_id: "call_1",
+                  name: "exec",
+                  input: `await tools.exec_command(${JSON.stringify({ cmd })})`,
+                },
+              ];
             }
           }
 
@@ -639,8 +628,6 @@ describe("worker/server/container-journeys", () => {
 
   const startRealCodexContainer = Effect.fnUntraced(function* (options: {
     readonly refusals: number;
-    readonly holdBeforeAnswer: boolean;
-    readonly goPath?: string | undefined;
   }) {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
@@ -687,7 +674,6 @@ describe("worker/server/container-journeys", () => {
       Effect.gen(function* () {
         const { model, containers, container } = yield* startRealCodexContainer({
           refusals: 2,
-          holdBeforeAnswer: true,
         });
         const commentId = yield* containers.comment(container);
 
@@ -713,59 +699,6 @@ describe("worker/server/container-journeys", () => {
         assert.strictEqual(answer.responds, commentId);
         assert.deepStrictEqual(yield* shownAgentReplies(container.pageUrl), [
           [CROWDED, answer.id],
-          [ANSWER, null],
-        ]);
-        yield* eventually(
-          Effect.sync(() => (containers.savesNews() ? true : undefined)),
-        );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "shows a visitor what real Codex will change before its answer and hides final_answer",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const gateDir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-commentary-gate-",
-        });
-        const goPath = pathService.join(gateDir, "go");
-
-        const { containers, container } = yield* startRealCodexContainer({
-          refusals: 0,
-          holdBeforeAnswer: false,
-          goPath,
-        });
-        const commentId = yield* containers.comment(container);
-
-        const [progress] = yield* eventually(
-          Effect.sync(() => {
-            const replies = containers.storedReplies();
-            return replies.length > 0 ? replies : undefined;
-          }),
-        );
-        assert.strictEqual(progress!.parent, commentId);
-        assert.deepStrictEqual(yield* shownAgentReplies(container.pageUrl), [
-          [ANNOUNCED, null],
-        ]);
-
-        yield* fs.writeFileString(goPath, "");
-        yield* eventually(
-          Effect.sync(() =>
-            container.records("turn_following_ended").length > 0 ? true : undefined,
-          ),
-        );
-        const replies = yield* eventually(
-          Effect.sync(() => {
-            const current = containers.storedReplies();
-            return current.length >= 2 ? current : undefined;
-          }),
-        );
-        const answer = replies[1]!;
-        assert.strictEqual(answer.responds, commentId);
-        assert.deepStrictEqual(yield* shownAgentReplies(container.pageUrl), [
-          [ANNOUNCED, answer.id],
           [ANSWER, null],
         ]);
         yield* eventually(

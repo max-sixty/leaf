@@ -69,7 +69,7 @@ import type {
   WebSocketError,
   WebSocketTimeoutError,
 } from "../../server/platform/websocket";
-import { activateSource, withActivatedPage } from "../../server/records/activation";
+import { withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
 import { requests } from "../../server/records/workflows";
@@ -77,11 +77,9 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../../server/records/transaction";
-import { collapse } from "../../server/source/passages";
 import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
-import { answerWordless } from "./answer-choice.ts";
 import {
   WEBSITE_AGENT,
   WEBSITE_AGENT_SESSION,
@@ -140,15 +138,42 @@ export const websiteHarness = (threadId: string, pid: number): HarnessInstance =
   appServerPid: pid,
 });
 
+/**
+ * The files that Leaf's skill has an agent read before it writes or changes a page
+ * (`SKILL.md`, "Conditional references"). An agent that holds a page has read them, and
+ * this one gets them with its instructions, so that no visitor waits while it does.
+ */
+const SKILL_FILES = [
+  "SKILL.md",
+  "SOUL.md",
+  "references/page-authoring.md",
+  "references/authoring-revisions.md",
+] as const;
+
+/** What is particular to leaf.page (`hosted-agent.md`), then the skill as it ships. */
 const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const instructionsPath = pathService.resolve(
-    import.meta.dirname,
-    "..",
-    "hosted-agent.md",
+  const install = pathService.resolve(import.meta.dirname, "../..");
+  const site = yield* fs.readFileString(
+    pathService.join(install, "worker/hosted-agent.md"),
   );
-  return (yield* fs.readFileString(instructionsPath)).trim();
+  const skill = yield* Effect.forEach(SKILL_FILES, (name) => {
+    const path = pathService.join(install, "skills/leaf", name);
+    return Effect.map(
+      fs.readFileString(path),
+      (text) => `<file path="${path}">\n${text.trim()}\n</file>`,
+    );
+  });
+  return [site.trim(), ...skill].join("\n\n");
+});
+
+/** The page's source, which an agent that wrote the page would have in its context. */
+const readPageSource = Effect.fn("agent.readPageSource")(function* (pageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const source = yield* fs.readFileString(pathService.join(pageDir, "index.html"));
+  return `<file path="index.html">\n${source}\n</file>`;
 });
 
 interface OwedUpdateTarget {
@@ -286,37 +311,6 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   if (firstFailure !== undefined) {
     return yield* firstFailure;
   }
-});
-
-/** Have each press among `inputs` that is over end with words on the page. */
-const answerPresses = Effect.fn("agent.answerPresses")(function* (
-  pageDir: string,
-  inputs: ReadonlySet<string>,
-  record: (
-    event: string,
-    fields: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<void>,
-) {
-  const page = (yield* Path.Path).basename(pageDir);
-  for (const control of yield* answerWordless(pageDir, inputs)) {
-    yield* record("press_answered_by_site", { page, control });
-  }
-  yield* activateSource(pageDir);
-});
-
-/** Every input from the first of `eventIds` on that no later turn is to take. */
-const inputsTaken = Effect.fn("agent.inputsTaken")(function* (
-  pageDir: string,
-  eventIds: ReadonlyArray<string>,
-) {
-  return yield* withPageTransaction(pageDir, {}, (tx) =>
-    Effect.gen(function* () {
-      const holders = yield* inputHolders(pageDir, tx);
-      const first = tx.events.findIndex(({ id }) => eventIds.includes(id));
-      const taken = tx.events.slice(first).map(({ id }) => id);
-      return new Set(taken.filter((id) => holders.get(id) !== null));
-    }),
-  );
 });
 
 const pendingAgentInputs = Effect.fn("agent.pendingAgentInputs")(function* (
@@ -758,11 +752,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         yield* logAgent(event, { ...eventFields, turnId, ...fields });
       });
 
-    const sayProgress = (
-      pageDir: string,
-      sessionId: string,
-      line: string,
-    ): Effect.Effect<void> =>
+    /** Tell each visitor whose answer this session owes that it will take longer. */
+    const sayCrowded = (pageDir: string, sessionId: string): Effect.Effect<void> =>
       Effect.gen(function* () {
         const answers = yield* withPageTransaction(pageDir, {}, (tx) =>
           presence.readWork(pageDir, tx.events).pipe(Effect.map((r) => r.work.answers)),
@@ -775,7 +766,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           if (ref === undefined || item.delivery_session !== sessionId) continue;
           yield* thread
             .postAnswer(ref, {
-              text: line,
+              text: CROWDED,
               ephemeral: true,
               identity: { agent: WEBSITE_AGENT, session: sessionId },
             })
@@ -832,7 +823,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         const startedMs = yield* Clock.currentTimeMillis;
         let firstNotification = false;
         let crowded = false;
-        let announced = false;
         const itemStartedAt = new Map<string, number>();
         const tokens: TokenUsage = {
           modelRequests: 0,
@@ -859,7 +849,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 !crowded
               ) {
                 crowded = true;
-                yield* sayProgress(pageDir, threadId, CROWDED);
+                yield* sayCrowded(pageDir, threadId);
               }
             } else if (method === "thread/tokenUsage/updated") {
               const last = asRecord(asRecord(msgParams["tokenUsage"])?.["last"]);
@@ -923,16 +913,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 ...(item["status"] ? { status: item["status"] } : {}),
                 ...(item["exitCode"] != null ? { exitCode: item["exitCode"] } : {}),
               });
-              if (
-                item["type"] === "agentMessage" &&
-                item["phase"] === "commentary" &&
-                typeof item["text"] === "string" &&
-                !announced
-              ) {
-                announced = true;
-                crowded = false;
-                yield* sayProgress(pageDir, threadId, collapse(item["text"]));
-              }
             }
           });
 
@@ -998,10 +978,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             ).pipe(withDeps, Effect.result);
             if (finishRes._tag === "Failure") return yield* finishRes.failure;
             if (failRes._tag === "Failure") return yield* failRes.failure;
-            yield* inputsTaken(pageDir, eventIds).pipe(
-              Effect.flatMap((taken) => answerPresses(pageDir, taken, record)),
-              withDeps,
-            );
           }),
         );
         completed = true;
@@ -1162,6 +1138,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               logAgent(ev, { eventId, ...extra }),
             ).pipe(withDeps);
           } else {
+            const source = yield* readPageSource(pageDir).pipe(withDeps);
             const result = yield* sendRpc(
               conn,
               "thread/start",
@@ -1170,7 +1147,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 cwd: pageDir,
                 approvalPolicy: "never",
                 sandbox: "danger-full-access",
-                baseInstructions: instructions,
+                baseInstructions: `${instructions}\n\n${source}`,
                 config: { ...THREAD_CONFIG, model_reasoning_effort: "low" },
               },
               pending,
@@ -1368,19 +1345,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       "WebsiteCodexHarness.failureAnswer",
     )(function* (pageDir, eventId, failure) {
       return yield* harnessLock.withPermit(
-        Effect.gen(function* () {
-          const answer = yield* writeFailureAnswer(pageDir, eventId, failure);
-          const holders = yield* withPageTransaction(pageDir, {}, (tx) =>
-            inputHolders(pageDir, tx),
-          );
-          // A turn that has the move is the one to answer it.
-          if (answer !== null || holders.get(eventId) === null) {
-            yield* answerPresses(pageDir, new Set([eventId]), (event, fields) =>
-              logAgent(event, { eventId, ...fields }),
-            );
-          }
-          return answer;
-        }).pipe(withDeps),
+        writeFailureAnswer(pageDir, eventId, failure).pipe(withDeps),
       );
     });
 

@@ -72,7 +72,7 @@ import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   assetSite,
   FILM,
-  HOSTED_PACKAGE,
+  EXAMPLE_NAV_PACKAGE,
   installTree,
   makeLeafRunner,
   SITE,
@@ -146,7 +146,7 @@ const prepareSitePage = Effect.fn("site.build.prepareSitePage")(function* (optio
   const { source, target, run, assets, composedProduct } = options;
   const fixture = yield* readFixture(source, {
     assets,
-    extraPackages: [HOSTED_PACKAGE],
+    extraPackages: [EXAMPLE_NAV_PACKAGE],
     runLeaf: run,
   });
   const stem = fileStem(source);

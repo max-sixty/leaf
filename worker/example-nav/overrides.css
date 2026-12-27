@@ -1,0 +1,44 @@
+/* The site's routes above an example (`withSiteNav` in
+ * dev/ts/commands/_site/build.ts). */
+nav.example-nav {
+  display: flex;
+  gap: var(--lf-sp-3);
+  padding: var(--lf-sp-2) var(--lf-col-pad) 0;
+  font: var(--lf-font-compact);
+}
+nav.example-nav a {
+  padding-block: 5px;
+  color: var(--lf-muted);
+  text-decoration: none;
+}
+nav.example-nav .brand {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+/* An example can fill a wider window, so there they stand in its top corner, small and
+ * taking no room, once the window is wide enough that they cover no control of a page
+ * that has some there. */
+@media (width >= 44rem) {
+  nav.example-nav {
+    display: none;
+  }
+}
+@media screen and (width >= 72rem) {
+  nav.example-nav {
+    position: absolute;
+    inset: 0 0 auto auto;
+    z-index: 1;
+    display: flex;
+    padding: 2px 12px;
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+  nav.example-nav a {
+    padding-block: 0;
+  }
+  /* A workspace starts at the window's top, and one with no header has its first
+   * block's controls in this corner. */
+  body > main.layout-workspace > :first-child:not(header) {
+    margin-block-start: var(--lf-sp-4);
+  }
+}

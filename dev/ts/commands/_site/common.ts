@@ -16,7 +16,7 @@ import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 export const SITE = path.join(REPO_ROOT, ".tmp", "site");
-export const HOSTED_PACKAGE = "worker/hosted-agent";
+export const EXAMPLE_NAV_PACKAGE = "worker/example-nav";
 export const SOCIAL_CARD = "demo/session-card.png";
 export const FILM = "film/uncut.mp4";
 

@@ -17,7 +17,6 @@ import urllib.request
 from collections.abc import Iterable
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
-from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
@@ -69,19 +68,16 @@ def serving(arm: Path, state: Path, page: Path):
         server.wait()
 
 
-def build_source(
-    arm: Path, state: Path, source: Path, page: Path, *packages: str
-) -> None:
+def build_source(arm: Path, state: Path, source: Path, page: Path) -> None:
     """Build the authored `source` into the page directory `page` with the arm's own
-    launcher under the state home `state`, to serve or check from that arm. The page
-    selects `packages` after the source's own.
+    launcher under the state home `state`, to serve or check from that arm.
     """
     fixture = read_fixture(
         source, runtime=arm, env=environment(XDG_STATE_HOME=str(state))
     )
     prepare_page(
         page,
-        replace(fixture, packages=(*fixture.packages, *packages)),
+        fixture,
         partial(run_leaf, arm, state, check=True),
     )
     record_run_context(page, purpose="automated", run=state, authored_source=source)

@@ -10,7 +10,6 @@ completed exact-input replies. Each turn's time to completion joins the metadata
 """
 
 import json
-import os
 import subprocess
 import time
 import urllib.request
@@ -34,7 +33,6 @@ from leaf_dev.serving import build_source
 from leaf_dev.sessions import TURN_LIMIT
 from leaf_dev.website import (
     AGENT_START_PATH,
-    HOSTED_PACKAGE,
     HOSTED_TURN_RECORDS,
     SITE_MANIFEST,
     WEBSITE_AGENT,
@@ -103,7 +101,6 @@ def execute_scenario(
             state,
             ROOT / "evals/website-replies/page.html",
             page,
-            os.path.relpath(payload / HOSTED_PACKAGE, ROOT),
         )
         _write_single_page_manifest(site)
         config = codex_home(

@@ -192,12 +192,13 @@ sequenceDiagram
             <summary>Mid-turn hooks, hosted instructions, and rate limits</summary>
             <p id="agent-instructions">
               Messages sent mid-turn enter via the installed Leaf plugin’s hooks (or
-              start the next turn if missed). The agent follows
+              start the next turn if missed). The agent answers by Leaf’s own skill, as
+              one in a terminal does, and
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/worker/hosted-agent.md"
                 ><code>hosted-agent.md</code></a
               >
-              for what an answer to a visitor needs. Its scope is only the page
+              tells it what is particular to this site. Its scope is only the page
               directory, and it treats page content as untrusted.
             </p>
             <p id="agent-sandbox">

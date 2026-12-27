@@ -49,7 +49,7 @@ import { REPO_ROOT } from "../../lib/repo.ts";
 import { buildSite, productPage, publishedSources } from "./build.ts";
 import {
   assetSite,
-  HOSTED_PACKAGE,
+  EXAMPLE_NAV_PACKAGE,
   makeLeafRunner,
   SiteServingLayer,
   SOCIAL_CARD,
@@ -177,7 +177,7 @@ describe("built site and edge shells", () => {
     if (tmpRoot) fs.rmSync(tmpRoot, { recursive: true, force: true });
   }, 30_000);
 
-  it("product pages and examples select only their source packages plus hosted-agent", async () => {
+  it("product pages and examples select only their source packages and the example navigation", async () => {
     const productDocs = authoredSources(REPO_ROOT, [PRODUCT_DOCS]);
     const targets: Array<readonly [source: string, target: string]> = [
       ...productDocs.map(
@@ -195,7 +195,7 @@ describe("built site and edge shells", () => {
             'href="/theme.css"',
           );
           const recorded = (yield* readLayerPackagesRaw(target)) ?? [];
-          const expected = [...(yield* sourcePackages(source)), HOSTED_PACKAGE];
+          const expected = [...(yield* sourcePackages(source)), EXAMPLE_NAV_PACKAGE];
           expect(
             recorded.map((name) => path.basename(name)),
             path.basename(source),

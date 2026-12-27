@@ -23,7 +23,6 @@ from leaf_dev import ROOT
 
 # Canonical constants shared with `worker/server/{manifest,agent}.ts`.
 SITE_MANIFEST = "_leaf/site.json"
-HOSTED_PACKAGE = "worker/hosted-agent"
 WEBSITE_AGENT = "Agent"
 AGENT_START_PATH = "/_leaf/agent/start"
 HOSTED_TURN_RECORDS = {

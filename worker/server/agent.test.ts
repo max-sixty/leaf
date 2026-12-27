@@ -30,10 +30,8 @@ import { Thread } from "../../server/agents/thread";
 import { Leases } from "../../server/platform/leases";
 import { ProcessInfo } from "../../server/platform/process-info";
 import { RefusedError } from "../../server/platform/refusals";
-import { activateSource } from "../../server/records/activation";
 import { type EventRecord, parseEvents, readEvents } from "../../server/records/events";
 import { readObservations } from "../../server/records/observations";
-import { withPageTransaction } from "../../server/records/transaction";
 import { EVENTS_FILE } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import {
@@ -80,7 +78,7 @@ describe("worker/server/agent", () => {
     { ends: "with its Stop hook run", stopHook: true },
     { ends: "with no Stop hook", stopHook: false },
   ])(
-    "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly",
+    "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts only the crowded line, titles thread, and closes cleanly",
     async ({ stopHook }) => {
       await Effect.runPromise(
         Effect.scoped(
@@ -95,7 +93,7 @@ describe("worker/server/agent", () => {
             const pageDir = pathService.join(root, "page");
             const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
             const deliveryBound = Promise.withResolvers<void>();
-            const commentaryObserved = Promise.withResolvers<void>();
+            const crowdObserved = Promise.withResolvers<void>();
             const titleGenerated = Promise.withResolvers<CapturedAgentLog>();
             const layer = makeIsolatedWebsiteLayer({
               stateRoot,
@@ -107,7 +105,7 @@ describe("worker/server/agent", () => {
                   entry.event === "turn_item_completed" &&
                   entry["itemId"] === "item-c1"
                 ) {
-                  commentaryObserved.resolve();
+                  crowdObserved.resolve();
                 } else if (entry.event === "thread_title_generated") {
                   titleGenerated.resolve(entry);
                 }
@@ -200,7 +198,7 @@ describe("worker/server/agent", () => {
                           },
                         },
                       });
-                      // First commentary -> replaces CROWDED progress
+                      // Commentary reaches nobody: the agent posts its own lines.
                       sock.send({
                         method: "item/completed",
                         params: {
@@ -321,8 +319,10 @@ describe("worker/server/agent", () => {
                 ...THREAD_CONFIG,
                 model_reasoning_effort: "low",
               });
-              expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
-                "leaf thread reply",
+              const instructions = String(seenThreadStart[0]!["baseInstructions"]);
+              expect(instructions).toContain("# Leaf");
+              expect(instructions).toContain(
+                yield* fs.readFileString(pathService.join(pageDir, "index.html")),
               );
               expect(seenTurnStart).toHaveLength(1);
               expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");
@@ -330,28 +330,10 @@ describe("worker/server/agent", () => {
                 (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
               ).toBe("leaf_delivery");
 
-              // Emit CROWDED + commentary progress BEFORE the real answer arrives.
-              // Wait until `sayProgress` actually writes the commentary reply to
-              // `events.jsonl` (since `turn_item_completed` logs before `sayProgress`).
+              // The turn's events are handled in order, so once the later item is logged the
+              // crowded line has been written.
               sendProgress.resolve();
-              yield* Effect.promise(() => commentaryObserved.promise);
-              let commentaryRecorded = false;
-              for (let attempt = 0; attempt < 200; attempt += 1) {
-                const current = yield* readEvents(pageDir);
-                if (
-                  current.some(
-                    (e) =>
-                      e.kind === "reply" &&
-                      e.text === "Updating the plan heading." &&
-                      e.ephemeral === true,
-                  )
-                ) {
-                  commentaryRecorded = true;
-                  break;
-                }
-                yield* Effect.sleep("10 millis");
-              }
-              expect(commentaryRecorded).toBe(true);
+              yield* Effect.promise(() => crowdObserved.promise);
 
               // Post real agent answer via Thread.postAnswer before turn finishes.
               const thread = yield* Thread;
@@ -378,18 +360,11 @@ describe("worker/server/agent", () => {
 
               const events = yield* readEvents(pageDir);
               const replies = events.filter((e) => e.kind === "reply");
-              // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
-              expect(
-                replies.some((r) => r.text === CROWDED && r.ephemeral === true),
-              ).toBe(true);
-              expect(
-                replies.some(
-                  (r) =>
-                    r.text === "Updating the plan heading." && r.ephemeral === true,
-                ),
-              ).toBe(true);
-              expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
-              expect(replies.some((r) => r.text === "Done.")).toBe(false);
+              // The crowded line and the answer, and nothing of what the agent said in chat.
+              expect(replies.map((r) => [r.text, r.ephemeral === true])).toEqual([
+                [CROWDED, true],
+                ["Clarified the plan.", false],
+              ]);
               expect(replies.some((r) => r.failure !== undefined)).toBe(false);
               expect(events.some((e) => e.kind === "handover")).toBe(true);
               expect(
@@ -435,8 +410,6 @@ describe("worker/server/agent", () => {
                     r["completed"] === true,
                 ),
               ).toBe(true);
-              // Ephemeral progress saw both CROWDED and commentary (or at least recorded them before answer).
-              expect(CROWDED.length).toBeGreaterThan(0);
 
               // Closing harness scope releases the waiter lease.
               yield* Scope.close(harnessScope, Exit.void);
@@ -1107,16 +1080,11 @@ describe("worker/server/agent", () => {
 
   interface OpenTurn {
     readonly pageDir: string;
-    readonly index: string;
     readonly harness: Effect.Success<ReturnType<typeof makeWebsiteCodexHarness>>;
     readonly handed: ReadonlyArray<ReadonlyArray<string>>;
     readonly comment: EventRecord;
-    /** The controls the site's own words answered, in order. */
-    readonly answered: ReadonlyArray<unknown>;
     /** What Leaf's tool hook prints between two steps of the turn. */
     readonly toolStep: Effect.Effect<string, unknown, WebsiteServices>;
-    /** Puts what the hook printed in the model's context. */
-    readonly read: (printed: string) => Effect.Effect<void, unknown, WebsiteServices>;
     /** Fails the turn, and waits for every turn that leads to. */
     readonly end: Effect.Effect<void>;
   }
@@ -1125,14 +1093,12 @@ describe("worker/server/agent", () => {
   /** Runs `use` while a turn that a comment started on a page with a request is open. */
   const inOpenTurn = (
     use: (turn: OpenTurn) => Effect.Effect<void, unknown, WebsiteServices>,
-    duringNext: (index: string) => Promise<void> = () => Promise.resolve(),
   ) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-open-turn-" });
       const pageDir = pathService.join(root, "page");
-      const index = pathService.join(pageDir, "index.html");
       const rollout = pathService.join(root, "rollout.jsonl");
       const record = (type: string, payload: Readonly<Record<string, unknown>>) =>
         fs.writeFileString(
@@ -1144,29 +1110,25 @@ describe("worker/server/agent", () => {
       yield* record("event_msg", { type: "task_started", turn_id: "turn-1" });
       const bound = Promise.withResolvers<void>();
       const ends = Promise.withResolvers<void>();
-      const answered: Array<unknown> = [];
       const layer = makeIsolatedWebsiteLayer({
         stateRoot: pathService.join(root, "state"),
-        onLog: ({ event, page, control }) => {
+        onLog: ({ event }) => {
           if (event === "turn_delivery_bound") bound.resolve();
-          if (event === "press_answered_by_site") answered.push({ page, control });
         },
       });
       yield* Effect.gen(function* () {
         yield* initPageWithARequest(pageDir);
         const { harness, handed } = yield* failingTurns(root, (turn) =>
-          turn === 1 ? ends.promise : duringNext(index),
+          turn === 1 ? ends.promise : Promise.resolve(),
         );
         const comment = yield* appendUserComment(pageDir, "Edit the page");
         yield* harness.attach(pageDir, comment.id);
         yield* Effect.promise(() => bound.promise);
         yield* use({
           pageDir,
-          index,
           harness,
           handed,
           comment,
-          answered,
           toolStep: Effect.gen(function* () {
             const printed: Array<string> = [];
             yield* (yield* Hooks).dispatchHook(
@@ -1181,17 +1143,6 @@ describe("worker/server/agent", () => {
             );
             return printed.join("");
           }),
-          read: (printed) =>
-            record("response_item", {
-              type: "message",
-              role: "developer",
-              content: [
-                {
-                  type: "input_text",
-                  text: JSON.parse(printed).hookSpecificOutput.additionalContext,
-                },
-              ],
-            }),
           end: Effect.sync(() => ends.resolve()).pipe(
             Effect.andThen(harness.awaitFollowers),
           ),
@@ -1199,104 +1150,16 @@ describe("worker/server/agent", () => {
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer), Effect.runPromise);
 
-  it("starts the next turn, and no other, for a press handed to a turn that died before reading it, and writes its words once that turn is over", async () => {
-    const worded: Array<boolean> = [];
-    const hasWords = async (index: string) =>
-      (await Bun.file(index).text()).includes("demo-choice");
-    await inOpenTurn(
-      ({ pageDir, index, harness, handed, comment, toolStep, end }) =>
-        Effect.gen(function* () {
-          const press = yield* pressRow(pageDir);
-          expect(yield* toolStep).toContain(press.id);
-          expect(yield* harness.attach(pageDir, press.id)).toBeNull();
-
-          yield* end;
-          expect(handed).toEqual([[comment.id], [press.id]]);
-          expect(yield* harness.attach(pageDir, press.id)).toBeNull();
-          expect(worded).toEqual([false]);
-          expect(yield* Effect.promise(() => hasWords(index))).toBe(true);
-        }),
-      async (index) => void worded.push(await hasWords(index)),
-    );
-  });
-
-  it("answers a press that is over without words in the site's own, once", async () => {
-    await inOpenTurn(({ pageDir, index, harness, answered, toolStep, read, end }) =>
+  it("starts the next turn, and no other, for a press handed to a turn that died before reading it", async () => {
+    await inOpenTurn(({ pageDir, harness, handed, comment, toolStep, end }) =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const words = fs
-          .readFileString(index)
-          .pipe(
-            Effect.map((source) =>
-              [
-                ...source.matchAll(
-                  /data-press="(.+?)">(?:<p>)?Your choice is saved on this page\./g,
-                ),
-              ].map(([, press]) => press),
-            ),
-          );
-        yield* fs.writeFileString(
-          index,
-          (yield* fs.readFileString(index)).replace(
-            "<lf-archive",
-            '<lf-group id="ask" label="Which?"><lf-options id="choice">' +
-              '<lf-option id="one">One</lf-option></lf-options></lf-group><lf-archive',
-          ),
-        );
-        const { revision } = yield* activateSource(pageDir);
-        const append = (event: Readonly<Record<string, unknown>>) =>
-          withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
-            Effect.map(({ record }) => record.id),
-          );
-        const pickOne = append({
-          kind: "action",
-          author: "user",
-          revision,
-          widget: "choice",
-          verb: "choose",
-          detail: { value: ["one"] },
-          answered: true,
-        });
-
-        const pick = yield* pickOne;
         const press = yield* pressRow(pageDir);
-        yield* read(yield* toolStep);
-        yield* append({
-          kind: "task_status",
-          author: "agent",
-          item: pick,
-          state: "done",
-        });
+        expect(yield* toolStep).toContain(press.id);
+        expect(yield* harness.attach(pageDir, press.id)).toBeNull();
+
         yield* end;
-        expect(yield* words).toEqual([pick, press.id]);
-        expect(answered).toEqual([
-          { page: "page", control: "choice" },
-          { page: "page", control: "row" },
-        ]);
-
-        yield* fs.writeFileString(
-          index,
-          (yield* fs.readFileString(index)).replace(
-            /<(p|dialog)\b[^>]*demo-choice.*?<\/\1>/g,
-            "",
-          ),
-        );
-        const later = yield* appendUserComment(pageDir, "Add the camera");
-        expect(yield* harness.attach(pageDir, later.id)).not.toBeNull();
-        yield* harness.awaitFollowers;
-        expect(yield* readEvents(pageDir)).toContainEqual(
-          expect.objectContaining({ responds: later.id, failure: "turn_failed" }),
-        );
-        expect(yield* words).toEqual([]);
-
-        const failed = yield* pickOne;
-        expect(yield* harness.attach(pageDir, failed)).not.toBeNull();
-        yield* harness.awaitFollowers;
-        expect(yield* words).toEqual([failed]);
-
-        const unstarted = yield* pressRow(pageDir);
-        yield* harness.failureAnswer(pageDir, unstarted.id, "rate_limited");
-        expect(yield* words).toEqual([failed, unstarted.id]);
+        expect(handed).toEqual([[comment.id], [press.id]]);
+        expect(yield* harness.attach(pageDir, press.id)).toBeNull();
       }),
     );
   });

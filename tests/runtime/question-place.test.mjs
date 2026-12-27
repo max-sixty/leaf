@@ -11,7 +11,7 @@ import {
   readThreads,
   savedDraftPlace,
 } from "/runtime/records/thread/placement.js";
-import { indexSourceById, pageScriptsRan } from "/runtime/state/page-source.js";
+import { indexSource, pageScriptsRan } from "/runtime/state/page-source.js";
 import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
@@ -553,10 +553,10 @@ test("a region asks the user where its markup holds a widget that asks, before a
   template.innerHTML =
     '<main id="page"><section id="asks"><div><lf-ask id="ask"></lf-ask></div></section>' +
     '<section id="notes"><lf-note id="note"></lf-note></section></main>';
-  const index = indexSourceById(walkSource(template.content));
+  const { byId } = indexSource(walkSource(template.content));
   assert.deepEqual(
     ["page", "asks", "ask", "notes", "note"].filter(
-      (id) => readWork(readAtom, index.get(id)).asks,
+      (id) => readWork(readAtom, byId.get(id)).asks,
     ),
     ["page", "asks", "ask"],
   );

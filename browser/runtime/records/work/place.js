@@ -192,9 +192,7 @@ export function readWork(
     },
     get asks() {
       const source =
-        typeof key === "string"
-          ? readPageSourceIndex(get).byId.get(key)
-          : key;
+        typeof key === "string" ? readPageSourceIndex(get).byId.get(key) : key;
       return Boolean(source && asksIn(source));
     },
   };

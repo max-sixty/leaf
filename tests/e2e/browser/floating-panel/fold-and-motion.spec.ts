@@ -240,6 +240,45 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   expect(await preferredRest(page)).toBe(rest);
 });
 
+test("the row folds off a covered Tab stop on that page alone, until the user writes", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "covered",
+    '<h1 id="title">Rota</h1><p>One person goes on Wednesday.</p><button id="covered" style="position:fixed;bottom:22px;left:calc(50% - 30px);width:60px;height:24px">Go</button>',
+  );
+  await floating(page, (await serve(html)).url);
+  await expectRest(page, "row");
+  const covered = page.locator("#covered");
+  await fromBody(page, "Tab");
+  await expect(covered).toBeFocused();
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+
+  // The fold outlasts a view opened over it, and is no other page's.
+  await press(page, "o");
+  await expect(viewOf(page, "threads")).toBeVisible();
+  await press(page, "o");
+  await expect(viewOf(page, "threads")).toHaveCount(0);
+  await expectRest(page, "mark");
+  const second = await floating(
+    await page.context().newPage(),
+    (await serve(LONG_PAGE)).url,
+  );
+  await expectRest(second, "row");
+  await second.close();
+
+  await fromBody(page, "g", "Shift+C");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Who goes?");
+  await press(page, "ControlOrMeta+Enter");
+  await expect(viewOf(page, "thread")).toBeVisible();
+  await page.locator(".lf-fp-close").click();
+  await expect(viewOf(page, "thread")).toHaveCount(0);
+  await expectRest(page, "row");
+});
+
 test("a comment box in the row holds a folded panel up until the box goes", async ({
   page,
   serve,

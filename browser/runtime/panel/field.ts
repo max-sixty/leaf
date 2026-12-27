@@ -74,13 +74,13 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
   clearFieldExpanded,
+  doneWriting,
   hasFieldDraft,
   panelNow,
   panelRow,
   panelSearch,
   panelThread,
   panelTop,
-  showPageDraft,
   standingDraft,
 } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
@@ -859,7 +859,7 @@ export function createField({
               where: input() ?? host,
               input,
               frame: () => input()?.closest<HTMLElement>(".lf-compose-field") ?? null,
-              close: () => showPageDraft(false),
+              close: doneWriting,
               open: openPageField,
               present: () => until((get) => get(pageBox.atom)),
             }

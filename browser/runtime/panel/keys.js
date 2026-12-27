@@ -12,6 +12,7 @@
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row. */
 import {
+  doneWriting,
   panelAtom,
   panelRow,
   panelSearch,
@@ -19,7 +20,6 @@ import {
   panelThread,
   panelTop,
   panelTrail,
-  showPageDraft,
 } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
 import {
@@ -96,17 +96,10 @@ export function createPanelKeys(
       run();
     };
     const top = panelTop(get);
-    const { anchored, folded, canClose } = panelRow(get);
-    if (!top) {
-      const draftShown = get(panelAtom).draftShown;
-      return (anchored && !folded && canClose) || draftShown
-        ? step(
-            "panel.popover.close",
-            "close comment field",
-            leaving(() => (draftShown ? showPageDraft(false) : setPanelRest("mark"))),
-          )
+    if (!top)
+      return panelRow(get).overFold
+        ? step("panel.popover.close", "close comment field", leaving(doneWriting))
         : null;
-    }
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
@@ -335,7 +328,7 @@ export function createPanelKeys(
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the icon as `.` folds it. It stays folded until the
+  // place does the panel fold to the icon, on this page alone. It stays folded until the
   // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
   // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
   // `uncovered`), which gives the row every column of a place it reaches into, so a
@@ -346,14 +339,13 @@ export function createPanelKeys(
   // folds nothing. The readers hear only a script's last move (dom/focus.js,
   // `onCurrentLocation`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
-  // place, which would need a second way of resting beside the one `.` keeps, and would
-  // carry the row back over the page between two Tabs.
+  // place, which would carry the row back over the page between two Tabs.
   function giveWay(node         ) {
     if (questionsHold(node) || focusInSight()) return;
     if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
     if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
-    setPanelRest("mark");
+    setPanelRest("mark", { here: true });
     announce(FOLDED);
   }
   const giveWayAt = () =>

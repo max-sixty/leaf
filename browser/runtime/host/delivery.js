@@ -175,22 +175,25 @@ export class Delivery extends Context.Service                           ()(
               return { accepted: outcome.logged, state: answered.state };
             if (outcome) {
               // Words from a draft return to their box, which shows what was refused.
-              const one = applicationState.entry(event.attempt);
-              const act = one && !fromDraft(event.attempt) && notSent(read, one);
-              // What the user typed goes with its act, so the error says it.
+              // What the user typed goes with its act, so the error says it. Of acts that
+              // go down together with none, it names the last.
               const gone = [
                 event.attempt,
-                ...applicationState.dependents(event.attempt),
-              ];
-              const typed = new Set(
-                gone.flatMap((attempt) => {
-                  const lost = applicationState.entry(attempt);
-                  return (lost && notSent(read, lost)?.typed) ?? [];
-                }),
-              );
+                ...applicationState.dependents(
+                  event.attempt,
+                  read(runtimeAtoms.unresolved),
+                ),
+              ]
+                .map((attempt) => applicationState.entry(attempt))
+                .flatMap((one) =>
+                  one && !fromDraft(one.event.attempt)
+                    ? (notSent(read, one) ?? [])
+                    : [],
+                );
+              const typed = new Set(gone.flatMap(({ typed = [] }) => typed));
               const words = typed.size
                 ? `“${[...typed].join("”, “")}”`
-                : act && act.words;
+                : gone.at(-1)?.words;
               return {
                 accepted: null,
                 state: answered.state,

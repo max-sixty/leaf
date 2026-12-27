@@ -97,6 +97,7 @@ export const actionForWidget = (
     detail?: Record<string, unknown>;
     attempt?: string;
     says?: string;
+    through?: number;
   },
   revision: number,
 ): Extract<BrowserCommand, { kind: "action" }> => ({
@@ -107,4 +108,5 @@ export const actionForWidget = (
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
   ...(command.says && { says: command.says }),
+  ...(command.through !== undefined && { through_seq: command.through }),
 });

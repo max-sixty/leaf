@@ -1354,14 +1354,20 @@ export function createSemanticApplication({
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over
     // that rewrite names only the one between — leave the ledger into `settled`. Returns
     // the dependent attempts.
-    dependents(attempt        )                    {
+    dependents(
+      attempt        ,
+      ledger                                         ,
+    )                    {
       const refused = entry(attempt);
       if (!refused) return [];
-      const ledger = publisher.peek().unresolved;
       const gone = [refused.localId];
-      // An act was made over what the page drew of each member it sets.
+      // An act was made over what the page drew of each member it sets, which leaves out
+      // one the user had taken back by then.
       const restsOn = (item                        , one                        ) =>
         item.order > one.order &&
+        !ledger.some(
+          ({ undoes, order }) => undoes === one.event.attempt && order < item.order,
+        ) &&
         item.parts.some(({ coordinate }) =>
           one.parts.some((part) => part.coordinate === coordinate),
         );
@@ -1387,7 +1393,7 @@ export function createSemanticApplication({
       if (!entry(attempt)) return [];
       const prior = publisher.peek();
       const ledger = prior.unresolved;
-      const dependents = this.dependents(attempt);
+      const dependents = this.dependents(attempt, ledger);
       const dropped = new Set([attempt, ...dependents]);
       const left = ledger.filter((item) => dropped.has(item.event.attempt));
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));

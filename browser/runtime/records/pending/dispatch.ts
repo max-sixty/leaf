@@ -48,6 +48,7 @@ export type WidgetCommand =
       detail?: Record<string, unknown>;
       attempt?: string;
       says?: string;
+      through?: number;
       wrote?: Wrote;
     };
 /** The draft an action was sent from, as it stood. */
@@ -206,6 +207,7 @@ export function createCommandDispatch({
       detail?: Record<string, unknown>;
       says?: string;
       attempt?: string;
+      through?: number;
       wrote?: Wrote;
     },
   ) => {
@@ -217,6 +219,7 @@ export function createCommandDispatch({
       ...(action.detail && { detail: action.detail }),
       ...(action.says && { says: action.says }),
       ...(action.attempt && { attempt: action.attempt }),
+      ...(action.through !== undefined && { through: action.through }),
       ...(action.wrote && { wrote: action.wrote }),
     });
   };

@@ -205,7 +205,7 @@ type UndoableAction<
   Value = unknown,
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
 > = ActionValue<Value, Detail> & { undoable: boolean };
-type OfferedVerb = { available: boolean };
+type OfferedVerb = { available: boolean; through: number };
 /** A whole-widget verb's reading in `WidgetState`. */
 type ActionVerbState<
   Value = unknown,

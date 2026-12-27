@@ -45,6 +45,7 @@ const verbs = ({ tune = null, choose = null, available = true } = {}) => ({
       ]),
     ),
     available,
+    through: 0,
   },
   choose: {
     action: choose && { id: "c" },
@@ -96,7 +97,7 @@ const story = (state, body, kept) =>
       id: "card",
       attrs: { id: "card", label: "Which card?" },
       children,
-      ...(kept && { kept: { edits: kept } }),
+      ...(kept && { kept: { edits: { edits: kept, since: 0 } } }),
     });
     const s = {
       ...["props", "resolve"].reduce(
@@ -167,6 +168,7 @@ test("what the user set is recorded once they pause, and the rest is left to the
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
       says: "Changed “Which card?”",
+      through: 0,
     });
     s.props((current) => ({
       ...current,

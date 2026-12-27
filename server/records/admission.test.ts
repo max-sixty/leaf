@@ -922,7 +922,8 @@ describe("Event admission refusal classes & enrichment", () => {
       "unread-action",
     );
 
-    // A form's settings and its answer are each refused over another's of the same kind.
+    // A form's settings and its answer are each refused over another's of either kind,
+    // since the answer sends every setting.
     const form = createMemoryPageView({
       document: parseSourceDocument(
         `<main><lf-playground id="p"><form><input name="note"><button>Send</button></form></lf-playground></main>`,
@@ -939,15 +940,18 @@ describe("Event admission refusal classes & enrichment", () => {
         { answered: true, ...more },
       );
     for (const first of [tune, send])
-      for (const late of [tune, send]) {
-        const result = admit(
-          form,
-          [logged(admit(form, [], first(by("a", "1"))))],
-          late(phone),
+      for (const late of [tune, send])
+        expectRefused(
+          admit(form, [logged(admit(form, [], first(by("a", "1"))))], late(phone)),
+          "unread-action",
         );
-        if (first === late) expectRefused(result, "unread-action");
-        else logged(result);
-      }
+    const other = act("p", "tune", { values: { size: "3" } }, { answered: false });
+    logged(
+      admit(form, [logged(admit(form, [], tune(by("a", "1"))))], {
+        ...other,
+        ...phone,
+      }),
+    );
   });
 
   test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {

@@ -518,7 +518,9 @@ export class AdmissionReadings {
 // ============================================================================
 
 const directDependencies = (event: WidgetCommand, spec: VerbSpec): Array<string> => {
-  const dependencies = [event.widget, ...unitsOf(spec, event)];
+  // A map's keys are the widget's own names, which an unrelated element's id may match.
+  const named = event.detail[spec.unit];
+  const dependencies = [event.widget, ...(typeof named === "string" ? [named] : [])];
   const recordKind = spec.record?.kind;
   if (recordKind === "attribute" || recordKind === "position") {
     const value = event.detail["value"];

@@ -39,9 +39,17 @@ export const undoCandidates = (
   return units;
 };
 
+// One on its way hides what the log has under it since, so what it had read stands.
+const throughOf = (inForce                                                   ) =>
+  Math.min(
+    Math.max(0, ...inForce.map(({ seq = 0 }) => seq)),
+    ...inForce.flatMap(({ seq, through_seq = 0 }) => (seq ? [] : [through_seq])),
+  );
+
 // A widget's reading as the immutable `state` prop Leaf hands a widget through its
 // seat (host/widget-seat.js): each declared verb's folded state,
-// whether the user may act on it now (`available`), and whether the action in force can be
+// whether the user may act on it now (`available`), the log's place at its latest action in
+// force (`through`), and whether the action in force can be
 // withdrawn (`undoable`), which a verb holding a state for each unit says on each unit. A
 // verb the agent writes reads as one the user may neither act on nor take back.
 const widgetState = ({ state, actions }               )              =>
@@ -51,6 +59,7 @@ const widgetState = ({ state, actions }               )              =>
         const undoable = undoCandidates(actions[verb]);
         const offered = {
           available: actions[verb]?.available ?? false,
+          through: throughOf((actions[verb]?.inForce ?? []).map(({ event }) => event)),
         };
         return [
           verb,

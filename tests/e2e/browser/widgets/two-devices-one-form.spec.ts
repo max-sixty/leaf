@@ -54,3 +54,47 @@ for (const changes of ["ticks Wide", "ticks Wide, unticks it and presses Ctrl+Z"
           ),
       ).toEqual({ lit: "on", wide: "on", note: "Side door" });
   });
+
+test("the computer sets a share while the phone types another", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Bread",
+      `<h1>Bread</h1><lf-playground id="bread" label="How many of each?"><form>
+${["Rye", "Oat", "Plain"].map((name) => `<label>${name} <input type="number" name="${name}" value="40"></label>`).join("")}
+</form></lf-playground><script>
+  // The three make 120: the one after the one typed in takes up the difference.
+  document.addEventListener("input", ({ target, isTrusted }) => {
+    if (!isTrusted) return;
+    const all = [...document.querySelectorAll("#bread input")];
+    const at = all.indexOf(target);
+    const [next, last] = [all[(at + 1) % 3], all[(at + 2) % 3]];
+    next.value = 120 - target.value - last.value;
+  });
+</script>`,
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  const phone = await (await browser.newContext()).newPage();
+  await openPage(phone, served.baseUrl);
+  // The phone types on, never pausing, until the computer's shares arrive.
+  await phone.getByLabel("Oat").fill("30");
+  await page.getByLabel("Plain").fill("30");
+  await page.keyboard.press("Tab");
+  const rye = phone.getByLabel("Rye");
+  for (let oat = 10; (await rye.inputValue()) !== "50"; oat = 10 + ((oat - 9) % 20))
+    await phone.getByLabel("Oat").fill(String(oat));
+  const shares = (device: typeof page) =>
+    device
+      .locator("#bread input")
+      .evaluateAll((all) =>
+        all.map((each) => Number((each as HTMLInputElement).value)),
+      );
+  await expect(phone.getByText(/^Not saved/).first()).toBeAttached();
+  for (const device of [page, phone])
+    await expect.poll(() => shares(device)).toEqual([50, 40, 30]);
+  takeBrowserErrors(phone);
+});

@@ -51,13 +51,16 @@ const BoundFile = Schema.Struct({
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
  *  every tab, and taking the action back gives back the words its verb declares, or
  *  where it declares none, the draft's, in the tab that sent them. An action without an
- *  attempt gives back those it leaves out of the user's answer. */
+ *  attempt gives back those it leaves out of the user's answer. An action that waited
+ *  for the user to pause names the `through` its verb read as they began, so what
+ *  another device set meanwhile refuses it. */
 export class RecordAction extends Command.Service              ()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
     detail: Schema.Record(Schema.String, Schema.Unknown),
     says: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
+    through: Schema.optional(Schema.Number),
   },
   success: Delivery,
 }) {}

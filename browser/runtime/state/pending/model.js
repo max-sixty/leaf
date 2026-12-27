@@ -97,6 +97,7 @@ export const actionForWidget = (
 
 
 
+
    ,
   revision        ,
 )                                              => ({
@@ -107,4 +108,5 @@ export const actionForWidget = (
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
   ...(command.says && { says: command.says }),
+  ...(command.through !== undefined && { through_seq: command.through }),
 });

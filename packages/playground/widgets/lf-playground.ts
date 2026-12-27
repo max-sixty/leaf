@@ -1246,6 +1246,8 @@ const Model = Schema.Struct({
   seen: Schema.Number,
   /** What the user has set that the log has yet to be given. */
   edits: Values,
+  /** The log's place as they began on `edits`. */
+  since: Schema.Number,
   /** What the last press left. */
   left: Schema.NullOr(Values),
   /** Whether the form that is sent holds a required field, and what the page shows of the
@@ -1300,8 +1302,19 @@ const valuesOf = (fields: readonly Field[]): Values =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));
 
 const KEPT = "edits";
-const keep = ({ id, scope, exhibit }: Props, edits?: Values) =>
-  exhibit || !id ? [] : [Kept.set({ id, name: KEPT, scope }, edits)];
+const keep = (
+  { id, scope, exhibit }: Props,
+  waiting?: { readonly edits: Values; readonly since: number },
+) => (exhibit || !id ? [] : [Kept.set({ id, name: KEPT, scope }, waiting)]);
+
+const keptIn = ({ kept }: Props) =>
+  kept?.[KEPT] as ReturnType<typeof waiting> | undefined;
+
+/** What waits for the user to pause once they set `set` too. */
+const waiting = ({ state }: Props, model: Model, set: Values) => ({
+  edits: { ...model.edits, ...set },
+  since: waits(model) ? model.since : (state?.tune?.through ?? 0),
+});
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
  *  changed after sending another. */
@@ -1324,29 +1337,30 @@ const over = (props: Props, { edits, fields }: Model, settings: Values): Values 
 const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
 /** One act for all that one press or pause set, where it moved anything. */
-const record = (props: Props, values: Values) =>
+const record = (props: Props, values: Values, through?: number) =>
   Object.keys(values).length
     ? [
         RecordAction.make({
           verb: "tune",
           detail: { values },
           says: `Changed ${named(props)}`,
+          ...(through !== undefined && { through }),
         }).pipe(Command.asNoop),
       ]
     : [];
 
-const recordEdits = (props: Props, { edits }: Model) =>
-  record(props, changes(mineIn(props, {}), mineIn(props, edits)));
+const recordEdits = (props: Props, { edits, since }: Model) =>
+  record(props, changes(mineIn(props, {}), mineIn(props, edits)), since);
 
 /** The model with `mine` as one press left it, recorded at once where the page can. */
 const press = (props: Props, model: Model, mine: Values) => {
   const set = changes(mineIn(props, model.edits), mine);
   const now = Boolean(props.state?.tune?.available);
-  const edits = now ? {} : { ...model.edits, ...set };
+  const next = now ? { edits: {} } : waiting(props, model, set);
   return [
-    { ...model, edits, left: mine },
+    { ...model, ...next, left: mine },
     [
-      ...keep(props, now ? undefined : edits),
+      ...keep(props, "since" in next ? next : undefined),
       ...(now ? [...recordEdits(props, model), ...record(props, set)] : []),
     ],
   ] as const;
@@ -1488,14 +1502,15 @@ export const Playground = Html.component({
   },
 }).make({
   init: ({ props }) => {
-    const edits = props.kept?.[KEPT];
+    const kept = keptIn(props);
     return {
       fields: [],
       seen: 0,
       sampleFocused: false,
       needs: false,
       buttons: [],
-      edits: isRecord(edits) ? (edits as Values) : {},
+      edits: kept?.edits ?? {},
+      since: kept?.since ?? 0,
       left: null,
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
@@ -1531,8 +1546,8 @@ export const Playground = Html.component({
         valuesOf(moved.filter(own)),
       );
       if (!Object.keys(set).length) return model;
-      const edits = { ...model.edits, ...set };
-      return $.set({ ...model, edits }).run(...keep($.props, edits));
+      const next = waiting($.props, model, set);
+      return $.set({ ...model, ...next }).run(...keep($.props, next));
     },
     Paused: ($) => {
       const { props, model } = $;

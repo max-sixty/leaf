@@ -50,6 +50,7 @@ import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
 
 
+
 /** The draft an action was sent from, as it stood. */
 
 
@@ -207,6 +208,7 @@ export function createCommandDispatch({
 
 
 
+
      ,
   ) => {
     const descriptor = resolveActionDescriptor(identity);
@@ -217,6 +219,7 @@ export function createCommandDispatch({
       ...(action.detail && { detail: action.detail }),
       ...(action.says && { says: action.says }),
       ...(action.attempt && { attempt: action.attempt }),
+      ...(action.through !== undefined && { through: action.through }),
       ...(action.wrote && { wrote: action.wrote }),
     });
   };

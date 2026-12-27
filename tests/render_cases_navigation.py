@@ -3,8 +3,7 @@
 import hashlib
 import json
 
-from interact_support import WIDGET_FIXTURES
-from leaf_support import read_events, run_leaf, set_data
+from leaf_support import read_events, run_leaf
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_harness import (
@@ -377,21 +376,6 @@ def compose(page, passage, text=None):
         write(page.locator(".lf-response-control"), text)
 
 
-# A project widget whose body is entirely supplied at runtime. Two rows deliberately say
-# the same word: text and document order cannot identify either one, while each record's
-# key can.
-DATA_PROJECTION_PAGE = leaf_page(
-    "data projection",
-    """
-<h1 id="title">Deployments</h1>
-<p id="lede">Live status follows.</p>
-<lf-feed id="deployments" source="deployments"></lf-feed>
-""",
-)
-
-DATA_PROJECTION_MODULE = (WIDGET_FIXTURES / "data-feed.js").read_text()
-
-
 def value_digest(value):
     """What a widget names a part of its data by (`runtime/lib/digest.js`)."""
     encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
@@ -401,57 +385,3 @@ def value_digest(value):
 def line_key(path, side, words):
     """The key of the line of a diff's `path` that alone reads `words` on its `side`."""
     return json.dumps([path, side, words], separators=(",", ":"), ensure_ascii=False)
-
-
-def data_projection_page(serve):
-    feed = {
-        "description": "A project-supplied live feed.",
-        "attributes": {
-            "properties": {
-                "source": {"type": "string"},
-            },
-            "required": ["id", "source"],
-        },
-        "content": "empty",
-        "inputs": {
-            "rows": {
-                "contract": "deployment-rows",
-                "source": "source",
-                "property": "value",
-            }
-        },
-        "example": '<lf-feed id="feed-example" source="deployments"></lf-feed>',
-    }
-    contract = {
-        "description": "Current deployment status rows.",
-        "schema": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "key": {"type": "string", "minLength": 1},
-                    "value": {"type": "string"},
-                },
-                "required": ["key", "value"],
-                "additionalProperties": False,
-            },
-        },
-    }
-    url = serve(
-        DATA_PROJECTION_PAGE,
-        layer_registry={
-            "lf-feed": feed,
-            "$data": {"contracts": {"deployment-rows": contract}},
-        },
-        layer_widgets={"lf-feed.js": DATA_PROJECTION_MODULE},
-    )
-    d = serve.page_dir
-    set_data(
-        d,
-        "deployments",
-        [
-            {"key": "api", "value": "Ready"},
-            {"key": "worker", "value": "Ready"},
-        ],
-    )
-    return url

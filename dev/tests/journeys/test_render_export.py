@@ -7,6 +7,7 @@ import signal
 import socket
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import NamedTuple
@@ -22,7 +23,6 @@ from interact_support import (
     server_processes,
     wait_for,
 )
-from journeys.test_render_export import _reachable
 from leaf_support import (
     claim_page,
     flocked,
@@ -51,6 +51,15 @@ from leaf_dev import ROOT
 from leaf_dev.example_data import named_source
 from leaf_dev.page_io import page_claim, running_server
 from leaf_dev.render_probes import HANDOVER_DEADLINE_MS, wait_until_ready
+
+
+def _reachable(url: str) -> bool:
+    """Whether a preview's published address still answers."""
+    try:
+        with urllib.request.urlopen(url, timeout=STATED_TIMEOUT) as answer:
+            return answer.status == 200
+    except (urllib.error.URLError, OSError):
+        return False
 
 
 def end_preview(process) -> None:

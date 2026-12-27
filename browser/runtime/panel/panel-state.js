@@ -49,6 +49,7 @@ import {
 } from "../records/thread/destination.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
+import { versionsAtom } from "../features/version-picker.js";
 import {                  chromeRest } from "../state/storage.js";
 import { drawnPanelIcon, hasAuthoredIcon, panelAnchoredAtom } from "./icon.js";
 import {
@@ -676,11 +677,14 @@ export const panelRow = (get           = readAtom) => {
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
-  const canClose = !panelSearch(get) && !inMode && !response;
   // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
   // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
-  // disturbs nothing, leaves a fold as it stands.
-  const held = pageModesStand(get);
+  // disturbs nothing, leaves a fold as it stands. A page opened at an older version holds
+  // it up too, so it says so and offers the latest.
+  const { shown, ready } = get(versionsAtom).latest;
+  const older = shown !== null && ready === null;
+  const held = pageModesStand(get) || older;
+  const canClose = !panelSearch(get) && !inMode && !response && !older;
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
   const restsFolded = get(restAtom) === "mark" && !held && !offersWords;

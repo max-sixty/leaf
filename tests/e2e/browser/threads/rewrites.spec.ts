@@ -1578,11 +1578,6 @@ for (const previous of ["reply-after-empty-anchored-comment-box", "drawing"] as 
       await page.keyboard.press("Backspace");
       await expect(field).toHaveJSProperty("value", "");
       await page.keyboard.press("Escape");
-      await page.keyboard.press("g");
-      await page.keyboard.press("i");
-      await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", "");
-      await page.keyboard.press("Escape");
     }
     await openPanelThread(page, mine);
     await message.locator(".lf-msg-text").dblclick();

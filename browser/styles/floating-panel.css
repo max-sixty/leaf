@@ -1613,7 +1613,6 @@
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
-    overscroll-behavior: contain;
     padding: 8px var(--lf-rows-bleed) 6px;
     box-sizing: border-box;
     scrollbar-width: thin;
@@ -2440,6 +2439,11 @@
     .lf-floating-panel {
       --lf-fp-aim: var(--lf-aim-floor);
       --lf-fp-press: var(--lf-line);
+    }
+    /* On a phone an open view covers most of the page, so a swipe past its end would
+       move the page out of the user's sight. */
+    .lf-fp-view {
+      overscroll-behavior: contain;
     }
   }
   /* ---------- anchored to a page-owned `<lf-icon>` seat ---------- */

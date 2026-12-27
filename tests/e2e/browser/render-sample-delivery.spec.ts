@@ -14,6 +14,7 @@ import { leafPage } from "../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../harness/session.ts";
 import { contentFrameOf, oneFrame, openPage } from "../harness/waits.ts";
 import { confirmingResizeNotices, consumeBrowserErrors } from "../harness/watches.ts";
+import { failedLoad } from "../journeys/site-helpers.ts";
 
 const frameVisibility = inPage<typeof FrameVisibility>(
   "tests/in_page/frame_visibility.js",
@@ -21,11 +22,6 @@ const frameVisibility = inPage<typeof FrameVisibility>(
 const renderSampleDelivery = inPage<typeof RenderSampleDelivery>(
   "tests/in_page/render_sample_delivery.js",
 );
-
-const MODULE_LOAD_FAILED =
-  /^\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”/;
-const CORS_LOAD_FAILED =
-  /^\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at (\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: “([^”]+)”)/;
 
 interface SampleRecord {
   readonly type?: string;
@@ -37,19 +33,6 @@ interface SampleRecord {
     readonly message?: string;
     readonly stack?: string;
   };
-}
-
-function failedLoad(problem: {
-  readonly values: Readonly<Record<string, unknown>>;
-}): string | null {
-  const text = typeof problem.values["text"] === "string" ? problem.values["text"] : "";
-  if (text.startsWith("Failed to load resource:")) {
-    return typeof problem.values["url"] === "string" ? problem.values["url"] : null;
-  }
-  const moduleMatch = MODULE_LOAD_FAILED.exec(text);
-  if (moduleMatch?.[1]) return moduleMatch[1];
-  const corsMatch = CORS_LOAD_FAILED.exec(text);
-  return corsMatch?.[1] ?? corsMatch?.[2] ?? null;
 }
 
 async function expectSampleReady(sample: Locator): Promise<void> {

@@ -1,4 +1,4 @@
-/* What tests/e2e/browser/aim/ and tests/journeys/test_render_aim.py read inside the
+/* What tests/e2e/browser/aim/ and tests/e2e/journeys/render-aim.spec.ts read inside the
    page. */
 import {
   aimTargetAt,

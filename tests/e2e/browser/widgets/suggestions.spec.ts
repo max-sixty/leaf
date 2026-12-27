@@ -10,6 +10,7 @@ import {
 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  compose,
   evaluateProbe,
   holdMatching,
   holdRoutes,
@@ -17,6 +18,7 @@ import {
   openPage,
   panelMenu,
   refuse,
+  rendered,
   resized,
   rootOverflow,
   roundTrip,
@@ -738,6 +740,33 @@ test("a decision from another tab hands a user in the retired slot to Undo", asy
   });
   await expect(marginBtn(page, "sug", "undo")).toBeFocused();
   await expect(control).toBeHidden();
+});
+
+test("a comment box stays beside a suggestion another device rejects", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(SHORT_SUGGESTION);
+  await openPage(page, served.url);
+  await compose(page, "#now");
+  await page.keyboard.type("Three is");
+  const box = page.locator(".lf-anchored-comment-box");
+  const before = await boxOf(box);
+  const other = await openPage(await browser.newPage(), served.url);
+  await sending(other, "the other device's rejection", async () => {
+    await (await unfoldedButton(marginBtn(other, "sug", "reject"))).click();
+  });
+  await expect(page.locator("#now")).toBeHidden();
+  await rendered(page);
+  const after = await boxOf(box);
+  expectNear(after.x, before.x, 1);
+  expectNear(after.y, before.y, before.height);
+  await page.keyboard.type(" plenty");
+  await expect(page.locator(".lf-response-control")).toHaveJSProperty(
+    "value",
+    "Three is plenty",
+  );
 });
 
 test("a widget naming its own words does not read the runtime's", async ({

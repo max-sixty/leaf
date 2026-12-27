@@ -26,8 +26,6 @@ Playwright's default Chromium launch selects its separate headless shell. The
 matching build is installed once with `playwright install chromium --only-shell`.
 """
 
-import base64
-import gzip
 import hashlib
 import io
 import itertools
@@ -744,7 +742,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
     Handed an example's path rather than its markup, it also lays in the three
     things that example ships beside itself: the media it names, external data,
     and the event log, where it has one. The log for the same reason
-    `test_page_fixtures_pass_check` reads one — a page is what its markup and its
+    `tests/e2e/journeys/interact-product.spec.ts` reads one — a page is what its markup and its
     current log make together, and a corpus that reads only the markup is reading
     half of it. A thread and any widget a message carries exist nowhere else, so
     without this every sweep is green over a page the user never gets.
@@ -1620,30 +1618,6 @@ _MODULE_TYPE_REFUSED = re.compile(
 )
 
 
-# How Firefox words a request in CORS mode that got no usable answer, as every request
-# of an opaque frame such as a sample's is: an error for the request and, for a module,
-# a warning that the document may not run it.
-_CORS_LOAD_FAILED = re.compile(
-    r'\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at '
-    r'(\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: '
-    r"“([^”]+)”)"
-)
-
-
-def failed_load(problem):
-    """The address a browser problem says failed to load, or None: Chromium's console
-    error for a resource names it as its location, Firefox's warning for a module that
-    did not load names it in its words, and so do both lines Firefox writes for a
-    request in CORS mode."""
-    text = problem.values.get("text") or ""
-    if text.startswith("Failed to load resource:"):
-        return problem.values.get("url")
-    if module := _MODULE_LOAD_FAILED.match(text):
-        return module[1]
-    cors = _CORS_LOAD_FAILED.match(text)
-    return cors and (cors[1] or cors[2])
-
-
 def _named_problems(captured):
     return [
         f"{getattr(page, 'url', '<browser page>')}: {problem}"
@@ -2056,18 +2030,6 @@ def http_error_console(status):
 # Chrome's console line for a request that got no answer, as one a test's route
 # aborts. Firefox writes nothing on its console for it either.
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
-
-
-EXPORT_BUNDLE = re.compile(
-    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
-)
-
-
-def export_bundle(exported: str) -> dict:
-    """The document and resources that `exported`, a `--runtime` export, unpacks."""
-    packed = EXPORT_BUNDLE.search(exported)
-    assert packed is not None
-    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
 
 
 def said(problem):

@@ -103,6 +103,15 @@ test("A merge takes in every line the reader left alone, and a line whole or not
       list("one!", "TWO"),
       false,
     ],
+    // A change that both made is no clash, as when the file already has the words that an
+    // earlier page kept.
+    [
+      list("one", "two"),
+      list("one!", "two"),
+      list("one!", "TWO"),
+      list("one!", "TWO"),
+      false,
+    ],
     // One of their changes joins the reader's line to the next, and another is further
     // along that next line, which stays as it was rather than taking half of theirs.
     [

@@ -4,6 +4,7 @@ const failing = `${import.meta.dirname}/../tests/fixtures/programs/failing`;
 
 export default {
   test: {
+    include: ["server/**/*.test.ts", "worker/server/**/*.test.ts"],
     globalSetup: ["server/platform/vitest-setup.ts"],
     // A page server asks a harness's program to title threads, so ones that fail at once
     // come ahead of the developer's own.

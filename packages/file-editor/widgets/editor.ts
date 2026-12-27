@@ -344,8 +344,8 @@ export type KeptFile = {
 
 /** Folds `theirs`, a version of `base` written elsewhere, into `ours`, the reader's edit
  * of `base`: `text` and `base` are `ours` and `base` with each change of `theirs` to
- * lines `ours` left alone. Where both changed a line, `text` keeps the reader's, and
- * `clash` says so. */
+ * lines `ours` left alone, or changed the same way. Where they changed a line
+ * differently, `text` keeps the reader's, and `clash` says so. */
 export function mergeFileText(base: string, ours: string, theirs: string) {
   const lines = EditorState.create({ doc: base }).doc;
   const changes = (text: string) =>
@@ -357,8 +357,13 @@ export function mergeFileText(base: string, ours: string, theirs: string) {
       // Taking away a line break changes the line it joins too.
       last: lines.lineAt(change.toA).number,
     }));
-  const mine = changes(ours);
-  let taken = changes(theirs);
+  const reader = changes(ours);
+  const other = changes(theirs);
+  const known = (list: typeof reader, { from, to, insert }: (typeof reader)[number]) =>
+    list.some((each) => each.from === from && each.to === to && each.insert === insert);
+  const shared = other.filter((change) => known(reader, change));
+  const mine = reader.filter((change) => !known(other, change));
+  let taken = other.filter((change) => !known(reader, change));
   const all = taken.length;
   // A line is taken in whole or not at all, so a change left out takes with it each
   // other that shares a line with it.
@@ -372,9 +377,11 @@ export function mergeFileText(base: string, ours: string, theirs: string) {
       base.length,
     );
   return {
-    base: spec(taken).apply(lines).toString(),
+    base: spec([...shared, ...taken])
+      .apply(lines)
+      .toString(),
     text: spec(taken)
-      .map(spec(mine))
+      .map(spec(reader))
       .apply(EditorState.create({ doc: ours }).doc)
       .toString(),
     clash: taken.length < all,

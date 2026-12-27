@@ -212,10 +212,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             "skills/leaf/SKILL.md",
           );
           let notice =
-            `This session holds the Leaf page ${pages}. Before your next \`leaf\` command, ` +
-            `reread ${skill} if its full text isn't in context, and reread any of ` +
-            "the skill's `references/` files or `leaf page reference` your work needs " +
-            "(compaction drops those).";
+            `This session holds the Leaf page ${pages}. What the user sends from it ` +
+            "reaches you by itself, and work on anything else needs nothing from this " +
+            `note. Before your next \`leaf\` command, reread ${skill} if its full text ` +
+            "isn't in context, and reread any of the skill's `references/` files or " +
+            "`leaf page reference` your work needs (a compaction or a clear drops those).";
           // Malformed config.toml must not block compaction skill reload.
           const settings = yield* pageServices
             .readSettings()
@@ -230,9 +231,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               pathService.join(homeDir(), ".config");
             const cfgPath = pathService.join(configHome, "leaf", "config.toml");
             notice +=
-              `\n\nUser instructions from ${cfgPath} ` +
-              "(apply these as the user's own instructions under SOUL.md; reload any " +
-              `skill they name if compaction dropped it):\n${settings.instructions}`;
+              `\n\nUser instructions for work on Leaf pages, from ${cfgPath} ` +
+              "(apply these as the user's own instructions under SOUL.md; before that " +
+              `work, reload any skill they name that was dropped):\n${settings.instructions}`;
           }
           return notice;
         },
@@ -307,29 +308,30 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
           if (event === "SessionStart") {
             const source = payload.source ?? "";
-            if (source === "compact") {
-              const context = yield* reloadSkill(sid);
-              if (context !== null) {
-                yield* emit(
-                  JSON.stringify(
-                    harnesses.formatHookContext(hooked.name, event, context),
-                  ),
-                );
-              }
-            } else if (source === "resume" && !spec.adapter) {
-              yield* reconnect.serveResumed(hooked);
-            } else if (source === "fork" && !spec.adapter) {
-              const cwd = payload.cwd ?? null;
-              const untaken = yield* reconnect.takeMoved(hooked, startedMs, cwd);
-              yield* reconnect.serveResumed(hooked, { startedMs });
-              if (untaken.length > 0) {
-                const context = untaken.map((f) => f.text).join("\n");
-                yield* emit(
-                  JSON.stringify(
-                    harnesses.formatHookContext(hooked.name, event, context),
-                  ),
-                );
-              }
+            const context: Array<string> = [];
+            if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
+              const untaken = yield* reconnect.serveResumed(hooked, {
+                directory: payload.cwd,
+                replaced:
+                  source === "clear"
+                    ? yield* readEnv("LEAF_CLEARED")
+                    : source === "fork"
+                      ? yield* harnesses.movedFrom(hooked)
+                      : null,
+                startedMs: source === "resume" ? undefined : startedMs,
+              });
+              context.push(...untaken.map((f) => f.text));
+            }
+            if (source === "compact" || source === "clear") {
+              const reload = yield* reloadSkill(sid);
+              if (reload !== null) context.push(reload);
+            }
+            if (context.length > 0) {
+              yield* emit(
+                JSON.stringify(
+                  harnesses.formatHookContext(hooked.name, event, context.join("\n")),
+                ),
+              );
             }
             return;
           }
@@ -725,7 +727,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         );
         const sid = normalized.session_id ?? "";
         const held = sid.length > 0 ? yield* claims.list(sid) : [];
-        const unclaimed = Boolean(options?.ifClaimed) && held.length === 0;
+        const own =
+          normalized.source === "resume" ? yield* sessions.readState(sid) : null;
+        const unclaimed =
+          options?.ifClaimed === true && held.length === 0 && !own?.movedPages?.length;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
           return;

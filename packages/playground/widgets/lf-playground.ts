@@ -1230,13 +1230,12 @@ const Model = Schema.Struct({
   needs: Schema.Boolean,
   buttons: Buttons,
   acted: Schema.Boolean,
-  /** What the log held of them, but for the ones this tab gave it last that it has yet to
-   *  answer (`sent`), and whether it has yet to be given `mine`. */
+  /** What the log held of them before the ones this tab has given it since (`sent`, less
+   *  any refused, until the last is answered), and whether it has yet to be given `mine`.
+   *  An undo here puts back one of these, and another device's change none. */
   logged: Values,
-  sent: Schema.NullOr(Values),
+  sent: Schema.Array(Values),
   unsent: Schema.Boolean,
-  /** What `mine` was before its last change, which an undo puts back. */
-  had: Values,
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
    *  and what they left there. */
   replaced: Schema.NullOr(
@@ -1304,7 +1303,7 @@ const heldIn = ({ kept }: Props) =>
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props: Props, model: Model, mine: Values) =>
   [
-    { ...model, mine, had: model.mine, unsent: true, acted: true },
+    { ...model, mine, unsent: true, acted: true },
     [Pause.make(), ...hold(props, { mine, logged: model.logged })],
   ] as const;
 
@@ -1335,6 +1334,9 @@ const rebased = (logged: Values, mine: Values, now: Values): Values => ({
   ...only(mine, (name, value) => !same(value, logged[name])),
 });
 
+/** What this tab has given the log once it is given what waits. */
+const given = ({ sent, unsent, mine }: Model) => (unsent ? [...sent, mine] : sent);
+
 const record = (props: Props, mine: Values) => [
   Command.interrupt(Pause),
   RecordAction.make({
@@ -1354,7 +1356,7 @@ const press = (props: Props, model: Model, mine: Values) => {
   const [next, waits] = set(props, model, mine);
   if (!props.state?.tune?.available) return [next, waits] as const;
   return [
-    { ...next, unsent: false, sent: mine },
+    { ...next, unsent: false, sent: [...given(model), mine] },
     [
       ...hold(props, next),
       ...(model.unsent ? record(props, model.mine) : []),
@@ -1497,19 +1499,17 @@ export const Playground = Html.component({
 }).make({
   init: ({ props }) => {
     const held = heldIn(props);
-    const mine = held?.mine ?? tunedIn(props.state);
     return {
       fields: [],
       seen: 0,
       sampleFocused: false,
       needs: false,
       buttons: [],
-      mine,
+      mine: held?.mine ?? tunedIn(props.state),
       acted: false,
       logged: held?.logged ?? tunedIn(props.state),
-      sent: null,
+      sent: [],
       unsent: Boolean(held),
-      had: mine,
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
@@ -1554,34 +1554,27 @@ export const Playground = Html.component({
       if (!model.unsent || !props.state?.tune?.available) return $;
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false, sent: model.mine }).run(
+      return $.evolve({ unsent: false, sent: given(model) }).run(
         ...record(props, model.mine),
       );
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
-      const { mine, logged, sent, unsent, had } = $.model;
+      const { mine, logged, sent, unsent } = $.model;
       const next = tunedIn($.props.state);
       // The page shows what this tab gave the log at once.
-      if (sent && same(sent, next))
+      if (sent.length && same(sent.at(-1), next))
         return $.evolve({ ...(!unsent && { mine: next }), acted: false });
       if (!unsent) {
-        // After an undo, only what it left unsent goes again. Settings refused over
-        // another device's are held until `Recorded` puts them over those.
-        const held = heldIn($.props);
-        const over =
-          held &&
-          !same(held.mine, next) &&
-          (!sent ||
-            same(had, next) ||
-            same(rebased(logged, held.mine, next), held.mine));
+        // After an undo, only what it left goes again. Settings refused over another
+        // device's are held until `Recorded` puts them over those.
+        const undone =
+          sent.length && [logged, ...sent].some((each) => same(each, next));
         return $.evolve({
           mine: next,
-          ...(!sent && { logged: next }),
+          ...(!sent.length && { logged: next }),
           acted: false,
-        }).run(
-          ...(over ? hold($.props, sent ? { mine: next, logged } : undefined) : []),
-        );
+        }).run(...(undone ? hold($.props, { mine: next, logged }) : []));
       }
       // What this tab has set or put back since stands over what another one recorded.
       const merged = rebased(logged, mine, next);
@@ -1592,9 +1585,12 @@ export const Playground = Html.component({
     Recorded: ($, { values, admitted }) => {
       const { mine, logged, sent, unsent } = $.model;
       // A later one holds the whole form too, and can hold the same settings.
-      if (values !== sent) return $;
+      if (values !== sent.at(-1))
+        return admitted
+          ? $
+          : $.evolve({ sent: sent.filter((each) => each !== values) });
       const now = tunedIn($.props.state);
-      const settled = $.evolve({ sent: null, logged: now });
+      const settled = $.evolve({ sent: [], logged: now });
       if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));
       const held = same(now, logged) ? null : heldIn($.props);
       const still = rebased(logged, held?.mine ?? (unsent ? mine : values), now);
@@ -1706,7 +1702,8 @@ export const Playground = Html.component({
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
       return $.evolve({
-        ...(model.unsent && { unsent: false, sent: model.mine }),
+        unsent: false,
+        sent: given(model),
         replaced: null,
         pressed: { chosen, at: time },
       }).run(

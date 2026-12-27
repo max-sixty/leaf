@@ -54,6 +54,7 @@ import {
 import {
   consumeBrowserErrors,
   httpErrorConsole,
+  drainBrowserErrors,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { LINE_END } from "../aim/helpers.ts";
@@ -4808,6 +4809,74 @@ for (const undoes of [false, true])
       for (const name of ["Arch", "Jars"])
         await expect(order(again, name)).toHaveValue("Ready");
     });
+
+const setTo = (label: string, value: string | boolean) => async (page: Page) => {
+  const field = page.getByLabel(label);
+  if (typeof value === "boolean") return field.setChecked(value);
+  await field.fill(value);
+  await field.blur();
+};
+const undone = (page: Page) => page.keyboard.press("ControlOrMeta+z");
+for (const [name, here, there, want] of [
+  ["words typed in it", setTo("Note", "Al"), [setTo("Note", "Bo")], { note: "Bo" }],
+  ["it emptied", setTo("Note", ""), [setTo("Note", "Bo")], { note: "Bo" }],
+  [
+    "one tick of two",
+    setTo("Lit", true),
+    [setTo("Lit", true), setTo("Wide", true)],
+    { note: "Side", lit: true, wide: true },
+  ],
+  [
+    "two changes taken back",
+    setTo("Note", "Al"),
+    [setTo("Lit", true), setTo("Lit", false), setTo("Wide", true), undone, undone],
+    { note: "Al", lit: true },
+  ],
+] as const)
+  test(
+    `what is set with no signal stands over another device's change to the same field (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, page, serve }) => {
+      const served = await openDoc(
+        serve,
+        page,
+        "Shed",
+        `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+      );
+      await setTo("Note", "Side")(page);
+      await expect.poll(() => lastValues(served)).toEqual([{ note: "Side" }]);
+      const phone = await (await browser.newContext()).newPage();
+      await openPage(phone, served.baseUrl);
+      await expect(phone.getByLabel("Note")).toHaveValue("Side");
+
+      await phone.context().setOffline(true);
+      for (const act of there) {
+        const before = await keptActs(phone);
+        await act(phone);
+        await expect.poll(() => keptActs(phone)).not.toBe(before);
+      }
+      await sending(page, "the other device's change", () => here(page));
+      const theirs = await lastValues(served);
+      await phone.context().setOffline(false);
+
+      await expect.poll(() => lastValues(served)).toEqual([want]);
+      const shows = async (values: Record<string, unknown>) => {
+        const all = { lit: false, wide: false, note: "", ...values };
+        for (const device of [page, phone])
+          await expect.poll(() => fieldValues(device.locator("#shed"))).toEqual(all);
+      };
+      await shows(want);
+      // The words set here give way to the other device's later ones, and come back.
+      drainBrowserErrors(page, { code: "words-left-screen", words: "Al" });
+      await undo(phone);
+      await shows(theirs[0]!);
+      takeBrowserErrors(phone);
+    },
+  );
 
 test("a setting that comes with a new version shows on the other device", async ({
   browser,

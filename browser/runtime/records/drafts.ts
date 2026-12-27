@@ -2,10 +2,10 @@
    `draft-editors.ts` ties a draft to the box showing it, `draft-delivery.ts` sends one
    and gives its words back, and `draft-resume.ts` takes the user to one.
 
-   Two atoms hold them for as long as the document lives: this document's copy of each
-   draft (`copies`) and what it is sending (`sending`). Every view reads them
+   Atoms hold them for as long as the document lives: this document's copy of each draft
+   (`copyAtom`) and what it is sending (`sending`). Every view reads them
    (`draftAtom`, `draftsAtom`), and an edit only sets one. The `Drafts` layer follows
-   both, and writes each new generation of a draft to the page's server
+   them, and writes each new generation of a draft to the page's server
    (`server/serving/drafts.ts`), which keeps it for every tab and device. A change that
    sets more than once, such as a send's acceptance, does it in one `Atom.batch`, and a
    view hears only what the whole change leaves.
@@ -157,24 +157,24 @@ export const PAGE_DRAFT = "general";
 // replace, with the payload it started from (`pending`), null once the server holds this
 // copy; the server's store and its version when this document last heard of the draft; the
 // attempts of its writes still unanswered (`ours`); and the words the change that made
-// generation `attempt` put ahead of what the draft held (`ahead`).
-const copies = Atom.make<ReadonlyMap<string, DraftCopy>>(new Map()).pipe(
-  Atom.keepAlive,
+// generation `attempt` put ahead of what the draft held (`ahead`). Each draft has an atom of
+// its own, so a letter in one has no view of another read again.
+const copyAtom = Atom.family((_ctx: string) =>
+  Atom.make<DraftCopy | null>(null).pipe(Atom.keepAlive),
 );
-const change = <T>(
-  atom: Atom.Writable<ReadonlyMap<string, T>>,
-  edit: (held: Map<string, T>) => unknown,
-) =>
-  Atom.batch(() =>
-    documentRuntime.registry.update(atom, (held) => {
-      const next = new Map(held);
-      edit(next);
-      return next;
-    }),
-  );
-const copyOf = (ctx: string) => readAtom(copies).get(ctx);
+const contexts = Atom.make<readonly string[]>([]).pipe(Atom.keepAlive);
+const copies = Atom.make(
+  (get): ReadonlyMap<string, DraftCopy> =>
+    new Map(get(contexts).map((ctx) => [ctx, get(copyAtom(ctx))!])),
+);
+const copyOf = (ctx: string) => readAtom(copyAtom(ctx));
 const setCopy = (ctx: string, copy: DraftCopy) =>
-  change(copies, (held) => held.set(ctx, copy));
+  Atom.batch(() => {
+    const { registry } = documentRuntime;
+    const first = !copyOf(ctx);
+    registry.set(copyAtom(ctx), copy);
+    if (first) registry.update(contexts, (held) => [...held, ctx]);
+  });
 // What this document has sent and not heard back on, by attempt: each generation's words
 // and the draft it was sent from. Its box reads empty while the draft is still on it, and
 // a refusal finds the words here whatever the draft holds by then. `apart` says whether
@@ -183,14 +183,16 @@ const setCopy = (ctx: string, copy: DraftCopy) =>
 // (`adopt`), rather than written over them, as a rewrite of a message is.
 type Sending = { ctx: string; words: ActiveDraft; apart: boolean };
 const sending = Atom.make<ReadonlyMap<string, Sending>>(new Map()).pipe(Atom.keepAlive);
+const setSending = (sent: Iterable<readonly [string, Sending]>) =>
+  Atom.batch(() => documentRuntime.registry.set(sending, new Map(sent)));
 export const startSending = (sent: Sending) =>
-  change(sending, (held) => held.set(sent.words.attempt, sent));
+  setSending([...readAtom(sending), [sent.words.attempt, sent]]);
 // What this document is still sending under `attempt`, if anything.
 export const sendingOf = (attempt: string): Readonly<Sending> | null =>
   readAtom(sending).get(attempt) ?? null;
 export const takeSending = (attempt: string) => {
   const sent = sendingOf(attempt);
-  if (sent) change(sending, (held) => held.delete(attempt));
+  if (sent) setSending([...readAtom(sending)].filter(([each]) => each !== attempt));
   return sent;
 };
 /** Whether the gesture being sent under `attempt` was made from a draft. */
@@ -225,7 +227,7 @@ export type DraftReading = Readonly<{
  *  of it as it was, as the server's answer to a write does, notifies no view. */
 export const draftAtom = Atom.family((ctx: string) =>
   Atom.make((get): DraftReading | null => {
-    const copy = get(copies).get(ctx);
+    const copy = get(copyAtom(ctx));
     if (!copy || copy.record.settled) return null;
     const { attempt, text, payload } = copy.record;
     return {
@@ -1162,7 +1164,7 @@ const LISTED = new Set(["anchor", "suggest", "about", "drawing"]);
 const listedAtom = Atom.family((ctx: string) =>
   Atom.make((get): ListedDraft | null => {
     const subject = draftSubject(ctx);
-    const record = get(copies).get(ctx)?.record;
+    const record = get(copyAtom(ctx))?.record;
     if (!subject || subject.name === null || !record || record.settled) return null;
     if (get(sending).has(record.attempt) || !holdsWork(record)) return null;
     const { part, name } = subject;
@@ -1174,7 +1176,7 @@ const listedAtom = Atom.family((ctx: string) =>
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 const listed = Atom.make((get) =>
-  [...get(copies).keys()].flatMap((ctx) => get(listedAtom(ctx)) ?? []),
+  get(contexts).flatMap((ctx) => get(listedAtom(ctx)) ?? []),
 ).pipe(Atom.withEquality(sameFields));
 const widgets = selectPart((root) => root.authoritative && root.document.authored);
 export const draftsAtom = Atom.make((get) => {

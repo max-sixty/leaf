@@ -4,24 +4,11 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from browser.test_render_floating_panel import (
-    GROWTH,
-    ROW_CENTRES,
-    SEATS,
-    field,
-    finish_panel_transitions,
-    floating,
-    has_css_height_transition,
-    hold_panel_height,
-    pause_panel_transitions,
-    risen,
-    settled,
-)
 from browser.threads import paste_image
 from in_page import render_floating_panel
 from leaf_support import claim_page, start_work
 from playwright.sync_api import expect
-from render_cases_interaction import panel_comment
+from render_cases_interaction import HOLD_MOTION, panel_comment
 from render_cases_layout import solid_png
 from render_harness import (
     EDITOR_ROOTS,
@@ -44,6 +31,176 @@ from render_harness import leaf_page as titled_page
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import panel_tab, ticked
 from leaf_dev.in_page import threads_in_panel
+from leaf_dev.panel_paint import settled
+
+
+def floating(browser, url):
+    page = open_page(browser, url)
+    expect(page.locator(".lf-floating-panel")).to_be_visible()
+    return page
+
+
+def field(page):
+    """The editor standing in the panel's field now: the page's, or a thread's."""
+    return page.locator(".lf-fp-field leaf-text")
+
+
+# Where an open thread's name starts, over its view, and where each of its presses
+# stands, on the same head line.
+SEATS = """() => {
+  const seat = (selector) => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return box && [box.left, box.top, box.right, box.bottom];
+  };
+  const title = seat('.lf-fp-head .lf-fp-title');
+  return {
+    name: [title[0], title[1]],
+    back: seat('.lf-fp-head .lf-fp-back'),
+    on: seat('.lf-fp-head .lf-fp-work-page'),
+    settle: seat('.lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)'),
+    close: seat('.lf-fp-head .lf-fp-close'),
+  };
+}"""
+
+
+# The field's place is its words': while the caret is in it, its slot runs out to the
+# panel's edges for its ring, and the words stay put (floating-panel.css).
+GROWTH = """() => {
+  const view = document.querySelector('.lf-fp-view[data-lf-route=thread]');
+  const box = (node) => node.getBoundingClientRect();
+  const msgs = [...view.querySelectorAll('.lf-msg')];
+  const turn = msgs.findLast((msg) => msg.querySelector('.lf-msg-head')?.textContent.includes('Me'));
+  const foot = view.querySelector('.lf-awaited');
+  return {
+    view: box(view).top,
+    height: box(view).height,
+    card: box(view.closest('.lf-fp-card')).height,
+    cap: parseFloat(getComputedStyle(view.closest('.lf-fp-card')).maxHeight),
+    bottom: box(view).bottom,
+    field: box(document.querySelector('.lf-fp-field leaf-text')).top,
+    turn: turn && [box(turn).top - box(view).top - parseFloat(getComputedStyle(view).paddingTop),
+                   foot ? box(foot).top - box(turn).bottom : box(view).bottom - box(turn).bottom],
+    foot: foot && box(foot).bottom,
+  };
+}"""
+
+
+def risen(before, after, by):
+    """Whether the thread's head line, its name and its presses (`SEATS`), stands moved
+    `by` down the window, rising with a view that grows at its top."""
+
+    def moved(name, seat):
+        if name == "name":
+            left, top = seat
+            return [left, top + by]
+        left, top, right, bottom = seat
+        return [left, top + by, right, bottom + by]
+
+    return all(
+        (seat is None) == (after[name] is None)
+        and (
+            seat is None
+            or all(
+                abs(a - b) < 0.5
+                for a, b in zip(after[name], moved(name, seat), strict=True)
+            )
+        )
+        for name, seat in before.items()
+    )
+
+
+FOOT = """([parts, fromEnd]) => {
+  const view = document.querySelector('.lf-fp-view');
+  const part = [...view.querySelectorAll(parts)].at(-1 - fromEnd).getBoundingClientRect();
+  const box = view.getBoundingClientRect();
+  const press = view.querySelector('.lf-new-reply')?.getBoundingClientRect();
+  return {
+    below: box.bottom - part.bottom - parseFloat(getComputedStyle(view).paddingBottom),
+    pad: parseFloat(getComputedStyle(view).paddingBottom),
+    gap: parseFloat(getComputedStyle(view).getPropertyValue('--lf-msg-gap')),
+    press: press && {over: press.top - part.bottom, under: box.bottom - press.bottom},
+    said: [...document.querySelectorAll('.lf-fp-peek')]
+      .filter((node) => node.checkVisibility())
+      .map((node) => node.textContent),
+  };
+}"""
+
+
+# A status longer than the panel's field holds on its one line at any width.
+CUT_STATUS = (
+    "Editing the README for your 17 comments: cuts, headings, the checks and data"
+    " line; checking what Claude Code's idle compaction and cache lifetime do"
+)
+
+
+ROW_CENTRES = """() => {
+  const centre = (selector) => {
+    const node = document.querySelector(selector);
+    if (!node || !node.getClientRects().length) return null;
+    const box = node.getBoundingClientRect();
+    return (box.top + box.bottom) / 2;
+  };
+  const text = document.querySelector('.lf-fp-field leaf-text').getBoundingClientRect();
+  return {
+    leaf: centre('.lf-fp-icon > svg[data-lf-symbol=leaf]'),
+    line: text.bottom - 16,
+    dictate: centre('.lf-fp-field .lf-compose-dictate svg'),
+    send: centre('.lf-fp-field .lf-compose-submit svg'),
+    field: text.right,
+    press: document.querySelector('.lf-fp-field .lf-compose-submit')
+      ?.getBoundingClientRect().toJSON(),
+  };
+}"""
+
+
+def has_css_height_transition(page):
+    """Whether `.lf-fp-card` currently has an active height animation."""
+    return page.evaluate(
+        "() => document.querySelector('.lf-fp-card').getAnimations()"
+        ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
+    )
+
+
+def hold_panel_height(page):
+    """Intercept `Element.prototype.animate` so `.lf-fp-card`'s next height animation
+    pauses deterministically at frame 0 (no race on slow CI runners)."""
+    page.evaluate(
+        "() => { if (!window.__lfAnimate) window.__lfAnimate = Element.prototype.animate;"
+        + HOLD_MOTION
+        + "}"
+    )
+
+
+def pause_panel_transitions(page):
+    """Wait for `.lf-fp-card`'s height animation (held via `hold_panel_height`) and
+    pause any concurrent CSS transitions on the panel at frame 0."""
+    page.wait_for_function(
+        "() => document.querySelector('.lf-fp-card').getAnimations()"
+        ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
+    )
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = 0; })"
+    )
+
+
+def finish_panel_transitions(page):
+    """Restore `Element.prototype.animate`, finish held/paused panel animations, and
+    wait for the panel to settle."""
+    page.evaluate(
+        """() => {
+          if (window.__lfAnimate) {
+            Element.prototype.animate = window.__lfAnimate;
+            delete window.__lfAnimate;
+          }
+          (window.__lfHeld ?? []).splice(0).forEach(a => {
+            if (a.playState !== 'idle') a.finish();
+          });
+          document.querySelector('.lf-floating-panel')
+            .getAnimations({subtree: true}).forEach(a => a.finish());
+        }"""
+    )
+    settled(page)
 
 
 def test_a_long_draft_fades_where_words_run_past_the_field(browser, serve):
@@ -68,10 +225,6 @@ def test_a_long_draft_fades_where_words_run_past_the_field(browser, serve):
     shows(":state(more-below):state(more-above)")
 
 
-from browser.test_render_floating_panel import (
-    CUT_STATUS,
-    FOOT,
-)
 from interact_support import (
     append_carried_log_record,
 )

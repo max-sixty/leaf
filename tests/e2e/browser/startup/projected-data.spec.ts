@@ -27,6 +27,7 @@ import {
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
+  fetchWholeState,
   openPage,
   panelView,
   readTraffic,
@@ -135,12 +136,10 @@ test("a comment on external data outdates on change, and stale event responses s
 
   let crossed = false;
   await page.route("**/api/state*", async (route) => {
-    const headers = { ...route.request().headers() };
-    delete headers["leaf-held-basis"];
-    const response = await route.fetch({ headers });
-    const state = (await response.json()) as Parameters<
-      typeof StartupProjectedData.crossWithNoted
-    >[0];
+    const { response, body: state } =
+      await fetchWholeState<Parameters<typeof StartupProjectedData.crossWithNoted>[0]>(
+        route,
+      );
     const overtaken = await startupProjectedData.call("crossWithNoted", page, state);
     if (overtaken) crossed = true;
     await route.fulfill({ status: response.status(), json: overtaken ?? state });
@@ -379,6 +378,10 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   expect(
     await page.evaluate(async () => {
       const settle = () => new Promise<void>((r) => setTimeout(r));
+      const frames = async () => {
+        for (let i = 0; i < 3; i += 1)
+          await new Promise((r) => requestAnimationFrame(r));
+      };
       const owner = document.getElementById("held-probe") as HTMLElement & {
         value: string;
       };
@@ -388,13 +391,14 @@ test("derived comments follow keys, held readings survive moves, and failing pai
       document.body.append(owner);
       await settle();
       const afterMove = owner.querySelector(".probe-region")!.textContent;
+      // Away long enough for the page to be drawn without it.
       owner.remove();
-      await settle();
+      await frames();
       document.body.prepend(owner);
-      await settle();
+      await frames();
       const afterReconnect = owner.querySelector(".probe-region")!.textContent;
       (owner.querySelector(".probe-region") as HTMLElement).hidden = true;
-      for (let i = 0; i < 3; i += 1) await new Promise((r) => requestAnimationFrame(r));
+      await frames();
       await settle();
       return {
         waiting,

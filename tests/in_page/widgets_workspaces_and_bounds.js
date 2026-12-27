@@ -1,5 +1,4 @@
-/* Compiled from widgets_workspaces_and_bounds.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/widgets/workspaces-and-bounds.spec.ts and its journeys namesake
-   do inside the page. */
+/* Compiled from widgets_workspaces_and_bounds.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/widgets/workspaces-and-bounds.spec.ts does inside the page. */
 import { watchScrollEnds } from "/runtime/check-api.js";
 import { scrollerFor } from "/runtime/widget-api.js";
 import { shownBandTop, shownTop } from "./shown_geometry.js";

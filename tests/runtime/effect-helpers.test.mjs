@@ -2,8 +2,25 @@
    reference equivalence, abort-scoped event streams, and silent HtmlCommand mappers. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Component, Effect, Schema, Stream } from "/vendor/effect-ui.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import {
+  listenEvents,
+  nextDraw,
+  noop,
+  strictRef,
+} from "/runtime/lib/effect-helpers.js";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 test("strictRef compares distinct objects by reference identity rather than structure", () => {
   const Snapshot = strictRef(
@@ -59,4 +76,56 @@ test("listenEvents aborts its signal if setup throws", async () => {
 
 test("noop returns Component.noop", () => {
   assert.equal(noop(), Component.noop);
+});
+
+test("a press lands once its draw has committed, or within a frame where it draws nothing", async (t) => {
+  const { registry } = documentRuntime;
+  const said = Atom.make("before").pipe(Atom.keepAlive);
+  const landings = [];
+  let landed = () => {};
+  const Message = UiSchema.TaggedEnum({
+    Pressed: { writes: Schema.NullOr(Schema.String) },
+  });
+  const Land = Command.make(
+    "Land",
+    { args: { writes: Schema.NullOr(Schema.String) } },
+    ({ writes }) =>
+      Effect.gen(function* () {
+        // The press's own message draws, so one that draws nothing starts a task later.
+        if (writes === null) yield* Effect.promise(() => settled());
+        else registry.set(said, writes);
+        yield* nextDraw;
+        landings.push(host.querySelector("p").textContent);
+        landed();
+        return Component.noop;
+      }),
+  );
+  const View = Html.component({
+    name: "Landing",
+    model: Schema.Null,
+    message: Message,
+    reads: { said: UiAtom.share(said, { name: "Said" }) },
+  }).make({
+    init: () => null,
+    update: { Pressed: ($, { writes }) => $.run(Land.make({ writes })) },
+    view: (h) =>
+      h.div(
+        h.p(h.reads.said),
+        h.button.on("click", Message.Pressed({ writes: "after" })),
+        h.button.on("click", Message.Pressed({ writes: null })),
+      ),
+  });
+  const host = document.createElement("div");
+  await hostKeyboard(t, View, undefined, host);
+  const [draws, drawsNothing] = host.querySelectorAll("button");
+
+  draws.click();
+  assert.deepEqual(landings, []);
+  await Promise.resolve().then(() => {});
+  assert.deepEqual(landings, ["after"], "in the task of the press");
+
+  const second = new Promise((resolve) => (landed = () => resolve(null)));
+  drawsNothing.click();
+  await second;
+  assert.deepEqual(landings, ["after", "after"]);
 });

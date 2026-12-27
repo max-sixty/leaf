@@ -5,11 +5,8 @@ Nothing here ships to a harness's environment: the package is a workspace member
 the root dev group installs (`dev/pyproject.toml`).
 """
 
-import json
 import os
 import subprocess
-from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 # The checkout this package was installed from.
@@ -66,33 +63,3 @@ def state_home() -> Path:
     reads its paths, which inside a checkout would name the branch."""
     state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
     return Path(state) / "leaf-dev"
-
-
-@dataclass(frozen=True, slots=True)
-class DeclaredRecord:
-    """One numbered record declared in `server/`, read from `build/browser/server-schemas.mjs`."""
-
-    since: int
-    schema: dict
-
-
-@cache
-def declared_records() -> dict[str, DeclaredRecord]:
-    """Every numbered record by its kind, read from `build/browser/server-schemas.mjs`.
-    The Data structures page (`docs.py`) reads them here."""
-    from leaf_dev.page_io import bun_command
-
-    result = subprocess.run(
-        [*bun_command(ROOT), str(ROOT / "build" / "browser" / "server-schemas.mjs")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip()
-        raise RuntimeError(f"build/browser/server-schemas.mjs failed: {detail}")
-    records = json.loads(result.stdout)["records"]
-    return {
-        kind: DeclaredRecord(since=int(entry["since"]), schema=entry["schema"])
-        for kind, entry in sorted(records.items())
-    }

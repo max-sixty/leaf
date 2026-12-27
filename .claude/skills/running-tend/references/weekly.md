@@ -18,7 +18,8 @@ macOS run).
 - **Per-test tier budgets.** Read the latest finished daily `ci` run
   (`gh run list -w ci -e schedule`): its `test` summary lists tests over budget
   (`leaf-dev suite profile`). Ignore a single slow run (contention); once a test is
-  over budget in two daily runs, move it to `journeys/` or speed it up. Open one
+  over budget in two daily runs, speed it up, or move it to `journeys/` (a server
+  test takes the `integration` tag instead; `server/AGENTS.md`, "Conventions"). Open one
   pull request for the moves, listing each test and its times.
 - **`test-macos-e2e` cap.** Moving tests adds to `journeys/`, which has no per-test
   budget; check the `test-macos-e2e` shards' durations against `globalTimeout` and run

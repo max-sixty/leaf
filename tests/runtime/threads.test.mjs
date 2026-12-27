@@ -487,13 +487,13 @@ const cardCommands = {
 // The reader's registration, as the page's thread presenter takes it.
 const readerApplication = (registered) => ({
   commands: cardCommands,
-  registerThreadPresentation: (_owner, spec) => {
-    registered.push(spec);
+  registerThreadPresentation: (_owner, open) => {
+    registered.push(open);
     return () => {};
   },
 });
-const reveal = (spec, thread) =>
-  spec.reveal(thread, {
+const reveal = (open, thread) =>
+  open(thread, {
     part: "thread",
     message: null,
     signal: new AbortController().signal,

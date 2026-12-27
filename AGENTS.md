@@ -211,7 +211,7 @@ design's note is deleted once the design lands. Open work, parked designs includ
 lives in GitHub issues. Keep tool config under `.config/` unless a tool requires a root
 file. Commit no binary or large file apart from generated `vendor/` bundles; publish
 images to `max-sixty/leaf-assets` as part of the change, without separate approval
-(`dev/leaf_dev/leaf_assets.py`).
+(`dev/ts/lib/leaf-assets.ts`).
 
 ### Where instructions live
 

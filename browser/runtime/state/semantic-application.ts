@@ -170,8 +170,8 @@ export type Reach =
 /** The state the server serves (`server/serving/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
- * (`http_routes.handle_get`), so every answer this runtime reads has both. The names below
- * select from it. */
+ * (server/serving/served-page.ts, `buildServedReading`), so every answer this runtime
+ * reads has both. The names below select from it. */
 type AuthoritativeState = ServedState & {
   active: NonNullable<ServedState["active"]>;
   browser: NonNullable<ServedState["browser"]>;
@@ -188,12 +188,12 @@ type WorkLists = {
   unanswered: readonly (Question | Task)[];
 };
 
-/** One row of Questions, Tasks or Done, as `served_state.work_lists` serves it or this
- * tab places it: `owner` names the list and `kind` its record's side. A row names its
- * record by `id`, and `also` the other questions the user answers at its place.
- * `localWorkLists` joins the current record before publication (`CurrentWorkListItem`),
- * which says where the item stands: whether the agent has it in hand, and how a done
- * one ended. */
+/** One row of Questions, Tasks or Done, as the server's `workLists`
+ * (server/records/activity.ts) serves it or this tab places it: `owner` names the list
+ * and `kind` its record's side. A row names its record by `id`, and `also` the other
+ * questions the user answers at its place. `localWorkLists` joins the current record
+ * before publication (`CurrentWorkListItem`), which says where the item stands: whether
+ * the agent has it in hand, and how a done one ended. */
 export type WorkListItem = CompleteUnion<ServedWorkListRow>;
 export type CurrentWorkListItem =
   | (Extract<WorkListItem, { kind: "question" }> & { record: Question })
@@ -492,15 +492,15 @@ function currentWidgetRelations(
 }
 
 /* What is on the user (Questions), what is on the agent (Tasks), and what is done:
- * the view's served rows (`served_state.work_lists`) and a row for each record this tab's
- * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
- * gesture moves a row only through its record: a widget's word answers or reopens its
- * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
- * every update open in its thread, as the server's reply to the newest answers them all.
- * Which other questions a send answers waits for the server's reading of it. A row
- * keeps the place the server gave it, and one that ended in this tab lists first in
- * Done, newest first as the server serves it. */
-// The list a record's row stands on (`work_lists.row_list`).
+ * the view's served rows (server/records/activity.ts, `workLists`) and a row for each
+ * record this tab's sends publish (`localUpdates`), each on the list its record says
+ * (`rowList`). A gesture moves a row only through its record: a widget's word answers
+ * or reopens its own (`saidAnswered`), and a send publishes the answer it is owed,
+ * which stands for every update open in its thread, as the server's reply to the newest
+ * answers them all. Which other questions a send answers waits for the server's reading
+ * of it. A row keeps the place the server gave it, and one that ended in this tab lists
+ * first in Done, newest first as the server serves it. */
+// The list a record's row stands on (server/records/activity.ts, `rowList`).
 const rowList = (record: Question | Task): keyof WireWorkLists | null =>
   record.state === "ended"
     ? "done"
@@ -575,9 +575,9 @@ function localWorkLists(
 }
 
 /* The tasks this tab's sends open before the server has read them, in the served
- * task's shape (`tasks.update_task`): the answer a message it is sending
- * is owed, one per thread for the newest, as the server's reply to the newest answers
- * every message before it. Each local workflow names the task it serves. */
+ * task's shape (server/records/tasks.ts, `updateTask`): the answer a message it is
+ * sending is owed, one per thread for the newest, as the server's reply to the newest
+ * answers every message before it. Each local workflow names the task it serves. */
 function localUpdates(workflows: readonly Workflow[]) {
   const newest: Map<string | null, Workflow> = new Map();
   for (const workflow of workflows)
@@ -587,7 +587,8 @@ function localUpdates(workflows: readonly Workflow[]) {
     if (!workflow.local) return workflow;
     const owner = newest.get(workflow.thread)!;
     const id = owner.id;
-    // The task stands where its workflow does (`activity._stand_records`).
+    // The task stands where its workflow does (server/records/activity.ts,
+    // `standRecords`).
     if (owner === workflow)
       records.push({
         ...updateTask(
@@ -747,6 +748,10 @@ export function createSemanticApplication({
     // Sends go in order, so none behind it has got through either.
     missed: boolean;
     hostAvailable: boolean;
+    // The threads whose reply the user is in, by the name each reply gives its thread,
+    // and those among them the log no longer holds (`goneFrom`).
+    replying: readonly string[];
+    gone: readonly Thread[];
   };
   const inputs: FoldInputs = {
     document: {
@@ -762,6 +767,8 @@ export function createSemanticApplication({
     reach: { reach: "unreachable" },
     missed: false,
     hostAvailable: true,
+    replying: [],
+    gone: [],
   };
   const initial = {
     ...inputs,
@@ -789,6 +796,7 @@ export function createSemanticApplication({
     reach,
     missed,
     hostAvailable,
+    gone,
   }: FoldInputs) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
@@ -845,7 +853,12 @@ export function createSemanticApplication({
             ? [{ ...event, id: localId, ts: timestamp }]
             : [],
     );
-    const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
+    const folded = foldThreads(
+      [...(view?.thread.threads ?? []), ...gone],
+      gestures,
+      undone,
+      events,
+    );
     const widgets = foldWidgetStates(document.authored, projection);
     const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
@@ -1045,8 +1058,33 @@ export function createSemanticApplication({
     };
   }
 
-  // Publish `data`, which is no fold input, without running `derive`.
-  function publishMeta(changes: Pick<Partial<typeof initial>, "data">) {
+  // The threads an undo took from the log, from another device or as this one's got
+  // through, while the user was in their reply box. Each stays, its messages going,
+  // until they leave the reply or the log holds it, so the letters they type next don't
+  // run as keys and a reply on its way keeps its thread.
+  const goneFrom = (prior: Immutable<FoldInputs>, next: FoldInputs) => {
+    const names = [
+      ...next.replying,
+      ...next.unresolved.flatMap(({ event }) =>
+        event.kind === "reply" ? event.parent : [],
+      ),
+    ];
+    if (!names.length) return [];
+    const served = ({ authoritative, document }: Immutable<FoldInputs>) =>
+      authoritative?.browser.views[String(document.revision)]?.thread.threads ?? [];
+    const held = threadNames(served(next));
+    const before = threadNames([...prior.gone, ...served(prior)]);
+    const gone = names.flatMap((name) =>
+      held.has(name) ? [] : (before.get(name) ?? []),
+    );
+    return [...new Set(gone)].map((thread) => ({
+      ...thread,
+      msgs: thread.msgs.map((message) => ({ ...message, withdrawing: true })),
+    }));
+  };
+
+  // Publish what is no fold input, without running `derive`.
+  function publishMeta(changes: Pick<Partial<typeof initial>, "data" | "replying">) {
     const prior = publisher.peek();
     return publisher.publish({ ...prior, ...changes } as typeof initial);
   }
@@ -1062,6 +1100,7 @@ export function createSemanticApplication({
       if (remaining.length !== next.settled.length) next.settled = remaining;
       for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
     }
+    next.gone = goneFrom(prior, next);
     next.effective = derive(next);
     // A publication that moves nothing tells no subscriber.
     return publisher.publish(next);
@@ -1190,6 +1229,10 @@ export function createSemanticApplication({
       if (publisher.peek().authoritative)
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
+    },
+    setReplying(replying: readonly string[]) {
+      const now = publishMeta({ replying });
+      return now.gone.length ? publishFold({}) : now;
     },
     setReach(reach: Reach) {
       const now = publisher.peek();

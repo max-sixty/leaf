@@ -959,170 +959,185 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("reads a thread's picks and drawings, and resolves every widget/event/task id consistently", async () => {
-    await runScoped(
-      Effect.gen(function* () {
-        const p = yield* openPage(
-          TEST_PAGE.replace(
-            "<h2>Plan</h2>",
-            "<h2>Plan</h2>" + optionsHtml("", "", "Keep the old API.", "Two."),
-          ),
-          { sessionId: "state-subject-1" },
-        );
-        yield* p.stamp("v1");
-        const root = yield* p.post({
-          kind: "comment",
-          author: "agent",
-          revision: 1,
-          text: 'Choose a route.\n\n<lf-options id="route"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>',
-        });
-        yield* p.act("route", "choose", { value: ["second"] }, true);
-        const drawing = {
-          strokes: [
-            [
-              [-20, 74],
-              [50, 10],
-              [120, 74],
+  it(
+    "reads a thread's picks and drawings, and resolves every widget/event/task id consistently",
+    { tags: ["integration"] },
+    async () => {
+      await runScoped(
+        Effect.gen(function* () {
+          const p = yield* openPage(
+            TEST_PAGE.replace(
+              "<h2>Plan</h2>",
+              "<h2>Plan</h2>" + optionsHtml("", "", "Keep the old API.", "Two."),
+            ),
+            { sessionId: "state-subject-1" },
+          );
+          yield* p.stamp("v1");
+          const root = yield* p.post({
+            kind: "comment",
+            author: "agent",
+            revision: 1,
+            text: 'Choose a route.\n\n<lf-options id="route"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>',
+          });
+          yield* p.act("route", "choose", { value: ["second"] }, true);
+          const drawing = {
+            strokes: [
+              [
+                [-20, 74],
+                [50, 10],
+                [120, 74],
+              ],
             ],
-          ],
-          box: [640.5, 96],
-          viewport: [1200, 900],
-          scheme: "light",
-        };
-        const drawn = yield* p.post({
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          anchor: { element: "plan-choice-decision" },
-          drawing,
-        });
-        const pick = yield* p.act("g1", "choose", { value: ["o-shim"] }, true);
+            box: [640.5, 96],
+            viewport: [1200, 900],
+            scheme: "light",
+          };
+          const drawn = yield* p.post({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            anchor: { element: "plan-choice-decision" },
+            drawing,
+          });
+          const pick = yield* p.act("g1", "choose", { value: ["o-shim"] }, true);
 
-        const readRoute = yield* p.state<ThreadPageState>(root.id);
-        expect(readRoute.thread.id).toBe(root.id);
-        const msg0 = readRoute.content[0]!;
-        expect(String(msg0["text"]).startsWith("Choose a route.\n\n<lf-options")).toBe(
-          true,
-        );
-        expect(readRoute.state.map((r) => [r.widget, r.verb, r.detail])).toEqual([
-          ["route", "choose", { value: ["second"] }],
-        ]);
-        expect((msg0["source"] as Record<string, unknown>)["event"]).toBe(root.id);
+          const readRoute = yield* p.state<ThreadPageState>(root.id);
+          expect(readRoute.thread.id).toBe(root.id);
+          const msg0 = readRoute.content[0]!;
+          expect(
+            String(msg0["text"]).startsWith("Choose a route.\n\n<lf-options"),
+          ).toBe(true);
+          expect(readRoute.state.map((r) => [r.widget, r.verb, r.detail])).toEqual([
+            ["route", "choose", { value: ["second"] }],
+          ]);
+          expect((msg0["source"] as Record<string, unknown>)["event"]).toBe(root.id);
 
-        const readDrawn = yield* p.state<ThreadPageState>(drawn.id);
-        expect("text" in readDrawn.content[0]!).toBe(false);
-        expect(readDrawn.content[0]!["drawing"]).toEqual(drawing);
+          const readDrawn = yield* p.state<ThreadPageState>(drawn.id);
+          expect("text" in readDrawn.content[0]!).toBe(false);
+          expect(readDrawn.content[0]!["drawing"]).toEqual(drawing);
 
-        const missing = yield* p.cli("page", "state", p.pageDir, "missing");
-        expect(missing.exitCode).not.toBe(0);
-        expect(missing.stdout).toContain("names no thread or widget");
+          const missing = yield* p.cli("page", "state", p.pageDir, "missing");
+          expect(missing.exitCode).not.toBe(0);
+          expect(missing.stdout).toContain("names no thread or widget");
 
-        for (const name of ["g1", pick.id]) {
-          const narrowed = yield* p.state<WidgetPageState>(name);
+          for (const name of ["g1", pick.id]) {
+            const narrowed = yield* p.state<WidgetPageState>(name);
+            expect([
+              narrowed.widget.id,
+              narrowed.state.map((r) => [r.widget, r.verb]),
+            ]).toEqual(["g1", [["g1", "choose"]]]);
+          }
+
+          const cliJson = <T>(...args: ReadonlyArray<string>) =>
+            p.cli(...args).pipe(
+              Effect.map((res) => {
+                expect(res.exitCode, res.stderr || res.stdout).toBe(0);
+                return JSON.parse(res.stdout) as T;
+              }),
+            );
+          const create = (text: string, title: string) =>
+            cliJson<{ id: string }>(
+              "thread",
+              "create",
+              p.pageDir,
+              "--text",
+              text,
+              "--title",
+              title,
+            );
+          const reply = (
+            target: string,
+            text: string,
+            ...extra: ReadonlyArray<string>
+          ) =>
+            cliJson<{ id: string }>(
+              "thread",
+              "reply",
+              p.pageDir,
+              target,
+              "--text",
+              text,
+              ...extra,
+            );
+
+          const opened = yield* create(
+            'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n' +
+              '<lf-options id="t-store"><lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option></lf-options></lf-group>',
+            "Agent thread",
+          );
+          const renamed = (yield* cliJson<{ records: ReadonlyArray<{ id: string }> }>(
+            "thread",
+            "edit",
+            p.pageDir,
+            "t-store",
+            "--title",
+            "Store",
+          )).records[0]!;
+          const picked = yield* p.act(
+            "t-store",
+            "choose",
+            { value: ["t-sqlite"] },
+            true,
+          );
+          const undone = yield* p.post({
+            kind: "undo",
+            author: "user",
+            undoes: picked.id,
+            answered: false,
+          });
+          for (const name of ["t-store", opened.id, renamed.id, picked.id, undone.id]) {
+            expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
+          }
+
+          const taskedId = (yield* reply("t-store", "Weighing it.", "--task", "Weigh"))
+            .id;
+          const ownTasks = (yield* p.state()).tasks.filter(
+            (t) =>
+              t["state"] !== "ended" &&
+              (t["source"] as Record<string, unknown>)["kind"] === "task",
+          );
+          expect(ownTasks).toHaveLength(1);
           expect([
-            narrowed.widget.id,
-            narrowed.state.map((r) => [r.widget, r.verb]),
-          ]).toEqual(["g1", [["g1", "choose"]]]);
-        }
+            ownTasks[0]!["id"],
+            (ownTasks[0]!["source"] as Record<string, unknown>)["subject"],
+          ]).toEqual([taskedId, { kind: "thread", id: opened.id }]);
 
-        const cliJson = <T>(...args: ReadonlyArray<string>) =>
-          p.cli(...args).pipe(
-            Effect.map((res) => {
-              expect(res.exitCode, res.stderr || res.stdout).toBe(0);
-              return JSON.parse(res.stdout) as T;
-            }),
+          for (const subject of ["g1", opened.id]) {
+            const madeId = (yield* cliJson<{ id: string }>(
+              "task",
+              "create",
+              p.pageDir,
+              subject,
+              "--title",
+              "Compare them",
+            )).id;
+            const read = yield* p.state<Record<string, { id: string }>>(madeId);
+            expect(read["widget" in read ? "widget" : "thread"]!.id).toBe(subject);
+          }
+
+          const notThread = yield* p.cli("thread", "resolve", p.pageDir, "g1");
+          expect(notThread.exitCode).not.toBe(0);
+          expect(JSON.parse(notThread.stdout).findings[0]?.code).toBe(
+            "unknown-comment",
           );
-        const create = (text: string, title: string) =>
-          cliJson<{ id: string }>(
+          const closed = yield* cliJson<{ kind: string; thread: string }>(
             "thread",
-            "create",
+            "resolve",
             p.pageDir,
-            "--text",
-            text,
-            "--title",
-            title,
+            "t-store",
           );
-        const reply = (target: string, text: string, ...extra: ReadonlyArray<string>) =>
-          cliJson<{ id: string }>(
-            "thread",
-            "reply",
-            p.pageDir,
-            target,
-            "--text",
-            text,
-            ...extra,
+          expect([closed.kind, closed.thread]).toEqual(["resolve", opened.id]);
+
+          yield* p.write(TEST_PAGE.replace('id="flag-first"', `id="${opened.id}"`));
+          const dupCheck = yield* p.cli("page", "check", p.pageDir);
+          expect(dupCheck.exitCode).not.toBe(0);
+          expect(dupCheck.stdout).toContain(
+            "ids the page's log already gives its events",
           );
-
-        const opened = yield* create(
-          'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n' +
-            '<lf-options id="t-store"><lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option></lf-options></lf-group>',
-          "Agent thread",
-        );
-        const renamed = (yield* cliJson<{ records: ReadonlyArray<{ id: string }> }>(
-          "thread",
-          "edit",
-          p.pageDir,
-          "t-store",
-          "--title",
-          "Store",
-        )).records[0]!;
-        const picked = yield* p.act("t-store", "choose", { value: ["t-sqlite"] }, true);
-        const undone = yield* p.post({
-          kind: "undo",
-          author: "user",
-          undoes: picked.id,
-          answered: false,
-        });
-        for (const name of ["t-store", opened.id, renamed.id, picked.id, undone.id]) {
-          expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
-        }
-
-        const taskedId = (yield* reply("t-store", "Weighing it.", "--task", "Weigh"))
-          .id;
-        const ownTasks = (yield* p.state()).tasks.filter(
-          (t) =>
-            t["state"] !== "ended" &&
-            (t["source"] as Record<string, unknown>)["kind"] === "task",
-        );
-        expect(ownTasks).toHaveLength(1);
-        expect([
-          ownTasks[0]!["id"],
-          (ownTasks[0]!["source"] as Record<string, unknown>)["subject"],
-        ]).toEqual([taskedId, { kind: "thread", id: opened.id }]);
-
-        for (const subject of ["g1", opened.id]) {
-          const madeId = (yield* cliJson<{ id: string }>(
-            "task",
-            "create",
-            p.pageDir,
-            subject,
-            "--title",
-            "Compare them",
-          )).id;
-          const read = yield* p.state<Record<string, { id: string }>>(madeId);
-          expect(read["widget" in read ? "widget" : "thread"]!.id).toBe(subject);
-        }
-
-        const notThread = yield* p.cli("thread", "resolve", p.pageDir, "g1");
-        expect(notThread.exitCode).not.toBe(0);
-        expect(JSON.parse(notThread.stdout).findings[0]?.code).toBe("unknown-comment");
-        const closed = yield* cliJson<{ kind: string; thread: string }>(
-          "thread",
-          "resolve",
-          p.pageDir,
-          "t-store",
-        );
-        expect([closed.kind, closed.thread]).toEqual(["resolve", opened.id]);
-
-        yield* p.write(TEST_PAGE.replace('id="flag-first"', `id="${opened.id}"`));
-        const dupCheck = yield* p.cli("page", "check", p.pageDir);
-        expect(dupCheck.exitCode).not.toBe(0);
-        expect(dupCheck.stdout).toContain(
-          "ids the page's log already gives its events",
-        );
-      }),
-    );
-  });
+        }),
+      );
+    },
+  );
 
   it("folds log onto published page, handles pre-stamp draft, wrappers/settled, flat threads, suggestions, multiple/until, and interactive samples", async () => {
     await runScoped(
@@ -1671,15 +1686,38 @@ describe("commands/page-state — behavioral contract & CLI", () => {
                 s.state.filter((i) => i.verb === "edit").map((i) => i.detail["value"]),
               ),
             );
+        const tell = (id: string) =>
+          d.post({
+            kind: "pickup",
+            author: "page",
+            events: [id],
+            phase: "opened",
+            session: null,
+            turn: null,
+          });
+        const waiting = () => d.state().pipe(Effect.map((s) => s.unacknowledged));
         yield* writeDraft("Ship the flag dark, then backfill.");
         yield* d.stamp("v1");
-        yield* d.act("d1", "edit", { value: "Cut the flag; backfill first." }, true);
+        const cut = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Cut the flag; backfill first." },
+          true,
+        );
+        yield* tell(cut.id);
         yield* writeDraft("A new authored draft.");
         yield* d.stamp("revise draft");
         expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
         yield* writeDraft("Ship it to everyone.", " restated");
         expect(yield* draftEdits()).toEqual([]);
-        yield* d.act("d1", "edit", { value: "Ship it on Monday." }, true, 3);
+        const monday = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Ship it on Monday." },
+          true,
+          3,
+        );
+        yield* tell(monday.id);
         for (const [words, attrs, standing] of [
           ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
           ["Ship it to a tenth.", "", ["Ship it on Monday."]],
@@ -1688,6 +1726,70 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           yield* writeDraft(words, attrs);
           expect(yield* draftEdits()).toEqual([...standing]);
         }
+
+        // An edit saved while the agent writes stands over its rewrite, marked or not,
+        // until it has been told; its next version then takes effect.
+        for (const [mark, words] of [
+          [" restated", "Ship it in June."],
+          ["", "Ship it in July."],
+        ] as const) {
+          yield* writeDraft(`${words} Then rest.`);
+          const { revision } = (yield* d.state()).active!;
+          const value = `${words} My own.`;
+          const saved = yield* d.act("d1", "edit", { value }, true, revision);
+          expect(yield* waiting()).toBe(0);
+          yield* writeDraft(`${words} Rest then.`, mark);
+          yield* writeDraft(`${words} Rest, then.`, " restated");
+          expect(yield* draftEdits()).toEqual([value]);
+          expect(yield* waiting()).toBe(1);
+          yield* tell(saved.id);
+          expect(yield* waiting()).toBe(0);
+          yield* writeDraft(`${words} Rest. My own.`, " restated");
+          expect(yield* draftEdits()).toEqual([]);
+        }
+
+        // Telling it of the edit the user saved in that one's place is enough, unless they
+        // undo it, which brings back the one it hasn't been told of.
+        yield* writeDraft("Ship it in August.");
+        const august = (yield* d.state()).active!.revision;
+        yield* d.act("d1", "edit", { value: "Ship it in August, late." }, true, august);
+        yield* writeDraft("Ship it by the end of August.", " restated");
+        const again = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Ship it in August, early." },
+          true,
+          (yield* d.state()).active!.revision,
+        );
+        expect(yield* waiting()).toBe(1);
+        yield* tell(again.id);
+        expect(yield* waiting()).toBe(0);
+        yield* d.post({
+          kind: "undo",
+          author: "user",
+          undoes: again.id,
+          answered: false,
+        });
+        expect(yield* draftEdits()).toEqual(["Ship it in August, late."]);
+        expect(yield* waiting()).toBe(1);
+
+        // Undoing such an edit leaves the draft as the agent wrote it, not the older edit
+        // that the agent had been told of and wrote over, and the agent hears of the undo.
+        yield* writeDraft("Ship it in May, late.");
+        const { revision } = (yield* d.state()).active!;
+        const edit = (value: string) => d.act("d1", "edit", { value }, true, revision);
+        yield* tell((yield* edit("Ship it in May.")).id);
+        const late = yield* edit("Ship it in May, early.");
+        yield* writeDraft("Ship it by the end of May.", " restated");
+        expect(yield* draftEdits()).toEqual(["Ship it in May, early."]);
+        yield* d.post({
+          kind: "undo",
+          author: "user",
+          undoes: late.id,
+          answered: false,
+        });
+        expect(yield* draftEdits()).toEqual([]);
+        expect(yield* waiting()).toBe(1);
 
         // 5. Revisions drop lost visual part, then drop anchor when element disappears
         const flowHtml = TEST_PAGE.replace(

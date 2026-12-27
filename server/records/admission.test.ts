@@ -1137,16 +1137,17 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(undoReact)).toBe(true);
     const logWithUndo = Result.isSuccess(undoReact) ? [...log, undoReact.success] : log;
+    const late = { kind: "reply", parent: "react1", revision: 1 };
     expectRefused(
-      admit(view, logWithUndo, {
-        kind: "reply",
-        author: "user",
-        parent: "react1",
-        revision: 1,
-        text: "too late",
-      }),
+      admit(view, logWithUndo, { ...late, author: "agent", text: "too late" }),
       "withdrawn-parent",
     );
+    expectRefused(
+      admit(view, logWithUndo, { ...late, author: "user", emoji: "👍" }),
+      "withdrawn-parent",
+    );
+    const typed = admit(view, logWithUndo, { ...late, author: "user", text: "mine" });
+    expect(Result.isSuccess(typed)).toBe(true);
 
     expectRefused(
       admit(view, log, {
@@ -1751,12 +1752,17 @@ describe("an undo of an action the agent wasn't told of", () => {
     "lf-lessons": {
       content: "empty",
       attributes: {
-        properties: { id: { type: "string" }, source: { type: "string" } },
+        properties: {
+          id: { type: "string" },
+          source: { type: "string" },
+          day: { type: "string" },
+        },
       },
       inputs: { days: { source: "source", contract: "metrics" } },
       verbs: {
         move: { unit: "lesson", detail },
         plan: { unit: "lesson", detail, unsent: true },
+        set: { unit: "widget", record: { kind: "value", attr: "day" } },
       },
     },
   };
@@ -1832,6 +1838,91 @@ describe("an undo of an action the agent wasn't told of", () => {
         Effect.runPromise,
       ),
   );
+
+  // One widget of each record kind, with the act on it and that act written in.
+  const widgets = {
+    "value record": {
+      authored: '<lf-lessons id="w" label="Beta"></lf-lessons>',
+      act: { verb: "set", detail: { value: "Tue" } },
+      holding: '<lf-lessons id="w" label="Beta" day="Tue"></lf-lessons>',
+    },
+    "position record": {
+      authored:
+        '<lf-board id="w"><lf-column id="a"><lf-card id="k">One</lf-card></lf-column><lf-column id="b" label="Beta"></lf-column></lf-board>',
+      act: { verb: "move", detail: { unit: "k", value: "b", rank: "i" } },
+      holding:
+        '<lf-board id="w"><lf-column id="a"></lf-column><lf-column id="b" label="Beta"><lf-card id="k">One</lf-card></lf-column></lf-board>',
+    },
+    "position record within its container": {
+      authored:
+        '<lf-board id="w"><lf-column id="a" label="Beta"><lf-card id="j">Two</lf-card><lf-card id="k">One</lf-card></lf-column></lf-board>',
+      act: { verb: "move", detail: { unit: "k", value: "a", rank: "a" } },
+      holding:
+        '<lf-board id="w"><lf-column id="a" label="Beta"><lf-card id="k">One</lf-card><lf-card id="j">Two</lf-card></lf-column></lf-board>',
+    },
+    "body record": {
+      authored: '<lf-draft id="w" label="Beta"><pre>Hello.</pre></lf-draft>',
+      act: { verb: "edit", detail: { value: "Hi." } },
+      holding: '<lf-draft id="w" label="Beta"><pre>Hi.</pre></lf-draft>',
+    },
+    "detail of its own": {
+      authored: '<lf-lessons id="w" label="Beta"><pre>Mon</pre></lf-lessons>',
+      act: { verb: "move", detail: { lesson: "1" } },
+      holding: '<lf-lessons id="w" label="Beta"><pre>Tue</pre></lf-lessons>',
+    },
+  };
+  type Written = (
+    widget: Readonly<{ authored: string; holding: string }>,
+  ) => ReadonlyArray<string>;
+  const relabelled = (html: string) => html.replace('label="Beta"', 'label="Gamma"');
+  const versions: Readonly<Record<string, readonly [Written, boolean]>> = {
+    "holds the act": [({ holding }) => [holding], true],
+    "still holds it a version later": [
+      ({ holding }) => [holding, relabelled(holding)],
+      true,
+    ],
+    "holds it no more": [({ authored, holding }) => [holding, authored], false],
+    "changed only beside the widget": [
+      ({ authored }) => [`<p>New</p>${authored}`],
+      false,
+    ],
+  };
+
+  test.each(
+    Object.entries(widgets).flatMap(([kind, widget]) => [
+      ...Object.entries(versions).map(([markup, [written, told]]) => ({
+        ...{ kind, widget, markup, told, later: written(widget) },
+      })),
+      // Only the agent knows what a detail of the widget's own looks like in markup.
+      {
+        ...{ kind, widget, markup: "changed only in a label" },
+        ...{ later: [relabelled(widget.authored)], told: kind === "detail of its own" },
+      },
+    ]),
+  )("tells the agent ($told) of a $kind where the markup $markup", (written) => {
+    const { widget, later, told } = written;
+    const after = (html: ReadonlyArray<string>) =>
+      createMemoryPageView({
+        revisions: new Map(
+          [widget.authored, ...html].map((source, at) => [
+            at + 1,
+            createSourceReading(
+              parseSourceDocument(`<main>${source}</main>`),
+              registry,
+            ),
+          ]),
+        ),
+      });
+    const act = admit(after([]), [], {
+      ...{ kind: "action", author: "user", revision: 1, widget: "w", ...widget.act },
+    }) as { readonly success: EventRecord };
+    expect(act.success.attention).toBe(false);
+    expect(
+      admit(after(later), [act.success], {
+        ...{ kind: "undo", author: "user", undoes: act.success.id },
+      }),
+    ).toMatchObject({ success: { attention: told } });
+  });
 
   test("a rewrite lands only on the words it was written over, back to an undone one", () => {
     const view = makeView();

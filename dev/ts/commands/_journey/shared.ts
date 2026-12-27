@@ -53,6 +53,7 @@ import {
   isAnswer,
   loggedFragment,
 } from "../../../../server/records/threads.ts";
+import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { spliceText } from "../../../../server/serving/delivery.ts";
 import { PageServices, pageUrl } from "../../../../server/serving/service-record.ts";
 import {
@@ -77,10 +78,7 @@ import armsPins from "../../../arms.json";
 import distributionPayload from "../../../distribution-payload.json";
 import { armEnvironment, copyWorkingTree } from "../../lib/arms.ts";
 import { decodeJson, evidenceDirectory, userError } from "../../lib/cli.ts";
-import {
-  makePageClient,
-  type PageClient as PageClientRecord,
-} from "../../lib/page-client.ts";
+import { makePageClient } from "../../lib/page-client.ts";
 import {
   pageTimings,
   type SampleRow,
@@ -643,50 +641,6 @@ export const samplesPath = Effect.fn("journey.samplesPath")(function* () {
 /** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
 export const cleanEnv = armEnvironment;
 
-export interface CommandOutput {
-  readonly status: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-/**
- * Run a subprocess via `dev/ts/lib/process.ts` (`runProcess`), returning exit code and captured output.
- * Retained because `website.ts` is the last caller.
- */
-export const execCommand = Effect.fn("journey.execCommand")(function* (
-  command: string,
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string | undefined;
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly extendEnv?: boolean | undefined;
-    readonly input?: string | Uint8Array | undefined;
-    readonly check?: boolean | undefined;
-  },
-): Effect.fn.Return<
-  CommandOutput,
-  CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner
-> {
-  const { stdout, stderr, exitCode } = yield* runProcess(command, args, {
-    cwd: options?.cwd ?? process.cwd(),
-    ...(options?.env !== undefined ? { env: options.env } : {}),
-    extendEnv: options?.extendEnv ?? options?.env === undefined,
-    ...(options?.input !== undefined ? { stdin: options.input } : {}),
-  }).pipe(
-    Effect.mapError((cause) =>
-      userError(`${command} failed: ${errorMessage(cause)}`, cause),
-    ),
-  );
-  const status = exitCode < 0 ? 128 : exitCode;
-  if (options?.check && status !== 0) {
-    return yield* userError(
-      `${command} ${args.join(" ")} exited ${status}:\n${stdout}${stderr}`,
-    );
-  }
-  return { status, stdout, stderr };
-});
-
 /** Run `<arm>/bin/leaf` with a clean environment (and optional state home). */
 export const runLeaf = Effect.fn("journey.runLeaf")(function* (
   arm: string,
@@ -1069,13 +1023,6 @@ export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
   return stopped;
 });
 
-// Retained constructible because `website.ts` is the last caller.
-export const PageClient: new (url: string) => PageClientRecord = function PageClient(
-  url: string,
-) {
-  return makePageClient(url);
-} as unknown as new (url: string) => PageClientRecord;
-
 export const postComment = (
   url: string,
   step: string,
@@ -1373,7 +1320,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
 export interface BrowserSession {
   readonly context: Playwright.BrowserContext;
   readonly page: Playwright.Page;
-  readonly failures: Array<unknown>;
+  readonly failures: Array<RenderFinding>;
   readonly url: string;
   readonly stateUrl: string;
   readonly state: JsonRecord;
@@ -1931,26 +1878,6 @@ export const makeUser = (
 
   return user;
 };
-
-// Retained constructible because `website.ts` is the last caller.
-export const User: new (
-  end: UserEnd,
-  version: string,
-  pageDir?: string | null,
-  terminal?: TerminalView | null,
-) => User = function User(
-  end: UserEnd,
-  version: string,
-  pageDir: string | null = null,
-  terminal: TerminalView | null = null,
-) {
-  return makeUser(end, version, pageDir, terminal);
-} as unknown as new (
-  end: UserEnd,
-  version: string,
-  pageDir?: string | null,
-  terminal?: TerminalView | null,
-) => User;
 
 export interface TerminalDriver {
   readonly session: string;

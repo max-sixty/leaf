@@ -2,7 +2,7 @@
  * State drivers for code listings, diffs, worktrees, diagrams, tables, disclosures, and panes.
  */
 import type * as Playwright from "playwright-core";
-import { asBrowserFn, textField } from "../browser.ts";
+import { scrollSettled, settle, textField } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   assertPresent,
@@ -35,34 +35,31 @@ export async function capturedSource(page: Playwright.Page): Promise<void> {
   await page.locator("#bg-source-captures").scrollIntoViewIfNeeded();
 }
 
-export async function longSourceSelected(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function longSourceSelected(page: Playwright.Page): Promise<void> {
   await page.locator("#pr-prepared-diff-evidence > summary").click();
   const pre = page.locator("#pr-prepared-diff-source pre");
   await pre.scrollIntoViewIfNeeded();
-  await pre.evaluate(asBrowserFn("pre => { pre.scrollTop = 2400; }"));
-  await ctx.scrollSettled("#pr-prepared-diff-source pre");
-  const [start, end] = (await pre.evaluate(
-    asBrowserFn(`pre => {
-    const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
-    const at = (words) => {
+  await pre.evaluate((el) => {
+    el.scrollTop = 2400;
+  });
+  await scrollSettled(page, "#pr-prepared-diff-source pre");
+  const [start, end] = await pre.evaluate((el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const at = (words: string) => {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const index = node.data.indexOf(words);
+        const text = node as Text;
+        const index = text.data.indexOf(words);
         if (index < 0) continue;
         const range = document.createRange();
-        range.setStart(node, index);
-        range.setEnd(node, index + words.length);
-        return range.getBoundingClientRect().toJSON();
+        range.setStart(text, index);
+        range.setEnd(text, index + words.length);
+        const r = range.getBoundingClientRect();
+        return { left: r.left, top: r.top, height: r.height };
       }
+      throw new Error(`missing text ${words}`);
     };
-    return [at('from_slice'), at('stream')];
-  }`),
-  )) as [
-    { readonly left: number; readonly top: number; readonly height: number },
-    { readonly left: number; readonly top: number; readonly height: number },
-  ];
+    return [at("from_slice"), at("stream")] as const;
+  });
   await page.mouse.move(start.left + 1, start.top + start.height / 2);
   await page.mouse.down();
   await page.mouse.move(end.left + 1, end.top + end.height / 2, { steps: 6 });
@@ -117,10 +114,10 @@ export async function markdownPreviewScrolled(
   await ctx.expect(page.locator(panel)).toBeFocused();
   await page.keyboard.press("PageDown");
   await page.waitForFunction(
-    asBrowserFn("selector => document.querySelector(selector).scrollTop > 0"),
+    (selector: string) => (document.querySelector(selector)?.scrollTop ?? 0) > 0,
     panel,
   );
-  await ctx.scrollSettled(panel);
+  await scrollSettled(page, panel);
 }
 
 export async function dynamicRequestPreview(page: Playwright.Page): Promise<void> {
@@ -139,15 +136,12 @@ export async function diffFilter(
   await page.keyboard.press("Tab");
   await field.fill("no-match");
   await ctx.expect(field).toHaveValue("no-match");
-  await ctx.settle();
+  await settle(page);
 }
 
-export async function diffSeparator(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function diffSeparator(page: Playwright.Page): Promise<void> {
   await page.locator("#pr-key-hunk [data-separator]").first().scrollIntoViewIfNeeded();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function diffFileComment(
@@ -155,27 +149,29 @@ export async function diffFileComment(
   ctx: DriveContext,
 ): Promise<void> {
   const files = page.locator("#pr-exact-patch .lf-diff-file");
-  const longest = (await files.evaluateAll(
-    asBrowserFn(`files => {
-      const size = (file) => [...file.querySelector('.lf-diff-head').textContent
-        .matchAll(/[+\\u2212-](\\d+)/g)].reduce((sum, [, n]) => sum + +n, 0);
-      return files.indexOf(files.reduce((a, b) => (size(b) > size(a) ? b : a)));
-    }`),
-  )) as number;
+  const longest = await files.evaluateAll((els) => {
+    const size = (file: Element) =>
+      [
+        ...(file.querySelector(".lf-diff-head")?.textContent ?? "").matchAll(
+          /[+\u2212-](\d+)/g,
+        ),
+      ].reduce((sum, [, n]) => sum + Number(n), 0);
+    return els.indexOf(els.reduce((a, b) => (size(b) > size(a) ? b : a)));
+  });
   const file = files.nth(longest);
   await file.locator(".lf-diff-head").click();
   await file.locator(".lf-diff-line").first().waitFor();
-  await file.evaluate(
-    asBrowserFn("file => scrollTo(0, scrollY + file.getBoundingClientRect().top - 80)"),
-  );
-  await ctx.scrollSettled();
+  await file.evaluate((el) => {
+    scrollTo(0, scrollY + el.getBoundingClientRect().top - 80);
+  });
+  await scrollSettled(page);
   await file.locator(".lf-diff-file-comment").click();
   await ctx
     .expect(
       page.locator(".lf-anchored-comment-box .lf-anchored-comment-box-draft leaf-text"),
     )
     .toBeFocused();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function callTree(page: Playwright.Page): Promise<void> {
@@ -206,7 +202,9 @@ export async function codeNote(page: Playwright.Page): Promise<void> {
   await page
     .locator("lf-code .lf-code-source lf-note")
     .first()
-    .evaluate(asBrowserFn("note => note.scrollIntoView({block: 'center'})"));
+    .evaluate((note) => {
+      note.scrollIntoView({ block: "center" });
+    });
 }
 
 export async function codeCopyByPointer(page: Playwright.Page): Promise<void> {
@@ -267,14 +265,14 @@ export async function diffSourceByKeyboard(
   await ctx.expect(source).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
-    "document.querySelector('#dfg-scroll code[data-code]').scrollLeft > 0",
+    () => (document.querySelector("#dfg-scroll code[data-code]")?.scrollLeft ?? 0) > 0,
   );
 }
 
 export async function diffLongLines(page: Playwright.Page): Promise<void> {
-  await page
-    .locator("#dfg-wrap")
-    .evaluate(asBrowserFn("diff => diff.scrollIntoView({block: 'start'})"));
+  await page.locator("#dfg-wrap").evaluate((diff) => {
+    diff.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function diffFileReply(
@@ -299,9 +297,9 @@ export async function diffMovedReply(
   await diffFileReply(page, ctx);
   const sample = page.frameLocator("#dfg-sample iframe");
   const diff = sample.locator("#dfg-patch");
-  await ctx.run(stateDrivesInPage.call("moveOutlets", diff));
+  await stateDrivesInPage.call("moveOutlets", diff);
   await ctx.expect(diff.locator(".lf-page-thread")).toHaveCount(0);
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function diffFileResolvedClosed(
@@ -337,9 +335,11 @@ export async function diffLineThreads(
 ): Promise<void> {
   const diff = page.locator("#dfg-lines");
   await ctx.expect(diff.locator(".lf-page-thread")).toHaveCount(2);
-  await diff.evaluate(asBrowserFn("diff => diff.scrollIntoView({block: 'start'})"));
+  await diff.evaluate((el) => {
+    el.scrollIntoView({ block: "start" });
+  });
   await page.mouse.move(0, 0);
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function diffLineComment(
@@ -351,10 +351,10 @@ export async function diffLineComment(
   // (`annotations/composing/box.js`, `admits`).
   await page
     .locator("#dfg-lines .lf-page-thread", { hasText: "nothing caps it" })
-    .evaluate(
-      asBrowserFn("thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"),
-    );
-  await ctx.scrollSettled();
+    .evaluate((thread) => {
+      scrollBy(0, thread.getBoundingClientRect().top - 120);
+    });
+  await scrollSettled(page);
   const number = page
     .locator("#dfg-lines")
     .getByRole("button", { name: "Comment on src/sync/retry.py · new line 16" });
@@ -364,7 +364,7 @@ export async function diffLineComment(
   await ctx.expect(box).toBeFocused();
   await page.keyboard.insertText(LONG_DRAFT);
   await page.mouse.move(0, 0);
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function diffLineThreadWalked(
@@ -382,12 +382,12 @@ export async function diffLineThreadWalked(
   });
   for (let i = 0; i < 3; i += 1) {
     await page.keyboard.press("t");
-    if (await thread.evaluate(asBrowserFn("t => t.matches(':focus-visible')"))) break;
+    if (await thread.evaluate((t) => t.matches(":focus-visible"))) break;
   }
   await ctx
     .expect(page.locator("#dfg-lines .lf-page-thread:focus-visible"))
     .toHaveCount(1);
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function diffLineAnchoredCommentBox(
@@ -418,13 +418,11 @@ export async function paneFocused(page: Playwright.Page): Promise<void> {
 }
 
 const overNoteCutByPane = async (page: Playwright.Page): Promise<void> => {
-  await page.locator("#sort-source").evaluate(
-    asBrowserFn(`source => {
-      const note = document.getElementById('sort-source-note');
-      source.scrollTop += note.getBoundingClientRect().top
-        - source.getBoundingClientRect().top + 24;
-    }`),
-  );
+  await page.locator("#sort-source").evaluate((source) => {
+    const note = document.getElementById("sort-source-note")!;
+    source.scrollTop +=
+      note.getBoundingClientRect().top - source.getBoundingClientRect().top + 24;
+  });
   const box = assertPresent(await page.locator("#sort-source").boundingBox());
   await page.mouse.move(box.x + 120, box.y + 20);
 };
@@ -433,9 +431,9 @@ export async function aimCutByPane(page: Playwright.Page): Promise<void> {
   await overNoteCutByPane(page);
   await page.keyboard.down("Alt");
   await page.waitForFunction(
-    asBrowserFn(
-      "() => document.getElementById('sort-source-note')?.hasAttribute('data-lf-aimed')",
-    ),
+    () =>
+      document.getElementById("sort-source-note")?.hasAttribute("data-lf-aimed") ??
+      false,
   );
 }
 
@@ -448,36 +446,26 @@ export async function designLabelCutByPane(
   await ctx.expect(page.locator(".lf-inspect")).toContainText("sort-source-note");
 }
 
-export async function breakoutCaptionsScrolled(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await page.locator("table").evaluateAll(
-    asBrowserFn(`tables => tables.forEach(table => {
-      table.scrollLeft = table.dir === 'rtl' ? -table.scrollWidth : table.scrollWidth;
-    })`),
-  );
-  await ctx.settle();
+export async function breakoutCaptionsScrolled(page: Playwright.Page): Promise<void> {
+  await page.locator("table").evaluateAll((tables) => {
+    for (const table of tables) {
+      const htmlTable = table as HTMLTableElement;
+      htmlTable.scrollLeft =
+        htmlTable.dir === "rtl" ? -htmlTable.scrollWidth : htmlTable.scrollWidth;
+    }
+  });
+  await settle(page);
 }
 
-export async function tableScrolledSideways(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function tableScrolledSideways(page: Playwright.Page): Promise<void> {
   await page.locator("#security-deep-record > summary").click();
   const table = page.locator("#security-vendor-table");
-  await table.evaluate(
-    asBrowserFn(`table => {
-      table.scrollIntoView({block: 'center'});
-      table.scrollLeft = table.scrollWidth;
-    }`),
-  );
-  await ctx.scrollSettled("#security-vendor-table", "x");
-  if (
-    !(await table.evaluate(
-      asBrowserFn("table => table.hasAttribute('data-lf-more-before')"),
-    ))
-  ) {
+  await table.evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    el.scrollLeft = el.scrollWidth;
+  });
+  await scrollSettled(page, "#security-vendor-table", "x");
+  if (!(await table.evaluate((el) => el.hasAttribute("data-lf-more-before")))) {
     throw new Error("the table fits this window, so it has no far end to scroll to");
   }
 }
@@ -508,11 +496,8 @@ export async function hubWorkers(page: Playwright.Page): Promise<void> {
   await page.locator("#tree-w-1").scrollIntoViewIfNeeded();
 }
 
-export async function codeReaderFeedback(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function codeReaderFeedback(page: Playwright.Page): Promise<void> {
   await page.getByRole("tab", { name: "Comment on the code" }).click();
-  await ctx.settle();
+  await settle(page);
   await page.locator("#code-reader-feedback").scrollIntoViewIfNeeded();
 }

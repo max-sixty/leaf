@@ -1,26 +1,21 @@
 /**
  * Small Bun CLI bridge letting Python `leaf_dev` modules cross the selected arm's
  * live TypeScript `server/` boundaries (transaction admission, delivery/thread
- * actions, fork prompts, record/lease readings, Antigravity summary readings,
- * declaration completion, anchor capture, sample event selection, missing
- * candidate media discovery, and working data readings) without duplicating server
- * rules.
+ * actions, fork look/text readings, record/lease readings, Antigravity summary
+ * readings, anchor capture, missing candidate media discovery, and working data
+ * readings) without duplicating server rules.
  */
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { DateTime, Effect, Layer, Option, Path, Result, type Scope } from "effect";
+import { DateTime, Effect, Layer, Option, Result, type Scope } from "effect";
 import type * as ClaimsMod from "../../server/agents/claims.ts";
 import type * as DeliveryMod from "../../server/agents/delivery.ts";
 import type * as ForksMod from "../../server/agents/forks.ts";
 import type * as AntigravityMod from "../../server/agents/harnesses/antigravity.ts";
-import type * as InferenceTypesMod from "../../server/agents/inference/types.ts";
 import type * as LiveLayerMod from "../../server/agents/live-layer.ts";
-import type * as PageRepairMod from "../../server/agents/page-repair.ts";
 import type * as PresenceMod from "../../server/agents/presence.ts";
 import type * as SchemasMod from "../../server/agents/schemas.ts";
 import type * as SessionsMod from "../../server/agents/sessions.ts";
-import type * as SummaryForkMod from "../../server/agents/summary-fork.ts";
-import type * as ThreadTitlesMod from "../../server/agents/thread-titles.ts";
 import type * as ThreadMod from "../../server/agents/thread.ts";
 import type * as TurnEndCheckMod from "../../server/agents/turn-end-check.ts";
 import type * as FileLockMod from "../../server/platform/file-lock.ts";
@@ -28,7 +23,6 @@ import type * as LeasesMod from "../../server/platform/leases.ts";
 import type * as EventsMod from "../../server/records/events.ts";
 import type * as PageDataMod from "../../server/records/page-data.ts";
 import type * as ReaderMod from "../../server/records/reader.ts";
-import type * as ThreadsMod from "../../server/records/threads.ts";
 import type * as TransactionMod from "../../server/records/transaction.ts";
 import type * as EventEndpointMod from "../../server/serving/event-endpoint.ts";
 import type * as ServiceRecordMod from "../../server/serving/service-record.ts";
@@ -390,26 +384,6 @@ const dispatch = async (
       );
     }
 
-    case "data-publication-path": {
-      const [pageDir, source] = rest;
-      if (!pageDir || !source) {
-        throw new Error("data-publication-path requires <pageDir> <source>");
-      }
-      const [dataMod, filesMod] = await Promise.all([
-        loadArm<typeof DataMod>(arm, "source/data.ts"),
-        loadArm<typeof FilesMod>(arm, "storage/files.ts"),
-      ]);
-      return Effect.runPromise(
-        Effect.gen(function* () {
-          const pathService = yield* Path.Path;
-          return dataMod.DATA_SOURCE_RECORD.file(
-            pathService.join(pageDir, filesMod.DATA_DIR, `${source}.json`),
-            pathService,
-          );
-        }).pipe(Effect.provide(BunServices.layer)),
-      );
-    }
-
     case "hold-lease": {
       const [kind, target] = rest;
       if (!kind || !target) throw new Error("hold-lease requires <kind> <target>");
@@ -425,12 +399,8 @@ const dispatch = async (
           const leasePath =
             kind === "fork-lane"
               ? home.sessionLeasePath(target, "fork-lane")
-              : kind === "wait"
-                ? path.join(target, leasesMod.WAITER_LOCK)
-                : yield* Effect.die(new Error(`unknown lease kind: ${kind}`));
-          const held = yield* leases.takeLease(leasePath, {
-            supersede: kind === "fork-lane",
-          });
+              : yield* Effect.die(new Error(`unknown lease kind: ${kind}`));
+          const held = yield* leases.takeLease(leasePath, { supersede: true });
           if (Option.isNone(held)) {
             throw new Error(`lease ${leasePath} is already held`);
           }
@@ -459,14 +429,6 @@ const dispatch = async (
           Effect.provide(BunServices.layer),
         ),
       );
-    }
-
-    case "complete-declarations": {
-      const rawRegistries = await readStdinJson<Array<Record<string, unknown>>>();
-      const registryMod = await loadArm<typeof RegistryMod>(arm, "source/registry.ts");
-      const complete: typeof RegistryMod.completeDeclarations =
-        registryMod.completeDeclarations;
-      return rawRegistries.map((reg) => complete(structuredClone(reg)));
     }
 
     case "read-data": {
@@ -571,146 +533,6 @@ const dispatch = async (
         throw new Error(captured.failure.message);
       }
       return captured.success.anchor;
-    }
-
-    case "sample-events": {
-      const { html, events, selected } = await readStdinJson<{
-        html: string;
-        events: Array<EventsMod.EventRecord>;
-        selected: Array<string>;
-      }>();
-      const [htmlMod, threadsMod] = await Promise.all([
-        loadArm<typeof HtmlMod>(arm, "source/html.ts"),
-        loadArm<typeof ThreadsMod>(arm, "records/threads.ts"),
-      ]);
-      return threadsMod.sampleEvents(
-        htmlMod.parseSourceDocument(html),
-        events,
-        new Set(selected),
-      );
-    }
-
-    case "prompts": {
-      const input = await readStdinJson<{
-        journey: {
-          line: {
-            batch: DeliveryMod.DeliveryBatch;
-            running: Array<Record<string, unknown>>;
-          };
-          delivery: { id: string; batch: DeliveryMod.DeliveryBatch };
-        };
-        folded: DeliveryMod.DeliveryBatch;
-        summaryHint: { from: string; through: string };
-        turnEndPages: Array<TurnEndCheckMod.PageFacts>;
-        ask: { title: string; passage: string; text: string };
-        repairPage: string;
-        repairFindings: Array<PageRepairMod.RepairFindingItem>;
-        titlePassage: string;
-        titleOpening: string;
-      }>();
-      const [
-        deliveryMod,
-        forksMod,
-        summaryMod,
-        turnEndMod,
-        repairMod,
-        titlesMod,
-        inferenceMod,
-        registryMod,
-      ] = await Promise.all([
-        loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
-        loadArm<typeof ForksMod>(arm, "agents/forks.ts"),
-        loadArm<typeof SummaryForkMod>(arm, "agents/summary-fork.ts"),
-        loadArm<typeof TurnEndCheckMod>(arm, "agents/turn-end-check.ts"),
-        loadArm<typeof PageRepairMod>(arm, "agents/page-repair.ts"),
-        loadArm<typeof ThreadTitlesMod>(arm, "agents/thread-titles.ts"),
-        loadArm<typeof InferenceTypesMod>(arm, "agents/inference/types.ts"),
-        loadArm<typeof RegistryMod>(arm, "source/registry.ts"),
-      ]);
-      const kernelEvents = registryMod.kernelRegistry()["$events"] as Record<
-        string,
-        unknown
-      >;
-      const kernelComposed: RegistryMod.ComposedRegistry = {
-        ...registryMod.EMPTY_COMPOSED_REGISTRY,
-        $events: {
-          ...registryMod.EMPTY_COMPOSED_REGISTRY.$events,
-          handling: (kernelEvents["handling"] ??
-            {}) as RegistryMod.ComposedRegistry["$events"]["handling"],
-          answering: (kernelEvents["answering"] ??
-            {}) as RegistryMod.ComposedRegistry["$events"]["answering"],
-        },
-      };
-      const deliveryBatch = input.journey.delivery.batch;
-      const applyHandling: typeof DeliveryMod.applyHandlingClauses =
-        deliveryMod.applyHandlingClauses;
-      const handledResult = applyHandling(deliveryBatch, kernelComposed, new Set());
-      const presentedBatch = {
-        page: deliveryBatch.page,
-        ...(deliveryBatch.on_hold !== undefined
-          ? { on_hold: deliveryBatch.on_hold }
-          : {}),
-        threads: deliveryBatch.threads,
-        handling: handledResult.handling,
-        events: handledResult.events,
-      };
-
-      return Effect.runPromise(
-        Effect.gen(function* () {
-          const summary = yield* summaryMod.summaryPrompt(
-            forksMod.threadJson(input.folded),
-            input.summaryHint,
-          );
-          const turnEnd = yield* turnEndMod.forkPrompt(input.turnEndPages);
-          const writer = yield* turnEndMod.writerInstruction(
-            {
-              asks: [
-                {
-                  page: input.repairPage,
-                  title: input.ask.title,
-                  text: input.ask.text,
-                  passage: input.ask.passage,
-                  again: "",
-                  quote: "",
-                },
-              ],
-              findings: [],
-            },
-            null,
-            {},
-          );
-          if (writer.do !== "complete") {
-            throw new Error(`expected complete instruction, got ${writer.do}`);
-          }
-          const writerRequest = writer.request as {
-            system?: string;
-            prompt?: string;
-          };
-          return {
-            line: forksMod.linePrompt(
-              forksMod.threadJson(input.journey.line.batch),
-              input.journey.line.running,
-            ),
-            delivery: deliveryMod.inlineContext({
-              id: input.journey.delivery.id,
-              batches: [presentedBatch],
-            }),
-            summary,
-            "turn-end": turnEnd,
-            "turn-end-writer-system": writerRequest.system ?? "",
-            "turn-end-writer-request": writerRequest.prompt ?? "",
-            repair: repairMod.repairPrompt(input.repairPage, input.repairFindings),
-            "title-system": inferenceMod.answering(
-              titlesMod.TITLE_INSTRUCTIONS,
-              titlesMod.TITLE_OUTPUT_SCHEMA,
-            ),
-            "title-request": titlesMod.titleText(
-              input.titlePassage,
-              input.titleOpening,
-            ),
-          };
-        }).pipe(Effect.provide(BunServices.layer)),
-      );
     }
 
     default:

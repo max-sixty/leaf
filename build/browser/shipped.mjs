@@ -14,7 +14,7 @@
  *
  * A static import may name only a local path. Whether its target exists is a fact of
  * the served layout rather than of the bundle, and capturing a revision refuses a
- * missing one (`revision_artifact.captured_imports`).
+ * missing one (server/source/revisions.ts, `captureCandidateArtifact`).
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";

@@ -4,7 +4,13 @@
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsCharts from "../../../in_page/widgets_charts.ts";
-import { dispatchTouch, openDevtools, openPanelThread } from "../../harness/actions.ts";
+import {
+  centre,
+  dispatchTouch,
+  openDevtools,
+  openPanelThread,
+} from "../../harness/actions.ts";
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
@@ -39,6 +45,7 @@ interface ChartsWindow extends Window {
   chartResizeWatch?: ResizeObserver;
   shownAt?: number[];
   recording?: number;
+  firstInspection?: { readonly hidden: boolean; readonly title: string | null };
 }
 
 const CELLS = `<style>
@@ -2580,3 +2587,161 @@ test(
     }
   },
 );
+
+test("a pointer on a mark its offsets moved reads it where Plot draws it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "moved marks",
+      chartMarkup(
+        "moved",
+        `{ariaLabel: "moved", x: {domain: [0, 10]}, y: {domain: [0, 10]}, marks: [Plot.dot(
+          [{id: "p", x: 2, y: 2}, {id: "q", x: 5, y: 3}, {id: "r", x: 7, y: 6}],
+          {x: "x", y: "y", dx: 40, dy: -24, r: 6, title: "id"})]}`,
+        'data-height="200"',
+      ),
+    ),
+  );
+  await openPage(page, served.url);
+  const chart = page.locator("#moved");
+  const ring = chart.locator(".lf-chart-at circle");
+  await expect(chart.locator("[data-lf-plot=dot] circle")).toHaveCount(3);
+  for (const [n, name] of ["p", "q", "r"].entries()) {
+    const [x, y] = await centre(chart.locator("[data-lf-plot=dot] circle").nth(n));
+    await page.mouse.move(x + 3, y + 3);
+    await page.mouse.move(x, y);
+    await expect(page.locator(`${PREVIEW} .lf-preview-word`)).toHaveText(name);
+    const [ringX, ringY] = await centre(ring);
+    expectNear(ringX, x, 1.5, name);
+    expectNear(ringY, y, 1.5, name);
+  }
+});
+
+test.describe("merge film inspection", () => {
+  test.use({ watchShifts: true });
+
+  test("merge film inspection has touch and keyboard routes", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serveExample(serve, "wt-merge");
+    const context = await browser.newContext({
+      viewport: { width: 320, height: 844 },
+      hasTouch: true,
+    });
+    const page = await openPage(await context.newPage(), served.baseUrl);
+    const film = page.locator("lf-merge-film");
+    const inspector = film.locator(".film-inspect");
+    const inspectNext = film.getByRole("button", { name: "Inspect next element" });
+    const graph = film.locator("svg:visible");
+    const commits = graph.locator('g[data-label^="commit "]');
+    const first = commits.first();
+    const last = commits.last();
+    const labels = [
+      await first.getAttribute("data-label"),
+      await last.getAttribute("data-label"),
+    ] as const;
+    expect(labels[0]).not.toBe(labels[1]);
+
+    // Read at the frame after the click, which the click's result has to reach
+    // (AGENTS.md, "Responsiveness"), before later provider work can turn an initially
+    // empty response into an eventual success. A read in the click itself would see
+    // nothing in Firefox: Playwright's Firefox dispatches a tap's events from its own
+    // script, so the handlers' microtasks run only once the whole tap has dispatched.
+    await inspectNext.evaluate((button) => {
+      button.addEventListener(
+        "click",
+        () => {
+          requestAnimationFrame(() => {
+            const box = button
+              .closest("lf-merge-film")!
+              .querySelector<HTMLElement>(".film-inspect")!;
+            (window as ChartsWindow).firstInspection = {
+              hidden: box.hidden === true,
+              title: box.querySelector("strong")!.textContent,
+            };
+          });
+        },
+        { once: true },
+      );
+    });
+    await inspectNext.scrollIntoViewIfNeeded();
+    const inspectionTop = (await boxOf(inspectNext)).y;
+    await inspectNext.tap();
+    expectNear((await boxOf(inspectNext)).y, inspectionTop, 1);
+    await page.waitForFunction(
+      () => (window as ChartsWindow).firstInspection !== undefined,
+    );
+    expect(await page.evaluate(() => (window as ChartsWindow).firstInspection)).toEqual(
+      { hidden: false, title: labels[0] },
+    );
+
+    await inspectNext.press("Escape");
+    await expect(inspector).toBeHidden();
+    for (const [part, label] of [
+      [first, labels[0]!],
+      [last, labels[1]!],
+    ] as const) {
+      await part.locator("circle").tap();
+      await expect(inspector).toBeVisible();
+      await expect(inspector.locator("strong")).toHaveText(label);
+      await expect(inspector.locator("span")).toHaveText(
+        (await part.getAttribute("data-info"))!,
+      );
+      await expect(film.locator(".film-play")).toHaveText("Play");
+    }
+    await graph.tap({ position: { x: 3, y: 3 } });
+    await expect(inspector).toBeHidden();
+    await inspectNext.tap();
+    await expect(inspector).toBeVisible();
+    await expect(inspector.locator("strong")).toHaveText(labels[0]!);
+    expect((await boxOf(inspectNext)).height).toBeGreaterThanOrEqual(44);
+
+    // Cycling to worktree details keeps both the reader and the cycle control in view.
+    for (let i = 0; i < 9; i += 1) await inspectNext.tap();
+    await expect(inspector.locator("strong")).toHaveText("worktree ~/repo.feature");
+    const details = await boxOf(inspector);
+    expect(details.y).toBeGreaterThanOrEqual(0);
+    const readingBottom = await widgetsCharts.call("shownFoot", page);
+    expect(details.y + details.height).toBeLessThanOrEqual(readingBottom);
+    expect((await boxOf(inspectNext)).y).toBeGreaterThanOrEqual(0);
+
+    const play = film.locator(".film-play");
+    await play.focus();
+    const playTop = (await boxOf(play)).y;
+    await play.press("i");
+    expectNear((await boxOf(play)).y, playTop, 1);
+    await expect(inspector).toBeVisible();
+    await play.press("Escape");
+    await expect(inspector).toBeHidden();
+    await play.press("i");
+    await expect(inspector).toBeVisible();
+
+    const scrub = film.getByRole("slider", { name: "Film position" });
+    await scrub.focus();
+    await scrub.press("End");
+    await expect(inspector).toBeHidden();
+    await expect(play).toHaveText("Replay");
+    expect(Number(await scrub.inputValue())).toBeCloseTo(
+      Number(await scrub.getAttribute("max")),
+      5,
+    );
+    await scrub.press("Home");
+    await expect(scrub).toHaveValue("0");
+    await expect(play).toHaveText("Play");
+
+    await play.focus();
+    await play.press("ArrowRight");
+    await play.press("i");
+    await expect(inspector).toBeVisible();
+    await play.press("ArrowRight");
+    await expect(inspector).toBeHidden();
+    await play.press("i");
+    await expect(inspector).toBeVisible();
+    await film.locator(".film-settings summary").tap();
+    await film.getByLabel("--no-squash", { exact: true }).check();
+    await expect(inspector).toBeHidden();
+  });
+});

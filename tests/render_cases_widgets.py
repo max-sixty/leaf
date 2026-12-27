@@ -51,13 +51,6 @@ graph LR
 </pre></lf-diagram>
 """,
 )
-GENERIC_VISUAL_PAGE = leaf_page(
-    "registered visual parts",
-    """
-<h1 id="title">Registered visual parts</h1>
-<lf-test-visual id="visual"></lf-test-visual>
-""",
-)
 GENERIC_VISUAL_LAYER: dict[str, dict] = {
     "lf-test-visual": {
         "description": "A generic rendered visual used to exercise Leaf's package contract.",
@@ -73,20 +66,6 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
         "example": '<lf-test-visual id="visual"></lf-test-visual>',
     }
 }
-
-
-def visual_widgets(tag="lf-test-visual"):
-    """Serve the visual fixture as `tag`, so several tags can stand on one page."""
-    return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
-
-
-GENERIC_VISUAL_WIDGETS = visual_widgets()
-
-
-def prefixed_visual_layer(*prefixes):
-    """The generic visual, its parts bounded by `prefixes` instead."""
-    entry = GENERIC_VISUAL_LAYER["lf-test-visual"]
-    return {"lf-test-visual": {**entry, "visual": {"prefixes": list(prefixes)}}}
 
 
 # Every supported structural diagram whose authored ids reach a drawn box. State
@@ -291,35 +270,6 @@ LONG_LINE_DIFF_PAGE = leaf_page(
     + _filler("lead", 30)
     + '<lf-diff id="patch" source="review-patch"></lf-diff>'
     + _filler("tail", 30),
-)
-
-
-# Where the two things in the right margin stand, and how much of the board is over the
-# controls. The controls stand in the rail, and they hang off the column rather than out
-# of the rail's strip, so the strip's own edge says nothing about where they are.
-RAIL_BAND_PAGE = leaf_page(
-    "rail band",
-    """
-<h1 id="t">Release</h1>
-<lf-suggestion id="sug-copy">
-  <lf-old><p id="old-line">Refill every feeder each morning.</p></lf-old>
-  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>
-</lf-suggestion>
-<lf-board id="plan">
-  <lf-column id="r1" label="Todo"><lf-card id="rk1" label="One">    <strong>One</strong> <lf-suggestion id="sug-card">
-      <lf-old><p>By hand.</p></lf-old>
-      <lf-new><p>On the timer.</p></lf-new>
-    </lf-suggestion></lf-card></lf-column>
-  <lf-column id="r2" label="Doing"></lf-column>
-  <lf-column id="r3" label="Done"></lf-column>
-</lf-board>
-<p id="gap" style="margin-block: 600px">Prose far enough below the changes that no row
-reaches this part of the page.</p>
-<lf-board id="later">
-  <lf-column id="l1" label="Todo"><lf-card id="lk1" label="Two"><strong>Two</strong></lf-card></lf-column>
-  <lf-column id="l2" label="Done"></lf-column>
-</lf-board>
-""",
 )
 
 

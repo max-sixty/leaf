@@ -63,6 +63,8 @@ export class StateProjection {
   readonly inForce: ReadonlyMap<string, EventMap["action"]>;
   readonly ranks: ReadonlyMap<string, string>;
   readonly unsent: ReadonlyArray<EventMap["action"]>;
+  /** The user's latest actions that this layer's declarations no longer take. */
+  readonly stopped: ReadonlyArray<EventMap["action"]>;
 
   private _actionsByOwner?: Map<string, Array<ProjectedEntry>>;
   private _desiredByOwner?: Map<string, Array<ProjectedEntry>>;
@@ -77,6 +79,7 @@ export class StateProjection {
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
     readonly unsent?: ReadonlyArray<EventMap["action"]>;
+    readonly stopped?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
     this.reports = params.reports;
@@ -86,6 +89,7 @@ export class StateProjection {
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
     this.unsent = params.unsent ?? [];
+    this.stopped = params.stopped ?? [];
   }
 
   /** Standing actions by owning widget. */
@@ -291,7 +295,9 @@ export const stateProjection = (
   const standing = new Map<string, EventMap["action"]>(standingReversed);
 
   const actions = new Map<string, ProjectedEntry>();
+  const stopped: Array<EventMap["action"]> = [];
   for (const [key, { coordinate, event: winner }] of inForce.winners()) {
+    if (!classified.has(winner.id)) stopped.push(winner);
     if (!standing.has(winner.id)) continue;
     const cls = classified.get(winner.id);
     if (cls !== undefined) {
@@ -316,6 +322,7 @@ export const stateProjection = (
     inForce: standing,
     ranks,
     unsent: inForce.unsent().filter((action) => classified.has(action.id)),
+    stopped,
   });
 };
 
@@ -464,9 +471,7 @@ export const markupValue = (
 ): unknown => {
   const record = spec.record;
   if (record === undefined) return NO_RECORD;
-  if (record.kind === "position") {
-    throw new Error("a position is read against the whole fold: foldedPositions");
-  }
+  if (record.kind === "position") return byId.get(unit)?.holder?.attrs.id;
   if (record.kind === "attribute") {
     return [...(marks.get(record.attr!)?.get(unit) ?? [])];
   }

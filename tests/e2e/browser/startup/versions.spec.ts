@@ -38,6 +38,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { tellOfEdits } from "../drafts/helpers.ts";
 import { expectPreviewWords } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -106,6 +107,7 @@ test("restating a widget is how a version takes the pen back", async ({
   await expect(page.getByRole("button", { name: /^Show Rewritten/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
+  await tellOfEdits(page, served);
   const corrected = "Run the migration after deploying — it needs the new column.";
   await served.publish(
     2,

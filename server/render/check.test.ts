@@ -1,5 +1,7 @@
 /**
  * Real-Chromium end-to-end tests for `server/render/*`.
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

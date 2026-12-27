@@ -1,5 +1,4 @@
-/* What tests/e2e/browser/controls/previews.spec.ts and its journeys namesake read inside
-   the page. */
+/* What tests/e2e/browser/controls/previews.spec.ts reads inside the page. */
 import {
   chosenGrouping,
   documentRuntime,

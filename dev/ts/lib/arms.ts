@@ -54,8 +54,11 @@ export const authoredFlag = Flag.Boolean("authored").pipe(
   Flag.withDescription("Build the base's pages from its own authored sources."),
 );
 
-export const armEntries = (arms: Arms): ReadonlyArray<readonly [ArmName, Arm]> =>
-  arms.base
+export const armEntries = <T>(arms: {
+  readonly base?: T;
+  readonly head: T;
+}): ReadonlyArray<readonly [ArmName, T]> =>
+  arms.base !== undefined
     ? [
         ["base", arms.base],
         ["head", arms.head],
@@ -414,8 +417,9 @@ export const armSource = Effect.fn("arms.armSource")(function* (
     return yield* userError("--authored needs a source inside this checkout");
   }
   const own = path.join(arms.base.directory, rel);
+  yield* refreshComposition(own);
   if (!fs.existsSync(own)) {
-    yield* refreshComposition(own);
+    return yield* userError(`${rel} is not present in the base arm`);
   }
   return own;
 });

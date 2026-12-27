@@ -21,17 +21,28 @@ export const tryAsync = <A>(
 ): Effect.Effect<A, CliError.UserError> =>
   Effect.tryPromise({ try: fn, catch: asUserError });
 
+/** Decode a JSON string against an Effect Schema synchronously, throwing `CliError.UserError`. */
+export const decodeJsonSync = <
+  S extends Schema.Top & { readonly DecodingServices: never },
+>(
+  schema: S,
+  text: string,
+  label?: string,
+): S["Type"] => {
+  try {
+    return Schema.decodeSync(Schema.fromJsonString(schema))(text);
+  } catch (err) {
+    throw userError(label ? `${label}: ${errorMessage(err)}` : errorMessage(err), err);
+  }
+};
+
 /** Decode a JSON string against an Effect Schema into `CliError.UserError`. */
 export const decodeJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
   schema: S,
   text: string,
   label?: string,
 ): Effect.Effect<S["Type"], CliError.UserError> =>
-  Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
-    Effect.mapError((err) =>
-      userError(label ? `${label}: ${errorMessage(err)}` : errorMessage(err), err),
-    ),
-  );
+  tryUser(() => decodeJsonSync(schema, text, label));
 
 const DeliveryOutputSchema = Schema.Struct({
   ...DeliveryReadResultSchema.fields,
@@ -47,6 +58,9 @@ const DeliveryOutputSchema = Schema.Struct({
     }),
   ),
 });
+
+export const decodeDeliveryJsonSync = (text: string) =>
+  decodeJsonSync(DeliveryOutputSchema, text, "delivery JSON");
 
 export const decodeDeliveryJson = (
   text: string,

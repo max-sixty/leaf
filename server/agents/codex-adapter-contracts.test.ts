@@ -4,9 +4,8 @@
  * state machine (`server/agents/codex.ts`, `codex-adapter.ts`, `codex-dialog.ts`,
  * `codex-transcript.ts`, `hook-transport.ts`, `hooks.ts`, `delivery.ts`).
  *
- * Covers the uncovered contracts retired from `tests/model/test_codex_adapter.py`
- * without overlapping `server/integration/codex-adapter.test.ts` or
- * `server/agents/hooks.test.ts`. Runs deterministically with `TestClock`, fake
+ * Covers what `server/integration/codex-adapter.test.ts` and
+ * `server/agents/hooks.test.ts` leave out. Runs deterministically with `TestClock`, fake
  * `ChildProcessSpawner`, and fake local Unix App Server.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -608,7 +607,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           const saved = yield* t.saveDraft("Pay by 15 January.");
           assert.isFalse(yield* t.adapterStep());
           assert.deepStrictEqual(t.queued, []);
-          yield* t.begin();
+          assert.deepStrictEqual(inlinedIds(yield* t.begin()), [saved.id]);
           assert.deepStrictEqual(yield* offered(), []);
           assert.deepStrictEqual(
             yield* withPageTransaction(t.pageDir, {}, (txn) =>
@@ -618,7 +617,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           );
 
           const asked1 = yield* t.comment("Please send it.");
-          assert.deepStrictEqual(yield* offered(), [saved.id, asked1.id]);
+          assert.deepStrictEqual(yield* offered(), [asked1.id]);
           const later = yield* t.saveDraft("Pay by 17 January.");
           assert.deepStrictEqual(yield* offered(), []);
           const asked2 = yield* t.comment("And this one.");

@@ -242,7 +242,7 @@ import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
-import { floatingGeometry, positioningScale } from "./floating.js";
+import { floatingUi as ui, positioningScale } from "./floating.js";
 
 
 
@@ -260,7 +260,6 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 // One fresh mechanical reading for the editor and the card it becomes. Resolving the
 // durable subject or passage remains with the caller; both surfaces read its boxes here.
-
 
 
 
@@ -410,7 +409,7 @@ export function commentAttachment({
   // SVG line does, and still supplies the geometry fallback below.
   const near = attachmentClearance(target, point);
   if (!near) return null;
-  const { element, extent } = near;
+  const { extent } = near;
   const first = passage?.attachment;
   // A passage whose words are hidden (`!first`, as inside an open draft) has no drawn
   // box to anchor to, so `context` falls back to `target` along with `row` and `column`.
@@ -436,7 +435,6 @@ export function commentAttachment({
     ...near,
     ...beside,
     contextNode: context,
-    geometry: floatingGeometry([element, context]),
     row: (first ?? extent).top,
     firstRow: held ? extent.top : first.top,
     lastRow: held ? extent.bottom : first.top,
@@ -457,7 +455,6 @@ export function windowCorner()             {
   return {
     element,
     contextNode: element,
-    geometry: floatingGeometry([element]),
     clear: corner,
     extent: corner,
     room: NO_ROOM,
@@ -477,7 +474,6 @@ export function commentReference(place            , reference                 ) 
   return {
     contextElement: place.element,
     contextNode: place.contextNode,
-    geometry: place.geometry,
     getBoundingClientRect: () => reference,
   };
 }
@@ -970,7 +966,6 @@ export function commentPlacement() {
   };
   function options(
     side      ,
-    ui                                             ,
     {
       clear,
       extent = clear,
@@ -1446,7 +1441,7 @@ export function commentPlacement() {
       column = null,
       scroller,
       element,
-      context = element,
+      contextNode = element,
       coarse = false,
     }
 
@@ -1497,7 +1492,7 @@ export function commentPlacement() {
         forget();
       } else if (!input && opened) {
         // The scroll the surface asked for (`scrolled`) is no landing of the input's.
-        opened.starts = startsUnder(context ?? element, scroller);
+        opened.starts = startsUnder(contextNode ?? element, scroller);
       }
       input = key;
       // A choice is fresh where it picks the side. The surface is opening until it
@@ -1510,7 +1505,7 @@ export function commentPlacement() {
       if (
         opened &&
         opened.input === inputCount() &&
-        startsUnder(context ?? element, scroller) > opened.starts
+        startsUnder(contextNode ?? element, scroller) > opened.starts
       ) {
         opened = null;
         reopened = true;
@@ -1532,7 +1527,7 @@ export function commentPlacement() {
       if (fresh)
         opened = {
           input: inputCount(),
-          starts: startsUnder(context ?? element, scroller),
+          starts: startsUnder(contextNode ?? element, scroller),
         };
       const elementLine =
         side === "bottom" ? clear.bottom : side === "top" ? clear.top : extent.top;

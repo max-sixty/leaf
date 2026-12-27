@@ -280,6 +280,16 @@ const makeTestPage = (options: TestPageOptions = {}) =>
         });
       });
 
+    const tellAgent = ({ id }: EventRecord) =>
+      user({
+        kind: "pickup",
+        author: "page",
+        events: [id],
+        phase: "opened",
+        session: null,
+        turn: null,
+      });
+
     const decide = (outcome: string, widget = "sug-refill") =>
       Effect.gen(function* () {
         return yield* user({
@@ -354,6 +364,7 @@ const makeTestPage = (options: TestPageOptions = {}) =>
       activate,
       owedAnswers,
       editDraft,
+      tellAgent,
       decide,
       leaveDrawing,
       checkRelocated,
@@ -1310,7 +1321,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       yield* restateReopened(SUGGESTED.replace("</main>", "<p>Alpha</p></main>"), null);
 
       const p3 = yield* makeTestPage({ html: DRAFTED });
-      yield* p3.editDraft("Alpha");
+      yield* p3.tellAgent(yield* p3.editDraft("Alpha"));
       const [r3] = yield* p3.comment("Discuss this.", {
         element: "note",
         quote: "Alpha",
@@ -1511,7 +1522,9 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
     "retracts an edit on restated draft via stamp, read activation, or reply activation",
     function* () {
       const pStamp = yield* makeTestPage({ html: DRAFTED });
-      yield* pStamp.editDraft("Adds --dry-run to purge and rebuild only.");
+      yield* pStamp.tellAgent(
+        yield* pStamp.editDraft("Adds --dry-run to purge and rebuild only."),
+      );
       yield* pStamp.writeHtml(RESTATED);
       yield* pStamp.stamp("took the pen back");
       expect(yield* pStamp.unplaced("the rest apply live")).toBeNull();
@@ -1521,7 +1534,9 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
 
       for (const publisher of ["read", "reply"] as const) {
         const p = yield* makeTestPage({ html: DRAFTED });
-        yield* p.editDraft("Adds --dry-run to purge and rebuild only.");
+        yield* p.tellAgent(
+          yield* p.editDraft("Adds --dry-run to purge and rebuild only."),
+        );
         const asked = yield* p.user({
           kind: "comment",
           revision: 1,

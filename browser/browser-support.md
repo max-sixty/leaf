@@ -28,9 +28,10 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   it never stops at a wide table or diagram that scrolls: click it, then use the arrow
   keys. Find in page opens a fold that holds a match but may not scroll to it. Option
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
-  slides differ as they do in Firefox. When something above what you're reading is hidden
-  or shown, the page can jump by its height; before Safari 27, so can anything above that
-  grows or shrinks.
+  slides differ as they do in Firefox. An answer that arrives above what you're reading
+  leaves it in place, but when something above is hidden or shown, the page can jump by
+  its height. Before Safari 27 it also jumps when a picture above loads late, or when an
+  answer arrives above as you scroll.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
@@ -603,9 +604,9 @@ each form once Leaf gives up the browsers that need it.
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
   on words names their element.
-- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/), so whatever changes
-  height above the window moves what the user reads. A new version still returns them to
-  their place (`features/version-continuity.ts`, `restoreView`).
+- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/). Leaf keeps the
+  reader's words in place across its own draws and new versions, but not while the page
+  scrolls, nor when a late picture or a page's own script changes the height above.
 
 `test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
 18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
@@ -754,11 +755,13 @@ While a page shows a box placed by `anchor()`, `anchor-size()` or `position-area
 lets a change of height above the window move what the user reads. It skips noting where
 they are for a layout it runs inside a style update
 ([`LocalFrameView::willDoLayout`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp)),
-which such a box needs. The floating panel is one, on every page. Leaf leaves this as it
-is. On a Leaf page only setting or clearing `hidden` moved the reader: growing, adding,
-removing or rewording a box, or hiding it by a class, did not, and nor did anything on a
-page with no Layout. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is
-what brings `hidden` to it.
+which such a box needs. The floating panel is one, on every page. An answer that also
+changes the panel comes in such a layout, so Leaf has a layout of its own run before it
+draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
+
+Leaf leaves the other case as it is: setting or clearing `hidden` on a box above the
+reader. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is what brings it
+to this.
 `test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place` is marked to fail in
 WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a plain
 page: scroll past a tall box, hide it, and read whether the text moved, with and without

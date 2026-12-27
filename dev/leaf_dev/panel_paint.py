@@ -1,8 +1,8 @@
 """Read the icon's mark and focus outline from captured pixels.
 
 Geometry alone misses clipping and compositor paint defects. The floating panel's
-settled check (`tests/browser/test_render_floating_panel.py`) reads these colour bounds
-once the motion ends. The screencast fold/unfold probe journey lives in
+settled check (`tests/e2e/browser/floating-panel/fold-and-motion.spec.ts`) reads these
+colour bounds once the motion ends. The screencast fold/unfold probe journey lives in
 `dev/ts/panel-paint.ts`:
 
     uv run leaf-dev probe SOURCE --journey dev/ts/panel-paint.ts [--base]

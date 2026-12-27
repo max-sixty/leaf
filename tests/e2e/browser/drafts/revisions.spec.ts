@@ -1,5 +1,6 @@
 /** What a new version or an arriving edit leaves of each open editor: its words, caret,
  *  focus and session, and the revision a draft aims at. */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
@@ -10,6 +11,7 @@ import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts"
 import {
   openPanelThread,
   openThreads,
+  PANEL_THREAD,
   panelField,
   textField,
   writeField,
@@ -20,6 +22,7 @@ import { JOURNEY_V1, NOTED_PAGE } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   closePanelMenu,
+  holdRoutes,
   oneFrame,
   openPage,
   pressDraftControl,
@@ -41,9 +44,11 @@ import {
   postDraftEdit,
   press,
   selectWords,
+  storedDraft,
   storedDraftText,
   tabDrafts,
   withContext,
+  writeDraftElsewhere,
 } from "./helpers.ts";
 
 interface RevWindow extends Window {
@@ -1068,4 +1073,109 @@ test("saving into a section that has gone keeps words and moves them to Drafts o
   await waitForRevision(page, 2);
   await openThreads(page);
   await expect(page.locator(".lf-fp-draft")).toContainText("Four on deck.");
+});
+
+test("executable revision keeps a reply where it was written", async ({
+  page,
+  serve,
+}) => {
+  // A reply the user writes in the floating panel's view of a thread goes on there,
+  // with its words and selection, through a revision that reloads the page, rather
+  // than moving into a card beside the thread's passage.
+  const served = await serve(editingSource("before"));
+  await openPage(page, served.baseUrl);
+  await openEditor(page, "reply");
+  const root = String(
+    (await served.readEvents()).find((event) => event.kind === "comment")!["id"],
+  );
+  await page.keyboard.press("Escape");
+  await openPanelThread(page, root);
+  const reply = panelField(page);
+  await reply.focus();
+  await expect(reply).toHaveAttribute("name", "reply");
+  await writeField(reply, "Words written in the panel's view.");
+  await setBackward(reply, 6, 13);
+  const before = await editingRead(reply);
+
+  await replaceDoc(page, served);
+  await expect(page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`)).toBeVisible();
+  await expect(reply).toBeFocused();
+  expect(await editingRead(reply)).toEqual(before);
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+});
+
+test("executable revision whose reply another tab cleared returns to the entry", async ({
+  page,
+  serve,
+}) => {
+  // A revision that reloads the page while the user writes a reply, whose words
+  // another tab clears before the reload arrives, still returns the user to the entry:
+  // the thread they were in opens again, though no words are left to put back.
+  const served = await serve(editingSource("before"));
+  await openPage(page, served.baseUrl);
+  const editor = await openEditor(page, "reply");
+  const root = String(
+    (await served.readEvents()).find((event) => event.kind === "comment")!["id"],
+  );
+  await writeField(editor, "Words another tab clears.");
+  const replyCtx = (await tabDrafts.call("focusedDraft", page))!.context;
+  const written = await storedDraft(page, replyCtx);
+  expect(written?.text).toBe("Words another tab clears.");
+
+  // The reload's document waits until the words are cleared, so it is served the
+  // drafts as they stand then (runtime/records/drafts.js, `lf-drafts`).
+  await holdRoutes(page, "**_leaf-revision**", async (held) => {
+    await served.publish(2, editingSource("after"), "Change the module");
+    await told(page);
+    // Open latest returns without waiting on the reload it starts, which waits here on
+    // the held document.
+    await openLatest(page);
+    await held;
+    const response = await page.request.post(
+      `${new URL(page.url()).origin}/api/draft`,
+      {
+        data: {
+          context: replyCtx,
+          expect: written?.attempt ? [written.attempt] : [],
+          record: { attempt: crypto.randomBytes(16).toString("hex"), text: "" },
+        },
+      },
+    );
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({ written: true });
+    await response.dispose();
+  });
+  await waitForRevision(page, 2);
+  await expect(page.locator(`.lf-page-thread[data-lf-thread="${root}"]`)).toBeVisible();
+});
+
+test("executable revision does not restore a new draft generation", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(editingSource("before"));
+  await openPage(page, served.baseUrl);
+  const editor = await openEditor(page, "reply");
+  await writeField(editor, "Old reply generation with selected words.");
+  await setBackward(editor, 4, 9);
+  const editing = (await tabDrafts.call("focusedDraft", page))!;
+  // Another tab writes the same words as a new generation, which this document hears
+  // only when the next one arrives with it.
+  await page.route("**/api/drafts", refuse);
+  await writeDraftElsewhere(page, editing.context, editing.words);
+  const attempt = (await storedDraft(page, editing.context))!.attempt;
+  await replaceDoc(page, served);
+  // The entry's record still puts the user back in the reply, which now holds the
+  // other tab's generation: the words come from the drafts store, never the handoff.
+  const arrived = (await tabDrafts.call("focusedDraft", page))!;
+  expect(arrived.context).toBe(editing.context);
+  expect(arrived.attempt).toBe(attempt);
+  expect(arrived.words).toBe(editing.words);
+  await expect(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+  ).not.toBeVisible();
+  const actual = await storedDraft(page, editing.context);
+  expect(actual).not.toBeNull();
+  expect(actual!.attempt).toBe(attempt);
+  expect(actual!.text).toBe(editing.words);
 });

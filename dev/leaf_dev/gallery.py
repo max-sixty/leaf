@@ -1,28 +1,15 @@
 """A Leaf page of captures, as `leaf-dev eval report`'s before and after writes one.
 
-A capture is cut to the box around what a case is about (`frame`), the same box
-on every arm so a pair lines up, and marks it (`marked`) before it reaches the page. The page
-holds it under its content name (`media`), as `leaf page media` would, so a page built
-from one run and copied into another keeps its images. Two arms' captures of one case
-are an `lf-shot` pair, and one arm's an image (`shot`); `compared` says which cases the
-base draws otherwise. The page around them is a
-reading column (`page`), or another Layout, which a command's own styles widen where
-its tiles need it.
+Two arms' captures of one case are an `lf-shot` pair, and one arm's an image (`shot`);
+`marked` and `edges` annotate boxes on a capture; and `page` wraps them in a reading
+column or another layout.
 """
 
 from collections.abc import Iterable
 from html import escape
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
-
-from leaf_dev.page_io import MEDIA_DIR, write_media
-
-
-def media(directory: Path, data: bytes) -> str:
-    """Write the PNG `data` into a page's media `directory` under its content name, and
-    return the path the page reads it by."""
-    return f"/{MEDIA_DIR}/{write_media(directory, data, '.png')}"
+from PIL import Image, ImageDraw
 
 
 def shot(id: str, alt: str, before: str | None, after: str) -> str:
@@ -33,52 +20,6 @@ def shot(id: str, alt: str, before: str | None, after: str) -> str:
         return f'<a href="{after}"><img src="{after}" alt="{alt}"></a>'
     return (
         f'<lf-shot id="{id}" before="{before}" after="{after}" alt="{alt}"></lf-shot>'
-    )
-
-
-def compared(
-    names: Iterable[str], head: dict[str, Path], base: dict[str, Path] | None
-) -> tuple[set[str], str]:
-    """Which of `names` the base draws otherwise than this tree, given each arm's
-    capture by name, and the line that says so at the head of the page: none without a
-    base, else that nothing changed or a link to each changed case's figure, which
-    takes its name as its id. A case changed where only one arm has a capture of it, or
-    where the two differ in size or in any pixel."""
-    if base is None:
-        return set(), ""
-
-    def differs(one: Path, other: Path) -> bool:
-        with Image.open(one) as a, Image.open(other) as b:
-            return (
-                a.size != b.size
-                or ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
-                is not None
-            )
-
-    changed = {
-        name
-        for name in names
-        if (name in head) != (name in base)
-        or (name in head and differs(head[name], base[name]))
-    }
-    if not changed:
-        return changed, "<p>Nothing changed.</p>"
-    links = ", ".join(f'<a href="#{name}">{name}</a>' for name in sorted(changed))
-    return changed, f"<p>Changed: {links}.</p>"
-
-
-def frame(
-    boxes: Iterable[dict], pad: float, width: float, height: float
-) -> tuple[float, float, float, float]:
-    """The `(left, top, right, bottom)` box around `boxes`, each given as `{left, top,
-    right, bottom}`, grown by `pad` on every side and kept inside a capture `width`
-    by `height`."""
-    boxes = list(boxes)
-    return (
-        max(0, min(box["left"] for box in boxes) - pad),
-        max(0, min(box["top"] for box in boxes) - pad),
-        min(width, max(box["right"] for box in boxes) + pad),
-        min(height, max(box["bottom"] for box in boxes) + pad),
     )
 
 

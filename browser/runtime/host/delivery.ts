@@ -9,6 +9,7 @@
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {
+  AtomRegistry,
   Context,
   Effect,
   FiberHandle,
@@ -28,9 +29,12 @@ import {
   type ServerClientService,
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
+import { fromDraft } from "../records/drafts.js";
+import { notSent } from "../records/undo.js";
 import type { Command, Event } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
 import type { DeliveryHandle, createPendingLedger } from "../records/pending/state.js";
@@ -123,7 +127,9 @@ function createDelivery({
   serverClient,
   errors,
   runDrain,
+  read,
 }: DeliveryOptions & {
+  read: AtomRead;
   unreachable: () => boolean;
   serverClient: ServerClientService;
   errors: ErrorsService;
@@ -162,12 +168,16 @@ function createDelivery({
       const outcome = outcomeOf(answered, event.attempt);
       if (outcome && "logged" in outcome)
         return { accepted: outcome.logged, state: answered.state };
-      if (outcome)
+      if (outcome) {
+        // Words from a draft return to their box, which shows what was refused.
+        const one = applicationState.entry(event.attempt);
+        const act = one && !fromDraft(event.attempt) && notSent(read, one);
         return {
           accepted: null,
           state: answered.state,
-          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
         };
+      }
       retrying(waits);
       return yield* new DeliveryRetry({});
     });
@@ -322,6 +332,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const notifications = yield* Notifications;
+        const registry = yield* AtomRegistry.AtomRegistry;
         const unreachable = () => readApplication().reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
         const { drain, drainEffect } = createDelivery({
@@ -330,6 +341,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           serverClient,
           errors,
           runDrain,
+          read: (atom) => registry.get(atom),
         });
         return {
           drain: (sent) => {

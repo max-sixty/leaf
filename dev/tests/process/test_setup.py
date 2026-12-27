@@ -65,7 +65,7 @@ sys.exit(17 if os.environ["SETUP_FAIL"] in (key, args[-1]) else 0)
         path.write_text(installer)
         path.chmod(0o755)
     bun = tools / "bun"
-    bun.write_text("#!/bin/sh\necho 1.4.5\n")
+    bun.write_text("#!/bin/sh\necho 1.5.0\n")
     bun.chmod(0o755)
     caller = tmp_path / "caller.py"
     caller.write_text("""
@@ -230,12 +230,12 @@ def _isolate_bun_env(
     return tools, home
 
 
-OLDER_BUN = "echo 1.3.5"
+OLDER_BUN = "echo 1.4.5"
 
 
 def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypatch):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
-    _write_stub(tools / "bun", "echo 1.4.5")
+    _write_stub(tools / "bun", "echo 1.5.0")
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(setup_cmd, "run", lambda *cmd, **_: calls.append(cmd) or 0)
 
@@ -254,7 +254,7 @@ def test_ensure_bun_installs_when_missing_or_older(tmp_path, monkeypatch, existi
 
     def fake_run(*cmd: str, **_: object) -> int:
         calls.append(cmd)
-        _write_stub(home / ".bun" / "bin" / "bun", "echo 1.4.5")
+        _write_stub(home / ".bun" / "bin" / "bun", "echo 1.5.0")
         return 0
 
     monkeypatch.setattr(setup_cmd, "run", fake_run)
@@ -271,7 +271,7 @@ def test_ensure_bun_skips_install_if_updated_before_lock(tmp_path, monkeypatch):
     real_flocked = setup_cmd.flocked
 
     def upgrade_while_waiting(lock_path: Path):
-        _write_stub(bun, "echo 1.4.5")
+        _write_stub(bun, "echo 1.5.0")
         return real_flocked(lock_path)
 
     monkeypatch.setattr(setup_cmd, "flocked", upgrade_while_waiting)
@@ -289,5 +289,5 @@ def test_ensure_bun_raises_launchers_refusal_when_still_below_floor(
     _write_stub(tools / "bun", OLDER_BUN)
     monkeypatch.setattr(setup_cmd, "run", lambda *_, **__: 0)
 
-    with pytest.raises(click.ClickException, match=r"1\.4\.5.*1\.3\.5"):
+    with pytest.raises(click.ClickException, match=r"1\.5\.0.*1\.4\.5"):
         setup_cmd.ensure_bun()

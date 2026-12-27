@@ -1053,8 +1053,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             run <code>claude plugin update leaf@leaf</code>, then
             <code>/reload-plugins</code> in an open session. To update in Codex, quit it
             and run the command below, which replaces <code>~/.codex/leaf</code> once
-            the new copy has unpacked. Then start Codex again straight away and choose
-            “Trust all and continue”.
+            the new copy has unpacked. Then start Codex again within a minute and choose
+            “Trust all and continue”, or the page of the session you quit goes on
+            looking as if Codex were there. In Antigravity, run
+            <code>agy plugin install https://github.com/max-sixty/leaf</code> again.
           </p>
           <pre
             id="machine-update-codex"
@@ -1148,15 +1150,16 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </table>
         </div>
         <p id="harness-sandbox">
-          If your agent sandboxes commands, it asks your permission before running
-          Leaf’s commands outside the sandbox. Claude Code asks once a session, and
-          Antigravity for every command.
+          If your agent sandboxes commands, it may ask your permission before running
+          Leaf’s commands outside the sandbox. Claude Code asks once a session.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
           >
           gives each agent’s setting to stop it asking, and what that allows. Apart from
-          the sandbox, Claude Code’s auto mode rarely asks about Leaf’s commands. In its
+          the sandbox, Claude Code and Antigravity rarely ask about Leaf’s commands in
+          their auto modes, though Antigravity asks before it writes the page’s file.
+          Antigravity’s default mode asks about every command, and in Claude Code’s
           manual mode you approve most of them. Leaf’s skill allows the ones that only
           read or change a page, but Claude usually writes them in a line that also sets
           a variable or runs something else, and Claude Code asks about those.

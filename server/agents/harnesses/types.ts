@@ -64,7 +64,7 @@ const HookPayloadSchema = Schema.StructWithRest(
     transcriptPath: Schema.optional(Schema.NullOr(Schema.String)),
     invocationNum: Schema.optional(Schema.NullOr(Schema.Finite)),
     terminationReason: Schema.optional(Schema.NullOr(Schema.String)),
-    continuationActive: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    executionNum: Schema.optional(Schema.NullOr(Schema.Finite)),
     // `--fork` report fields
     turn_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
     basis: Schema.optional(Schema.NullOr(HookBasisSchema)),

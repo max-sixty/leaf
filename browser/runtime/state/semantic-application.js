@@ -161,16 +161,6 @@ function advance(
   return { ...entry, state, admitted: entry.admitted ?? admitted };
 }
 
-/** Whether two actions set the same part of a widget, as admission has it
- *  (`unreadActionError` in server/records/admission.ts). */
-const setsSamePart = (one                            , other                 ) => {
-  const { widget } = other.e;
-  if (one.e.widget !== widget) return false;
-  return one.unit === other.unit
-    ? one.spec.unsent === other.spec.unsent
-    : [one.unit, other.unit].includes(widget);
-};
-
 
 
 
@@ -1313,24 +1303,17 @@ export function createSemanticApplication({
         launching,
         widget: concerned,
       };
-      if (added.event.kind === "action" && before.authoritative)
+      if (added.event.kind === "action" && before.authoritative) {
         // What the widget showed: an unanswered action it draws from hides what the log
-        // has of that part since, and one an earlier page made comes with its own.
+        // has at its coordinate since, and one an earlier page made comes with its own.
+        const drawn = before.effective.projection.desired.get(added.coordinate ?? "");
+        const over = before.unresolved.find(({ localId: id }) => id === drawn?.e.id);
         added.event.through_seq = Math.min(
           before.authoritative.browser.basis.through_seq,
-          ...[
-            added.event,
-            ...before.unresolved.flatMap((one) =>
-              DRAWN_LOCALLY.has(one.state) &&
-              !before.effective.undone.has(one.localId) &&
-              one.projection &&
-              projection &&
-              setsSamePart(one.projection, projection)
-                ? [one.event]
-                : [],
-            ),
-          ].map((act) => (act                            ).through_seq ?? Infinity),
+          added.event.through_seq ?? Infinity,
+          (over?.event                                  )?.through_seq ?? Infinity,
         );
+      }
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

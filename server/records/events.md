@@ -284,8 +284,8 @@ changing the page's layer can't reinterpret a document the user already acted on
 action is refused if another browser's set the same `unit`, or if either of the two sets
 the widget whole, when the other came after the last `seq` its widget showed the user
 (`through_seq`) and hasn't been taken back. That is the last its tab had read, but a
-widget shows the user's own unanswered act over anything the tab reads later, so an act
-made meanwhile on the same part carries that one's. An `attempt` starts with its browser's id.
+widget shows the user's own unanswered act over anything the tab reads later, so another
+act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
 Unsent work on a whole widget, as a form's settings, is exempt. What a later reader
 couldn't recover without that vocabulary, admission records in the `meaning` of each
 `action` and `report`:

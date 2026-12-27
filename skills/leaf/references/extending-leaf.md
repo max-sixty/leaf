@@ -89,7 +89,8 @@ yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
 ## Widget components and lifecycle
 
 A widget is an Effect UI component that its module exports as `default` through
-`defineWidget`. Keep `init(props)`, `update` and `view(h, model)` pure.
+`defineWidget`. Keep `init({ props })`, `update` and `view(h, model)` pure. Read an
+attribute as `h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
@@ -156,12 +157,11 @@ With no signal, an action waits in the open page until the signal is back. If th
 closes first, the page's next opening sends it where its verb is `unsent`, and otherwise
 tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
 
-`Kept` needs four parts, and where one is missing the state is lost on reload, with no
-finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
-`$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init` reading `props.kept?.[name]`. An open `<details>` needs only a
-`data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
-a `name`.
+`Kept` needs four parts: an `id` on the element, the name in `defineWidget`'s `kept`
+option, `init({ props })` reading `props.kept[name]`, and
+`$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change.
+An open `<details>` needs only a `data-lf-open-key` that names it and an `id` on the
+widget, and is not kept where it has a `name`.
 
 Words such as "12m ago" or "overdue" go stale. For what time changes, read `Clock` under
 `reads`.

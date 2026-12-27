@@ -800,12 +800,28 @@ const saying = (tag        , options               )                => {
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
  *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry, and returns `component` (export the return value as `default`). */
+ *  composed registry and that Leaf fills every prop `component` names, and returns `component` (export the return value as `default`). */
 export function defineWidget
 
  (tag        , component   , options                = {})    {
   registerWidgetMeta(tag, saying(tag, options));
-  if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
+  const declared = registry[tag];
+  const filled = [
+    ...Object.keys(widgetProps),
+    ...(declared?.content === "data" ? ["value"] : []),
+    ...Object.values                      (declared?.inputs ?? {}).map(
+      ({ property }) => property,
+    ),
+  ];
+  const { props } = component;
+  const unfilled = Object.keys("fields" in props ? (props.fields          ) : {}).find(
+    (name) => !filled.includes(name),
+  );
+  if (declared && unfilled !== undefined)
+    throw new Error(
+      `leaf: nothing fills <${tag}>'s prop "${unfilled}"; an attribute arrives as h.props.attrs.${unfilled}, and bound data under an input's property`,
+    );
+  if (Object.keys(registry).length > 0 && !declared) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
     );

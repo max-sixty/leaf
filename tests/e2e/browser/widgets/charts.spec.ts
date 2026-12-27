@@ -1580,32 +1580,6 @@ test(
 );
 
 test(
-  "a finger comments on the point it tapped, from the point's preview",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const served = await serve(VALUES_PAGE);
-    const page = await mobilePage(browser, served.baseUrl);
-    await expect(page.locator("#hours svg[role=img]")).toBeVisible();
-    await page.touchscreen.tap(...(await column(page, "hours", "w2", 0.2)));
-    await page.locator(PREVIEW).getByRole("button", { name: "Comment" }).tap();
-    await expect(page.locator(".lf-response-control")).toBeFocused();
-    await page.keyboard.insertText("Why so few?");
-    await sending(page, "the comment", () =>
-      page
-        .locator(".lf-anchored-comment-box")
-        .getByRole("button", { name: "Comment", exact: true })
-        .tap(),
-    );
-    expect(await commentAnchors(served)).toEqual([
-      expect.objectContaining({
-        element: "hours",
-        part: expect.stringContaining("w2") as string,
-      }),
-    ]);
-  },
-);
-
-test(
   "a finger on a bar selects no other bar's words",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

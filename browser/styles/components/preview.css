@@ -71,7 +71,6 @@
   align-items: center;
   gap: 16px;
   inline-size: calc(100% + 20px);
-  min-block-size: var(--lf-aim-floor);
   margin: 6px -10px -6px;
   padding: 4px 10px 4px 8px;
   border-block-start: 1px solid var(--lf-border);

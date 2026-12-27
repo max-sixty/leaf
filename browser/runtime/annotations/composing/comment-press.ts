@@ -1,7 +1,8 @@
 /* The comment box's press for a point the user chose, which the widget draws in what it
-   says of that point, such as a chart in a clicked bar's figures. It shows only while the
-   box itself doesn't stand beside the point: where the margin has no room for it to rest,
-   and under a finger, where no box rests. It makes `c`'s press, with the key it shows. */
+   says of that point, such as a chart in a clicked bar's figures. It shows while the box
+   would rest beside the point but the margin has no room for it, and makes `c`'s press,
+   with the key it shows. A finger is shown none, as no box rests under one: in WebKit the
+   tap that reads a point then clicks a press that has just opened within its reach. */
 import {
   Atom,
   Command,
@@ -13,21 +14,18 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { underFinger } from "../../dom/keyboard/bindings.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { pressAttributes } from "../../lib/controls.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { commentKeys, placement, resting } from "./box.js";
 
-// The keys to show on the press, or null while the box rests in the user's sight or has
-// nowhere to open.
-const Offer = UiAtom.share(
-  Atom.make((get): readonly string[] | null => {
-    if (underFinger(get)) return [];
+// The keys to show on the press: none while the box rests in the user's sight, or nowhere.
+const Keys = UiAtom.share(
+  Atom.make((get) => {
     const placed = get(placement.atom)?.placed;
-    return get(resting) && placed && !get(placed.atom) ? commentKeys(get) : null;
-  }).pipe(Atom.withEquality<readonly string[] | null>(Equal.equals)),
-  { name: "CommentPress", schema: Schema.NullOr(Schema.Array(Schema.String)) },
+    return get(resting) && placed && !get(placed.atom) ? commentKeys(get) : [];
+  }).pipe(Atom.withEquality<string[]>(Equal.equals)),
+  { name: "CommentPress", schema: Schema.Array(Schema.String) },
 );
 const PressMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const Ask = Command.make("CommentPress.ask", {}, () =>
@@ -41,23 +39,22 @@ export const CommentPress = Html.component({
   name: "leaf/CommentPress",
   model: Schema.Null,
   message: PressMessage,
-  reads: { offer: Offer },
+  reads: { keys: Keys },
 }).make({
   init: () => null,
   update: { Pressed: ($) => $.run(Ask.make()) },
   view: (h) =>
     contents(h, [
-      h.reads.offer &&
+      h.reads.keys.length > 0 &&
         h.button
           .attrs(pressAttributes("row", "lf-comment-press"))
-          // `c` is its keyboard route, and a press leaves focus on the point, which the
-          // box opens on.
+          // `c` is its keyboard route, and focus stays on the point, which the box opens on.
           .attr("tabindex", "-1")
           .on("mousedown", () => undefined, { preventDefault: "always" })
           .on("click", PressMessage.Pressed())
           .children(
             "Comment",
-            h.reads.offer.map((key) => h.kbd.class("lf-key-badge").children(key)),
+            h.reads.keys.map((key) => h.kbd.class("lf-key-badge").children(key)),
           ),
     ]),
 });

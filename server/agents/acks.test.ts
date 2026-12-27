@@ -363,7 +363,7 @@ describe("agents/acks", () => {
           const out1 = yield* Fiber.join(w1);
           assert.strictEqual(out1.exitCode, 0);
           const [b1] = (
-            out1.delivery as {
+            out1.delivery as unknown as {
               batches: ReadonlyArray<{
                 page: string;
                 events: ReadonlyArray<Record<string, unknown>>;

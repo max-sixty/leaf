@@ -163,7 +163,7 @@ const main = async () => {
       }).pipe(Effect.ignore, Effect.provide(BunServices.layer));
 
     runLeafCliMain(leafCommand, rawArgs, {
-      prettyJson: Effect.gen(function* () {
+      forPerson: Effect.gen(function* () {
         return (yield* stdoutIsTty) && !(yield* inHarnessSession);
       }),
       onFinish: (summary) =>

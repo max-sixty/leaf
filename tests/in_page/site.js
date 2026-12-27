@@ -1,4 +1,4 @@
-/* Compiled from site.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_site.py reads inside the page, and the page's client of its
+/* Compiled from site.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/journeys/site.spec.ts reads inside the page, and the page's client of its
    server (transport/server-client.ts, `ServerClient`) it drives. */
 import {
   PAGE_SCOPE,

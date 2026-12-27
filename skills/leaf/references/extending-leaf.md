@@ -367,8 +367,8 @@ on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
-question's thread, and gives them the keys 1 to 9 in order, which work there and anywhere
-in the widget. Show each with `keys.badge`. A row's own `keys` work only in the widget.
+question's thread, and numbers them 1 to 9 there and in the widget. Show each digit with
+`keys.badge`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

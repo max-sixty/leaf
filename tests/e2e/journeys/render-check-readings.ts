@@ -772,7 +772,10 @@ async function forEachLeafFrame(
 }
 
 /** Answers of widgets that draw no key for the digit Leaf gives them. */
-export function unshownDigitFindings(page: Page, sourcePath: string): Promise<string[]> {
+export function unshownDigitFindings(
+  page: Page,
+  sourcePath: string,
+): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
     const missing = await evaluateProbe<
       Array<{ readonly tag: string; readonly id: string; readonly command: string }>

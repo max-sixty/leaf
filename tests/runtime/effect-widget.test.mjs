@@ -2756,7 +2756,7 @@ const Listed = Html.component({
           {
             title: "In the question",
             rows: h.reads.ids.map((id) => ({
-              id,
+              id: `pick.${id}`,
               title: id,
               answer: true,
               message: Answering.Picked({ id }),
@@ -2774,7 +2774,7 @@ test("an answer keeps its digit as others come and go, and digits start again on
   const digits = () =>
     keyReading(readAtom)
       ?.input.scopes.find(({ scope }) => scope === `question:widget:${id}`)
-      ?.rows.map(({ command, keys }) => [command, ...keys]);
+      ?.rows.map(({ title, keys }) => [title, ...keys]);
   const answers = async (/** @type {readonly string[]} */ ids) => {
     documentRuntime.registry.set(listed, ids);
     await settled();

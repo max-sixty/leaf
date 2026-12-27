@@ -301,7 +301,7 @@ test("the state wait covers a status that moves neither log nor data", async ({
     await waitUntilReady(page, await heldState(page));
     // No retry: a page caught up with the answer already shows what it carries.
     expect(await page.locator(".lf-fp-icon").getAttribute("aria-label")).toContain(
-      "question",
+      "awaits",
     );
   } finally {
     await release();

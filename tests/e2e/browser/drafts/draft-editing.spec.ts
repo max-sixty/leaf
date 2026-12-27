@@ -2226,6 +2226,39 @@ test("a save taken back before the server refuses it leaves no failed save", asy
   await rendered(page);
   await expect(draftControl(page, "save", "taken")).toHaveAccessibleName("Save");
   await expectVal(editor, "Other words.");
+  await expect(page.getByText(/Not saved/)).toHaveCount(0);
+});
+
+test("a save whose undo is refused stands", async ({ page, serve }) => {
+  await serveDraft(
+    serve,
+    page,
+    "Still saved",
+    oneDraft("Still saved", "saved", "Original words."),
+  );
+  const draft = page.locator("#saved");
+  await writeField(await openEdit(page, "saved"), "Changed words.");
+  const held = await holdMatching(page, () => true);
+  try {
+    await pressDraftControl(page, "save", "saved");
+    const save = await held.next();
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Changed words.");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Original words.");
+    await save.continue();
+    await (
+      await held.next()
+    ).fulfill({
+      status: 400,
+      json: { ok: false, final: true, error: "refused undo" },
+    });
+  } finally {
+    await held.release();
+  }
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+  await expect(draft.locator(".lf-draft-body")).toHaveText("Changed words.");
+  await expectVal(await openEdit(page, "saved"), "Changed words.");
+  await expect(draftControl(page, "save", "saved")).toHaveAccessibleName("Save");
 });
 
 test("draft controls survive hiding annotations and Escape saves", async ({

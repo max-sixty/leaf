@@ -844,7 +844,7 @@ const lastIn = (get          , act           ) =>
     (event) => event.widget === act.widget && unitIn(event) === unitIn(act),
   );
 const overIn = (get          , act           ) => {
-  const over = sourceNodeById(get, act.widget ?? "") ?? null;
+  const over = [sourceNodeById(get, act.widget ?? ""), lastIn(get, act)?.id];
   return valueDigest(JSON.stringify(over, (key, it) => (key === "key" ? 0 : it)));
 };
 const typedIn = (act           ) => {
@@ -970,9 +970,11 @@ const unsentLayer = (show                                             , post    
               return;
             }
             const last = lastIn(read, act);
-            const moved =
-              one.over !== overIn(read, act) ||
-              Number(last?.seq) > Number(one.act["through_seq"]);
+            // As the server tells another browser's act this one hadn't seen.
+            const unread =
+              Number(last?.seq) > Number(one.act["through_seq"]) &&
+              last?.attempt?.startsWith(attempt.slice(0, -32)) === false;
+            const moved = unread || one.over !== overIn(read, act);
             const answer = widget ? standingAnswer(read, widget) : "";
             const here = read(runtimeAtoms.unresolved).map((other) =>
               notSent(read, other),
@@ -987,8 +989,7 @@ const unsentLayer = (show                                             , post    
               if ((await post(event                  )) !== null) return;
               run(Effect.ignore(browser.set(attempt, one)));
             }
-            const stands = holds(last?.detail);
-            const typed = (one.typed ?? []).filter((said) => !stands(said));
+            const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {

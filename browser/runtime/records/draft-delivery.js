@@ -131,7 +131,7 @@ function giveBackRefused(attempt        ) {
 // An action the sender waits on: a rewrite, or a widget's action sending its verb's
 // draft, such as an edit or an answer in words (host/leaf-services.js, `RecordAction`).
 // Its dispatch paints the projected outcome before the delivery it returns resolves,
-// so the words are already shown in the document by the time this awaits them. The
+// so the words are already shown in the document before the sender hears. The
 // caller's own control shows the wait.
 //
 // `apart` says whether words written in the draft after the send are composed apart

@@ -2111,7 +2111,9 @@ const Fleet = Html.component({
         ? $.run(SaveLaunchPrompt.make({ widget: $.props.id, text: value }))
         : $.model,
     SendLaunch: ($) =>
-      $.props.id ? $.run(ReadLaunch.make({ widget: $.props.id })) : $.model,
+      $.props.id && $.props.state?.launch?.available
+        ? $.run(ReadLaunch.make({ widget: $.props.id }))
+        : $.model,
     LaunchReady: ($, { attempt, asked, prompt, fields }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
         RecordAction.make({

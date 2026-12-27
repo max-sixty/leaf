@@ -48,7 +48,7 @@ import { isThreadEvent } from "../state/pending/model.js";
 import { newAttempt } from "../state/storage.js";
 import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
-import type { Sent } from "../records/pending/dispatch.js";
+import type { Answer, Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
 import { widgetAnswered } from "../records/questions/answer.js";
 import { messageText } from "../records/thread/messages.js";
@@ -150,8 +150,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const enqueue = (command: PendingCommand) => {
           const attempt = command.attempt || newAttempt();
           if (waiting.has(attempt) || applicationState.entry(attempt)) return null;
-          const { promise: answer, resolve } =
-            Promise.withResolvers<Awaited<Sent["answer"]>>();
+          const { promise: answer, resolve } = Promise.withResolvers<Answer>();
           // Capture local Send before publication or a prior transport can delay it.
           // Retrying the same attempt does not begin another response-time interval.
           if (!submitted.has(attempt)) {
@@ -172,10 +171,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           waiting.get(taken?.undoes ?? "")?.resolve(undefined);
           return sent;
         };
-        const answer = (
-          attempts: readonly string[],
-          accepted: Awaited<Sent["answer"]>,
-        ) => {
+        const answer = (attempts: readonly string[], accepted: Answer) => {
           for (const attempt of attempts) {
             waiting.get(attempt)?.resolve(accepted);
             waiting.delete(attempt);
@@ -228,6 +224,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             if (outcome) {
               // Words from a draft return to their box, which shows what was refused.
               const one = applicationState.entry(event.attempt);
+              if (one && applicationState.peek().effective.undone.has(one.localId))
+                return { accepted: null, state: answered.state };
               const act = one && !fromDraft(event.attempt) && notSent(read, one);
               return {
                 accepted: null,

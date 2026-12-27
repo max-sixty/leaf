@@ -16,12 +16,13 @@ import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
-/** A gesture on its way to the log, and the log's event for it: null once refused, and
- *  undefined where it was never sent or the user takes it back first. */
+/** The log's event for a gesture: null once refused, undefined if unsent or taken back. */
+export type Answer = Event | null | undefined;
+/** A gesture on its way to the log, and what became of it. */
 export type Sent = Readonly<{
   event: Command;
-  answer: Promise<Event | null | undefined>;
-  resolve: (accepted: Event | null | undefined) => void;
+  answer: Promise<Answer>;
+  resolve: (accepted: Answer) => void;
 }>;
 /** Sends a gesture: its answer, or null where the page can't take it. */
 export type Post = (event: PendingCommand) => Sent["answer"] | null;

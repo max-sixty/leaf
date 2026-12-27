@@ -492,9 +492,8 @@ export const leafServicesLayer = (
               const wrote = { ctx, text, ...(kept && { payload: kept }) };
               return dispatch({ attempt: sent, wrote });
             };
-            // The send claims the generation only while the draft still holds it. Words
-            // beside a record are composed apart from the next ones, as a message's are
-            // (draft-delivery.js, `sendDraft`).
+            // Sent only while the draft still holds the generation. Words beside a record
+            // are composed apart from the next ones, as a message's are (`sendDraft`).
             const holds = () => holding(ctx, sent);
             return sendDraft(ctx, holds, send, Boolean(verb?.words));
           });

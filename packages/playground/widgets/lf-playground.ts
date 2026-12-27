@@ -1335,9 +1335,6 @@ const rebased = (logged: Values, mine: Values, now: Values): Values => ({
   ...only(mine, (name, value) => !same(value, logged[name])),
 });
 
-/** What this tab has given the log once it is given what waits. */
-const given = ({ sent, unsent, mine }: Model) => (unsent ? [...sent, mine] : sent);
-
 const record = (props: Props, mine: Values) => [
   Command.interrupt(Pause),
   RecordAction.make({
@@ -1352,13 +1349,10 @@ const record = (props: Props, mine: Values) => [
 const press = (props: Props, model: Model, mine: Values) => {
   const [next, waits] = set(props, model, mine);
   if (!props.state?.tune?.available) return [next, waits] as const;
+  const given = model.unsent ? [model.mine, mine] : [mine];
   return [
-    { ...next, unsent: false, sent: [...given(model), mine] },
-    [
-      ...hold(props, next),
-      ...(model.unsent ? record(props, model.mine) : []),
-      ...record(props, mine),
-    ],
+    { ...next, unsent: false, sent: [...model.sent, ...given] },
+    [...hold(props, next), ...given.flatMap((values) => record(props, values))],
   ] as const;
 };
 
@@ -1552,7 +1546,7 @@ export const Playground = Html.component({
       if (!model.unsent || !props.state?.tune?.available) return $;
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false, sent: given(model) }).run(
+      return $.evolve({ unsent: false, sent: [...model.sent, model.mine] }).run(
         ...record(props, model.mine),
       );
     },
@@ -1576,13 +1570,15 @@ export const Playground = Html.component({
     // Kept until the server has it. Refused, it is theirs still, with what they have set
     // since over it, and goes again where another device's settings had come first.
     Recorded: ($, { values, delivery }) => {
-      const { mine, logged, unsent } = $.model;
+      const { mine, unsent } = $.model;
       const sent = $.model.sent.filter((each) => each !== values);
-      // A later one holds the whole form too.
-      const refused = delivery === "refused" ? values : $.model.owed;
-      const owed = delivery === "admitted" ? null : refused;
+      // Each holds the whole form, so it is all the log held as it took it.
+      const [logged, owed] =
+        delivery === "admitted"
+          ? [values, null]
+          : [$.model.logged, delivery === "refused" ? values : $.model.owed];
       if (sent.length)
-        return $.evolve({ sent, owed }).run(
+        return $.evolve({ sent, owed, logged }).run(
           ...(unsent ? [] : hold($.props, { mine: sent.at(-1)!, logged })),
         );
       const now = tunedIn($.props.state);
@@ -1697,8 +1693,7 @@ export const Playground = Html.component({
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
       return $.evolve({
-        unsent: false,
-        sent: given(model),
+        ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
         replaced: null,
         pressed: { chosen, at: time },
       }).run(

@@ -150,8 +150,7 @@ export class Delivery extends Context.Service                           ()(
         const enqueue = (command                ) => {
           const attempt = command.attempt || newAttempt();
           if (waiting.has(attempt) || applicationState.entry(attempt)) return null;
-          const { promise: answer, resolve } =
-            Promise.withResolvers                         ();
+          const { promise: answer, resolve } = Promise.withResolvers        ();
           // Capture local Send before publication or a prior transport can delay it.
           // Retrying the same attempt does not begin another response-time interval.
           if (!submitted.has(attempt)) {
@@ -172,10 +171,7 @@ export class Delivery extends Context.Service                           ()(
           waiting.get(taken?.undoes ?? "")?.resolve(undefined);
           return sent;
         };
-        const answer = (
-          attempts                   ,
-          accepted                         ,
-        ) => {
+        const answer = (attempts                   , accepted        ) => {
           for (const attempt of attempts) {
             waiting.get(attempt)?.resolve(accepted);
             waiting.delete(attempt);
@@ -228,6 +224,8 @@ export class Delivery extends Context.Service                           ()(
             if (outcome) {
               // Words from a draft return to their box, which shows what was refused.
               const one = applicationState.entry(event.attempt);
+              if (one && applicationState.peek().effective.undone.has(one.localId))
+                return { accepted: null, state: answered.state };
               const act = one && !fromDraft(event.attempt) && notSent(read, one);
               return {
                 accepted: null,

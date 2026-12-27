@@ -832,7 +832,7 @@ export function prepareAuthoredMessage(
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
-    void warmWidgetModules(sourceBox);
+    warmWidgetModules(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",
       thread,

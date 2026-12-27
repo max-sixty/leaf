@@ -97,7 +97,10 @@ test(
     await tabOnto(page.locator("#when-fri .lf-pick"));
 
     const proposed = wrapped("later", ask("when", "Saturday"), ask("then", "Sunday"));
-    await served.publish(2, leafPage("Leaving", proposed), "Proposed Sunday");
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Leaving", proposed), "Proposed Sunday");
+      await asked;
+    });
     await expect(page.locator("#later #when-ask")).toBeVisible();
     await told(page);
 
@@ -125,7 +128,10 @@ test(
     await page.keyboard.type("Two");
 
     const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
-    await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+      await asked;
+    });
     await expect(page.locator("#later #plan")).toBeVisible();
     await told(page);
 

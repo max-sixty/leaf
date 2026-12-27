@@ -69,10 +69,8 @@ export const lazyWidgetFor = (tag: string): LazyWidget => {
 
 /** Download the widget modules `scope` declares, settling once each has loaded or failed. */
 export const warmWidgetModules = (scope: Scope) =>
-  Promise.allSettled(
-    [...widgetImports(scope, registry.$modules)].map((tag) =>
-      lazyWidgetFor(tag).preload(),
-    ),
+  Promise.all(
+    widgetImports(scope, registry.$modules).map((tag) => lazyWidgetFor(tag).preload()),
   );
 
 export type InitialSource = {

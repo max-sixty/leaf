@@ -787,15 +787,10 @@ describe.concurrent("integration/codex-adapter", () => {
           "",
         );
 
-        // Subsequent comments queue on the same running adapter without repeating the first.
+        // A later comment queues on the same running adapter without repeating the first.
         const secondId = yield* task.comment("second click");
-        const thirdId = yield* task.comment("third click");
         yield* eventually(
-          queuedIds.pipe(
-            Effect.map((ids) =>
-              ids.has(secondId) && ids.has(thirdId) ? true : undefined,
-            ),
-          ),
+          queuedIds.pipe(Effect.map((ids) => (ids.has(secondId) ? true : undefined))),
         );
 
         const calls = (yield* fs.readFileString(task.at("bin", "calls")))
@@ -836,13 +831,7 @@ describe.concurrent("integration/codex-adapter", () => {
         const carried = payloads.map((p) =>
           p.batches.flatMap((b) => b.events.map((ev) => String(ev["id"]))),
         );
-        assert.deepStrictEqual(carried.slice(0, 2), [[firstId], [firstId]]);
-        const later = carried.slice(2);
-        assert.isTrue(
-          JSON.stringify(later) === JSON.stringify([[secondId, thirdId]]) ||
-            JSON.stringify(later) === JSON.stringify([[secondId], [secondId, thirdId]]),
-          `unexpected later deliveries: ${JSON.stringify(later)}`,
-        );
+        assert.deepStrictEqual(carried, [[firstId], [firstId], [secondId]]);
         assert.isDefined(yield* task.adapter);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -360,7 +360,7 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
   }
 });
 
-/** Leave a comment on the step, so its margin row stands before the next one's box. */
+/** Leave a comment through `open`, so its margin row stands before the next one's box. */
 async function commentBefore(page: Page, open: () => Promise<void>): Promise<void> {
   await open();
   await page.keyboard.insertText("An earlier comment");
@@ -377,7 +377,7 @@ const STEP = "#step-workspace";
 interface StandingCase {
   readonly name: string;
   readonly size: readonly [number, number];
-  /** An element pointed at, or the long paragraph's words where null. */
+  /** An element pointed at, or the long paragraph's words where absent. */
   readonly block?: string;
   /** Whether the element is pointed at on its last line. */
   readonly foot?: boolean;

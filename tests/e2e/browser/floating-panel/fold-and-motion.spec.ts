@@ -315,9 +315,15 @@ async function expectRoomMovesTogether(
     await settled(page);
   };
   const EDGES = [
-    ...["left", "width", "top", "height", "expandTop", "expandLeft", "iconLeft"],
+    "left",
+    "width",
+    "top",
+    "height",
+    "expandTop",
+    "expandLeft",
+    "iconLeft",
     "iconBottom",
-  ] as Parameters<typeof expectOneDirection>[1];
+  ] as const;
 
   await test.step("a wrapped draft changes width and height along one curve", async () => {
     await draft(
@@ -329,8 +335,9 @@ async function expectRoomMovesTogether(
     for (const wider of [true, false]) {
       const frames = await roomFrames(page, rowExpand);
       const [first, second, last] = [frames[0]!, frames[1]!, frames.at(-1)!];
-      expect(last.width > first.width + 200).toBe(wider);
-      expect(last.height < first.height - 40).toBe(wider);
+      const [narrow, wide] = wider ? [first, last] : [last, first];
+      expect(wide.width).toBeGreaterThan(narrow.width + 200);
+      expect(wide.height).toBeLessThan(narrow.height - 40);
       expectOneDirection(frames, EDGES);
       const gone = (part: "width" | "height") =>
         (second[part] - first[part]) / (last[part] - first[part]);

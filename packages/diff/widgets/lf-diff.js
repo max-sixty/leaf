@@ -3083,23 +3083,27 @@ function keysOf(
         when: walk.length > 1,
         message: step("file", true),
       },
-      {
-        id: "diff.search",
-        keys: ["/"],
-        title: "filter files",
-        when: derived.tools,
-        message: DiffMessage.PressedSearchKey(),
-      },
-      // The filter is a layer of this widget, so its way out is read off the filter
-      // rather than off the press that put it on: a live query goes first, from
-      // anywhere in the patch, and then the box itself (`tools`).
-      {
-        id: "diff.search.back",
-        keys: ["Escape"],
-        title: "show all files",
-        when: derived.tools && model.query !== "",
-        message: DiffMessage.PressedClearFilter(),
-      },
+      // A diff of one file has no filter, so `/` there searches the page. The filter is a
+      // layer of this widget, so its way out is read off the filter rather than off the
+      // press that put it on: a live query goes first, from anywhere in the patch, and
+      // then the box itself (`tools`).
+      ...(derived.tools
+        ? [
+            {
+              id: "diff.search",
+              keys: ["/"],
+              title: "filter files",
+              message: DiffMessage.PressedSearchKey(),
+            },
+            {
+              id: "diff.search.back",
+              keys: ["Escape"],
+              title: "show all files",
+              when: model.query !== "",
+              message: DiffMessage.PressedClearFilter(),
+            },
+          ]
+        : []),
     ],
   };
 }

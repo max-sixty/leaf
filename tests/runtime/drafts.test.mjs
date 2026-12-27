@@ -63,7 +63,7 @@ import { servedState } from "../served.mjs";
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
+let closeServices = provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
@@ -1029,10 +1029,12 @@ test("stalled draft read and write response bodies abort on supersession or clos
     return new Response(null, { status: 204 });
   };
 
-  const restore = provideDocumentLayer(document, coreServicesLayer);
+  closeServices();
+  const close = provideDocumentLayer(document, coreServicesLayer);
   t.after(() => {
     globalThis.fetch = realFetch;
-    restore();
+    close();
+    closeServices = provideDocumentLayer(document, coreServicesLayer);
   });
 
   const drafts = getService(Drafts);
@@ -1052,7 +1054,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
   window.dispatchEvent(new Event("pagehide"));
   assert.equal(keepalives.at(-1), true);
 
-  restore();
+  close();
   await Promise.all([readAborted.promise, writeAborted.promise]);
   assert.equal(readSignals[0].aborted, true);
   assert.equal(writeSignals[0].aborted, true);

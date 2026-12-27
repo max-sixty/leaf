@@ -26,6 +26,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
   allowClipboard,
   availableCommands,
@@ -3206,7 +3207,7 @@ test("draft comparison detects format changes but not the same current edit", as
   await served.publish(2, second, "Change emphasis");
   await openPage(page, served.versionUrl(2));
   await compareWith(page);
-  await expect(page.locator("#source")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "source")).toHaveCount(1);
 
   await postDraftEdit(served, "source", "Current **edit**.", 2);
   await served.publish(
@@ -3217,8 +3218,8 @@ test("draft comparison detects format changes but not the same current edit", as
   await page.goto(served.versionUrl(3));
   await waitUntilReady(page);
   await compareWith(page);
-  await expect(page.locator("#following")).toHaveAttribute("data-lf-ins-block", "");
-  await expect(page.locator("#source")).not.toHaveAttribute("data-lf-ins-block", /.*/);
+  await expect(changeBar(page, "following")).toHaveCount(1);
+  await expect(changeBar(page, "source")).toHaveCount(0);
   await expect(page.locator("#source .lf-draft-body strong")).toHaveText("edit");
 });
 

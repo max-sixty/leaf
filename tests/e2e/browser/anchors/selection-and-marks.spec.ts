@@ -20,6 +20,7 @@ import {
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   addressCode,
   compareWith,
@@ -324,14 +325,8 @@ test("a widget's attribute takes a comment like any other passage", async ({
   expect(await strandedQuotes(page)).toEqual([]);
 
   await compareWith(page);
-  await page.waitForFunction(
-    () => document.querySelectorAll("[data-lf-ins-block]").length > 0,
-  );
-  expect(
-    await page.evaluate(() =>
-      [...document.querySelectorAll("[data-lf-ins-block]")].map((e) => e.id),
-    ),
-  ).toEqual(["c-backfill"]);
+  await expect(changeBar(page, "c-backfill")).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
 });
 
 test("a quote of words a script draws anchors where the page draws them", async ({

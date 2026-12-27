@@ -215,7 +215,9 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const [state, record, adapterLive] = yield* Effect.all([
-          sessions.readState(sessionId),
+          // Match `Presence.liveFacts`: a damaged wake/dialog state file falls back
+          // to null so `/api/state` stays up on Codex pages too.
+          sessions.readState(sessionId).pipe(Effect.orElseSucceed(() => null)),
           sessions.readLifecycle(sessionId),
           fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
         ]);

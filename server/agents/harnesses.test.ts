@@ -1156,6 +1156,18 @@ console.log(resp);
           assert.isNull(yield* harnesses.liveTurn(codex("cx-missing")));
           assert.isUndefined(yield* harnesses.transcriptPath(codex("cx-missing")));
 
+          // A damaged optional state file falls back to null on Codex just as
+          // Presence.liveFacts does on every harness.
+          const corruptStateFile = SESSION_STATE.file(
+            home.sessionFile("cx-corrupt-state", STATE_SUFFIX),
+            pathService,
+          );
+          yield* fs.makeDirectory(pathService.dirname(corruptStateFile), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(corruptStateFile, "{corrupt json");
+          assert.isNull(yield* harnesses.liveTurn(codex("cx-corrupt-state")));
+
           const cases: ReadonlyArray<{
             readonly file: string;
             readonly read: () => Effect.Effect<unknown, { readonly _tag: string }>;
@@ -1171,13 +1183,6 @@ console.log(resp);
                   prompt_id: "p2",
                   hook_event_name: "UserPromptSubmit",
                 }),
-            },
-            {
-              file: SESSION_STATE.file(
-                home.sessionFile("cx-corrupt-state", STATE_SUFFIX),
-                pathService,
-              ),
-              read: () => harnesses.liveTurn(codex("cx-corrupt-state")),
             },
             {
               file: SESSION_LIFECYCLE.file(

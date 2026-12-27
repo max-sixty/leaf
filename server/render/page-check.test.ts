@@ -79,10 +79,13 @@ const makePage = Effect.fn("test.makePage")(function* (
     },
   ) {
     yield* writeFiles(pageDir, { "index.html": html });
-    const ran = yield* runMainCli(["page", "check", pageDir, ...(options?.flags ?? [])], {
-      cwd: elsewhere,
-      env: { ...env, ...options?.env },
-    });
+    const ran = yield* runMainCli(
+      ["page", "check", pageDir, ...(options?.flags ?? [])],
+      {
+        cwd: elsewhere,
+        env: { ...env, ...options?.env },
+      },
+    );
     assert.notStrictEqual(ran.stdout, "", ran.stderr);
     const report = JSON.parse(ran.stdout) as PageCheckReport;
     assert.strictEqual(ran.exitCode, errorsIn(report).length > 0 ? 1 : 0, ran.stdout);
@@ -133,10 +136,13 @@ describe("`leaf page check` in a real browser", () => {
   // body parses or its slider can take a value, and one check has to name every refusal.
   it.live("one plain check hears every widget only its module can judge", () =>
     Effect.gen(function* () {
-      const { check, env } = yield* makePage(["reading", "ui", "diagram", "playground"], {
-        "media/0123456789abcdef.svg": solidSvg("#d2dceb"),
-        "media/fedcba9876543210.svg": solidSvg("#ebd7cd"),
-      });
+      const { check, env } = yield* makePage(
+        ["reading", "ui", "diagram", "playground"],
+        {
+          "media/0123456789abcdef.svg": solidSvg("#d2dceb"),
+          "media/fedcba9876543210.svg": solidSvg("#ebd7cd"),
+        },
+      );
       const tickBox = '<label><input type="checkbox" name="wide"> Wide</label>';
       const refused = yield* check(
         htmlPage(
@@ -224,7 +230,7 @@ describe("`leaf page check` in a real browser", () => {
         );
         assert.isAbove(screens.length, 1);
         const header = new DataView(screens[0]!.buffer, screens[0]!.byteOffset);
-        assert.deepStrictEqual([header.getUint32(16), header.getUint32(20)], size);
+        assert.deepEqual([header.getUint32(16), header.getUint32(20)], size);
         // The page's words stand on the first screen, and blank space alone on the second.
         assert.isAbove(screens[0]!.length, screens[1]!.length);
       }
@@ -279,8 +285,9 @@ describe("`leaf page check` in a real browser", () => {
     Effect.gen(function* () {
       const rejecting = yield* fixture("rejecting-loader.js");
       const rejectedAt =
-        rejecting.split("\n").findIndex((line) => line.trimStart().startsWith("throw ")) +
-        1;
+        rejecting
+          .split("\n")
+          .findIndex((line) => line.trimStart().startsWith("throw ")) + 1;
       const { check, env, pageDir, stateHome } = yield* makePage(["default"], {
         "page/registry.json": JSON.stringify({
           "lf-film": ownWidget("lf-film"),
@@ -347,43 +354,48 @@ describe("`leaf page check` in a real browser", () => {
   );
 
   // The names are joined as the page runs, where the static check can't read them.
-  it.live("a check reports a file the page's code needs, and each missing file once", () =>
-    Effect.gen(function* () {
-      const { check, pageDir } = yield* makePage(["default"], {
-        "page/registry.json": JSON.stringify({ "lf-film": ownWidget("lf-film") }),
-        "page/film.js":
-          'const { label } = await import(["./helper", "js"].join("."));\nexport const paint = (el) => (el.textContent = label);\n',
-        "page/widgets/lf-film.js": yield* fixture("painted-film.js"),
-      });
-      const html = htmlPage(
-        `<lf-film id="film"></lf-film><img id="pic" alt="A picture" width="20" height="20">
+  it.live(
+    "a check reports a file the page's code needs, and each missing file once",
+    () =>
+      Effect.gen(function* () {
+        const { check, pageDir } = yield* makePage(["default"], {
+          "page/registry.json": JSON.stringify({ "lf-film": ownWidget("lf-film") }),
+          "page/film.js":
+            'const { label } = await import(["./helper", "js"].join("."));\nexport const paint = (el) => (el.textContent = label);\n',
+          "page/widgets/lf-film.js": yield* fixture("painted-film.js"),
+        });
+        const html = htmlPage(
+          `<lf-film id="film"></lf-film><img id="pic" alt="A picture" width="20" height="20">
 <script type="module">document.getElementById("pic").src = ["/page/missing-image", "png"].join(".");</script>`,
-      );
-      const plain = yield* check(html);
-      const reports = errorsIn(plain);
-      assert.deepStrictEqual([...new Set(reports.map(({ code }) => code))], [
-        "page-report",
-      ]);
-      assert.isTrue(
-        reports.some(
-          ({ text }) => text.includes("<lf-film") && text.includes("TypeError"),
-        ),
-        JSON.stringify(reports, null, 2),
-      );
+        );
+        const plain = yield* check(html);
+        const reports = errorsIn(plain);
+        assert.deepStrictEqual(
+          [...new Set(reports.map(({ code }) => code))],
+          ["page-report"],
+        );
+        assert.isTrue(
+          reports.some(
+            ({ text }) => text.includes("<lf-film") && text.includes("TypeError"),
+          ),
+          JSON.stringify(reports, null, 2),
+        );
 
-      // The render check opens the page again for its screens, where the browser logs the
-      // same missing files a second time.
-      const rendered = yield* check(html, { flags: ["--render"] });
-      const missing = errorsIn(rendered)
-        .filter(({ code }) => code === "console-error")
-        .map(({ values }) => String(values["url"]).split("/").at(-1));
-      assert.sameMembers(missing, ["helper.js", "missing-image.png"]);
-      assert.isNotEmpty(rendered.browser!.screens!.views);
+        // The render check opens the page again for its screens, where the browser logs the
+        // same missing files a second time.
+        const rendered = yield* check(html, { flags: ["--render"] });
+        const missing = errorsIn(rendered)
+          .filter(({ code }) => code === "console-error")
+          .map(({ values }) => String(values["url"]).split("/").at(-1));
+        assert.sameMembers(missing, ["helper.js", "missing-image.png"]);
+        assert.isNotEmpty(rendered.browser!.screens!.views);
 
-      // The page's own code never needed the image, so a plain check leaves it alone.
-      yield* writeFiles(pageDir, { "page/helper.js": 'export const label = "loaded";\n' });
-      assert.deepStrictEqual(errorsIn(yield* check(html)), []);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // The page's own code never needed the image, so a plain check leaves it alone.
+        yield* writeFiles(pageDir, {
+          "page/helper.js": 'export const label = "loaded";\n',
+        });
+        assert.deepStrictEqual(errorsIn(yield* check(html)), []);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a render check fails a page that fails only on its phone screens", () =>

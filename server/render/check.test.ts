@@ -274,7 +274,10 @@ describe("render/check end-to-end (real browsers)", () => {
         thrown.pageCode.map(({ code }) => code),
         ["page-report"],
       );
-      assert.include(String(thrown.pageCode[0]!.values?.["text"]), "thrown by the page");
+      assert.include(
+        String(thrown.pageCode[0]!.values?.["text"]),
+        "thrown by the page",
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

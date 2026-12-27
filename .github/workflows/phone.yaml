@@ -35,7 +35,7 @@ jobs:
 
       # NVDA and the keyboard need this step's desktop, which an SSH session doesn't have.
       - name: Start NVDA
-        timeout-minutes: 2
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $nvda = (Resolve-Path C:\listen\readers\nvda\all\*\extracted\nvda.exe).Path
@@ -95,18 +95,20 @@ jobs:
             StrictHostKeyChecking yes
             LogLevel ERROR
           END
-          (while sleep 60; do echo "connected: $(netstat -an | grep -cE '127\.0\.0\.1:2222 .*ESTABLISHED')"; done) &
           PYTHONUTF8=1 python 'C:\listen\selftest.py' ssh
-      - if: inputs.selftest && always()
+      - name: Show what `look` saw
+        if: inputs.selftest && always()
         run: |
-          cat /c/listen/desk.log || true
-          tail -c 60000 /c/listen/nvda.log
-          cd /c/tried; for n in chrome-here firefox-here; do echo "TREE $n"; cat $n.txt; echo "PICTURE $n"; base64 $n.png; done; echo END
+          cat /c/listen/desk.log
+          cat /c/tried/*-here.txt
       - if: inputs.selftest && always()
         uses: actions/upload-artifact@v7
         with:
           name: tried
-          path: C:\tried\*-*.*
+          path: |
+            C:\tried\*.png
+            C:\tried\*.txt
+            C:\listen\nvda.log
           retention-days: 5
 
       - name: Open the door

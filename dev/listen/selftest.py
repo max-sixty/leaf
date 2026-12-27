@@ -117,6 +117,12 @@ def main() -> None:
             copy = ["scp", "-q", "-F", config, f"phone:{name}.*", "."]
             subprocess.run(copy, check=True)
         tunnel.kill()
+    for place in ("here", "over-ssh"):
+        for name in (f"chrome-{place}", f"firefox-{place}"):
+            tree = Path(f"{name}.txt").read_text(encoding="utf-8")
+            picture = Path(f"{name}.png").read_bytes()
+            if "heading 'Fruit order'" not in tree or picture[1:4] != b"PNG":
+                missed.append(f"{name}: look")
     print(
         "\n" + ("\n".join(["MISSED", *missed]) if missed else "Everything was heard.")
     )

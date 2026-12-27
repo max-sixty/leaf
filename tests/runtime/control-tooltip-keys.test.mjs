@@ -73,3 +73,29 @@ test("a control's tooltip shows the keys that reach it: its own drawing's and th
   await settled();
   assert.deepEqual(keys(here.resolve), []);
 });
+
+test("a tooltip names each key once, and leaves out the one the control's face draws", async (t) => {
+  await hostKeyboard(t);
+  const save = document.createElement("button");
+  save.setAttribute("data-lf-command", "test.save");
+  save.setAttribute("aria-keyshortcuts", "s 2");
+  const face = document.createElement("span");
+  face.className = "lf-key-badge";
+  face.setAttribute("data-lf-key-face", "2");
+  save.append(face);
+  document.body.append(save);
+  const withdraw = scopeOn(
+    save,
+    "test:save",
+    [{ command: "test.save", keys: ["s", "x", "2"] }],
+    () => {},
+  );
+  t.after(() => {
+    withdraw();
+    save.remove();
+  });
+  save.focus();
+  await settled();
+  const { keys } = getService(TooltipReading);
+  assert.deepEqual(keys(save), [[spell("s")], [spell("x")]]);
+});

@@ -25,7 +25,7 @@
  * Resume writing, and Edit opens on what the draft shows. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
- * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
+ * (Max's decision). ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
  * its undo history, so ⌘Z there walks back the typing that made them.
  *

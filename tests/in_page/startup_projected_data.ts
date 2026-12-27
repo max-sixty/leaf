@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/startup/projected-data.spec.ts does inside the page. */
 import { getService, PageNavigation } from "/runtime/check-api.js";
-import { failSoft } from "/runtime/lib/failure.js";
+import { failureBox, reportFailure } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import type { ServedState } from "../../browser/types/contract.js";
 import { servedState } from "./served_state.js";
@@ -20,14 +20,18 @@ type Paint = (owner: Probe) => void;
 class Probe extends HTMLElement {
   paint: Paint | undefined;
   work: Promise<unknown> | undefined;
-  // A paint that fails as it runs or by work it says is under way, each reported at
-  // the element's render boundary (`failSoft`), as a widget's draw is.
+  // A paint that fails as it runs or by work it says is under way, each shown and
+  // reported at the element, as a widget's draw is.
+  fail(error: unknown) {
+    this.replaceChildren(failureBox(this.localName, error));
+    reportFailure(this, error);
+  }
   connectedCallback() {
     this.work = undefined;
     try {
       this.paint?.(this);
     } catch (error) {
-      failSoft(this, error);
+      this.fail(error);
       return;
     }
     if (this.work)
@@ -35,7 +39,7 @@ class Probe extends HTMLElement {
         new PendingTaskEvent(
           Promise.resolve(this.work).then(
             () => undefined,
-            (error: unknown) => failSoft(this, error),
+            (error: unknown) => this.fail(error),
           ),
         ),
       );

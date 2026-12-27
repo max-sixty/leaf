@@ -300,7 +300,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   yield* answer(pRes, reqRes.id, "Because.");
   assert.isNull(yield* piStop("s1"));
 
-  // 3. Started move lets turn end (page task does not), persists to next prompt, close still refuses.
+  // 3. An update in hand is still asked about once a turn, and the next prompt lists it apart; close still refuses.
   yield* claims.remove(pRes);
   const pStart = yield* initPage(path.join(dir, "started"), BASE_PAGE);
   yield* claimSession(pStart, { id: "s1", harness: "pi" });
@@ -320,7 +320,11 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   assert.include((yield* piStop("s1"))!, "1 acknowledged user update with no answer");
 
   yield* startItem(pStart, sketch.id, "sketching both");
-  assert.isNull(yield* piStop("s1"));
+  assert.include((yield* piStop("s1"))!, answerRef(pStart, sketch.id, "s1"));
+  assert.strictEqual(
+    yield* hook("pi", "Stop", "s1", { stop_hook_active: true }),
+    "",
+  );
   assert.strictEqual((yield* sessions.readLifecycle("s1"))?.turn.kind, "closed");
   assert.include(
     yield* closeError(pStart),
@@ -330,9 +334,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   const promptRunning = yield* hook("pi", "UserPromptSubmit", "s1");
   assert.include(promptRunning, "you marked running read On it");
   assert.include(promptRunning, sketch.id);
-  assert.isNull(yield* piStop("s1"));
-  yield* startItem(pStart, sketch.id, "the second sketch");
-  assert.isNull(yield* piStop("s1"));
+  assert.notInclude(promptRunning, "with no answer");
 
   const followSketch = yield* appendUserReply(pStart, sketch.id, "and C?");
   yield* hook("pi", "UserPromptSubmit", "s1");
@@ -341,7 +343,6 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
     `\`leaf thread reply ${answerRef(pStart, followSketch.id, "s1")}\``,
   );
   yield* startItem(pStart, followSketch.id, "adding C");
-  assert.isNull(yield* piStop("s1"));
   yield* answer(pStart, followSketch.id, "All three up.");
   yield* taskDone(pStart, pageTaskId);
   yield* cmdClose(pStart);
@@ -375,7 +376,6 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   assert.include(shareReason, threadFollow.id);
   assert.notInclude(shareReason, moveDone.id);
   yield* startItem(pShare, threadFollow.id, "checking West");
-  assert.isNull(yield* piStop("s1"));
   yield* answer(pShare, threadFollow.id, "East and West.");
   yield* hook("pi", "UserPromptSubmit", "s1");
   const again = yield* appendUserReply(pShare, threadAsked.id, "why?");
@@ -398,6 +398,10 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
       const c = yield* appendComment(pHost, "sketch?");
       yield* receiveLatest(pHost, sidH);
       yield* startItem(pHost, c.id, "sketching", sidH, "Claude");
+      assert.include(
+        yield* hook("codex", "Stop", sidH),
+        answerRef(pHost, c.id, sidH),
+      );
     } else {
       const t = yield* appendEvent(pHost, {
         kind: "task",
@@ -406,8 +410,8 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
         title: "Land the fix",
       });
       yield* startItem(pHost, t.id, "Landing it", sidH, "Claude");
+      assert.strictEqual(yield* hook("codex", "Stop", sidH), "");
     }
-    assert.strictEqual(yield* hook("codex", "Stop", sidH), "");
   }
 });
 
@@ -476,7 +480,6 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   assert.include((yield* piStop("s1"))!, owes1);
   assert.include(yield* closeError(p1), owes1);
   yield* startItem(p1, picked.id, "building it");
-  assert.isNull(yield* piStop("s1"));
   assert.include(yield* closeError(p1), owes1);
 
   yield* stampHtml(

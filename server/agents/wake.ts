@@ -27,7 +27,7 @@ import {
   type ServedAnswer,
   dueOwnTasks,
   nudgeDue,
-  turnAnswers,
+  unstartedAnswers,
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
@@ -342,7 +342,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             providedReading ?? (yield* presence.readWork(txn.pageDir, txn.events));
           const work = reading.work;
           const sessionId = holder.claim.id;
-          const updates = turnAnswers(work).filter(
+          const updates = unstartedAnswers(work).filter(
             (item) =>
               item.answer.ref !== undefined &&
               !reminded(txn.events, itemIdsFor(item), sessionId),

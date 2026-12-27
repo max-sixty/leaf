@@ -57,7 +57,7 @@ import {
   type ServedAnswer,
   blockingAnswers,
   dueOwnTasks,
-  turnAnswers,
+  unstartedAnswers,
   workLists,
   workState,
 } from "./activity";
@@ -725,7 +725,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
   );
 
   it.live(
-    "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/non-asking moves",
+    "blockingAnswers, unstartedAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/non-asking moves",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage({
@@ -801,7 +801,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           [picked.id, { kind: "status", action: picked.id }],
         ];
         assert.deepStrictEqual(stripRef(blockingAnswers(work)), expected);
-        assert.deepStrictEqual(stripRef(turnAnswers(work)), expected);
+        assert.deepStrictEqual(stripRef(unstartedAnswers(work)), expected);
 
         const qPage = yield* makeTaskPage({ sessionId: "queued-sess" });
         yield* qPage.claim("queued-sess");
@@ -834,7 +834,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         assert.deepStrictEqual(stripRef(blockingAnswers(qAfter)), [
           [started.id, { kind: "reply", parent: started.id, responds: started.id }],
         ]);
-        assert.deepStrictEqual(stripRef(turnAnswers(qAfter)), []);
+        assert.deepStrictEqual(stripRef(unstartedAnswers(qAfter)), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

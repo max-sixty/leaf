@@ -186,11 +186,13 @@ could not be renewed, or whose source fails the checks once it was
 (`../source/layer-registry.md`). It also does so for a page whose next input nothing
 would carry (`watcherLive`), such as a Codex session's with no adapter, unless that page
 is a developer preview (`isPreview`) with no input waiting. Where no watch follows the
-turn, it does so as well for new input that needs an answer, for each unanswered update
-that the agent doesn't have in hand, and for each of the agent's own tasks that is
-waiting or stalled. Once Stop has kept a turn going, it does so again in that turn only
-for new input that needs an answer. Where a watch does follow, the turn ends on the
-answer it wrote, and the watch opens another turn for what it left. That answer is then
+turn, it does so as well for new input that needs an answer, for each unanswered update,
+and for each of the agent's own tasks that is waiting or stalled. An update in hand
+counts as unanswered, since an agent can post its first line and then put the answer in
+its closing message, which the page doesn't show. Once Stop has kept a turn going, it
+does so again in that turn only for new input that needs an answer. Where a watch does follow, the turn ends on the
+answer it wrote, and the watch opens another turn for what it left, except an update in
+hand, whose work may be going on in the background. That answer is then
 the turn's last message, which is all that Claude Code's focus view shows.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
@@ -199,7 +201,7 @@ a start on it where none stood (`reminded`). Whatever gives a reminder records i
 pickup, and Stop, the watch and a nudge all read that one record, so they can't wake the
 session one after another for the same thing. An unanswered update is the one item that
 Stop raises again: where no watch follows, the first Stop of every turn names it until
-the agent starts on it or answers.
+the agent answers.
 
 **Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
 An `ack` says the agent's side has it, and only then does the page's acknowledgement

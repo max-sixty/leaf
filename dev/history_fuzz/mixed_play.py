@@ -101,6 +101,12 @@ class Play(Troubles):
         self.form_asleep = False
         # Letters and forms the agent has written anew.
         self.rewritten: set[str] = set()
+        # Saves of the letter that a version was written over before the agent read them.
+        self.unread: set[str] = set()
+        # Words and sentences of the letter already counted as gone.
+        self.gone: set[str] = set()
+        # What the page said as it was opened again.
+        self.notices: list[str] = []
         self.waiter = None
         self.heard: Counter = Counter()
         self.commands: list = []
@@ -553,7 +559,7 @@ class Play(Troubles):
         with suppress(No):
             name, _ = self.draw(p, acts.PRESSES, thing)
             owed, was = self.expect.get(("chosen", thing)), far.state()["chosen"].get(thing)
-            behind = was != near.state()["chosen"].get(thing)
+            behind = was != near.state()["chosen"].get(thing) or thing in self.source.restated
             self.press(far, name, thing, p, quick=True)
             if behind:
                 # It was pressed as the other device's answer was still on its way here.
@@ -578,8 +584,7 @@ class Play(Troubles):
                 else:
                     self.press(d, *self.draw(p, acts.PRESSES, thing), p, quick=True)
         self.pump(p.of([100, 800, 2000]))
-        # A file's unsaved words are the tab's own (lf-file-editor.ts), so they go as it closes.
-        same = p.chance(50) or any(x["place"] == "file" for x in self.typed.values())
+        same = p.chance(50)
         end = "a tab dropped with no signal" if same else known.CLOSED
         words = [x for w, x in self.typed.items() if int(w[1:]) > since]
         for entry in [*words, *(x for x in self.expect.values() if x["thing"] == thing)]:
@@ -1025,11 +1030,30 @@ class Play(Troubles):
         if not saves:
             return
         saved = SENTENCE.findall(saves[-1]["detail"]["value"].lower())
+        # Until #12096 is on main: a version written before the agent has read a save takes
+        # the words out of the letter, and a save leaves out what the agent changed meanwhile.
+        shows = [d.js("() => document.getElementById('dr')?.textContent") for d in self.devices]
+        for w in {w for w in words_in(saves[-1]["detail"]) if w in self.typed} - self.gone:
+            if saves[-1]["id"] in self.unread and all(x and w not in words_in(x) for x in shows):
+                self.gone.add(w)
+                self.count_as("KNOWN a letter's saved words gone as the agent's version came")
+        boxed = {x for e in self.typed.values() for x in SENTENCE.findall((e.get("box") or "").lower())}
+        left = {x for x in SENTENCE.findall(self.source.letter_text().lower()) if x not in saved and x not in boxed} - self.gone
+        if left and any(all(x not in SENTENCE.findall(t.lower()) for t in shows if t) for x in left):
+            self.gone |= left
+            self.count_as("KNOWN what the agent changed in a letter left out of a save")
         still = {*SENTENCE.findall(self.source.letter_text().lower())}
         # What the person wrote over, on either device, is theirs to take out.
         for entry in self.typed.values():
             if entry.get("box") is not None:
                 still &= {*SENTENCE.findall(entry["box"].lower())}
+        twice = {x for x in saved if saved.count(x) > 1}
+        boxes = {e["device"] for e in self.typed.values() if e.get("box")}
+        if twice and len(boxes) > 1 and any(all(SENTENCE.findall(e["box"].lower()).count(x) > 1 for x in twice) for e in self.typed.values() if e.get("box")):
+            # Where both devices wrote one paragraph, the save that the server refused puts
+            # its own back in the box beside the other's, and the person sees both there.
+            self.count_as("KNOWN a refused paragraph back in the box beside the one that stands")
+            return
         for w, entry in self.typed.items():
             if entry.get("box") and w in words_in(saves[-1]["detail"]):
                 known.stop(self, [x for x in SENTENCE.findall(entry["box"].lower()) if x in still and x not in saved], "a sentence of a letter lost", w, entry, "saved", saves[-1]["detail"]["value"], "the agent has", self.source.letter_text())

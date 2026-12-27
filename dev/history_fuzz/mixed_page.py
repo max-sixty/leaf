@@ -34,7 +34,7 @@ PLACE = {q: part for part, (_, qs) in PARTS.items() for q in qs}
 DRAWN = {"diff": "df", "chart": "ch", "diagram": "dg", "tree": "tr"}
 # What a version can do to the thing the person is at.
 KINDS = {
-    "question": ["order", "drop", "add", "reword", "restate", "settle", "take out", "take out", "lead", "title"],
+    "question": ["order", "drop", "add", "reword", "restate", "settle", "settle", "take out", "take out", "lead", "title"],
     "passage": ["reword passage", "take out", "above", "after"],
     "letter": ["letter reword", "letter add", "letter drop", "take out", "above", *(f"letter {x}" for x in ("join", "join", "split", "split", "swap", "move", "turn"))],
     "form": ["form start", "form label", "take out", "above"],

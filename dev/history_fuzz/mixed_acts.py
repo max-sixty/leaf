@@ -332,7 +332,7 @@ WRITES = {
     "letter": (5, lambda h, t: t == "dr", open_letter, "letter"),
     "field": (4, lambda h, t: t == "pg", open_field, "field"),
     "file": (3, lambda h, t: t == "ed", open_file, "file"),
-    "page": (5, lambda h, t: t == "qf", open_page, "other"),
+    "page": (8, lambda h, t: t == "qf", open_page, "other"),
 }
 
 
@@ -438,11 +438,11 @@ def press_resolve(h, d, thing, p, times):
 # name: (weight, the things it can be on, what presses it)
 PRESSES = {
     "pick": (5, lambda h, t: t in h.source.questions, press_pick),
-    "done": (4, lambda h, t: t in MANY, press_done),
+    "done": (7, lambda h, t: t in MANY, press_done),
     "set": (4, lambda h, t: t == "pg", press_set),
     "use": (3, lambda h, t: t == "pg", press_use),
     "row": (4, lambda h, t: t == "rows", press_row),
-    "rowdone": (1, lambda h, t: t == "rows", press_rowdone),
+    "rowdone": (2, lambda h, t: t == "rows", press_rowdone),
     "move": (4, lambda h, t: t == "bd", press_move),
     "said": (3, lambda h, t: t == "s1", press_said),
     "resolve": (2, lambda h, t: t.startswith("thread:"), press_resolve),

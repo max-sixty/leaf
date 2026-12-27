@@ -95,6 +95,8 @@ class Troubles:
         for at in self.source.touched:
             self.forget(at)
         self.rewritten |= self.source.touched
+        if "dr" in self.source.touched:
+            self.unread |= {e["id"] for e in self.events() if e.get("widget") == "dr" and e["id"] not in self.heard}
         self.source.touched.clear()
 
     # The other device
@@ -122,6 +124,10 @@ class Troubles:
                     self.count_as("both devices write in one box")
                 self.write(other, name, thing, p, quick=True, ending=p.of(["send", "send", "leave"]))
                 how = f"writes {name}"
+                if other.hand != "touch" and p.chance(30):
+                    self.pump(p.of([200, 1000]))
+                    self.undo(other)
+                    how += " and takes it back"
         finally:
             self.same = None
             self.forget(thing)

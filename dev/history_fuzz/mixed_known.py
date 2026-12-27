@@ -42,7 +42,7 @@ def excused(h, rule, what):
         return "one draft sent from both devices, one of which had an earlier copy of it"
     if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:
         return "words an undo put back in the box, which another device sent or keeps sent"
-    if rule == "a message sent and still in a box as unsent" and what[1]["trouble"] == f"the other device writes {what[1]['kind']}":
+    if rule == "a message sent and still in a box as unsent" and what[1]["trouble"].startswith(f"the other device writes {what[1]['kind']}"):
         return "words of a box typed in on both devices at once, sent from one and left in the draft"
     if rule == "a message sent and still in a box as unsent" and len(h.devices) > 1 and any(f"presses resolve on {what[1]['thing']} " in line for line in h.log):
         # A save the server refused puts words back in the box. Resolve on that device then
@@ -66,9 +66,6 @@ def lost(h, word, entry):
         return "an undone edit of the letter, with a later edit in its place"
     if entry["kind"] == "field" and any("Not sent" in said and word in said for said in h.notices):
         return "a form's words that a closed tab kept, with a later change to the form, and the page names them"
-    if entry["kind"] == "file" and any(CLOSED in line for line in h.log):
-        # Until #12070 is on main.
-        return "a file's unsaved words that go as their tab closes"
     if entry["kind"] == "letter" and later and any(f" {word}" in str(e.get("detail")) for e in events):
         # The agent has both, each saved as the whole letter.
         return "a letter saved after another save of it, which the later one stands over"

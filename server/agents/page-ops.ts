@@ -1008,11 +1008,12 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   // What the page drew says whether a key names an item of the widget's data. A key it
   // didn't draw as one is a visual part's where the widget declares such parts.
   const item = drawn?.items?.find(({ id }) => id === target.part);
+  const declared = widget && elementDeclaration(registry, widget.tag);
   const missing =
     item === undefined &&
     widget !== undefined &&
-    (drawn !== undefined ||
-      elementDeclaration(registry, widget.tag)?.inputs !== undefined) &&
+    declared !== undefined &&
+    (declared.visual === undefined || declared.inputs !== undefined) &&
     !visualParts(widget, registry).has(target.part!);
   const result = captureAnchor(
     document,

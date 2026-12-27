@@ -184,8 +184,8 @@ export const writeVisuals = Effect.fn("renderReading.writeVisuals")(function* (
 });
 
 /**
- * What each visual, and each widget that draws data, drew, by its id, where the page's
- * render reading or on-demand visual cache matches `(digest, data)`; `{}` otherwise.
+ * What each widget drew, by its id, where the page's render reading or on-demand
+ * visual cache matches `(digest, data)`; `{}` otherwise.
  */
 export const drawnVisuals = Effect.fn("renderReading.drawnVisuals")(function* (
   pageDir: string,

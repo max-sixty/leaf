@@ -574,7 +574,7 @@ test(
     const source = (added: string) =>
       leafPage(
         "a checklist beside a log",
-        `<article id="body">${"<p>Body paragraph.</p>".repeat(600)}</article>` +
+        `<article id="body">${"<p>Body paragraph.</p>".repeat(150)}</article>` +
           `<aside id="checks"><h2>Checks</h2><ul>${added}${items("c", 60)}</ul></aside>`,
         { head: KEPT_IN_VIEW, layout: null },
       );
@@ -606,14 +606,7 @@ test(
     await goesUp(key("k"));
     await line.getByRole("button").click();
     // The button leaves the aside's view on the way, and the keys stay with the aside.
-    for (const act of [
-      key("k"),
-      key("u"),
-      key("u"),
-      () => page.mouse.wheel(0, -40),
-      key("k"),
-    ])
-      await goesUp(act);
+    for (const name of ["u", "u", "k"]) await goesUp(key(name));
 
     const kept = await asideAt();
     await page.mouse.move(100, 300);

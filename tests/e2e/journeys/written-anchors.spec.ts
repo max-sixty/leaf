@@ -10,8 +10,6 @@ import { runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import { evaluateProbe, openPage, panelSettled, told } from "../harness/waits.ts";
 
-test.use({ watchShifts: false });
-
 interface PageState {
   readonly threads: readonly {
     readonly id: string;
@@ -41,56 +39,63 @@ const marked = (page: Page) =>
   );
 const unspaced = (words: string) => words.replace(/\s/g, "");
 
-for (const log of SEEDED) {
-  const stem = path.basename(log, ".jsonl");
-  test(`the log ${stem} ships lands on its page`, async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
-    const served = await serve.authored(log.replace(/\.jsonl$/, ".html"));
-    await openPage(page, served.url);
-    const { threads, elements } = JSON.parse(
-      await runLeaf(["page", "state", served.pageDir, "--all"], isolatedSession.env),
-    ) as PageState;
+test.describe("shipped logs", () => {
+  // Some of these pages draw their own pictures after the first paint, which moves what
+  // follows them. The moves are the page's, and this reads where anchors land.
+  test.use({ watchShifts: false });
 
-    // A sample may show a quote whose section the page has since removed. It names that
-    // thread, and every other one still finds its passage.
-    const written = new Map(
-      (await served.readEvents()).map((event) => [event.id, event["anchor"]]),
-    );
-    const [samples, ids] = await page.evaluate(() => [
-      [...document.querySelectorAll("template[data-sample-threads]")].flatMap((node) =>
-        node.getAttribute("data-sample-threads")!.split(/\s+/),
-      ),
-      [...document.querySelectorAll("[id]")].map(({ id }) => id),
-    ]);
-    const retained = threads.filter(({ id, anchor }) => {
-      const from = written.get(id) as { element: string } | undefined;
-      return !anchor && from && samples!.includes(id) && !ids!.includes(from.element);
+  for (const log of SEEDED) {
+    const stem = path.basename(log, ".jsonl");
+    test(`the log ${stem} ships lands on its page`, async ({
+      isolatedSession,
+      page,
+      serve,
+    }) => {
+      const served = await serve.authored(log.replace(/\.jsonl$/, ".html"));
+      await openPage(page, served.url);
+      const { threads, elements } = JSON.parse(
+        await runLeaf(["page", "state", served.pageDir, "--all"], isolatedSession.env),
+      ) as PageState;
+
+      // A sample may show a quote whose section the page has since removed. It names that
+      // thread, and every other one still finds its passage.
+      const written = new Map(
+        (await served.readEvents()).map((event) => [event.id, event["anchor"]]),
+      );
+      const [samples, ids] = await page.evaluate(() => [
+        [...document.querySelectorAll("template[data-sample-threads]")].flatMap(
+          (node) => node.getAttribute("data-sample-threads")!.split(/\s+/),
+        ),
+        [...document.querySelectorAll("[id]")].map(({ id }) => id),
+      ]);
+      const retained = threads.filter(({ id, anchor }) => {
+        const from = written.get(id) as { element: string } | undefined;
+        return !anchor && from && samples!.includes(id) && !ids!.includes(from.element);
+      });
+
+      const detached: string[] = [];
+      for (const { id } of threads) {
+        const view = await openPanelThread(page, id);
+        if (await view.locator(".lf-thread-quote-head[data-lf-detached]").count())
+          detached.push(id);
+        // A message's widget draws in the panel, so nothing in the page stands for it.
+        const carried = elements.filter((one) => one.thread === id && one.id);
+        for (const one of carried)
+          await expect(view.locator(`#${one.id}`)).toBeVisible();
+        if (carried.length)
+          expect(await evaluateProbe(page, "clippedControls")).toEqual([]);
+        await page.locator(".lf-fp-close").click();
+        await panelSettled(page, false);
+      }
+      expect(detached.sort()).toEqual(retained.map(({ id }) => id).sort());
+
+      const paint = await marked(page);
+      for (const { anchor, resolved } of threads) {
+        if (anchor?.quote && !resolved) expect(paint).toContain(unspaced(anchor.quote));
+      }
     });
-
-    const detached: string[] = [];
-    for (const { id } of threads) {
-      const view = await openPanelThread(page, id);
-      if (await view.locator(".lf-thread-quote-head[data-lf-detached]").count())
-        detached.push(id);
-      // A message's widget draws in the panel, so nothing in the page stands for it.
-      const carried = elements.filter((one) => one.thread === id && one.id);
-      for (const one of carried) await expect(view.locator(`#${one.id}`)).toBeVisible();
-      if (carried.length)
-        expect(await evaluateProbe(page, "clippedControls")).toEqual([]);
-      await page.locator(".lf-fp-close").click();
-      await panelSettled(page, false);
-    }
-    expect(detached.sort()).toEqual(retained.map(({ id }) => id).sort());
-
-    const paint = await marked(page);
-    for (const { anchor, resolved } of threads) {
-      if (anchor?.quote && !resolved) expect(paint).toContain(unspaced(anchor.quote));
-    }
-  });
-}
+  }
+});
 
 // Native blocks, the bundled widgets and projected text, which the file and the browser
 // could read differently.

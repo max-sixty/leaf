@@ -292,43 +292,6 @@ const codexTask = Effect.fnUntraced(function* (
 });
 
 describe.concurrent("integration/codex-adapter", () => {
-  it.live("ends once Codex quits, though a claim still names its task", () =>
-    Effect.gen(function* () {
-      const task = yield* codexTask();
-
-      yield* task.host.kill();
-
-      yield* eventually(task.noAdapter);
-      const claims = yield* Claims.use((service) => service.list(task.session)).pipe(
-        Effect.provide(task.context),
-      );
-      assert.deepStrictEqual(
-        claims.map(({ claim }) => claim.page),
-        [task.page],
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("starts a page's server again when it dies between turns", () =>
-    Effect.gen(function* () {
-      const task = yield* codexTask();
-      const died = yield* eventually(task.server);
-
-      yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-        spawner.exitCode(ChildProcess.make("pkill", ["-KILL", "-f", task.page])),
-      );
-
-      const again = yield* eventually(
-        task.server.pipe(
-          Effect.map((server) =>
-            server?.serverId === died.serverId ? undefined : server,
-          ),
-        ),
-      );
-      assert.strictEqual(again.port, died.port);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live("queues a comment in a task whose hooks haven't run since it came back", () =>
     Effect.gen(function* () {
       const task = yield* codexTask();
@@ -609,21 +572,6 @@ describe.concurrent("integration/codex-adapter", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("says in the task's log why Codex took no input", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const task = yield* codexTask();
-      yield* fs.writeFileString(task.at("bin", "refuses"), "");
-
-      yield* task.comment("Why thistle?");
-
-      const log = yield* eventually(
-        task.adapterLog.pipe(Effect.map((text) => text || undefined)),
-      );
-      assert.strictEqual(log, "Codex delivery retry: queue response lost\n");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live(
     "retries a transient queue failure, keeps turn_closed stamped while queued, holds Stop until answered, and runs codex in stateHome",
     () =>
@@ -837,17 +785,37 @@ describe.concurrent("integration/codex-adapter", () => {
   );
 
   it.live(
-    "brings back a resumed session's page server and adapter on UserPromptSubmit without CODEX_THREAD_ID in env",
+    "starts a dead page server again, ends once Codex quits, and brings both back on a resumed session's UserPromptSubmit without CODEX_THREAD_ID in env",
     () =>
       Effect.gen(function* () {
         const task = yield* codexTask();
         const original = yield* eventually(task.server);
-
-        yield* task.host.kill();
-        yield* eventually(task.noAdapter);
-        yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+        const killServer = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
           spawner.exitCode(ChildProcess.make("pkill", ["-KILL", "-f", task.page])),
         );
+
+        // Between turns, the adapter starts a dead server again at its address.
+        yield* killServer;
+        const again = yield* eventually(
+          task.server.pipe(
+            Effect.map((server) =>
+              server?.serverId === original.serverId ? undefined : server,
+            ),
+          ),
+        );
+        assert.strictEqual(again.port, original.port);
+
+        // It ends once Codex quits, though a claim still names the task.
+        yield* task.host.kill();
+        yield* eventually(task.noAdapter);
+        const claims = yield* Claims.use((service) => service.list(task.session)).pipe(
+          Effect.provide(task.context),
+        );
+        assert.deepStrictEqual(
+          claims.map(({ claim }) => claim.page),
+          [task.page],
+        );
+        yield* killServer;
         yield* eventually(
           task.server.pipe(Effect.map((s) => (s === undefined ? true : undefined))),
         );
@@ -941,27 +909,35 @@ describe.concurrent("integration/codex-adapter", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("retires cleanly when delivery retries outlive the page's claim", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const task = yield* codexTask();
-      yield* fs.writeFileString(task.at("bin", "refuses"), "");
+  it.live(
+    "logs why Codex took no input, and retires cleanly when its retries outlive the claim",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const task = yield* codexTask();
+        yield* fs.writeFileString(task.at("bin", "refuses"), "");
 
-      yield* task.comment("hello adapter");
-      yield* eventually(
-        readOrUndefined(task.at("bin", "calls")).pipe(
-          Effect.map((text) =>
-            text !== undefined && text.trim().split("\n").length >= 2
-              ? text
-              : undefined,
+        yield* task.comment("hello adapter");
+        const log = yield* eventually(
+          task.adapterLog.pipe(Effect.map((text) => text || undefined)),
+        );
+        assert.strictEqual(log, "Codex delivery retry: queue response lost\n");
+        yield* eventually(
+          readOrUndefined(task.at("bin", "calls")).pipe(
+            Effect.map((text) =>
+              text !== undefined && text.trim().split("\n").length >= 2
+                ? text
+                : undefined,
+            ),
           ),
-        ),
-      );
+        );
 
-      yield* Claims.use((c) => c.remove(task.page)).pipe(Effect.provide(task.context));
-      yield* eventually(task.noAdapter);
-      assert.strictEqual(acknowledged(yield* readEvents(task.page)), 0);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        yield* Claims.use((c) => c.remove(task.page)).pipe(
+          Effect.provide(task.context),
+        );
+        yield* eventually(task.noAdapter);
+        assert.strictEqual(acknowledged(yield* readEvents(task.page)), 0);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -1057,6 +1033,18 @@ describe.concurrent("integration/codex-adapter", () => {
           assert.isTrue("url" in parsed || "session" in parsed, out);
           const info = yield* fs.stat(task.adapterLease);
           inodes.add(String(info.ino));
+          if (args[1] === "start" && args[2] === task.page) {
+            const { url } = parsed as { readonly url: string };
+            assert.strictEqual((yield* Effect.promise(() => fetch(url))).status, 200);
+            const claim = yield* Claims.use((c) => c.read(task.page)).pipe(
+              Effect.provide(task.context),
+            );
+            assert.strictEqual(claim?.claim.id, task.session);
+            assert.deepStrictEqual(claim?.session?.owner, {
+              kind: "pid",
+              pid: task.host.pid,
+            });
+          }
         }
 
         assert.strictEqual(inodes.size, 1);
@@ -1074,7 +1062,6 @@ describe.concurrent("integration/codex-adapter", () => {
   );
 
   for (const [handoff, codexMode] of [
-    ["start", "ok"],
     ["start", "no-queue"],
     ["start", "missing"],
     ["run", "ok"],
@@ -1109,33 +1096,24 @@ describe.concurrent("integration/codex-adapter", () => {
             return;
           }
 
-          let url: string;
-          let ownerPid: number;
-          if (handoff === "start") {
-            const out = yield* task.inCodex(["server", "start", task.page]);
-            url = (JSON.parse(out) as { readonly url: string }).url;
-            ownerPid = task.host.pid;
-          } else {
-            const runner = yield* task.startCodex();
-            ownerPid = runner.host.pid;
-            const runOut = task.at("server-run.out");
-            yield* Effect.addFinalizer(() =>
-              task.inCodexRun(["server", "stop", task.page]).pipe(Effect.ignore),
-            );
-            yield* Effect.forkScoped(
-              runner.inCodexRun(["server", "run", task.page], "", runOut),
-            );
-            const line = yield* eventually(
-              readOrUndefined(runOut).pipe(
-                Effect.map((s) =>
-                  s !== undefined && s.includes("\n")
-                    ? s.slice(0, s.indexOf("\n")).trim()
-                    : undefined,
-                ),
+          const runner = yield* task.startCodex();
+          const runOut = task.at("server-run.out");
+          yield* Effect.addFinalizer(() =>
+            task.inCodexRun(["server", "stop", task.page]).pipe(Effect.ignore),
+          );
+          yield* Effect.forkScoped(
+            runner.inCodexRun(["server", "run", task.page], "", runOut),
+          );
+          const line = yield* eventually(
+            readOrUndefined(runOut).pipe(
+              Effect.map((s) =>
+                s !== undefined && s.includes("\n")
+                  ? s.slice(0, s.indexOf("\n")).trim()
+                  : undefined,
               ),
-            );
-            url = (JSON.parse(line) as { readonly url: string }).url;
-          }
+            ),
+          );
+          const { url } = JSON.parse(line) as { readonly url: string };
 
           const claim = yield* Claims.use((c) => c.read(task.page)).pipe(
             Effect.provide(task.context),
@@ -1144,7 +1122,7 @@ describe.concurrent("integration/codex-adapter", () => {
           assert.strictEqual(claim!.claim.id, task.session);
           assert.deepStrictEqual(claim!.session?.owner, {
             kind: "pid",
-            pid: ownerPid,
+            pid: runner.host.pid,
           });
           assert.isDefined(yield* task.adapter);
           assert.strictEqual((yield* Effect.promise(() => fetch(url))).status, 200);

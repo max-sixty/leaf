@@ -47,6 +47,7 @@ import { isThreadEvent } from "../state/pending/model.js";
 import { newAttempt } from "../state/storage.js";
 import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
+import type { Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
 import { widgetAnswered } from "../records/questions/answer.js";
 import { messageText } from "../records/thread/messages.js";
@@ -87,14 +88,6 @@ const outcomeOf = (
       ? { refused: answer.error || "it was refused" }
       : null;
 type State = CompletedState;
-/** A gesture on its way to the log, and the log's event for it, or null once refused. */
-export type Sent = Readonly<{
-  event: Command;
-  answer: Promise<Event | null>;
-  resolve: (accepted: Event | null) => void;
-}>;
-/** Sends a gesture: its answer, or null where the page can't take it. */
-export type Post = (event: PendingCommand) => Sent["answer"] | null;
 type DeliveryResult = {
   accepted: Event | null;
   refusal?: string;

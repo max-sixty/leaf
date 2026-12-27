@@ -5,18 +5,25 @@ import { applicationState, readApplication } from "../../state/semantic-state.js
 import type { Atom } from "/vendor/effect-ui.js";
 import { unitOf } from "../../state/registry-contract.js";
 import type { DraftPayload } from "../drafts.js";
-import type { Event, PendingCommand } from "../../../types/domain.js";
+import type { Command, Event, PendingCommand } from "../../../types/domain.js";
 import type {
   WidgetDescriptor,
   createSemanticApplication,
 } from "../../state/semantic-application.js";
-import type { Sent } from "../../host/delivery.js";
 import { readAtom } from "../../base/state-atom.js";
 import { undoCandidates } from "../../state/widget-reading.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
+/** A gesture on its way to the log, and the log's event for it, or null once refused. */
+export type Sent = Readonly<{
+  event: Command;
+  answer: Promise<Event | null>;
+  resolve: (accepted: Event | null) => void;
+}>;
+/** Sends a gesture: its answer, or null where the page can't take it. */
+export type Post = (event: PendingCommand) => Sent["answer"] | null;
 type Application = ReturnType<typeof createSemanticApplication>;
 export type UndoCandidate = Atom.Type<
   ReturnType<Application["selectWidget"]>["atom"]

@@ -15,7 +15,7 @@ import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
-import type { Post } from "../../host/delivery.js";
+import type { Post } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
 import type { OpenPrimary, OpenThread } from "./destination.js";
 import type { ThreadRegion } from "./placement.js";

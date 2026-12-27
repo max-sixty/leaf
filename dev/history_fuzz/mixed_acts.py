@@ -413,10 +413,18 @@ def press_move(h, d, thing, p, times):
         if not d.press(f'#{card} [data-lf-board-target="{to}"]'):
             raise No("no way to move the card")
     else:
+        # Space pressed as they left a box can have taken up a card.
+        d.quiet()
+        d.key("Escape")
         if not d.js("(at) => mx.focus(at)", f"#{card} .lf-grip"):
             raise No("no grip")
         d.key("Enter", "ArrowRight" if to == "cb" else "ArrowLeft")
         h.pump(p.of([0, 200]))
+        if d.state()["cards"].get(card) != to:
+            # A version that brought the board back took the keyboard off it, and the card
+            # shows as never taken up.
+            h.acted.add(thing)
+            raise No("the card wasn't taken up")
         d.key("Enter")
     return ("cards", card), to
 

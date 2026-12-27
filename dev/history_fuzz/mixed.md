@@ -17,8 +17,8 @@ two of a kind are made shorter for up to two minutes each.
 
 `generate` in `mixed.py` draws everything from the seed: one or two devices, each with an
 engine and a hand (mouse, finger, keys alone); three to six of the page's parts; the one
-thing most of the history is about, so that acts and troubles meet; and 8 to 16 steps, often after a first comment on that thing. A step
-is `[name, numbers]` and plays the same whichever others are left out.
+thing most of the history is about, so that acts and troubles meet; and 8 to 16 steps,
+often after a first comment on that thing. A step is `[name, numbers]` and plays the same whichever others are left out.
 
 - `act` writes something or presses something. A trouble strikes at one moment of it: as the
   box has just opened, half way through a word, before Send, or before the server answers.
@@ -60,28 +60,36 @@ It doesn't look at movement, focus or what is in view.
 
 Each count is of histories, played at random with nothing arranged, that met the cause.
 
-| known cause | first draw: 300 on 8fdb491b5 |
-| --- | --- |
-| 1. A save refused on one device loses its words (#12030) | 10 |
-| 2. Ctrl+Z outside a box empties what was just typed, a file's words included (#12030) | 7 |
-| 3. WebKit: keys pressed after leaving a box change its draft (#12038) | 6 |
-| 4. A thread is resolved as its reply or edit box opens (#12041) | 3 |
-| 5. Another device undoes an edit to the letter being typed (#12047) | 0 |
-| 6. Firefox: a comment on words dragged past a diff's thread loses its quote (#12056) | 0 |
-| 7. An answer from another device deals a deck's card away under typing (#12039) | 5 |
-| 8. A form's setting made with no signal replaces what another device typed (#12043) | 4 |
-| 9. A version takes out or settles a question as its own box is typed in (#12054) | 1 |
-| 10. Done or a table's mark is taken back by a double click (#12045) | 2 |
-| 11. iPhone: a double tap records nothing (#12055) | not on this commit |
-| 12. The file editor stops saving after a failed save (#12053) | 1 |
-| 13. A letter's box is closed by a save on another device (#12048) | 1 |
-| 14. A version takes the keyboard off a page's own field (#12054) | not drawn |
-| 15. A device wakes to another's setting and a version at once (#12058) | 0 |
-| 16. A form's words go as the browser ends with no signal | not drawn |
-| 17. A letter's words kept over a reload aren't saved as the person clicks away | not drawn |
-| 18. A version joins or splits sentences as one is typed in (#12065) | not drawn |
-| 19. Save draft writes over the rest of a file that changed (#12062) | not drawn |
-| 20. Another device sends the comment being typed (#12064) | 1 |
+| known cause | first draw: 300 on 8fdb491b5 | likelier troubles: 804 there |
+| --- | --- | --- |
+| 1. A save refused on one device loses its words (#12030) | 10 | 27 |
+| 2. Ctrl+Z outside a box empties what was just typed, a file's words included (#12030) | 7 | 15 |
+| 3. WebKit: keys pressed after leaving a box change its draft (#12038) | 6 | 8 |
+| 4. A thread is resolved as its reply or edit box opens (#12041) | 3 | 7 |
+| 5. Another device undoes an edit to the letter being typed (#12047) | 0 | 0 |
+| 6. Firefox: a comment on words dragged past a diff's thread loses its quote (#12056) | 0 | 1 |
+| 7. An answer from another device deals a deck's card away under typing (#12039) | 5 | 5 |
+| 8. A form's setting made with no signal replaces what another device typed (#12043) | 4 | 5 |
+| 9. A version takes out or settles a question as its own box is typed in (#12054) | 1 | 5 |
+| 10. Done or a table's mark is taken back by a double click (#12045) | 2 | 17 |
+| 11. iPhone: a double tap records nothing (#12055) | not on this commit | 0 of 160 |
+| 12. The file editor stops saving after a failed save (#12053) | 1 | 2 |
+| 13. A letter's box is closed by a save on another device (#12048) | 1 | 0 |
+| 14. A version takes the keyboard off a page's own field (#12054) | not drawn | 0 |
+| 15. A device wakes to another's setting and a version at once (#12058) | 0 | 2 |
+| 16. A form's words go as the browser ends with no signal | not drawn | 4 |
+| 17. A letter's words kept over a reload aren't saved as the person clicks away | not drawn | 4 |
+| 18. A version joins or splits sentences as one is typed in (#12065) | not drawn | 3 |
+| 19. Save draft writes over the rest of a file that changed (#12062) | not drawn | 3 |
+| 20. Another device sends the comment being typed (#12064) | 1 | 8 |
+
+The likelier troubles were drawn in five parts as they were tuned, on seeds 40000 to 41319
+and 60000 to 60236. Cause 11 stood on `main` only from 8177daf146 to dfa2026f, so 160
+histories of seeds 50000 on were played on 8177daf146.
+
+Causes 5, 6, 11, 13 and 14 come up less than twice in 1,000 histories, so a clean run says
+little about them. Arranged by hand, the player stops on 11, 13 and 14. Some causes were
+told from others by their log alone, so a count can be off by one or two.
 
 ## What a program can read
 
@@ -94,16 +102,14 @@ shortest history that was kept of it. `results.jsonl` holds the counts behind th
 
 says which seeds of two runs ended differently, and how far they did the same.
 
-@AGREE@
 
 ## What it doesn't mix
 
 The Decision Inbox, code and timelines, a long press, an on-screen keyboard, a turned phone,
-Back, closing a tab, two tabs of one browser, paste and drop, a playground's presets, and an
-agent that writes the file someone has open.
+Back, two tabs of one browser, paste and drop, and a playground's presets.
 
-`mixed_dropped_option.py` plays by hand a fault this player found: once a version takes out
-a picked option, the question refuses every later pick.
+`mixed_dropped_option.py` and `mixed_undone_comment.py` play by hand the two faults this
+player found on `main` (found-mixed.md).
 
 ## The files, and how to add to them
 

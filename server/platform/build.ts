@@ -29,8 +29,7 @@ if (first && !fs.existsSync("start.js.jsc")) {
     // leaf.page's image comes with the copy its pages were published with.
     if (!fs.existsSync("../../dist/kernel")) {
       process.chdir("../../browser");
-      await joinRuntime();
-      process.chdir("../server/platform");
+      await joinRuntime().finally(() => process.chdir("../server/platform"));
     }
     const { outputs } = await Bun.build({
       entrypoints: [path.join(server, "main.ts")],

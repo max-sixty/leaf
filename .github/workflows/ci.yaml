@@ -98,6 +98,9 @@ jobs:
         run: |
           bun --no-install --no-env-file --config=/dev/null server/platform/build.ts
           test -s server/platform/start.js.jsc
+          # The browser tests hold back and change the runtime's own modules, which the
+          # joined copy leaves nothing to ask for.
+          rm -r dist
 
       # On a pull request a failed step ends the job before the slower ones. A run on
       # main goes on to them, since nobody would start it again for the rest.

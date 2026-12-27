@@ -9,13 +9,7 @@ import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
 import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
 import type { LeafHost, PostedReply } from "./leaf-host.ts";
-import {
-  type IsolatedSession,
-  LEAF,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-  VENV_PYTHON,
-} from "./session.ts";
+import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
@@ -455,33 +449,42 @@ export async function startServer(
 }
 
 const PREPARE_AUTHORED_SCRIPT = `
-import json, sys
-from datetime import UTC, datetime
-from pathlib import Path
-from leaf_dev.example_data import named_source
-from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
+import fs from "node:fs";
+import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { namedSource, preparePage, readFixture } from "./dev/ts/lib/page-fixtures.ts";
+import { runChecked } from "./dev/ts/lib/process.ts";
+import { FileLock } from "./server/platform/file-lock.ts";
+import { RevisionCache } from "./server/source/revisions.ts";
 
-source_arg, target_arg = sys.argv[1], sys.argv[2]
-source = Path(source_arg) if Path(source_arg).is_file() else named_source(source_arg)
-target = Path(target_arg)
-fixture = read_fixture(source)
-prepare_page(target, fixture, leaf_subprocess, current_note="t", earlier_note="t")
-log = target / "events.jsonl"
-lines = log.read_text(encoding="utf-8").splitlines()
-for index in range(len(lines) - 1, -1, -1):
-    event = json.loads(lines[index])
-    if event["kind"] == "version":
-        event["ts"] = datetime.now(UTC).isoformat(timespec="seconds")
-        lines[index] = json.dumps(event, separators=(",", ":"))
-        log.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
-        break
-print(json.dumps({"versions": len(fixture.versions)}))
+const [given, pageDir] = process.argv.slice(1);
+const runLeaf = (args, stdin) =>
+  runChecked(path.resolve("bin/leaf"), args, {
+    cwd: process.cwd(),
+    label: "leaf " + args.join(" "),
+    ...(stdin === undefined ? {} : { stdin }),
+  });
+const { versions } = await Effect.runPromise(
+  Effect.gen(function* () {
+    const source = fs.existsSync(given) ? given : yield* namedSource(given);
+    const fixture = yield* readFixture(source, { runLeaf });
+    return yield* preparePage(pageDir, fixture, runLeaf, { currentNote: "t" });
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+  ),
+);
+process.stdout.write(JSON.stringify({ versions }));
 `;
 
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
   /** Prepare one authored example, fixture page, or generated `corpus` through
-   *  `dev/leaf_dev/page_fixtures.py` and serve it via the worker's `leafHost`. */
+   *  `dev/ts/lib/page-fixtures.ts` and serve it via the worker's `leafHost`. */
   authored(sourceOrName: string): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
@@ -653,8 +656,8 @@ export function createServeFixture(
       const { versions } = await new Promise<{ versions: number }>(
         (resolve, reject) => {
           execFile(
-            VENV_PYTHON,
-            ["-P", "-c", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
+            "bun",
+            ["-e", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
             { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
             (err, stdout, stderr) =>
               err

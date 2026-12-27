@@ -4,6 +4,7 @@
  *  transitions, and reader state. */
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import { diffArrays } from "diff";
 import {
   type Browser,
@@ -29,7 +30,6 @@ import {
   waitUntilReadyProbe,
   worded,
 } from "../browser/check/helpers.ts";
-import { loadAxeSource } from "../browser/margin/helpers.ts";
 import { openDevtools } from "../harness/actions.ts";
 import { inPage } from "../harness/in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
@@ -938,7 +938,6 @@ export async function axeFindings(
     await scroller.dispose();
   }
   await rendered(page);
-  const axeSource = loadAxeSource();
   // `scrollable-region-focusable` checks for static `tabindex` or focusable
   // descendants (targeting Safari) rather than native keyboard-focusable scrollers
   // under Leaf's Chrome 132 floor (`browser/browser-support.md`,
@@ -955,7 +954,7 @@ export async function axeFindings(
     for (const frame of await accessibleDocuments(page)) {
       await frame.evaluate((src) => {
         if (!("axe" in window)) (0, eval)(src);
-      }, axeSource);
+      }, axe.source);
       const result = await frame.evaluate(async (ruleConfig) => {
         const { axe } = window as unknown as {
           axe: { run: (options: unknown) => Promise<{ violations: AxeViolation[] }> };

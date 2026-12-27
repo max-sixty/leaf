@@ -1590,8 +1590,8 @@ export const Playground = Html.component({
     // since over it, and goes again where another device's settings had come first.
     Recorded: ($, { values, admitted }) => {
       const { mine, logged, sent, unsent } = $.model;
-      // A later one holds the whole form too.
-      if (!sent || !same(values, sent)) return $;
+      // A later one holds the whole form too, and can hold the same settings.
+      if (values !== sent) return $;
       const now = tunedIn($.props.state);
       const settled = $.evolve({ sent: null, logged: now });
       if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));

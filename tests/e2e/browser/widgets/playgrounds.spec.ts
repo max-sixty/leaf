@@ -4505,6 +4505,7 @@ for (const then of [
   "",
   ", after a reload",
   ", but for one taken back",
+  ", but for one unticked",
   ", with one unticked and restored",
 ])
   test(`settings that reach the server late leave the words typed on another device${then}`, async ({
@@ -4540,10 +4541,9 @@ for (const then of [
     await sending(page, "the note", () => note.fill("Side door"));
     const reloads = then.includes("reload");
     if (reloads) await reloadReady(phone);
-    const wide = !then.includes("back");
-    const restored = then.includes("restored");
-    if (restored) await phone.getByLabel("Wide").uncheck();
-    if (!wide || restored) await phone.keyboard.press("ControlOrMeta+z");
+    const wide = !then.includes("but for");
+    if (then.includes("unticked")) await phone.getByLabel("Wide").uncheck();
+    if (/back|restored/.test(then)) await phone.keyboard.press("ControlOrMeta+z");
     await expect(phone.getByLabel("Wide")).toBeChecked({ checked: wide });
     await phone.unroute("**/api/event", refuse);
 

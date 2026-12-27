@@ -55,9 +55,13 @@ def lost(h, word, entry):
     """Why a word that stands nowhere is no fault, if it isn't."""
     events = h.events()
     gone = {e["undoes"] for e in events if e["kind"] == "undo"}
-    if "cut" in entry and entry["thing"].removeprefix("thread:") in gone:
-        # The second find of found-mixed.md, until its mend is on main.
+    thread = entry["thing"].removeprefix("thread:")
+    if "cut" in entry and thread in gone and not h.keeps:
+        # Before #12140.
         return "a reply being typed as its thread's comment is taken back"
+    on = next((x["on"] for x in h.threads() if x["id"] == thread and x["closed"]), None)
+    if "cut" in entry and on and (on in h.source.gone or on not in h.source.there()):
+        return "a reply to a resolved thread, as what its comment is on leaves the page"
     if entry.get("taken back"):
         return "a letter's save taken back before it was sent"
     if entry.get("unheard"):

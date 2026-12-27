@@ -103,6 +103,8 @@ class Play(Troubles):
         self.form_asleep = False
         # Whether this Leaf holds a rewrite back for a save the agent doesn't know (#12096).
         self.holds = all("unmerged" in (x / "server/source/registry.ts").read_text() for x in mixed_leaf.COPIES)
+        # Whether a thread stays while the caret is in its reply box (#12140).
+        self.keeps = all("heldRepliesAtom" in (x / "browser/runtime/records/thread/replies.ts").read_text() for x in mixed_leaf.COPIES)
         # Letters and forms the agent has written anew.
         self.rewritten: set[str] = set()
         # Saves of the letter that a version was written over before the agent read them.

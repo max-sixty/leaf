@@ -59,7 +59,7 @@ import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.j
 import { openThreadLayer } from "./host/leaf-services.js";
 import { datumOf } from "./records/thread/outlets.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
-import { keepRepliedThreads } from "./records/thread/replies.js";
+import { keepRepliedThreads } from "./records/thread/focus.js";
 import {
   attachPrimary,
   createThreadDestinations,

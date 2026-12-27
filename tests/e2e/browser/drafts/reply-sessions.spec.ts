@@ -519,6 +519,38 @@ for (const [label, threads] of [
   );
 }
 
+for (const [how, act] of [
+  ["resolved", (root: string) => ({ kind: "resolve", thread: root })],
+  ["taken back", (root: string) => ({ kind: "undo", undoes: root })],
+] as const) {
+  test(
+    `a reply begun after its thread is ${how} in another window is kept`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const { served, card, box, roots } = await openedByAClick(page, serve, 1);
+      await served.postEvent(act(roots[0]!));
+      await told(page);
+      await rendered(page);
+      await expect(box).toBeFocused();
+      if (how === "resolved")
+        await expect(card.locator(".lf-page-thread")).toHaveAttribute(
+          "data-lf-resolved",
+          "",
+        );
+      await page.keyboard.type("Really, thank you");
+      await sending(page, "the reply", () =>
+        page.keyboard.press("ControlOrMeta+Enter"),
+      );
+      await expect(card.locator(".lf-msg").last()).toContainText("Really, thank you");
+      const acts = (await served.readEvents()).filter(
+        (event) => event.kind === "reply" || event.kind === "resolve",
+      );
+      expect(acts.at(-1)!["text"]).toBe("Really, thank you");
+      expect(acts).toHaveLength(how === "resolved" ? 2 : 1);
+    },
+  );
+}
+
 test("a card kept as the agent resolves its thread goes once the user leaves it", async ({
   page,
   serve,

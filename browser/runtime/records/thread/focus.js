@@ -1,5 +1,5 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
 import {
   invalidate,
@@ -11,9 +11,10 @@ import { onPress, pressRecords } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
-import { replyIsEditing } from "./replies.js";
+import { replyIsEditing, replyThreadKey } from "./replies.js";
 import { engagedAtom } from "../editor-sessions.js";
-import { replyContext } from "../drafts.js";
+import { replyContext, threadDraft } from "../drafts.js";
+import { applicationState } from "../../state/semantic-state.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { THREAD_CARD } from "./outlets.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
@@ -86,20 +87,39 @@ export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
 export const heldThread = (get          ) => threadIn(focused(get));
 
-/** The replies a resolved thread stands on the page for (replies.js, `standsOnPage`):
- *  each one the user is writing, and that of the thread whose card they are in as the
- *  agent resolves it. So that card stays under their hands until they leave it, and
- *  what they type next goes into its reply box rather than running as keys. Their own
- *  Resolve, from any window, takes the card on. */
+/** The replies a thread stands on the page for, whatever takes it from them: each one
+ *  the user is writing, and that of the thread they are in with the caret in its box, or
+ *  on its card as a resolve arrives from the agent or another window. So the thread stays
+ *  under their hands until they leave it, and what they type next goes into its reply box
+ *  rather than running as keys. A Resolve they press here takes the card on at once,
+ *  before the log numbers it. */
 export const standingRepliesAtom = Atom.make((get) => {
   const writing = get(engagedAtom);
   const held = heldThread(get);
-  const id = held?.closest(`#${THREAD_CARD}`) ? drawnThreadId(held) : null;
-  const thread = id === null ? null : threadNamed(id, get(threadStateAtom));
-  return thread?.resolved?.author === "agent"
-    ? new Set([...writing, replyContext(thread.key)])
-    : writing;
+  const id = held && drawnThreadId(held);
+  const thread = id ? threadNamed(id, get(threadStateAtom)) : null;
+  const stays = thread?.resolved
+    ? held?.closest(`#${THREAD_CARD}`) && thread.resolved.seq !== undefined
+    : replyThreadKey(focused(get)) !== null;
+  return thread && stays ? new Set([...writing, replyContext(thread.key)]) : writing;
 }).pipe(Atom.withEquality                     (Equal.equals));
+
+// Their threads stay in the page's reading should an undo take one from the log
+// (`goneFrom`, state/semantic-application.js).
+const standing = Atom.make((get) =>
+  [...get(standingRepliesAtom)].flatMap((context) => {
+    const draft = threadDraft(context);
+    return draft?.part === "reply" ? [draft.name] : [];
+  }),
+);
+export const keepRepliedThreads = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+      registry.subscribe(standing, applicationState.setReplying, { immediate: true }),
+    ),
+    (stop) => Effect.sync(stop),
+  ),
+);
 
 // The id of the thread every mark of current location draws — the page's contour and
 // wash, the margin entry's selection and its trace — which is the held thread's except

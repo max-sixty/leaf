@@ -37,9 +37,7 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
-import { applicationState } from "../../state/semantic-state.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 
@@ -150,20 +148,3 @@ export const standsOnPage = (
   drafted                     ,
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
-
-// The threads the user is writing a reply in, which the page keeps should the log lose
-// one (`goneFrom`, state/semantic-application.js).
-const replying = Atom.make((get) =>
-  [...get(engagedAtom)].flatMap((context) => {
-    const draft = threadDraft(context);
-    return draft?.part === "reply" ? [draft.name] : [];
-  }),
-);
-export const keepRepliedThreads = Layer.effectDiscard(
-  Effect.acquireRelease(
-    Effect.map(AtomRegistry.AtomRegistry, (registry) =>
-      registry.subscribe(replying, applicationState.setReplying, { immediate: true }),
-    ),
-    (stop) => Effect.sync(stop),
-  ),
-);

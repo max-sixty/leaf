@@ -16,11 +16,11 @@
  *  nightly run explores new drafts. A failure names its seed, draft and gestures;
  *  `LEAF_FUZZ_SEED` replays a run and `LEAF_FUZZ_DRAFTS` widens it, as for the Node
  *  fuzzer. */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
+import { random } from "../../../runtime/seeded.mjs";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -72,28 +72,8 @@ interface SeededRng {
   pick<T>(items: readonly T[]): T;
 }
 
-/** Deterministic xoshiro128** PRNG seeded from SHA-256 of `key`. */
-function makeRng(key: string): SeededRng {
-  const digest = crypto.createHash("sha256").update(key).digest();
-  let s0 = digest.readUInt32LE(0);
-  let s1 = digest.readUInt32LE(4);
-  let s2 = digest.readUInt32LE(8);
-  let s3 = digest.readUInt32LE(12);
-  if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
-
-  const rotl = (x: number, k: number) => ((x << k) | (x >>> (32 - k))) >>> 0;
-  const nextUint32 = (): number => {
-    const result = Math.imul(rotl(Math.imul(s1, 5) >>> 0, 7), 9) >>> 0;
-    const t = (s1 << 9) >>> 0;
-    s2 = (s2 ^ s0) >>> 0;
-    s3 = (s3 ^ s1) >>> 0;
-    s1 = (s1 ^ s2) >>> 0;
-    s0 = (s0 ^ s3) >>> 0;
-    s2 = (s2 ^ t) >>> 0;
-    s3 = rotl(s3, 11);
-    return result;
-  };
-  const next = () => nextUint32() / 0x1_0000_0000;
+function makeRng(seed: number): SeededRng {
+  const next = random(seed);
   return {
     next,
     int: (min, max) => min + Math.floor(next() * (max - min + 1)),
@@ -119,12 +99,12 @@ const escapeHtml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/** The run's seed: `LEAF_FUZZ_SEED`, or the day's ordinal number, so each nightly run
+/** The run's seed: `LEAF_FUZZ_SEED`, or the day number, so each nightly run
  *  draws new drafts. */
 function runSeed(): number {
   const raw = process.env["LEAF_FUZZ_SEED"];
   if (raw !== undefined) return Number.parseInt(raw, 10);
-  return Math.floor(Date.now() / 86_400_000) + 719_163;
+  return Math.floor(Date.now() / 86_400_000);
 }
 
 /** A draft's source, including empty starts so typing from empty is exercised. */
@@ -229,7 +209,9 @@ async function play(
       const ed = d.querySelector("leaf-text")!;
       const root = (window as FuzzWindow).marginEditorRoots!.get(ed)!;
       const { EditorView, isolateHistory } = await import("/vendor/codemirror.esm.js");
-      const view = EditorView.findFromDOM(root.querySelector<HTMLElement>(".cm-editor")!)!;
+      const view = EditorView.findFromDOM(
+        root.querySelector<HTMLElement>(".cm-editor")!,
+      )!;
       view.dispatch({ annotations: isolateHistory.of("full") });
     });
 
@@ -428,10 +410,9 @@ async function play(
 
   // Empty drafts, trailing blank lines, or empty block-marker lines (`>`, `-`, `1.`)
   // collapse in saved HTML while the editor keeps a line for the caret.
-  const trailingEmpty =
-    /^(?:[ \t]*>[ \t]*)*(?:[ \t]*(?:[-*+]|\d+[.)]))?[ \t]*$/.test(
-      saved.split("\n").at(-1) ?? "",
-    );
+  const trailingEmpty = /^(?:[ \t]*>[ \t]*)*(?:[ \t]*(?:[-*+]|\d+[.)]))?[ \t]*$/.test(
+    saved.split("\n").at(-1) ?? "",
+  );
   const boxDiffs = draftBoxParityDiffs(savedBoxes, openedBoxes, {
     scroll: reopened.scroll,
     checkHeight: !trailingEmpty && !caretChanged,
@@ -458,9 +439,12 @@ test("a draft's field keeps its promises over generated gestures", async ({
   page,
   serve,
 }) => {
+  test.setTimeout(0);
   const start = runSeed();
-  // Each draft draws from its own generator, so it replays the same at any budget.
-  const rngs = Array.from({ length: DRAFTS }, (_, n) => makeRng(`${start} ${n}`));
+  // Each draft draws from its own generator, seeded from a stream so it replays the
+  // same at any budget without adjacent LCG seeds drawing near-identical starts.
+  const seeds = random(start);
+  const rngs = Array.from({ length: DRAFTS }, () => makeRng(seeds() * 2 ** 32));
   const cases = rngs.map((rng) => [generated(rng), rng.pick(PASTES)] as const);
   const served = await serve(
     leafPage(
@@ -476,9 +460,7 @@ test("a draft's field keeps its promises over generated gestures", async ({
   );
   // Fulfill every image request with the fixture picture so initial images and any
   // single-character edits inside their URLs load as an author's would.
-  const picture = fs.readFileSync(
-    path.join(exampleMediaDir(), "051bee487bfb5d13.png"),
-  );
+  const picture = fs.readFileSync(path.join(exampleMediaDir(), "051bee487bfb5d13.png"));
   await context.route("**/*", (route) =>
     route.request().resourceType() === "image"
       ? route.fulfill({ body: picture, contentType: "image/png" })

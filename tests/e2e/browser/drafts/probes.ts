@@ -98,7 +98,7 @@ export async function caretTruthfulProbe(
   return null;
 }
 
-export type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
+type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
 
 export function movedGlyphs(
   drawn: DrawnGlyphsResult,
@@ -184,3 +184,13 @@ export function draftBoxParityDiffs(
   }
   return diffs;
 }
+
+export const attachmentBoxes = (field: Locator, passage: string) =>
+  field.evaluate((node, selector: string) => {
+    const a = node.getBoundingClientRect();
+    const b = document.querySelector(selector)!.getBoundingClientRect();
+    return [
+      { x: a.x, y: a.y },
+      { x: b.x, y: b.y },
+    ] as const;
+  }, passage);

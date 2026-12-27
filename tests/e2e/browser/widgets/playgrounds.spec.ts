@@ -5706,6 +5706,120 @@ for (const [name, source] of Object.entries(WORDS_CASES))
     await expect(page.locator(PICTURES)).toHaveCount(0);
   });
 
+const distinctPictures = async (page: Page, pictures: Locator) => {
+  const shots = new Set<string>();
+  for (const picture of await pictures.all()) {
+    const box = (await picture.boundingBox())!;
+    // Inset past the picture frame's current/hovered border so only the preview pixels compare.
+    const shot = await page.screenshot({
+      clip: {
+        x: box.x + 4,
+        y: box.y + 4,
+        width: box.width - 8,
+        height: box.height - 8,
+      },
+    });
+    shots.add(shot.toString("base64"));
+  }
+  return shots.size;
+};
+
+const PRESET_DISTINCTION_CASES = [
+  {
+    name: "pictures frame what distinguishes every option instead of a partial change beside it",
+    style: ".row { display: flex; gap: 360px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=soft&amp;fill=blue",
+      "edge=soft&amp;fill=violet",
+    ],
+    expected: 4,
+  },
+  {
+    name: "pictures frame what distinguishes every option instead of a partial change above it",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=soft&amp;fill=blue",
+      "edge=soft&amp;fill=violet",
+    ],
+    expected: 4,
+  },
+  {
+    name: "a distant change above the anchor does not push the anchor out of the frame",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 3,
+  },
+  {
+    name: "a distinguishing change above an anchor taller than the frame still joins the frame",
+    style:
+      ".row { display: flex; flex-direction: column; gap: 100px; } #early { margin-top: 300px; } #main { height: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 4,
+  },
+] as const;
+
+for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
+  test(name, async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Presets",
+        `<h1>Presets</h1>
+<style>
+  .row { padding: 16px; }
+  .swatch { width: 32px; height: 32px; border: 2px solid #ccc; background: #eee; }
+  ${style}
+  #pick[data-lf-playground-field-edge="firm"] #early { border-color: #666; }
+  #pick[data-lf-playground-field-fill="ink"] #main { background: #222; }
+  #pick[data-lf-playground-field-fill="blue"] #main { background: #2f5480; }
+  #pick[data-lf-playground-field-fill="violet"] #main { background: #6b46c1; }
+</style>
+<lf-playground id="pick" label="Which preset?" controls="rail"><form>
+<fieldset>
+  ${presets
+    .map(
+      (value, i) =>
+        `<button id="p-${i}" commandfor="pick" command="--set" value="${value}">${String.fromCharCode(65 + i)}</button>`,
+    )
+    .join("\n  ")}
+</fieldset>
+<fieldset><legend>Edge</legend>
+  <label><input type="radio" name="edge" value="firm" checked> Firm</label>
+  <label><input type="radio" name="edge" value="soft"> Soft</label>
+</fieldset>
+<fieldset><legend>Fill</legend>
+  <label><input type="radio" name="fill" value="none" checked> None</label>
+  <label><input type="radio" name="fill" value="ink"> Ink</label>
+  <label><input type="radio" name="fill" value="blue"> Blue</label>
+  <label><input type="radio" name="fill" value="violet"> Violet</label>
+</fieldset>
+<footer><button>Use it</button></footer></form>
+<div class="row"><div class="swatch" id="early"></div><div class="swatch" id="main"></div></div>
+</lf-playground>`,
+      ),
+    );
+    await page.setViewportSize({ width: 960, height: 800 });
+    await openPage(page, served.url);
+    await page.locator("#p-1").hover();
+    const pictures = page.locator(PICTURES);
+    await expect(pictures).toHaveCount(4);
+    await expect(pictures.first()).toBeVisible();
+    expect(await distinctPictures(page, pictures)).toBe(expected);
+  });
+
 test("a finger on an option sets it, under words that stand on the page", async ({
   browser,
   serve,

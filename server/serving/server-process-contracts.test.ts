@@ -20,7 +20,6 @@ import {
   type Layer,
   Option,
   Path,
-  Schema,
   Scope,
 } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -52,13 +51,6 @@ import * as renderCheckMod from "../render/check";
 import { readData } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { VerbSpecSchema, kernelEventKinds } from "../source/registry";
-import {
-  LEAF_RESOURCES,
-  type JsonSchema,
-  type JsonSchemaObject,
-  dereferenceSchema,
-} from "../source/schema";
 import {
   EVENTS_FILE,
   OBSERVATIONS_FILE,
@@ -77,60 +69,16 @@ import {
   checkKeyAuthorization,
   keyCookieName,
 } from "./security";
+import {
+  ServedEventResponse,
+  ServedNewsEvent,
+  ServedPagesEvent,
+  ServedState,
+  ServedTail,
+  ServedViewResponse,
+} from "./served-state";
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
-import { openSseReader, readNewsSnapshot } from "./serving-test-helpers";
-import stateSchema from "./state.schema.json";
-
-const STATE_DEREF = dereferenceSchema(
-  ((): JsonSchemaObject => {
-    const messages: Record<string, JsonSchemaObject> = {};
-    for (const [kind, contract] of Object.entries(kernelEventKinds())) {
-      if (contract.message) {
-        const base = LEAF_RESOURCES[`leaf:event/${kind}`]!;
-        messages[`leaf:message/${kind}`] = {
-          ...base,
-          $id: `leaf:message/${kind}`,
-          properties: {
-            ...(base["properties"] as Record<string, JsonSchema>),
-            text: { type: "string" },
-          },
-        };
-      }
-    }
-    const verbDoc = Schema.toJsonSchemaDocument(VerbSpecSchema, {
-      onExcessProperty: "error",
-    });
-    const leafVerb: JsonSchemaObject = {
-      $id: "leaf:verb",
-      ...(verbDoc.schema as JsonSchemaObject),
-      ...(Object.keys(verbDoc.definitions).length > 0
-        ? { $defs: verbDoc.definitions as Record<string, JsonSchema> }
-        : {}),
-    };
-    const root = stateSchema as JsonSchemaObject;
-    return {
-      ...root,
-      $defs: {
-        ...(root["$defs"] as Record<string, JsonSchema>),
-        ...LEAF_RESOURCES,
-        ...messages,
-        "leaf:event": {
-          $id: "leaf:event",
-          anyOf: Object.keys(LEAF_RESOURCES)
-            .sort()
-            .map((id) => ({ $ref: id })),
-        },
-        "leaf:verb": leafVerb,
-      },
-    };
-  })(),
-);
-const STATE_DEFS = (STATE_DEREF.root as Record<string, unknown>)["$defs"] as Record<
-  string,
-  JsonSchema
->;
-const validateState = (instance: unknown) =>
-  STATE_DEREF.validateSubschema(STATE_DEREF.root, instance);
+import { decodeStrict, openSseReader, readNewsSnapshot } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -1659,7 +1607,7 @@ describe("media chunked upload deduplication, boundary refusals, and CSP policie
 // ============================================================================
 
 describe("event door, state schema, data patches, layers, and source errors", () => {
-  it("validates every state, event, view, and pages answer against state.schema.json, serves selective data tail patches, and isolates neighbor scans", async () => {
+  it("validates every state, event, view, and pages answer against ServedState schemas, serves selective data tail patches, and isolates neighbor scans", async () => {
     await runIsolated(() =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1680,7 +1628,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           null,
         ]);
         expect(unrevised["source_error"]).toBeTruthy();
-        expect(validateState(unrevised)).toBeNull();
+        decodeStrict(ServedState, unrevised);
 
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), BASE_HTML);
         yield* declareDataOnPage(
@@ -1719,11 +1667,12 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           { kind: "comment", revision: 1, text: "Is this right?" },
         );
         expect(evSt).toBe(200);
-        expect(validateState(evAns.state)).toBeNull();
+        decodeStrict(ServedEventResponse, evAns);
+        decodeStrict(ServedState, evAns.state);
 
         const [stFull, served] = yield* c.getJson("/api/state");
         expect(stFull).toBe(200);
-        expect(validateState(served)).toBeNull();
+        decodeStrict(ServedState, served);
         expect(served["handover"]).toEqual({});
 
         const seq = (served["browser"] as { basis: { through_seq: number } }).basis
@@ -1732,19 +1681,13 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           `/api/view?revision=1&through_seq=${seq}`,
         );
         expect(vSt).toBe(200);
-        expect(
-          STATE_DEREF.validateSubschema(STATE_DEFS["ViewResponse"]!, viewed),
-        ).toBeNull();
+        decodeStrict(ServedViewResponse, viewed);
 
         const newsSnap = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
           Cookie: c.cookie,
         });
-        expect(
-          STATE_DEREF.validateSubschema(STATE_DEFS["NewsEvent"]!, newsSnap["news"]),
-        ).toBeNull();
-        expect(
-          STATE_DEREF.validateSubschema(STATE_DEFS["PagesEvent"]!, newsSnap["pages"]),
-        ).toBeNull();
+        decodeStrict(ServedNewsEvent, newsSnap["news"]);
+        decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
         // Selective two-source data tail patch (only changed `builds`, not `notes`).
         const dataObj = served["data"] as {
@@ -1766,6 +1709,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           "Leaf-Data-Version": dataObj.version,
           "Leaf-Held-Basis": heldKey,
         });
+        decodeStrict(ServedTail, tail);
         expect(tail["since"]).toEqual({ key: heldKey });
         expect("data" in tail).toBe(false);
         const patches = tail["patch"] as ReadonlyArray<{

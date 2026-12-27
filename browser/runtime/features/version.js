@@ -18,14 +18,13 @@
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
  * `changesSince` counts a comparison's changes without marking them.
- * `comparisonBaseAtom` names the current base. `comparisonChanges(get, owner)` selects the
- * changes inside `owner` from the same comparison reading. Its signal advances after
- * the marked DOM and comparison selection have changed together; a pending picker
- * choice stays separate from that committed reading. The base asked for has two
- * writers: the user's ask (`showComparison`, `endComparison`) and a load that fails,
- * which ends the comparison. A revision leaves the comparison standing: the comparison
- * reads the page again once the root has drawn the revision, and its marks stand until
- * the new reading replaces them.
+ * `comparisonAtom` is the comparison standing, and `comparisonBaseAtom` names its base; a
+ * base asked for and still loading is `selectedBaseAtom` alone. `comparisonChanges(get,
+ * owner)` selects the changes inside `owner` from the same reading. The base asked for
+ * has two writers: the user's ask (`showComparison`, `endComparison`) and a load that
+ * fails, which ends the comparison. A revision leaves the comparison standing: it is read
+ * again once the root has drawn the revision, and its bars stand until the new reading
+ * replaces them.
  *
  * Executable identity (`executableIdentity` in server/source/revisions.ts) selects the
  * install. An unchanged package selection, page declarations, module graph and script
@@ -55,6 +54,7 @@
  * discarded.
  */
 import {
+  AsyncResult,
   Atom,
   AtomRegistry,
   Cause,
@@ -64,12 +64,12 @@ import {
   Fiber,
   HtmlHead,
   Layer,
+  Option,
   Scheduler,
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { syncScheduler } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
@@ -132,11 +132,7 @@ import {
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { pageFetch } from "../transport/http.js";
-import {
-  ServerClient,
-
-
-} from "../transport/server-client.js";
+import { ServerClient,                     } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -153,11 +149,6 @@ import {
   ownRange,
   paintedSource,
 } from "./version-comparison.js";
-
-
-
-
-
 
 import { createVersionContinuity } from "./version-continuity.js";
 
@@ -418,12 +409,12 @@ export const versionToken = (currentStamp               ) =>
   currentStamp === null ? "Draft" : `v${currentStamp}`;
 
 // ---------- live comparison state ----------
-// The comparison's reading on the page (`diffWith`): the blocks it marks; the marked
-// blocks the base held an element of the same id for (`paired`), each with where that
-// element stood among the base's blocks, or null where it is not one of them; and what
-// each marked block said in the base version and says in this revision's source
-// (`words`). The marks say a block changed; the words say what it changed from, on its
-// change's card, so learning it costs no travel to the other version and back.
+// The comparison, read from the base the user asked for and the page as the root has
+// drawn it: its changes; the marked blocks the base held an element of the same id for
+// (`paired`), each with where that element stood among the base's blocks, or null where
+// it is not one of them; and what each marked block said in the base version and says in
+// this revision's source (`words`), so its change's card says what it changed from with
+// no travel to the other version and back.
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
@@ -432,147 +423,104 @@ export const versionToken = (currentStamp               ) =>
 // reads as taken out. An opaque widget holds how its source differs, since what the user
 // reads there is its module's rendering, which the comparison can't draw as it was.
 
-const NOTHING_COMMITTED            = Object.freeze({
-  marked: new Set         (),
-  paired: new Map                        (),
-  words: new Map                          (),
+
+
+
+
+
+const comparedWith = createStateAtom                       (null);
+// The change whose card stands open, by its key, which a revision that keeps the change
+// keeps.
+const openedKey = createStateAtom               (null);
+const loadedAtom = Atom.make((get) => {
+  const base = get(comparedWith.atom);
+  const drawn = get(pageSourceDrawn.atom);
+  if (!base || !drawn) return Effect.succeed(null);
+  return Effect.gen(function* () {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => holdRendering()),
+      (hold, exit) =>
+        Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
+    );
+    const { doc, baseAuthored, baseDocument } = yield* loadBase(
+      base,
+      authoredDocumentEffect,
+    );
+    const diff = diffWith(doc, baseAuthored, baseDocument, drawn);
+    return Object.freeze            ({ base, ...diff });
+  }).pipe(Effect.scoped, Effect.provideService(ServerClient, getService(ServerClient)));
 });
-// The comparison: off, loading the base the user asked for, or showing it, with its
-// changes, the change whose card stands open and its reading on the page. Every
-// rendering of the pair — the picker's word and paint, each row's press, the rail down
-// the span — comes from the immutable picker model and is read back by nothing. The
-// comparison owns the marked identities; the CSS marks are only their rendering.
-
-
-
-
-
-
-
-
-
-
+/** The comparison standing, or null: the last one read with the base asked for, which
+ *  stands while a revision has it read again. Bases compare by identity, since each ask
+ *  makes its own, so asking again for a version compared before clears what stood. */
+export const comparisonAtom = Atom.make((get)                    => {
+  const base = get(comparedWith.atom);
+  const loaded = Option.getOrNull(AsyncResult.value(get(loadedAtom)));
+  return loaded?.base === base ? loaded : null;
+});
 const NO_CHANGES                    = Object.freeze([]);
-const OFF                  = Object.freeze({ phase: "off" });
-const comparisonState = createStateAtom                 (OFF);
-const shownReading = (state                 ) =>
-  state.phase === "showing" ? state.reading : NOTHING_COMMITTED;
 /** What the comparison has selected, which the picker shows lit (version-picker.js): the
  *  base asked for or standing, and whether its marks are on. */
 
 
 
 
+export const selectedBaseAtom = comparedWith.atom;
 export const comparisonSelectionAtom                                 = Atom.make(
-  (get) => {
-    const state = get(comparisonState.atom);
-    return Object.freeze({
-      base: state.phase === "off" ? null : state.base,
-      on: state.phase === "showing",
-    });
-  },
+  (get) =>
+    Object.freeze({ base: get(selectedBaseAtom), on: get(comparisonAtom) !== null }),
 );
-export const selectedBaseAtom                                   = Atom.make(
-  (get) => get(comparisonSelectionAtom).base,
+export const comparisonBaseAtom                                   = Atom.make(
+  (get) => get(comparisonAtom)?.base ?? null,
 );
-export const comparisonBaseAtom                                   = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.phase === "showing" ? state.base : null;
-});
-export const comparisonChangesAtom                               = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.phase === "showing" ? state.changes : NO_CHANGES;
-});
+export const comparisonChangesAtom                               = Atom.make(
+  (get) => get(comparisonAtom)?.changes ?? NO_CHANGES,
+);
 export const openedChangeAtom                           = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.phase === "showing" ? state.opened : null;
+  const key = get(openedKey.atom);
+  if (key === null) return null;
+  return get(comparisonChangesAtom).find((change) => changeKey(change) === key) ?? null;
 });
-// The comparison being loaded, from its fetches to its marks: a reading of the base the
-// user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
-// (`pageSourceDrawn`), mounted for as long as `Versions` stands, with the services its
-// Layer acquired. A press that names a base, or a revision the root draws, reads it
-// again, and the read before it is interrupted, which aborts its fetches and lets go of
-// its rendering hold. A comparison standing keeps its marks until the new reading
-// replaces them (`compare`). A load that fails ends the comparison, so no later revision
-// reads it again. It is an effect atom rather than an `Atom.fn`, since an `Atom.fn` runs
-// again only when written, never when an atom it reads through `get` changes, so a
-// revision could not read it again.
-const comparisonLoad = ({
+
+// Tells the user how many changes each reading of the comparison marks, or that its base
+// couldn't be loaded, which ends the comparison.
+const tellComparison = ({
   modes,
   notifications,
   errors,
-  serverClient,
 }
 
 
 
-
  ) =>
-  Atom.make((get) => {
-    const base = get(selectedBaseAtom);
-    const drawn = get(pageSourceDrawn.atom);
-    if (!base || !drawn) return Effect.void;
-    const failed = (report             ) =>
-      Effect.sync(() => {
-        modes.leave("changes");
-        report?.();
-      });
-    return Effect.scoped(
+  Atom.toStream(loadedAtom).pipe(
+    Stream.filter((result) => !result.waiting),
+    Stream.runForEach((result) =>
       Effect.gen(function* () {
-        yield* Effect.acquireRelease(
-          Effect.sync(() => holdRendering()),
-          (hold, exit) =>
-            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
+        if (AsyncResult.isFailure(result)) {
+          const base = comparedWith.peek();
+          if (Cause.hasDies(result.cause))
+            yield* Effect.logError("Version comparison failed", result.cause);
+          else if (base) errors.raiseError(`${base.name} not loaded`);
+          modes.leave("changes");
+          return;
+        }
+        if (!AsyncResult.isSuccess(result) || !result.value) return;
+        const { base, changes } = result.value;
+        // A notice about the comparison, which the page field's standing words say as it
+        // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
+        // they don't, as on the folded icon, and while this comparison stands.
+        notifications.notice(
+          changes.length
+            ? `${counted(changes.length, "change")} since ${base.name}`
+            : `No changes since ${base.name}`,
+          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
         );
-        const loaded = yield* loadBase(base, authoredDocumentEffect);
-        const diff = diffWith(
-          loaded.doc,
-          loaded.baseAuthored,
-          loaded.baseDocument,
-          drawn,
-        );
-        // The card the user had open stays open on the same change as now read.
-        const current = comparisonState.peek();
-        const key =
-          current.phase === "showing" && current.opened && changeKey(current.opened);
-        compare({
-          phase: "showing",
-          base,
-          changes: diff.changes,
-          opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
-          reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
-        });
-        return diff.changes.length;
       }),
-    ).pipe(
-      Effect.provideService(ServerClient, serverClient),
-      Effect.tap((n) =>
-        Effect.sync(() => {
-          // A notice about the comparison, which the page field's standing words say as it
-          // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-          // they don't, as on the folded icon, and while this comparison stands.
-          notifications.notice(
-            n
-              ? `${counted(n, "change")} since ${base.name}`
-              : `No changes since ${base.name}`,
-            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
-          );
-        }),
-      ),
-      Effect.asVoid,
-      Effect.catch(() => failed(() => errors.raiseError(`${base.name} not loaded`))),
-      // The atom runs its effect without the document's Layer, so the report brings it,
-      // and with it the logger that tells the agent (base/effect-runtime.js). The report
-      // comes first, since ending the comparison reads this atom again, which interrupts
-      // this effect.
-      Effect.tapDefect((defect) =>
-        Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
-          Effect.provide(documentRuntime.layer),
-          Effect.andThen(failed()),
-        ),
-      ),
-    );
-  });
+    ),
+    // In the task that draws the reading, so its words and its bars come together.
+    Effect.provideService(Scheduler.Scheduler, syncScheduler),
+  );
 
 // The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
@@ -589,44 +537,42 @@ export function servedElements() {
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
-export function changeAccount(change        ) {
-  const { paired, words } = shownReading(comparisonState.peek());
-  return formatChangeAccount(change, paired, words);
-}
+export const changeAccount = (change        , { comparison }           ) =>
+  comparison ? formatChangeAccount(change, comparison.paired, comparison.words) : "";
 
-/** What a change's words and card say of the comparison: the version the page is
- * compared with, the change whose card stands open, and the stamp of the revision
- * shown, as a reader through `get` reads them (`comparingWith`), or as a reading that
- * holds them passes them (features/annotation-inventory.js, `inventoryReading`). */
+/** What a change's words and card say of the comparison: the comparison standing, the
+ * change whose card stands open, and the stamp of the revision shown, as a reader through
+ * `get` reads them (`comparingWith`), or as a reading that holds them passes them
+ * (features/annotation-inventory.js, `inventoryReading`). */
 
 
 
 
 
 export const comparingWith = (get          )            => ({
-  base: get(comparisonBaseAtom),
+  comparison: get(comparisonAtom),
   opened: get(openedChangeAtom),
   stamp: get(runtimeAtoms.currentStamp),
 });
 
 /** What a change did and since which version: "1 paragraph removed since v1". */
-export const changeSince = (change        , { base }           ) =>
-  `${changeAccount(change)}${base ? ` since ${base.name}` : ""}`;
+export const changeSince = (change        , comparing           ) =>
+  `${changeAccount(change, comparing)}${comparing.comparison ? ` since ${comparing.comparison.base.name}` : ""}`;
 
 /** What a change's card reads, or null where it has nothing to show. */
-export function changeRedline(change        , { base, stamp }           ) {
-  if (!base) return null;
-  const { paired, words } = shownReading(comparisonState.peek());
+export function changeRedline(change        , { comparison, stamp }           ) {
+  if (!comparison) return null;
+  const { base, paired, words } = comparison;
   return buildChangeRedline(change, base, versionToken(stamp), paired, words);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
-export const changeCard = (change        , { base, opened, stamp }           ) =>
-  base && hasChangeWords(change, shownReading(comparisonState.peek()).words)
+export const changeCard = (change        , { comparison, opened, stamp }           ) =>
+  comparison && hasChangeWords(change, comparison.words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
-        offer: `${base.name} → ${versionToken(stamp)}`,
+        offer: `${comparison.base.name} → ${versionToken(stamp)}`,
       }
     : null;
 
@@ -636,52 +582,33 @@ export const CHANGE_CARD = "lf-change-card";
 /** Open the change's card, or close it where it stands open: the press, and the sentence
  * to say about it. Opening one card closes any other. */
 export function toggleChangeCard(change        ) {
-  const current = comparisonState.peek();
-  if (current.phase !== "showing" || !changeCard(change, comparingWith(readAtom)))
-    return null;
-  const opened = current.opened === change ? null : change;
-  compare({ ...current, opened });
-  return opened ? "Change shown" : "Change hidden";
+  const comparing = comparingWith(readAtom);
+  if (!changeCard(change, comparing)) return null;
+  const closes = comparing.opened === change;
+  openedKey.set(closes ? null : changeKey(change));
+  return closes ? "Change hidden" : "Change shown";
 }
 
-export function closeChangeCard() {
-  const current = comparisonState.peek();
-  if (current.phase !== "showing" || !current.opened) return;
-  compare({ ...current, opened: null });
-}
+export const closeChangeCard = () => openedKey.set(null);
 
-// The comparison's one writer: its marks go on the page in place of the ones it stood
-// on, so a block that stays marked across a revision is written once, and the state is
-// published once they have settled.
-function compare(next                 ) {
-  const prior = shownReading(comparisonState.peek()).marked;
-  const { marked } = shownReading(next);
-  for (const block of prior)
-    if (!marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-  for (const block of marked) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
-  comparisonState.set(Object.freeze(next));
-}
+const compareWith = (base                       ) =>
+  Atom.batch(() => {
+    comparedWith.set(base);
+    openedKey.set(null);
+  });
 
 // The one way a comparison starts, from a row's Compare or from the return notice's Show
 // changes (host/since-seen.js). It states a base rather than toggling
-// one — the toggle is each press's own reading of it. Everything touching the live page
-// happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
-// faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
-// its rendering hold immediately.
+// one — the toggle is each press's own reading of it.
 const changesMode           = {
   id: "changes",
-  ended: () => compare(OFF),
+  ended: () => compareWith(null),
 };
 export function showComparison(base                ) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
   getService(PageModes).enter(changesMode);
-  // Selection is immediate even though its result needs two documents. Clear the prior
-  // marks, move the menu's checked state to the requested base, and expose the wait as
-  // busy. A fast walk then never leaves the last completed base highlighted under focus
-  // on a different row. One presentation says both, so the picker never passes through
-  // an unlit state it is about to leave.
-  compare({ phase: "loading", base });
+  compareWith(base);
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -706,7 +633,7 @@ export function changesSince(base                ) {
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }                       = {}) => {
-  if (comparisonState.peek().phase === "off") return;
+  if (comparedWith.peek() === null) return;
   getService(PageModes).leave("changes");
   if (spoken)
     getService(Notifications).notice("Changes hidden", {
@@ -905,14 +832,11 @@ export class Versions extends Context.Service                           ()(
           edited,
           signal: yield* Effect.abortSignal,
         });
-        yield* Atom.mount(
-          comparisonLoad({
-            modes: yield* PageModes,
-            notifications,
-            errors: yield* Errors,
-            serverClient,
-          }),
-        );
+        yield* tellComparison({
+          modes: yield* PageModes,
+          notifications,
+          errors: yield* Errors,
+        }).pipe(Effect.forkScoped({ startImmediately: true }));
 
         let unseen                                                       = null;
         yield* registered(() =>

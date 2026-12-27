@@ -398,8 +398,8 @@ const NO_LISTING: Listing = Object.freeze({ runs: [], made: 0 });
 // inside them collapses to where they start. Lines pair as a walk over whole rows pairs
 // them, each with its ending, a removed row rewritten by the added row that takes its
 // place; past the walk's cap, which is the runtime's text alignment's, the whole text is
-// one such change, so each row takes the line at its place. A line added stands in the run of the row before it, or in the first
-// run where none comes before.
+// one such change, so each row takes the line at its place. A line added stands in the
+// run of the row before it, or in the first run where none comes before.
 //
 // A row stays in its run for its life: Effect UI matches keyed children within one
 // parent, and a row moved to another run would be drawn anew. A run grown past twice

@@ -357,7 +357,15 @@ test.describe("drafts", () => {
     await expect(body).toHaveText("Local C");
     expect((await actions(served)).map((event) => event["detail"])).toEqual([
       { value: "Remote B" },
-      { value: "Local C" },
+      {
+        value: "Local C",
+        unmerged: [
+          {
+            was: "First line of the note.\n\nSecond paragraph of the note.\n",
+            now: "Remote B",
+          },
+        ],
+      },
     ]);
   });
 

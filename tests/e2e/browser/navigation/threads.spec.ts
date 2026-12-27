@@ -27,7 +27,6 @@ import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import {
   leafPage,
   LONG_PAGE,
-  runLeaf,
   type ServeFixture,
   type ServedPage,
 } from "../../harness/serve.ts";

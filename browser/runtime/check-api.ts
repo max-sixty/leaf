@@ -208,7 +208,8 @@ export {
   readSampleVisibility,
 } from "./base/frame-visibility.js";
 export { releaseReachStop } from "./dom/focus-targets.js";
-export { reveal, dragHeld } from "./dom/widget-elements.js";
+export { reveal } from "./dom/widget-elements.js";
+export { dragHeld } from "./dom/press.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";

@@ -1137,16 +1137,17 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isSuccess(undoReact)).toBe(true);
     const logWithUndo = Result.isSuccess(undoReact) ? [...log, undoReact.success] : log;
+    const late = { kind: "reply", parent: "react1", revision: 1 };
     expectRefused(
-      admit(view, logWithUndo, {
-        kind: "reply",
-        author: "user",
-        parent: "react1",
-        revision: 1,
-        text: "too late",
-      }),
+      admit(view, logWithUndo, { ...late, author: "agent", text: "too late" }),
       "withdrawn-parent",
     );
+    expectRefused(
+      admit(view, logWithUndo, { ...late, author: "user", emoji: "👍" }),
+      "withdrawn-parent",
+    );
+    const typed = admit(view, logWithUndo, { ...late, author: "user", text: "mine" });
+    expect(Result.isSuccess(typed)).toBe(true);
 
     expectRefused(
       admit(view, log, {

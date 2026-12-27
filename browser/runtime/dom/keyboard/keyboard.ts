@@ -53,7 +53,7 @@ import {
   pressedRow,
   sayRan,
 } from "./key-scopes.js";
-import { AskedOutside, OutsideScopes, TellOutside } from "./outside-keys.js";
+import { AskedOutside } from "./outside-keys.js";
 import { KeyboardMirror, keyReading } from "./shown-keys.js";
 
 /** The scopes owners report, while they report them. */
@@ -74,24 +74,21 @@ const ReportedKeys = Component.define({
 const readFrom = {
   scopes: KeyReports,
   here: ScopesHere,
-  outside: OutsideScopes,
   location: KeyLocationShare,
   quick: QuickShortcuts,
 };
 const readingOf = ({
   scopes,
   here,
-  outside,
   location,
   quick,
 }: {
   scopes: readonly KeyScope[];
   here: readonly KeyScope[];
-  outside: readonly KeyScope[];
   location: KeyLocation;
   quick: boolean;
 }) => {
-  const reported = [...scopes, ...here, ...outside];
+  const reported = [...scopes, ...here];
   // An exported page keeps the keys of what it shows, a widget's or an element's, and
   // none of the page's or the chrome's, whose commands need the live page.
   const input = {
@@ -143,9 +140,7 @@ const PressedKeys = Component.define({
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
       const row = pressedRow(press, ...$.reads.reported, ...$.reads.here);
-      const told = $.set(press)
-        .run(TellOutside.make({ press }))
-        .run(FiledPresses.set(to.scope, press));
+      const told = $.set(press).run(FiledPresses.set(to.scope, press));
       return row && !(row.through && row.keys.length)
         ? told.run(SayRan.make({ row, binding }))
         : told;

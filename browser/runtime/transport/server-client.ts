@@ -328,7 +328,6 @@ export type ServerClientService = Readonly<{
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
   abandonRequests: Effect.Effect<unknown>;
-  postEvent: (event: BrowserCommand) => Promise<EventAnswer>;
   postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
   uploadMedia: (file: Blob) => Promise<string>;
   reportPageError: (reason: unknown, context?: string) => void;
@@ -724,9 +723,6 @@ function createServerClient({
       );
     });
 
-  const postEventFn = (event: BrowserCommand): Promise<EventAnswer> =>
-    runPromise(postEventEffectFn(event));
-
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
       throw new Error("no agent or server is available in an interactive export");
@@ -803,7 +799,6 @@ function createServerClient({
       writeLaunchesAgent: () => agentStopped,
       whileAnswering: whileAnsweringFn,
       abandonRequests: answersFail.release,
-      postEvent: postEventFn,
       postEventEffect: postEventEffectFn,
       uploadMedia: uploadMediaFn,
       reportPageError: reportPageErrorFn,

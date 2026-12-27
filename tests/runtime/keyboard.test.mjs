@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import {
-  Atom,
   BrowserHost,
   Component,
   Effect,
@@ -18,7 +17,7 @@ import { coarsePointer } from "/runtime/base/pointer.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { askKey, declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
@@ -139,21 +138,12 @@ test("a command asked for once its owner no longer offers it to run reaches no o
 });
 
 test("an announcement names the keys of a command whose place several owners share", async () => {
-  await drawn(() => [row("page.fold", ["."])]);
-  // A second owner at the page's place, reporting from outside the root.
-  const stop = declareKeys(
-    Atom.make(() => [
-      {
-        scope: "page",
-        title: null,
-        stands: "page",
-        rows: [{ command: "page.walk", title: "walk", keys: ["t"], does: "runs" }],
-      },
-    ]),
-    () => {},
-  );
-  after(stop);
-  await settled();
+  await drawn(() => [row("page.fold", ["."])], {
+    scope: "page",
+    title: null,
+    stands: "page",
+    rows: [row("page.walk", ["t"], { title: "walk" })],
+  });
   const said = () =>
     sayKeys(
       (atom) => documentRuntime.registry.get(atom),

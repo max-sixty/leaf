@@ -12,7 +12,7 @@ import {
   Path,
   type Scope,
 } from "effect";
-import { flushCommandObservation, ResultWriter } from "../platform/command-result";
+import { flushCommandObservation } from "../platform/command-result";
 import {
   type FileLock,
   type FileLockError,
@@ -42,7 +42,13 @@ import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { tellAgent } from "./agent-queue";
 import { Claims, claimantMatches } from "./claims";
-import { Delivery, type DeliveryWriteError, presented, wakeInputs } from "./delivery";
+import {
+  Delivery,
+  type DeliveryWriteError,
+  type PresentedDelivery,
+  presented,
+  wakeInputs,
+} from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
@@ -221,13 +227,20 @@ export const checkServerState = (
 
 export interface CmdWaitResult {
   readonly exitCode: number;
-  readonly delivery?: Readonly<Record<string, unknown>> | undefined;
+  /** Holds `findings` too where they haven't been queued for the agent's next step. */
+  readonly delivery?:
+    | Readonly<
+        PresentedDelivery & {
+          findings?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+        }
+      >
+    | undefined;
   readonly findings: ReadonlyArray<StructuredFinding>;
 }
 
 /**
  * Watch for the next batch on the session's held pages (or explicit `pageDir`)
- * and print one presented delivery.
+ * and return it as one presented delivery, for `leaf wait` to print.
  */
 export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   pageDir?: string,
@@ -442,13 +455,12 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 () => Effect.succeed(false),
               ),
             );
-            const out: Readonly<Record<string, unknown>> = {
+            const out = {
               ...readStep.presented,
               ...(findings.length > 0 && !queued
                 ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
                 : {}),
             };
-            yield* (yield* ResultWriter)(out);
             if (harness !== null && (yield* harnesses.hooksSilent(harness))) {
               yield* wake.noteWoken(harness.session).pipe(Effect.ignore);
             }

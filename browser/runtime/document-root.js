@@ -78,14 +78,18 @@ import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
-import { pressesMarkPage } from "./annotations/composing/aim.js";
+import { AimKeys, pressesMarkPage } from "./annotations/composing/aim.js";
 import { DrawKeys } from "./annotations/composing/drawing.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
   captureAreaCommands,
 } from "./annotations/composing/capture-area.js";
-import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
+import {
+  MarginReactions,
+  RaisedReactions,
+  ReactionKeys,
+} from "./annotations/reactions.js";
 import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
@@ -128,7 +132,16 @@ import {
   pageSourceAtom,
 
 } from "./state/page-source.js";
-import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
+import {
+  AnnotationLayerKeys,
+  annotationLayerCommands,
+  annotationsHiddenAtom,
+} from "./annotations/annotation-layer.js";
+import { RestoreSelectionKeys } from "./annotations/composing/capture.js";
+import { CommentKeys } from "./annotations/composing/comment-destination.js";
+import { ReturnToThreadKeys } from "./features/anchor-travel.js";
+import { ResumeWritingKeys } from "./records/draft-resume.js";
+import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutPage, aboutOpening } from "./panel/page-about.js";
@@ -136,6 +149,7 @@ import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
+  ReferenceKeys,
   referenceOpening,
 
 } from "./panel/page-keys/command-reference.js";
@@ -343,6 +357,15 @@ const ChromeRoot = Html.component({
         CommentNotes(h, {}),
         VisualActions(h, {}),
         DrawKeys(h, {}),
+        AnnotationLayerKeys(h, {}),
+        ReturnToThreadKeys(h, {}),
+        AimKeys(h, {}),
+        FirstUnreadKeys(h, {}),
+        RestoreSelectionKeys(h, {}),
+        CommentKeys(h, {}),
+        ReactionKeys(h, {}),
+        ResumeWritingKeys(h, {}),
+        ReferenceKeys(h, {}),
       ),
 });
 
@@ -642,6 +665,7 @@ const chromeCommands = Layer.mergeAll(
   tellStatusLayer,
   commandReferenceLayer,
   captureAreaCommands,
+  annotationLayerCommands,
 );
 
 /** The Layers the document's root provides itself as the page shows: the chrome's

@@ -26,13 +26,13 @@
  *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
  *   view's head line holds its back press at the top-left and its Close at the top-right,
  *   and the icon's count badge holds the row's top-right. It folds itself where focus
- *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
- *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
- *   custom-layout pages start folded to the icon; `.` folds and unfolds, and either
- *   stays as it was left across pages (`rest`). A press on the folded icon opens
- *   Threads over the fold, which putting it away returns to. Words a finger selects
- *   unfold it while they stand, unless the user folds it over them (panel-state.js,
- *   `unfoldsToOffer`).
+ *   lands on a place the row alone would hide (`giveWay`), on that page alone.
+ *   Reading-column pages (`layout-column`, without `layout-workspace`) start as the row
+ *   while workspaces and custom-layout pages start folded to the icon; `.` folds and
+ *   unfolds, and either stays as it was left across pages (`keptRest`). A press on the
+ *   folded icon opens Threads over the fold, which putting it away returns to. Words a
+ *   finger selects unfold it while they stand, unless the user folds it over them
+ *   (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
@@ -310,13 +310,14 @@ import {
   listPlace,
   openPanel,
   putPanelAway,
-  setPanelRest,
   viewIsLaunched,
   viewIsQuiet,
   viewTitle,
 } from "./panel-nav.js";
 import {
+  doneWriting,
   hasFieldDraft,
+  keptRest,
   listArrived,
   panelAtom,
   panelExpanded,
@@ -326,9 +327,7 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  restSeated,
   selectWorkListTab,
-  showPageDraft,
   type SearchMode,
 } from "./panel-state.js";
 import {
@@ -350,8 +349,6 @@ import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import {
   drawnPanelIcon,
-  hasAuthoredIcon,
-  isPanelAnchored,
   PanelSeat,
   registerIcon,
   setIconHandlers,
@@ -714,70 +711,39 @@ function panelCore({
   // icon (`focusedIcon`).
   const followLocation = (focusedIcon: { at: HTMLElement | null }, read: AtomRead) =>
     onCurrentLocation((node) => {
-      // Entering the editable page comment field while a non-thread view or folded-draft
-      // peek stands open commits the open row so bare `Comment…` stands alone over the
-      // page (matching `g C`).
+      // Entering the editable page comment field stands the row for writing, and puts
+      // away a view over it, so bare `Comment…` stands alone over the page (matching
+      // `g C`). A row the user keeps unfolded stands for writing only while they are in
+      // it or it holds words, so one they left empty isn't open once a seat takes it.
       const pageBox = fieldEditor(".lf-fp-box");
-      if (
-        node &&
-        node === pageBox &&
-        !pageBox.readOnly &&
-        (panelTrail(read).length > 0 || read(panelAtom).draftShown)
-      ) {
-        clearPanelRow();
-      }
+      if (node && node === pageBox && !pageBox.readOnly) clearPanelRow();
+      else if (!underPanel(node) && keptRest(read) === "row" && !hasFieldDraft(read))
+        doneWriting();
       if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
-      const inside = underPanel(node);
       const icon = drawnPanelIcon();
       const on = focusedIcon.at;
       if (node && node === icon) focusedIcon.at = icon;
       else if (node || (on && on.isConnected && drawn(on))) focusedIcon.at = null;
-      // While unanchored, focusing the open row (e.g. clicking the editor before scrolling
-      // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
-      // any carried open state so it does not pop back open when the seat returns, while
-      // leaving visible typed words untouched so scrolling never hides them.
-      if (
-        hasAuthoredIcon() &&
-        !isPanelAnchored() &&
-        !panelTrail(read).length &&
-        !read(panelAtom).draftShown
-      ) {
-        if (inside && node !== drawnPanelIcon()) {
-          const row = panelRow(read);
-          if (!row.folded && row.canClose) restSeated("row");
-        } else if (!inside && !hasFieldDraft(read)) {
-          restSeated("mark");
-        }
-      }
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   const putAwayFrom = (host: HTMLElement, read: AtomRead) =>
     onMenuPressAway(
       (path) =>
-        (panelTrail(read).length > 0 ||
-          panelRow(read).bareAnchored ||
-          read(panelAtom).draftShown) &&
+        (panelTrail(read).length > 0 || panelRow(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () =>
-        panelTrail(read).length > 0
-          ? closePanel()
-          : read(panelAtom).draftShown
-            ? showPageDraft(false)
-            : setPanelRest("mark"),
+      () => (panelTrail(read).length > 0 ? closePanel() : doneWriting()),
       () => viewIsLaunched(panelTop(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const icon = createIcon(field);
   const keys = createPanelKeys(icon, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
-  // (dom/page-modes.js, `onYield`): an anchored panel rests at its mark, and the
-  // views open go away.
+  // (dom/page-modes.js, `onYield`): the user is done writing, and the views open go away.
   function yieldToMode() {
-    if (isPanelAnchored()) restSeated("mark");
     if (panelTrail().length) putPanelAway();
-    showPageDraft(false);
+    doneWriting();
   }
   // The panel's work on its box, while the box stands: the box's Mount binds it as the
   // document's root draws the box, and releases it as the box goes (`features`,
@@ -1110,7 +1076,7 @@ export function createPanel(options: PanelOptions) {
           const registry = yield* AtomRegistry.AtomRegistry;
           yield* registered(() =>
             registry.subscribe(entersPanel, (enters) => {
-              if (enters) clearPanelRow();
+              if (enters) closePanel();
             }),
           );
         }),

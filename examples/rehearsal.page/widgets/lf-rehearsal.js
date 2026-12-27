@@ -3740,9 +3740,6 @@ function post(h, model, reading) {
     );
 }
 
-const datumLabel = (key) => key.replace(/^(\w+):/, "$1 ").replaceAll("-", " ");
-
 export default defineWidget("lf-rehearsal", Rehearsal, {
   kept: ["chosen", "notes"],
-  datumLabel,
 });

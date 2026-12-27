@@ -2369,3 +2369,108 @@ test(
       });
   },
 );
+
+test("a drag that starts or ends inside a word takes the whole word", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    INLINE_PAGE.replace(
+      '<p id="p">',
+      '<p id="sentence">🔴 🟢 “<strong>Opening</strong> words stay <em>together</em>.” 🔴 🟢 Next sentence.</p>\n' +
+        '<ul><li id="nested">“Opening words<p>Nested block.</p>closing together.”</li></ul>\n<p id="p">',
+    ),
+  );
+  await openPage(page, served.url);
+
+  // One pixel into the character `into` letters inside `word`, so a press there sets the
+  // boundary at that character's left edge.
+  const inside = (root: string, word: string, into: number) =>
+    page.locator(root).evaluate(
+      (el, at) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walk.nextNode() as Text | null; node;) {
+          const found = node.data.indexOf(at.word);
+          if (found >= 0) {
+            const range = document.createRange();
+            range.setStart(node, found + at.into);
+            range.setEnd(node, found + at.into + 1);
+            const box = range.getBoundingClientRect();
+            return [box.left + 1, box.top + box.height / 2] as const;
+          }
+          node = walk.nextNode() as Text | null;
+        }
+        throw new Error(`no ${at.word}`);
+      },
+      { word, into },
+    );
+  type Spot = readonly [string, number];
+  const box = page.locator(".lf-anchored-comment-box");
+  const letGo = async () => {
+    await page.locator("#t").click();
+    await expect(box).toBeHidden();
+  };
+  const captures = async (quote: string) => {
+    await expect(page.locator(".lf-response-control")).toBeVisible();
+    expect((await anchoredCommentBoxQuote(page)).slice(1, -1)).toBe(quote);
+  };
+  const dragTakes = async (root: string, from: Spot, to: Spot, quote: string) => {
+    await page.locator(root).scrollIntoViewIfNeeded();
+    await select(page, await inside(root, ...from), await inside(root, ...to));
+    await captures(quote);
+    await letGo();
+  };
+
+  await test.step("a sentence dragged nearly whole takes its quotes and full stop", () =>
+    dragTakes(
+      "#sentence",
+      ["Opening", 3],
+      ["together", 4],
+      "“Opening words stay together.”",
+    ));
+  await test.step("part of a sentence takes only its words", () =>
+    dragTakes("#sentence", ["words", 2], ["stay", 2], "words stay"));
+  await test.step("a block nested in a sentence ends it", () =>
+    dragTakes(
+      "#nested",
+      ["Opening", 3],
+      ["together", 4],
+      "Opening words Nested block. closing together",
+    ));
+  await test.step("a drag right to left takes the same words", async () => {
+    await dragTakes("#p", ["inside", 2], ["it,", 1], "inside it");
+    await dragTakes("#p", ["it,", 1], ["inside", 2], "inside it");
+  });
+  await test.step("letters the keyboard selected stay as selected", async () => {
+    await page.locator("#p").evaluate((p) => {
+      const words = p.firstChild as Text;
+      const at = words.data.indexOf("paragraph") + 2;
+      getSelection()!.setBaseAndExtent(words, at, words, at + 5);
+    });
+    await page.keyboard.press("Shift");
+    await page.keyboard.press("c");
+    await captures("ragra");
+    await letGo();
+  });
+  await test.step("a word split across text nodes is one word", async () => {
+    await page.locator("#p").evaluate((p) => {
+      const words = p.firstChild as Text;
+      const at = words.data.indexOf("paragraph") + 4;
+      words.splitText(at);
+      // At the new node's own end, so the second piece is empty.
+      words.splitText(at);
+    });
+    await dragTakes("#p", ["graph", 1], ["carrying", 4], "paragraph carrying");
+  });
+  await test.step("a word the page generated ends the word it touches", async () => {
+    await page.locator("#p2").evaluate((p) => {
+      const words = p.firstChild as Text;
+      const rest = words.splitText(words.data.indexOf(" between"));
+      const generated = document.createElement("span");
+      generated.setAttribute("data-lf-gen", "");
+      generated.textContent = "flagged";
+      p.insertBefore(generated, rest);
+    });
+    await dragTakes("#p2", ["flagged", 3], ["them", 1], "flagged between them");
+  });
+});

@@ -190,22 +190,18 @@ const connectionBindCommand = resultCommand(
     ),
     header: Flag.String("header").pipe(
       Flag.withDefault("Authorization"),
-      Flag.withDescription(
-        "The request header that carries the credential (default: Authorization).",
-      ),
+      Flag.withDescription("The request header that carries the credential."),
     ),
     prefix: Flag.String("prefix").pipe(
       Flag.withDefault("Bearer "),
       Flag.withDescription(
-        "Text sent before the credential in that header, '' for none (default: 'Bearer ').",
+        "Text sent before the credential in that header, '' for none.",
       ),
     ),
     maxRequests: Flag.Int("max-requests").pipe(
-      Flag.withSchema(PositiveInt),
       Flag.withDefault(200),
-      Flag.withDescription(
-        "Requests the page may make until NAME is bound again (default: 200).",
-      ),
+      Flag.withSchema(PositiveInt),
+      Flag.withDescription("Requests the page may make until NAME is bound again."),
     ),
   },
   ConnectionBindResultSchema,

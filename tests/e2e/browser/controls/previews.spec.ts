@@ -27,7 +27,6 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
-import { drainBrowserErrors } from "../../harness/watches.ts";
 import { CHIPS } from "../navigation/helpers.ts";
 import { appendComment } from "../threads/support.ts";
 
@@ -1007,11 +1006,7 @@ async function readsHoverWord(
     : null;
 }
 
-test("a link into the page previews where it points", async ({
-  browserName,
-  page,
-  serve,
-}) => {
+test("a link into the page previews where it points", async ({ page, serve }) => {
   const served = await serve(LINKS_PAGE);
   // A question is answered by the user's pick in the log, never by the markup's own.
   await served.postEvent({
@@ -1113,12 +1108,6 @@ test("a link into the page previews where it points", async ({
   await page.keyboard.press("Enter");
   await expect(preview).toBeHidden();
   await page.waitForFunction(() => location.hash === "#stall");
-  if (browserName === "firefox") {
-    // Effect UI places a popup from its scroll listener (#10213), and this scroll may
-    // begin before the preview is gone.
-    await rendered(page);
-    drainBrowserErrors(page, "scroll-linked positioning effect");
-  }
 });
 
 test(

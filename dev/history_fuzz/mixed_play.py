@@ -68,7 +68,10 @@ class Pick:
 
 def words_in(text):
     # What two devices typed at once can run together, as in "r3.ally w3lly w4".
-    return re.findall(r"\bw\d+(?!\d)(?!q)", text if isinstance(text, str) else json.dumps(text))
+    # "r12.ally w1" is "r12.ally w12" as another device last had it.
+    text = text if isinstance(text, str) else json.dumps(text)
+    text = re.sub(r"\br(\d+)\.ally w(\d+)(?!\d)", lambda m: m[0] if m[1] == m[2] or not m[1].startswith(m[2]) else "", text)
+    return re.findall(r"\bw\d+(?!\d)(?!q)", text)
 
 
 class Play(Troubles):

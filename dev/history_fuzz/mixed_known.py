@@ -42,6 +42,9 @@ def excused(h, rule, what):
         return "one draft sent from both devices, one of which had an earlier copy of it"
     if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:
         return "words an undo put back in the box, which another device sent or keeps sent"
+    copies = [w for text in (what[3].values() if rule == "a message sent and still in a box as unsent" else []) for w in re.findall(r"\br(\d+)\.ally w?(\d*)(?!\d)", text)]
+    if any(r == what[0][1:] != w and r.startswith(w) for r, w in copies):
+        return "a sent message in the other device's box, beside the copy it had a letter or two before"
     if rule == "a message sent and still in a box as unsent" and what[1]["trouble"].startswith(f"the other device writes {what[1]['kind']}"):
         return "words of a box typed in on both devices at once, sent from one and left in the draft"
     if rule == "a message sent and still in a box as unsent" and len(h.devices) > 1 and any(f"presses resolve on {what[1]['thing']} " in line for line in h.log):

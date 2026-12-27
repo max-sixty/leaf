@@ -31,27 +31,40 @@ seat is judged before the box moves there.
 
 ## What's left
 
-In order.
+In order. (`leaf-dev effect-census --check` stays on as a guard against raising the
+count, though the census makes a poor list to work through because most sites it counts
+are one read as the user acts.)
 
-1. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
-   `let` state left (Design mode's tags are `tags` and `queueTags` in
-   `annotations/design.ts`), unscoped registrations, `getService()` lookups, and
-   imperative `atom-read` sites, which `leaf-dev effect-census` lists by file. A read
-   that something drawn or kept depends on becomes a derived Atom, a view's read or a
-   Subscription, and the copy it kept in step goes. A read taken once, as the user acts,
-   becomes `registry.get` in the service that does the act. Renaming a read without
-   taking out what it kept in step doesn't count.
-2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
-   into `Layer.effect` only when their internals are rebuilt.
-3. **The served state's contract and its arrival.** Write the served state's shape as
-   Effect Schema in the server and generate the browser's types from it.
-   `server/serving/state.schema.json` is generated too while `src/leaf/` and
-   `dev/leaf_dev/docs.py` read it, then goes. Make `receiveState` and `runSerialized`
-   (`host/state-application.ts`) Effects that their callers yield, so the Promise
-   wrappers go (keeping that a newer reading can overtake one still being applied, and
-   that a failed application is reported once).
-4. **A last look.** For each boundary still standing, name what a user or a package relies
-   on it for, and take out any that nobody does. An outside review checks the answer.
+1. **Where a press takes the user.** Resolve and `⌘Z` land in the Command that pressed
+   (built). Then one step settles a sent draft's words, or gives them back with the
+   error (`records/draft-delivery.ts`, `host/delivery.ts`). Then the draft store is an
+   Atom and its sync follows it (`records/drafts.ts`). Then opening a rewrite is state,
+   not a DOM event (`thread/message-edit.ts`).
+2. **The keyboard.** Every owner reports its keys from a view, and `outside-keys.ts`
+   goes (built). Then one reading of the keys, held as an Atom, if it's still worth its
+   size.
+3. **Comparing versions.** The comparison is one reading, and each panel list draws its
+   own Tab stop (built). Then the settling window as one fiber, and a route's waits that
+   end with its gesture.
+4. **Startup.** A reload's arrival returns to its record in one function.
+5. **The margin.** Comment marks are one host service, and the rail tells the layout
+   what it drew (built). Then one Mount for paint that stands over the page.
+6. **Owners that make themselves**, in place of `application.ts`'s factories: one
+   service for going to a question or task; read tracking, sending, undo and Resume
+   writing as Layers; letting go without functions handed down.
+7. **Smaller ones, each alone:** Copy as a button component, a notice's life as one
+   fiber, the live sample as a scoped fiber, tooltips' order, the panel icon's own
+   Mount.
+8. **The served state's contract and its arrival.** Make `receiveState` and
+   `runSerialized` (`host/state-application.ts`) Effects that their callers yield (and
+   fork an accepted answer's state application in `Delivery`'s scope so it does not hold
+   up the next send), then write the served state's shape as canonical Effect Schema in
+   `server/serving/served-state.ts` and retire `server/serving/state.schema.json`.
+9. **Back and Forward** on Effect UI's Router, tried on one real page first. Effect
+   4.2.2 has what it waited for (`#12202` moves Leaf to it).
+10. **A last look.** For each boundary still standing, name what a user or a package
+    relies on it for, and take out any that nobody does. An outside review checks the
+    answer.
 
 ## Decisions
 

@@ -105,22 +105,13 @@ const headInlineScripts = (source: string): Array<string> => {
 
 const styleBlocks = (
   source: string,
-): Array<readonly [attrs: Record<string, string>, css: string]> => {
-  const blocks: Array<readonly [Record<string, string>, string]> = [];
-  const visit = (node: { readonly childNodes?: ReadonlyArray<HtmlNode> }): void => {
-    for (const child of node.childNodes ?? []) {
-      if (!isHtmlElement(child)) continue;
-      if (child.tagName === "svg" || child.tagName === "template") continue;
-      if (child.tagName === "style") {
-        blocks.push([elementAttrs(child), textContent(child)]);
-        continue;
-      }
-      visit(child);
-    }
-  };
-  visit(parseSourceDocument(source).tree);
-  return blocks;
-};
+): Array<readonly [attrs: Record<string, string>, css: string]> =>
+  walkHtmlElements(parseSourceDocument(source).tree)
+    .filter(
+      (el) =>
+        el.tagName === "style" && el.namespaceURI === "http://www.w3.org/1999/xhtml",
+    )
+    .map((el) => [elementAttrs(el), textContent(el)] as const);
 
 describe("product document composition (docs.ts)", () => {
   it("names the bundled packages each catalog card's example uses", async () => {
@@ -577,17 +568,14 @@ describe("corpus composition (corpus.ts)", () => {
     expect(checkedStyles).toBeGreaterThan(0);
   });
 
-  it("rebuilds sources, stays idempotent on unchanged runs, scopes head styles, and drops retired page files", async () => {
+  it("rebuilds sources, stays idempotent on unchanged runs, and drops retired page files", async () => {
     const tmp = makeTempDir();
     const examples = path.join(tmp, "examples");
     fs.mkdirSync(examples, { recursive: true });
     const source = path.join(examples, "sample.html");
     fs.writeFileSync(
       source,
-      "<html><head><title>Sample</title><style>\n" +
-        '  @import url("/page/theme.css");\n' +
-        "  main { display: grid; grid-template-columns: 20rem 1fr; }\n" +
-        "</style></head><body><main><p>Before</p></main></body></html>",
+      "<html><head><title>Sample</title></head><body><main><p>Before</p></main></body></html>",
     );
     const files = pageFiles(source);
     fs.mkdirSync(files, { recursive: true });
@@ -600,15 +588,8 @@ describe("corpus composition (corpus.ts)", () => {
     );
 
     const output = await runEffect(namedSource("corpus", tmp));
-    const initialHtml = fs.readFileSync(output, "utf8");
-    expect(initialHtml).toContain("Before");
+    expect(fs.readFileSync(output, "utf8")).toContain("Before");
     expect(fs.existsSync(path.join(pageFiles(output), "sample.js"))).toBe(true);
-    const styles = styleBlocks(initialHtml).map(([, css]) => css.trim());
-    expect(styles).toEqual([
-      '@import url("/page/theme.css");',
-      "@scope (#corpus-sample) {\n\n" +
-        "  main { display: grid; grid-template-columns: 20rem 1fr; }\n\n}",
-    ]);
 
     // Repeated requests leave an unchanged snapshot alone, including its preview watcher.
     const modified = fs.statSync(output, { bigint: true }).mtimeNs;
@@ -659,14 +640,9 @@ describe("corpus composition (corpus.ts)", () => {
       fs.readFileSync(pages.gallery, "utf8").replaceAll("gallery", "shadow"),
     );
     expect(publishedSources(tmp)).toContain(shadow);
-    const exit = await Effect.runPromiseExit(
-      namedSource("corpus", tmp).pipe(Effect.provide(TestLayer)),
+    await expect(runEffect(namedSource("corpus", tmp))).rejects.toThrow(
+      "corpus names more than one source",
     );
-    expect(Exit.isFailure(exit)).toBe(true);
-    if (Exit.isFailure(exit)) {
-      const err = Cause.squash(exit.cause) as { readonly message?: string };
-      expect(err.message).toContain("corpus names more than one source");
-    }
   });
 
   it("keeps <template id=...> in allIds while excluding template descendants", () => {

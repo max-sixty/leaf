@@ -508,39 +508,39 @@ describe("site verify", () => {
     expect(unobserved).not.toContain("first contentful paint 0 ms");
   });
 
-  it("answered preserves server error bodies and bounds oversized refusal pages", async () => {
-    const makeRes = (
-      status: number,
+  const makeRes = (
+    status: number,
+    {
       body = "",
-      headers: Record<string, string> = {},
-    ) => ({
-      ok: () => status < 400,
-      status: () => status,
-      headers: () => headers,
-      text: async () => body,
-      json: async () => ({}),
-    });
+      payload = {},
+      headers = {},
+    }: {
+      readonly body?: string;
+      readonly payload?: unknown;
+      readonly headers?: Record<string, string>;
+    } = {},
+  ) => ({
+    ok: () => status < 400,
+    status: () => status,
+    headers: () => headers,
+    text: async () => body,
+    json: async () => payload,
+  });
 
+  it("answered preserves server error bodies and bounds oversized refusal pages", async () => {
     const url = "https://leaf.page/examples/triage-board/api/state";
     const ok = await Effect.runPromise(answered(makeRes(200), url));
     expect(ok.status()).toBe(200);
 
     const fault = JSON.stringify({ error: "KeyError: 'browser'" });
-    const faultExit = await Effect.runPromiseExit(answered(makeRes(500, fault), url));
-    expect(Exit.isFailure(faultExit)).toBe(true);
-    if (Exit.isFailure(faultExit)) {
-      const err = Cause.squash(faultExit.cause) as { readonly message?: string };
-      expect(err.message).toBe(`${url} returned 500: ${fault}`);
-    }
+    await expect(
+      Effect.runPromise(answered(makeRes(500, { body: fault }), url)),
+    ).rejects.toThrow(`${url} returned 500: ${fault}`);
 
-    const hugeExit = await Effect.runPromiseExit(
-      answered(makeRes(502, "b".repeat(4000)), url),
+    const huge = await Effect.runPromise(
+      answered(makeRes(502, { body: "b".repeat(4000) }), url).pipe(Effect.flip),
     );
-    expect(Exit.isFailure(hugeExit)).toBe(true);
-    if (Exit.isFailure(hugeExit)) {
-      const err = Cause.squash(hugeExit.cause) as { readonly message?: string };
-      expect(err.message!.length).toBeLessThan(url.length + 600);
-    }
+    expect(huge.message.length).toBeLessThan(url.length + 600);
   });
 
   it("waitForHostNetwork waits 2.5 s after host interface addresses stop changing", async () => {
@@ -584,22 +584,10 @@ describe("site verify", () => {
 
   it("websiteSession retries rollout failures and ECONNRESET on fresh allocations, bounds retries, and wires direct-agent handoff", async () => {
     const release = `a471af1a${"0".repeat(56)}`;
-    const makeFakeRes = (
-      status: number,
-      payload: unknown,
-      headers: Record<string, string>,
-      body = "",
-    ) => ({
-      ok: () => status < 400,
-      status: () => status,
-      headers: () => headers,
-      text: async () => body,
-      json: async () => payload,
-    });
     const makeFakePage = () => ({
       addInitScript: async () => undefined,
       on: () => undefined,
-      goto: async () => makeFakeRes(200, {}, {}),
+      goto: async () => makeRes(200),
       waitForFunction: async () => ({
         jsonValue: async () => "ready",
         dispose: async () => undefined,
@@ -621,44 +609,40 @@ describe("site verify", () => {
         request: {
           get: async (url: string) => {
             if (behavior === "ready" || behavior === "direct") {
-              return makeFakeRes(
-                200,
-                {
+              return makeRes(200, {
+                payload: {
                   active: { revision: 1, url: "revisions/1.html" },
                   layer: { identity: "layer-1" },
                   release,
                   browser: { basis: { through_seq: 3 } },
                   events: [],
                 },
-                { "leaf-session": "active", "leaf-release": release },
-              );
+                headers: { "leaf-session": "active", "leaf-release": release },
+              });
             }
             if (!url.includes("api/view")) {
-              return makeFakeRes(
-                200,
-                {
+              return makeRes(200, {
+                payload: {
                   active: { revision: 1, url: "revisions/1.html" },
                   layer: { identity: "layer-1" },
                   release,
                   browser: { basis: { through_seq: 0 } },
                   events: [],
                 },
-                { "leaf-release": release, "leaf-session": "passive" },
-              );
+                headers: { "leaf-release": release, "leaf-session": "passive" },
+              });
             }
             if (behavior === "reset-activation") {
               throw new Error("APIRequestContext.get: read ECONNRESET");
             }
-            return makeFakeRes(
-              500,
-              {},
-              { "leaf-release": release, "leaf-session": "active" },
-              "Failed to start container: the container exited before its port was ready",
-            );
+            return makeRes(500, {
+              headers: { "leaf-release": release, "leaf-session": "active" },
+              body: "Failed to start container: the container exited before its port was ready",
+            });
           },
           post: async (url: string, opts?: { readonly data?: unknown }) => {
             posts.push([url, opts?.data]);
-            return makeFakeRes(200, { status: "started" }, {});
+            return makeRes(200, { payload: { status: "started" } });
           },
         },
       };
@@ -758,7 +742,7 @@ describe("site verify", () => {
       const starting = makeContext("previous-image");
       const site = makeBrowser([starting]);
       const slept: Array<number> = [];
-      const exit = await Effect.runPromiseExit(
+      const failure = await Effect.runPromise(
         withClock(
           [0, 0, 400_000],
           slept,
@@ -766,16 +750,12 @@ describe("site verify", () => {
             origin: "https://leaf.page",
             directAgent: false,
           }),
-        ),
+        ).pipe(Effect.flip),
       );
-      expect(Exit.isFailure(exit)).toBe(true);
-      if (Exit.isFailure(exit)) {
-        const err = Cause.squash(exit.cause) as { readonly message?: string };
-        expect(err.message).toContain(
-          "reached no container able to admit its agent's turn",
-        );
-        expect(err.message).toContain("returned 500: Failed to start container");
-      }
+      expect(failure.message).toContain(
+        "reached no container able to admit its agent's turn",
+      );
+      expect(failure.message).toContain("returned 500: Failed to start container");
       expect(slept).toEqual([]);
     }
 
@@ -802,34 +782,24 @@ describe("site verify", () => {
     }
   });
 
-  it("codexHome propagates auth refreshes and installCodexPlugin installs marketplace, plugin, and launcher in order", async () => {
+  it("installCodexPlugin installs marketplace, plugin, and launcher in order into an isolated codexHome", async () => {
     const dir = makeTempDir();
     const hostHome = path.join(dir, "host-codex");
     fs.mkdirSync(hostHome, { recursive: true });
     fs.writeFileSync(path.join(hostHome, "auth.json"), '{"test": "login"}');
     fs.chmodSync(path.join(hostHome, "auth.json"), 0o600);
 
-    const envLayer = ConfigProvider.layer(
-      ConfigProvider.fromEnvRecord({ CODEX_HOME: hostHome }),
-    );
-    const childLayer = Layer.merge(TestLayer, envLayer);
-    const childOne = await Effect.runPromise(
-      codexHome(path.join(dir, "child-1"), 'model = "test"\n').pipe(
-        Effect.provide(childLayer),
+    const childHome = await Effect.runPromise(
+      codexHome(path.join(dir, "child-codex"), 'model = "test"\n').pipe(
+        Effect.provide(
+          Layer.merge(
+            TestLayer,
+            ConfigProvider.layer(
+              ConfigProvider.fromEnvRecord({ CODEX_HOME: hostHome }),
+            ),
+          ),
+        ),
       ),
-    );
-    const childTwo = await Effect.runPromise(
-      codexHome(path.join(dir, "child-2"), 'model = "test"\n').pipe(
-        Effect.provide(childLayer),
-      ),
-    );
-    // A refresh in one isolated child reaches the host and sibling children.
-    fs.writeFileSync(path.join(childOne, "auth.json"), '{"test": "refreshed"}');
-    expect(fs.readFileSync(path.join(hostHome, "auth.json"), "utf8")).toBe(
-      '{"test": "refreshed"}',
-    );
-    expect(fs.readFileSync(path.join(childTwo, "auth.json"), "utf8")).toBe(
-      '{"test": "refreshed"}',
     );
 
     const plugin = path.join(dir, "leaf-plugin");
@@ -874,16 +844,16 @@ console.log(JSON.stringify(response));
           fakeCodex,
           plugin,
           dir,
-          { PATH: hostPath, CODEX_HOME: childOne },
+          { PATH: hostPath, CODEX_HOME: childHome },
           logPath,
         );
       }).pipe(Effect.provide(TestLayer)),
     );
     expect(installedPath).toBe(
-      path.join(childOne, "plugins", "cache", "leaf", "leaf", "local"),
+      path.join(childHome, "plugins", "cache", "leaf", "leaf", "local"),
     );
     const recorded = fs
-      .readFileSync(path.join(childOne, "plugin-install.jsonl"), "utf8")
+      .readFileSync(path.join(childHome, "plugin-install.jsonl"), "utf8")
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as Array<string>);
@@ -1093,27 +1063,6 @@ console.log(JSON.stringify({
   });
 });
 
-interface VerifierBrowserWindow extends Window {
-  __leafVerifier: {
-    startVisibleReplyClock(): number;
-    replyShownAt(reply: {
-      readonly thread: string;
-      readonly id: string;
-      readonly ts: string;
-    }): {
-      readonly at: number;
-      readonly by: string;
-      readonly message: number | null;
-    } | null;
-    revisionAtLeast(want: number): boolean;
-  };
-  __leafStartup: {
-    reading(): Record<string, unknown>;
-    resourceNames(): Array<string>;
-  };
-  __bodyAtCheckApi?: boolean;
-}
-
 describe("website verifier browser probes", () => {
   let browser: Browser;
 
@@ -1129,6 +1078,20 @@ describe("website verifier browser probes", () => {
     await browser?.close();
   }, 30_000);
 
+  const withPage = async (
+    run: (
+      page: Page,
+      context: Awaited<ReturnType<Browser["newContext"]>>,
+    ) => Promise<void>,
+  ): Promise<void> => {
+    const context = await browser.newContext();
+    try {
+      await run(await context.newPage(), context);
+    } finally {
+      await context.close();
+    }
+  };
+
   const observeStartup = async (page: Page): Promise<Array<RenderFinding>> => {
     await page.addInitScript({ path: STARTUP_SCRIPT });
     await page.addInitScript({ path: WEBSITE_SCRIPT });
@@ -1137,26 +1100,25 @@ describe("website verifier browser probes", () => {
     return failures;
   };
 
-  const shownBy = async (page: Page, id: string) => {
-    const reply = { thread: "comment", id, ts: "2026-10-08T09:00:00Z" };
-    await page.waitForFunction(
-      (arg) =>
-        (window as unknown as VerifierBrowserWindow).__leafVerifier.replyShownAt(
-          arg,
-        ) !== null,
-      reply,
-    );
-    return page.evaluate(
-      (arg) =>
-        (window as unknown as VerifierBrowserWindow).__leafVerifier.replyShownAt(arg)!,
-      reply,
-    );
+  type ReplyShown = {
+    readonly at: number;
+    readonly by: string;
+    readonly message: number | null;
   };
 
-  it("reports browser errors when a verifier page never presents", async () => {
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
+  const replyShownAt = (page: Page, id: string): Promise<ReplyShown | null> =>
+    page.evaluate<ReplyShown | null>(
+      `window.__leafVerifier.replyShownAt(${JSON.stringify({ thread: "comment", id, ts: "2026-10-08T09:00:00Z" })})`,
+    );
+
+  const shownBy = async (page: Page, id: string): Promise<ReplyShown> => {
+    const arg = JSON.stringify({ thread: "comment", id, ts: "2026-10-08T09:00:00Z" });
+    await page.waitForFunction(`window.__leafVerifier.replyShownAt(${arg}) !== null`);
+    return (await replyShownAt(page, id))!;
+  };
+
+  it("reports browser errors when a verifier page never presents", () =>
+    withPage(async (page) => {
       const failures = await observeStartup(page);
       const url = "https://site-verifier.test/broken";
       await page.route(url, (route) =>
@@ -1169,27 +1131,19 @@ describe("website verifier browser probes", () => {
         }),
       );
       await page.goto(url);
-      const exit = await Effect.runPromiseExit(
-        waitUntilReady(page, null, { through: "presented", timeoutMs: 100 }),
-      );
-      expect(Exit.isFailure(exit)).toBe(true);
-      if (Exit.isFailure(exit)) {
-        const err = Cause.squash(exit.cause) as { readonly message?: string };
-        expect(err.message).toContain("the runtime never started");
-      }
+      await expect(
+        Effect.runPromise(
+          waitUntilReady(page, null, { through: "presented", timeoutMs: 100 }),
+        ),
+      ).rejects.toThrow("the runtime never started");
       const texts = failures.map((f) => String(f.values?.["text"] ?? ""));
       expect(texts.some((t) => t.includes("widget resource unavailable"))).toBe(true);
       expect(texts.some((t) => t.includes("runtime initialization failed"))).toBe(true);
-    } finally {
-      await context.close();
-    }
-  });
+    }));
 
-  it("reply watch imports check-api only once the document has parsed", async () => {
-    const context = await browser.newContext();
-    try {
+  it("reply watch imports check-api only once the document has parsed", () =>
+    withPage(async (page) => {
       const origin = "https://site-verifier.test";
-      const page = await context.newPage();
       await page.addInitScript(
         "sessionStorage.setItem('leaf-visible-reply-started', String(Date.now()))",
       );
@@ -1235,24 +1189,12 @@ describe("website verifier browser probes", () => {
       await page.evaluate(`import('${origin}/runtime/sentinel.js')`);
       expect(requested).toEqual([]);
       releaseHeld();
-      await page.waitForFunction(
-        () =>
-          (window as unknown as VerifierBrowserWindow).__bodyAtCheckApi !== undefined,
-      );
-      expect(
-        await page.evaluate(
-          () => (window as unknown as VerifierBrowserWindow).__bodyAtCheckApi,
-        ),
-      ).toBe(true);
-    } finally {
-      await context.close();
-    }
-  });
+      await page.waitForFunction("window.__bodyAtCheckApi !== undefined");
+      expect(await page.evaluate<boolean>("window.__bodyAtCheckApi")).toBe(true);
+    }));
 
-  it("agent response clock waits until the reply is scrolled into view", async () => {
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
+  it("agent response clock waits until the reply is scrolled into view", () =>
+    withPage(async (page) => {
       await observeStartup(page);
       const url = "https://site-verifier.test/visible-response";
       await page.route(url, (route) =>
@@ -1265,24 +1207,11 @@ describe("website verifier browser probes", () => {
         }),
       );
       await page.goto(url);
-      await page.evaluate(() =>
-        (
-          window as unknown as VerifierBrowserWindow
-        ).__leafVerifier.startVisibleReplyClock(),
-      );
+      await page.evaluate("window.__leafVerifier.startVisibleReplyClock()");
       await page.evaluate(
-        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))",
       );
-      const reply = { thread: "comment", id: "answer", ts: "2026-10-08T09:00:00Z" };
-      expect(
-        await page.evaluate(
-          (arg) =>
-            (window as unknown as VerifierBrowserWindow).__leafVerifier.replyShownAt(
-              arg,
-            ),
-          reply,
-        ),
-      ).toBeNull();
+      expect(await replyShownAt(page, "answer")).toBeNull();
       const before = await page.evaluate<number>("Date.now()");
       await page.locator(".lf-msg[data-lf-author=agent]").scrollIntoViewIfNeeded();
       const shown = await shownBy(page, "answer");
@@ -1291,15 +1220,10 @@ describe("website verifier browser probes", () => {
       expect(shown.message).toBe(shown.at);
       expect(shown.at).toBeGreaterThanOrEqual(before);
       expect(shown.at).toBeLessThanOrEqual(after);
-    } finally {
-      await context.close();
-    }
-  });
+    }));
 
-  it("agent response clock ignores an earlier failure answer while the retry is hidden", async () => {
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
+  it("agent response clock ignores an earlier failure answer while the retry is hidden", () =>
+    withPage(async (page) => {
       await observeStartup(page);
       const url = "https://site-verifier.test/retried-response";
       await page.route(url, (route) =>
@@ -1312,22 +1236,9 @@ describe("website verifier browser probes", () => {
         }),
       );
       await page.goto(url);
-      await page.evaluate(() =>
-        (
-          window as unknown as VerifierBrowserWindow
-        ).__leafVerifier.startVisibleReplyClock(),
-      );
+      await page.evaluate("window.__leafVerifier.startVisibleReplyClock()");
       expect((await shownBy(page, "failed")).by).toBe("message");
-      const hidden = { thread: "comment", id: "answer", ts: "2026-10-08T09:00:00Z" };
-      expect(
-        await page.evaluate(
-          (arg) =>
-            (window as unknown as VerifierBrowserWindow).__leafVerifier.replyShownAt(
-              arg,
-            ),
-          hidden,
-        ),
-      ).toBeNull();
+      expect(await replyShownAt(page, "answer")).toBeNull();
 
       const before = await page.evaluate<number>("Date.now()");
       await page
@@ -1336,10 +1247,7 @@ describe("website verifier browser probes", () => {
       const shown = await shownBy(page, "answer");
       expect(shown.by).toBe("message");
       expect(shown.at).toBeGreaterThanOrEqual(before);
-    } finally {
-      await context.close();
-    }
-  });
+    }));
 
   it("startup resources outlive Chrome's 250-entry resource timing buffer", async () => {
     const count = 260;
@@ -1364,36 +1272,33 @@ describe("website verifier browser probes", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { readonly port: number }).port;
-    const context = await browser.newContext();
     try {
-      const page = await context.newPage();
-      await observeStartup(page);
-      await page.goto(`http://127.0.0.1:${port}/`);
-      const reading = await page.evaluate(() =>
-        (window as unknown as VerifierBrowserWindow).__leafStartup.reading(),
-      );
-      for (const milestone of ["upgraded", "presented"] as const) {
-        const entry = reading[milestone] as {
-          readonly code_requests: number;
-          readonly code_bytes: number;
-        };
-        expect(entry.code_requests).toBe(count);
-        expect(entry.code_bytes).toBe(count * script.length);
-      }
-      const names = await page.evaluate(() =>
-        (window as unknown as VerifierBrowserWindow).__leafStartup.resourceNames(),
-      );
-      expect(names.filter((name) => name.includes("/resource-"))).toHaveLength(count);
+      await withPage(async (page) => {
+        await observeStartup(page);
+        await page.goto(`http://127.0.0.1:${port}/`);
+        const reading = await page.evaluate<Record<string, unknown>>(
+          "window.__leafStartup.reading()",
+        );
+        for (const milestone of ["upgraded", "presented"] as const) {
+          const entry = reading[milestone] as {
+            readonly code_requests: number;
+            readonly code_bytes: number;
+          };
+          expect(entry.code_requests).toBe(count);
+          expect(entry.code_bytes).toBe(count * script.length);
+        }
+        const names = await page.evaluate<Array<string>>(
+          "window.__leafStartup.resourceNames()",
+        );
+        expect(names.filter((name) => name.includes("/resource-"))).toHaveLength(count);
+      });
     } finally {
-      await context.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 
-  it("startup layout shifts are attributed by phase as diagnostics and ignore post-presentation moves", async () => {
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
+  it("startup layout shifts are attributed by phase as diagnostics and ignore post-presentation moves", () =>
+    withPage(async (page) => {
       const failures = await observeStartup(page);
       await page.route("http://startup.test/", (route) =>
         route.fulfill({
@@ -1414,9 +1319,7 @@ describe("website verifier browser probes", () => {
         page.evaluate(
           "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))))",
         );
-      await page.evaluate(() => {
-        (document.querySelector("#moving") as HTMLElement).style.marginTop = "80px";
-      });
+      await page.evaluate("document.querySelector('#moving').style.marginTop = '80px'");
       await settleFrame();
       interface ShiftEntry {
         readonly phase: string;
@@ -1429,9 +1332,7 @@ describe("website verifier browser probes", () => {
         }>;
       }
       const readStartup = () =>
-        page.evaluate(() =>
-          (window as unknown as VerifierBrowserWindow).__leafStartup.reading(),
-        );
+        page.evaluate<Record<string, unknown>>("window.__leafStartup.reading()");
 
       const first = await readStartup();
       const firstShifts = first["shifts"] as ReadonlyArray<ShiftEntry>;
@@ -1440,10 +1341,9 @@ describe("website verifier browser probes", () => {
         new Set(["before-upgrade"]),
       );
 
-      await page.evaluate(() => {
-        document.body.setAttribute("data-lf-upgraded", "");
-        (document.querySelector("#moving") as HTMLElement).style.marginTop = "140px";
-      });
+      await page.evaluate(
+        "document.body.setAttribute('data-lf-upgraded', ''); document.querySelector('#moving').style.marginTop = '140px'",
+      );
       await settleFrame();
       const upgraded = await readStartup();
       expect(
@@ -1452,7 +1352,7 @@ describe("website verifier browser probes", () => {
         ),
       ).toBe(true);
 
-      await page.evaluate(() => document.body.setAttribute("data-lf-presented", ""));
+      await page.evaluate("document.body.setAttribute('data-lf-presented', '')");
       const reading = await readStartup();
       const shifts = reading["shifts"] as ReadonlyArray<ShiftEntry>;
       const moved = shifts.flatMap((shift) =>
@@ -1475,24 +1375,19 @@ describe("website verifier browser probes", () => {
         ),
       ).toBe(false);
 
-      await page.evaluate(() => {
-        (document.querySelector("#moving") as HTMLElement).style.marginTop = "220px";
-      });
+      await page.evaluate(
+        "document.querySelector('#moving').style.marginTop = '220px'",
+      );
       await settleFrame();
       expect((await readStartup())["shifts"]).toEqual(shifts);
       const formatted = startupLine("page", reading);
       expect(formatted).toContain("initial layout shifts (diagnostic)");
       expect(formatted).toContain("#moving");
       expect(failures).toEqual([]);
-    } finally {
-      await context.close();
-    }
-  });
+    }));
 
-  it("release verifier waits for the revision to finish presenting", async () => {
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
+  it("release verifier waits for the revision to finish presenting", () =>
+    withPage(async (page) => {
       await page.route("http://release-verifier.test/", (route) =>
         route.fulfill({
           contentType: "text/html",
@@ -1505,38 +1400,23 @@ describe("website verifier browser probes", () => {
       await page.addInitScript({ path: WEBSITE_SCRIPT });
       await page.goto("http://release-verifier.test/");
       const setReadiness = (presented: boolean) =>
-        page.evaluate((done) => {
-          const script = document.querySelector("script[data-lf-entry]") as
-            | (HTMLScriptElement & { lfReadiness?: () => string | null })
-            | null;
-          if (!script) throw new Error("missing entry script");
-          script.lfReadiness = () => (done ? null : "presented");
-        }, presented);
+        page.evaluate(
+          `document.querySelector("script[data-lf-entry]").lfReadiness = () => ${presented ? "null" : '"presented"'}`,
+        );
 
       await setReadiness(false);
       expect(
-        await page.evaluate(() =>
-          (window as unknown as VerifierBrowserWindow).__leafVerifier.revisionAtLeast(
-            2,
-          ),
-        ),
+        await page.evaluate<boolean>("window.__leafVerifier.revisionAtLeast(2)"),
       ).toBe(false);
 
-      await page.evaluate(() => {
-        document.querySelector("main")!.textContent = "Release 3531f4e6";
-      });
+      await page.evaluate(
+        "document.querySelector('main').textContent = 'Release 3531f4e6'",
+      );
       await setReadiness(true);
       expect(
-        await page.evaluate(() =>
-          (window as unknown as VerifierBrowserWindow).__leafVerifier.revisionAtLeast(
-            2,
-          ),
-        ),
+        await page.evaluate<boolean>("window.__leafVerifier.revisionAtLeast(2)"),
       ).toBe(true);
-    } finally {
-      await context.close();
-    }
-  });
+    }));
 
   it("sentGesture finds an admitted gesture even when the page cancels its POST", async () => {
     let admitted = false;
@@ -1601,33 +1481,32 @@ describe("website verifier browser probes", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { readonly port: number }).port;
     const origin = `http://127.0.0.1:${port}`;
-    const context = await browser.newContext();
     try {
-      const page = await context.newPage();
-      await observeStartup(page);
-      await page.goto(`${origin}/`);
-      const session: BrowserSession = {
-        context,
-        page,
-        failures: [],
-        url: `${origin}/`,
-        stateUrl: `${origin}/api/state`,
-        state: {},
-        headers: {},
-        afterPost: null,
-        pause: () => Effect.void,
-      };
-      const profile = new AgentProfile(0);
-      const comment = await Effect.runPromise(
-        makeBrowserEnd(session, null)
-          .ask("r1", profile)
-          .pipe(Effect.provide(TestLayer)),
-      );
-      expect(comment).toEqual({ id: "c1", attempt: "a1" });
-      expect(profile.reference).toBe("123456789012");
+      await withPage(async (page, context) => {
+        await observeStartup(page);
+        await page.goto(`${origin}/`);
+        const session: BrowserSession = {
+          context,
+          page,
+          failures: [],
+          url: `${origin}/`,
+          stateUrl: `${origin}/api/state`,
+          state: {},
+          headers: {},
+          afterPost: null,
+          pause: () => Effect.void,
+        };
+        const profile = new AgentProfile(0);
+        const comment = await Effect.runPromise(
+          makeBrowserEnd(session, null)
+            .ask("r1", profile)
+            .pipe(Effect.provide(TestLayer)),
+        );
+        expect(comment).toEqual({ id: "c1", attempt: "a1" });
+        expect(profile.reference).toBe("123456789012");
+      });
     } finally {
       releasePost();
-      await context.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });

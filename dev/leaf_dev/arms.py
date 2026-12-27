@@ -411,22 +411,18 @@ def named_commit(_context, _parameter, ref: str | None) -> str | None:
     return ref
 
 
-def base_option(*, paired: bool = False):
+def base_option():
     """The `--base [REF]` option of every command that runs Leaf at two versions.
 
-    A paired command, whose readings mean something only beside the base's, always
-    runs the base; any other runs it only when given `--base`. The value is None for
-    no base, and empty for the merge base (`choose_arms`)."""
+    The value is None for no base, and empty for the merge base (`choose_arms`)."""
     return click.option(
         "--base",
         is_flag=False,
         flag_value="",
-        default="" if paired else None,
+        default=None,
         metavar="[REF]",
         callback=named_commit,
-        help="Compare with REF instead of the merge base with origin/main."
-        if paired
-        else "Also run the merge base with origin/main, or REF. Without REF, put "
+        help="Also run the merge base with origin/main, or REF. Without REF, put "
         "it after any arguments.",
     )
 
@@ -500,7 +496,13 @@ def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) 
     the base commit's copy, with that copy's companions and asset pin beside it."""
     if not (authored and arm == "base"):
         return source
-    return arms[arm].directory / source.relative_to(ROOT)
+    relative = source.relative_to(ROOT)
+    own = arms[arm].directory / relative
+    if not own.exists():
+        raise click.ClickException(
+            f"{relative} is not present in the base arm (generated sources cannot use --authored)"
+        )
+    return own
 
 
 def load_average() -> str:

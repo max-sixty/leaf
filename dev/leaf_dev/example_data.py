@@ -105,15 +105,13 @@ def page_files(source: Path) -> Path:
     return source.with_suffix(".page")
 
 
-def page_file_trees(source: Path, assets: Path | None = None) -> list[Path]:
+def page_file_trees(source: Path) -> list[Path]:
     """The directories a source's page-owned files come from, in the order a builder
-    copies them: its `.page/` in the pinned assets, or in a build's draft `assets`,
-    which holds what the tree can't, such as a typeface, then the one beside it."""
+    copies them: its `.page/` in the pinned assets, which holds what the tree can't
+    (such as a typeface), then the one beside it."""
     companion = page_files(source)
     checkout = assets_checkout(companion)
-    stored = checkout and (
-        (assets or pinned_assets(checkout)) / companion.relative_to(checkout)
-    )
+    stored = checkout and (pinned_assets(checkout) / companion.relative_to(checkout))
     return [tree for tree in (stored, companion) if tree is not None and tree.is_dir()]
 
 

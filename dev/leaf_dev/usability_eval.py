@@ -19,7 +19,6 @@ from pathlib import Path
 from leaf_dev import ROOT
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.eval_cases import definition
-from leaf_dev.html_source import SourceDocument
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_io import (
     CLAUDE_CODE,
@@ -471,14 +470,14 @@ def append_elided_history(run: Run, page: Path) -> None:
     before its acknowledgement. Nothing rewrites the log: this fixture uses the same
     admission and ack boundaries as the CLI and hooks.
     """
-    state, document = active_document(run, page)
+    state, markup = active_document(run, page)
     run_server_bridge(
         run.payload,
         "history",
         str(page),
         input_data=[
             ELIDED_THREAD,
-            anchor(document.html, "window", "in the maintenance window"),
+            anchor(markup, "window", "in the maintenance window"),
             state["active"]["revision"],
         ],
         env=environment(XDG_STATE_HOME=str(run.state)),
@@ -793,12 +792,12 @@ def page_state(run: Run, page: Path) -> dict:
     return read_page_state(run.payload, run.state, page)
 
 
-def active_document(run: Run, page: Path) -> tuple[dict, SourceDocument]:
-    """The page's state and Leaf's parse of the markup it serves: the active
-    revision's, or `index.html` before a first stamp."""
+def active_document(run: Run, page: Path) -> tuple[dict, str]:
+    """The page's state and the markup it serves: the active revision's, or
+    `index.html` before a first stamp."""
     state = page_state(run, page)
     active = state.get("active") or {"file": "index.html"}
-    return state, SourceDocument((page / active["file"]).read_text())
+    return state, (page / active["file"]).read_text()
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:

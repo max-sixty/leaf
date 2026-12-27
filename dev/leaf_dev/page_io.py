@@ -113,18 +113,6 @@ def is_element_name(name: str) -> bool:
     return re.fullmatch(WIDGET_NAME, name) is not None
 
 
-@functools.cache
-def authored_classes() -> frozenset[str]:
-    """The `lf-` classes an author may write, read from `browser/registry.json` idioms."""
-    registry = json.loads((ASSETS / "registry.json").read_text(encoding="utf-8"))
-    return frozenset(
-        name
-        for key in registry
-        if not key.startswith("$") and not is_element_name(key)
-        for name in re.findall(r"\.(lf-[\w-]+)", key)
-    )
-
-
 def claude_code_config() -> Path:
     """Claude Code's configuration directory."""
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
@@ -250,22 +238,6 @@ def thread_names(events: list[dict]) -> dict[str, str]:
     return names
 
 
-def select_pickups(
-    events: list[dict],
-    *,
-    phase: str | None,
-    input_id: str | None = None,
-) -> list[dict]:
-    """Select admitted pickup events matching `phase` and optional `input_id`."""
-    return [
-        event
-        for event in events
-        if event["kind"] == "pickup"
-        and (phase is None or event["phase"] == phase)
-        and (input_id is None or input_id in event["events"])
-    ]
-
-
 @functools.cache
 def _type_pattern(types: tuple[str, ...]) -> re.Pattern[bytes]:
     alts = b"|".join(re.escape(name.encode("utf-8")) for name in types)
@@ -328,8 +300,6 @@ def _trace_lines(page_dir: Path, pattern: re.Pattern[bytes] | None) -> list[byte
 def read_observations(
     page_dir: Path,
     *,
-    since: datetime | None = None,
-    until: datetime | None = None,
     types: tuple[str, ...] = (),
 ) -> list[dict]:
     """Read host-ordered diagnostics from `events.jsonl`, rotated archives under
@@ -363,8 +333,6 @@ def read_observations(
         if want and row.get("type") not in want:
             continue
         stamp = observation_time(row["ts"])
-        if until is not None and stamp >= until:
-            continue
         if row["source"] == "client":
             key = (row["tab"], row["sequence"])
             if key in seen:
@@ -375,7 +343,7 @@ def read_observations(
         (stamp, row.get("sequence", 0), index, row)
         for index, (stamp, row) in enumerate(records)
     )
-    return [row for stamp, _, _, row in dated if since is None or stamp >= since]
+    return [row for _, _, _, row in dated]
 
 
 def append_observations(page_dir: Path, records: list[dict]) -> list[dict]:
@@ -486,11 +454,11 @@ def _state_home_env(state_home: Path | None) -> dict[str, str] | None:
     return {**os.environ, "XDG_STATE_HOME": str(state_home.parent)}
 
 
-def data_publication_path(
-    page_dir: Path, source: str, *, arm: Path = PLUGIN_ROOT
-) -> Path:
+def data_publication_path(page_dir: Path, source: str) -> Path:
     """On-disk shaped path of `source`'s published data record."""
-    return Path(run_server_bridge(arm, "data-publication-path", str(page_dir), source))
+    return Path(
+        run_server_bridge(PLUGIN_ROOT, "data-publication-path", str(page_dir), source)
+    )
 
 
 def read_reader(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
@@ -527,11 +495,10 @@ def page_claim(
     page_dir: Path,
     *,
     state_home: Path | None = None,
-    arm: Path = PLUGIN_ROOT,
 ) -> dict | None:
-    """Read `page_dir`'s claim joined with its claimant's session via `arm`'s server."""
+    """Read `page_dir`'s claim joined with its claimant's session."""
     return run_server_bridge(
-        arm, "page-claim", str(page_dir), env=_state_home_env(state_home)
+        PLUGIN_ROOT, "page-claim", str(page_dir), env=_state_home_env(state_home)
     )
 
 
@@ -604,14 +571,14 @@ def take_session_lane(
         yield lease_path
 
 
-def hold_wait_lease(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> _HeldLease:
-    """Hold `page_dir`'s page-local wait lease via `arm`'s server until closed."""
-    return _hold_lease("wait", str(page_dir), arm=arm)
+def hold_wait_lease(page_dir: Path) -> _HeldLease:
+    """Hold `page_dir`'s page-local wait lease until closed."""
+    return _hold_lease("wait", str(page_dir))
 
 
-def running_server(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
-    """Return `page_dir`'s active service record via `arm`'s server, or None."""
-    return run_server_bridge(arm, "running-server", str(page_dir))
+def running_server(page_dir: Path) -> dict | None:
+    """Return `page_dir`'s active service record, or None."""
+    return run_server_bridge(PLUGIN_ROOT, "running-server", str(page_dir))
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:
@@ -636,8 +603,10 @@ def opened_input_ids(events: list[dict], **into: str | None) -> set[str]:
     """The events recorded as entering a harness's context (`phase="opened"`)."""
     return {
         input_id
-        for pickup in select_pickups(events, phase="opened")
-        if into.items() <= pickup.items()
+        for pickup in events
+        if pickup["kind"] == "pickup"
+        and pickup["phase"] == "opened"
+        and into.items() <= pickup.items()
         for input_id in pickup["events"]
     }
 

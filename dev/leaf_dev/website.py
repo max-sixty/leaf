@@ -1,17 +1,12 @@
-"""Hosted website server helpers, state reads, and browser startup hooks still shared
-by remaining Python evals and tests (`website_eval.py`, `eval_user.py`, and
+"""Hosted website server helpers, state reads, and gesture waits still shared by
+remaining Python evals and tests (`website_eval.py`, `eval_user.py`, and
 `dev/tests/`).
-
-The browser half, `website.js`, is installed before each navigation beside the
-startup evidence every probe shares (`leaf_dev.startup`).
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
-import select
 import subprocess
 import sys
 import time
@@ -20,13 +15,11 @@ import urllib.request
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import IO, Any, Protocol
+from typing import IO
 
 from playwright.sync_api import APIRequestContext, APIResponse, Page, Request
 
 from leaf_dev import ROOT
-from leaf_dev.render_probes import collect_page_errors
-from leaf_dev.startup import observe_startup as record_startup
 
 # Canonical constants shared with `worker/server/{manifest,agent}.ts`.
 SITE_MANIFEST = "_leaf/site.json"
@@ -37,8 +30,6 @@ HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-
-SCRIPT = Path(__file__).parent / "in_page" / "website.js"
 
 
 def serve_site(install: Path = ROOT) -> list[str]:
@@ -65,31 +56,6 @@ def hosted_model(install: Path = ROOT) -> str:
     return match.group(1)
 
 
-def check[T](condition: T | None, message: str) -> T:
-    if not condition:
-        raise RuntimeError(message)
-    return condition
-
-
-class HttpResponse(Protocol):
-    @property
-    def ok(self) -> bool: ...
-
-    @property
-    def status(self) -> int: ...
-
-    def text(self) -> str: ...
-
-
-def answered[Response: HttpResponse](response: Response, url: str) -> Response:
-    """Hold one API answer to being an answer, quoting what a refusal said (a Leaf
-    fault's body is `{"error": "<class>: <message>"}`)."""
-    if not response.ok:
-        said = response.text().strip()[:400]
-        raise RuntimeError(f"{url} returned {response.status}: {said}")
-    return response
-
-
 # Playwright retries a connection reset after 250 ms, doubling each time, so five
 # retries keep one read going through about eight seconds of resets. The resets seen
 # on the hosted site came before the Worker recorded the request, and the GET is
@@ -105,13 +71,14 @@ def read_state(
 ) -> APIResponse:
     """Read state, retrying through connection resets (`STATE_RESET_RETRIES`).
 
-    HTTP failures still surface through ``answered``. Publish-site's transport
-    capture records failed attempts even when the retry succeeds.
+    HTTP failures raise `RuntimeError` quoting the response body. Publish-site's
+    transport capture records failed attempts even when the retry succeeds.
     """
-    return answered(
-        request.get(url, headers=headers, max_retries=STATE_RESET_RETRIES),
-        url,
-    )
+    response = request.get(url, headers=headers, max_retries=STATE_RESET_RETRIES)
+    if not response.ok:
+        said = response.text().strip()[:400]
+        raise RuntimeError(f"{url} returned {response.status}: {said}")
+    return response
 
 
 # How long a gesture the page sent may take to reach the log before the wait for it
@@ -123,11 +90,9 @@ def sent_gesture(
     page: Page,
     state_url: str,
     send: Callable[[], object],
-    *,
-    headers: dict[str, str] | None = None,
-) -> tuple[dict, APIResponse]:
+) -> dict:
     """Run `send`, which makes the page post one gesture, and return the event the log
-    holds for it with the state read that carried it.
+    holds for it.
 
     The gesture's request names its attempt, and state is read until an event carries
     it. The request's own answer may never arrive: the runtime cancels the request once
@@ -153,7 +118,7 @@ def sent_gesture(
         attempt = (request.post_data_json or {})["attempt"]
         deadline = time.monotonic() + ADMISSION_LIMIT
         while True:
-            read = read_state(page.context.request, state_url, headers=headers)
+            read = read_state(page.context.request, state_url)
             event = next(
                 (
                     event
@@ -163,7 +128,7 @@ def sent_gesture(
                 None,
             )
             if event is not None:
-                return event, read
+                return event
             # Read the answer only once the request has settled, since
             # `Request.response()` waits on a standing one with no deadline. A
             # cancelled request has none, and the next read finds the event.
@@ -181,29 +146,6 @@ def sent_gesture(
     finally:
         page.remove_listener("requestfinished", settle)
         page.remove_listener("requestfailed", settle)
-
-
-def observe_startup(page: Page) -> list[Any]:
-    """Every verifier page records milestones and the errors that stop reaching them."""
-    record_startup(page)
-    page.add_init_script(path=SCRIPT)
-    failures: list[Any] = []
-    collect_page_errors(page, failures)
-    return failures
-
-
-def write_fully(fd: int, data: bytes) -> None:
-    """Write all of `data` to `fd`, waiting whenever the pipe behind it is full.
-
-    Playwright's Node driver shares this process's stderr and makes the pipe
-    non-blocking, so one large write to it can stop partway with `BlockingIOError`.
-    """
-    view = memoryview(data)
-    while view:
-        try:
-            view = view[os.write(fd, view) :]
-        except BlockingIOError:
-            select.select([], [fd], [])
 
 
 def answers(url: str) -> bool:
@@ -235,8 +177,8 @@ def logged(log: Path) -> Generator[IO[str]]:
             yield output
         except BaseException:
             output.flush()
+            sys.stderr.write(log.read_text())
             sys.stderr.flush()
-            write_fully(sys.stderr.fileno(), log.read_bytes())
             raise
 
 
@@ -255,8 +197,10 @@ def serving(
         try:
             deadline = time.monotonic() + patience
             while (origin := ready()) is None:
-                check(server.poll() is None, f"{command[0]} exited before serving")
-                check(time.monotonic() < deadline, f"{command[0]} did not serve")
+                if server.poll() is not None:
+                    raise RuntimeError(f"{command[0]} exited before serving")
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{command[0]} did not serve")
                 time.sleep(0.1)
             yield origin
         finally:

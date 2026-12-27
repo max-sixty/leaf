@@ -23,6 +23,8 @@
 - **Steps**: `python dev/history_fuzz/mixed_undone_comment.py TREE other chromium edit`. The
   same in Firefox and WebKit on d51566fb54, and in Chromium on 09729e9a84, d1b485b1 and
   `widgets/joined-fields`. A reply box stays open there (#12140). Seed 910008 met it.
+- **Known, and left as it is**: one person has to edit a comment and take it back elsewhere
+  within the same second.
 
 ## Words typed in a file go as the page is loaded again, if another device's come back then
 

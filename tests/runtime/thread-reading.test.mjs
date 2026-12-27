@@ -309,7 +309,6 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     messages: source.turns,
     resolved: Boolean(source.resolved),
     summaries: source.summaries,
-    rewriting: new Set(),
     working: null,
     source,
   });
@@ -1507,7 +1506,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
     );
     return source;
   };
-  const drawn = withheld(record(false), record(true), new Set());
+  const drawn = withheld(record(false), record(true));
   const mark = drawn.msgs.find(({ id }) => id === "mark");
   assert.equal(mark?.emoji, "👍");
   assert.equal(mark?.withdrawn, undefined);
@@ -1543,7 +1542,6 @@ test("news answers what the agent owes the thread or the user's last words", asy
     },
     summaries: [],
     working: { words },
-    rewriting: new Set(),
   });
   const before = reading([root, turn], "Working");
   assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
@@ -1592,7 +1590,6 @@ test("a step its turn ended above the user's message is news a seat can hold", a
     source: { msgs: [root, step, turn, later], tasks: [] },
     summaries: [],
     working,
-    rewriting: new Set(),
   };
   // The step's turn ended: it leaves the presentation with nothing else changing.
   const now = {

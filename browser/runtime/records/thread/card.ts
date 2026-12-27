@@ -36,8 +36,8 @@
    read what it shows, from one decided reading. The card measures again as it leaves
    the reader's sight or the reading breaks, which ends its own hold alone, and as a
    press puts the user in it. The user arriving at the card from outside it, a press on
-   its notice or resolution and a reply's reactions show what every place of the thread
-   holds (`showHeld`). */
+   its notice or resolution, a reply's reactions and opening a rewrite show what every
+   place of the thread holds (`showHeld`). */
 import {
   Atom,
   AtomRegistry,
@@ -114,7 +114,7 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
+import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -446,6 +446,8 @@ const CardWork = Mount.makeStream(
               messageNode: (id) => node.querySelector(messageWithId(id)),
               box: () => threadPart(node, "reply"),
               home: () => node,
+              // Opening a rewrite shows what the thread holds.
+              opening: release,
             });
             // A press on a reply's reactions is the user acting in the thread, so what it
             // holds shows with it.
@@ -698,6 +700,12 @@ const CardWork = Mount.makeStream(
               yield* registered(() =>
                 registry.subscribe(surface.placement, (placed) => {
                   if (placed) settle();
+                }),
+              );
+              // What waited for a rewrite in the card's thread shows once it is over.
+              yield* registered(() =>
+                registry.subscribe(rewritingAtom(key), (open) => {
+                  if (!open) remeasure();
                 }),
               );
             }

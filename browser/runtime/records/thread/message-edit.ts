@@ -87,12 +87,11 @@
    (`foldThreads`), and a refusal gives its words back to the draft, the message saying
    it holds them beside the words it stands at. A rewrite names the revision it was
    written over, and the log refuses it once another tab has rewritten the message
-   since. Until the user changes them, the editor follows the message, words and
-   revision, since no revision of it is held back as news while the editor stands
-   (held-news.js, `messageChange`). Changed words saved or discarded on another device
-   stay in the editor while the user is in it (records/comment-field.js,
-   `AttachEditor`), and their next letter starts a rewrite of what the message then
-   says. Words the message already says are no rewrite, so saving them closes the editor and sends nothing. Saving no words at all
+   since; opening a rewrite shows what its thread holds, so it starts from the words as
+   they stand. Until the user changes them, the editor follows the message: a rewrite
+   the reader draws on it, such as one held back as news until the editor opened,
+   moves the editor's words and revision too. Words the message already says are no
+   rewrite, so saving them closes the editor and sends nothing. Saving no words at all
    deletes the message (events.md, "Messages"), which then reads Deleted in its place
    (messages.js): a box emptied of words says so before the press, its field reading
    Delete message and its Save turning to Delete, so no dialog asks again: ⌘Z takes a
@@ -103,7 +102,7 @@
    which nothing could then take back, as ⌘Z takes back a deletion. ⌘Z withdraws the
    message the user sent last instead, and the empty save deletes an older one (the
    user's decision). */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import {
   clearDraft,
   draftHasContent,
@@ -164,14 +163,11 @@ const openRewrites = Atom.make<ReadonlyMap<string, OpenRewrite>>(new Map()).pipe
 const rewriteOwnerAtom = Atom.family((id: string) =>
   Atom.make((get) => get(openRewrites).get(id) ?? null),
 );
-/** What a thread with no rewrite open reads (`rewritingAtom`). */
-export const NO_REWRITES: ReadonlySet<string> = new Set();
-/** The messages of thread `thread` being rewritten, by id. */
+/** Whether a message of thread `thread` is being rewritten. */
 export const rewritingAtom = Atom.family((thread: string) =>
-  Atom.make((get) => {
-    const open = [...get(openRewrites)].filter(([, at]) => at.thread === thread);
-    return open.length ? new Set(open.map(([id]) => id)) : NO_REWRITES;
-  }).pipe(Atom.withEquality(Equal.equals)),
+  Atom.make((get) =>
+    [...get(openRewrites).values()].some((open) => open.thread === thread),
+  ),
 );
 /** Whether `node` stands in a message being rewritten: in its box, or on its Save or
  *  Discard (editor-sessions.js, `sessionAt`). */
@@ -299,17 +295,20 @@ export const openWalkedRewrite = (node: Element | null) =>
  * `messageNode(id)` finds the drawn `.lf-msg` element for `id`;
  * `box` answers the thread's reply box, or null where the reader shows none; `home(node)`
  * answers the drawn thread around message `node`, which the user is on once the
- * editor goes where the box is out of view. */
+ * editor goes where the box is out of view; `opening()` runs the reader's own share
+ * when a rewrite opens, such as showing held news. */
 export function threadRewrites({
   messages,
   messageNode,
   box,
   home,
+  opening = () => {},
 }: {
   messages: () => readonly MessageReading[];
   messageNode: (id: string) => Element | null;
   box: () => Element | null;
   home: (node?: Element) => Element;
+  opening?: () => void;
 }) {
   // The user's latest words the reader draws before message `before`, which ↑ opens
   // from the start of a rewrite already open. A message with no words, such as a bare
@@ -347,6 +346,7 @@ export function threadRewrites({
         const before = lastEditable(id);
         return before ? messageNode(before.id) : null;
       },
+      opening,
       reveal: (message: Element, caretLine: Element) =>
         revealEditor(message, caretLine),
     },

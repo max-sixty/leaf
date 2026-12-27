@@ -451,8 +451,21 @@ for (const [act, ended] of [
         "Fit the north bracket. Then the south one.",
       );
       await page.keyboard.press("Enter");
-      await roundTrip(page);
       await expect(box).toHaveCount(0);
+      if (act === "Save") {
+        // Written over the words the phone's save replaced, so refused and given back.
+        await consumeBrowserErrors(page, httpErrorConsole(400));
+        const message = page.locator(`.lf-fp-view .lf-msg[data-lf-event="${said}"]`);
+        await expect(message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
+        await openRewrite(page, said);
+        await expect(box).toHaveJSProperty(
+          "value",
+          "Fit the north bracket. Then the south one.",
+        );
+        await page.keyboard.press("Enter");
+        await expect(box).toHaveCount(0);
+      }
+      await roundTrip(page);
       const edits = (await served.readEvents()).filter(({ kind }) => kind === "edit");
       expect(edits.map((event) => event["text"])).toEqual([
         ...(act === "Save" ? [words] : []),
@@ -460,34 +473,6 @@ for (const [act, ended] of [
       ]);
     },
   );
-
-test(
-  "a rewrite not yet begun starts from the words another device saves",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(JOURNEY_V1);
-    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
-    await openPage(page, served.url);
-    const box = await openRewrite(page, said);
-    await served.postEvent({
-      kind: "edit",
-      message: said,
-      text: "Fit the west bracket.",
-      base: said,
-    });
-    await expect(box).toHaveJSProperty("value", "Fit the west bracket.");
-    await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type(" Twice.");
-    await page.keyboard.press("Enter");
-    await roundTrip(page);
-    await expect(box).toHaveCount(0);
-    const edits = (await served.readEvents()).filter(({ kind }) => kind === "edit");
-    expect(edits.map((event) => event["text"])).toEqual([
-      "Fit the west bracket.",
-      "Fit the west bracket. Twice.",
-    ]);
-  },
-);
 
 test("a comment sent from another device leaves its box to the user typing in it", async ({
   browser,

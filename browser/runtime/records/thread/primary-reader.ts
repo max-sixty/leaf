@@ -217,7 +217,8 @@ const LaidOut = UiAtom.family(laidOutAtom, { name: "ThreadPart.laidOut" });
 // What the message parts the reader whose widget's id and thread's key `at` names
 // draw of the thread act by: the page's thread acts, with the thread's rewrites
 // over the message parts the reader draws, in the thread's order as its parts show it,
-// and its reply part's box (message-edit.js, `threadRewrites`). A whole thread's card keeps its own.
+// and its reply part's box, and opening one showing what the thread holds
+// (message-edit.js, `threadRewrites`). A whole thread's card keeps its own.
 const readerCommandsAtom = Atom.family(([widget, key]: readonly [string, string]) =>
   Atom.make((get): PartCommands => {
     const shown = get(partsShownAtom(key));
@@ -236,6 +237,7 @@ const readerCommandsAtom = Atom.family(([widget, key]: readonly [string, string]
           `[data-lf-part-of="${CSS.escape(key)}"] ${messageWithId(id)}`,
         ),
       box: () => partsReply(view(), key),
+      opening: () => showHeld(key),
     });
   }),
 );

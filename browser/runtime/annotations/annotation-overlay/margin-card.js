@@ -682,7 +682,7 @@ export function createMarginCard({
     // and widens for a long one, so either moves the words of a message being rewritten.
     return line !== "top"
       ? !inReply
-      : readAtom(rewritingAtom(standing.key)).size > 0 ||
+      : readAtom(rewritingAtom(standing.key)) ||
           (inReply && replyIsEditing(readAtom, standing.key));
   }
 

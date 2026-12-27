@@ -2673,47 +2673,54 @@ test("a rewrite reads a message's pictures with its words", async ({
   });
 });
 
-test("a rewrite that crosses another is refused and kept", async ({ page, serve }) => {
+test("a rewrite opened on words another tab has since changed is refused and kept", async ({
+  browser,
+  serve,
+}) => {
   const served = await serve(THREAD_DIFF_PAGE);
   const mine = appendComment(served, "Fit the north bracket.", {
     anchor: { element: "cd-q" },
   });
-  await openPage(page, served.url);
-  const message = byEvent(await openPanelThread(page, mine), mine);
-  const editor = message.locator(".lf-msg-editor leaf-text");
-  await message.locator(".lf-msg-text").dblclick();
-  await expect(editor).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("Saved in B.");
-  // The save is on its way, written over the first words, when another lands.
-  const held = await holdMatching(page, () => true);
-  await sending(page, "B's rewrite", async () => {
-    await page.keyboard.press("Enter");
-    const save = await held.next();
-    await served.postEvent({
-      kind: "edit",
-      message: mine,
-      base: mine,
-      text: "Saved in A.",
-    });
-    await save.continue();
-  });
-  await held.release();
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-  await expect(editor).toHaveCount(0);
-  await expect(message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
+  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const openTab = async () => {
+    const page = await openPage(await context.newPage(), served.url);
+    const message = byEvent(await openPanelThread(page, mine), mine);
+    return { page, message, editor: message.locator(".lf-msg-editor leaf-text") };
+  };
+  const [a, b] = [await openTab(), await openTab()];
+  await b.message.locator(".lf-msg-text").dblclick();
+  await expect(b.editor).toBeFocused();
+
+  await a.page.bringToFront();
+  await a.message.locator(".lf-msg-text").dblclick();
+  await a.page.keyboard.press("ControlOrMeta+a");
+  await a.page.keyboard.type("Saved in A.");
+  // The tabs share the rewrite's draft, which A's save clears. B writes once it has heard
+  // both, so no late word of the draft lands between its keys.
+  await expect(b.editor).toHaveJSProperty("value", "Saved in A.");
+  await sending(a.page, "A's rewrite", () => a.page.keyboard.press("Enter"));
+  await expect(b.editor).toHaveJSProperty("value", "Fit the north bracket.");
+
+  await b.page.bringToFront();
+  await b.editor.focus();
+  await b.page.keyboard.press("ControlOrMeta+a");
+  await b.page.keyboard.type("Saved in B.");
+  await sending(b.page, "B's rewrite", () => b.page.keyboard.press("Enter"));
+  await consumeBrowserErrors(b.page, httpErrorConsole(400));
+  await expect(b.editor).toHaveCount(0);
+  await expect(b.message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
   const edits = async () =>
     (await served.readEvents()).filter((e) => e.kind === "edit");
   expect((await edits()).map((e) => e["text"])).toEqual(["Saved in A."]);
 
   // Opened again, it stands on A's words and is written over them.
-  await message.locator(".lf-msg-text").dblclick();
-  await expect(editor).toHaveJSProperty("value", "Saved in B.");
-  await expect(message.locator(".lf-edited")).toHaveAttribute(
+  await b.message.locator(".lf-msg-text").dblclick();
+  await expect(b.editor).toHaveJSProperty("value", "Saved in B.");
+  await expect(b.message.locator(".lf-edited")).toHaveAttribute(
     "title",
     /Before, it said: “Fit the north bracket\.”/,
   );
-  await sending(page, "B's second rewrite", () => page.keyboard.press("Enter"));
+  await sending(b.page, "B's second rewrite", () => b.page.keyboard.press("Enter"));
   const saved = await edits();
   expect(saved.map((e) => [e["text"], e["base"]])).toEqual([
     ["Saved in A.", mine],

@@ -104,16 +104,12 @@ import {
 } from "./workflow.js";
 import { leafSays } from "../../base/voice.js";
 import {               } from "../../base/state-atom.js";
-import { NO_REWRITES, rewritingAtom } from "./message-edit.js";
 
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { inlineOfSegments } from "../../readings/passages.js";
 import { inlineText, joinInline } from "../../lib/inline.js";
-
-
-
 
 
 
@@ -370,13 +366,9 @@ function workingMessage(
   });
 }
 
-// A thread as every surface draws it, from its record, `agent`, what the page calls its
-// agent, and `open`, the messages with an open rewrite.
-export function threadReading(
-  thread              ,
-  agent        ,
-  open                      = NO_REWRITES,
-)                {
+// A thread as every surface draws it, from its record and `agent`, what the page calls its
+// agent.
+export function threadReading(thread              , agent        )                {
   const resolved = Boolean(thread.resolved);
   // A resolution in flight has already flipped `resolved`, because what the page can
   // draw of a gesture stands in the turn that sends it. The control the user is left
@@ -450,11 +442,6 @@ export function threadReading(
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
     working: workingMessage(thread, messages, agent),
-    rewriting: open.size
-      ? new Set(
-          messages.flatMap(({ id, editable }) => (editable && open.has(id) ? id : [])),
-        )
-      : open,
     // The thread this reads.
     source: thread,
   });
@@ -465,17 +452,15 @@ export const threadRecordAtom = Atom.family((key        ) =>
   Atom.make((get) => threadNamed(key, get(threadStateAtom))),
 );
 /** The reading every place drawing the thread `key` names draws from, read once as its
- *  record, its open rewrites or the page's agent changes, or null once the thread has left
- *  the page. It stays one value while it reads the same, whether or not a card reads it: the
+ *  record or the page's agent changes, or null once the thread has left the page. It
+ *  stays one value while it reads the same, whether or not a card reads it: the
  *  thread's places tell a reading they decided on by it (held-news.ts, `decide`), and a
  *  card's reader keeps a shared value while a new one equals it, as `Equal.equals`
  *  compares them. */
 export const threadReadingAtom = Atom.family((key        ) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
-    return record
-      ? threadReading(record, get(agentAtom), get(rewritingAtom(key)))
-      : null;
+    return record ? threadReading(record, get(agentAtom)) : null;
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 

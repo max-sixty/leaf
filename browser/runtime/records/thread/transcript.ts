@@ -583,10 +583,12 @@ export const OpenRewrite = Command.make(
       id: Schema.String,
       surface: Schema.String,
       thread: Schema.String,
+      opening: callbackRef<() => void>(),
     },
   },
-  ({ id, surface, thread }) =>
+  ({ id, surface, thread, opening }) =>
     Effect.sync(() => {
+      opening();
       openRewrite(id, surface, thread);
       return Component.noop;
     }),
@@ -1289,7 +1291,7 @@ const ThreadMessageNoDeps = Html.component({
       return news && keys ? $.run(ShowHeld.make({ thread: keys.of })) : $.model;
     },
     RequestedEdit: ($, { walked }) => {
-      const { message, place } = $.props;
+      const { message, place, commands } = $.props;
       if (!message.editable)
         return $.run(RejectRewrite.make({ id: message.id, surface: $.model.surface }));
       const opened = $.evolve({
@@ -1300,6 +1302,7 @@ const ThreadMessageNoDeps = Html.component({
           id: message.id,
           surface: $.model.surface,
           thread: message.thread,
+          opening: commands.edit.opening,
         }),
       );
       return place.summary

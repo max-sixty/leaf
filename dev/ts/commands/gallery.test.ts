@@ -52,11 +52,7 @@ describe("gallery report assembly", () => {
       { "z-head-only": PNG_A, "a-diff": PNG_A, "m-same": PNG_A },
       { "a-diff": PNG_B, "m-same": PNG_A, "b-base-only": PNG_B },
     );
-    expect([...diff.changed].sort()).toEqual([
-      "a-diff",
-      "b-base-only",
-      "z-head-only",
-    ]);
+    expect([...diff.changed].sort()).toEqual(["a-diff", "b-base-only", "z-head-only"]);
     expect(diff.summary).toBe(
       '<p>Changed: <a href="#a-diff">a-diff</a>, <a href="#b-base-only">b-base-only</a>, <a href="#z-head-only">z-head-only</a>.</p>',
     );
@@ -132,8 +128,7 @@ describe("gallery report assembly", () => {
       sideBySideHtml.match(/<figure id="changed">.*?<\/figure>/s)?.[0] ?? "";
     expect(changedFig.match(/<img /g)).toHaveLength(2);
     expect(changedFig).toContain("<strong>(changed)</strong>");
-    const sameFig =
-      sideBySideHtml.match(/<figure id="same">.*?<\/figure>/s)?.[0] ?? "";
+    const sameFig = sideBySideHtml.match(/<figure id="same">.*?<\/figure>/s)?.[0] ?? "";
     expect(sameFig.match(/<img /g)).toHaveLength(1);
     expect(sameFig).not.toContain("(changed)");
     expect(sideBySideHtml).toContain(

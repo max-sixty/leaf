@@ -136,10 +136,7 @@ const THREADS: ReadonlyArray<Face> = [
     events: [comment("unread-1", "unread"), reply("unread-2", "unread-1")],
   }),
   face("unread-question", "An unread question: the dot in the user's green", {
-    events: [
-      comment("asked-1", "unread-question"),
-      reply("asked-2", "asked-1", true),
-    ],
+    events: [comment("asked-1", "unread-question"), reply("asked-2", "asked-1", true)],
   }),
   face("three", "Three threads on one paragraph", {
     events: [0, 1, 2].map((n) => comment(`three-${n}`, "three")),
@@ -155,10 +152,7 @@ const THREADS: ReadonlyArray<Face> = [
 // An unanswered question, whose row shows that it waits on the user; first on the
 // page of all that waits on the user, so `q` arrives at it and selects its marker.
 const ASKED = face("waiting-question", "A question waiting on the user");
-const SELECTED = face(
-  "selected",
-  "The question the user arrived at with q, selected",
-);
+const SELECTED = face("selected", "The question the user arrived at with q, selected");
 
 const CHOICES: ReadonlyArray<Face> = [
   face("queued", "A choice queued for the agent (Sent, in the old catalogue)", {
@@ -421,8 +415,7 @@ export default makeGalleryCommand({
             const box = await entry.boundingBox();
             if (box === null) return;
             const x = Math.round(SCALE * (box.x + box.width / 2 - width / 2)) / SCALE;
-            const y =
-              Math.round(SCALE * (box.y + box.height + BELOW - height)) / SCALE;
+            const y = Math.round(SCALE * (box.y + box.height + BELOW - height)) / SCALE;
             out[name] = await takeScreenshot(page, { x, y, width, height });
           };
 

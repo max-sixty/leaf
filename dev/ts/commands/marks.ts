@@ -126,13 +126,16 @@ async function scrolled(
   block: ScrollLogicalPosition = "center",
   room = 0,
 ): Promise<void> {
-  await page.locator(selector).first().evaluate(
-    (el, [blk, offset]) => {
-      el.scrollIntoView({ block: blk, behavior: "instant" });
-      scrollBy(0, -offset);
-    },
-    [block, room] as const,
-  );
+  await page
+    .locator(selector)
+    .first()
+    .evaluate(
+      (el, [blk, offset]) => {
+        el.scrollIntoView({ block: blk, behavior: "instant" });
+        scrollBy(0, -offset);
+      },
+      [block, room] as const,
+    );
   await settle(page);
 }
 
@@ -264,8 +267,9 @@ async function selectHint(page: Playwright.Page): Promise<void> {
   for (let i = 0; i < 16; i += 1) {
     const current = await page.evaluate(
       () =>
-        document.querySelector<HTMLElement>(".lf-select-mode-hint.lf-current")
-          ?.dataset["lfHintCode"] ?? null,
+        document.querySelector<HTMLElement>(".lf-select-mode-hint.lf-current")?.dataset[
+          "lfHintCode"
+        ] ?? null,
     );
     if (current === code) {
       await scrolled(page, PARAGRAPH);
@@ -392,11 +396,7 @@ async function selected(page: Playwright.Page): Promise<void> {
     await page.locator(PARAGRAPH).boundingBox(),
     `${PARAGRAPH} draws no box`,
   );
-  await drag(
-    page,
-    [box.x + 2, box.y + 12],
-    [box.x + 420, box.y + box.height - 14],
-  );
+  await drag(page, [box.x + 2, box.y + 12], [box.x + 420, box.y + box.height - 14]);
 }
 
 async function wordsPointed(page: Playwright.Page): Promise<void> {
@@ -469,15 +469,8 @@ async function comparing(page: Playwright.Page, ctx: DriveContext): Promise<void
   if (!text.includes(REWORDED)) {
     throw new Error(`the sample no longer says ${JSON.stringify(REWORDED)}`);
   }
-  fs.writeFileSync(
-    source,
-    text.replace(REWORDED, "The surveyor’s estimates"),
-    "utf8",
-  );
-  await asAgent(ctx, "page", "stamp", [
-    "--text",
-    "Reworded the fabric note's opening",
-  ]);
+  fs.writeFileSync(source, text.replace(REWORDED, "The surveyor’s estimates"), "utf8");
+  await asAgent(ctx, "page", "stamp", ["--text", "Reworded the fabric note's opening"]);
   await waitUntilReady(page, await served.client.state());
   await openVersions(page);
   await page.keyboard.press("v");

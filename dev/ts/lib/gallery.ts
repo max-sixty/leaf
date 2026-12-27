@@ -16,11 +16,7 @@ import {
   chooseArms,
   optionalBaseFlag,
 } from "./arms.ts";
-import {
-  launchHeadlessShell,
-  linuxFontEnv,
-  type ViewportWindow,
-} from "./browser.ts";
+import { launchHeadlessShell, linuxFontEnv, type ViewportWindow } from "./browser.ts";
 import { runDirectory, tryAsync, tryUser, userError } from "./cli.ts";
 import { REPO_ROOT } from "./repo.ts";
 import { makeState } from "./states/index.ts";

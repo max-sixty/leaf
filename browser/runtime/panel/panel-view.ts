@@ -70,7 +70,12 @@ import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  lastPlace,
+  onCurrentLocation,
+} from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {
@@ -110,7 +115,8 @@ import {
 } from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { standView } from "./panel-nodes.js";
+import { panelNodes, standIcon, standView } from "./panel-nodes.js";
+import { standsFor } from "../dom/press.js";
 import { declareView } from "./thread.js";
 import { StandPageBox } from "./field.js";
 import {
@@ -123,7 +129,7 @@ import {
 import { DoPress } from "./presses.js";
 import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
 import { CommentSeat } from "../annotations/composing/box.js";
-import { attachPanelIcon, PanelSeat } from "./icon.js";
+import { PanelSeat } from "./icon.js";
 import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
@@ -1465,14 +1471,22 @@ const currentTab = ({ controls }: FloatingPanelProps) =>
 const revealTab = (tab: PanelTabId) =>
   HtmlCommand.scrollIntoView(TabRef.at(tab), noop, { block: "nearest" });
 
+/** The icon stands as this button, which in a page's seat stands for the panel
+ *  (dom/press.js, `standsFor`). A user who was on the icon where it last stood is on it
+ *  here. */
 export const ActiveIcon = Mount.make(
   "FloatingPanel.icon",
   { args: { seated: Schema.Boolean } },
   (button: HTMLElement, { seated }: { seated: boolean }) =>
-    Effect.acquireRelease(
-      Effect.sync(() => attachPanelIcon(button, seated)),
-      (stop) => Effect.sync(stop),
-    ).pipe(Effect.as(Component.noop)),
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => standIcon(button)),
+        (stop) => Effect.sync(stop),
+      );
+      if (seated) standsFor(button, () => panelNodes()?.host ?? null);
+      if (lastPlace().node?.matches(".lf-fp-icon")) focusDestination(button, "return");
+      return Component.noop;
+    }),
 );
 
 /** The panel's `.lf-fp-icon` button, shared between `<leaf-floating-panel>` (when no

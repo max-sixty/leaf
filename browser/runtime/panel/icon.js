@@ -18,21 +18,8 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 
 const TAG = "lf-icon";
-const shown = new Map                     ();
-const activeSeat = createStateAtom               (null);
-let activeIcon                     = null;
-let iconHandlers
-
-
-         = null;
-
-function syncSeat() {
-  let winner                               = null;
-  for (const [id, el] of shown) {
-    if (!winner || renderedOrder(el, winner[1]) < 0) winner = [id, el];
-  }
-  activeSeat.set(winner ? winner[0] : null);
-}
+// The seats standing in the window, each with its id.
+const seats = createStateAtom                                  (new Map());
 
 class IconElement extends HTMLElement {
            #states = this.attachInternals().states;
@@ -45,24 +32,26 @@ class IconElement extends HTMLElement {
 
 /** Id of the single visible `<lf-icon>` currently hosting `.lf-fp-icon`, or
  *  `null` when the floating panel hosts `.lf-fp-icon` in its own row. */
-export const PanelSeat = UiAtom.share(activeSeat.atom, {
-  name: "PanelSeat",
-  schema: Schema.NullOr(Schema.String),
-});
+export const PanelSeat = UiAtom.share(
+  Atom.make((get) => {
+    const [first] = [...get(seats.atom)].sort(([a], [b]) => renderedOrder(a, b));
+    return first?.[1] ?? null;
+  }),
+  { name: "PanelSeat", schema: Schema.NullOr(Schema.String) },
+);
 
 /** Whether a visible `<lf-icon>` currently seats the icon. */
-export const panelAnchoredAtom = Atom.make((get) => get(activeSeat.atom) !== null);
-
-/** Synchronous read of `panelAnchoredAtom` for imperative panel handlers. */
-export const isPanelAnchored = () => activeSeat.peek() !== null;
+export const panelAnchoredAtom = Atom.make((get) => get(seats.atom).size > 0);
 
 /** Registers a mounted `<lf-icon>` as a candidate seat; returns its cleanup. */
 export function registerIcon(id        , el             )             {
   if (inChrome(el) || el.closest(MESSAGE_BODY)) return () => {};
   const update = (inWindow         ) => {
-    if (inWindow && el.checkVisibility({ visibilityProperty: true })) shown.set(id, el);
-    else if (shown.get(id) === el) shown.delete(id);
-    syncSeat();
+    const standing = new Map(seats.peek());
+    if (inWindow && el.checkVisibility({ visibilityProperty: true }))
+      standing.set(el, id);
+    else standing.delete(el);
+    seats.set(standing);
   };
   update(true);
   const observer = new IntersectionObserver(
@@ -84,34 +73,4 @@ export function setIconOpen(el         , open         ) {
 /** Registers `<lf-icon>` so authors can match `:state(open)`. */
 export function defineIcon() {
   if (!customElements.get(TAG)) customElements.define(TAG, IconElement);
-}
-
-/** The currently mounted `.lf-fp-icon` button, whether inside `<lf-icon>` or
- *  inside `<leaf-floating-panel>`. */
-export const drawnPanelIcon = () => activeIcon;
-
-/** Registers callbacks for the active `.lf-fp-icon`: capture-phase `pointerdown` (for
- *  page-place holding when seated outside the panel) and mount notification (for
- *  `standsFor` and focus continuity when the icon moves between seats). */
-export const setIconHandlers = (handlers                     ) => {
-  iconHandlers = handlers;
-  if (activeIcon && activeSeat.peek() !== null) handlers?.onAttached(activeIcon, true);
-};
-
-/** Binds a mounted `.lf-fp-icon` button as the active icon, forwarding capture-phase
- *  `pointerdown` for page-place holding when seated outside `<leaf-floating-panel>`. */
-export function attachPanelIcon(button             , seated         )             {
-  activeIcon = button;
-  iconHandlers?.onAttached(button, seated);
-  if (!seated) {
-    return () => {
-      if (activeIcon === button) activeIcon = null;
-    };
-  }
-  const onDown = (event              ) => iconHandlers?.onPointerDown(event);
-  button.addEventListener("pointerdown", onDown, true);
-  return () => {
-    button.removeEventListener("pointerdown", onDown, true);
-    if (activeIcon === button) activeIcon = null;
-  };
 }

@@ -238,11 +238,11 @@
  * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/answers.ts`) on `--lf-motion-fold`. */
-import { followPagePlace, keepPlaceFrom } from "./page-place.js";
+import { followPagePlace } from "./page-place.js";
 import {
+  drawnPanelIcon,
   fieldEditor,
   inPanel,
-  panelNodes,
   shownView,
   standNodes,
   underPanel,
@@ -286,7 +286,6 @@ import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { drawn } from "../dom/focus-targets.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -349,13 +348,7 @@ import { DoPress, pressesOn } from "./presses.js";
 import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
-import {
-  drawnPanelIcon,
-  PanelSeat,
-  registerIcon,
-  setIconHandlers,
-  setIconOpen,
-} from "./icon.js";
+import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
 
 
@@ -379,14 +372,13 @@ import {
   peekPress,
 } from "../transport/notifications.js";
 import {
-  focusDestination,
   lastPlace,
   onCurrentLocation,
   PRESS_FOCUSES,
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { onMenuPressAway, standsFor } from "../dom/press.js";
+import { onMenuPressAway } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -697,9 +689,8 @@ function panelCore({
       opens: peekPress(get(noticeReadingAtom)) !== null,
     };
   }
-  // Where the user goes, while the box stands (`bind`), and where they stood on the
-  // icon (`focusedIcon`).
-  const followLocation = (focusedIcon                            , read          ) =>
+  // Where the user goes, while the box stands (`bind`).
+  const followLocation = (read          ) =>
     onCurrentLocation((node) => {
       // Entering the editable page comment field stands the row for writing, and puts
       // away a view over it, so bare `Comment…` stands alone over the page (matching
@@ -710,10 +701,6 @@ function panelCore({
       else if (!underPanel(node) && keptRest(read) === "row" && !hasFieldDraft(read))
         doneWriting();
       if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
-      const icon = drawnPanelIcon();
-      const on = focusedIcon.at;
-      if (node && node === icon) focusedIcon.at = icon;
-      else if (node || (on && on.isConnected && drawn(on))) focusedIcon.at = null;
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
@@ -769,20 +756,6 @@ function panelCore({
       if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
-    // Keep keyboard focus on the icon when it remounts into another seat or the
-    // corner tile (including after `display: none` blurs the outgoing seat before the
-    // icon leaves it).
-    const focusedIcon                             = { at: null };
-    setIconHandlers({
-      onPointerDown: keepPlaceFrom,
-      onAttached: (button             , seated         ) => {
-        if (seated) standsFor(button, () => panelNodes()?.host ?? null);
-        if (focusedIcon.at && focusedIcon.at !== button) {
-          focusedIcon.at = button;
-          focusDestination(button, "return");
-        }
-      },
-    });
     const box = standBox(at, read);
     const fitOpened = workLists.fitter();
     const stops = [
@@ -791,8 +764,8 @@ function panelCore({
       thread.bind(at),
       threads.bind(read),
       workLists.bind(),
-      followLocation(focusedIcon, read),
-      followPagePlace(host),
+      followLocation(read),
+      followPagePlace(),
       putAwayFrom(host, read),
       keys.giveWayAt(),
       supplyClearance(keys.clearFor),
@@ -840,7 +813,6 @@ function panelCore({
       release() {
         for (const stop of stops) stop();
         listening.abort();
-        setIconHandlers(null);
       },
     };
   }

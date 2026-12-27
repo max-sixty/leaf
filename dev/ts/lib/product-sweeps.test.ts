@@ -113,7 +113,7 @@ describe("product fixture sweeps", () => {
             .split(path.sep)
             .join("/");
 
-    it.concurrent(`page fixture passes leaf page check (${label})`, async () => {
+    it(`page fixture passes leaf page check (${label})`, async () => {
       await withIsolatedSession(({ dir, runLeaf }) =>
         prepareAndCheck(target, path.join(dir, "page"), runLeaf, {
           checkEachVersion: true,
@@ -227,7 +227,7 @@ describe("product fixture sweeps", () => {
 
 describe("bundled widget quality sweeps", () => {
   for (const pkg of BUNDLED_PACKAGES) {
-    it.concurrent(`bundled widgets meet the widget quality checks (${pkg})`, async () => {
+    it(`bundled widgets meet the widget quality checks (${pkg})`, async () => {
       await withIsolatedSession(async ({ runLeafPromise }) => {
         const packageDir = path.join(REPO_ROOT, "packages", pkg);
         const stdout = await runLeafPromise([

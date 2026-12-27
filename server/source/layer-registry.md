@@ -60,7 +60,9 @@ so that a Leaf which would misread it doesn't try.
   you change a logged event's schema, add or drop an event kind, or read an existing
   logged value another way, such as whether a reaction is owed an answer, even though no
   schema moved. A new kind counts because a reader silently skips any kind it doesn't
-  know.
+  know. So does a field that Leaf adds to the `detail` of a record kind
+  (`detailSchema`), which the build doesn't compare: a reader sets aside an action whose
+  detail its own schema refuses, and the user's edit with it.
 - **A record outside the log**, which is a `defineRecord` record (`storage/records.ts`),
   `layer.json`, or the comment box's draft (`$events.draft`). Raise that record's own
   `since` by one when its schema changes or a value in it takes another meaning. A new

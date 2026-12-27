@@ -609,7 +609,17 @@ export const ReadingPlace = flushSubscription(
     let keep                      = null;
     const open = (which                        ) => {
       if (which || frame === null) holds = which;
-      frame ??= nextRender(() => {
+      if (frame !== null) return;
+      // Safari holds the reader's words still from a place it notes before a layout,
+      // except a layout it runs inside a style update, as an answer's can be. Changing the
+      // live region's width, which nobody sees, gives Safari a layout of its own to note
+      // the place in, so an answer above the reader doesn't move the page.
+      const said = document.querySelector             ("body > .lf-chrome > .lf-live");
+      if (said) {
+        said.style.width = said.style.width ? "" : "2px";
+        void said.offsetWidth;
+      }
+      frame = nextRender(() => {
         frame = null;
       });
     };

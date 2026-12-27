@@ -5,12 +5,13 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
+  postUserEvent,
   undo,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   holdMatching,
   holdRoutes,
@@ -390,6 +391,51 @@ test("an answer leaves the control under the mouse where it is, and New reply sa
   await expect(thread.locator(".lf-new-reply")).toBeInViewport({ ratio: 1 });
   expectClose((await edit.boundingBox())!.y, before.y, 0.5);
 });
+
+test(
+  "a card moved on another device leaves the page still under someone editing a message",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const line = "The rest of it runs on for a line or two. ".repeat(4);
+    const served = await serve(
+      leafPage(
+        "The week",
+        `<h1>The week</h1><lf-board id="jobs"><lf-column id="to-do" label="To do">
+<lf-card id="pack">Pack the tents</lf-card><lf-card id="fuel">Fill the tank</lf-card>
+</lf-column><lf-column id="did" label="Done"></lf-column></lf-board>
+${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("\n")}`,
+      ),
+      { packages: ["ui"] },
+    );
+    const root = appendComment(served, "How long is it?");
+    await openPage(page, served.url);
+    const read = page.locator("#p10");
+    await read.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await rendered(page);
+    const view = await openPanelThread(page, root);
+    await byEvent(view, root).getByRole("button", { name: "Edit message" }).click();
+    await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type("About ");
+    await told(page);
+    const board = page.locator("#jobs");
+    const tall = (await board.boundingBox())!.height;
+    const stood = (await read.boundingBox())!.y;
+
+    await postUserEvent(served.baseUrl, {
+      kind: "action",
+      revision: 1,
+      widget: "jobs",
+      verb: "move",
+      detail: { unit: "pack", value: "did", rank: "i" },
+      attempt: "0".repeat(64),
+      through_seq: Math.max(...(await served.readEvents()).map(({ seq }) => seq)),
+    });
+    await expect(page.locator("#did #pack")).toBeAttached();
+    await rendered(page);
+    expect((await board.boundingBox())!.height).not.toBe(tall);
+    expectClose((await read.boundingBox())!.y, stood, 1);
+  },
+);
 
 test.describe("panel reply arrival continuity and undo", () => {
   test.use({ watchShifts: false });

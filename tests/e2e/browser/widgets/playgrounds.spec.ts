@@ -1350,6 +1350,25 @@ test("words sent while the next version waits do not come back", async ({
   await consumeBrowserErrors(page, { code: "words-left-screen" });
 });
 
+test("a slider's number reads as the words around it do", async ({ page, serve }) => {
+  await openDoc(
+    serve,
+    page,
+    "Rows",
+    `<h1>Rows</h1><lf-playground id="rows" controls="rail" label="How many rows?"><form>
+<label>Rows <input type="range" name="row" min="1" max="9" value="4"></label>
+<p id="beside"><output for="row">4</output> ms</p><button>Use it</button></form>
+<output name="summary">Draw <output for="row">4</output> rows.</output></lf-playground>`,
+  );
+  const look = (selector: string) =>
+    page.locator(selector).evaluate((node) => {
+      const { color, fontFamily, fontSize } = getComputedStyle(node);
+      return { color, fontFamily, fontSize };
+    });
+  expect(await look("#beside output")).toEqual(await look("#beside"));
+  expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
+});
+
 test("a number beside a slider follows it after a save changes it", async ({
   page,
   serve,
@@ -4482,8 +4501,8 @@ test("an explorer's settings show on the user's other device", async ({
   await expect(first.getByLabel("Points")).toHaveValue("64");
 });
 
-for (const reloads of [false, true])
-  test(`a setting that reaches the server late leaves the words typed on another device (reloads=${reloads})`, async ({
+for (const then of ["", ", after a reload", ", but for one taken back"])
+  test(`settings that reach the server late leave the words typed on another device${then}`, async ({
     browser,
     page,
     serve,
@@ -4514,15 +4533,19 @@ for (const reloads of [false, true])
         .toBeGreaterThan(0);
     }
     await sending(page, "the note", () => note.fill("Side door"));
+    const reloads = then.includes("reload");
     if (reloads) await reloadReady(phone);
+    const wide = !then.includes("back");
+    if (!wide) await phone.keyboard.press("ControlOrMeta+z");
+    await expect(phone.getByLabel("Wide")).toBeChecked({ checked: wide });
     await phone.unroute("**/api/event", refuse);
 
-    const all = { lit: true, wide: true, note: "Side door" };
+    const all = { lit: true, ...(wide && { wide }), note: "Side door" };
     await expect.poll(() => lastValues(served)).toEqual([all]);
     for (const device of [page, phone]) {
       await expect(device.getByLabel("Note")).toHaveValue("Side door");
-      for (const name of ["Lit", "Wide"])
-        await expect(device.getByLabel(name)).toBeChecked();
+      await expect(device.getByLabel("Lit")).toBeChecked();
+      await expect(device.getByLabel("Wide")).toBeChecked({ checked: wide });
     }
     if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });

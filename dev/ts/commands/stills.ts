@@ -25,7 +25,6 @@ import {
   pairedBaseFlag,
 } from "../lib/arms.ts";
 import {
-  asBrowserFn,
   inPage,
   launchHeadlessShell,
   schemeFlag,
@@ -50,7 +49,6 @@ import {
   type Visit,
   visitArms,
   VisitsLayer,
-  type VisitsServices,
   type VisitTab,
 } from "../lib/visits.ts";
 
@@ -81,30 +79,50 @@ export const STYLED: ReadonlyArray<string> = [
   .join(" ")
   .split(" ");
 
-const STYLES = `(properties) => {
+const readStyles = (properties: ReadonlyArray<string>) => {
   const skip = new Set(["head", "script", "style", "template", "link", "meta"]);
-  const faces = new Map(), elements = {}, read = (window.stillsRead = new Map());
-  const valuesOf = Element.prototype.computedStyleMap
-    ? (el) => { const s = el.computedStyleMap(); return properties.map((n) => String(s.get(n))); }
-    : (el) => { const s = getComputedStyle(el); return properties.map((n) => s.getPropertyValue(n)); };
-  const walk = (parent, prefix) => {
-    const seen = {};
+  const faces = new Map<string, number>();
+  const elements: Record<string, number> = {};
+  const read = new Map<string, Element>();
+  (window as unknown as { stillsRead: Map<string, Element> }).stillsRead = read;
+  const valuesOf =
+    "computedStyleMap" in Element.prototype
+      ? (el: Element) => {
+          const s = el.computedStyleMap();
+          return properties.map((n) => String(s.get(n)));
+        }
+      : (el: Element) => {
+          const s = getComputedStyle(el);
+          return properties.map((n) => s.getPropertyValue(n));
+        };
+  const walk = (parent: ParentNode, prefix: string) => {
+    const seen: Record<string, number> = {};
     for (const el of parent.children) {
       if (skip.has(el.localName)) continue;
-      const label = el.localName + (el.id && !el.id.startsWith("lf-") ? \`#\${el.id}\` : [...el.classList].slice(0, 2).map((n) => \`.\${n}\`).join(""));
+      const label =
+        el.localName +
+        (el.id && !el.id.startsWith("lf-")
+          ? `#${el.id}`
+          : [...el.classList]
+              .slice(0, 2)
+              .map((n) => `.${n}`)
+              .join(""));
       seen[label] = (seen[label] ?? -1) + 1;
-      const key = prefix + label + (seen[label] ? \`:\${seen[label]}\` : "");
+      const key = prefix + label + (seen[label] ? `:${seen[label]}` : "");
       const face = JSON.stringify(valuesOf(el));
       if (!faces.has(face)) faces.set(face, faces.size);
-      elements[key] = faces.get(face);
+      elements[key] = faces.get(face)!;
       read.set(key, el);
-      walk(el, \`\${key} > \`);
-      if (el.shadowRoot) walk(el.shadowRoot, \`\${key} >> \`);
+      walk(el, `${key} > `);
+      if (el.shadowRoot) walk(el.shadowRoot, `${key} >> `);
     }
   };
   walk(document, "");
-  return { faces: [...faces.keys()].map((f) => JSON.parse(f)), elements };
-}`;
+  return {
+    faces: [...faces.keys()].map((f) => JSON.parse(f) as Array<string>),
+    elements,
+  };
+};
 
 export interface RegionRect {
   readonly x: number;
@@ -158,17 +176,17 @@ const readGeometry = (
   tab: VisitTab,
   upgraded: boolean,
   idioms: ReadonlyArray<string>,
-): Effect.Effect<Array<GeometryFinding>, CliError.UserError, VisitsServices> =>
-  Effect.gen(function* () {
-    if (isIosTab(tab)) return [];
-    const findings: Array<GeometryFinding> = yield* frameEdgesInPage.call(
+): Effect.Effect<Array<GeometryFinding>, CliError.UserError> => {
+  if (isIosTab(tab)) return Effect.succeed([]);
+  return tryAsync(async () => {
+    const findings: Array<GeometryFinding> = await frameEdgesInPage.call(
       "findings",
       tab,
       idioms,
     );
     const browser = tab.context().browser();
     if (upgraded && browser?.browserType().name() === "chromium") {
-      for (const seen of yield* ringsDrawn(tab)) {
+      for (const seen of await ringsDrawn(tab)) {
         const faults = [...seen.cuts, ...seen.covers];
         if (faults.length > 0) {
           findings.push({
@@ -183,6 +201,7 @@ const readGeometry = (
     }
     return findings;
   });
+};
 
 interface CdpSheetHeader {
   readonly styleSheetId: string;
@@ -369,25 +388,10 @@ const declarationChanges = (
   }),
 ];
 
-const COMPARE_PAIR_JS = `async (compareImages, stateName) => { const load = async (arm) => { const img = new Image(); img.src = "/" + stateName + "/" + arm + ".png"; await img.decode(); return img; }; return compareImages(await load("base"), await load("head")); }`;
-const CROP_PAIR_JS = `async ({ stateName, regs, frms, margin }) => {
-  const load = async (arm) => { const img = new Image(); img.src = "/" + stateName + "/" + arm + ".png"; await img.decode(); return img; };
-  const [baseImg, headImg] = await Promise.all([load("base"), load("head")]);
-  const w = headImg.naturalWidth, h = headImg.naturalHeight;
-  const [l, t, r, b] = frms.length > 0
-    ? [Math.max(0, Math.floor(Math.min(...frms.map((x) => x.x)) - margin)), Math.max(0, Math.floor(Math.min(...frms.map((x) => x.y)) - margin)), Math.min(w, Math.ceil(Math.max(...frms.map((x) => x.x + x.width)) + margin)), Math.min(h, Math.ceil(Math.max(...frms.map((x) => x.y + x.height)) + margin))]
-    : [0, 0, w, h];
-  const cw = Math.max(1, r - l), ch = Math.max(1, b - t);
-  const toB64 = (c) => c.toDataURL("image/png").split(",")[1];
-  const cropImg = (img) => { const c = document.createElement("canvas"); c.width = cw; c.height = ch; c.getContext("2d").drawImage(img, l, t, cw, ch, 0, 0, cw, ch); return toB64(c); };
-  const full = document.createElement("canvas"); full.width = w; full.height = h;
-  const ctx = full.getContext("2d"); ctx.drawImage(headImg, 0, 0); ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.fillRect(0, 0, w, h); ctx.lineWidth = 3;
-  for (const [color, isChanged] of [["rgb(220,0,0)", true], ["rgb(40,110,230)", false]]) {
-    ctx.strokeStyle = color;
-    for (const reg of regs) if (reg.side === "after" && (reg.kind === "changed") === isChanged) { ctx.beginPath(); ctx.roundRect(reg.x - 4, reg.y - 3, reg.width + 8, reg.height + 6, 4); ctx.stroke(); }
-  }
-  return { base: cropImg(baseImg), head: cropImg(headImg), diff: cropImg(full) };
-}`;
+type CompareImagesFn = (
+  base: HTMLImageElement,
+  head: HTMLImageElement,
+) => Promise<CompareResult>;
 
 const scopedDifferences = (out: string) =>
   Effect.gen(function* () {
@@ -413,17 +417,22 @@ const scopedDifferences = (out: string) =>
     const page = yield* scopedRenderPage(context);
     const compareHandle = yield* tryPlaywright(async () => {
       await page.goto(`${ORIGIN}/`);
-      return page.evaluateHandle(
+      return (await page.evaluateHandle(
         "(async () => (await import('/image-difference.js')).compareImages)()",
-      );
+      )) as Playwright.JSHandle<CompareImagesFn>;
     });
     return {
       compare: (name: string) =>
         tryPlaywright(() =>
-          compareHandle.evaluate(
-            asBrowserFn<Promise<CompareResult>>(COMPARE_PAIR_JS),
-            name,
-          ),
+          compareHandle.evaluate(async (compareImages, stateName: string) => {
+            const load = async (arm: string) => {
+              const img = new Image();
+              img.src = `/${stateName}/${arm}.png`;
+              await img.decode();
+              return img;
+            };
+            return compareImages(await load("base"), await load("head"));
+          }, name),
         ),
       crop: (
         name: string,
@@ -432,12 +441,94 @@ const scopedDifferences = (out: string) =>
         framing: ReadonlyArray<RegionRect> | null,
       ) =>
         tryPlaywright(async () => {
-          const pngs = (await page.evaluate(asBrowserFn(CROP_PAIR_JS), {
-            stateName: name,
-            regs: regions,
-            frms: framing ?? regions,
-            margin: CROP_MARGIN,
-          })) as { base: string; head: string; diff: string };
+          const pngs = await page.evaluate(
+            async ({ stateName, regs, frms, margin }) => {
+              const load = async (arm: string) => {
+                const img = new Image();
+                img.src = `/${stateName}/${arm}.png`;
+                await img.decode();
+                return img;
+              };
+              const [baseImg, headImg] = await Promise.all([
+                load("base"),
+                load("head"),
+              ]);
+              const w = headImg.naturalWidth;
+              const h = headImg.naturalHeight;
+              const [l, t, r, b] =
+                frms.length > 0
+                  ? [
+                      Math.max(
+                        0,
+                        Math.floor(Math.min(...frms.map((x) => x.x)) - margin),
+                      ),
+                      Math.max(
+                        0,
+                        Math.floor(Math.min(...frms.map((x) => x.y)) - margin),
+                      ),
+                      Math.min(
+                        w,
+                        Math.ceil(Math.max(...frms.map((x) => x.x + x.width)) + margin),
+                      ),
+                      Math.min(
+                        h,
+                        Math.ceil(
+                          Math.max(...frms.map((x) => x.y + x.height)) + margin,
+                        ),
+                      ),
+                    ]
+                  : [0, 0, w, h];
+              const cw = Math.max(1, r - l);
+              const ch = Math.max(1, b - t);
+              const toB64 = (c: HTMLCanvasElement) =>
+                c.toDataURL("image/png").split(",")[1]!;
+              const cropImg = (img: CanvasImageSource) => {
+                const c = document.createElement("canvas");
+                c.width = cw;
+                c.height = ch;
+                c.getContext("2d")!.drawImage(img, l, t, cw, ch, 0, 0, cw, ch);
+                return toB64(c);
+              };
+              const full = document.createElement("canvas");
+              full.width = w;
+              full.height = h;
+              const ctx = full.getContext("2d")!;
+              ctx.drawImage(headImg, 0, 0);
+              ctx.fillStyle = "rgba(255,255,255,0.6)";
+              ctx.fillRect(0, 0, w, h);
+              ctx.lineWidth = 3;
+              for (const [color, isChanged] of [
+                ["rgb(220,0,0)", true],
+                ["rgb(40,110,230)", false],
+              ] as const) {
+                ctx.strokeStyle = color;
+                for (const reg of regs) {
+                  if (reg.side === "after" && (reg.kind === "changed") === isChanged) {
+                    ctx.beginPath();
+                    ctx.roundRect(
+                      reg.x - 4,
+                      reg.y - 3,
+                      reg.width + 8,
+                      reg.height + 6,
+                      4,
+                    );
+                    ctx.stroke();
+                  }
+                }
+              }
+              return {
+                base: cropImg(baseImg),
+                head: cropImg(headImg),
+                diff: cropImg(full),
+              };
+            },
+            {
+              stateName: name,
+              regs: regions,
+              frms: framing ?? regions,
+              margin: CROP_MARGIN,
+            },
+          );
           for (const [f, b64] of [
             ["base-crop.png", pngs.base],
             ["head-crop.png", pngs.head],
@@ -680,17 +771,12 @@ export default Command.make(
                             } satisfies RegionRect;
                           }
                         }
-                        const rawStyles = (yield* isIosTab(tab)
-                          ? tab.evaluate<{
-                              readonly faces: ReadonlyArray<ReadonlyArray<string>>;
-                              readonly elements: Readonly<Record<string, number>>;
-                            }>(STYLES, STYLED)
-                          : tryAsync(() =>
-                              tab.evaluate(asBrowserFn(STYLES), STYLED),
-                            )) as {
-                          readonly faces: ReadonlyArray<ReadonlyArray<string>>;
-                          readonly elements: Readonly<Record<string, number>>;
-                        };
+                        const rawStyles = yield* isIosTab(tab)
+                          ? tab.evaluate<ReturnType<typeof readStyles>>(
+                              String(readStyles),
+                              STYLED,
+                            )
+                          : tryAsync(() => tab.evaluate(readStyles, STYLED));
                         const styles: Record<string, ReadonlyArray<string>> = {};
                         for (const [k, face] of Object.entries(rawStyles.elements)) {
                           styles[k] = rawStyles.faces[face]!;

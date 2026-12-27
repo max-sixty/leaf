@@ -64,6 +64,7 @@ test("words two closed pages typed on one line are both there to choose from", (
     story
       .resolve(KeepWords, Component.noop)
       .resolve(ReadFile, base)
+      .resolve(KeepWords, Component.noop)
       .resolve(SaveFile, saved);
     const clear = KeepWords.make({ id, binding, words: null, from: [] });
     story.expectHas(clear);

@@ -9,8 +9,8 @@
    can tell a datum's settled conversations apart without opening it, as a code review
    tool's folded conversation shows its opening. Inside it each thread draws as
    any page thread does, its Reopen where Resolve stands, and keeps its reply box, whose
-   send reopens it. A thread that resolves while the user writes a reply in it stays
-   among the open ones until they finish, and one they write in inside the disclosure
+   send reopens it. A thread that resolves while the user is in its reply box stays
+   among the open ones until they leave it, and one they write in inside the disclosure
    stays there, so the box they type in never moves out from under them.
    Rejected: folding each resolved thread to a summary of its own, which repeated
    "Resolved" once per thread and named none of them.
@@ -53,8 +53,7 @@ import {
   sameInline,
 
 } from "../../lib/inline.js";
-import { repliesTo } from "./replies.js";
-import { engagedAtom } from "../editor-sessions.js";
+import { heldRepliesAtom, repliesTo } from "./replies.js";
 import { seatedThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
 import { surfaceFocusTarget } from "./surfaces.js";
@@ -69,8 +68,8 @@ const SeatedThread = Schema.Struct({
 });
 
 
-/** What a seat draws: its threads in order, and the keys of those the user writes a
- *  reply in, whatever the log says of them, so a card that shows its thread resolved
+/** What a seat draws: its threads in order, and the keys of those the user is in the
+ *  reply of, whatever the log says of them, so a card that shows its thread resolved
  *  before the seat hears of it finds the reply already counted. */
 
 
@@ -81,7 +80,7 @@ const NO_SEATS                                   = new Map();
 // its id.
 const seatsAtom = Atom.make((get) => {
   const seated = get(seatedThreadsAtom);
-  const sessions = get(engagedAtom);
+  const replies = get(heldRepliesAtom);
   const byDatum = new Map
 
 
@@ -97,7 +96,7 @@ const seatsAtom = Atom.make((get) => {
     const key = threadKey(thread);
     const resolved = Boolean(thread.resolved);
     seat.threads.push({ key, id: thread.id, name: threadName(thread), resolved });
-    if (repliesTo(sessions, key)) seat.editing.push(key);
+    if (repliesTo(replies, key)) seat.editing.push(key);
   }
   return byDatum                                                         ;
 });
@@ -138,7 +137,7 @@ const SeatMessage = UiSchema.TaggedEnum({
   Shown: { thread: Schema.String, resolved: Schema.Boolean, seen: Schema.Boolean },
   // The disclosure opened or closed.
   Toggled: { open: Schema.Boolean },
-  // The seat's threads or the replies being written in them changed.
+  // The seat's threads or the replies the user is in changed.
   Placed: {},
 });
 
@@ -156,7 +155,7 @@ const SummaryRef = Html.ref("SeatThreads.summary", "summary");
 
 
 // Whether the seat draws `thread` in its Resolved disclosure: as its card shows it
-// resolved, unless the user writes a reply in it outside the disclosure.
+// resolved, unless the user is in its reply outside the disclosure.
 const folds = (model           , props           , thread              ) =>
   (model.shown[thread.key] ?? thread.resolved) &&
   (!props.editing.includes(thread.key) || model.folded.includes(thread.key));
@@ -254,7 +253,7 @@ const HandOn = Command.make(
 /** A widget's outlet as it draws its threads: `SeatThreads(h, { key, props: { outlet,
  *  class, threads, editing }, slots: { anchoredCommentBox } })`, `outlet` the id its element
  *  wears, `threads` the threads it draws in order and `editing` the keys of those the
- *  user writes a reply in. It draws the threads, then the row the comment box stands in,
+ *  user is in the reply of. It draws the threads, then the row the comment box stands in,
  *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; threads.ts,
  *  `ThreadCards`). */
 export const SeatThreads = Html.component({

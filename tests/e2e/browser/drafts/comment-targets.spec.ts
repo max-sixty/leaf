@@ -2,7 +2,7 @@
  *  or moves to another location, and where Threads, Margin, and Page Map list it. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as DraftsCommentTargets from "../../../in_page/drafts_comment_targets.ts";
 import {
   openDevtools,
@@ -13,18 +13,21 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  holdRoutes,
   openPage,
   rendered,
   resized,
   select,
   sending,
   told,
+  waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
 import {
@@ -32,6 +35,7 @@ import {
   blurActive,
   BOX,
   chooseCommentTarget,
+  composeWith,
   expectPanelSays,
   heardDraft,
   painted,
@@ -39,6 +43,7 @@ import {
   selectWords,
   withContext,
 } from "./helpers.ts";
+import { attachmentBoxes } from "./probes.ts";
 
 interface TargetsWindow extends Window {
   heldSelectionEditor?: Element;
@@ -80,16 +85,6 @@ async function goToLink(page: Page, target: string) {
   await expect(chip).toHaveCount(1);
   await page.keyboard.type((await chip.getAttribute("data-lf-hint-code"))!);
 }
-
-const attachmentBoxes = (field: Locator, passage: string) =>
-  field.evaluate((node, sel: string) => {
-    const a = node.getBoundingClientRect();
-    const b = document.querySelector(sel)!.getBoundingClientRect();
-    return [
-      { x: a.x, y: a.y },
-      { x: b.x, y: b.y },
-    ] as const;
-  }, passage);
 
 const serveDatumSubject = (serve: ServeFixture, identified = false) =>
   serve(
@@ -884,4 +879,94 @@ test("mirrored datum retarget updates dismissed box without reopening it", async
     await press(first, "g", "i");
     await expect(first.locator(BOX)).toHaveJSProperty("value", words);
   });
+});
+
+test("resume writing keeps editor identity, caret, and sent conversation", async ({
+  page,
+  serve,
+}) => {
+  // Resume follows actual edits across comment, reply and document editors.
+  const served = await serve(
+    leafPage(
+      "Resume writing",
+      '<h1>Resume writing</h1><p id="subject">A passage worth discussing.</p>' +
+        `<lf-draft id="editable"><pre>Original page text</pre></lf-draft>${HELD_WIDGET}`,
+    ),
+  );
+  await openPage(page, served.url);
+  await composeWith(page, "#subject", "My original comment");
+  const box = page.locator(BOX);
+  await press(page, "Home", "ArrowRight", "ArrowRight");
+  const caret = await box.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
+  await page.keyboard.press("Escape");
+
+  await page.locator('#editable [data-lf-draft-action="edit"]').click();
+  await expect(page.locator("#editable .lf-draft-edit")).toBeFocused();
+  // Focusing an editor is not an edit.
+  await page.keyboard.press("Escape");
+  await press(page, "g", "i");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "My original comment");
+  expect(await box.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(
+    caret,
+  );
+
+  // Native input still owns the letters; gi must never run inside an editor.
+  await page.keyboard.type("gi");
+  await expect(box).toHaveJSProperty("value", "Mygi original comment");
+  await page.keyboard.press("Escape");
+
+  // A user gesture while presentation waits supersedes automatic draft recovery.
+  // It must not later steal focus and turn the page shortcut into typed letters.
+  await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+    await page.reload({ waitUntil: "commit" });
+    await held;
+    await expect(page.locator("#subject")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+  await waitUntilReady(page);
+  // The anchored comment box stays shut, so its box is not on the page to hold focus.
+  await expect(page.locator("leaf-text:focus")).toHaveCount(0);
+
+  await press(page, "g", "i");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "Mygi original comment");
+  await expect(box).toHaveJSProperty("selectionStart", caret + 2);
+  await sending(page, "first comment", () => page.keyboard.press("Enter"));
+  await press(page, "Escape", "g", "i");
+
+  const reply = page.locator("leaf-text[name=reply]:focus");
+  await expect(reply).toBeVisible();
+  await expect(reply).toHaveJSProperty("value", "");
+  await writeField(reply, "Continue this thread");
+  await press(page, "Home", "ArrowRight", "Escape", "g", "i");
+  await expect(reply).toHaveJSProperty("value", "Continue this thread");
+  expect(await reply.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(
+    1,
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  // Leaving the reply keeps its card; close that layer before editing beneath it.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+
+  await page.locator('#editable [data-lf-draft-action="edit"]').click();
+  const edit = page.locator("#editable .lf-draft-edit");
+  await writeField(edit, "Rewritten page text");
+  await press(page, "Home", "ArrowRight");
+  // Escape and a press away both save; Tab leaves the edit open to resume.
+  await page.keyboard.press("Tab");
+  await expect(edit).not.toBeFocused();
+  // The desktop More reference invokes the same semantic command as gi.
+  await page.keyboard.press("?");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Resume writing");
+  await page.keyboard.press("Enter");
+  await expect(edit).toBeFocused();
+  await expect(edit).toHaveJSProperty("value", "Rewritten page text");
+  expect(await edit.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(
+    1,
+  );
 });

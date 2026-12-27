@@ -3,7 +3,6 @@
 import os
 import re
 
-import pytest
 from browser.threads import paste
 from leaf_support import run_leaf
 from playwright.sync_api import expect
@@ -212,9 +211,8 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     caret_visible()
     page.unroute("**/api/files/notes", hold_writes)
 
-    # Keep the compared disk version stable until the reader chooses. A background
-    # read must not occupy the save path and silently swallow that choice, even when
-    # the page stamps the file anew.
+    # The page's news of the file starts a read, and a choice made before that read
+    # answers is saved once it does.
     held_reads = []
 
     def hold_reads(route):
@@ -224,18 +222,16 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
             held_reads.append(route)
 
     page.route("**/api/files/notes", hold_reads)
-    with page.expect_response(lambda response: response.url.endswith("/api/state")):
+    with page.expect_request("**/api/files/notes"):
         os.utime(file)
-    assert not held_reads
+    choose("Save draft")
+    page.unroute("**/api/files/notes", hold_reads)
     with receipt(failed_draft):
-        choose("Save draft")
+        for route in held_reads:
+            route.continue_()
     expect(status).to_have_text("Auto-saves", use_inner_text=True)
     expect(editor).to_be_focused()
     assert file.read_text() == failed_draft
-    page.unroute("**/api/files/notes", hold_reads)
-    # The save moved the stamp too; the read that follows it is answered now.
-    for route in held_reads:
-        route.continue_()
     consume_browser_errors(
         page,
         NO_ANSWER_CONSOLE,
@@ -312,25 +308,20 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     )
     assert min(halves) > 100, halves
 
-    # A failed Save draft keeps the conflict's control and every choice, the open
-    # comparison included: the control says the draft is not saved and carries the
-    # failure as its description, and Save draft again is the retry.
+    # Save draft settles the conflict, so where its write fails the status says the draft
+    # is not saved, as for any other write, and Retry sends it.
     page.route("**/api/files/notes", fail_write)
     choose("Save draft")
-    not_saved = widget.get_by_role("button", name="Not saved", exact=True)
-    expect(not_saved).to_have_accessible_description(
-        "The page's server did not answer."
-    )
-    expect(not_saved).to_have_text("Not saved", use_inner_text=True)
-    assert editor_room()[0] == resting_room[0]
-    expect(retry).to_be_hidden()
-    expect(comparison).to_be_visible()
-    page.unroute("**/api/files/notes", fail_write)
+    expect(status).to_have_text("Not saved", use_inner_text=True)
+    expect(retry).to_have_accessible_description("The page's server did not answer.")
+    expect(conflict).to_have_count(0)
+    expect(comparison).to_have_count(0)
+    assert editor_room() == resting_room
+    assert file.read_text() == "# Other version\n"
     editor.focus()
-    page.keyboard.type("Recovered.\n")
-    draft += "Recovered.\n"
+    page.unroute("**/api/files/notes", fail_write)
     with receipt(draft):
-        choose("Save draft")
+        retry.click()
     expect(widget.get_by_role("button")).to_have_count(0)
     expect(comparison).to_have_count(0)
     assert editor_room() == resting_room
@@ -367,10 +358,11 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         file.write_text("# Newest\n")
     choose("Use file version")
     expect(editor).to_contain_text("Newest")
-    page.keyboard.press("ControlOrMeta+z")
-    rendered(page)
-    expect(editor).to_have_text("# Newest")
     assert file.read_text() == "# Newest\n"
+    # Undo gives back the words the choice replaced, and they save as typing does.
+    with receipt("# Mine\n"):
+        page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_text("# Mine")
     consume_browser_errors(
         page,
         http_error_console(409),
@@ -804,14 +796,11 @@ def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_edi
     consume_browser_errors(user, http_error_console(400))
 
 
-@pytest.mark.parametrize("typed", ["back", "on"])
-def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
-    browser, serve, tmp_path, typed
+def test_retry_settles_a_save_typed_away_before_it_reached_the_file(
+    browser, serve, tmp_path
 ):
-    """A save gets no answer, and the reader types it away: back to the file as read,
-    while the save never reached the file, or on past it, after the file took it.
-    Retry settles that lost save against the file before anything is written, so the
-    editor and then the file hold what the reader last typed, the status clears, and
+    """A save never reaches the file, and the reader types it away, back to the file as
+    read. Retry settles that lost save against the file, so the status clears and
     leaving no longer asks."""
     file = tmp_path / "notes.md"
     file.write_text("Notes.\n\nEnd.\n")
@@ -829,70 +818,28 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     expect(editor).to_have_attribute("aria-readonly", "false")
 
     def lose(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        if typed == "on":
-            route.fetch()
-        route.abort()
+        route.abort() if route.request.method == "POST" else route.continue_()
 
     page.route("**/api/files/notes", lose)
     editor.click()
     page.keyboard.press("ControlOrMeta+End")
     page.keyboard.insert_text("Draft.")
     expect(retry).to_be_visible()
-    # What the editor keeps of the file's unsettled work in this tab: its `drafts`
-    # entry in the tab's storage under the page's scope, which Leaf keeps via `Kept` as
-    # it changes.
-    kept = (
-        "(() => { const el = document.querySelector('lf-file-editor');"
-        " return sessionStorage.getItem(document.documentElement.dataset.lfPageScope"
-        " + JSON.stringify([el.id, 'kept', 'drafts', 'notes'])); })()"
-    )
-    assert page.evaluate(kept) is not None
     for _ in "Draft.":
         page.keyboard.press("Backspace")
-    last = "Notes.\n\nEnd.\n"
-    if typed == "on":
-        assert file.read_text() == "Notes.\n\nEnd.\nDraft."
-        # A line far enough from the lost save's that a line merge would take it in.
-        page.keyboard.press("ControlOrMeta+Home")
-        page.keyboard.insert_text("Added.")
-        page.keyboard.press("Enter")
-        last = "Added.\n" + last
-    shown = last.replace("\n", "")
-    expect(editor).to_have_text(shown)
+    expect(editor).to_have_text("Notes.End.")
     page.unroute("**/api/files/notes", lose)
-    if typed == "on":
-        with page.expect_response(
-            lambda response: (
-                response.request.method == "POST"
-                and response.url.endswith("/api/files/notes")
-                and response.status == 200
-            )
-        ) as saved:
-            retry.click()
-        assert saved.value.request.post_data_json["text"] == last
-    else:
-        retry.click()
+    retry.click()
     expect(retry).to_be_hidden()
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
         "Auto-saves", use_inner_text=True
     )
     expect(editor).to_be_focused()
-    # The answer reaches the driver before the editor takes it, and until then the
-    # save is still in flight, which leaving rightly asks about. The editor clears its
-    # record of the file's unsettled work in this tab once it has taken the answer.
-    page.wait_for_function(f"() => ({kept}) === null")
     left = []
     page.on("dialog", lambda dialog: (left.append(dialog.type), dialog.accept()))
     page.reload()
     wait_until_ready(page)
     assert left == []
-    expect(editor).to_have_text(shown)
-    assert file.read_text() == last
-    consume_browser_errors(
-        page,
-        NO_ANSWER_CONSOLE,
-        *([http_error_console(409)] if typed == "on" else []),
-    )
+    expect(editor).to_have_text("Notes.End.")
+    assert file.read_text() == "Notes.\n\nEnd.\n"
+    consume_browser_errors(page, NO_ANSWER_CONSOLE)

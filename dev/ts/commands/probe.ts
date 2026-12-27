@@ -19,7 +19,6 @@ import {
   optionalBaseFlag,
 } from "../lib/arms.ts";
 import {
-  asBrowserFn,
   chosenWindow,
   evalExpression,
   parseWindow,
@@ -51,13 +50,28 @@ const FRAMES_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js");
 const ANIMATIONS_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "animations.js");
 const STEP_VERBS = ["press", "type", "click", "focus"] as const;
 
-const BEGIN_FRAMES = `(expression) => {
-  let read = null;
-  try { const v = (0, eval)(\`(\${expression})\`); if (typeof v === "function") read = v; }
-  catch (e) { if (e instanceof SyntaxError) throw e; }
-  read ??= () => (0, eval)(\`(\${expression})\`);
-  lfFrames.begin(() => { try { return read(); } catch (e) { return { error: String(e) }; } });
-}`;
+const beginFrames = (expression: string): void => {
+  let read: (() => unknown) | null = null;
+  try {
+    const v: unknown = (0, eval)(`(${expression})`);
+    if (typeof v === "function") read = v as () => unknown;
+  } catch (e) {
+    if (e instanceof SyntaxError) throw e;
+  }
+  read ??= () => (0, eval)(`(${expression})`);
+  const frames = (
+    globalThis as unknown as {
+      readonly lfFrames: { begin(reader: () => unknown): void };
+    }
+  ).lfFrames;
+  frames.begin(() => {
+    try {
+      return read!();
+    } catch (e) {
+      return { error: String(e) };
+    }
+  });
+};
 
 export interface ParsedStep {
   readonly raw: string;
@@ -283,10 +297,13 @@ export default Command.make(
         ...steps.map((step) => ({
           label: step.label,
           run: async (page: Playwright.Page, ctx: DriveContext) => {
-            await page.evaluate(
-              asBrowserFn("name => globalThis.lfAnimations?.step(name)"),
-              step.label,
-            );
+            await page.evaluate((name: string) => {
+              (
+                globalThis as unknown as {
+                  readonly lfAnimations?: { step(label: string): void };
+                }
+              ).lfAnimations?.step(name);
+            }, step.label);
             return step.run(page, ctx);
           },
         })),
@@ -309,7 +326,7 @@ export default Command.make(
           label: "frames",
           run: async (page) => {
             await page.evaluate(framesJs);
-            await page.evaluate(asBrowserFn(BEGIN_FRAMES), frameExpression);
+            await page.evaluate(beginFrames, frameExpression);
           },
         },
         ...steps,
@@ -354,7 +371,9 @@ export default Command.make(
             Effect.gen(function* () {
               const tab = visit.page!;
               const evalTab = <A = unknown>(expr: string) =>
-                isIosTab(tab) ? tab.evaluate<A>(expr) : evalExpression<A>(tab, expr);
+                isIosTab(tab)
+                  ? tab.evaluate<A>(expr)
+                  : tryAsync(() => evalExpression<A>(tab, expr));
               if (frameExpression !== undefined) {
                 visit.doing = "frames";
                 visit.reading["frames"] = yield* evalTab(

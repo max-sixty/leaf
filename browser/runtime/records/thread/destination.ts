@@ -112,7 +112,6 @@ import { tabEntry } from "../../state/storage.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
-import type { ThreadPlacements } from "./placement.js";
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
 // The thread the user was last in, and the one before it, which the tab keeps, since a
@@ -207,7 +206,7 @@ export type ThreadDrawn = {
  *  scrollers, the intent it keeps, the frame a card grows from, and the reader. */
 export type OpenThreadOptions = {
   part?: "thread" | "reply" | "message" | null;
-  focus?: boolean;
+  focus?: boolean | "visible";
   travel?: boolean;
   history?: boolean;
   scroll?: boolean;
@@ -401,7 +400,7 @@ export const leave = (key: string) => {
  *  being written in, and an open one where the user was in its card (`inCard`), stay open
  *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
  *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
- *  the user asked for, or closes where there is none. One the agent resolved with the
+ *  the user asked for, or closes where there is none. One resolved elsewhere with the
  *  user in its card is still the margin's (focus.js, `standingRepliesAtom`). From the
  *  card, the user's own Resolve travels to a next thread on a part its widget has yet to
  *  draw, as on another minute of a replay, so that it does. */
@@ -457,7 +456,7 @@ export function createThreadDestinations({
   placeFirst = placeUnread,
   threadIdsAt,
 }: {
-  placedAt?: (get: AtomRead, id: string) => ReturnType<ThreadPlacements["placedAt"]>;
+  placedAt?: typeof placedThread;
   placeFirst?: (id: string) => void;
   threadIdsAt: (get: AtomRead, node: Element) => readonly string[];
 }) {

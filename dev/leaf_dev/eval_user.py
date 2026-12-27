@@ -214,7 +214,7 @@ def comment_on_passage(
             else:
                 box.press("ControlOrMeta+Enter")
 
-        comment, _ = sent_gesture(view, PageClient(url).state_url, send)
+        comment = sent_gesture(view, PageClient(url).state_url, send)
         return {
             "route": "selection" if quote is not None else "page",
             "quote": quote,

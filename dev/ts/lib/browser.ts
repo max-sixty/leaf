@@ -1,29 +1,27 @@
 /**
- * Canonical Playwright browser launcher, scoped tab setup, settlement, caret-held
- * screenshots, typed `/__lf_in_page/` RPC, and floating-panel helpers shared across
- * `leaf-dev` commands.
+ * Canonical Playwright browser launcher, scoped tab setup, and plain-promise page
+ * interaction helpers shared across `leaf-dev` commands.
  *
- * All browsers launch with Playwright's own signal handlers disabled (`NO_SIGNALS`)
- * so SIGINT/SIGTERM unwind Effect `Scope` finalizers (closing browsers, servers,
- * and scratch directories cleanly).
+ * Effect owns process and resource lifecycles (`launchHeadlessShell`, `launchEngine`,
+ * `openTab`), launching browsers with Playwright's own signal handlers disabled
+ * (`NO_SIGNALS`) so SIGINT/SIGTERM unwind Effect `Scope` finalizers cleanly.
+ * Page interactions (`settle`, `loadPage`, `inPage`, `takeScreenshot`, panel helpers)
+ * are plain promises.
  */
 import fs from "node:fs";
 import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
 import { Effect, type FileSystem, type Path, type Scope } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import {
-  oneFrame,
-  rendered,
-  scopedRenderContext,
-  scopedRenderPage,
-  waitForProbe,
-  waitUntilReady,
-} from "../../../server/render/probes.ts";
-import { asUserError, tryAsync, userError } from "./cli.ts";
+import * as probes from "../../../server/render/probes.ts";
 import type * as BrowserProbesMod from "../../leaf_dev/in_page/browser_probes.ts";
 import type * as ClockMod from "../../leaf_dev/in_page/clock.ts";
+import { asUserError, tryAsync, userError } from "./cli.ts";
+import { inPage } from "../../../tests/e2e/harness/in-page.ts";
 import { REPO_ROOT } from "./repo.ts";
+
+export { inPage };
 
 export interface ViewportWindow {
   readonly size: readonly [width: number, height: number];
@@ -144,11 +142,7 @@ const FIREFOX_PREFS = {
 
 const POINTER_INIT = `for (const t of ["pointermove","pointerdown","pointerup","dragend"]) addEventListener(t, (e) => { if ((e.pointerType ?? "mouse") === "mouse") globalThis.__lfPointer = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, { capture: true, passive: true });`;
 const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
-const IN_PAGE_PATH = "/__lf_in_page/";
-const MODULE_RE = /^(?:[\w-]+\/)*in_page\/[\w-]+\.js$/;
 const BROWSER_PROBES = "dev/leaf_dev/in_page/browser_probes.js";
-
-const routedPages = new WeakSet<Playwright.Page>();
 
 const importPlaywright = tryAsync(() => import("playwright-core"));
 
@@ -255,294 +249,127 @@ export const openTab = Effect.fn("browser.openTab")(function* (
 ) {
   const [width, height] = window.size;
   const touch = window.touch ?? false;
-  const ctx = yield* scopedRenderContext(browser, {
-    viewport: { width, height },
-    deviceScaleFactor: opts?.scale ?? 1,
-    colorScheme: opts?.scheme ?? "light",
-    reducedMotion: opts?.motion ?? "reduce",
-    hasTouch: touch,
-    isMobile: touch,
-  }).pipe(Effect.mapError(asUserError));
+  const ctx = yield* probes
+    .scopedRenderContext(browser, {
+      viewport: { width, height },
+      deviceScaleFactor: opts?.scale ?? 1,
+      colorScheme: opts?.scheme ?? "light",
+      reducedMotion: opts?.motion ?? "reduce",
+      hasTouch: touch,
+      isMobile: touch,
+    })
+    .pipe(Effect.mapError(asUserError));
   yield* tryAsync(async () => {
     await ctx.addInitScript(POINTER_INIT);
     if (opts?.person !== false) {
       await ctx.addInitScript({ path: PERSON_SCRIPT });
     }
   });
-  return yield* scopedRenderPage(ctx).pipe(Effect.mapError(asUserError));
+  return yield* probes.scopedRenderPage(ctx).pipe(Effect.mapError(asUserError));
 });
 
+// --- Plain-promise Playwright drivers ---
+
 /** Throttle Chromium's CPU `rate` times slower for `page` via CDP. */
-export const slowCpu = (
-  page: Playwright.Page,
-  rate: number,
-): Effect.Effect<void, CliError.UserError> =>
-  tryAsync(async () => {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
-  });
-
-// --- Typed `/__lf_in_page/` RPC (mirrors `tests/e2e/harness/in-page.ts`) ---
-
-const routeInPage = (
-  page: Playwright.Page,
-): Effect.Effect<void, CliError.UserError> => {
-  if (routedPages.has(page)) return Effect.void;
-  return tryAsync(async () => {
-    await page.route(`**${IN_PAGE_PATH}**`, async (route) => {
-      const rel = new URL(route.request().url()).pathname.slice(IN_PAGE_PATH.length);
-      const file = path.join(REPO_ROOT, rel);
-      if (!MODULE_RE.test(rel) || !fs.existsSync(file)) {
-        await route.fulfill({ status: 404, body: `no in-page module ${rel}` });
-      } else {
-        await route.fulfill({ path: file, contentType: "text/javascript" });
-      }
-    });
-    routedPages.add(page);
-  });
-};
-
-type ExportedFn = (...args: never[]) => unknown;
-type Fn<Mod, K extends keyof Mod> = Mod[K] extends ExportedFn ? Mod[K] : never;
-
-type ContainsFunction<T> = [T] extends [never]
-  ? false
-  : T extends (...args: never[]) => unknown
-    ? true
-    : T extends Date | RegExp
-      ? false
-      : T extends readonly (infer U)[]
-        ? true extends ContainsFunction<U>
-          ? true
-          : false
-        : T extends object
-          ? true extends { [K in keyof T]: ContainsFunction<T[K]> }[keyof T]
-            ? true
-            : false
-          : false;
-
-type FnKeys<Mod> = {
-  [K in keyof Mod & string]: Mod[K] extends ExportedFn ? K : never;
-}[keyof Mod & string];
-
-type CallTarget<F extends ExportedFn> =
-  Parameters<F> extends [Node, ...unknown[]]
-    ? Playwright.Locator
-    : Playwright.Page | Playwright.Frame;
-
-type CallArgs<F extends ExportedFn> =
-  Parameters<F> extends [Node, ...infer Rest] ? Rest : Parameters<F>;
-
-type CallableFnKeys<Mod> = {
-  [K in FnKeys<Mod>]: true extends ContainsFunction<CallArgs<Fn<Mod, K>>> ? never : K;
-}[FnKeys<Mod>];
-
-type SyncDocumentFnKeys<Mod> = {
-  [K in FnKeys<Mod>]: Mod[K] extends (...args: infer Args) => infer R
-    ? R extends Promise<unknown>
-      ? never
-      : Args extends [Node, ...unknown[]]
-        ? never
-        : true extends ContainsFunction<Args>
-          ? never
-          : K
-    : never;
-}[FnKeys<Mod>];
-
-interface WaitForOptions {
-  readonly polling?: number | "raf";
-  readonly timeout?: number;
+export async function slowCpu(page: Playwright.Page, rate: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate });
 }
-
-export interface InPageModule<Mod> {
-  call<K extends CallableFnKeys<Mod>>(
-    name: K,
-    target: CallTarget<Fn<Mod, K>>,
-    ...args: CallArgs<Fn<Mod, K>>
-  ): Effect.Effect<Awaited<ReturnType<Fn<Mod, K>>>, CliError.UserError>;
-
-  waitFor<K extends SyncDocumentFnKeys<Mod>>(
-    name: K,
-    target: Playwright.Page | Playwright.Frame,
-    ...rest: Parameters<Fn<Mod, K>> extends []
-      ? [options?: WaitForOptions]
-      : [args: Parameters<Fn<Mod, K>>, options?: WaitForOptions]
-  ): Effect.Effect<void, CliError.UserError>;
-}
-
-interface ModuleRequest {
-  readonly module: string;
-  readonly name: string;
-  readonly args?: readonly unknown[];
-}
-
-const isPageOrFrame = (
-  target: Playwright.Page | Playwright.Frame | Playwright.Locator,
-): target is Playwright.Page | Playwright.Frame =>
-  "mainFrame" in target || "parentFrame" in target;
-
-const pageOf = (
-  target: Playwright.Page | Playwright.Frame | Playwright.Locator,
-): Playwright.Page => ("mainFrame" in target ? target : target.page());
-
-async function resolveInPage(...inputs: Array<unknown>): Promise<unknown> {
-  const request = inputs.pop() as ModuleRequest;
-  const baseURI = (
-    globalThis as unknown as { readonly document: { readonly baseURI: string } }
-  ).document.baseURI;
-  const base = /^https?:/.test(baseURI) ? baseURI : "http://in-page.invalid";
-  const href = new URL(`/__lf_in_page/${request.module}`, base).href;
-  const mod = (await import(href)) as Record<string, (...params: unknown[]) => unknown>;
-  const fn = mod[request.name];
-  if (typeof fn !== "function") {
-    throw new Error(
-      `in-page module ${request.module} exports no function ${request.name}`,
-    );
-  }
-  return request.args === undefined ? fn : fn(...inputs, ...request.args);
-}
-
-const invokeInPage = (
-  target: Playwright.Page | Playwright.Frame | Playwright.Locator,
-  request: ModuleRequest,
-): Effect.Effect<unknown, CliError.UserError> =>
-  routeInPage(pageOf(target)).pipe(
-    Effect.andThen(
-      tryAsync(() =>
-        isPageOrFrame(target)
-          ? target.evaluate(resolveInPage, request)
-          : target.evaluate(resolveInPage, request),
-      ),
-    ),
-  );
-
-/** Bind a compiled `in_page/*.js` module to its TypeScript namespace type over Effect. */
-export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
-  if (!MODULE_RE.test(jsRelativePath)) {
-    throw new Error(`invalid in-page module path: ${jsRelativePath}`);
-  }
-  return {
-    call(name, target, ...args) {
-      return invokeInPage(target, {
-        module: jsRelativePath,
-        name,
-        args: args as readonly unknown[],
-      }) as never;
-    },
-
-    waitFor(name, target, ...rest) {
-      const hasArgs = Array.isArray(rest[0]);
-      const fnArgs: readonly unknown[] = hasArgs ? (rest[0] as readonly unknown[]) : [];
-      const options = (hasArgs ? rest[1] : rest[0]) as WaitForOptions | undefined;
-      return routeInPage(pageOf(target)).pipe(
-        Effect.andThen(
-          tryAsync(async () => {
-            const reader = (await target.evaluateHandle(resolveInPage, {
-              module: jsRelativePath,
-              name,
-            })) as Playwright.JSHandle<(...params: unknown[]) => unknown>;
-            try {
-              const waitOptions: { polling?: number | "raf"; timeout?: number } = {};
-              if (options?.polling !== undefined) waitOptions.polling = options.polling;
-              if (options?.timeout !== undefined) waitOptions.timeout = options.timeout;
-              const handle = await target.waitForFunction(
-                ({ read, args }) => {
-                  const value = read(...args);
-                  if (value instanceof Promise) {
-                    throw new Error(
-                      `${read.name} is async; wait on a synchronous reading`,
-                    );
-                  }
-                  return value;
-                },
-                { read: reader, args: fnArgs },
-                waitOptions,
-              );
-              await handle.dispose();
-            } finally {
-              await reader.dispose();
-            }
-          }),
-        ),
-      );
-    },
-  };
-}
-
-/** Untyped `/__lf_in_page/` caller kept for `_site/demo.ts` until Wave 3B cuts it over to `inPage<Mod>`. */
-export const callInPage = <A>(
-  target: Playwright.Page | Playwright.Frame | Playwright.Locator,
-  modulePath: string,
-  exportName: string,
-  ...args: ReadonlyArray<unknown>
-): Effect.Effect<A, CliError.UserError> =>
-  invokeInPage(target, { module: modulePath, name: exportName, args }) as Effect.Effect<
-    A,
-    CliError.UserError
-  >;
 
 export const browserProbes = inPage<typeof BrowserProbesMod>(BROWSER_PROBES);
 const clockInPage = inPage<typeof ClockMod>("dev/leaf_dev/in_page/clock.js");
 
-// --- Settlement, scrolling, and screenshots ---
+// --- Readiness, settlement, scrolling, and screenshots ---
+
+/** One of the server's Effect probes as a plain promise. */
+const plain =
+  <Args extends ReadonlyArray<unknown>, A, E>(
+    probe: (...args: Args) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
+  ) =>
+  (...args: Args): Promise<A> =>
+    Effect.runPromise(probe(...args).pipe(Effect.provide(BunServices.layer)));
+
+export const oneFrame = plain(probes.oneFrame);
+export const rendered = plain(probes.rendered);
+export const waitForProbe = plain(probes.waitForProbe);
+export const waitUntilReady = plain(probes.waitUntilReady);
 
 /** Wait until the page is ready, fonts have loaded, `pageSettled` holds, and hover has caught up. */
-export const settle = (
-  page: Playwright.Page,
-): Effect.Effect<void, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* () {
-    yield* oneFrame(page).pipe(Effect.mapError(asUserError));
-    yield* waitUntilReady(page).pipe(Effect.mapError(asUserError));
-    yield* tryAsync(() => page.evaluate("document.fonts.ready.then(() => {})"));
-    yield* waitForProbe(page, "pageSettled").pipe(Effect.mapError(asUserError));
-    yield* oneFrame(page).pipe(Effect.mapError(asUserError));
-    yield* waitUntilReady(page).pipe(Effect.mapError(asUserError));
-    if (!(yield* browserProbes.call("hoverCaughtUp", page))) {
-      yield* browserProbes.waitFor("hoverCaughtUp", page);
-      yield* settle(page);
-    }
-  });
+export async function settle(page: Playwright.Page): Promise<void> {
+  await oneFrame(page);
+  await waitUntilReady(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await waitForProbe(page, "pageSettled");
+  await oneFrame(page);
+  await waitUntilReady(page);
+  if (!(await browserProbes.call("hoverCaughtUp", page))) {
+    await browserProbes.waitFor("hoverCaughtUp", page);
+    await settle(page);
+  }
+}
 
 /** Navigate `page` to `url` and wait until settled. */
-export const loadPage = (
-  page: Playwright.Page,
-  url: string,
-): Effect.Effect<void, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
-  tryAsync(() => page.goto(url)).pipe(Effect.andThen(settle(page)));
+export async function loadPage(page: Playwright.Page, url: string): Promise<void> {
+  await page.goto(url);
+  await settle(page);
+}
 
 /** Wait until `scroller` (default: document) holds one offset on `axis` for 3 animation frames. */
-export const scrollSettled = (
+export async function scrollSettled(
   page: Playwright.Page,
   scroller: string | null = null,
   axis: "x" | "y" = "y",
-): Effect.Effect<void, CliError.UserError> =>
-  browserProbes.call("resetScrollStill", page).pipe(
-    Effect.andThen(browserProbes.waitFor("scrollStill", page, [scroller, axis])),
-    Effect.catch((err) =>
-      browserProbes.call("scrollStillState", page).pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.flatMap((held) =>
-          userError(
-            `${scroller ?? "the document"} never held one position for 3 frames: gave up on ${JSON.stringify(held)}`,
-            err,
-          ),
-        ),
-      ),
-    ),
-  );
+): Promise<void> {
+  await browserProbes.call("resetScrollStill", page);
+  try {
+    await browserProbes.waitFor("scrollStill", page, [scroller, axis]);
+  } catch (err) {
+    const held = await browserProbes.call("scrollStillState", page).catch(() => null);
+    throw new Error(
+      `${scroller ?? "the document"} never held one position for 3 frames: gave up on ${JSON.stringify(held)}`,
+      { cause: err },
+    );
+  }
+}
 
-/** Capture a viewport PNG screenshot holding caret blink still. */
-export const takeScreenshot = (
+/** Capture a viewport PNG screenshot holding caret blink still, optionally clipped to CSS pixels. */
+export async function takeScreenshot(
   page: Playwright.Page,
-): Effect.Effect<Uint8Array, CliError.UserError> =>
-  tryAsync(
-    async () =>
-      new Uint8Array(
-        await page.screenshot({ caret: "initial", style: HELD_CARET_STYLE }),
-      ),
+  clip?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+): Promise<Uint8Array> {
+  return new Uint8Array(
+    await page.screenshot({
+      caret: "initial",
+      style: HELD_CARET_STYLE,
+      ...(clip !== undefined ? { clip } : {}),
+    }),
   );
+}
 
-// --- Floating panel and page helpers shared with state drivers ---
+/** Evaluate an arbitrary JS expression or function string (like `--js`) in a Playwright page. */
+export const evalExpression = <A = unknown>(
+  page: Playwright.Page,
+  expression: string,
+): Promise<A> =>
+  page.evaluate(
+    (expr: string) => {
+      try {
+        const v = (0, eval)(`(${expr}\n)`);
+        return typeof v === "function" ? v() : v;
+      } catch (error) {
+        if (error instanceof SyntaxError) return (0, eval)(expr);
+        throw error;
+      }
+    },
+    expression.trim().replace(/;$/, ""),
+  ) as Promise<A>;
+
+// --- Floating panel and page helpers shared across drivers ---
 
 const ICON = ".lf-fp-icon";
 export const PANEL = ".lf-floating-panel";
@@ -566,44 +393,36 @@ export const panelTab = (page: Playwright.Page, name: string): Playwright.Locato
   page.locator(".lf-fp-controls .lf-fp-filters button", { hasText: name });
 
 /** Wait for the page's shared clock to tick and any deferred projection to finish. */
-export const ticked = (
-  page: Playwright.Page,
-): Effect.Effect<void, CliError.UserError> =>
-  clockInPage
-    .call("awaitTick", page)
-    .pipe(Effect.andThen(clockInPage.waitFor("hasTicked", page)));
+export async function ticked(page: Playwright.Page): Promise<void> {
+  await clockInPage.call("awaitTick", page);
+  await clockInPage.waitFor("hasTicked", page);
+}
 
 /** Stand the floating panel at its resting row with no view open above it. */
-export const unfoldRow = (
-  page: Playwright.Page,
-): Effect.Effect<void, CliError.UserError> =>
-  tryAsync(async () => {
-    const host = page.locator(PANEL);
-    if ((await host.getAttribute("data-lf-open")) !== null) {
-      await page.locator(".lf-fp-close").click();
-      await page.locator(`${PANEL}:not([data-lf-open])`).waitFor({ state: "attached" });
-    }
-    if ((await host.getAttribute("data-lf-rest")) === "mark") {
-      await page.locator("body").press(".");
-      await page.locator(`${PANEL}[data-lf-rest="row"]`).waitFor({ state: "attached" });
-    }
-  });
+export async function unfoldRow(page: Playwright.Page): Promise<void> {
+  const host = page.locator(PANEL);
+  if ((await host.getAttribute("data-lf-open")) !== null) {
+    await page.locator(".lf-fp-close").click();
+    await page.locator(`${PANEL}:not([data-lf-open])`).waitFor({ state: "attached" });
+  }
+  if ((await host.getAttribute("data-lf-rest")) === "mark") {
+    await page.locator("body").press(".");
+    await page.locator(`${PANEL}[data-lf-rest="row"]`).waitFor({ state: "attached" });
+  }
+}
 
-/** Stand the tabbed view open and return its tab `name`. */
-const onTab = (
-  page: Playwright.Page,
-  name: string,
-): Effect.Effect<
-  Playwright.Locator,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* () {
-    yield* rendered(page, { facts: ["updatesSettled"] }).pipe(
-      Effect.mapError(asUserError),
-    );
-    return yield* tryAsync(async () => {
-      const host = page.locator(PANEL);
+/** Open the Leaf menu by pointer from whatever the panel shows and return the menu view. */
+export async function openMenu(page: Playwright.Page): Promise<Playwright.Locator> {
+  const menu = page.locator(panelView("menu"));
+  const host = page.locator(PANEL);
+  if ((await host.getAttribute("data-lf-open")) !== "menu") {
+    const back = page
+      .locator(".lf-fp-head")
+      .getByRole("button", { name: "Back to Menu", exact: true });
+    if ((await back.count()) > 0) {
+      await back.click();
+    } else {
+      await rendered(page, { facts: ["updatesSettled"] });
       const open = await host.getAttribute("data-lf-open");
       if (open !== "menu" && open !== "work-list" && open !== "threads") {
         const icon = page.locator(ICON);
@@ -612,86 +431,28 @@ const onTab = (
           await icon.click();
         }
       }
-      return panelTab(page, name);
-    });
-  });
-
-/** Open the Leaf menu by pointer from whatever the panel shows and return the menu view. */
-export const openMenu = (
-  page: Playwright.Page,
-): Effect.Effect<
-  Playwright.Locator,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* () {
-    const menu = page.locator(panelView("menu"));
-    const open = yield* tryAsync(() =>
-      page.locator(PANEL).getAttribute("data-lf-open"),
-    );
-    if (open !== "menu") {
-      const back = page
-        .locator(".lf-fp-head")
-        .getByRole("button", { name: "Back to Menu", exact: true });
-      if ((yield* tryAsync(() => back.count())) > 0) {
-        yield* tryAsync(() => back.click());
-      } else {
-        const tab = yield* onTab(page, "Menu");
-        yield* tryAsync(() => tab.click());
-      }
+      await panelTab(page, "Menu").click();
     }
-    yield* tryAsync(() => menu.waitFor());
-    return menu;
-  });
-
-/** Wrap a browser-side JS function expression string as a `Function` so Playwright JS
- *  sends `isFunction: true` (matching `page.evaluate(fn, arg)`, `locator.evaluate(fn, arg)`,
- *  and `page.waitForFunction(fn, arg)` without requiring DOM types in `dev/tsconfig.json`). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const asBrowserFn = <R = any>(
-  source: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): ((...args: Array<any>) => R) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  new Function(`return (${source})`)() as (...args: Array<any>) => R;
-
-/** Evaluate an arbitrary JS expression or function string (like `--js`) in a Playwright page. */
-export const evalExpression = <A = unknown>(
-  page: Playwright.Page,
-  expression: string,
-): Effect.Effect<A, CliError.UserError> =>
-  tryAsync(
-    () =>
-      page.evaluate(
-        (expr: string) => {
-          try {
-            const v = (0, eval)(`(${expr}\n)`);
-            return typeof v === "function" ? v() : v;
-          } catch (error) {
-            if (error instanceof SyntaxError) return (0, eval)(expr);
-            throw error;
-          }
-        },
-        expression.trim().replace(/;$/, ""),
-      ) as Promise<A>,
-  );
+  }
+  await menu.waitFor();
+  return menu;
+}
 
 /** Open the floating panel's Threads view by Go to Threads (`g` then `T`). */
-export const goToThreads = (
+export async function goToThreads(
   page: Playwright.Page,
   frame?: Playwright.FrameLocator,
-): Effect.Effect<void, CliError.UserError> =>
-  tryAsync(async () => {
-    const within = frame ?? page;
-    if ((await within.locator(PANEL).getAttribute("data-lf-open")) === "threads") {
-      return;
-    }
-    if (frame) {
-      await frame.locator("body").click({ position: { x: 2, y: 2 } });
-    } else {
-      await page.evaluate(asBrowserFn("() => document.activeElement?.blur()"));
-    }
-    await page.keyboard.press("g");
-    await page.keyboard.press("Shift+t");
-    await within.locator(panelView("threads")).waitFor();
-  });
+): Promise<void> {
+  const within = frame ?? page;
+  if ((await within.locator(PANEL).getAttribute("data-lf-open")) === "threads") {
+    return;
+  }
+  if (frame) {
+    await frame.locator("body").click({ position: { x: 2, y: 2 } });
+  } else {
+    await browserProbes.call("blurActive", page);
+  }
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+t");
+  await within.locator(panelView("threads")).waitFor();
+}

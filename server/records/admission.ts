@@ -1386,7 +1386,8 @@ const parentError = (
       logged.id === event.parent && msgKinds.has(logged.kind) && !logged.no_reply,
   );
   if (!exists) return makeFinding("unknown-parent", { parent: event.parent });
-  if (unshown(readings.events, readings.withdrawn).has(event.parent)) {
+  const says = event.author === "user" && Predicate.isString(event.text);
+  if (!says && unshown(readings.events, readings.withdrawn).has(event.parent)) {
     return makeFinding("withdrawn-parent", { parent: event.parent });
   }
   return null;
@@ -1545,6 +1546,8 @@ const settledAttention = (
   }
   if (event.author !== "user" || contract["bookkeeping"]) return false;
   if (contract.message) return true;
+  // Only the agent can put back what a save left out of its changes.
+  if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
   return null;
 };
 
@@ -1833,7 +1836,11 @@ export const admitEvent = (
     // The agent was told of the event, so it is told of the withdrawal, whether it has
     // yet to read the event or has already acted on it.
     const withdrawn = events.find((logged) => logged.id === event.undoes)!;
-    attention = withdrawn.attention || writtenSince(readings, withdrawn) ? true : null;
+    const kept = events.some(({ kept = {} }) =>
+      Object.values(kept).includes(withdrawn.id),
+    );
+    attention =
+      withdrawn.attention || kept || writtenSince(readings, withdrawn) ? true : null;
   }
   if (attention === null) {
     const candidate: EventRecord = Object.assign({}, event, { attention: true });

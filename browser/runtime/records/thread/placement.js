@@ -179,7 +179,7 @@ export const partLanding = (at               , part            ) => {
 export function threadLanding(
   id        ,
   target                         ,
-  block                       = "center",
+  block                                 = "center",
   part             = null,
 ) {
   const where = threadDestination(id);

@@ -179,7 +179,7 @@ export const partLanding = (at: LandingTarget, part: ThreadPart) => {
 export function threadLanding(
   id: string,
   target: FocusDestination | null,
-  block: "center" | "nearest" = "center",
+  block: "center" | "nearest" | "start" = "center",
   part: ThreadPart = null,
 ) {
   const where = threadDestination(id);

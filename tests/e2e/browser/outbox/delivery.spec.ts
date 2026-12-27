@@ -77,22 +77,19 @@ test.describe("answers and retries", () => {
     page,
     serve,
   }) => {
-    // With every later read cut off, coverage can only come from the POST's answer, and
-    // the press names the newest gesture rather than the stale one before it.
+    // With every later read cut off, the page can only learn of the gesture from the
+    // POST's answer, and the press names the newest gesture rather than the stale one
+    // before it.
     const served = await serve(BOARD_PAGE);
     await openPage(page, served.url);
-    const body = page.locator("body");
     await moveCard(page, "card-heater", "ArrowRight");
     await roundTrip(page);
-    await expect(body).toHaveAttribute("data-lf-applied", "1");
 
     await page.route("**/api/state*", refuse);
     await moveCard(page, "card-baffle", "ArrowRight");
     await roundTrip(page);
-    await expect(body).toHaveAttribute("data-lf-applied", "2");
     await expect(page.locator("#col-done #card-baffle")).toHaveCount(1);
     await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
-    await expect(body).toHaveAttribute("data-lf-applied", "3");
     await expect(page.locator("#col-todo #card-baffle")).toHaveCount(1);
     await expect(page.locator("#col-done #card-heater")).toHaveCount(1);
   });
@@ -626,8 +623,7 @@ test.describe("undo while the page is busy", () => {
     page,
     serve,
   }) => {
-    // The feed holds each new value's drawing, and with it the application of the
-    // reading that brings the value, until `/feed-hold` answers.
+    // The feed holds each new value's drawing until `/feed-hold` answers.
     const served = await serve(
       SUGGESTION_PAGE.replace(
         '<h1 id="h">Feeder notes</h1>',
@@ -682,19 +678,19 @@ test.describe("undo while the page is busy", () => {
         .setData("deployments", [{ key: "api", value: "Draining" }])
         .then(() => undefined),
     );
-    await read.fulfill({ json: candidate });
-    const drawing = await drawings.next();
-    await focus.call("releaseFocus", page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect(decided(page, "sug-thistle")).toHaveCount(0);
-
-    // A required DOM write after the data's delivery, so accepted truth is already
+    // A required DOM write after the reading is adopted, so accepted truth is already
     // published even though the application can't finish.
     const fault = "injected candidate commit fault";
     await failReadingCommit(page, candidate.reading, fault);
     const reported = consoleSays(page, fault);
-    await drawing.fulfill({ status: 204 });
+    await read.fulfill({ json: candidate });
+    const drawing = await drawings.next();
     await reported;
+    await focus.call("releaseFocus", page);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(decided(page, "sug-thistle")).toHaveCount(0);
+
+    await drawing.fulfill({ status: 204 });
     await rendered(page);
     await expect(decided(page, "sug-thistle")).toHaveCount(0);
     expect(undos).toEqual([accepted.id]);

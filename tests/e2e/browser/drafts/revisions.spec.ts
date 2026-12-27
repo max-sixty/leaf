@@ -321,7 +321,6 @@ test("foreign edits replay in order under a live draft and apply on discard", as
   await clock.call("awaitTick", page);
   await clock.waitFor("hasTicked", page);
   await expect(draft.locator(".lf-draft-body")).toHaveText("Foreign committed words.");
-  await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "3");
 });
 
 test("untouched and emptied reply follow live revisions", async ({ page, serve }) => {

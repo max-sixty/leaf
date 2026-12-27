@@ -11,8 +11,8 @@
    returns its immutable document capture, the draw that follows adoption, and a
    mechanical landing, which follows the draw and the optional interface installation;
    declining stale focus never retracts accepted truth. The reading's data reaches its
-   widgets before it counts as applied, and the gestures it logs are accounted
-   (`accountPending`). */
+   widgets as it is adopted, so they draw once, and the gestures it logs are accounted
+   (`accountPending`) once it is applied. */
 import {
   AtomRegistry,
   Context,
@@ -46,7 +46,7 @@ import {
 
   messageText,
 } from "../records/thread/messages.js";
-import { acceptData, deliverData, handData } from "./data.js";
+import { acceptData, deliverData } from "./data.js";
 import {
   newsMoment,
   observeSemanticNews,
@@ -138,9 +138,11 @@ function buildStateApplication({
     if (!serverClient.sameLayer(state.layer.identity)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
-    const notifyChangedData = () => (dataChanged ? runPromise(deliverData) : undefined);
+    const deliverChangedData = () => {
+      if (dataChanged) deliverData();
+    };
     if (applicationState.overtaken(state)) {
-      await notifyChangedData();
+      deliverChangedData();
       return;
     }
 
@@ -183,7 +185,7 @@ function buildStateApplication({
       // dropped here, with the page still whole.
       const admitted = admit?.() ?? null;
       if (!applicationState.canAdopt(state, admitted?.revision ?? null)) {
-        await notifyChangedData();
+        deliverChangedData();
         return;
       }
       // A reload never returns to install this candidate in the old realm. A patch
@@ -227,10 +229,10 @@ function buildStateApplication({
       try {
         if (!applicationState.adopt(state, documentCapture)) {
           stateApplying.now = false;
-          await notifyChangedData();
+          deliverChangedData();
           return;
         }
-        handData();
+        deliverData();
         authoredChanges.commit();
         serverClock.observeServerNow(state.now, serverClient.reportCarried);
         // Page scripts and widgets rebind to the installed revision when
@@ -242,7 +244,6 @@ function buildStateApplication({
           announcePageInterface();
           await installed.land();
         }
-        await runPromise(deliverData);
         markStateApplied(state);
         accountPending(state.events);
         // Only the accepted candidate this application adopted can establish news.

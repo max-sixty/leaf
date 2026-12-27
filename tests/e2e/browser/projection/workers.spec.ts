@@ -260,7 +260,7 @@ test("comparison reaches a version stamped before a re-vendor", async ({
   );
 });
 
-test("worker note paints on its row, coverage waits for its own preparation, and an absorbing version clears it", async ({
+test("worker note paints on its row, its drawing waits for its own preparation, and an absorbing version clears it", async ({
   isolatedSession,
   page,
   serve,
@@ -268,7 +268,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   const served = await serve(ROSTER_PAGE);
   await openPage(page, served.baseUrl);
   const wren = page.locator("#ag-wren");
-  const body = page.locator("body");
 
   await expect(wren.locator(".lf-state")).toHaveText("working");
   await expect(wren.locator(".lf-doing")).toHaveCount(0);
@@ -282,7 +281,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   );
   await told(page);
   await expect(wren.locator(".lf-doing")).toHaveText("first report");
-  await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("prepare", page.locator("#ag-wren strong"), "wren");
   await widgetPreparation.call("prepare", page.locator("#ag-finch strong"), "finch");
@@ -300,13 +298,14 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   expect(
     await widgetPreparation.call("drawingsPending", page, "ag-wren"),
   ).toBeGreaterThan(0);
-  await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("finish", page, "wren");
-  await expect(body).toHaveAttribute("data-lf-applied", "2");
+  await expect
+    .poll(() => widgetPreparation.call("drawingsPending", page, "ag-wren"))
+    .toBe(0);
   expect(
     await widgetPreparation.call("drawingsPending", page, "ag-finch"),
-    "an unrelated widget's preparation must not hold the report's coverage",
+    "an unrelated widget's preparation must not hold the report's drawing",
   ).toBeGreaterThan(0);
   await widgetPreparation.call("finish", page, "finch");
 

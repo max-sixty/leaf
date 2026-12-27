@@ -383,7 +383,6 @@ import {
   setIconOpen,
 } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
-import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
 import type { createWorkListActions } from "../state/work-list-api.js";
@@ -421,7 +420,6 @@ export type PanelOptions = {
   comment: Context.Service.Shape<typeof CommentBox>;
   modes: PageModesService;
   threadActions: ReturnType<typeof createThreadActions>;
-  registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   workListActions: ReturnType<typeof createWorkListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread">;
@@ -482,7 +480,6 @@ function panelCore({
   comment,
   modes,
   threadActions,
-  registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
   withdraw,
@@ -498,7 +495,6 @@ function panelCore({
   const thread = createPanelThread({
     modes,
     threadActions,
-    registerChromeThreadPresentation,
     threadOpening,
     showElement,
     moveThread,
@@ -508,7 +504,6 @@ function panelCore({
     commentOn: comment.commentOn,
     workListActions,
     withdraw,
-    hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     comment,

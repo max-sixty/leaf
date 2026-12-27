@@ -62,6 +62,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Layer,
   Mount,
@@ -148,15 +149,6 @@ const TextField = Html.customElement({
 });
 const EditorRef = Renderer.ref        ("CommentField.editor");
 
-/** Where the user is as to a box, read from where focus is: in its words (`here`), or
- *  on anything the box holds (`inBox`), and the key that enters the box from there,
- *  where the comment key's destination is this box (`publishInputHint`). */
-const BoxPlace = Schema.Struct({
-  here: Schema.Boolean,
-  inBox: Schema.Boolean,
-  hint: Schema.String,
-});
-
 // The box `c` enters from where the user is, and the keys that make it, as of the last
 // frame, which one owner publishes (annotations/composing/comment-destination.js,
 // `showWhereCommentGoes`).
@@ -177,6 +169,9 @@ export const publishInputHint = (
 // draft, as a seated thread's reply and the panel's both are.
 const BOX = "data-lf-box";
 
+// Where the user is as to a box, read from where focus is: in its words (`here`), or on
+// anything the box holds (`inBox`), and the key that enters the box from there, where the
+// comment key's destination is this box (`publishInputHint`).
 const boxPlace = Atom.family((scope        ) =>
   Atom.make((get) => {
     const at = focused(get);
@@ -186,12 +181,7 @@ const boxPlace = Atom.family((scope        ) =>
       inBox: closestAcross(at, `[${BOX}]`)?.getAttribute(BOX) === scope,
       hint: entered?.box?.getAttribute(KEY_SCOPE) === scope ? entered.label : "",
     };
-  }).pipe(
-    Atom.withEquality(
-      (a                      , b                      ) =>
-        a.here === b.here && a.inBox === b.inBox && a.hint === b.hint,
-    ),
-  ),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 const BoxPlaces = UiAtom.family(boxPlace, { name: "CommentField.place" });
 const Drafts = UiAtom.family(draftAtom, { name: "CommentField.draft" });

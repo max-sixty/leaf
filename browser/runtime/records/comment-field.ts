@@ -81,7 +81,12 @@ import { titleWhereCut } from "../lib/tooltip.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
-import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";
+import {
+  ariaKeys,
+  spell,
+  spokenBinding,
+  submitBindings,
+} from "../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
@@ -1382,6 +1387,8 @@ const CommentFieldNoDeps = Html.component({
       session: props.draft,
     };
     const scope = h.id("box");
+    // Heard with the editor, after what its owner describes it by.
+    const sending = closed || finger ? null : h.id("sending");
     const ring = props.ring ?? "box";
     const shelfPlace = props.shelf ?? "over";
     const editor = TextField(h)
@@ -1395,6 +1402,11 @@ const CommentFieldNoDeps = Html.component({
       .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
+      .attr(
+        "aria-describedby",
+        [props.marks?.["aria-describedby"], sending].filter(Boolean).join(" ") ||
+          undefined,
+      )
       .attr("aria-busy", uploading ? "true" : undefined)
       // On a field that can hold a `slot="start"` walk strip (the floating panel's empty
       // boxes), the stationary `leaf-text` owns the reflow allowance across strip entry
@@ -1443,6 +1455,13 @@ const CommentFieldNoDeps = Html.component({
       .attr("data-lf-draft", props.draft)
       .attr(SESSION, props.draft)
       .children(
+        sending &&
+          h.span
+            .key("sending")
+            .class("lf-ui")
+            .attr("id", sending)
+            .attr("hidden", "")
+            .children(`${spokenBinding(bindings[0]!)} to ${props.sends}`),
         CompositionFrame(h, {
           key: "frame",
           props: {

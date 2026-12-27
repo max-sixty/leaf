@@ -6,6 +6,7 @@ import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_erro
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommenting from "../../../in_page/navigation_commenting.ts";
 import {
+  openDevtools,
   openPanelThread,
   openQuestions,
   pageComment,
@@ -1893,6 +1894,40 @@ test(
     await expect(reply).toHaveJSProperty("value", "The second.");
   },
 );
+
+test("each comment box is heard with the key that sends it", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Hall", `<p id="said">The hall is booked.</p>`));
+  const heard = async (at: Page, name: RegExp) => {
+    const cdp = await openDevtools(at);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    await cdp.detach();
+    return nodes
+      .filter(
+        ({ role, name: named }) =>
+          role?.value === "textbox" && name.test(String(named?.value)),
+      )
+      .map(({ description }) => description?.value ?? "");
+  };
+  await openPage(page, served.url);
+  expect(await heard(page, /^Comment on the page$/)).toEqual(["Enter to send"]);
+  await compose(page, "#said");
+  expect(await heard(page, /^Comment on “/)).toEqual([
+    "“The hall is booked.” Enter to comment",
+  ]);
+  await page.keyboard.type("Confirmed?");
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  await page.keyboard.press("c");
+  expect(await heard(page, /^Reply/)).toEqual(["Enter to send"]);
+
+  // Return makes a line on a phone, so the box promises no key there.
+  const phone = await browser.newContext({ hasTouch: true, isMobile: true });
+  const touched = await openPage(await phone.newPage(), served.url);
+  expect(await heard(touched, /^Comment on the page$/)).toEqual([""]);
+});
 
 test(
   "a field that lands the user on the page is a dialog of its own, not the page's text",

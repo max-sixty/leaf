@@ -684,6 +684,53 @@ test("an option mark keeps the field and clarification as separate routes", asyn
   await expect(picked).toHaveCount(0);
 });
 
+test("a question's keys reach its field by number and by Tab, and Enter sends its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
+  await openPage(page, served.url);
+  const field = page.locator("#storage-options .lf-options-write leaf-text");
+  const [evict, stop] = ["#storage-evict", "#storage-stop"].map((option) =>
+    page.locator(`${option} .lf-pick`),
+  );
+  const badges = page.locator("#storage-options lf-option .lf-key-badge");
+  const fieldBadge = page.locator("#storage-options .lf-options-write > .lf-key-badge");
+
+  await page.keyboard.press("q");
+  await expectKeyFaces(badges, "1", "2");
+  await expectKeyFaces(fieldBadge, "3");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#storage-decision")).toBeFocused();
+  await page.keyboard.press("3");
+  await expect(field).toBeFocused();
+  await expect(fieldBadge).toBeHidden();
+
+  // The same numbers stand while Tab walks the marks, and a number picks without
+  // moving the user off the mark they are on.
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await page.keyboard.press("Tab");
+  await expect(evict!).toBeFocused();
+  await expectKeyFaces(badges, "1", "2");
+  await page.keyboard.press("2");
+  await expect(stop!).toHaveAttribute("aria-checked", "true");
+  await expect(evict!).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(stop!).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+  await writeField(field, "Keep both layers");
+  await sending(page, "the user's own words", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#storage-options lf-option[data-lf-gen]")).toContainText(
+    "Keep both layers",
+  );
+  expect((await answers(served, "storage-options")).at(-1)).toMatchObject({
+    words: ["Keep both layers"],
+  });
+});
+
 test("the field hands its words to the answer it drew", async ({ page, serve }) => {
   const { served, field, own, first, held, words } = await startHeldAdd(page, serve);
   try {

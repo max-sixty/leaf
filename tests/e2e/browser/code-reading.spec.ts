@@ -1,6 +1,11 @@
 /** Reader code views copy only their source across plain HTTP, sample sandboxes,
  *  and thread surfaces without losing keyboard place. */
-import { openPanelThread, overPlainHttp, postUserEvent } from "../harness/actions.ts";
+import {
+  openPanelThread,
+  overPlainHttp,
+  postUserEvent,
+  saveSource,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
@@ -254,4 +259,77 @@ test("unwrapped code keeps its line numbers, elisions and notes in view as it sc
     expect(Math.abs(line.width - reading.scrollWidth)).toBeLessThanOrEqual(1);
     expect(line.height).toBe(reading.lines[0]!.height);
   }
+});
+
+test("a reader's wrap choice and place in code hold through revisions, and Copy takes the source", async ({
+  browser,
+  serve,
+}) => {
+  const code =
+    'def upload(client, job, payload, max_attempts=2):\n    key = f"upload:{job.tenant_id}:{job.id}"\n';
+  const source = leafPage(
+    "Code reading",
+    `<h1>Code reading</h1><p id="note">Original review.</p><lf-code id="code" hi="2"><pre><code class="language-python">${code}</code></pre></lf-code>`,
+  );
+  const served = await serve(source);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    ...(browser.browserType().name() === "firefox" ? {} : { isMobile: true }),
+  });
+  await allowClipboard(context);
+  const page = await openPage(await context.newPage(), served.baseUrl);
+  const pre = page.locator("#code .lf-code-source");
+  const copy = page.locator('#code .lf-code-bar > [aria-label="Copy code"]');
+  const rows = await page.locator("#code .lf-code-line").elementHandles();
+  const sameRows = () =>
+    page.evaluate(
+      (kept) =>
+        [...document.querySelectorAll("#code .lf-code-line")].every(
+          (row, i) => row === kept[i],
+        ),
+      rows,
+    );
+  const unwrapped = async (says = true) => {
+    await rendered(page);
+    await expect(pre).toBeFocused();
+    expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(says);
+  };
+  const runCommand = async (name: RegExp) => {
+    await page.keyboard.press("?");
+    await page.locator(".lf-command-reference").getByRole("option", { name }).tap();
+  };
+
+  // A finger reaches both commands through the reference, from the code it touched.
+  await pre.tap({ position: { x: 30, y: 20 } });
+  await unwrapped(false);
+  const wrappedHeight = await pre.evaluate((el) => el.clientHeight);
+  await runCommand(/^Wrap or unwrap lines\b.*\bw$/);
+  await unwrapped();
+  expect(await pre.evaluate((el) => el.clientHeight)).toBeLessThan(wrappedHeight);
+  expect(await sameRows()).toBe(true);
+  // Wrapping and unwrapping again returns to the column the reader had scrolled to.
+  await pre.evaluate((el) => el.scrollTo(120, 0));
+  await rendered(page);
+  const column = await pre.evaluate((el) => el.scrollLeft);
+  expect(column).toBeGreaterThan(0);
+  await page.keyboard.press("w");
+  await unwrapped(false);
+  await page.keyboard.press("w");
+  await unwrapped();
+  expect(await pre.evaluate((el) => el.scrollLeft)).toBeGreaterThanOrEqual(column);
+  expect(await copiedText(copy, () => runCommand(/^Copy code\b/))).toBe(code.trimEnd());
+  await unwrapped();
+
+  await saveSource(served, page, source.replace("Original review.", "Revised review."));
+  await expect(page.locator("#note")).toHaveText("Revised review.");
+  await unwrapped();
+  expect(await sameRows()).toBe(true);
+
+  await saveSource(served, page, source.replace("max_attempts=2", "max_attempts=3"));
+  await expect(pre).toContainText("max_attempts=3");
+  await unwrapped();
+  expect(await copiedText(copy, () => page.keyboard.press("Enter"))).toBe(
+    code.trimEnd().replace("max_attempts=2", "max_attempts=3"),
+  );
 });

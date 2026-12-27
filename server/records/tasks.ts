@@ -12,6 +12,7 @@ import type {
   ServedSubject,
   ServedUpdateTaskSource,
 } from "../../browser/types/contract";
+import { quotePath } from "../source/urls";
 import { sessionKey } from "../storage/state-home";
 import type { EventMap, EventRecord } from "./events";
 import {
@@ -206,21 +207,21 @@ export const answerAddress = (record: UpdateTaskRecord): AnswerAddress => {
 };
 
 /**
- * Encode each path segment for `answerRef` keys while preserving `/` separators, and
- * every character a shell reads, since an agent pastes the key into a command.
+ * `quotePath` for `answerRef` keys, also encoding the characters `encodeURIComponent`
+ * leaves that a shell reads, since an agent pastes the key into a command.
  */
-const quotePath = (value: string): string =>
-  value
-    .split("/")
-    .map(encodeURIComponent)
-    .join("/")
-    .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+const quoteForShell = (value: string): string =>
+  quotePath(value).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 
 export const answerRef = (
   pageDir: string,
   inputId: string,
   owner: string | null | undefined,
-): string => `${inputId}:${sessionKey(owner ?? "").slice(0, 8)}:${quotePath(pageDir)}`;
+): string =>
+  `${inputId}:${sessionKey(owner ?? "").slice(0, 8)}:${quoteForShell(pageDir)}`;
 
 const makeTaskEnd = (event: EventRecord, detail: string | null): TaskEnd => ({
   detail,

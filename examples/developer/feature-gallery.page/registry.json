@@ -46,7 +46,7 @@
     "example": "<lf-headline-generation id=\"headline-generation\"></lf-headline-generation>"
   },
   "lf-shortcut-note": {
-    "description": "A gallery note sample contributing a scoped shortcut through Contribute.",
+    "description": "A gallery note sample contributing a scoped shortcut through `withKeys`.",
     "attributes": {
       "properties": {
         "tabindex": {

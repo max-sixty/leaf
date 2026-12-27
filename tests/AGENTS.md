@@ -85,10 +85,10 @@ whole browser file, a tier, or the other engines on the head you hand over, disp
 `ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
 nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
-pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
-bundle lock check. The website's delivery checks (the site build and
-`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing
-they fail (`worker/README.md`, "Local development").
+pre-commit and pytest don't, which its `package.json` script lists. The website's
+delivery checks (the site build and `leaf-dev site verify website-worker`) run only in
+`publish-site`, which deploys nothing they fail (`worker/README.md`, "Local
+development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it

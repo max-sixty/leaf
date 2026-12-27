@@ -800,7 +800,8 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
  *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry and that Leaf fills every prop `component` names, and returns `component` (export the return value as `default`). */
+ *  composed registry and that Leaf fills every prop `component` requires, and returns
+ *  `component` (export the return value as `default`). */
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
@@ -814,8 +815,9 @@ export function defineWidget<
     ),
   ];
   const { props } = component;
-  const unfilled = Object.keys("fields" in props ? (props.fields as object) : {}).find(
-    (name) => !filled.includes(name),
+  const fields = "fields" in props ? (props.fields as Schema.Struct.Fields) : {};
+  const unfilled = Object.keys(fields).find(
+    (name) => !fields[name]!.ast.context?.isOptional && !filled.includes(name),
   );
   if (declared && unfilled !== undefined)
     throw new Error(

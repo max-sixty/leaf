@@ -12,15 +12,13 @@ const takes = (...props) =>
     name: "Recipe",
     props: Schema.Struct({
       ...widgetProps,
-      ...Object.fromEntries(
-        props.map((name) => [name, Schema.optional(Schema.Unknown)]),
-      ),
+      ...Object.fromEntries(props.map((name) => [name, Schema.Unknown])),
     }),
     model: Schema.Null,
     message: Schema.Never,
   }).make({ init: () => null, update: {}, view: (h) => h.empty });
 
-test("a widget's prop is one Leaf fills", () => {
+test("a widget requires only props that Leaf fills", () => {
   registry["lf-recipe"] = {
     attributes: { properties: { serves: { type: "string" } } },
     inputs: { steps: { property: "steps" } },

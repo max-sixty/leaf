@@ -56,10 +56,7 @@ for (const tag of Object.keys(declarations))
     tag,
     Html.component({
       name: tag,
-      props: Schema.Struct({
-        ...widgetProps,
-        ...(declarations[tag].inputs && { value: Schema.optional(Schema.Any) }),
-      }),
+      props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
       model: Schema.Null,
       message: Schema.Never,
     }).make({

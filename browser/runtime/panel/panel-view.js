@@ -29,7 +29,6 @@
    words and undo history of its draft's editing session (records/editor-sessions.js). */
 import { layoutPx } from "../lib/keeps.js";
 import {
-  LandResolution,
   ResolutionPress,
   ThreadCard,
 
@@ -240,9 +239,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   AskedOfThread: { command: Schema.String },
   // The press at the reply field's end, where it is the thread's Reopen.
   PressedReopen: {},
-  // A press of the open thread's resolution sent its gesture under `attempt`, which the
-  // view's draw now shows (records/thread/card.ts, `LandResolution`).
-  Resolving: { attempt: Schema.String },
   // A press on the notice of the threads Threads holds back.
   PressedJoined: {},
   // The stage shows a list the user entered (`PanelStageProps.entry`).
@@ -1511,8 +1507,8 @@ const entered = (
 // A list holding no rows, as Errors' does, lands a key on its first control, which no
 // ref names, else on the list itself.
 // A press of the open thread's resolution, Reopen where `reopen`, as its head line or the
-// reply field's end takes it (records/thread/card.ts, `ResolutionPress`), whose gesture
-// the view lands once it has drawn it (`Resolving`); null with no open thread.
+// reply field's end takes it (records/thread/card.ts, `ResolutionPress`); null with no
+// open thread.
 const resolutionPress = (thread            , reopen         ) =>
   !thread
     ? null
@@ -1521,13 +1517,7 @@ const resolutionPress = (thread            , reopen         ) =>
         id: thread.id,
         reopen,
         surface: PANEL,
-      }).pipe(
-        Command.map((attempt) =>
-          attempt === null
-            ? Component.noop
-            : FloatingPanelMessage.Resolving({ attempt }),
-        ),
-      );
+      });
 
 const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, () =>
   Effect.gen(function* () {
@@ -1974,7 +1964,6 @@ export const FloatingPanelView = (
         const press = resolutionPress($.reads.panel.thread, true);
         return press ? $.run(press) : $.model;
       },
-      Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
     },
     view: (h, model) => {
       const props = h.reads.panel;

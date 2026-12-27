@@ -11,13 +11,10 @@ from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
     leaf_page,
-    panel_settled,
     picture_flagged,
     rendered,
     wait_for_probe,
 )
-
-from leaf_dev.browser import open_questions
 
 # Two wrappers that generate no box, differing only in whether anything inside them
 # does. `#veiled` is a shape any page can write in a line — it is the control: the gate
@@ -38,16 +35,6 @@ ONE_QUESTION = (
     '<lf-option id="go-no" label="No"><strong>No</strong></lf-option>'
     "</lf-options></lf-group>"
 )
-
-
-def toggle_questions(page, open=True):
-    """Open the panel's Questions view from the icon, or close it by its ✕, and
-    wait for it to stand or go."""
-    if open:
-        open_questions(page)
-    else:
-        page.locator(".lf-fp-close").click()
-    panel_settled(page, open=open, view="work-list" if open else None)
 
 
 # Two sets, because pointing at a control and pressing it are different questions.
@@ -172,26 +159,6 @@ AIM_POINT = """(el) => {
 AIMED = (
     """() => document.querySelector("[data-lf-aimed]")?.closest("[id]")?.id ?? null"""
 )
-# A mark round a box, read off the box that draws it as its own outline (element-marks.css,
-# "Every runtime mark on a box is drawn by the box itself"): the outline's style, width,
-# colour and offset, whether the box cuts its band to brackets (`brackets`), the box's
-# border box (`box`) and `ring`, the rectangle the outline's outer edge stands on: the box
-# grown by its offset and width. Null where the box draws no outline.
-MARK = """(box) => {
-  const s = getComputedStyle(box);
-  if (s.outlineStyle === "none") return null;
-  const width = parseFloat(s.outlineWidth) || 0;
-  const offset = parseFloat(s.outlineOffset) || 0;
-  const r = box.getBoundingClientRect();
-  const grow = offset + width;
-  return {
-    style: s.outlineStyle, width, offset, color: s.outlineColor,
-    brackets: s.clipPath !== "none",
-    box: {left: r.left, top: r.top, right: r.right, bottom: r.bottom},
-    ring: {left: r.left - grow, top: r.top - grow, right: r.right + grow,
-           bottom: r.bottom + grow},
-  };
-}"""
 # The item the draft stands on, which is not always the element wearing the outline: a
 # mark hangs on the boxes its element shows through, and a display: contents wrapper shows
 # through its slots. Reading the raw id would say the promise was broken for every

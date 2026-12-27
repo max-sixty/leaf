@@ -515,16 +515,12 @@ def _touches(item, base):
 # A harness session states its identity in the environment, under names of its own
 # (`identityVariables` in server/agents/harnesses/). The suite is a Claude Code session,
 # which Leaf answers with wherever no nearer harness's process runs above the command, so
-# a test about a Codex session takes this away, and a test about no session at all takes
-# the whole set (`sessionless`).
-CLAUDE_IDENTITY = (
+# a test about no session at all takes the whole set away (`sessionless`).
+IDENTITY_VARIABLES = (
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_PID",
     "CLAUDE_JOB_DIR",
     "CLAUDE_CODE_HOST_SESSION_ID",
-)
-IDENTITY_VARIABLES = (
-    *CLAUDE_IDENTITY,
     "LEAF_SESSION_ID",
     "CODEX_THREAD_ID",
     "PI_SESSION_ID",
@@ -618,15 +614,6 @@ def sessionless(monkeypatch):
     """A command run from outside any harness session: a terminal, a login item."""
     for name in IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-
-
-@pytest.fixture
-def codex_env():
-    """The environment a Codex session's commands run in, for the tests that put
-    a real one above a leaf: everything this process holds but the Claude Code
-    identity, which `session_harness` answers with wherever no codex runs above
-    the command, as for a process the Codex task detaches."""
-    return {k: v for k, v in os.environ.items() if k not in CLAUDE_IDENTITY}
 
 
 def _retire(process: subprocess.Popen) -> None:

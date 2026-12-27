@@ -338,25 +338,14 @@ def b_tab(p: Person) -> None:
 
 
 @check
-def b_focus(p: Person) -> None:
-    """B, going to the button by Tab in focus mode."""
-    p.select("It holds eighty people", "It holds eighty people")
-    p.press("NVDA+Space")
-    for _ in range(6):
-        if "Comment" in p.press("Tab"):
-            break
-    p.press("Enter")
-    p.wait()
-
-
-@check
-def b_near(p: Person) -> None:
-    """B, where the group holds words and no control between them and the button."""
+def b_object(p: Person) -> None:
+    """B, by NVDA's object navigation, which leaves the selection and focus alone."""
     p.to("The piano", "h")
     p.select("The piano is out", "The piano is out")
-    p.press("NVDA+Space")
-    p.press("Tab")
-    p.press("Enter")
+    for key in ("numpad8", "numpad6", "numpad6", "numpad6"):
+        if "Comment" in p.press(f"NVDA+{key}"):
+            break
+    p.press("NVDA+numpadEnter")
     p.wait()
 
 

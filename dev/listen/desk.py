@@ -77,7 +77,12 @@ KEYS = {
     "plus": (0xBB, 0),
     "minus": (0xBD, 0),
     **{f"f{n}": (0x6F + n, 0) for n in range(1, 13)},
-    **{f"numpad{n}": (0x60 + n, 0) for n in range(10)},
+    # With Num Lock off, as NVDA's own numpad commands have it.
+    "numpad2": (0x28, 0),
+    "numpad4": (0x25, 0),
+    "numpad6": (0x27, 0),
+    "numpad8": (0x26, 0),
+    "numpadenter": (0x0D, EXTENDED),
 }
 
 

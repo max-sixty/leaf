@@ -569,7 +569,8 @@ export const AnchoredCommentBox = Html.component({
       // The box's place, whose keys work wherever the user is in it
       // (comment-destination.js, `boxKeys`).
       .attr(KEY_SCOPE, "comment-box")
-      // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
+      // A public part a theme restyles (server/source/css.ts, `restyleChromeCss`), its
+      // ground inside it.
       .attr("part", "comment-box")
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", floating ? undefined : "inline")

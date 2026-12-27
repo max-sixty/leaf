@@ -423,8 +423,9 @@ export async function pasteImage(field: Locator, png: Buffer): Promise<void> {
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
-/** Block `/api/state*` and `/api/drafts` on `page` before navigation until `restore()`. */
-export async function cutOff(page: Page): Promise<{ restore(): void }> {
+/** Block `/api/state*` and `/api/drafts` on `page` until `restore()`, and again after
+ *  `cut()`. */
+export async function cutOff(page: Page): Promise<{ restore(): void; cut(): void }> {
   let live = false;
   await page.route("**/api/state*", (route) =>
     live ? route.continue() : refuse(route),
@@ -435,6 +436,9 @@ export async function cutOff(page: Page): Promise<{ restore(): void }> {
   return {
     restore() {
       live = true;
+    },
+    cut() {
+      live = false;
     },
   };
 }

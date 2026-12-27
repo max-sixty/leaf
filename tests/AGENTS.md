@@ -45,6 +45,9 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
+- Server tests, which sit beside the code in `server/` and `worker/server/`: under 3 s,
+  every run, except those tagged `integration` (`server/AGENTS.md`, "Conventions"), which
+  run every four hours on `main` and on a pull request that changes their file.
 - `tests/e2e/phones/`: what people do with a phone, on a simulated iPhone and Android
   phone; nightly (`phone-suite`), and no change waits for it. A fault goes here only where
   it needs the phone's own keyboard, bars or finger.
@@ -63,9 +66,10 @@ every tier; both landing gates add the later-tier tests whose own source the cha
 edits (`--changed-since`, whose misses `pytest_collection_modifyitems` lists, with how
 to run offline).
 
-CLI output and agent-facing text are regtest recordings, normalized for temporary paths
-and ids but never for instruction text; after an intentional change, reset only the
-affected test (`--regtest-reset -n0 <node-id>`) and read the diff. Linux evidence comes
+Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
+temporary paths and ids but never for instruction text; after an intentional change,
+update only the affected test (`pnpm run test:server <file> -t <name> -u`) and read the
+diff. Linux evidence comes
 from the candidate's and base's GitHub Actions runs on Ubuntu 24.04; local Docker only
 reproduces a concrete Worker or container failure.
 
@@ -85,10 +89,10 @@ whole browser file, a tier, or the other engines on the head you hand over, disp
 `ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
 nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
-pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
-bundle lock check. The website's delivery checks (the site build and
-`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing
-they fail (`worker/README.md`, "Local development").
+pre-commit and pytest don't, which its `package.json` script lists. The website's
+delivery checks (the site build and `leaf-dev site verify website-worker`) run only in
+`publish-site`, which deploys nothing they fail (`worker/README.md`, "Local
+development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
@@ -98,7 +102,8 @@ no rerun: name it in the pull request as inherited, check that someone is fixing
 (`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
 
-Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
+Both gates leave most of `browser/`, `journeys/` and the server's `integration` tests to
+main's own runs. The maintainer
 decided this deliberately, because running every test on each change costs far too much.
 They also chose not to make `test` a required check on `main`. So a pull request may
 land green and break a test it never ran, and a red main is no reason to widen a change,
@@ -242,7 +247,8 @@ so that change reaches what is measured: an assertion that nothing moved spans a
 transition that would move without the rule. When a size transition can run in both
 directions, test both growing and shrinking, since the two directions expose different
 faults (such as unclipped overflow while growing, or a size cap clamping the first frame
-while shrinking). `test_page_fixture_renders` runs every authored page through the render
+while shrinking). `tests/e2e/journeys/render-check-fixtures.spec.ts` runs every authored
+page through the render
 check and its journeys, so a new widget or page needs no case of its own, and a new
 surface or typed box joins a journey by its keys or route. A sweep over controls pins
 the ids or count it walks, before and after any reload, and asserts that the set is

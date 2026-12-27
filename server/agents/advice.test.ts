@@ -139,7 +139,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(heard(said), []);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -200,7 +200,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(yield* check, []);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -313,7 +313,7 @@ describe("agents/advice", () => {
           ]);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -379,7 +379,7 @@ describe("agents/advice", () => {
           );
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -432,7 +432,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(heard(yield* run("page", "check", page)), []);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -454,7 +454,7 @@ describe("agents/advice", () => {
           assert.notProperty(refused, "findings");
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -493,7 +493,7 @@ describe("agents/advice", () => {
           yield* refused;
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live("advises on a message's HTML as it posts", () =>
@@ -624,6 +624,6 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(yield* heardMarked, [true]);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 });

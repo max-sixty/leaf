@@ -230,13 +230,16 @@ const reasonOf = (reason: unknown) =>
   reason instanceof Error ? reason.message : String(reason);
 const attempt = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: reasonOf });
-// Each comparison waits for the last, and then for a frame to draw what asked for it.
+// Each comparison waits for the last to end, wanted or not, and then for a frame to draw
+// what asked for it.
 const comparing = Semaphore.makeUnsafe(1);
 const drawnFrame = Effect.callback<void>((resume) => {
   nextFrame(() => nextFrame(() => resume(Effect.void)));
 });
 const inTurn = <A>(work: () => Promise<A>) =>
-  comparing.withPermit(Effect.andThen(drawnFrame, attempt(work)));
+  comparing.withPermit(
+    Effect.andThen(drawnFrame, Effect.uninterruptible(attempt(work))),
+  );
 
 type Images = [HTMLImageElement, HTMLImageElement];
 const imageUrl = (source: string) =>

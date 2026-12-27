@@ -1240,7 +1240,7 @@ const enterReference = async (tab: Tab): Promise<Goals> => {
     await openReference(tab);
     await until(tab.page, referenceOpenFn, "the command reference never opened");
   }
-  await tab.page.locator(".lf-command-reference-search").focus();
+  await tab.page.locator(".lf-command-reference-search input").focus();
   await tab.page.keyboard.press("ControlOrMeta+a");
   await tab.page.keyboard.press("Backspace");
   await tab.quiet(600);

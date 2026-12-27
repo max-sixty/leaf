@@ -1497,18 +1497,19 @@ export const Playground = Html.component({
 }).make({
   init: ({ props }) => {
     const held = heldIn(props);
+    const mine = held?.mine ?? tunedIn(props.state);
     return {
       fields: [],
       seen: 0,
       sampleFocused: false,
       needs: false,
       buttons: [],
-      mine: held?.mine ?? tunedIn(props.state),
+      mine,
       acted: false,
       logged: held?.logged ?? tunedIn(props.state),
       sent: null,
       unsent: Boolean(held),
-      had: {},
+      had: mine,
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,

@@ -216,56 +216,69 @@ describe("Anchor & thread-projection journeys", () => {
       }),
     ));
 
-  it("lets an agent reply detach and reattach a thread while refusing colliding ids", () =>
-    J.withJourneyPage("leaf-detach-", (c) =>
-      Effect.gen(function* () {
-        yield* c.writeHtml(MOVE_V1);
-        yield* c.stamp("first");
-        const root = yield* cmt(c, "Why?", { quote: "The retry starts here." });
-        yield* c.writeHtml(MOVE_V2);
-        yield* expectRefusedReply(
-          c,
-          yield* c.reply(root.id, diagReply("flow"), "--detach"),
-          TAKEN_MSG,
-          "flow",
-        );
+  it(
+    "lets an agent reply detach and reattach a thread while refusing colliding ids",
+    { tags: ["integration"] },
+    () =>
+      J.withJourneyPage("leaf-detach-", (c) =>
+        Effect.gen(function* () {
+          yield* c.writeHtml(MOVE_V1);
+          yield* c.stamp("first");
+          const root = yield* cmt(c, "Why?", { quote: "The retry starts here." });
+          yield* c.writeHtml(MOVE_V2);
+          yield* expectRefusedReply(
+            c,
+            yield* c.reply(root.id, diagReply("flow"), "--detach"),
+            TAKEN_MSG,
+            "flow",
+          );
 
-        const det = yield* c.replyJson(root.id, "Removed.", "--detach");
-        expect([det.revision, det.anchor]).toEqual([2, null]);
-        const evs = yield* c.events();
-        expect(
-          eventRecordError(
-            "reply",
-            evs.find((e) => e.id === det.id)!,
-          ),
-        ).toBeNull();
-        expect((yield* stateOf(c.pageDir)).threads).toEqual([
-          threadRow(root.id, null, [root.id, det.id]),
-        ]);
-        expect((evs.find((e) => e.id === root.id) as any).anchor).toEqual(
-          (root as any).anchor,
-        );
-        yield* okCheck(c);
-        yield* c.replyOk(root.id, "Reattached.", "--element", "flow");
-        expect((yield* stateOf(c.pageDir)).threads[0]?.anchor).toEqual({
-          element: "flow",
-        });
-      }),
-    ));
+          const det = yield* c.replyJson(root.id, "Removed.", "--detach");
+          expect([det.revision, det.anchor]).toEqual([2, null]);
+          const evs = yield* c.events();
+          expect(
+            eventRecordError(
+              "reply",
+              evs.find((e) => e.id === det.id)!,
+            ),
+          ).toBeNull();
+          expect((yield* stateOf(c.pageDir)).threads).toEqual([
+            threadRow(root.id, null, [root.id, det.id]),
+          ]);
+          expect((evs.find((e) => e.id === root.id) as any).anchor).toEqual(
+            (root as any).anchor,
+          );
+          yield* okCheck(c);
+          yield* c.replyOk(root.id, "Reattached.", "--element", "flow");
+          expect((yield* stateOf(c.pageDir)).threads[0]?.anchor).toEqual({
+            element: "flow",
+          });
+        }),
+      ),
+  );
 
-  it("refuses reply markup ids that collide with a prospective revision's new elements", () =>
-    J.withJourneyPage("leaf-prospective-", (c) =>
-      Effect.gen(function* () {
-        yield* c.stamp("first");
-        const root = yield* cmt(c, "Move.", { element: "backfill-first" });
-        yield* c.writeHtml(
-          J.PAGE.replace("</section>", '<p id="answer">Revised.</p></section>'),
-        );
-        const mv = yield* c.reply(root.id, diagReply("answer"), "--element", "answer");
-        yield* expectRefusedReply(c, mv, TAKEN_MSG, "answer");
-        yield* okCheck(c);
-      }),
-    ));
+  it(
+    "refuses reply markup ids that collide with a prospective revision's new elements",
+    { tags: ["integration"] },
+    () =>
+      J.withJourneyPage("leaf-prospective-", (c) =>
+        Effect.gen(function* () {
+          yield* c.stamp("first");
+          const root = yield* cmt(c, "Move.", { element: "backfill-first" });
+          yield* c.writeHtml(
+            J.PAGE.replace("</section>", '<p id="answer">Revised.</p></section>'),
+          );
+          const mv = yield* c.reply(
+            root.id,
+            diagReply("answer"),
+            "--element",
+            "answer",
+          );
+          yield* expectRefusedReply(c, mv, TAKEN_MSG, "answer");
+          yield* okCheck(c);
+        }),
+      ),
+  );
 
   it("reparents open threads and reactions when sectioned quotes change", () =>
     J.withJourneyPage("leaf-reparent-", (c) =>
@@ -410,54 +423,58 @@ describe("Anchor & thread-projection journeys", () => {
       }),
     ));
 
-  it("enforces message id-pool, split-pre, and inline-tag rules", () =>
-    J.withJourneyPage("leaf-msg-rules-", (c) =>
-      Effect.gen(function* () {
-        yield* c.stamp("first");
-        const q =
-          'Pick:\n\n<lf-group id="q1-decision" label="Pick">\n<h3 id="q1-h">Pick</h3>\n<lf-options id="q1"><lf-option id="q1-a" label="A"><strong>A</strong> <span id="thread-label">L</span></lf-option></lf-options>\n</lf-group>';
-        yield* cmt(c, q, { quote: "Ship dark" });
-        yield* appendRawRecord(c.pageDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          attention: true,
-          text: "hm",
-        });
-        const ref = yield* J.responseRef(c.pageDir, "c1");
-        for (const id of ["q1", "thread-label"]) {
-          const text = `See:\n\n<lf-diagram id="${id}">\n<pre>graph LR\n  A --> B</pre></lf-diagram>`;
-          const cl = yield* c.cli(["thread", "reply", "--done", ref, "--text", text]);
-          expect(cl.exitCode).not.toBe(0);
-          expect(`${cl.stdout}${cl.stderr}`).toContain(id);
-        }
-        const code = "def a():\n    return 1\n\ndef b():\n    return 2";
-        for (const sp of [code, "steps:\n\n- build\n- ship"]) {
-          const body = `H:\n\n<lf-code id="split">\n<pre>${sp}</pre>\n</lf-code>`;
-          const err = yield* cmt(c, body).pipe(Effect.flip);
+  it(
+    "enforces message id-pool, split-pre, and inline-tag rules",
+    { tags: ["integration"] },
+    () =>
+      J.withJourneyPage("leaf-msg-rules-", (c) =>
+        Effect.gen(function* () {
+          yield* c.stamp("first");
+          const q =
+            'Pick:\n\n<lf-group id="q1-decision" label="Pick">\n<h3 id="q1-h">Pick</h3>\n<lf-options id="q1"><lf-option id="q1-a" label="A"><strong>A</strong> <span id="thread-label">L</span></lf-option></lf-options>\n</lf-group>';
+          yield* cmt(c, q, { quote: "Ship dark" });
+          yield* appendRawRecord(c.pageDir, {
+            kind: "comment",
+            id: "c1",
+            author: "user",
+            revision: 1,
+            attention: true,
+            text: "hm",
+          });
+          const ref = yield* J.responseRef(c.pageDir, "c1");
+          for (const id of ["q1", "thread-label"]) {
+            const text = `See:\n\n<lf-diagram id="${id}">\n<pre>graph LR\n  A --> B</pre></lf-diagram>`;
+            const cl = yield* c.cli(["thread", "reply", "--done", ref, "--text", text]);
+            expect(cl.exitCode).not.toBe(0);
+            expect(`${cl.stdout}${cl.stderr}`).toContain(id);
+          }
+          const code = "def a():\n    return 1\n\ndef b():\n    return 2";
+          for (const sp of [code, "steps:\n\n- build\n- ship"]) {
+            const body = `H:\n\n<lf-code id="split">\n<pre>${sp}</pre>\n</lf-code>`;
+            const err = yield* cmt(c, body).pipe(Effect.flip);
+            expect(
+              err._tag === "RefusedError" &&
+                err.findings?.some((f) => f.code === "split-pre"),
+            ).toBe(true);
+          }
+          const validMsgs = [
+            `<lf-code id="fenced">\n\n\`\`\`python\n${code}\n\`\`\`\n\n</lf-code>`,
+            `<lf-code id="own-line">\n\n<pre>${code}</pre>\n\n</lf-code>`,
+          ];
+          for (const k of validMsgs) {
+            expect(messageMarkup(k)).toContain(code);
+            yield* cmt(c, `H:\n\n${k}`);
+          }
+          const inl = (s: string) =>
+            `<lf-code id="snippet">${s}<pre><code class="language-python">print(1)</code></pre></lf-code>`;
+          const unc = yield* cmt(c, `H:\n\n${inl("")}`).pipe(Effect.flip);
           expect(
-            err._tag === "RefusedError" &&
-              err.findings?.some((f) => f.code === "split-pre"),
-          ).toBe(true);
-        }
-        const validMsgs = [
-          `<lf-code id="fenced">\n\n\`\`\`python\n${code}\n\`\`\`\n\n</lf-code>`,
-          `<lf-code id="own-line">\n\n<pre>${code}</pre>\n\n</lf-code>`,
-        ];
-        for (const k of validMsgs) {
-          expect(messageMarkup(k)).toContain(code);
-          yield* cmt(c, `H:\n\n${k}`);
-        }
-        const inl = (s: string) =>
-          `<lf-code id="snippet">${s}<pre><code class="language-python">print(1)</code></pre></lf-code>`;
-        const unc = yield* cmt(c, `H:\n\n${inl("")}`).pipe(Effect.flip);
-        expect(unc._tag === "RefusedError" && unc.findings?.map((f) => f.code)).toEqual(
-          ["unclosed"],
-        );
-        yield* cmt(c, `H:\n\n${inl("\n")}`);
-      }),
-    ));
+            unc._tag === "RefusedError" && unc.findings?.map((f) => f.code),
+          ).toEqual(["unclosed"]);
+          yield* cmt(c, `H:\n\n${inl("\n")}`);
+        }),
+      ),
+  );
 
   it("names each thread whose words a bound file dropped until a reply places or resolves it", () =>
     J.withJourneyPage("leaf-bound-file-drop-", (c) =>

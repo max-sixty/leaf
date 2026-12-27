@@ -14,7 +14,7 @@ From a clean checkout, with this folder's branch fetched as `PAIRS`:
       .config/playwright.config.ts --project=$p --trace off --fully-parallel --workers=4; done
     node tests/e2e/pairs/table.ts
 
-On four CPUs, Chromium's 4,400 pairs take about two and a half hours, and each of the
+On four CPUs, Chromium's 6,500 pairs take about four hours, and each of the
 others about as long. `PAIRS_ROW` and `PAIRS_COLUMN` are patterns that play some of them,
 and a later play of a pair replaces the earlier. `PAIRS_SHOTS` names a folder for pictures.
 

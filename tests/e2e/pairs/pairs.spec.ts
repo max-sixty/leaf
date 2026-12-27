@@ -8,10 +8,11 @@ import { LEAF, RESTARTED } from "./arrivals/leaf.ts";
 import { play, record } from "./matrix.ts";
 import { ANSWERS } from "./places/answers.ts";
 import { HANDS } from "./places/hands.ts";
+import { OPENED } from "./places/opened.ts";
 import { TALK } from "./places/talk.ts";
 import { WRITING } from "./places/writing.ts";
 
-const PLACES = [...TALK, ...WRITING, ...ANSWERS, ...HANDS];
+const PLACES = [...TALK, ...WRITING, ...ANSWERS, ...HANDS, ...OPENED];
 const ARRIVALS = [...LEAF, ...AGENT, ...DEVICE_WORDS, ...DEVICE_ANSWERS];
 
 const chosen = <T extends { readonly name: string }>(
@@ -29,7 +30,9 @@ for (const place of chosen(PLACES, process.env["PAIRS_ROW"])) {
   for (const arrival of chosen(ARRIVALS, process.env["PAIRS_COLUMN"])) {
     for (const words of place.types === false
       ? (["begun"] as const)
-      : (["empty", "begun"] as const)) {
+      : place.opened
+        ? (["empty"] as const)
+        : (["empty", "begun"] as const)) {
       test(`${place.name} × ${arrival.name} × ${words}`, async ({
         page,
         browser,

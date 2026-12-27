@@ -6,7 +6,7 @@
  *  looking at moved. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Browser, Page } from "playwright/test";
+import { type Browser, expect, type Page } from "playwright/test";
 import { reviseSource } from "../harness/actions.ts";
 import { openPage, rendered, roundTrip, told } from "../harness/waits.ts";
 import { takeBrowserErrors } from "../harness/watches.ts";
@@ -102,6 +102,9 @@ export interface Place {
   first?(rig: Rig): Promise<void>;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
+  /** Whether an opening gives the box its caret, with no press or key in the box itself
+   *  (`places/opened.ts`), so that only the empty box is played. */
+  readonly opened?: boolean;
   /** Whether the box writes what they type in lower case itself, as Trees' search does. */
   readonly lowercases?: boolean;
   /** Whether a mouse button is down here, so that nothing else can be done by hand. */
@@ -245,7 +248,26 @@ const KEYS = `(() => {
     seen.push(record);
     setTimeout(() => { record.stopped = event.defaultPrevented; });
   }, true);
+  addEventListener("pointerdown", (event) => {
+    if (event.isTrusted && event.composedPath().some(box)) window.lfPairPressed = true;
+  }, true);
 })();`;
+
+/** Forgets the keys and presses so far. */
+export const untouched = (page: Page): Promise<void> =>
+  page.evaluate("void (window.lfPairKeys.length = 0, window.lfPairPressed = false)");
+/** Whether the caret is in a box, and what keys and presses a box has had since. */
+const CARET = `({
+  in: (${DEEP})()?.matches("${WORDS}") ?? false,
+  keys: window.lfPairKeys.filter(({ box }) => box).map(({ key }) => key).join(" "),
+  pressed: window.lfPairPressed,
+})`;
+
+/** Waits until an opening has put the caret in a box, with no press or key in it. */
+export const caretGiven = (page: Page): Promise<void> =>
+  expect
+    .poll(() => page.evaluate(CARET))
+    .toEqual({ in: true, keys: "", pressed: false });
 
 const FIELDS = `(() => {
   const deep = ${DEEP};

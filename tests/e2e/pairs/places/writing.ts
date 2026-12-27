@@ -96,7 +96,12 @@ function draft(
       const last = (await served.readEvents()).findLast(
         (event) => event["verb"] === "edit",
       );
-      return (last?.["detail"] as { value: string }).value;
+      // Where both devices changed a sentence, the save gives the agent the other's too.
+      const { value, unmerged = [] } = last?.["detail"] as {
+        value: string;
+        unmerged?: { now: string }[];
+      };
+      return [value, ...unmerged.map(({ now }) => now)].join("\n");
     },
   };
 }

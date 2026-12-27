@@ -108,6 +108,27 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "comment on a line of a diff" &&
     arrival === "new data" &&
     verdict === "kept",
+  "a card that they only opened closes as another device resolves its thread": ({
+    place,
+    arrival,
+    verdict,
+  }) =>
+    place.startsWith("reply in a card") &&
+    /^(resolves|reopens) the thread there$/.test(arrival) &&
+    verdict === "lost",
+  "a thread that the agent hasn't answered goes as another device takes its comment back":
+    ({ place, arrival, verdict }) =>
+      place.endsWith("unanswered") &&
+      arrival === "deletes the thread's comment there" &&
+      verdict === "lost",
+  "a reply in a diff goes with its thread into the panel or a card, with its words": ({
+    place,
+    arrival,
+    verdict,
+  }) =>
+    place.startsWith("reply on a line of a diff") &&
+    /^(removes the block|suggests|moves the thread|window)/.test(arrival) &&
+    verdict === "kept",
   "a reply in a card goes into the panel, with its words, as what it is about leaves the page or the window has no room beside it":
     ({ place, arrival, verdict }) =>
       place.startsWith("reply in a card") &&

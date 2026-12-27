@@ -113,8 +113,7 @@ export const declarationFor = (
  *  server/source/registry.ts does), its contract, and, for an input `Seat` delivers as
  *  a prop, the place in that value the widget's module selects from them (`select`,
  *  `[]` for the whole value); or null where markup binds it to nothing. Delivery and
- *  readiness (`host/data.ts`) and revision matching (`records/source-revision.ts`,
- *  `drawnAnew`) both read this one answer. */
+ *  readiness (`host/data.ts`) both read this one answer. */
 
 
 

@@ -273,7 +273,7 @@ import {
   cardsDrawnAtom,
   FloatingThread,
   ThreadCard,
-
+  ThreadCardEvents,
 } from "../../records/thread/card.js";
 
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
@@ -397,12 +397,8 @@ const MarginCardMessage = UiSchema.TaggedEnum({
     snapshot: Schema.declare((value)                          => isObject(value)),
   },
   FadeFinished: {},
-  Stepped: { delta: Schema.Literals([-1, 1]) },
-  OpenedInPanel: { id: Schema.String },
-  Dismissed: {},
-  // What the thread's reply box holds changed, which the line the card keeps still
-  // may follow (`keptLine`).
-  ReplyChanged: {},
+  // What the thread the card draws said (`actOn`).
+  Heard: { event: ThreadCardEvents },
   MovedFocus: { first: Schema.Boolean },
   PressedKey: { command: Schema.String },
 });
@@ -799,18 +795,15 @@ export function createMarginCard({
             Effect.gen(function* () {
               // Whether focus stands on the card's first stop, which its keys read
               // (`cardKeys`).
-              yield* Effect.acquireRelease(
-                Effect.sync(() => {
-                  const moved = (node                ) =>
-                    Queue.offerUnsafe(
-                      queue,
-                      MarginCardMessage.MovedFocus({ first: firstIn(card, node) }),
-                    );
-                  moved(focused(readAtom));
-                  return onCurrentLocation((node) => moved(node));
-                }),
-                (stop) => Effect.sync(() => stop()),
-              );
+              yield* registered(() => {
+                const moved = (node                ) =>
+                  Queue.offerUnsafe(
+                    queue,
+                    MarginCardMessage.MovedFocus({ first: firstIn(card, node) }),
+                  );
+                moved(focused(readAtom));
+                return onCurrentLocation((node) => moved(node));
+              });
               // The opacity fade-out wait on `<aside>`. Reopening while fading replaces
               // `currentFade` and cancels completion.
               let currentFade                   = null;
@@ -1026,13 +1019,7 @@ export function createMarginCard({
                 const created                   = {
                   threadKey: key,
                   arriving: true,
-                  sent: origin
-                    ? {
-                        fromEnd: origin.fromEnd,
-                        field: origin.field,
-                        width: origin.width,
-                      }
-                    : null,
+                  sent: origin,
                   positionFrame: 0,
                   withheldFocus: null,
                   side: commentPlacement(),
@@ -1516,47 +1503,38 @@ export function createMarginCard({
       ),
   );
 
-  // The card's own acts on the margin and the opening.
+  // What the card does on the margin and the opening for what its thread said.
   const Act = Command.make(
     "MarginCard.act",
-    {
-      args: {
-        act: Schema.Literals(["step-back", "step-on", "dismiss", "left", "reply"]),
-      },
-    },
-    ({ act }) =>
+    { args: { event: ThreadCardEvents } },
+    ({ event }) =>
       Effect.sync(() => {
-        actOn(act);
+        actOn(event);
         return Component.noop;
       }),
   );
-  function actOn(act                                                        ) {
-    switch (act) {
-      case "step-back":
-      case "step-on":
-        return stepPreviewThread(act === "step-back" ? -1 : 1);
-      case "dismiss":
+  function actOn(event                  ) {
+    switch (event._tag) {
+      case "Stepped":
+        return stepPreviewThread(event.delta);
+      case "Dismissed":
         return dismiss();
-      // The reading moved the card's thread elsewhere (`close`); a place the margin
-      // has yet to draw the row of stays.
-      case "left":
-        if (!placedNow()) close();
-        return;
-      // The card places again in the next frame (`CardMount`).
-      case "reply":
-        invalidate(roomMoved);
-        return;
+      // The panel takes the thread, and the card goes as the reading moves it.
+      case "OpenedInPanel":
+        return openInPanel(event.id);
+      // The line the card keeps still may follow what the reply box holds (`keptLine`),
+      // so the card places again in the next frame (`CardMount`).
+      case "ReplyChanged":
+        return invalidate(roomMoved);
     }
   }
-  // The panel takes the thread, and the card goes as the reading moves it.
-  const OpenInPanel = Command.make(
-    "MarginCard.openInPanel",
-    { args: { id: Schema.String } },
-    ({ id }) =>
-      Effect.sync(() => {
-        openInPanel(id);
-        return Component.noop;
-      }),
+  // The reading moved the card's thread elsewhere (`close`); a place the margin has yet
+  // to draw the row of stays.
+  const Retire = Command.make("MarginCard.retire", { args: {} }, () =>
+    Effect.sync(() => {
+      if (!placedNow()) close();
+      return Component.noop;
+    }),
   );
   // Shift+Tab from the card's first stop goes back onto the entry it hangs from
   // (`cardKeys`).
@@ -1593,18 +1571,12 @@ export function createMarginCard({
     update: {
       Opened: ($) => $.evolve({ fading: null }),
       Closing: ($, { snapshot }) =>
-        $.evolve({ fading: snapshot })
-          .run(Act.make({ act: "left" }))
-          .run(LeaveCard.make({})),
+        $.evolve({ fading: snapshot }).run(Retire.make({})).run(LeaveCard.make({})),
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
           ? $.model
           : $.evolve({ fading: null }),
-      Stepped: ($, { delta }) =>
-        $.run(Act.make({ act: delta < 0 ? "step-back" : "step-on" })),
-      OpenedInPanel: ($, { id }) => $.run(OpenInPanel.make({ id })),
-      Dismissed: ($) => $.run(Act.make({ act: "dismiss" })),
-      ReplyChanged: ($) => $.run(Act.make({ act: "reply" })),
+      Heard: ($, { event }) => $.run(Act.make({ event })),
       MovedFocus: ($, { first }) =>
         first === $.model.first ? $.model : $.evolve({ first }),
       // A press the card's keys still offer.
@@ -1678,24 +1650,8 @@ export function createMarginCard({
                               line: active.line,
                               region: "margin-thread",
                             },
-                            onEmit: (event                  ) => {
-                              switch (event._tag) {
-                                case "Stepped":
-                                  return MarginCardMessage.Stepped({
-                                    delta: event.delta,
-                                  });
-                                case "OpenedInPanel":
-                                  return MarginCardMessage.OpenedInPanel({
-                                    id: event.id,
-                                  });
-                                case "Dismissed":
-                                  return MarginCardMessage.Dismissed();
-                                case "ReplyChanged":
-                                  return MarginCardMessage.ReplyChanged();
-                                default:
-                                  return undefined;
-                              }
-                            },
+                            onEmit: (event                  ) =>
+                              MarginCardMessage.Heard({ event }),
                           }),
                         ),
                       )

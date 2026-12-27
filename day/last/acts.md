@@ -195,3 +195,185 @@
 191. 14:40:14.399 rig: an answer typed in own words, then changed in chat new
 192. 14:40:31.440 rig: an answer typed in own words, then changed in chat old
 193. 14:40:43.745 rig: an answer typed in own words, then changed in chat new
+194. 14:41:01.433 phone: select words
+195. 14:41:03.310 phone: half a comment on words
+196. 14:41:04.039 phone: scroll the box out of the window
+197. 14:41:06.730 phone: change tab mid-sentence
+198. 14:41:19.409 phone: open the thread with the kept words
+199. 14:41:20.303 phone: empty it
+200. 14:41:34.055 phone: select words
+201. 14:41:36.133 phone: half a comment on words Claude is about to change
+202. 14:42:15.846 phone: scroll the box away and type on
+203. 14:42:17.733 phone: turn it and back, typing
+204. 14:42:19.593 phone: open the newer version with half a comment
+205. 14:42:39.063 rig phone: Back out of page search new
+206. 14:42:43.571 rig phone: close page search new
+207. 14:42:54.208 rig phone: Back out of page search old
+208. 14:42:55.848 phone: send it
+209. 14:43:14.873 rig phone: Back out of page search new
+210. 14:43:23.478 rig: Back out of page search for Sources new
+211. 14:43:25.971 rig: Back out of page search for ford new
+212. 14:43:37.638 rig: Back out of page search for Sources old
+213. 14:43:43.485 rig: Back out of page search for ford old
+214. 14:43:54.413 phone: resolve the thread by the tick
+215. 14:43:55.901 phone: menu 
+216. 14:43:58.417 phone: menu Undo: commented “Steadily is not how I would”
+217. 14:44:01.169 phone: menu Undo: commented “Say who made the map and when”
+218. 14:44:09.367 phone: Undo from the menu again
+219. 14:44:19.740 phone: open a circle's thread on the map
+220. 14:44:37.489 phone: see it on the draft it was drawn on
+221. 14:44:40.047 phone: Back
+222. 14:44:49.822 phone: see it on the draft it was drawn on
+223. 14:44:52.733 phone: Back
+224. 14:45:13.217 rig: pick Red in one tab, Blue in another new
+225. 14:45:14.932 rig: undo in the first tab
+226. 14:45:16.000 rig: undo again
+227. 14:45:16.722 rig: undo once too often
+228. 14:45:18.072 rig: undo in the second tab
+229. 14:45:21.884 rig: pick in tab 2, comment in tab 1
+230. 14:45:22.910 rig: undo the comment
+231. 14:45:43.959 rig: select words, w, circle them, write, send new
+232. 14:45:45.267 rig: Select mode
+233. 14:45:47.176 rig: Select mode, press a row, write at once, send new
+234. 14:45:48.238 rig: Select mode, half a comment
+235. 14:45:50.617 rig: search, n n n N, with a comment half-written new
+236. 14:45:51.021 rig: close the search by its cross
+237. 14:45:53.358 rig: gi, finish and send
+238. 14:46:16.292 rig: comment by c, interrupted twice (4,4) new
+239. 14:46:19.810 rig: comment by c, interrupted twice (3,1) new
+240. 14:46:22.613 rig: comment by c, interrupted twice (3,2) new
+241. 14:46:25.108 rig: comment by c, interrupted twice (2,2) new
+242. 14:46:27.810 rig: comment by alt, interrupted twice (5,1) new
+243. 14:46:30.936 rig: comment by c, interrupted twice (0,3) new
+244. 14:46:33.475 rig: comment by alt, interrupted twice (3,7) new
+245. 14:46:36.159 rig: comment by s, interrupted twice (4,7) new
+246. 14:46:38.670 rig: comment by s, interrupted twice (0,0) new
+247. 14:46:41.390 rig: comment by s, interrupted twice (4,2) new
+248. 14:46:44.165 rig: comment by c, interrupted twice (2,2) new
+249. 14:46:47.234 rig: comment by c, interrupted twice (5,1) new
+250. 14:46:49.685 rig: comment by s, interrupted twice (7,3) new
+251. 14:46:52.699 rig: comment by alt, interrupted twice (0,3) new
+252. 14:46:56.153 rig: comment by s, interrupted twice (3,7) new
+253. 14:46:58.560 rig: comment by s, interrupted twice (2,2) new
+254. 14:47:01.075 rig: comment by alt, interrupted twice (7,2) new
+255. 14:47:03.789 rig: comment by s, interrupted twice (2,5) new
+256. 14:47:07.083 rig: comment by alt, interrupted twice (4,4) new
+257. 14:47:10.419 rig: comment by c, interrupted twice (4,4) new
+258. 14:47:12.815 rig: comment by c, interrupted twice (6,1) new
+259. 14:47:15.497 rig: comment by alt, interrupted twice (4,4) new
+260. 14:47:18.526 rig: comment by s, interrupted twice (3,7) new
+261. 14:47:20.718 rig: comment by s, interrupted twice (2,2) new
+262. 14:47:23.787 rig: comment by s, interrupted twice (7,6) new
+263. 14:47:26.791 rig: comment by s, interrupted twice (4,0) new
+264. 14:47:29.199 rig: comment by s, interrupted twice (2,2) new
+265. 14:47:32.530 rig: comment by c, interrupted twice (1,4) new
+266. 14:48:12.807 rig: Escape and gi straight after, over and over new
+267. 14:49:46.085 rig: Escape and gi straight after, x48 new firefox
+268. 14:51:19.037 rig: Escape and gi as a version lands, x37 new firefox
+269. 14:51:31.573 rig: comment by c, interrupted twice (4,4) new
+270. 14:51:35.001 rig: comment by c, interrupted twice (3,1) new
+271. 14:51:37.714 rig: comment by c, interrupted twice (3,2) new
+272. 14:51:40.127 rig: comment by c, interrupted twice (2,2) new
+273. 14:51:42.643 rig: comment by alt, interrupted twice (5,1) new
+274. 14:51:45.683 rig: comment by c, interrupted twice (0,3) new
+275. 14:51:48.080 rig: comment by alt, interrupted twice (3,7) new
+276. 14:51:50.579 rig: comment by s, interrupted twice (4,7) new
+277. 14:51:53.017 rig: comment by s, interrupted twice (0,0) new
+278. 14:51:55.675 rig: comment by s, interrupted twice (4,2) new
+279. 14:51:58.427 rig: comment by c, interrupted twice (2,2) new
+280. 14:52:01.650 rig: comment by c, interrupted twice (5,1) new
+281. 14:52:03.942 rig: comment by s, interrupted twice (7,3) new
+282. 14:52:06.704 rig: comment by alt, interrupted twice (0,3) new
+283. 14:52:10.105 rig: comment by s, interrupted twice (3,7) new
+284. 14:52:12.503 rig: comment by s, interrupted twice (2,2) new
+285. 14:52:14.817 rig: comment by alt, interrupted twice (7,2) new
+286. 14:52:17.263 rig: comment by s, interrupted twice (2,5) new
+287. 14:52:20.440 rig: comment by alt, interrupted twice (4,4) new
+288. 14:52:23.658 rig: comment by c, interrupted twice (4,4) new
+289. 14:52:26.054 rig: comment by c, interrupted twice (6,1) new
+290. 14:52:28.785 rig: comment by alt, interrupted twice (4,4) new
+291. 14:52:31.909 rig: comment by s, interrupted twice (3,7) new
+292. 14:52:34.204 rig: comment by s, interrupted twice (2,2) new
+293. 14:52:37.292 rig: comment by s, interrupted twice (7,6) new
+294. 14:52:40.348 rig: comment by s, interrupted twice (4,0) new
+295. 14:52:42.685 rig: comment by s, interrupted twice (2,2) new
+296. 14:52:45.860 rig: comment by c, interrupted twice (1,4) new
+297. 14:52:48.661 rig: comment by alt, interrupted twice (1,1) new
+298. 14:52:58.297 rig: comment by alt, interrupted twice (3,6) new
+299. 14:53:01.099 rig: comment by s, interrupted twice (1,1) new
+300. 14:53:03.793 rig: comment by s, interrupted twice (4,4) new
+301. 14:53:06.209 rig: comment by alt, interrupted twice (7,7) new
+302. 14:53:08.729 rig: comment by s, interrupted twice (3,6) new
+303. 14:53:12.128 rig: comment by c, interrupted twice (5,1) new
+304. 14:53:14.888 rig: comment by s, interrupted twice (4,4) new
+305. 14:53:17.073 rig: comment by alt, interrupted twice (2,2) new
+306. 14:53:20.135 rig: comment by alt, interrupted twice (0,0) new
+307. 14:53:23.556 rig: comment by alt, interrupted twice (3,4) new
+308. 14:53:26.769 rig: comment by c, interrupted twice (3,7) new
+309. 14:53:29.276 rig: comment by c, interrupted twice (2,2) new
+310. 14:53:31.947 rig: comment by c, interrupted twice (1,1) new
+311. 14:53:35.160 rig: comment by alt, interrupted twice (5,4) new
+312. 14:53:37.855 rig: comment by s, interrupted twice (3,2) new
+313. 14:53:40.488 rig: comment by s, interrupted twice (0,0) new
+314. 14:53:42.793 rig: comment by s, interrupted twice (2,2) new
+315. 14:53:45.187 rig: comment by c, interrupted twice (2,2) new
+316. 14:53:47.483 rig: comment by s, interrupted twice (1,1) new
+317. 14:53:50.541 rig: comment by c, interrupted twice (2,5) new
+318. 14:53:53.252 rig: comment by c, interrupted twice (0,0) new
+319. 14:53:55.680 rig: comment by alt, interrupted twice (0,0) new
+320. 14:53:58.154 rig: comment by alt, interrupted twice (6,5) new
+321. 14:54:00.803 rig: comment by alt, interrupted twice (5,4) new
+322. 14:54:03.141 rig: comment by alt, interrupted twice (7,7) new
+323. 14:54:06.364 rig: comment by c, interrupted twice (4,4) new
+324. 14:54:09.429 rig: comment by s, interrupted twice (4,4) new
+325. 14:54:12.300 rig: comment by c, interrupted twice (1,1) new
+326. 14:54:14.244 rig: comment by s, interrupted twice (6,6) new
+327. 14:55:33.858 rig: comment by s, interrupted twice (15w196,0P. Three ver,26w52,0P. Three ver) new
+328. 14:55:36.410 rig: comment by s, interrupted twice (11w185,0TR. Mill pat,28w73,0TR. Mill pat) new
+329. 14:55:39.082 rig: comment by s, interrupted twice (15w26,0TR. Mill pat,27w85,0TR. Mill pat) new
+330. 14:55:41.674 rig: comment by s, interrupted twice (11w98,0P. Three ver,26w2,0P. Three ver) new
+331. 14:55:44.205 rig: comment by s, interrupted twice (9w160,0P. The lane ,26w8,0P. The lane ) new
+332. 14:55:46.479 rig: comment by s, interrupted twice (11w63,0TR. Quarry l,27w7,0TR. Quarry l) new
+333. 14:55:48.895 rig: comment by s, interrupted twice (15w54,0TR. Mill pat,25w140,0TR. Mill pat) new
+334. 14:55:51.487 rig: comment by s, interrupted twice (12w194,0P. The lane ,29w144,0P. The lane ) new
+335. 14:55:53.876 rig: comment by s, interrupted twice (8w56,0TR. Mill pat,28w171,0TR. Mill pat) new
+336. 14:55:56.482 rig: comment by s, interrupted twice (10w138,0P. The lane ,24w66,0P. The lane ) new
+337. 14:55:59.009 rig: comment by s, interrupted twice (10w25,0TR. Mill pat,24w169,0TR. Mill pat) new
+338. 14:56:01.548 rig: comment by s, interrupted twice (11w79,0LF-DRAFT. Ha,27w107,0LF-DRAFT. Ha) new
+339. 14:56:03.913 rig: comment by s, interrupted twice (8w96,0LF-DRAFT. Ha,28w24,0LF-DRAFT. Ha) new
+340. 14:56:06.550 rig: comment by s, interrupted twice (15w187,0TR. Mill pat,29w171,0TR. Mill pat) new
+341. 14:56:09.057 rig: comment by s, interrupted twice (11w55,0P. Three ver,27w178,0P. Three ver) new
+342. 14:56:11.946 rig: comment by s, interrupted twice (8w51,0TR. Quarry l,26w27,0TR. Quarry l) new
+343. 14:56:14.800 rig: comment by s, interrupted twice (10w194,0TR. Mill pat,24w9,0TR. Mill pat) new
+344. 14:56:17.735 rig: comment by s, interrupted twice (12w52,0LF-DRAFT. Ha,26w164,0LF-DRAFT. Ha) new
+345. 14:56:30.583 rig: comment by s, interrupted twice (15w196,26w52) new
+346. 14:56:33.552 rig: comment by s, interrupted twice (11w185,28w73) new
+347. 14:56:36.426 rig: comment by s, interrupted twice (15w26,27w85) new
+348. 14:56:39.121 rig: comment by s, interrupted twice (11w98,26w2) new
+349. 14:56:41.776 rig: comment by s, interrupted twice (9w160,26w8) new
+350. 14:56:43.960 rig: comment by s, interrupted twice (11w63,27w7) new
+351. 14:56:46.272 rig: comment by s, interrupted twice (15w54,25w140) new
+352. 14:56:48.754 rig: comment by s, interrupted twice (12w194,29w144) new
+353. 14:56:50.970 rig: comment by s, interrupted twice (8w56,28w171) new
+354. 14:56:53.193 rig: comment by s, interrupted twice (10w138,24w66) new
+355. 14:56:55.328 rig: comment by s, interrupted twice (10w25,24w169) new
+356. 14:56:57.602 rig: comment by s, interrupted twice (11w79,27w107) new
+357. 14:56:59.706 rig: comment by s, interrupted twice (8w96,28w24) new
+358. 14:57:02.005 rig: comment by s, interrupted twice (15w187,29w171) new
+359. 14:57:04.275 rig: comment by s, interrupted twice (11w55,27w178) new
+360. 14:57:06.619 rig: comment by s, interrupted twice (8w51,26w27) new
+361. 14:57:09.111 rig: comment by s, interrupted twice (10w194,24w9) new
+362. 14:57:11.774 rig: comment by s, interrupted twice (12w52,26w164) new
+363. 14:57:14.179 rig: comment by s, interrupted twice (12w23,25w78) new
+364. 14:58:25.395 rig: comment by c, interrupted twice (4,4) new
+365. 14:58:29.089 rig: comment by c, interrupted twice (3,1) new
+366. 14:58:32.022 rig: comment by c, interrupted twice (3,2) new
+367. 14:58:34.519 rig: comment by c, interrupted twice (2,2) new
+368. 14:58:37.345 rig: comment by alt, interrupted twice (5,1) new
+369. 14:58:40.568 rig: comment by c, interrupted twice (0,3) new
+370. 14:58:43.213 rig: comment by alt, interrupted twice (3,7) new
+371. 14:58:45.943 rig: comment by s, interrupted twice (4,7) new
+372. 14:58:48.474 rig: comment by s, interrupted twice (0,P. Three versions to compare. Nothing he#,0,LEAF-TEXT.lf-ui lf-response-control note#note mk8 8 says the ford) new
+373. 14:59:41.188 rig: comment, Escape, gi, type, Escape, over again on a thing with a thread new firefox
+374. 15:00:21.295 rig: Escape a box resumed with gi, on a thing with a thread new firefox
+375. 15:00:51.676 rig: Escape a box resumed with gi, on a thing with a thread old firefox

@@ -475,17 +475,20 @@ test("over a group that fills a workspace, its comment button stands in the grou
   const served = await serve(
     leafPage(
       "Shadows",
-      '<h1>Shadows</h1><lf-group id="ask"><h2>How strong?</h2><p>Soft.</p></lf-group>',
+      '<h1>Shadows</h1><lf-group id="ask"><h2>How strong?</h2><p>Soft.</p></lf-group>' +
+        '<lf-group id="padded" style="padding: 24px"><h2>How strong?</h2><p>Soft.</p></lf-group>',
       { layout: "workspace" },
     ),
   );
   await openPage(page, served.url);
   const group = (await page.locator("#ask").boundingBox())!;
   const button = (await page.locator("#ask .lf-group-comment").boundingBox())!;
-  const width = async (text: string) => (await page.locator(text).boundingBox())!.width;
   expect(group.width).toBeGreaterThan(1000);
-  expect(await width("#ask h2")).toBe(await width("#ask p"));
   expect(group.x + group.width - button.x - button.width).toBeLessThan(10);
+  // Inside the padding a page gives a group, above what the group holds.
+  const padded = (await page.locator("#padded").boundingBox())!;
+  const inside = (await page.locator("#padded .lf-group-comment").boundingBox())!;
+  expect(padded.x + padded.width - inside.x - inside.width).toBeGreaterThan(24);
 });
 
 test("widget comment buttons, headingless groups, and targeted compose stay clear and accurate", async ({

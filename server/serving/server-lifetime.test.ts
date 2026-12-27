@@ -988,7 +988,7 @@ describe("serving/server-lifetime contracts", () => {
           const fileLock = yield* FileLock;
           const leases = yield* Leases;
 
-          // 1. cmdStop removes service@0.json even when service@15.json (enabled: true) sits beside it.
+          // 1. cmdStop removes service@0.json even when service.json (enabled: true) sits beside it.
           const p2 = yield* initPage(p.join(dir, "stop-beside"));
           yield* writeService(p2, { port: freeLoopbackPort(), lifetime: "persistent" });
           const old2 = yield* startOlderShapeServer(p2, 0);

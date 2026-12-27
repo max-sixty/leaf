@@ -9,8 +9,9 @@ What is particular to this place:
   and are waiting beside it, so make a change they ask for without asking permission.
 - They have no terminal here. They see the page and its threads, and nothing you write
   outside those, your closing message included.
-- Your working directory is the page, so `leaf` takes `.` as its path. The page is served
-  already, and your harness delivers what the visitor writes and presses.
+- Your working directory is the page, so `leaf` takes `.` as its path. A command runs with
+  `tools.exec_command({ cmd })`, and its result's `output` holds what it printed. The page
+  is served already, and your harness delivers what the visitor writes and presses.
 - There is no project behind the page, no other server to reach and no browser to look at
   the page with. So the page and its data hold every fact you have, and what they don't
   hold, the visitor's own agent could find out or do once they install Leaf.

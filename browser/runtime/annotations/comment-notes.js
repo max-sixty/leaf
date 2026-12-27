@@ -130,9 +130,9 @@ const NotesShare = UiAtom.share(notesAtom, { name: "CommentNotes" });
 const blocksByKey = Atom.make(
   (get) => new Map(get(notesAtom).notes.map((note) => [note.key, note.block])),
 );
-/** The block a note stands for names it as its details, for as long as the note
- *  stands. */
-const NameNote = relatedNote("CommentNotes.name", blocksByKey);
+/** The block a note stands for names it as its details and says it is commented, for as
+ *  long as the note stands. */
+const NameNote = relatedNote("CommentNotes.name", blocksByKey, { says: "Commented" });
 
 const NotesMessage = UiSchema.TaggedEnum({ Pressed: { thread: Schema.String } });
 

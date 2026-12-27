@@ -749,6 +749,7 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
     page.keyboard.press("ControlOrMeta+Enter"),
   );
   await expectCommentNotes(page, "#p2", 1);
+  await expect(page.locator("#p2")).toHaveAccessibleDescription("Commented");
   const c4 = String(
     (await served.readEvents()).filter((e) => e.kind === "comment").at(-1)!["id"],
   );
@@ -756,6 +757,7 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
   await told(page);
   await expectCommentNotes(page, "#p2", 0);
   await expect(page.locator("#p2")).not.toHaveAttribute("aria-details", /.*/);
+  await expect(page.locator("#p2")).toHaveAccessibleDescription("");
   expect((await accessibleDetails(page, "#p1"))[0]).toMatch(/^1 comment on /);
 
   served.appendEvent(

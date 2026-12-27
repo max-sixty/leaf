@@ -11,7 +11,9 @@
  * (`.lf-details-shelf`), and its element names it as its details, ARIA's relation for an
  * annotation, which the browser exposes on the element's accessibility node; screen
  * readers differ in how they announce it and whether they offer a move to its target.
- * That relation is the only trace on the element. It is written through element
+ * NVDA hears no relation added to a page it has read, but does hear a description, so an
+ * element with no `aria-description` of its own also takes the word its note `says`.
+ * Those two are the only trace on the element. The relation is written through element
  * reflection, which reaches the shelf in the document from an element inside a widget's
  * shadow tree, where an id reference cannot. `aria-owns` would seat a note in the
  * element's reading order, but Chrome has no reflection for it, so it could name notes
@@ -68,7 +70,12 @@ import { followLayout } from "../readings/passages.js";
 
 type ShelfRecord = { notes: Element[]; authored: string | null };
 type StandsFor = (node: Element) => Element | null;
-type ShelfOwner = { element: Element; standsFor: StandsFor; presents: boolean };
+type ShelfOwner = {
+  element: Element;
+  standsFor: StandsFor;
+  presents: boolean;
+  says?: string | undefined;
+};
 
 // element -> { notes, authored }; a note -> its element and the reading of what a
 // node in it stands for.
@@ -133,13 +140,16 @@ const authoredDetails = (element: Element, value: string | null) => {
     });
 };
 
-const { details: DETAILS } = RUNTIME_PROJECTED_ATTRIBUTE;
+const { details: DETAILS, description: DESCRIPTION } = RUNTIME_PROJECTED_ATTRIBUTE;
 
 // The relation this module wrote still stands where the attribute is the empty value
 // writing it leaves.
 const written = (element: Element) => element.getAttribute(DETAILS) === "";
 
 function name(element: Element, record: ShelfRecord) {
+  const says = record.notes.map((note) => owners.get(note)?.says).find(Boolean);
+  if (says && !element.hasAttribute(DESCRIPTION))
+    element.setAttribute(DESCRIPTION, says);
   if (!written(element)) record.authored = element.getAttribute(DETAILS);
   const wanted = [...authoredDetails(element, record.authored), ...record.notes];
   if (written(element) && same(element.ariaDetailsElements ?? [], wanted)) return;
@@ -152,11 +162,14 @@ function relateNote(
   element: Element,
   note: Element,
   standsFor: StandsFor = () => null,
-  { presents = true } = {},
+  {
+    presents = true,
+    says,
+  }: { presents?: boolean | undefined; says?: string | undefined } = {},
 ) {
   const before = owners.get(note)?.element;
   if (before && before !== element) forget(before, note);
-  owners.set(note, { element, standsFor, presents });
+  owners.set(note, { element, standsFor, presents, says });
   let record = records.get(element);
   if (!record) {
     record = { notes: [], authored: null };
@@ -177,12 +190,16 @@ function unrelateNote(note: Element) {
 /** Has the element a view's note stands for name it, for as long as the note stands
  *  (`relateNote`): the element `elements` holds under the note's key, anew as that
  *  changes. `standsFor` reads what a node in the note stands for where that is not the
- *  element itself, and `presents: false` leaves showing that place on focus to the
- *  note's owner (header). */
+ *  element itself, `presents: false` leaves showing that place on focus to the note's
+ *  owner, and `says` is the word that describes the element meanwhile (header). */
 export const relatedNote = (
   name: string,
   elements: Atom.Atom<ReadonlyMap<string, Element>>,
-  { standsFor, presents }: { standsFor?: StandsFor; presents?: boolean } = {},
+  {
+    standsFor,
+    presents,
+    says,
+  }: { standsFor?: StandsFor; presents?: boolean; says?: string } = {},
 ) =>
   Mount.make(name, { args: { key: Schema.String } }, (note: Element, { key }) =>
     Effect.gen(function* () {
@@ -192,7 +209,7 @@ export const relatedNote = (
         (held) => {
           const element = held.get(key);
           if (element === owners.get(note)?.element) return;
-          if (element) relateNote(element, note, standsFor, { presents });
+          if (element) relateNote(element, note, standsFor, { presents, says });
           else unrelateNote(note);
         },
         { immediate: true },
@@ -244,6 +261,8 @@ function forget(element: Element, note: Element) {
   const record = records.get(element);
   if (record?.notes.includes(note)) {
     record.notes = record.notes.filter((held) => held !== note);
+    if (element.getAttribute(DESCRIPTION) === owners.get(note)?.says)
+      element.removeAttribute(DESCRIPTION);
     if (record.notes.length) name(element, record);
     else {
       if (written(element)) {

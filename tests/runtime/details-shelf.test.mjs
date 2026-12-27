@@ -27,7 +27,7 @@ test("a view's notes stand after authored details, which come back with the last
     },
   });
   const elements = Atom.make(new Map());
-  const Name = relatedNote("ShelfTest.name", elements);
+  const Name = relatedNote("ShelfTest.name", elements, { says: "Noted" });
   const Notes = Html.component({
     name: "ShelfTest",
     props: Schema.Struct({ keys: Schema.Array(Schema.String) }),
@@ -64,6 +64,7 @@ test("a view's notes stand after authored details, which come back with the last
 
   await draw(["one", "two"]);
   assert.deepEqual(named(), ["shelf-own", "shelf-one", "shelf-two"]);
+  assert.equal(held.getAttribute("aria-description"), "Noted");
   // The page's own value, as a revision patching the element writes it while notes
   // stand, is the one the notes stand after and the last one gives back.
   held.setAttribute("aria-details", "shelf-later");
@@ -72,6 +73,15 @@ test("a view's notes stand after authored details, which come back with the last
   const before = writes;
   await draw(["two"]);
   assert.equal(writes, before, "an unchanged relation writes nothing");
+  assert.equal(held.getAttribute("aria-description"), "Noted");
   await draw([]);
+  assert.equal(held.hasAttribute("aria-description"), false);
   assert.equal(held.getAttribute("aria-details"), "shelf-later");
+
+  // The page's own description stands while the notes do, and after.
+  held.setAttribute("aria-description", "The page's own.");
+  await draw(["one"]);
+  assert.equal(held.getAttribute("aria-description"), "The page's own.");
+  await draw([]);
+  assert.equal(held.getAttribute("aria-description"), "The page's own.");
 });

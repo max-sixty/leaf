@@ -11,6 +11,7 @@ from contextlib import suppress
 import mixed_acts as acts
 import mixed_leaf
 from mixed_acts import No
+from playwright.sync_api import TimeoutError as Late
 
 TROUBLES = {"agent": 9, "other": 6, "server": 5, "network": 4}
 
@@ -35,6 +36,8 @@ class Troubles:
             name = getattr(self, f"trouble_{kind}")(d, thing, p)
         except No as no:
             name = f"none, as {no}"
+        except Late:
+            name = "none, as a control went as it was pressed"
         self.say("  trouble:", name, "with", when)
         self.count_as("trouble: " + name)
         self.count_as("moment: " + when)

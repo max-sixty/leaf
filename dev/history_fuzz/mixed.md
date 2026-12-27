@@ -87,8 +87,8 @@ The likelier troubles were drawn in five parts as they were tuned, on seeds 4000
 and 60000 to 60236. Cause 11 stood on `main` only from 8177daf146 to dfa2026f, so 160
 histories of seeds 50000 on were played on 8177daf146.
 
-Causes 5, 6, 11, 13 and 14 come up less than twice in 1,000 histories, so a clean run says
-little about them. Arranged by hand, the player stops on 11, 13 and 14. Some causes were
+Causes 5, 6, 11, 13 and 14 rest on their own tests: random play meets them less than twice
+in 1,000 histories, so a clean run says nothing about them. Arranged by hand, the player stops on 11, 13 and 14. Some causes were
 told from others by their log alone, so a count can be off by one or two.
 
 ## What a program can read
@@ -108,8 +108,8 @@ says which seeds of two runs ended differently, and how far they did the same.
 The Decision Inbox, code and timelines, a long press, an on-screen keyboard, a turned phone,
 Back, two tabs of one browser, paste and drop, and a playground's presets.
 
-`mixed_dropped_option.py` and `mixed_undone_comment.py` play by hand the two faults this
-player found on `main` (found-mixed.md).
+`mixed_dropped_option.py`, `mixed_undone_comment.py`, `mixed_editor_removed.py` and
+`mixed_retried_file.py` play by hand the faults this player found on `main` (found-mixed.md).
 
 ## The files, and how to add to them
 

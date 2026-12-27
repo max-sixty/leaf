@@ -1,5 +1,22 @@
 # Found on `main` by the mixed histories
 
+## A file's words are kept nowhere while the editor saves again after a failure
+
+- **Doing**: typing in a file editor with no signal. The save fails, and Leaf keeps the words.
+  The signal returns, or they type on, and the editor saves again.
+- **Lost**: as that save starts, Leaf throws the kept words away, before the server has them.
+  The editor reads "Auto-saves" for as long as the save takes, where a slow save otherwise
+  reads "Saving changes…" and keeps the words after a second. If the browser drops the tab,
+  or ends, before the save gets through, the words are in neither the file, the box nor a
+  draft, and nothing says so. A tab closed by hand keeps them.
+- **Steps**: `python dev/history_fuzz/mixed_retried_file.py TREE 200 ended chromium`, on
+  d1b485b1 and 4a6a8687c7. The same in WebKit, also at 4000 ms. In Firefox it lost them in
+  one of five. On 09729e9a84 a tab dropped by the browser gave them back. Seed 700105 met it,
+  two replays of three; on 4a6a8687c7, one of four.
+- **Where**: `lf-file-editor.ts`, `wordsAtRisk`: a retry clears `failure`, and `slow`, which
+  would keep the words, doesn't come on: probably the read before the save, as it settles,
+  cancels the save's own wait (`WaitForFile`). That last part is read from the code, not tried.
+
 ## A box closes as an undo takes its thread away, and the next letters run as keys
 
 - **Doing**: taking back a comment with no signal, or on another device. Its thread still
@@ -19,7 +36,9 @@
   draft, and nothing says so.
 - **Steps**: `python dev/history_fuzz/mixed_editor_removed.py TREE 300 chromium`, on d1b485b1.
   At 100 ms the same in Firefox and WebKit, and in Chromium on 09729e9a84 and 8fdb491b5. At
-  700 ms the words are saved. Seed 700061 met it, three replays of three.
+  700 ms the words are saved. Seed 700061 met it, three replays of three. Mended by #12118:
+  on 4a6a8687c7 the script keeps the words at 100 and 300 ms in three engines, and the seed
+  holds three times.
 
 ## A question refuses every answer once a version takes out an option they had picked
 

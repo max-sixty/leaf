@@ -1090,6 +1090,11 @@ class Play(Troubles):
 
     def check_answers(self):
         """The pages show the same answers, and those the person gave."""
+        for d in self.devices:
+            # A page that says it turned an answer down has told the person to give it again.
+            if any("The agent has rewritten this" in x for x in d.js("mx.said")):
+                self.count_as("an answer refused aloud, as the agent restated its question")
+                self.expect = {k: v for k, v in self.expect.items() if v["device"] != d.name}
         wrong = None
         for look in range(26):
             states = [d.state() for d in self.devices]

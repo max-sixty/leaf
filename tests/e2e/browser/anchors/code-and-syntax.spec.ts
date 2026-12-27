@@ -2,12 +2,13 @@
  *  syntax highlighting across plain blocks, widgets, and diffs, and shift-free
  *  code colouring. */
 import type { Page } from "playwright/test";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { reviseSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   allowClipboard,
-  evaluateProbe,
   openPage,
   rendered,
   resized,
@@ -28,6 +29,8 @@ import {
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 const BLOCK_CONTROLS_PAGE = leafPage(
   "Block controls",
@@ -1243,7 +1246,7 @@ diff --git a/notes.md b/notes.md
     expect(Math.abs(darkPaints.removed.row[0]! - darkPaints.canvas[0]!)).toBeLessThan(
       0.1,
     );
-    expect(await evaluateProbe<unknown[]>(page, "unreadSyntax")).toEqual([]);
+    expect(await renderedWords.call("unreadSyntax", page)).toEqual([]);
     await restyle(Object.fromEntries(Object.keys(darkCode).map((k) => [k, ""])));
 
     const dockerBefore = changed(

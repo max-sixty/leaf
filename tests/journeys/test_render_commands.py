@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 import pytest
 from conftest import LEAF_COMMAND
 from faulting_proxy import faulting_proxy
+from in_page import rendered_words
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
@@ -35,7 +36,6 @@ from render_cases_layout import (
 from render_harness import (
     LONG_PAGE,
     TOKEN,
-    evaluate_probe,
     example_media,
     leaf_page,
     open_page,
@@ -958,11 +958,10 @@ def test_render_reads_widget_chrome_where_it_stands(
     # Leaf's own modules (`tests/e2e/journeys/render-check-fixtures.spec.ts`), not the gate's.
     assert [
         said
-        for said in evaluate_probe(page, "wordsInFormControls")
+        for said in rendered_words.words_in_form_controls(page)
         if said["at"] == "<lf-option id=c-lax>"
     ] == [
         {
-            "code": "form-control-words",
             "at": "<lf-option id=c-lax>",
             "words": "Lax, host-only",
         }

@@ -162,11 +162,20 @@ export const PAGE_DRAFT = "general";
 const copies = Atom.make                                (new Map()).pipe(
   Atom.keepAlive,
 );
+const change =    (
+  atom                                       ,
+  edit                                   ,
+) =>
+  Atom.batch(() =>
+    documentRuntime.registry.update(atom, (held) => {
+      const next = new Map(held);
+      edit(next);
+      return next;
+    }),
+  );
 const copyOf = (ctx        ) => readAtom(copies).get(ctx);
 const setCopy = (ctx        , copy           ) =>
-  Atom.batch(() =>
-    documentRuntime.registry.update(copies, (held) => new Map(held).set(ctx, copy)),
-  );
+  change(copies, (held) => held.set(ctx, copy));
 // What this document has sent and not heard back on, by attempt: each generation's words
 // and the draft it was sent from. Its box reads empty while the draft is still on it, and
 // a refusal finds the words here whatever the draft holds by then. `apart` says whether
@@ -176,23 +185,13 @@ const setCopy = (ctx        , copy           ) =>
 
 const sending = Atom.make                              (new Map()).pipe(Atom.keepAlive);
 export const startSending = (sent         ) =>
-  Atom.batch(() =>
-    documentRuntime.registry.update(sending, (held) =>
-      new Map(held).set(sent.words.attempt, sent),
-    ),
-  );
+  change(sending, (held) => held.set(sent.words.attempt, sent));
 // What this document is still sending under `attempt`, if anything.
 export const sendingOf = (attempt        )                           =>
   readAtom(sending).get(attempt) ?? null;
 export const takeSending = (attempt        ) => {
   const sent = sendingOf(attempt);
-  if (sent)
-    Atom.batch(() =>
-      documentRuntime.registry.update(
-        sending,
-        (held) => new Map([...held].filter(([each]) => each !== attempt)),
-      ),
-    );
+  if (sent) change(sending, (held) => held.delete(attempt));
   return sent;
 };
 /** Whether the gesture being sent under `attempt` was made from a draft. */
@@ -361,20 +360,18 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         record                    ,
         store        ,
         version        ,
-        putAway              ,
+        putAway = false,
       ) => {
         const copy = copyOf(ctx);
         const mine = copy?.record ?? null;
-        const unsaved =
-          copy && mine !== putAway && (copy.pending || copy.store !== store);
+        const unsaved = copy && !putAway && (copy.pending || copy.store !== store);
         const sent = mine && sendingOf(mine.attempt);
         if (unsaved && record && sent) startSending({ ...sent, apart: true });
         else if (unsaved && record && mine && !mine.settled) {
-          const retiredOpening = record.attempt === putAway?.attempt;
           const { text, held, payload } = bothCopies(
-            retiredOpening ? { attempt: record.attempt, text: "" } : record,
+            record,
             mine,
-            retiredOpening ? undefined : copy.pending?.payload,
+            copy.pending?.payload,
           );
           if (
             text !== record.text ||
@@ -446,21 +443,15 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             const at = incoming?.version ?? version;
             const copy = copyOf(ctx);
             if (copy && copy.store !== store) {
-              const same = record
-                ? Equal.equals(record, copy.record)
-                : copy.record.settled;
               const over = record && replaces(copy, record.attempt) ? record : null;
               setCopy(ctx, {
                 ...copy,
-                pending: same ? null : replacing(over),
+                pending: replacing(over),
                 store,
                 version: at,
               });
             } else if (copy && at <= copy.version) continue;
-            else if (copy?.pending) {
-              if (record && copy.ours.has(record.attempt))
-                setCopy(ctx, { ...copy, pending: replacing(record) });
-            } else adopt(ctx, record, store, at);
+            else if (!copy?.pending) adopt(ctx, record, store, at);
           }
         });
         flushWaiting();
@@ -511,7 +502,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             held,
             store,
             record?.version ?? version,
-            settled ? sent : undefined,
+            settled === true && copy.record === sent,
           );
         // A write that was the only change since the reading this document took leaves it
         // holding the next one, which its news need not have it read again.

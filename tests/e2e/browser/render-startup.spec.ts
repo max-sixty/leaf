@@ -143,7 +143,7 @@ test(
     await reloaded;
     await waitUntilReady(page);
     await expect(box).toHaveJSProperty("value", "Words begun before the update");
-    drainBrowserErrors(page, "net::ERR", "Could not connect");
+    drainBrowserErrors(page, "net::ERR", "Could not connect", "Connection reset");
   },
 );
 

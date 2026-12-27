@@ -55,7 +55,7 @@ export {
   shownParts,
   markedParts,
 } from "./dom/geometry.js";
-export { authorWrote, inChrome, uiInside } from "./base/ui-marks.js";
+export { authorWrote, inChrome, LEAF_DRAWN, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
 // The margin's own registration, which a widget reaches through `Contribute`

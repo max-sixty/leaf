@@ -298,7 +298,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         "data-lf-symbol",
         "inbox",
       );
-      expect(await marker.getAttribute("title")).toContain(words);
+      await expect(marker).toHaveAttribute("title", `${words} · Question`);
     }
     await expect(qMarker("long-ask")).toHaveAccessibleName(/roll every tenant/);
   });

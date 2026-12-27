@@ -402,7 +402,6 @@ def prepare_page(
     seed_log: bool = True,
     current_note: str = "Draft as authored",
     earlier_note: str = "Earlier draft",
-    each_version: Callable[[Path], None] | None = None,
     dressed: Callable[[str], str] | None = None,
     assets: Path | None = None,
 ) -> None:
@@ -422,9 +421,7 @@ def prepare_page(
     its bindings granted there, so the grant travels with the page directory to a
     preview, the site's container or a test, and each copy edits its own files.
 
-    `each_version` is called with each version's source once it is stamped and the
-    seed events it holds are in the log, so it reads the page as a builder leaves it
-    at that version. `dressed` gives each version's markup what its host adds to it.
+    `dressed` gives each version's markup what its host adds to it.
     """
     selection = package_selection_args(fixture.packages)
     if initialize:
@@ -470,5 +467,3 @@ def prepare_page(
                 acknowledge=last,
             )
             del pending[:admitted]
-        if each_version is not None:
-            each_version(version)

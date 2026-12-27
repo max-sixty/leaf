@@ -4,6 +4,7 @@
 import { textField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
   openPage,
   rendered,
@@ -470,6 +471,8 @@ test("an answer sent from a page's own field moves the deck on", async ({
   await page.getByRole("textbox", { name: "Material" }).fill("Zinc");
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
   await openCard(page, "store-ask");
+  // The words go with their card, once it has been dealt off.
+  await consumeBrowserErrors(page, { code: "words-left-screen", words: "Zinc" });
 });
 
 test("an answer in words from another window reads in the recap", async ({

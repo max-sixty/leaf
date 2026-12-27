@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator } from "playwright/test";
 import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
+import type * as FocusRings from "../../../../dev/leaf_dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
 import { openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -38,6 +39,7 @@ import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
 test.use({ watchShifts: false });
 
 const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
+const focusRings = inPage<typeof FocusRings>("dev/leaf_dev/in_page/focus_rings.js");
 const controlsRings = inPage<typeof ControlsRings>("tests/in_page/controls_rings.js");
 
 const BUTTON_PAIRS_WIDGET = fs.readFileSync(
@@ -1166,4 +1168,153 @@ test("controls show keyboard focus without ringing pointer activation", async ({
     await outlineOf(selectEl.locator('[part~="combobox"]')),
     "the field kept its ring after focus left",
   ).toBe("none");
+});
+
+/** Every way a ring can fail to be seen, planted on one control, and the fault the
+ *  reader names, or null where the ring is whole. The runtime's sweeps pass when the
+ *  reader finds nothing, so a blind reader would pass them all. */
+const RING_PLANTS: readonly {
+  readonly name: string;
+  readonly css: string;
+  readonly fault: string | null;
+}[] = [
+  { name: "a whole ring", css: "", fault: null },
+  {
+    name: "an ancestor's hidden overflow",
+    css: "#holder { overflow: hidden }",
+    fault: "left edge",
+  },
+  {
+    name: "an ancestor's paint containment",
+    css: "#holder { contain: paint }",
+    fault: "left edge",
+  },
+  {
+    name: "an ancestor's content-visibility",
+    css: "#holder { content-visibility: auto }",
+    fault: "left edge",
+  },
+  {
+    name: "a fixed box over the ring",
+    css: "#band { z-index: 9; left: -20px; top: -12px; width: 200px; height: 12px }",
+    fault: "top edge is under",
+  },
+  {
+    name: "a box the control paints across",
+    css: `#control { position: relative; z-index: 1 }
+      #band { left: -20px; top: -12px; width: 200px; height: 12px }`,
+    fault: null,
+  },
+  {
+    name: "a box in a context the control paints across",
+    css: `#control { position: relative; z-index: 1 }
+      #context { opacity: 0.99 }
+      #band { z-index: 9; left: -20px; top: -12px; width: 200px; height: 12px }`,
+    fault: null,
+  },
+  {
+    name: "a box over a ring drawn inside its control",
+    css: `#control { outline-offset: calc(-1 * var(--lf-focus-ring-w)); padding: 12px 24px }
+      #band { z-index: 9; left: 0; top: 0; width: 200px; height: 4px }`,
+    fault: "top edge",
+  },
+  {
+    name: "a transparent reach inside the control",
+    css: `#control { position: relative; padding: 12px 24px;
+        outline-offset: calc(-1 * var(--lf-focus-ring-w)) }
+      #reach { position: absolute; left: 12px; top: 0; bottom: 0; width: 4px }
+      #reach::after { content: ""; position: absolute; inset: 0 100% 0 -12px }`,
+    fault: null,
+  },
+  {
+    name: "a painted reach inside the control",
+    css: `#control { position: relative; padding: 12px 24px;
+        outline-offset: calc(-1 * var(--lf-focus-ring-w)) }
+      #reach { position: absolute; left: 12px; top: 0; bottom: 0; width: 4px }
+      #reach::after { content: ""; position: absolute; inset: 0 100% 0 -12px;
+        background: red }`,
+    fault: "left edge",
+  },
+  {
+    name: "a pseudo-element's ring outside its control",
+    css: `#control { outline: none }
+      #control::after { content: ""; position: absolute; left: 80px; top: 80px;
+        width: 120px; height: 30px; outline: var(--lf-focus-ring); outline-offset: -2px }`,
+    fault: null,
+  },
+  {
+    name: "a box over a pseudo-element's ring",
+    css: `#control { outline: none }
+      #control::after { content: ""; position: absolute; left: 80px; top: 80px;
+        width: 120px; height: 30px; outline: var(--lf-focus-ring); outline-offset: -2px }
+      #band { z-index: 9; left: 80px; top: 80px; width: 120px; height: 2px }`,
+    fault: "top edge is under",
+  },
+];
+
+test("the ring reader names each way a ring is cut, covered or missing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Ring reader",
+      `<h1>Ring reader</h1>
+<div id="holder"><button id="control">Control<span id="reach"></span></button>
+<div id="context"><div id="band"></div></div></div>
+<p class="shadow">Words.</p>`,
+      {
+        head: `<style>
+  #holder { position: relative; height: 200px }
+  #control { outline: var(--lf-focus-ring); outline-offset: 2px }
+  #context { position: absolute; inset: 0; pointer-events: none }
+  #band { position: absolute; background: red; pointer-events: auto }
+</style><style id="plant"></style>`,
+      },
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("#control").focus();
+  const plant = (css: string) =>
+    page.locator("#plant").evaluate((sheet, text) => {
+      sheet.textContent = text;
+    }, css);
+  for (const { name, css, fault } of RING_PLANTS) {
+    await test.step(name, async () => {
+      await plant(css);
+      const ring = await currentLocationRing(page);
+      expect(ring, "the reader found no ring").not.toBeNull();
+      const faults = [...ring!.cuts, ...ring!.covers];
+      if (fault === null) expect(faults).toEqual([]);
+      else
+        expect(
+          faults.some((said) => said.includes(fault)),
+          `${faults}`,
+        ).toBe(true);
+    });
+  }
+
+  // A ring cast as a shadow counts, and a lift, a wash or a wider band does not.
+  for (const [shadow, cut] of [
+    ["0 2px 8px var(--lf-shade)", null],
+    ["inset var(--lf-focus-shadow)", null],
+    ["0 0 0 calc(var(--lf-focus-ring-w) + 1px) var(--lf-ok)", null],
+    ["var(--lf-focus-shadow)", "bottom edge"],
+  ] as const) {
+    await plant(`.shadow { position: fixed; left: 40px; bottom: 0; width: 120px;
+      height: 30px; margin: 0; box-shadow: ${shadow} }`);
+    const cast = (await ringsDrawn(page)).find(
+      (seen) => seen.here && seen.who.includes("shadow"),
+    );
+    if (cut === null) expect(cast, shadow).toBeUndefined();
+    else
+      expect(
+        cast?.cuts.some((said) => said.includes(cut)),
+        shadow,
+      ).toBe(true);
+  }
+
+  expect(await focusRings.call("seenStop", page)).toBeNull();
+  await plant("#control { outline: none !important }");
+  expect(await focusRings.call("seenStop", page)).toMatchObject({ carriers: [] });
 });

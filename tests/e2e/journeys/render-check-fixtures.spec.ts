@@ -22,6 +22,7 @@ import {
   scrollFindings,
   stillPage,
   surfaceFindings,
+  tabStopFindings,
   typedBoxFindings,
   unreadSyntax,
   unshownKeyFindings,
@@ -118,6 +119,7 @@ for (const source of AUTHORED_SOURCES) {
     findings["unshown context keys"] = await unshownKeyFindings(page, source);
     findings["held scrollers"] = await heldScrollerFindings(page, source);
     findings["unread syntax"] = await unreadSyntax(page);
+    findings["Tab stops"] = await tabStopFindings(page);
     findings["axe"] = await axeFindings(page, AXE_RULES_A_DEPENDENCY_FAILS[stem] ?? []);
 
     const failed = Object.fromEntries(

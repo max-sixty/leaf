@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15138,
+    "delivery_clauses_distinct_total_chars": 15137,
     "delivery_framing_chars": {
       "cut_short": 154,
       "inline_opening": 79,
@@ -58,15 +58,15 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3400,
+        "handling_bytes": 3399,
         "threads_bytes": 454,
-        "total_bytes": 4792,
+        "total_bytes": 4791,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3519,
+        "handling_bytes": 3518,
         "threads_bytes": 1033,
-        "total_bytes": 5540,
+        "total_bytes": 5539,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -76,12 +76,12 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3504,
+      "action_in_thread": 3503,
       "action_page_question": 1769,
-      "comment_untitled": 3345,
-      "edit_rewrite": 3750,
-      "reaction_on_reply": 4056,
-      "reply_titled": 3453,
+      "comment_untitled": 3344,
+      "edit_rewrite": 3749,
+      "reaction_on_reply": 4055,
+      "reply_titled": 3452,
       "resolve": 476,
     },
     "wakes_chars": {
@@ -662,7 +662,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 2791,
+      "chars": 2790,
       "opening": "If the event asks for work, first post one line in its",
       "when": [
         "always",

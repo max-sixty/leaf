@@ -2,15 +2,18 @@
 
 ## Read before editing
 
-Run `leaf page state <page>` and read it beside the active revision's HTML, the file
-`active.file` names. The HTML is what you wrote; `state` lists, by widget, each user
-action still in force, and where the two differ the page shows the user's action.
+Where a user's action on a widget differs from your HTML, the page shows the action. So
+before changing or removing a widget, run `leaf page state <page> <widget-id>`, whose
+`state` lists the actions in force.
 
-- `source.live` is false where `index.html` differs from the live revision, and
-  `source.error` says why. Reconcile the two by id and content before editing. Where the
-  error names `leaf page init`, run that first and read the state again.
-- `data_bindings` names each data source and the widgets that read it (`leaf data set`
-  changes a stored one's value), and `files` each file bound with `leaf file bind`.
+After a compaction, or on a page another session wrote, read all of `leaf page state
+<page>` beside the live HTML, `active.file`:
+
+- `source.live` is false where `index.html` differs from it, and `source.error` says why.
+  Reconcile the two by id and content before editing. Where the error names `leaf page
+  init`, run that first and read the state again.
+- `data_bindings` names each data source and the widgets reading it, and `files` each
+  file bound with `leaf file bind`.
 
 A widget's entry in the page reference says how it keeps the user's answer and presents it
 once the question is settled.

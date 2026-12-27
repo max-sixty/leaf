@@ -385,6 +385,7 @@ async function sessionOf($: EngineInterface) {
     ranFile = `${(await $.env.get("TMPDIR")) || "/tmp"}/leaf-ran-${await $.session.id()}`;
     const set = await $.env.set("LEAF_RAN", ranFile);
     if (set.deny) $.ui.log(`Leaf: LEAF_RAN was not set: ${set.deny}`, { to: "debug" });
+    await leadPath($);
     ranSize = await ranBytes($);
   })().catch((error) => {
     // A read that failed is read again by the next hook.
@@ -410,6 +411,22 @@ async function announce($: EngineInterface) {
 /** The launcher of the copy of Leaf the module came from. */
 function launcher($: EngineInterface) {
   return `${$.plugin.root}/bin/leaf`;
+}
+
+/** Put this copy's `bin/` first on the `PATH` of every process Claude Code starts from
+ * now on, so that a bare `leaf` runs this copy. Claude Code adds a plugin's `bin/`
+ * after the `PATH` it started with. A session started from a shell inside another
+ * Claude Code session, or from a terminal whose server such a shell started, inherits
+ * a `PATH` that names the copy of Leaf that session had loaded. An update leaves that
+ * copy on disk, and its `leaf` would run in place of this one. */
+async function leadPath($: EngineInterface) {
+  const own = `${$.plugin.root}/bin`;
+  const inherited = await $.env.get("PATH");
+  // With no `PATH` set, a shell searches a default list of directories, which a `PATH`
+  // of this one directory would replace.
+  if (!inherited || `${inherited}:`.startsWith(`${own}:`)) return;
+  const set = await $.env.set("PATH", `${own}:${inherited}`);
+  if (set.deny) $.ui.log(`Leaf: PATH was not set: ${set.deny}`, { to: "debug" });
 }
 
 function stopFollower() {

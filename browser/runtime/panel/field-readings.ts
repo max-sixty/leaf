@@ -337,7 +337,8 @@ function endOf(
     const walk = stands(f.walkPress());
     if (walk) return walk;
   }
-  const close = f.still && stands(f.close());
+  // A finger has the mode's ✕, so its end says that the field takes words.
+  const close = f.still && f.keys && stands(f.close());
   if (close) return close;
   if (kind === "key") return "";
   if (f.thread) {

@@ -21,7 +21,6 @@ from contextlib import ExitStack, contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import psutil
 import pytest
 import yaml
 from leaf_support import (
@@ -473,80 +472,6 @@ def end_bridge(lock: Path) -> None:
         lambda held: not held,
         failure="a bridge outlived its test",
     )
-
-
-@pytest.fixture(scope="session")
-def codex_program(tmp_path_factory):
-    """A program named `codex` to run a session under, which is the whole of what
-    `CodexHarness.owner` looks for above a leaf: a copy of this interpreter wearing that
-    name. The name has to be the executable's own, because what a process reports
-    is what the kernel loaded — a `#!` script and a symlink both wear the
-    interpreter's. A framework Python's sys.executable is a launcher that re-execs
-    Python.app, so copy the running binary itself.
-
-    macOS kills a copy on exec, silently and with SIGKILL, when its signature no
-    longer holds at the new path. A framework build's Python.app binary is signed
-    as part of its bundle, so a copy without the bundle's Info.plist fails that
-    check. Signing the copy ad hoc makes it valid wherever it lies, whichever
-    Python runs the suite."""
-    program = tmp_path_factory.mktemp("codex-program") / "codex"
-    shutil.copy(psutil.Process().exe(), program)
-    if sys.platform == "darwin":
-        subprocess.run(["codesign", "--force", "--sign", "-", program], check=True)
-    return program
-
-
-@pytest.fixture
-def codex_queue(tmp_path):
-    """Replace the external queue CLI while exercising real preview delivery.
-
-    The executable acknowledges help and records submitted arguments. Tests may
-    set PREVIEW_QUEUE_AVAILABLE=False to exercise an unsupported installation.
-    This is separate from codex_program, which models kernel process ancestry.
-    A recorded queue call appears only once its complete JSON is readable.
-    """
-    executable = tmp_path / "queue-bin" / "codex"
-    executable.parent.mkdir()
-    queued = tmp_path / "queued.json"
-    executable.write_text(
-        f"""#!{sys.executable}
-import json
-import os
-import sys
-import tempfile
-from pathlib import Path
-
-# The queue command is all this models; the App Server a page server starts to
-# name a thread is not here.
-if sys.argv[1] == "app-server":
-    sys.exit(1)
-if os.environ.get("PREVIEW_QUEUE_AVAILABLE", "True") == "False":
-    print("queue unsupported", file=sys.stderr)
-    sys.exit(1)
-if sys.argv[1:] != ["queue", "--help"]:
-    target = Path(os.environ["PREVIEW_QUEUE_RECORD"])
-    fd, name = tempfile.mkstemp(prefix=".leaf-", suffix=".tmp", dir=target.parent)
-    with os.fdopen(fd, "w", encoding="utf-8") as stream:
-        stream.write(json.dumps(sys.argv[1:]) + "\\n")
-    os.replace(name, target)
-print("queued")
-"""
-    )
-    executable.chmod(0o755)
-    return {
-        "PATH": f"{executable.parent}{os.pathsep}{os.environ['PATH']}",
-        "PREVIEW_QUEUE_RECORD": str(queued),
-    }
-
-
-def server_processes(page_dir) -> list[psutil.Process]:
-    """The processes `hosting` started to serve the page, whether or not they serve yet.
-    None is a child of the process that started it (`detached.start_detached`)."""
-    return [
-        process
-        for process in psutil.process_iter(["cmdline"])
-        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
-    ]
 
 
 # ---------- comment: the anchor written without a browser ----------

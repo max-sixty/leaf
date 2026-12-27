@@ -515,16 +515,12 @@ def _touches(item, base):
 # A harness session states its identity in the environment, under names of its own
 # (`identityVariables` in server/agents/harnesses/). The suite is a Claude Code session,
 # which Leaf answers with wherever no nearer harness's process runs above the command, so
-# a test about a Codex session takes this away, and a test about no session at all takes
-# the whole set (`sessionless`).
-CLAUDE_IDENTITY = (
+# a test about no session at all takes the whole set away (`sessionless`).
+IDENTITY_VARIABLES = (
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_PID",
     "CLAUDE_JOB_DIR",
     "CLAUDE_CODE_HOST_SESSION_ID",
-)
-IDENTITY_VARIABLES = (
-    *CLAUDE_IDENTITY,
     "LEAF_SESSION_ID",
     "CODEX_THREAD_ID",
     "PI_SESSION_ID",

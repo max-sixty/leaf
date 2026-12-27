@@ -26,7 +26,7 @@
    widget gave it (`says`), else by its verb's own name. The age is the gesture's own
    `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
-   data the widget draws was written since and may hold the gesture already
+   widget's data or markup was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
    agent acts, so the notice says "Undone, and told Claude" before what was taken.
    While the annotations are hidden (`g H`), all of these leave out what was taken: the

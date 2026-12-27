@@ -99,17 +99,15 @@ const withBoard = <Eff extends Effect.Effect<any, any, any>, A>(
   });
 
 describe("records/projection — board position folds across revisions, undo, check, and export", () => {
-  it("refuses reading a position verb via single-action markupValue", () => {
-    assert.throws(
-      () =>
-        markupValue(
-          "x",
-          { unit: "unit", record: { kind: "position", within: "lf-column" } },
-          new Map(),
-          new Map(),
-        ),
-      /foldedPositions/,
+  it("reads the container a unit is authored in as its position in the markup", () => {
+    const { byId } = parseSourceDocument(
+      '<main><lf-board id="b"><lf-column id="c"><lf-card id="x">X</lf-card></lf-column></lf-board></main>',
     );
+    const move = {
+      unit: "unit",
+      record: { kind: "position", within: "lf-column" },
+    } as const;
+    assert.strictEqual(markupValue("x", move, byId, new Map()), "c");
   });
 
   it.live(

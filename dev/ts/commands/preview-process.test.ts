@@ -270,10 +270,34 @@ describe("a preview's process", () => {
     await run.stop();
     expect(await status(url)).toBe(null);
 
-    expect(await serving(leafDev(...args))).toBe(url);
+    const resumed = leafDev(...args);
+    expect(await serving(resumed)).toBe(url);
     expect(await comments(pageDir)).toEqual(["still there?"]);
     writeFileSync(at("plan.html"), SOURCE.replace("Initial source", "Edited source"));
     await expect.poll(() => text(url), within).toContain("Edited source");
+
+    // Ownership can end while a runtime edit waits for the page transaction.
+    await live(
+      FileLock.use((locks) =>
+        locks.withLock(path.join(pageDir, "events.jsonl"), () =>
+          Effect.promise(async () => {
+            appendFileSync(
+              path.join(runtime, "browser", "base.css"),
+              "\nh1 { color: teal; }\n",
+            );
+            await leaf(["session", "end", owner()]);
+          }),
+        ),
+      ),
+    );
+    expect(await resumed.exited, resumed.log()).toBe(0);
+    await expect.poll(() => serverPids(pageDir), within).toEqual([]);
+    expect(await claimant(pageDir)).toBeUndefined();
+    expect(
+      await live(
+        FileLock.use((locks) => locks.probeHeld(at("previews", "plan-user.lock"))),
+      ),
+    ).toBe(false);
   });
 });
 

@@ -13,8 +13,8 @@ export const isThreadEvent = (
 )                                                   => MESSAGE_KINDS.has(event.kind);
 
 // A gesture that hands a thread to the agent: a message (words or a reaction), or
-// the user rewriting words of theirs (`events.exchange`). `tests/turn_cases.json`
-// holds this and `turnMessage` to the server's reading.
+// the user rewriting words of theirs (server/records/threads.ts, `exchange`).
+// `tests/turn_cases.json` holds this and `turnMessage` to the server's reading.
 export const isTurnEvent = (event         ) =>
   isThreadEvent(event) || event.kind === "edit";
 

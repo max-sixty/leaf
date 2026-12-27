@@ -325,7 +325,7 @@ export function foldThreads(
       if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
-      // the edit's own pending id (`events.exchange`).
+      // the edit's own pending id (server/records/threads.ts, `exchange`).
       const named = byName.get(gesture.message);
       const at = named?.msgs.findIndex(({ id }) => id === gesture.message) ?? -1;
       const message = named?.msgs[at];

@@ -69,7 +69,11 @@ jobs:
           ClientAliveInterval 15
           Subsystem sftp sftp-server.exe
           END
-          powershell -Command 'Restart-Service sshd'
+          # The service refuses a host key that anyone but the system may read.
+          MSYS_NO_PATHCONV=1 icacls host /inheritance:r /grant:r 'SYSTEM:F' 'Administrators:F'
+          MSYS_NO_PATHCONV=1 icacls host /remove:g "$USERNAME"
+          sshd -t
+          powershell -Command "Set-Service sshd -StartupType Manual; Restart-Service sshd"
 
       - name: Try it out
         if: inputs.selftest
@@ -90,6 +94,8 @@ jobs:
       - if: inputs.selftest && !cancelled()
         run: |
           cat /c/listen/desk.log /c/listen/desk.err || true
+          icacls 'C:\door\host'
+          powershell -Command "Get-Service sshd | fl *; Get-WinEvent -MaxEvents 20 OpenSSH/Operational | fl Message" || true
           tail -c 60000 /c/listen/nvda.log
       - if: inputs.selftest && !cancelled()
         uses: actions/upload-artifact@v7

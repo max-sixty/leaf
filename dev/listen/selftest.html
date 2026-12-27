@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fruit order</title>
+  </head>
+  <body>
+    <h1>Fruit order</h1>
+    <p>The van leaves at noon.</p>
+    <h2>What to bring</h2>
+    <p>
+      <label><input type="radio" name="fruit" /> Apples</label>
+      <label><input type="radio" name="fruit" /> Pears</label>
+    </p>
+    <p>
+      <label>Note <input id="note" size="40" /></label>
+    </p>
+    <table>
+      <tr>
+        <th>Fruit</th>
+        <th>Crates</th>
+        <th>Price</th>
+      </tr>
+      <tr>
+        <td>Plums</td>
+        <td>12</td>
+        <td>£30</td>
+      </tr>
+    </table>
+    <p><button>Save</button></p>
+    <p aria-live="polite" id="saved"></p>
+    <p aria-live="polite" id="news"></p>
+    <h2>Rules</h2>
+    <div id="rules"></div>
+    <p id="driven"></p>
+    <script>
+      for (let n = 1; n <= 60; n++) {
+        document.getElementById("rules").append(document.createElement("p"));
+        document.getElementById("rules").lastChild.textContent =
+          `Rule ${n}: wash the fruit.`;
+      }
+      document.getElementById("driven").textContent = navigator.webdriver
+        ? "A script drives this browser."
+        : "A person drives this browser.";
+      document.querySelector("button").onclick = () => {
+        const fruit = document
+          .querySelector(":checked")
+          ?.parentElement.textContent.trim();
+        const note = document.getElementById("note").value;
+        document.getElementById("saved").textContent = `Saved ${fruit}: ${note}`;
+      };
+      setTimeout(() => {
+        document.getElementById("news").textContent = "The driver has just replied.";
+      }, 20000);
+    </script>
+  </body>
+</html>

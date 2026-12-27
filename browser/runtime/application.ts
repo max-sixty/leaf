@@ -101,6 +101,7 @@ import {
   AnchorTravel,
   anchorTravelLayer,
   focusForNavigation,
+  returnToThreadCommand,
   supplyClearance,
   supplyFocus,
 } from "./features/anchor-travel.js";
@@ -114,7 +115,7 @@ import {
   commentSeatAtom,
 } from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
-import { restoreSelectionLayer } from "./annotations/composing/capture.js";
+import { restoreSelectionCommand } from "./annotations/composing/capture.js";
 import {
   commentBox,
   commentLayer,
@@ -158,7 +159,10 @@ import { createQuestionWalk } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
 import { createThreadWalk } from "./panel/thread-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
-import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
+import {
+  commandReferenceRow,
+  openReferenceCommand,
+} from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
@@ -607,14 +611,15 @@ export function applicationLayer({
         ),
       );
       const heard = Layer.mergeAll(
-        // What the owners hear on every page, the keys they offer among it, in the order
-        // the reference lists them.
+        // What the owners hear on every page.
         sampleStepsLayer,
         undo.layer,
         read.layer,
         overlay?.layer ?? Layer.empty,
         threadDestinations.layer,
-        restoreSelectionLayer,
+        restoreSelectionCommand,
+        returnToThreadCommand,
+        openReferenceCommand,
         commentLayer,
         threadKeysLayer,
         BoxAct.layer,
@@ -691,7 +696,7 @@ export function applicationLayer({
               overlay?.following ?? Layer.empty,
               read.watching,
               pageMapRow,
-              commandReferenceDoors,
+              commandReferenceRow,
             ]),
       ).pipe(
         Layer.provideMerge(

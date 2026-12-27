@@ -1,27 +1,67 @@
 /* The keyboard as the document's root hosts it (dom/keyboard/keyboard.js), for a test
-   with no root of its own, and an owner outside Effect UI that gives an element a key
-   scope (dom/keyboard/outside-keys.js, `declareKeys`). */
+   with no root of its own, and the keys a test offers through it, drawn as the chrome
+   draws an owner's (dom/keyboard/key-scopes.js, `reportedKeys`). */
 import {
   Atom,
   BrowserHost,
+  Command,
   Component,
   Effect,
   Fiber,
   Html,
   Layer,
   Schema,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
-import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { reportedKeys } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import "./page-inputs.mjs";
 
 /** The script running now ends, and what it queued runs. */
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const offers = createStateAtom(
+  /** @type {readonly { name: string, Keys: any }[]} */ ([]),
+);
+let offered = 0;
+/** Offer the commands of `scopes`, an atom of key scopes, through the hosted keyboard, and
+ *  hear each press of one; returns what withdraws them.
+ * @param {any} scopes
+ * @param {(row: { command: string }, scope: { scope: string }, binding: string | null) => void} press */
+export function offerKeys(scopes, press) {
+  const name = `Offered${(offered += 1)}`;
+  const Keys = reportedKeys(name, scopes, ({ command, scope, binding }) =>
+    Command.make(`${name}.press`, {}, () =>
+      Effect.sync(() => {
+        press({ command }, { scope }, binding);
+        return Component.noop;
+      }),
+    ).make({}),
+  );
+  offers.set([...offers.peek(), { name, Keys }]);
+  return () => void offers.set(offers.peek().filter((one) => one.name !== name));
+}
+/** What `offerKeys` offers, for a test that hosts the keyboard itself. */
+export const OfferedKeys = Html.component({
+  name: "OfferedKeys",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { offers: UiAtom.share(offers.atom, { name: "OfferedKeys" }) },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    contents(
+      h,
+      h.reads.offers.map(({ name, Keys }) => Keys(h, { key: name })),
+    ),
+});
 
 /** Host the keyboard for the length of the test `t`, with a `view` that reports to it as
  *  the document's root draws one, drawn in `at`, and the `layer` its presses run in, and
@@ -43,7 +83,11 @@ export async function hostKeyboard(
     init: () => null,
     update: {},
     view: (h) =>
-      contents(h, [Keys(h, { key: "keys" }), view && view(h, { key: "view" })]),
+      contents(h, [
+        Keys(h, { key: "keys" }),
+        view && view(h, { key: "view" }),
+        OfferedKeys(h, { key: "offered" }),
+      ]),
   });
   if (!at.isConnected) document.body.append(at);
   const root = Effect.runFork(
@@ -69,7 +113,7 @@ export async function hostKeyboard(
  * @param {(command: string, binding: string | null) => void} press */
 export function scopeOn(element, name, rows, press) {
   element.setAttribute(KEY_SCOPE, name);
-  const withdraw = declareKeys(
+  const withdraw = offerKeys(
     Atom.make(() => [
       {
         scope: name,

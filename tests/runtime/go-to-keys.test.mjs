@@ -14,8 +14,6 @@ import { Margin } from "/runtime/annotations/overlay.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
-import { sayRan } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { GO_TO_OPEN } from "/runtime/dom/keyboard/key-reading.js";
 import {
@@ -25,7 +23,7 @@ import {
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
 import "./first-answer.mjs";
 
 after(
@@ -58,7 +56,7 @@ await hostKeyboard(
 // The page's own rows: `e` reacts, as reactions open on a page, and `/` searches, which a
 // visible control names as its command, so the control wears `/` while Go-to stands.
 const ran = /** @type {string[]} */ ([]);
-declareKeys(
+offerKeys(
   Atom.make(() => [
     {
       scope: "page",
@@ -87,7 +85,7 @@ searchControl.addEventListener("click", () => {
 
 // The page's destinations, each a row its owner reports naming Go-to its door: one that
 // can't run now, as `g i` with no draft, and one that runs, as `g H` hides the annotations.
-declareKeys(
+offerKeys(
   Atom.make(() => [
     {
       scope: "page",
@@ -111,11 +109,7 @@ declareKeys(
       ],
     },
   ]).pipe(Atom.withEquality(Equal.equals)),
-  // An owner runs its row and says it ran, as every owner of a declared scope does.
-  (row, _scope, binding) => {
-    ran.push(`${row.command} ${binding}`);
-    sayRan(row, binding);
-  },
+  (row, _scope, binding) => void ran.push(`${row.command} ${binding}`),
 );
 /** @param {string} key @param {KeyboardEventInit} [init] */
 const press = async (key, init = {}) => {

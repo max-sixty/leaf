@@ -1321,7 +1321,6 @@ test(
 );
 
 test("a chart's place goes as the pointer takes the reader to another point", async ({
-  browserName,
   page,
   serve,
 }) => {
@@ -1351,10 +1350,6 @@ test("a chart's place goes as the pointer takes the reader to another point", as
   await chart.locator("[data-lf-plot=bar] rect").nth(3).hover();
   await page.clock.runFor(100);
   expect(await panelSays(page)).not.toContain("Point 2 of 12");
-  // Effect UI places its popup from a scroll listener (Effect-TS/effect#12041).
-  if (browserName === "firefox") {
-    await consumeBrowserErrors(page, "scroll-linked positioning effect");
-  }
 });
 
 test("a line chart's step says its place while its series runs past the window", async ({

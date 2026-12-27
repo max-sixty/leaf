@@ -123,9 +123,9 @@ one where none does.
   a library module by its served path, never a private source path. Read `events.jsonl`
   and CLI commands in Python tests through `tests/leaf_support.py`.
 - What stays still for the user as something changes is a case of the matrix in
-  `journeys/test_page_holds_still.py`: a place the user can be, a change that can
-  arrive, or a move the maintainer chose. A separate test covers only what those cases
-  don't measure.
+  `e2e/journeys/page-holds-still.spec.ts`: a place the user can be (`places.ts` beside
+  it), a change that can arrive (`changes.ts`), or a move the maintainer chose. A
+  separate test covers only what those cases don't measure.
 - Test prose against what the machine states, such as a shown command against the click
   tree; wording with no machine side is left to review.
 - Test focus with real clicks and keyboard arrivals, requiring `:focus` and comparing

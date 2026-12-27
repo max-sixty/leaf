@@ -2183,14 +2183,21 @@ export const FloatingPanelView = (
                         .key("field")
                         .class("lf-fp-field")
                         .attr("data-lf-focus-face", "over")
+                        .attr(
+                          "role",
+                          searchMode
+                            ? pageSearching
+                              ? "dialog"
+                              : "search"
+                            : undefined,
+                        )
+                        .attr("aria-label", searchMode ? searchLabel : undefined)
                         .children(
                           editors,
                           h.div
                             .class(
                               `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
                             )
-                            .attr("role", "search")
-                            .attr("aria-label", searchMode ? searchLabel : undefined)
                             .children(searchField),
                           h.span
                             .class("lf-fp-mode")

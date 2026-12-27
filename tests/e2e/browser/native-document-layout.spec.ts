@@ -382,6 +382,40 @@ test("lf-scroll uncaps direct media but keeps table images fitted", async ({
   expect(r.imgW).toBeLessThan(r.tableClientW / 2);
 });
 
+test("a column on a child of main measures main as its shell", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Layout box",
+      '<section id="box" class="layout-column"><h1>Migration plan</h1>' +
+        '<p id="prose">Shift one cohort at a time.</p>' +
+        '<div id="room" data-width="available">Available evidence.</div>' +
+        '<div style="height: 1200px"></div></section>',
+      {
+        layout: null,
+        head:
+          "<style>main { max-width: 1200px; margin-inline: auto; border-inline: 100px solid;" +
+          " height: 700px; overflow-y: auto; scrollbar-gutter: stable both-edges; }" +
+          " main::-webkit-scrollbar { width: 40px; }</style>",
+      },
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1440, 800);
+  const { prose, room } = await readMainIdEdges(page);
+  const shell = await page.locator("main").evaluate((main) => {
+    const left = main.getBoundingClientRect().left + main.clientLeft;
+    return [left, left + main.clientWidth] as const;
+  });
+  expect(shell[1] - shell[0]).toBeLessThan(1200);
+  expect(room).toEqual([shell[0] + 24, shell[1] - 24]);
+  expect(prose![1] - prose![0]).toBe(720);
+  expect(prose![0]).toBeGreaterThan(room![0]);
+  expect(await rootOverflow(page)).toBe(0);
+});
+
 test("annotations read the native prose track with authored geometry", async ({
   browser,
   serve,

@@ -817,6 +817,8 @@ class Play(Troubles):
         # Mostly the cards from the second on are answered, one of which the agent asks about.
         order = d.state()["deck"]
         deck = [q for q in deck if f"g-{q}" in order]
+        if len(deck) < 2:
+            raise No("no deck to answer by digits")
         first, *later = sorted(deck, key=lambda q: order.index(f"g-{q}"))
         for q in later if p.chance(70) else []:
             with suppress(No):
@@ -837,8 +839,10 @@ class Play(Troubles):
             raise No("the card takes no keys")
         pace = p.of([60, 150, 400])
         self.count_as(f"a deck answered by digits, {pace} ms apart")
+        done = set()
         for _ in range(p.of([3, 4, 5])):
             card = d.state()["card"]
+            done.add(card)
             since = len(self.events())
             for key in [p.of(["1", "2", "3"]), *(["Enter"] if card == "g-dm" else [])]:
                 d.key(key)
@@ -851,9 +855,10 @@ class Play(Troubles):
                 self.count_as("KNOWN a deck answered by digits that goes on into a thread")
                 break
             self.pump(300)
+            # An answer may reach the log only as the next card is answered.
             for e in self.events()[since:]:
                 if e["kind"] == "action" and e.get("author") == "user" and e["widget"] in deck:
-                    known.stop(self, len(self.devices) == 1 and "g-" + e["widget"] != card, "a digit that answers another card than the one shown", card, e)
+                    known.stop(self, len(self.devices) == 1 and "g-" + e["widget"] not in done, "a digit that answers another card than the one shown", card, e)
         d.quiet()
 
     def step_clash(self, p):
@@ -896,6 +901,10 @@ class Play(Troubles):
             d.key("ControlOrMeta+z")
             self.pump(300)
             self.say(d.name, "takes the choice back")
+            # What the other device saved there goes from the box by the person's own Ctrl+Z.
+            for entry in self.typed.values():
+                if entry["place"] == "file" and entry["device"] != d.name:
+                    entry["chosen against"] = True
             text = d.view()["text"] or ""
             if word in words_in(text):
                 self.against |= {w for w, _ in self.wrote if w not in text}
@@ -1128,8 +1137,7 @@ class Play(Troubles):
             # its own back in the box beside the other's, and the person sees both there.
             self.count_as("KNOWN a refused paragraph back in the box beside the one that stands")
             return
-        said = SENTENCE.findall(saves[-1]["detail"]["value"].lower())
-        if twice and len(self.devices) > 1 and len({x for x in said if said.count(x) > 1}) * 2 > len({*said}):
+        if twice and len({x["device"] for x in self.typed.values() if x["kind"] == "letter"}) > 1:
             # Nothing is lost, and the person sees both.
             self.count_as("KNOWN a letter saved with two devices' copies of it joined")
             return

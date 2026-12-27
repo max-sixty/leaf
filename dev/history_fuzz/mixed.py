@@ -134,7 +134,7 @@ def shrink(history, rule, budget):
         result = play(tried)
         if result["rule"] != rule:
             return False
-        best = {**tried, "steps": steps[: result["at"]] if result["at"] < len(steps) else steps}
+        best = {**tried, "steps": steps[: result["at"] + 1] if result["at"] < len(steps) else steps}
         return True
 
     size = max(1, len(best["steps"]) // 2)
@@ -162,7 +162,7 @@ def one(task):
     history = generate(seed)
     result = play(history)
     if result["rule"] and not result["rule"].startswith("player"):
-        steps = result["history"]["steps"][: result["at"]] if result["at"] < len(history["steps"]) else history["steps"]
+        steps = result["history"]["steps"][: result["at"] + 1] if result["at"] < len(history["steps"]) else history["steps"]
         result["history"] = {**history, "steps": steps}
         path = out / "stopped" / f"{slug(result['fault'])}-{seed}.json"
         path.write_text(json.dumps(result, indent=1))

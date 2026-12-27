@@ -1644,8 +1644,10 @@ test(
     await aimAt(page, ...(await column(page, "hours", "w2", 0.15)));
     await expect(figures).toBeVisible();
     await expect(sign).toHaveCount(0);
+    const { height } = await boxOf(figures);
     await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
     await expect(sign).toBeVisible();
+    expect((await boxOf(figures)).height).toBe(height);
 
     await page.clock.pauseAt(Date.now() + 1_000);
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));

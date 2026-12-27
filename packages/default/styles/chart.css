@@ -133,6 +133,9 @@ lf-chart .lf-chart-reach path {
    which it makes no taller. Unpositioned, it lends its reach to the whole tooltip. */
 lf-chart .lf-chart-comment {
   position: static;
+  display: inline-grid;
+  margin-inline-start: 10px;
+  vertical-align: -2px;
 }
 lf-chart .lf-chart-comment,
 lf-chart .lf-chart-comment > svg {

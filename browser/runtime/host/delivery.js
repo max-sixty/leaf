@@ -21,7 +21,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
-import { runtime } from "../state/context.js";
+import { runtime, runtimeAtoms } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
@@ -288,13 +288,22 @@ export class Delivery extends Context.Service                           ()(
               // at that script's checkpoint, so its geometry reads the foreground the
               // user will see.
               if (refusal) {
-                const answers = [entry.answer, ...dependents.map(({ answer }) => answer)];
+                // Quick presses on one thing refused together are told once, by the last.
+                const more = read(runtimeAtoms.unresolved).some(
+                  ({ coordinate, state }) =>
+                    thing && coordinate === thing && state === "sending",
+                );
+                const answers = [
+                  entry.answer,
+                  ...dependents.map(({ answer }) => answer),
+                ];
                 void Promise.all(answers).then(() =>
                   afterScript(() => {
                     const { said, draft, away, press } = keepRefusedWords([
                       entry.event.attempt,
                       ...covered,
                     ]);
+                    if (more && !said && !draft) return;
                     const words = said ? `${refusal}. ${said}` : refusal;
                     const raised = errors.raiseError(words, { draft, away, press });
                     if (thing) refusals.set(thing, raised);
@@ -318,7 +327,11 @@ export class Delivery extends Context.Service                           ()(
             if (!answered) return "unreached";
             if (answered.state) yield* applyAnswerState(answered.state);
             const outcome = outcomeOf(answered, event.attempt);
-            return !outcome ? "unreached" : "logged" in outcome ? "accepted" : "refused";
+            return !outcome
+              ? "unreached"
+              : "logged" in outcome
+                ? "accepted"
+                : "refused";
           });
 
         return {

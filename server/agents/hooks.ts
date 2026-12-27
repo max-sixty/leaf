@@ -97,12 +97,12 @@ export interface HooksService {
       readonly unclaimed?: boolean | undefined;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<void, LockedRecordError>;
+  ) => Effect.Effect<void, DeliveryWriteError>;
   readonly cmdWatch: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
-  ) => Effect.Effect<string | null, LockedRecordError>;
+  ) => Effect.Effect<string | null, DeliveryWriteError>;
   readonly cmdPages: (
     payload: HookPayload,
     harnessName?: EnvironmentHarnessName,

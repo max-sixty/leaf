@@ -13,7 +13,11 @@ import {
   type Scope,
 } from "effect";
 import { flushCommandObservation, ResultWriter } from "../platform/command-result";
-import { type FileLock, type HeldLock } from "../platform/file-lock";
+import {
+  type FileLock,
+  type FileLockError,
+  type HeldLock,
+} from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
@@ -38,7 +42,7 @@ import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { tellAgent } from "./agent-queue";
 import { Claims, claimantMatches } from "./claims";
-import { Delivery, presented, wakeInputs } from "./delivery";
+import { Delivery, type DeliveryWriteError, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
@@ -147,15 +151,13 @@ const acquireWatchLeases = Effect.fn("watch.acquireLeases")(function* (
   supersede: boolean,
 ): Effect.fn.Return<
   Option.Option<ReadonlyArray<HeldLock>>,
-  never,
+  FileLockError,
   Leases | Scope.Scope
 > {
   const leases = yield* Leases;
   const held: Array<HeldLock> = [];
   for (const leasePath of leasePaths) {
-    const acquired = yield* leases
-      .takeLease(leasePath, { supersede })
-      .pipe(Effect.orElseSucceed(() => Option.none<HeldLock>()));
+    const acquired = yield* leases.takeLease(leasePath, { supersede });
     if (Option.isNone(acquired)) {
       return Option.none();
     }
@@ -174,10 +176,12 @@ const leasePathsFor = (
     ? [home.sessionLeasePath(harness.session, "wait")]
     : explicitPages.map((p) => pathService.join(p, WAITER_LOCK));
 
-const checkLeasesHeld = (held: ReadonlyArray<HeldLock>): Effect.Effect<boolean> =>
+const checkLeasesHeld = (
+  held: ReadonlyArray<HeldLock>,
+): Effect.Effect<boolean, FileLockError> =>
   Effect.gen(function* () {
     for (const lock of held) {
-      const still = yield* lock.stillNamed.pipe(Effect.orElseSucceed(() => false));
+      const still = yield* lock.stillNamed;
       if (!still) return false;
     }
     return true;
@@ -194,9 +198,7 @@ export const checkServerState = (
   pageServices: PageServices["Service"],
 ) =>
   Effect.gen(function* () {
-    const service = yield* pageServices
-      .readService(pageDir)
-      .pipe(Effect.orElseSucceed(() => undefined));
+    const service = yield* pageServices.readService(pageDir);
     if (service === undefined || !service.enabled) {
       servers.delete(pageDir);
       return { lost: service === undefined, revive: false };
@@ -204,9 +206,7 @@ export const checkServerState = (
     const nowMs = Number(yield* Clock.monotonicTimeNanos) / 1e6;
     const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0 };
     if (nowMs <= existing.dueMs) return { lost: false, revive: false };
-    const running = yield* pageServices
-      .runningServer(pageDir)
-      .pipe(Effect.orElseSucceed(() => undefined));
+    const running = yield* pageServices.runningServer(pageDir);
     const upMs = running === undefined ? existing.upMs : nowMs;
     const untilNext = Duration.clamp(Duration.millis(nowMs - upMs), {
       minimum: REVIVAL_CHECK_INTERVAL,
@@ -236,7 +236,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   },
 ): Effect.fn.Return<
   CmdWaitResult,
-  RefusedError,
+  DeliveryWriteError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -263,10 +263,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const wake = yield* Wake;
 
   const harness = yield* harnesses.fromEnv;
-  const explicit =
-    pageDir !== undefined
-      ? [yield* canonicalPath(pageDir).pipe(Effect.orElseSucceed(() => pageDir))]
-      : [];
+  const explicit = pageDir !== undefined ? [yield* canonicalPath(pageDir)] : [];
 
   if (harness === null && explicit.length === 0) {
     return { exitCode: 2, findings: [agentFindings.nothingToWatch(null)] };
@@ -313,9 +310,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         yield* feed.reset;
         const ownedList =
           harness !== null
-            ? (yield* claims
-                .held(harness.session)
-                .pipe(Effect.orElseSucceed(() => []))).map((r) => r.claim.page)
+            ? (yield* claims.held(harness.session)).map((r) => r.claim.page)
             : [];
         const pages = [...new Set([...explicit, ...ownedList])];
         yield* feed.sync({ pageDirs: pages, extraDirs: [home.claimsHome] });
@@ -441,7 +436,12 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
               "wait",
               { id: readStep.presented.id },
               findings,
-            ).pipe(Effect.orElseSucceed(() => false));
+            ).pipe(
+              Effect.catchTag(
+                ["FileLockError", "LockTimeoutError", "PlatformError"],
+                () => Effect.succeed(false),
+              ),
+            );
             const out: Readonly<Record<string, unknown>> = {
               ...readStep.presented,
               ...(findings.length > 0 && !queued
@@ -522,7 +522,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   options?: { readonly maxPasses?: number | undefined },
 ): Effect.fn.Return<
   string | null,
-  never,
+  DeliveryWriteError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -557,9 +557,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
   const initialLifecycle = atPrompt
     ? null
-    : yield* sessions
-        .readLifecycle(harness.session)
-        .pipe(Effect.orElseSucceed(() => null));
+    : yield* sessions.readLifecycle(harness.session);
   const gate: WatchGateConfig = {
     interrupted,
     atPrompt,
@@ -593,9 +591,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
       ) {
         passes += 1;
         yield* feed.reset;
-        const held = yield* claims
-          .held(harness.session)
-          .pipe(Effect.orElseSucceed(() => []));
+        const held = yield* claims.held(harness.session);
         watchedPages = held.map((r) => r.claim.page);
         startedOn ??= watchedPages;
         yield* feed.sync({ ...heard, pageDirs: watchedPages });
@@ -616,9 +612,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
               const reading = yield* presence.readWork(txn.pageDir, txn.events);
               const batch = yield* delivery.deliverable(txn, { reading });
               const inputs = wakeInputs(batch, reading.work);
-              const state = yield* sessions
-                .readState(harness.session)
-                .pipe(Effect.orElseSucceed(() => null));
+              const state = yield* sessions.readState(harness.session);
 
               let found:
                 | {
@@ -707,7 +701,12 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
               return { kind: srv.lost ? ("lost" as const) : ("live" as const) };
             }),
-          ).pipe(Effect.orElseSucceed(() => ({ kind: "skip" as const })));
+          ).pipe(
+            Effect.catchTag(
+              ["RefusedError", "PlatformError", "FileLockError", "LockTimeoutError"],
+              () => Effect.succeed({ kind: "skip" as const }),
+            ),
+          );
 
           if (outcome.kind === "revive") {
             yield* serverControl.revive(pageDir, harness).pipe(Effect.ignore);
@@ -756,7 +755,9 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   );
 
   if (woke === null && ended === "harness-exited") {
-    yield* wake.wakeSession(harness.session).pipe(Effect.ignore);
+    yield* wake
+      .wakeSession(harness.session)
+      .pipe(Effect.catchTag(["RefusedError", "LockTimeoutError"], () => Effect.void));
   }
   return woke;
 });

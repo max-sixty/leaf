@@ -15,6 +15,7 @@ import { inlineContext, pointerContext } from "../../../server/agents/delivery.t
 import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../server/agents/hook-transport.ts";
 import { titleEvent } from "../../../server/agents/thread-titles.ts";
+import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { type EventRecord, readEvents } from "../../../server/records/events.ts";
@@ -23,6 +24,8 @@ import { composeDocument, deliveryAddress } from "../../../server/serving/delive
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/storage/state-home.ts";
+import { decodeDeliveryJson, decodeJson } from "../lib/cli.ts";
+import { makePageClient } from "../lib/page-client.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -34,7 +37,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { Antigravity } from "./_journey/antigravity.ts";
+import { makeAntigravity } from "./_journey/antigravity.ts";
 import {
   chartMarkup,
   chartRows,
@@ -49,7 +52,7 @@ import {
   runs,
   stopContinued,
 } from "./_journey/claude-code.ts";
-import { PiEventFold } from "./_journey/pi.ts";
+import { makePiEventFold } from "./_journey/pi.ts";
 import { executeJourneyRun } from "./_journey/run.ts";
 import {
   AgentProfile,
@@ -67,8 +70,9 @@ import {
   leftRunningPidsFromPs,
   makeHttpEnd,
   makeLeafState,
+  makeTerminal,
+  makeUser,
   namesRelease,
-  PageClient,
   postComment,
   prepareReviewPage,
   recordRunContext,
@@ -78,11 +82,10 @@ import {
   runLeaf,
   stillAnswering,
   stopLeftRunning,
-  Terminal,
+  type Terminal,
   type TerminalView,
   titleOf,
   turnFailed,
-  User,
 } from "./_journey/shared.ts";
 import {
   awaitReplyShown,
@@ -876,23 +879,17 @@ describe("steps, comments, forks, and chart", () => {
                 }),
             } as never,
           };
-          const terminal = new (class extends Terminal {
-            override hear() {
-              return Effect.void;
-            }
-            override idle() {
-              return Effect.succeed(true);
-            }
-            override say() {
-              return Effect.void;
-            }
-            override work() {
-              return Effect.void;
-            }
-            override passed() {
-              return Effect.void;
-            }
-          })(place.leaf);
+          const terminal: Terminal = {
+            ...makeTerminal({
+              session: "",
+              leaf: place.leaf,
+              hear: () => Effect.void,
+              idle: Effect.succeed(true),
+              say: () => Effect.void,
+              work: () => Effect.void,
+            }),
+            passed: () => Effect.void,
+          };
           yield* withUserAt(null, place, terminal, yield* clockS);
           const contexts = yield* readObservations(pageDir, { types: ["run_context"] });
           expect(contexts.map((c) => c["purpose"])).toEqual([
@@ -983,7 +980,7 @@ describe("steps, comments, forks, and chart", () => {
                   pageDir,
                 )
               : makeHttpEnd("http://127.0.0.1:1/?t=token", pageDir, () => Effect.void);
-          const user = new User(end, "v", pageDir, terminal);
+          const user = makeUser(end, "v", pageDir, terminal);
           user.releaseReading = {
             version: "v",
             comment: {
@@ -1006,7 +1003,7 @@ describe("steps, comments, forks, and chart", () => {
           user.sent = ["mid-turn"];
           terminal.approved.push("Do you want to proceed?");
           yield* user.passed("mid-turn", nowS - 6);
-          return yield* user.sample();
+          return yield* user.sample;
         }),
       );
 
@@ -1155,7 +1152,7 @@ describe("steps, comments, forks, and chart", () => {
     const [t1, t2, sample] = await runEffect(
       Effect.gen(function* () {
         const end = makeHttpEnd("http://127.0.0.1:1/?t=t", pageDir, () => Effect.void);
-        const user = new User(end, "v", pageDir, terminal);
+        const user = makeUser(end, "v", pageDir, terminal);
         for (const [name, comment] of [
           ["mid-turn", "c1"],
           ["ending", "c2"],
@@ -1169,7 +1166,7 @@ describe("steps, comments, forks, and chart", () => {
         const firstTiming = yield* user.timing("mid-turn");
         const secondTiming = yield* user.timing("ending");
         yield* user.passed("forks", (yield* Clock.currentTimeMillis) / 1000);
-        return [firstTiming, secondTiming, yield* user.sample()] as const;
+        return [firstTiming, secondTiming, yield* user.sample] as const;
       }),
     );
 
@@ -1354,7 +1351,7 @@ describe("journey run target wiring", () => {
           }),
         };
         return Effect.succeed([
-          new User(end, "v"),
+          makeUser(end, "v"),
           { target },
           () => Effect.void,
         ] as const);
@@ -1752,7 +1749,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     );
 
     // Pi RPC events -> replyBreakdown phases & model calls.
-    const pi = new PiEventFold();
+    const pi = makePiEventFold();
     const assistant = { role: "assistant", usage: { output: 90 } };
     for (const [sec, ev] of [
       [3, { type: "agent_start" }],
@@ -1777,7 +1774,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     }
     expect(pi.commands).toEqual(["sleep 1"]);
     expect(pi.runningCommands.size).toBe(0);
-    expect([pi.closedWatches, !pi.running]).toEqual([1, true]);
+    expect([pi.closedWatches(), !pi.running()]).toEqual([1, true]);
     expect(pi.trace.map((r) => r.type)).toEqual([
       "turn_start",
       "first_output",
@@ -1983,7 +1980,6 @@ exec "${process.execPath}" -e '
         Effect.gen(function* () {
           yield* runLeaf(REPO_ROOT, state, ["page", "claim", pageDir], {
             env: agyEnv,
-            check: true,
           });
           yield* runLeaf(REPO_ROOT, state, ["hook", "--harness", "antigravity"], {
             env: agyEnv,
@@ -1992,14 +1988,12 @@ exec "${process.execPath}" -e '
               conversationId: sessionId,
               invocationNum: 0,
             }),
-            check: true,
           });
           const leaf = yield* makeLeafState(agyEnv);
-          const agy = new Antigravity(leaf, pageDir, {} as never);
-          agy.session = sessionId;
+          const agy = makeAntigravity(leaf, pageDir, {} as never, sessionId);
 
-          expect(yield* agy.idle()).toBe(false);
-          expect(yield* agy.listening()).toBe(false);
+          expect(yield* agy.idle).toBe(false);
+          expect(yield* agy.listening).toBe(false);
 
           yield* runLeaf(REPO_ROOT, state, ["hook", "--harness", "antigravity"], {
             env: agyEnv,
@@ -2007,15 +2001,14 @@ exec "${process.execPath}" -e '
               hookEventName: "Stop",
               conversationId: sessionId,
             }),
-            check: true,
           });
           const sessionsEntries = fs.readdirSync(path.join(state, "leaf", "sessions"));
           expect(sessionsEntries.some((f) => f.endsWith(".antigravity"))).toBe(false);
-          expect(yield* agy.idle()).toBe(true);
-          expect(yield* agy.listening()).toBe(true);
+          expect(yield* agy.idle).toBe(true);
+          expect(yield* agy.listening).toBe(true);
 
           fs.unlinkSync(stateFile);
-          expect(yield* agy.listening()).toBe(false);
+          expect(yield* agy.listening).toBe(false);
         }),
       ),
     );
@@ -2135,12 +2128,9 @@ describe("live HTTP release journey against local server", () => {
           buf += chunk.toString("utf8");
           const nl = buf.indexOf("\n");
           if (nl !== -1) {
-            try {
-              const info = JSON.parse(buf.slice(0, nl)) as { readonly url: string };
-              resolve(info.url);
-            } catch (e) {
-              reject(e);
-            }
+            Effect.runPromise(decodeJson(ServerRunLineSchema, buf.slice(0, nl)))
+              .then((info) => resolve(info.url))
+              .catch(reject);
           }
         });
         serverProc.on("exit", (code) =>
@@ -2164,33 +2154,25 @@ describe("live HTTP release journey against local server", () => {
                   .readFileSync(idxPath, "utf8")
                   .replace("</main>", "<p>Release summit-maple passed.</p></main>"),
               );
-              yield* runLeaf(
-                REPO_ROOT,
-                state,
-                ["page", "stamp", pageDir, "--text", "Recorded."],
-                { check: true },
-              );
+              yield* runLeaf(REPO_ROOT, state, [
+                "page",
+                "stamp",
+                pageDir,
+                "--text",
+                "Recorded.",
+              ]);
               const agentEnv = {
                 ...cleanEnv({ XDG_STATE_HOME: state }),
                 CLAUDE_CODE_SESSION_ID: "journey-http-test",
                 CLAUDE_PID: String(process.pid),
               };
               yield* runLeaf(REPO_ROOT, state, ["page", "claim", pageDir], {
-                check: true,
                 env: agentEnv,
               });
               const waitOut = yield* runLeaf(REPO_ROOT, state, ["wait", pageDir], {
-                check: true,
                 env: agentEnv,
               });
-              const delivered = JSON.parse(waitOut.stdout) as {
-                readonly batches: ReadonlyArray<{
-                  readonly events: ReadonlyArray<{
-                    readonly id: string;
-                    readonly answer?: { readonly ref?: string };
-                  }>;
-                }>;
-              };
+              const delivered = yield* decodeDeliveryJson(waitOut);
               const answerRef = delivered.batches
                 .flatMap((b) => b.events)
                 .find((e) => e.id === comment.id)!.answer!.ref!;
@@ -2198,13 +2180,13 @@ describe("live HTTP release journey against local server", () => {
                 REPO_ROOT,
                 state,
                 ["thread", "edit", pageDir, comment.id, "--title", "Release recorded"],
-                { check: true, env: agentEnv },
+                { env: agentEnv },
               );
               yield* runLeaf(
                 REPO_ROOT,
                 state,
                 ["thread", "reply", answerRef, "--done", "--text", "Recorded."],
-                { check: true, env: agentEnv },
+                { env: agentEnv },
               );
             }).pipe(Effect.mapError((e) => e as never));
           const end = makeHttpEnd(url, pageDir, pause);
@@ -2238,7 +2220,7 @@ describe("live HTTP release journey against local server", () => {
         (anchored?.anchor as Record<string, unknown> | undefined)?.["element"],
       ).toBe("triage-why");
       // PageClient sanity check on the same server.
-      const st = await runEffect(new PageClient(url).state());
+      const st = await runEffect(makePageClient(url).state);
       expect((st["active"] as Record<string, unknown>)["revision"]).toBe(2);
     } finally {
       serverProc.kill("SIGTERM");

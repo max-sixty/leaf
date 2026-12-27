@@ -6,11 +6,10 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
+import { runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { ClaudeCode, claudeCodeEnvironment } from "./claude-code.ts";
+import { claudeCodeEnvironment, makeClaudeCode } from "./claude-code.ts";
 import {
-  asRecord,
-  execCommand,
   makeIsolationPaths,
   makeLeafState,
   MODELS,
@@ -28,7 +27,7 @@ const stopRecorded = Effect.fn("journey.session.stop")(function* () {
     readonly pane: string;
     readonly root: string;
   };
-  yield* execCommand("tmux", ["kill-session", "-t", recorded.pane]).pipe(Effect.ignore);
+  yield* runProcess("tmux", ["kill-session", "-t", recorded.pane]).pipe(Effect.ignore);
   yield* stopLeftRunning(recorded.root).pipe(Effect.ignore);
   fsSync.rmSync(recorded.root, { recursive: true, force: true });
   fsSync.rmSync(RECORD, { force: true });
@@ -57,14 +56,14 @@ export const sessionCommand = Command.make(
       Effect.gen(function* () {
         const leaf = yield* makeLeafState(env);
         yield* prepareReviewPage(REPO_ROOT, place.state, place.page);
-        const cc = new ClaudeCode(place, leaf);
+        const cc = makeClaudeCode(place, leaf);
         fsSync.mkdirSync(path.dirname(RECORD), { recursive: true });
         fsSync.writeFileSync(RECORD, JSON.stringify({ pane: cc.pane, root }));
-        yield* cc.launch(place, env, MODELS["journey-session"]);
+        yield* cc.launch(env, MODELS["journey-session"]);
         yield* cc.setup(place.page);
         const state = yield* leaf.readPageState(place.page);
         const server = yield* requireValue(
-          state["server"] ? asRecord(state["server"]) : undefined,
+          state.server,
           "session page has no running server",
         );
         yield* Console.log(
@@ -73,7 +72,7 @@ export const sessionCommand = Command.make(
               pane: cc.pane,
               attach: `tmux attach -t ${cc.pane}`,
               page: place.page,
-              url: server["url"],
+              url: server.url,
               state_home: place.state,
               debug_log: cc.debug,
             },

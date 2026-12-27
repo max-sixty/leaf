@@ -2542,6 +2542,42 @@ test(
   },
 );
 
+const HUNG = "He hung there with his mouth open.";
+const SINNERS =
+  "The sinners came crawling up in their thousands and climbed busily up the shining thread.";
+const THREAD = "He must do something at once or the thread would break.";
+for (const [label, revised] of [
+  [
+    "the last two",
+    `${HUNG} As the sinners climbed up in their thousands, he must do something at once or the thread would break.`,
+  ],
+  [
+    "all three",
+    "He hung there while the sinners came crawling up in their thousands and climbed the shining thread, and he must do something at once or it would break.",
+  ],
+] as const)
+  test(
+    `a save keeps the box's sentences once as the agent joins ${label}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const story = (words: string) =>
+        leafPage("Story", oneDraft("Story", "story", words));
+      const served = await serve(story(`${HUNG} ${SINNERS} ${THREAD}`));
+      await openPage(page, served.baseUrl);
+      const editor = await openEdit(page, "story");
+      const own = `${HUNG} ${SINNERS} Something had to be done, and done now, or the thread would go.`;
+      await writeField(editor, own);
+      await served.publish(2, story(revised), "Tighten");
+      await waitForRevision(page, 2);
+      await expectVal(editor, own);
+      await page.locator("h1").click();
+      await expect(editor).toHaveCount(0);
+      await roundTrip(page);
+      expect(await actionValues(served)).toEqual([own]);
+      await expect(page.locator("#story .lf-draft-body")).toHaveText(own);
+    },
+  );
+
 test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
   await openPage(page, served.baseUrl);
@@ -2810,6 +2846,132 @@ test("words kept from an earlier visit wait until the user types or saves", asyn
   await page.keyboard.type(" Friday.");
   await sending(page, "the save", () => page.locator("h1").click());
   expect(await actionValues(served)).toEqual(["Open Tuesday, and Friday."]);
+});
+
+// A letter whose draft holds words typed and not saved, as a reload finds it, with room
+// to scroll past it.
+const FOLDED_LETTER = leafPage(
+  "Letter",
+  `<h1>Letter</h1><details open><summary>Sign-off</summary>
+  <lf-draft id="email"><pre>Yours sincerely</pre></lf-draft></details>
+  <p style="margin-top: 2000px">The foot of the page.</p>`,
+);
+async function returnToKeptWords(page: Page, serve: ServeFixture) {
+  const served = await serve(FOLDED_LETTER);
+  await openPage(page, served.baseUrl);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "With good wishes");
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await expectVal(editor, "With good wishes");
+  return { served, editor };
+}
+const clickAway = (page: Page) => page.mouse.click(5, 450);
+const KEPT_WORDS_ENGINES = { tag: ["@firefox", "@webkit"] };
+
+test(
+  "a click away saves words kept from an earlier visit",
+  KEPT_WORDS_ENGINES,
+  async ({ page, serve }) => {
+    const { served, editor } = await returnToKeptWords(page, serve);
+    // A sliver of the box counts as in the window.
+    await page.locator("#email").evaluate((box) => {
+      scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
+    });
+    await scrollSettled(page);
+    await sending(page, "the save", () => clickAway(page));
+    await expect(editor).toHaveCount(0);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
+    expect(await actionValues(served)).toEqual(["With good wishes"]);
+  },
+);
+
+for (const [label, hide] of [
+  ["scrolled out of the window", () => scrollTo(0, 1500)],
+  [
+    "in a closed disclosure",
+    () => void document.querySelector("details")?.removeAttribute("open"),
+  ],
+] as const)
+  test(
+    `a click away leaves kept words ${label} unsent`,
+    KEPT_WORDS_ENGINES,
+    async ({ page, serve }) => {
+      const { served, editor } = await returnToKeptWords(page, serve);
+      await page.evaluate(hide);
+      await scrollSettled(page);
+      await clickAway(page);
+      await roundTrip(page);
+      await expectVal(editor, "With good wishes");
+      expect(await actionValues(served)).toEqual([]);
+    },
+  );
+
+test("a click away saves undone words that Resume writing brought back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await undo(page);
+  await press(page, "g", "i");
+  await expectVal(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Tuesday.");
+  expect(await actionValues(served)).toEqual(["Open Tuesday.", "Open Tuesday."]);
+});
+
+test("undoing a save offers Resume writing for the words it keeps", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = page.locator("#email leaf-text");
+  const word = fieldPress(page).locator(".lf-compose-press-word");
+  for (const words of ["Open Tuesday.", "Open Wednesday."]) {
+    await writeField(await openEdit(page, "email"), words);
+    await sending(page, "the save", () => page.locator("h1").click());
+  }
+  // The second undo gives back no more words, and those of the first are still kept.
+  for (const shown of ["Open Tuesday.", "Open Monday."]) {
+    await undo(page);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText(shown);
+    await expectPanelSays(page, "Undone: Edited the draft");
+    await expect(word).toHaveText("Resume writing");
+  }
+  await fieldPress(page).click();
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Wednesday.");
+});
+
+test("undoing a save in its reopened editor offers Resume writing once it closes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await page.reload();
+  await waitUntilReady(page);
+  await openEdit(page, "email");
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Tuesday.");
+  const word = fieldPress(page).locator(".lf-compose-press-word", {
+    hasText: "Resume writing",
+  });
+  await expect(word).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await expect(word).toHaveCount(1);
 });
 
 test("a discard taken back is saved by leaving", async ({ page, serve }) => {

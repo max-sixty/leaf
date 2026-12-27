@@ -29,48 +29,44 @@ import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
 import { userError } from "../../lib/cli.ts";
+import { runChecked } from "../../lib/process.ts";
+import type { PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   asRecord,
   checkFlag,
   cleanEnv,
   clockS,
-  execCommand,
   type Isolation,
   type JourneyServices,
   type JsonLinesChild,
   type JsonRecord,
   type LeafState,
+  makeTerminal,
   prepareReviewPage,
   requireValue,
   SLEEP,
   spawnJsonLinesChild,
   STEP_LIMIT,
-  Terminal,
+  type Terminal,
   type User,
-  USER_TURN,
   withIsolated,
 } from "./shared.ts";
 import { withUserAt } from "./website.ts";
 
-export class Antigravity extends Terminal {
-  readonly page: string;
-  private nextId = 1;
-  private pendingPromptId: number | null = null;
-  private sawFirstOutput = false;
-  private readonly child: JsonLinesChild;
+const makeAntigravityRpc = (child: JsonLinesChild) => {
+  const trace: Array<PhaseRecord> = [];
+  const runningCommands = new Map<string, string>();
+  const commands: Array<string> = [];
+  let nextId = 1;
+  let pendingPromptId: number | null = null;
+  let sawFirstOutput = false;
 
-  constructor(leaf: LeafState, pageDir: string, child: JsonLinesChild) {
-    super(leaf);
-    this.page = pageDir;
-    this.child = child;
-  }
-
-  private hearMessage(message: JsonRecord, atIso: string): void {
-    if ("id" in message && message["id"] === this.pendingPromptId) {
-      this.pendingPromptId = null;
-      this.sawFirstOutput = false;
-      this.trace.push({ type: "turn_end", received_at: atIso });
+  const hearMessage = (message: JsonRecord, atIso: string): void => {
+    if ("id" in message && message["id"] === pendingPromptId) {
+      pendingPromptId = null;
+      sawFirstOutput = false;
+      trace.push({ type: "turn_end", received_at: atIso });
       return;
     }
     if (message["method"] !== "session/update") return;
@@ -85,9 +81,9 @@ export class Antigravity extends Terminal {
         rawInput["command"] ??
         (title.includes(SLEEP) ? title : "");
       if (cid && typeof command === "string" && command.length > 0) {
-        this.runningCommands.set(cid, command);
+        runningCommands.set(cid, command);
       }
-      this.trace.push({
+      trace.push({
         type: "assistant",
         message: {
           content: [
@@ -106,130 +102,130 @@ export class Antigravity extends Terminal {
       const rawInput = asRecord(update["rawInput"]);
       const command = rawInput["CommandLine"] ?? rawInput["command"];
       if (cid && typeof command === "string" && command.length > 0) {
-        this.runningCommands.set(cid, command);
+        runningCommands.set(cid, command);
       }
       if (update["status"] === "completed" || update["status"] === "failed") {
-        const done = this.runningCommands.get(cid);
+        const done = runningCommands.get(cid);
         if (done !== undefined) {
-          this.runningCommands.delete(cid);
-          this.commands.push(done);
+          runningCommands.delete(cid);
+          commands.push(done);
         }
-        this.trace.push({
+        trace.push({
           type: "user",
           message: { content: [{ type: "tool_result", tool_use_id: cid }] },
           received_at: atIso,
         });
       }
-    } else if (kind === "agent_message_chunk" && !this.sawFirstOutput) {
-      this.sawFirstOutput = true;
-      this.trace.push({ type: "first_output", received_at: atIso });
+    } else if (kind === "agent_message_chunk" && !sawFirstOutput) {
+      sawFirstOutput = true;
+      trace.push({ type: "first_output", received_at: atIso });
     }
-  }
+  };
 
-  receive(seconds: number): Effect.Effect<JsonRecord | null, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
-      const message = yield* this.child.receive(seconds, () =>
-        userError("agy acp exited unexpectedly"),
-      );
-      if (message !== null) this.hearMessage(message, yield* localNowIso);
-      return message;
+  const receive = Effect.fnUntraced(function* (
+    seconds: number,
+  ): Effect.fn.Return<JsonRecord | null, CliError.UserError> {
+    const message = yield* child.receive(seconds, () =>
+      userError("agy acp exited unexpectedly"),
+    );
+    if (message !== null) hearMessage(message, yield* localNowIso);
+    return message;
+  });
+
+  const request = Effect.fnUntraced(function* (
+    method: string,
+    params: JsonRecord,
+  ): Effect.fn.Return<JsonRecord | null, CliError.UserError> {
+    const mid = nextId++;
+    yield* child.sendLine({ jsonrpc: "2.0", id: mid, method, params });
+    const deadline = (yield* clockS) + STEP_LIMIT;
+    while ((yield* clockS) < deadline) {
+      const message = yield* receive(0.5);
+      if (message && message["id"] === mid) {
+        if ("error" in message) {
+          return yield* userError(
+            `agy acp refused \`${method}\`: ${JSON.stringify(message["error"])}`,
+          );
+        }
+        return (message["result"] as JsonRecord | undefined) ?? null;
+      }
+    }
+    return yield* userError(`agy acp did not answer \`${method}\``);
+  });
+
+  const prompt = Effect.fnUntraced(function* (sessionId: string, text: string) {
+    const mid = nextId++;
+    pendingPromptId = mid;
+    sawFirstOutput = false;
+    trace.push({ type: "turn_start", received_at: yield* localNowIso });
+    yield* child.sendLine({
+      jsonrpc: "2.0",
+      id: mid,
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text }] },
     });
-  }
+  });
 
-  override hear(seconds: number): Effect.Effect<void, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
+  return {
+    trace,
+    runningCommands,
+    commands,
+    hasPendingPrompt: () => pendingPromptId !== null,
+    receive,
+    request,
+    prompt,
+  };
+};
+
+export const makeAntigravity = (
+  leaf: LeafState,
+  pageDir: string,
+  child: JsonLinesChild,
+  session: string,
+  rpc = makeAntigravityRpc(child),
+): Terminal => {
+  const pageState = () => leaf.readPageState(pageDir);
+
+  return makeTerminal({
+    session,
+    leaf,
+    trace: rpc.trace,
+    runningCommands: rpc.runningCommands,
+    commands: rpc.commands,
+    workStartMessage: "the user's turn did not start its shell command",
+    hear: Effect.fnUntraced(function* (seconds: number) {
       const deadline = (yield* clockS) + seconds;
       let left = deadline - (yield* clockS);
       while (left > 0) {
-        yield* this.receive(Math.min(left, 0.5));
+        yield* rpc.receive(Math.min(left, 0.5));
         left = deadline - (yield* clockS);
       }
-    });
-  }
-
-  request(
-    method: string,
-    params: JsonRecord,
-  ): Effect.Effect<JsonRecord | null, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
-      const mid = this.nextId++;
-      yield* this.child.sendLine({ jsonrpc: "2.0", id: mid, method, params });
-      const deadline = (yield* clockS) + STEP_LIMIT;
-      while ((yield* clockS) < deadline) {
-        const message = yield* this.receive(0.5);
-        if (message && message["id"] === mid) {
-          if ("error" in message) {
-            return yield* userError(
-              `agy acp refused \`${method}\`: ${JSON.stringify(message["error"])}`,
-            );
-          }
-          return (message["result"] as JsonRecord | undefined) ?? null;
-        }
-      }
-      return yield* userError(`agy acp did not answer \`${method}\``);
-    });
-  }
-
-  private pageState() {
-    return this.leaf.readPageState(this.page);
-  }
-
-  override idle(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      if (this.pendingPromptId !== null) return false;
-      const state = yield* this.pageState();
+    }),
+    idle: Effect.gen(function* () {
+      if (rpc.hasPendingPrompt()) return false;
+      const state = yield* pageState();
       return !(
-        state["claim_session"] === this.session &&
-        state["session_alive"] === true &&
-        state["turn"] !== null &&
-        state["turn_closed"] === null
+        state.claim_session === session &&
+        state.session_alive === true &&
+        state.turn !== null &&
+        state.turn_closed === null
       );
-    });
-  }
-
-  override listening(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
-    return this.pageState().pipe(
-      Effect.map(
-        (state) =>
-          state["claim_session"] === this.session &&
-          state["session_alive"] === true &&
-          state["turn_closed"] !== null &&
-          asRecord(state["activity"])["presence"] === "here",
+    }),
+    listening: Effect.suspend(() =>
+      pageState().pipe(
+        Effect.map(
+          (state) =>
+            state.claim_session === session &&
+            state.session_alive === true &&
+            state.turn_closed !== null &&
+            state.activity.presence === "here",
+        ),
       ),
-    );
-  }
-
-  override say(text: string): Effect.Effect<void, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
-      const mid = this.nextId++;
-      this.pendingPromptId = mid;
-      this.sawFirstOutput = false;
-      this.trace.push({ type: "turn_start", received_at: yield* localNowIso });
-      yield* this.child.sendLine({
-        jsonrpc: "2.0",
-        id: mid,
-        method: "session/prompt",
-        params: { sessionId: this.session, prompt: [{ type: "text", text }] },
-      });
-    });
-  }
-
-  override work(
-    turn: string = USER_TURN,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.say(turn);
-      yield* this.awaitCommand(
-        SLEEP,
-        "the user's turn did not start its shell command",
-      );
-    });
-  }
-
-  override leave(): Effect.Effect<void> {
-    return this.child.terminate;
-  }
-}
+    ),
+    say: (text) => rpc.prompt(session, text),
+    leave: () => child.terminate,
+  });
+};
 
 const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
   executable: string,
@@ -240,7 +236,7 @@ const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
   env: Readonly<Record<string, string>>,
   leaf: LeafState,
   sandbox: boolean,
-): Effect.fn.Return<Antigravity, CliError.UserError, JourneyServices | Scope.Scope> {
+): Effect.fn.Return<Terminal, CliError.UserError, JourneyServices | Scope.Scope> {
   const child = yield* spawnJsonLinesChild(
     executable,
     [
@@ -252,13 +248,13 @@ const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
     ],
     { cwd, env, stderrPath },
   );
-  const agy = new Antigravity(leaf, pageDir, child);
-  yield* agy.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-  const created = yield* agy.request("session/new", { cwd, mcpServers: [] });
-  agy.session = String(
+  const rpc = makeAntigravityRpc(child);
+  yield* rpc.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+  const created = yield* rpc.request("session/new", { cwd, mcpServers: [] });
+  const session = String(
     yield* requireValue(created?.["sessionId"], "agy acp returned no sessionId"),
   );
-  return agy;
+  return makeAntigravity(leaf, pageDir, child, session, rpc);
 });
 
 const swapPluginInPlace = (place: Isolation): void => {
@@ -304,7 +300,7 @@ const keepAliveGet = (
   });
 
 const runSteps = Effect.fn("journey.antigravity.steps")(function* (
-  agy: Antigravity,
+  agy: Terminal,
   user: User,
   place: Isolation,
 ) {
@@ -368,16 +364,16 @@ const runSteps = Effect.fn("journey.antigravity.steps")(function* (
   yield* agy.until(
     () =>
       Effect.gen(function* () {
-        return (yield* user.answered("reconnect")) && (yield* agy.idle());
+        return (yield* user.answered("reconnect")) && (yield* agy.idle);
       }),
     "in-place-update: follow-up comment was not answered after plugin swap",
   );
   yield* step("in-place-update", started, "reconnect");
 
   started = yield* clockS;
-  yield* agy.leave();
+  yield* agy.leave!();
   yield* checkFlag(
-    !(yield* leaf.readPageState(page))["session_alive"],
+    !(yield* leaf.readPageState(page)).session_alive,
     "quit: the ended session's claim on the page is still active",
   );
   yield* user.passed("quit", started);
@@ -401,7 +397,7 @@ export const answeringAntigravity = Effect.fn("journey.antigravity.answering")(
         const pluginDir = path.join(paths.work, ".agents", "plugins", "leaf");
         fsSync.mkdirSync(path.dirname(pluginDir), { recursive: true });
         fsSync.cpSync(paths.payload, pluginDir, { recursive: true });
-        yield* execCommand("git", ["init", "-q"], { cwd: paths.work, check: true });
+        yield* runChecked("git", ["init", "-q"], { cwd: paths.work });
         const configDir = path.join(paths.root, "config");
         fsSync.mkdirSync(path.join(configDir, "leaf"), { recursive: true });
         fsSync.writeFileSync(
@@ -414,10 +410,9 @@ export const answeringAntigravity = Effect.fn("journey.antigravity.answering")(
         });
         env["PATH"] =
           `${path.join(pluginDir, "bin")}${path.delimiter}${env["PATH"] ?? ""}`;
-        yield* execCommand(path.join(pluginDir, "bin", "leaf"), ["--root"], {
+        yield* runChecked(path.join(pluginDir, "bin", "leaf"), ["--root"], {
           env,
           extendEnv: false,
-          check: true,
         });
         return env;
       }),

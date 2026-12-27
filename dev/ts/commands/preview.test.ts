@@ -55,9 +55,10 @@ import { REPO_ROOT } from "../lib/repo.ts";
 import {
   discardPreview,
   exportPreview,
+  makeTemporaryPreview,
+  makeUserPreview,
   previewLease,
   PreviewLiveLayer,
-  PreviewService,
   type PreviewServices,
   type PreviewState,
   refreshPreview,
@@ -457,41 +458,50 @@ describe("PreviewService and --user lifecycle", () => {
       env,
     );
 
-    const svc = new PreviewService(pageDir, true, LEAF_BIN, REPO_ROOT);
-    try {
-      await runLive(svc.start(), env);
-      const serviceRec = await runLive(
-        PageServices.use((s) => s.readService(pageDir)),
-        env,
-      );
-      expect(serviceRec?.port).toBeGreaterThan(0);
+    await runLive(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const svc = yield* makeUserPreview(pageDir, LEAF_BIN, REPO_ROOT);
+          yield* svc.start;
+          const serviceRec = yield* PageServices.use((s) => s.readService(pageDir));
+          expect(serviceRec?.port).toBeGreaterThan(0);
 
-      await runLive(endServer(pageDir, { stopping: false }), env);
-      expect(await runLive(svc.running(), env)).toBe(false);
+          yield* endServer(pageDir, { stopping: false });
+          expect(yield* svc.running).toBe(false);
 
-      const blocker = net.createServer();
-      await new Promise<void>((resolve, reject) => {
-        blocker.once("error", reject);
-        blocker.listen(serviceRec!.port, "127.0.0.1", () => resolve());
-      });
-      try {
-        await runLive(svc.serveAgain(), env);
-        expect(svc.refused).toBe(true);
-        expect(await runLive(svc.running(), env)).toBe(false);
-      } finally {
-        await new Promise<void>((resolve) => blocker.close(() => resolve()));
-      }
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* Effect.acquireRelease(
+                Effect.tryPromise(
+                  () =>
+                    new Promise<net.Server>((resolve, reject) => {
+                      const server = net.createServer();
+                      server.once("error", reject);
+                      server.listen(serviceRec!.port, "127.0.0.1", () =>
+                        resolve(server),
+                      );
+                    }),
+                ),
+                (server) =>
+                  Effect.promise(
+                    () => new Promise<void>((resolve) => server.close(() => resolve())),
+                  ),
+              );
+              yield* svc.serveAgain;
+              expect(yield* svc.running).toBe(false);
+            }),
+          );
 
-      await runLive(svc.serveAgain(), env);
-      expect(await runLive(svc.running(), env)).toBe(false);
+          yield* svc.serveAgain;
+          expect(yield* svc.running).toBe(false);
 
-      svc.refused = false;
-      await runLive(svc.serveAgain(), env);
-      expect(svc.refused).toBe(false);
-      expect(await runLive(svc.running(), env)).toBe(true);
-    } finally {
-      await runLive(svc.stop(), env);
-    }
+          yield* svc.clearRefused;
+          yield* svc.serveAgain;
+          expect(yield* svc.running).toBe(true);
+        }),
+      ),
+      env,
+    );
   });
 });
 
@@ -641,56 +651,63 @@ describe("servePreview scripted watch loop and slot leasing", () => {
       ),
     );
 
-    const svc = new PreviewService(pageDir, false, LEAF_BIN, REPO_ROOT);
     const initialAuthored = authoredDigest(
       await runLive(
         authoredFiles(path.join(pageDir, "index.html"), path.join(pageDir, "page")),
       ),
     );
     const state: PreviewState = { authored: initialAuthored };
-    try {
-      const url = await runLive(svc.start());
-      const stateUrl = new URL(url);
-      stateUrl.pathname = "/api/state";
-      const eventUrl = new URL(url);
-      eventUrl.pathname = "/api/event";
+    await runLive(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const svc = yield* makeTemporaryPreview(pageDir);
+          const url = yield* svc.start;
+          const stateUrl = new URL(url);
+          stateUrl.pathname = "/api/state";
+          const eventUrl = new URL(url);
+          eventUrl.pathname = "/api/event";
 
-      // Drive concurrent comments and reads while stamping edits in the same event loop.
-      for (let i = 1; i <= 3; i += 1) {
-        write(source, doc(`<main><p id="p1">Updated ${i}</p></main>`));
-        const [ok, postRes, getRes] = await Promise.all([
-          runLive(refreshPreview(source, pageDir, LEAF_BIN, REPO_ROOT, state, svc)),
-          fetch(eventUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              kind: "comment",
-              revision: 1,
-              text: `Concurrent ${i}`,
-              attempt: `concurrent-attempt-${String(i).padStart(4, "0")}`,
-            }),
-          }),
-          fetch(stateUrl),
-        ]);
-        expect(ok).toBe(true);
-        const postBody = await postRes.text();
-        expect(postRes.status, postBody).toBe(200);
-        expect(getRes.status).toBe(200);
-      }
+          // Drive concurrent comments and reads while stamping edits in the same event loop.
+          for (let i = 1; i <= 3; i += 1) {
+            write(source, doc(`<main><p id="p1">Updated ${i}</p></main>`));
+            const [ok, postRes, getRes] = yield* Effect.all(
+              [
+                refreshPreview(source, pageDir, LEAF_BIN, REPO_ROOT, state, svc),
+                Effect.promise(() =>
+                  fetch(eventUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      kind: "comment",
+                      revision: 1,
+                      text: `Concurrent ${i}`,
+                      attempt: `concurrent-attempt-${String(i).padStart(4, "0")}`,
+                    }),
+                  }),
+                ),
+                Effect.promise(() => fetch(stateUrl)),
+              ],
+              { concurrency: "unbounded" },
+            );
+            expect(ok).toBe(true);
+            const postBody = yield* Effect.promise(() => postRes.text());
+            expect(postRes.status, postBody).toBe(200);
+            expect(getRes.status).toBe(200);
+          }
 
-      expect(readFileSync(path.join(pageDir, "index.html"), "utf8")).toContain(
-        "Updated 3",
-      );
-      const events = await runLive(readEvents(pageDir));
-      expect(events.some((ev) => ev.kind === "comment" && ev.text === "Keep me")).toBe(
-        true,
-      );
-      expect(
-        events.some((ev) => ev.kind === "comment" && ev.text === "Concurrent 3"),
-      ).toBe(true);
-    } finally {
-      await runLive(svc.stop());
-    }
+          expect(readFileSync(path.join(pageDir, "index.html"), "utf8")).toContain(
+            "Updated 3",
+          );
+          const events = yield* readEvents(pageDir);
+          expect(
+            events.some((ev) => ev.kind === "comment" && ev.text === "Keep me"),
+          ).toBe(true);
+          expect(
+            events.some((ev) => ev.kind === "comment" && ev.text === "Concurrent 3"),
+          ).toBe(true);
+        }),
+      ),
+    );
   });
 
   it("reconcileSnapshot keeps in-flight creations and deletions inside watched trees while seeding newly added roots", () => {

@@ -88,6 +88,8 @@ import { Notifications } from "./notifications.js";
 
 
 
+
+
 // The list keeps the latest errors only; older ones have long stopped mattering.
 const KEPT = 100;
 const errors = createStateAtom                        (Object.freeze([]));
@@ -103,10 +105,10 @@ export const errorsAtom = errors.atom;
 const about = (error             , draft                           ) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
-/** The newest error the panel says on a line over its field, whatever the field holds or
- *  says, until the user passes it: one naming what they did that was never sent. */
-export const lineError = (get          ) =>
-  get(errors.atom).find(({ passed, line }) => line && !passed) ?? null;
+/** The newest error that stays until the user addresses it: shown in the empty page
+ *  field while uncovered, and in `.lf-fp-peek` while the field is covered or folded. */
+export const stayingError = (get          ) =>
+  get(errors.atom).find(({ passed, stays }) => stays && !passed) ?? null;
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -148,7 +150,7 @@ function createErrorsService({
     press                     = null,
     draft                = null,
     away                   = null,
-    line = false,
+    stays = false,
   )              {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -169,7 +171,7 @@ function createErrorsService({
         draft,
         away,
         press,
-        line,
+        stays,
         at: Date.now(),
         passed: false,
         seen: false,
@@ -189,10 +191,10 @@ function createErrorsService({
       away = null,
       announce: speak = true,
       press = null,
-      line = false,
+      stays = false,
     }                    = {},
   ) {
-    return raise(message, subject, speak, null, press, draft, away, line);
+    return raise(message, subject, speak, null, press, draft, away, stays);
   }
 
   function passErrorsFn(ids                   ) {

@@ -1008,10 +1008,11 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
               {
-                line: true,
+                stays: true,
                 press: {
                   action: "show",
                   command: null,
+                  anywhere: true,
                   stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
                   // The error then waits in the menu, as one the user has come to.
                   run: () => {

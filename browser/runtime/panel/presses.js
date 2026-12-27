@@ -208,8 +208,8 @@ const actsOf = (
     PressedFieldEnd: field.pressEnd,
     // A press on the folded icon's peek opens what its notice names.
     PressedNotice: () => get(noticeReadingAtom).opens?.(),
-    // Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
-    // view standing in the panel and the words in its field as they are.
+    // Open latest on `.lf-fp-peek`, which leaves the view standing in the panel and the
+    // words in its field as they are.
     PressedReady: showLatest,
     // A pip at the field's end jumps to its stop; the list may have moved since the frame
     // that drew the pip.

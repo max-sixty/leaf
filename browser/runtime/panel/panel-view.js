@@ -459,38 +459,7 @@ const fieldBox = (
             : null,
         );
 };
-// The newer page that waits for the user while the field can't say it (field.ts,
-// `covered`), in the field's own words and with its press beside them: among an open
-// thread's facts on its head line, and with no view open on a line over the words, away
-// from Send. Neither moves a word the user reads or writes. Rejected: the line over the
-// words with a view open too, whose room came out of the view, so the messages being
-// read jumped by its height as the news came. A list has no room for it in its lines, and
-// says nothing until it closes.
-const readyLine = (h   , ready        ) =>
-  h.span
-    .key("ready")
-    .class("lf-fp-ready")
-    .children(
-      h.span.attr("data-lf-voice", "leaf").children(ready),
-      linePress(h, "open-latest", FloatingPanelMessage.PressedReady()),
-    );
-// An error the panel says over the field's words (transport/errors.js, `lineError`),
-// whose words go where its press does.
-const errorLine = (
-  h   ,
-  { id, words, action }                                                      ,
-) =>
-  h.span
-    .key("error")
-    .class("lf-fp-ready lf-fp-error-line")
-    .children(
-      h.span
-        .attr("data-lf-voice", "leaf")
-        .on("click", FloatingPanelMessage.PressedError({ id }))
-        .children(words),
-      action && linePress(h, action, FloatingPanelMessage.PressedError({ id })),
-    );
-const linePress = (h   , action        , pressed                      ) =>
+const peekPress = (h   , action        , pressed                      ) =>
   actionPress(h, "inline", "lf-compose-press", undefined, { key: action }, (press) =>
     press
       .attr("data-lf-control", "")
@@ -974,7 +943,6 @@ const headView = (
   thread            ,
   expanded         ,
   closes         ,
-  ready               ,
 ) => {
   const { onPage = null, controls = null } = thread ?? {};
   return [
@@ -1006,7 +974,6 @@ const headView = (
                       key: `news:${thread.key}`,
                     })
                   : null,
-                ready ? readyLine(h, ready) : null,
               )
           : null,
       ),
@@ -2171,7 +2138,6 @@ export const FloatingPanelView = (
                                   props.thread,
                                   expanded,
                                   controls === null,
-                                  boxes?.ready ?? null,
                                 )
                               : [],
                             props.joinedNotice
@@ -2199,8 +2165,6 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
-                      boxes?.error ? errorLine(h, boxes.error) : null,
-                      boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")
                         .class("lf-fp-field")
@@ -2296,16 +2260,50 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
+            .attr("data-lf-kind", peek?.kind ?? undefined)
             .children(
               peek === null
                 ? []
-                : peek.opens
-                  ? h.button
-                      .attrs(pressAttributes("inline", "lf-fp-peek-press"))
-                      .attr("data-lf-bare", "")
-                      .on("click", FloatingPanelMessage.PressedNotice())
-                      .children(statusNodes(h, peek.words))
-                  : statusNodes(h, peek.words),
+                : peek.kind === "notice"
+                  ? peek.opens
+                    ? h.button
+                        .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+                        .attr("data-lf-bare", "")
+                        .on("click", FloatingPanelMessage.PressedNotice())
+                        .children(statusNodes(h, peek.words))
+                    : statusNodes(h, peek.words)
+                  : peek.kind === "ready"
+                    ? [
+                        h.span
+                          .key("words")
+                          .attr("data-lf-voice", "leaf")
+                          .on("mousedown", () => undefined, keepsFocus)
+                          .on("click", FloatingPanelMessage.PressedReady())
+                          .children(peek.words),
+                        peekPress(
+                          h,
+                          "open-latest",
+                          FloatingPanelMessage.PressedReady(),
+                        ),
+                      ]
+                    : [
+                        h.span
+                          .key("words")
+                          .attr("data-lf-voice", "leaf")
+                          .on("mousedown", () => undefined, keepsFocus)
+                          .on(
+                            "click",
+                            FloatingPanelMessage.PressedError({ id: peek.id }),
+                          )
+                          .children(peek.words),
+                        peek.action
+                          ? peekPress(
+                              h,
+                              peek.action,
+                              FloatingPanelMessage.PressedError({ id: peek.id }),
+                            )
+                          : null,
+                      ],
             ),
           actionPress(
             h,

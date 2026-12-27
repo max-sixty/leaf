@@ -539,15 +539,19 @@ for (const where of ["page", "reply", "passage"] as const) {
       }
       const held = where === "reply" ? [box, page.locator(PANEL_THREAD)] : [box];
       const stands = await Promise.all(held.map((part) => part.boundingBox()));
-      const ready = page.locator(".lf-fp-ready");
+      const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
       await expect(ready).toHaveCount(0);
 
+      await page.clock.install();
       await saveSource(served, page, version(LIVE_V2, "two"));
+      // Stays quiet during quick comments, then peeks once held past NOTICE_MS (4 s).
+      await expect(ready).toHaveCount(0);
+      await page.clock.fastForward(4000);
       await expect(ready).toContainText("A newer page is ready");
-      const line = await ready.elementHandle();
+      const pill = await ready.elementHandle();
 
       await saveSource(served, page, version(LIVE_V3, "three"));
-      expect(await line!.evaluate((node) => node.isConnected)).toBe(true);
+      expect(await pill!.evaluate((node) => node.isConnected)).toBe(true);
       expect(await Promise.all(held.map((part) => part.boundingBox()))).toEqual(stands);
       expect(
         await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
@@ -568,6 +572,36 @@ for (const where of ["page", "reply", "passage"] as const) {
   );
 }
 
+test("version ready while searching in a list peeks after 4 s and reloads on Open latest", async ({
+  page,
+  serve,
+}) => {
+  const version = (source: string, mark: string) => executableRevision(source, mark);
+  const served = await serve(version(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  await openThreads(page);
+  await page.keyboard.press("/");
+  const search = page.locator("input.lf-fp-search");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("day");
+
+  const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
+  await page.clock.install();
+  await saveSource(served, page, version(LIVE_V2, "two"));
+  await expect(ready).toHaveCount(0);
+  await page.clock.fastForward(4000);
+  await expect(ready).toContainText("A newer page is ready");
+
+  const reloaded = page.waitForEvent("load");
+  await latestPress(page).click();
+  await reloaded;
+  await waitUntilReady(page);
+  expect(
+    await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+  ).toBe("two");
+  await expect(ready).toHaveCount(0);
+});
+
 test("Open latest takes the reload a new Leaf owes while the user writes", async ({
   page,
   serve,
@@ -586,11 +620,15 @@ test("Open latest takes the reload a new Leaf owes while the user writes", async
     });
   };
 
+  await page.clock.install();
   await page.route("**/api/**", anotherLeaf);
   await page.route("**/registry.json", anotherLeaf);
   try {
     await served.postEvent({ kind: "comment", revision: 1, text: "Wake." });
-    await expect(page.locator(".lf-fp-ready")).toContainText("Leaf updated");
+    await page.clock.fastForward(4000);
+    await expect(
+      page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]'),
+    ).toContainText("Leaf updated");
   } finally {
     await page.unroute("**/api/**", anotherLeaf);
     await page.unroute("**/registry.json", anotherLeaf);
@@ -727,7 +765,8 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
     "utf8",
   );
   await told(page);
-  await expect(waits).toHaveText("A newer page is ready");
+  await expect(waits).toContainText("A newer page is ready");
+  await expect(latestPress(page)).toBeVisible();
   await expect(words).toBeFocused();
   expect(
     await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),

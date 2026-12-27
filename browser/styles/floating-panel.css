@@ -291,41 +291,6 @@
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
   }
-  /* What waits for the user while the field can't say it (panel/field.ts, `covered`), in
-     the empty field's faces: on a thread's head line, among its facts (below), or, with no
-     view open, on a line of its own over the words, on the side the row grows toward, so
-     its coming and going moves none of them. On that line it stands on the panel's ground
-     outside the box the caret makes of the field, which reaches one of the gap's two pads
-     toward it. Under a finger the line and a pad on each side hold its press's reach. */
-  .lf-fp-ready {
-    display: flex;
-    align-items: center;
-    gap: 0.35em;
-    color: var(--lf-quiet);
-    > .lf-compose-press {
-      flex: none;
-    }
-    &.lf-fp-error-line {
-      color: var(--lf-danger-ink);
-      > [data-lf-voice] {
-        cursor: pointer;
-      }
-    }
-  }
-  .lf-fp-row:has(> .lf-fp-ready) {
-    flex-wrap: wrap;
-    row-gap: calc(2 * var(--lf-thread-pad));
-  }
-  .lf-fp-row > .lf-fp-ready {
-    flex: 0 0 100%;
-    box-sizing: border-box;
-    min-height: calc(var(--lf-aim-floor) - 2 * var(--lf-thread-pad));
-    padding-inline-start: var(--lf-thread-text-inset);
-    font: var(--lf-font-message);
-  }
-  .lf-floating-panel[data-lf-flipped] .lf-fp-ready {
-    order: 1;
-  }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
      (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
@@ -626,11 +591,7 @@
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus),
-  .lf-floating-panel:not([data-lf-flipped])
-    .lf-fp-row
-    > .lf-fp-ready
-    ~ .lf-fp-field:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
@@ -1204,7 +1165,6 @@
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
-    .lf-fp-ready,
     .lf-fp-opened {
       display: none;
     }
@@ -1438,25 +1398,6 @@
   }
   .lf-fp-facts:empty {
     display: none;
-  }
-  /* A newer page's words leave their room to the thread's name on a phone or beside Next
-     unread, where its press says enough alone. Where the name's part has no room for that
-     either, as on a small phone beside Next unread, it waits until the unread is read. */
-  .lf-fp-name:has(.lf-fp-ready) {
-    container-type: inline-size;
-  }
-  .lf-fp-facts > .lf-fp-ready {
-    white-space: nowrap;
-  }
-  @container (width < 26em) {
-    .lf-fp-facts > .lf-fp-ready > [data-lf-voice] {
-      display: none;
-    }
-  }
-  @container (width < 9.75em) {
-    .lf-fp-facts > .lf-fp-ready {
-      display: none;
-    }
   }
   /* What Threads holds while the user reads it stands on a line over its rows,
      starting where their marks do, as a list's heading does (controls.css,
@@ -2378,18 +2319,26 @@
 
   /* The folded icon's passing notices, since there is no field to show them; its status
      is in its tooltip. */
-  .lf-fp-icon {
-    anchor-name: --lf-fp-icon;
-  }
+  /* Floating peek pill above the panel card (`--lf-fp-panel`): passing notices while
+     folded, and — while folded or while the page's field is covered — a waiting revision
+     (after `NOTICE_MS`) or a staying offline-lost error. Clamped inside the viewport when
+     an expanded view reaches the top edge, and flipped below when the panel hangs from the
+     top edge (`data-lf-flipped`).
+     Maintainer note: max-sixty does not love this floating toast/peek as a separate
+     primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
+     the primitive at all. */
   .lf-fp-peek {
     position: fixed;
-    position-anchor: --lf-fp-icon;
-    bottom: calc(anchor(top) + 14px);
+    position-anchor: --lf-fp-panel;
+    bottom: min(
+      calc(anchor(top) + 8px),
+      calc(100dvh - var(--lf-fp-top) - var(--lf-line) - 16px)
+    );
     right: anchor(right);
     left: 16px;
     justify-self: safe right;
     width: max-content;
-    max-width: min(320px, calc(100vw - 32px));
+    max-width: min(var(--lf-fp-max), calc(100vw - 32px));
     box-sizing: border-box;
     padding: 6px 10px;
     border-radius: var(--lf-r);
@@ -2403,6 +2352,16 @@
     display: none;
     transition: opacity var(--lf-motion-disclosure);
   }
+  .lf-floating-panel[data-lf-rest="mark"] .lf-fp-peek {
+    max-width: min(320px, calc(100vw - 32px));
+  }
+  .lf-floating-panel[data-lf-flipped] .lf-fp-peek {
+    bottom: auto;
+    top: min(
+      calc(anchor(bottom) + 8px),
+      calc(100dvh - var(--lf-safe-bottom) - var(--lf-line) - 16px)
+    );
+  }
   /* It fades in where it stands: a peek that rose into place would move its words
      under nobody's input. */
   .lf-fp-peek[data-lf-shown] {
@@ -2411,6 +2370,24 @@
     @starting-style {
       opacity: 0;
     }
+  }
+  .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    align-items: center;
+    gap: 0.45em;
+    padding-inline-end: 6px;
+    pointer-events: auto;
+    > [data-lf-voice] {
+      cursor: pointer;
+    }
+    > .lf-compose-press {
+      flex: none;
+    }
+  }
+  .lf-fp-peek[data-lf-shown]:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    display: flex;
+  }
+  .lf-fp-peek[data-lf-kind="error"] {
+    color: var(--lf-danger-ink);
   }
   /* The press filling it where the notice opens something (transport/notifications.ts,
      `opens`). */
@@ -2422,7 +2399,7 @@
     pointer-events: auto;
   }
   @media (hover: hover) {
-    .lf-fp-peek:hover {
+    .lf-fp-peek:not([data-lf-kind="error"]):hover {
       color: var(--lf-ink);
     }
   }
@@ -2507,14 +2484,6 @@
     .lf-fp-rest-box {
       display: none;
     }
-    .lf-fp-peek {
-      inset: auto;
-      position-anchor: --lf-icon;
-      position-area: top span-all;
-      position-try: most-block-size flip-block;
-      justify-self: anchor-center;
-      margin: var(--lf-floating-gap) 16px;
-    }
   }
   .lf-floating-panel[data-lf-anchored][data-lf-rest="mark"] {
     width: 0;
@@ -2522,6 +2491,14 @@
     pointer-events: none;
     .lf-fp-card {
       display: none;
+    }
+    .lf-fp-peek {
+      inset: auto;
+      position-anchor: --lf-icon;
+      position-area: top span-all;
+      position-try: most-block-size flip-block;
+      justify-self: anchor-center;
+      margin: var(--lf-floating-gap) 16px;
     }
   }
   /* `position-area` makes the window's strip above the seat, or below it on

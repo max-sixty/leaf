@@ -58,7 +58,7 @@ export type RaisedError = Readonly<{
   draft: string | null;
   away: ErrorAway | null;
   press: NoticePress | null;
-  line: boolean;
+  stays: boolean;
   at: number;
   passed: boolean;
   seen: boolean;
@@ -74,8 +74,10 @@ export type RaiseErrorOptions = {
   away?: ErrorAway | null;
   announce?: boolean;
   press?: NoticePress | null;
-  /** Said on a line over the panel's field (`lineError`) rather than in it. */
-  line?: boolean;
+  /** Stays unpassed across edits in the page field, showing in the empty field or in
+   *  `.lf-fp-peek` while the field is covered or folded (`stayingError`), until the user
+   *  takes its press or clears it. */
+  stays?: boolean;
 };
 
 export type ErrorsService = Readonly<{
@@ -103,10 +105,10 @@ export const errorsAtom = errors.atom;
 const about = (error: RaisedError, draft: string | null | undefined) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
-/** The newest error the panel says on a line over its field, whatever the field holds or
- *  says, until the user passes it: one naming what they did that was never sent. */
-export const lineError = (get: AtomRead) =>
-  get(errors.atom).find(({ passed, line }) => line && !passed) ?? null;
+/** The newest error that stays until the user addresses it: shown in the empty page
+ *  field while uncovered, and in `.lf-fp-peek` while the field is covered or folded. */
+export const stayingError = (get: AtomRead) =>
+  get(errors.atom).find(({ passed, stays }) => stays && !passed) ?? null;
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -148,7 +150,7 @@ function createErrorsService({
     press: NoticePress | null = null,
     draft: string | null = null,
     away: ErrorAway | null = null,
-    line = false,
+    stays = false,
   ): ErrorHandle {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -169,7 +171,7 @@ function createErrorsService({
         draft,
         away,
         press,
-        line,
+        stays,
         at: Date.now(),
         passed: false,
         seen: false,
@@ -189,10 +191,10 @@ function createErrorsService({
       away = null,
       announce: speak = true,
       press = null,
-      line = false,
+      stays = false,
     }: RaiseErrorOptions = {},
   ) {
-    return raise(message, subject, speak, null, press, draft, away, line);
+    return raise(message, subject, speak, null, press, draft, away, stays);
   }
 
   function passErrorsFn(ids: readonly number[]) {

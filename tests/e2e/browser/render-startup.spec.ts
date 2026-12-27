@@ -107,6 +107,7 @@ test(
     await openPage(page, served.url);
     const box = await pageComment(page);
     await page.keyboard.type("Words begun before the update");
+    await page.clock.install();
     const opened = await page.evaluate(() => performance.timeOrigin);
 
     // Every answer names another runtime until the page loads again.
@@ -125,7 +126,9 @@ test(
     };
     await page.route(/\/api\/state|\/registry\.json$/, anotherLeaf);
     await served.postEvent({ kind: "comment", revision: 1, text: "Wake." });
-    const ready = page.locator(".lf-fp-ready");
+    const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
+    await expect(ready).toHaveCount(0);
+    await page.clock.fastForward(4000);
     await expect(ready).toContainText("Leaf updated");
 
     const port = Number(new URL(served.baseUrl).port);

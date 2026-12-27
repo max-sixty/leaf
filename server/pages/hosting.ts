@@ -275,7 +275,7 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
         questions: lists.questions.length,
         tasks: lists.tasks.length,
         sourceError: activation.error,
-        stopped: work.page === null ? [] : stoppedActions(work.page),
+        stopped: work.durable.page === null ? [] : stoppedActions(work.durable.page),
       };
     }),
   );

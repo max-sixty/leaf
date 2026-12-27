@@ -1,6 +1,7 @@
 /** Whole journeys through a Playwright recording: commenting on what it saved, playing
  *  it while the page moves, and inspecting its image and timeline by hand. */
 import type { Locator, Page } from "playwright/test";
+import type * as CommandsRan from "../../in_page/commands_ran.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import {
   afterPhase,
@@ -19,7 +20,9 @@ import {
   type Rec,
   recorded,
   RULER,
+  said,
   serveGallery,
+  stopTime,
   switchRadio,
   timelineOf,
   trace,
@@ -47,6 +50,7 @@ import {
   sending,
 } from "../harness/waits.ts";
 
+const commandsRan = inPage<typeof CommandsRan>("tests/in_page/commands_ran.js");
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 
 const lastFrame = (rec: Rec) => rec.images.filter((i) => i.kind === "frame").at(-1)!;
@@ -172,6 +176,64 @@ test("a comment on a recording returns to the element, frame or drawing it was m
   await page.getByRole("button", { name: "Show on page", exact: true }).click();
   await expect(picture).toHaveAttribute("data-lf-datum", frame);
   await expect(posted).toHaveCount(1);
+});
+
+test("a moment jumps to its exact evidence and leaves the page where it was", async ({
+  browser,
+  serve,
+}) => {
+  const rec = recorded();
+  const [first, second] = rec.actions.filter((action) => action.input) as [
+    Rec["actions"][number],
+    Rec["actions"][number],
+  ];
+  const { url } = await serveGallery(serve);
+  const page = await openView(browser, url);
+  const widget = page.locator("lf-trace");
+  const expectAfter = async (root: Locator, action: Rec["actions"][number]) => {
+    await expect(loc(root, "action")).toHaveText(action.title);
+    await expect(loc(root, "phase")).toHaveText("After checkpoint");
+    await expect(loc(root, "position")).toHaveText(
+      said(rec, stopTime(rec, action.phases["after"]!)),
+    );
+    await scrollSettled(root.page());
+    const image = loc(root, "image-viewport");
+    await expect(image).toBeInViewport({ ratio: 0.75 });
+    expect((await boxOf(image)).height).toBeGreaterThanOrEqual(180);
+  };
+
+  const from = await scrollTop(page);
+  await widget.locator(`.lf-trace-lane-moments ${WORDS}`).first().click();
+  await expectAfter(widget, first);
+  expect(await scrollTop(page)).toBe(from);
+  await momentRow(widget, "API reviewed").press("Enter");
+  await expectAfter(widget, second);
+  await momentRow(widget, "Last filmstrip image").click();
+  const frame = lastFrame(rec);
+  await expect(loc(widget, "picture")).toHaveAttribute(
+    "data-lf-datum",
+    part(rec, "image", frame.id),
+  );
+  await expect(loc(widget, "position")).toHaveText(said(rec, frame.timestamp));
+  const opening = page.waitForEvent("popup");
+  await widget.getByRole("link", { name: "Open full-size image" }).click();
+  const opened = await opening;
+  await opened.waitForLoadState("load");
+  await expect(opened.locator("img")).toHaveJSProperty("naturalWidth", frame.width);
+
+  const phone = await openView(browser, url, {
+    viewport: { width: 390, height: 720 },
+    hasTouch: true,
+  });
+  const held = phone.locator("lf-trace");
+  await commandsRan.call("record", phone);
+  await momentRow(held, "API reviewed").tap();
+  await expectAfter(held, second);
+  expect(await commandsRan.call("said", phone)).toEqual([["trace.moment-2", null]]);
+  await resized(phone, 480, 520);
+  await momentRow(held, "Documentation reviewed").tap();
+  await expectAfter(held, first);
+  expect(await rootOverflow(phone)).toBe(0);
 });
 
 for (const touch of [false, true]) {

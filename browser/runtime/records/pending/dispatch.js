@@ -10,12 +10,19 @@ import { unitOf } from "../../state/registry-contract.js";
 
 
 
-
 import { readAtom } from "../../base/state-atom.js";
 import { undoCandidates } from "../../state/widget-reading.js";
 
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
+
+/** A gesture on its way to the log, and the log's event for it, or null once refused. */
+
+
+
+
+
+/** Sends a gesture: its answer, or null where the page can't take it. */
 
 
 

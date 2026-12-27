@@ -100,7 +100,7 @@ import {
   changeAccount,
   changeCard,
   changeSince,
-  comparisonBaseAtom,
+  comparisonAtom,
   comparisonChangesAtom,
   openedChangeAtom,
   toggleChangeCard,
@@ -224,7 +224,7 @@ export const inventoryReading = (get          ) => {
     revision: get(runtimeAtoms.revision),
     agent: get(agentAtom),
     changes: get(comparisonChangesAtom),
-    comparedTo: get(comparisonBaseAtom),
+    comparison: get(comparisonAtom),
     openedChange: get(openedChangeAtom),
     currentStamp: get(runtimeAtoms.currentStamp),
   };
@@ -869,15 +869,15 @@ export function createAnnotationInventory({
     // a section rewritten whole gets one entry rather than one per paragraph. It says
     // what the change did in blocks (`changeAccount`): "2 paragraphs replaced by 3".
     // Its words and card read the comparison the reading holds (`changes`,
-    // `comparedTo`, `openedChange`, `currentStamp`).
+    // `comparison`, `openedChange`, `currentStamp`).
     const comparing = {
-      base: reading.comparedTo,
+      comparison: reading.comparison,
       opened: reading.openedChange,
       stamp: reading.currentStamp,
     };
     reading.changes.forEach((change, index) => {
       const target = change.at;
-      const did = changeAccount(change);
+      const did = changeAccount(change, comparing);
       const account = changeSince(change, comparing);
       const card = changeCard(change, comparing);
       const mapAccount = card ? did : account;

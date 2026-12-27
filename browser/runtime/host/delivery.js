@@ -47,6 +47,7 @@ import { isThreadEvent } from "../state/pending/model.js";
 import { newAttempt } from "../state/storage.js";
 import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
+
 import { notSent } from "../records/undo.js";
 import { widgetAnswered } from "../records/questions/answer.js";
 import { messageText } from "../records/thread/messages.js";
@@ -86,14 +87,6 @@ const outcomeOf = (
     : answer?.final && (answer.attempt === undefined || answer.attempt === attempt)
       ? { refused: answer.error || "it was refused" }
       : null;
-
-/** A gesture on its way to the log, and the log's event for it, or null once refused. */
-
-
-
-
-
-/** Sends a gesture: its answer, or null where the page can't take it. */
 
 
 

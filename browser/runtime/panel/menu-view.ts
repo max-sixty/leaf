@@ -25,6 +25,7 @@ import {
   ListboxRef,
   optionAttrs,
   PanelRowRef,
+  walkRow,
   statusNodes,
   StatusWord,
 } from "./panel-helpers.js";
@@ -133,6 +134,7 @@ const itemView = <Msg>(
   item: MenuItem,
   combobox: boolean,
   selectedKey: string | null,
+  stop: string | null,
 ) => {
   const { key, label, note, value, keys, copies, press, disabled = false } = item;
   if (label === undefined)
@@ -163,7 +165,7 @@ const itemView = <Msg>(
     .attrs(optionAttrs(combobox, combobox && key === selectedKey, disabled))
     .on("mousedown", () => undefined, holdsSearch(combobox))
     .attrs({
-      "data-lf-walk-key": disabled ? undefined : key,
+      ...(disabled ? {} : walkRow(key, key === stop)),
       "data-lf-row": key,
       "data-lf-command": item.command ?? undefined,
       "data-lf-urgent": item.urgent ? "" : undefined,
@@ -197,9 +199,13 @@ export const menuWalkStops = ({ rows }: MenuViewProps): string[] =>
 export const menuView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   { status, rows, empty }: MenuViewProps,
-  { combobox = false, selectedKey = null as string | null } = {},
+  {
+    combobox = false,
+    selectedKey = null as string | null,
+    stop = null as string | null,
+  } = {},
 ) => {
-  const items = rows.map((item) => itemView(h, item, combobox, selectedKey));
+  const items = rows.map((item) => itemView(h, item, combobox, selectedKey, stop));
   return h.div.class("lf-fp-menu").children(
     status ? MenuStatus(h, { key: "state", props: status }) : null,
     empty ? h.p.key("empty").class("lf-rows-empty").children("Nothing matches.") : null,

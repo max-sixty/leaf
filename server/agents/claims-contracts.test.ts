@@ -514,9 +514,9 @@ describe("agents/claims contracts", () => {
           appServerPid: process.pid,
         });
         yield* cmdClaim(page);
-        const claim = yield* readClaim(page);
+        const { claim } = (yield* readClaim(page))!;
         assert.deepStrictEqual(
-          [claim?.harness, claim?.generation],
+          [claim.harness, claim.generation],
           ["embedded", generation],
         );
         assert.deepStrictEqual(yield* hook("codex", "Stop", "hosted"), []);

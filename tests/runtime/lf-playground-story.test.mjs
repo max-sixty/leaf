@@ -284,6 +284,22 @@ test("another device's setting stands as this one types before the form shows it
     assert.deepEqual(s.model.mine, { a: "9", note: "Half" });
   }));
 
+test("another device's settings outlast a refusal that comes as this one goes on", () =>
+  story(verbs(), (s) => {
+    s.send(splitting({ a: "9" }));
+    pause(s);
+    log(s, { tune: { a: "9" } });
+    s.send(splitting({ a: "9", note: "Mine" }));
+    log(s, { tune: { a: "5", lit: "on" } });
+    // One more has come, which the refusal is the first to read.
+    s.props((props) => ({
+      ...props,
+      state: verbs({ tune: { a: "5", lit: "on", b: "6" } }),
+    }));
+    record(s, "refused");
+    assert.deepEqual(s.model.mine, { a: "9", b: "6", lit: "on", note: "Mine" });
+  }));
+
 test("an act that gave way isn't given up again", () =>
   story(verbs(), (s) => {
     s.send(splitting({ b: "5", c: "3" }));

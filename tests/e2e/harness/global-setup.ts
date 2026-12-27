@@ -5,7 +5,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { leafBun } from "./leaf-host.ts";
 import { REPO_ROOT } from "./session.ts";
 
 const JOINED = path.join(REPO_ROOT, "dist", "kernel");
@@ -17,7 +16,7 @@ export default function globalSetup(): () => void {
     { cwd: REPO_ROOT, stdio: "inherit" },
   );
   fs.rmSync(JOINED, { recursive: true, force: true });
-  execFileSync(leafBun(process.env), ["../server/platform/join-runtime.ts"], {
+  execFileSync("bun", ["../server/platform/join-runtime.ts"], {
     cwd: path.join(REPO_ROOT, "browser"),
     stdio: "inherit",
   });

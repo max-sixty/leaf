@@ -22,6 +22,7 @@ export interface ActionSpec {
   record?: StateRecord;
   writer?: "user" | "agent";
   text?: boolean;
+  unsent?: boolean;
   words?: boolean;
   detail?: object | boolean;
 }

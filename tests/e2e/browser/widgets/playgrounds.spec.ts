@@ -5698,6 +5698,56 @@ for (const [name, source] of Object.entries(WORDS_CASES))
     await expect(page.locator(PICTURES)).toHaveCount(0);
   });
 
+test("pictures frame what distinguishes every option instead of an earlier partial change", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Presets",
+      `<h1>Presets</h1>
+<style>
+  .row { display: flex; gap: 360px; padding: 16px; }
+  .swatch { width: 32px; height: 32px; border: 2px solid #ccc; background: #eee; }
+  #pick[data-lf-playground-field-edge="firm"] #early { border-color: #666; }
+  #pick[data-lf-playground-field-fill="ink"] #main { background: #222; }
+  #pick[data-lf-playground-field-fill="blue"] #main { background: #2f5480; }
+  #pick[data-lf-playground-field-fill="violet"] #main { background: #6b46c1; }
+</style>
+<lf-playground id="pick" label="Which preset?" controls="rail"><form>
+<fieldset>
+  <button id="p-a" commandfor="pick" command="--set" value="edge=firm&amp;fill=none">A</button>
+  <button id="p-b" commandfor="pick" command="--set" value="edge=soft&amp;fill=ink">B</button>
+  <button id="p-c" commandfor="pick" command="--set" value="edge=soft&amp;fill=blue">C</button>
+  <button id="p-d" commandfor="pick" command="--set" value="edge=soft&amp;fill=violet">D</button>
+</fieldset>
+<fieldset><legend>Edge</legend>
+  <label><input type="radio" name="edge" value="firm" checked> Firm</label>
+  <label><input type="radio" name="edge" value="soft"> Soft</label>
+</fieldset>
+<fieldset><legend>Fill</legend>
+  <label><input type="radio" name="fill" value="none" checked> None</label>
+  <label><input type="radio" name="fill" value="ink"> Ink</label>
+  <label><input type="radio" name="fill" value="blue"> Blue</label>
+  <label><input type="radio" name="fill" value="violet"> Violet</label>
+</fieldset>
+<footer><button>Use it</button></footer></form>
+<div class="row"><div class="swatch" id="early"></div><div class="swatch" id="main"></div></div>
+</lf-playground>`,
+    ),
+  );
+  await page.setViewportSize({ width: 960, height: 800 });
+  await openPage(page, served.url);
+  await page.locator("#p-b").hover();
+  const pictures = page.locator(PICTURES);
+  await expect(pictures).toHaveCount(4);
+  await expect(pictures.first()).toBeVisible();
+  const shots = await Promise.all(
+    (await pictures.all()).map((picture) => picture.screenshot()),
+  );
+  expect(new Set(shots.map((shot) => shot.toString("base64"))).size).toBe(4);
+});
+
 test("a finger on an option sets it, under words that stand on the page", async ({
   browser,
   serve,

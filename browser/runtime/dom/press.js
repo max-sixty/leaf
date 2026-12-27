@@ -1,5 +1,6 @@
-/* Compiled from press.ts by build/typescript.mjs; edit that file. */ /* The primary pointer's press, from its `pointerdown` until the browser has delivered
-   what its release owes, and light dismissal ("press away").
+/* Compiled from press.ts by build/typescript.mjs; edit that file. */ /* What the user has hold of, and light dismissal ("press away"). They hold the primary
+   pointer's press, from its `pointerdown` until the browser has delivered what its
+   release owes, and whatever a widget says they hold (`dragHeld`).
 
    Every owner that judges a gesture where it starts and acts where it ends reads both
    from this one press: `onPress` hears it begin and end, `afterPress` waits for it to be
@@ -17,6 +18,7 @@ import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
+import { HOLD } from "../lib/widget-events.js";
 
 
 
@@ -70,6 +72,17 @@ export const pressHeld = (get          ) => get(presses.atom).held;
  *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
  *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get          ) => get(presses.atom).owed;
+// How many holds widgets say stand (`HOLD`, lib/widget-events.js), each until its promise
+// settles, as it must when the element leaves the page too: one left standing would hold
+// every waiter for the rest of the page's life.
+const widgetHolds = createStateAtom(0);
+/** Whether the user has hold of something in a widget, as by a drag, a grab by keys or a
+ *  scrub the log has not taken yet, read through `get`. A grab by keys has no press, so
+ *  a revision (annotations/composing/engagement.js, `midComposition`) and a reload
+ *  (dom/focus.js, `midUse`) each wait for this and for `pressHeld`. ⌘Z waits for this
+ *  alone (records/undo.js, `available`), since waiting for every press would drop Undo's
+ *  chip at each one. */
+export const dragHeld = (get          ) => get(widgetHolds.atom) > 0;
 /** Hears each press begin, until the returned stop. */
 export const onPress = (read             ) =>
   documentRuntime.registry.subscribe(pressAtom, (begun) => {
@@ -200,7 +213,7 @@ export const onMenuPressAway = (
 export const onPressAway = (away      , dismiss         ) =>
   onMenuPressAway(away, dismiss, () => false);
 
-/** Hears the user's presses for as long as the root stands. */
+/** Hears the user's presses and widgets' holds for as long as the root stands. */
 export const pressLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
@@ -339,5 +352,15 @@ export const pressLayer = Layer.effectDiscard(
         capture,
       );
     window.addEventListener("contextmenu", (event) => endPress(event, false), capture);
+    document.addEventListener(
+      HOLD,
+      (event) => {
+        const count = (by        ) => widgetHolds.set(widgetHolds.peek() + by);
+        const ended = () => count(-1);
+        count(1);
+        Promise.resolve(event.complete).then(ended, ended);
+      },
+      { signal },
+    );
   }),
 );

@@ -14,9 +14,10 @@
 // A hold the user has on something in an element, as through a drag, a keyboard grab or
 // a scrub: a bubbling, composed event the element dispatches as the hold starts, whose
 // `complete` property is a promise it settles as the hold ends. While it stands a Leaf
-// page applies no revision and ⌘Z waits (dom/widget-elements.js, `dragHeld`), so nothing
-// the user can't see coming replaces the nodes under their hand. A press that names what
-// it takes back, as a widget's own Undo does (`TakeBack`), still acts at once.
+// page applies no revision, doesn't reload for an updated Leaf, and ⌘Z waits
+// (dom/press.js, `dragHeld`), so nothing the user can't see coming replaces the nodes
+// under their hand. A press that names what it takes back, as a widget's own Undo does
+// (`TakeBack`), still acts at once.
 export const HOLD = "lf-hold";
 
 // Starts a hold on `host` (`HOLD`) and returns what ends it.

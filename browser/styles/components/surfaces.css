@@ -1105,9 +1105,9 @@ summary {
    `--lf-sheen-rest` where its own colour is not the default's; everything it paints
    lives in the keyframes, so where it stops
    — the state ending, or the shared reduced-motion guard's single near-instant pass —
-   the words are left in their own face with nothing to undo. It passes in steps, twelve
-   a second, since a browser repaints the words at each new place, and passing smoothly
-   did so at every refresh for as long as the work ran. The words keep their
+   the words are left in their own face with nothing to undo. The maintainer chose
+   12 steps a second, since a smooth highlight cost a fifth of a core for as long as an
+   agent worked. The words keep their
    fill, so a line cut short keeps its ellipsis: Firefox drew no ellipsis under the
    glyph-clipped background. Forced colours
    drop the mask but keep the animation, so there the words stay whole. */

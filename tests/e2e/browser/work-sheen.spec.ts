@@ -71,31 +71,27 @@ test(
   },
 );
 
-test("the sheen passes in twelve steps a second", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"));
-  await work(served, isolatedSession.env, "page");
-  await openPage(page, served.url);
-  await expect.poll(() => sheens(page)).toBe(1);
-  const places = await page.evaluate(async () => {
-    const sheen = document
-      .getAnimations()
-      .find((a) => a instanceof CSSAnimation && a.animationName === "lf-sheen")!;
-    const words = getComputedStyle((sheen.effect as KeyframeEffect).target!);
-    const seen = new Set<string>();
-    const until = performance.now() + 1000;
-    while (performance.now() < until) {
-      await new Promise(requestAnimationFrame);
-      seen.add(words.maskPosition);
-    }
-    return seen.size;
-  });
-  expect(places).toBeGreaterThan(1);
-  expect(places).toBeLessThanOrEqual(14);
-});
+test(
+  "the sheen moves twelve times a second",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await serve(leafPage("Plan", "<h1>Plan</h1>"));
+    await work(served, isolatedSession.env, "page");
+    await openPage(page, served.url);
+    await expect.poll(() => sheens(page)).toBe(1);
+    const places = await page
+      .locator(".lf-fp-field .lf-compose-placeholder-words")
+      .evaluate((words) => {
+        const [sheen] = words.getAnimations();
+        sheen!.pause();
+        return Array.from({ length: 100 }, (_, i) => {
+          sheen!.currentTime = i * 10;
+          return getComputedStyle(words).maskPosition;
+        });
+      });
+    expect(places.filter((place, i) => place !== places[i - 1])).toHaveLength(12);
+  },
+);
 
 test("words typed over the agent's status stop its sheen", async ({
   isolatedSession,

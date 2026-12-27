@@ -363,5 +363,6 @@ describe("platform/playwright", () => {
           );
         }
       }).pipe(Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 });

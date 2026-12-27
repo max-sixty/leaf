@@ -4,6 +4,7 @@ import { Effect, FileSystem, Layer, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { answerRef } from "../records/tasks";
+import { starterWidgetModule } from "../pages/packages";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { sourceReading } from "../source/data";
@@ -139,7 +140,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(heard(said), []);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -200,7 +201,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(yield* check, []);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -313,7 +314,7 @@ describe("agents/advice", () => {
           ]);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -379,7 +380,7 @@ describe("agents/advice", () => {
           );
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -432,6 +433,84 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(heard(yield* run("page", "check", page)), []);
         }),
       ),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "counts what the user did under a verb the widget no longer declares, until it's back",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write, user } = yield* makePage("<p>Soon.</p>");
+          const fs = yield* FileSystem.FileSystem;
+          const own = (yield* Path.Path).join(page, "page");
+          yield* fs.makeDirectory(`${own}/widgets`, { recursive: true });
+          yield* fs.writeFileString(
+            `${own}/widgets/lf-rota.js`,
+            starterWidgetModule("lf-rota"),
+          );
+          const declare = (verb: string, field: string) =>
+            fs.writeFileString(
+              `${own}/registry.json`,
+              JSON.stringify({
+                "lf-rota": {
+                  description: "Who works when.",
+                  attributes: { required: ["id"] },
+                  verbs: {
+                    [verb]: {
+                      detail: {
+                        properties: {
+                          day: { type: "string" },
+                          [field]: { type: "string" },
+                        },
+                        required: ["day", field],
+                      },
+                      unit: "day",
+                    },
+                  },
+                  example: '<lf-rota id="r">Week</lf-rota>',
+                },
+              }),
+            );
+          const heard = (command: string) =>
+            run("page", command, page).pipe(
+              Effect.map(({ findings }) =>
+                (findings ?? [])
+                  .filter(({ code }) => code === "stopped-actions")
+                  .map(({ values }) => values),
+              ),
+            );
+          yield* declare("swap", "who");
+          yield* write(document('<lf-rota id="week">Week</lf-rota>'));
+          assert.deepStrictEqual(yield* heard("claim"), []);
+          for (const [day, who] of [
+            ["mon", "Ada"],
+            ["mon", "Bo"],
+            ["tue", "Cy"],
+          ]) {
+            yield* user({
+              kind: "action",
+              revision: 2,
+              widget: "week",
+              verb: "swap",
+              detail: { day, who },
+            });
+          }
+          assert.deepStrictEqual(yield* heard("check"), []);
+
+          const lost = [{ element: "week", verb: "swap", count: 2 }];
+          for (const [verb, field] of [
+            ["move", "who"],
+            ["swap", "person"],
+          ] as const) {
+            yield* declare(verb, field);
+            assert.deepStrictEqual(yield* heard("check"), lost);
+            assert.deepStrictEqual(yield* heard("claim"), lost);
+          }
+          yield* declare("swap", "who");
+          assert.deepStrictEqual(yield* heard("claim"), []);
+        }),
+      ),
     300_000,
   );
 
@@ -454,7 +533,7 @@ describe("agents/advice", () => {
           assert.notProperty(refused, "findings");
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -493,7 +572,7 @@ describe("agents/advice", () => {
           yield* refused;
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 
   it.live("advises on a message's HTML as it posts", () =>
@@ -624,6 +703,6 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(yield* heardMarked, [true]);
         }),
       ),
-    300_000,
+    { tags: ["integration"] },
   );
 });

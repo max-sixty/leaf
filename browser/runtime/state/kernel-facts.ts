@@ -2,17 +2,16 @@
 
    The kernel registry beside this module holds the facts no layer changes. The server
    imports it, and so does the
-   browser: a page runs the serving Leaf's runtime (`runtime_selection`), and no layer
-   can replace one of its files. A page's own `/registry.json` is its composed
+   browser: a page runs the serving Leaf's runtime (server/serving/runtime.ts), and no
+   layer can replace one of its files. A page's own `/registry.json` is its composed
    vocabulary (`registry.js`), and the runtime reads these facts here rather than
    there.
 
    Imported as a JSON module, the table is part of the module graph: it has arrived
    before any module here evaluates, so the pure folds read it synchronously. The
-   kernel a prepared installation compiles holds this module's exports as literals
-   rather than the whole table (`build/runtime-bundle.mjs`, `kernelFacts`), and records
-   the table's hash, so a tree whose table differs serves the source modules, which
-   read it here. */
+   joined runtime (`server/platform/join-runtime.ts`) holds this module's exports as
+   literals rather than the whole table, so an export is a regular expression, a `Set`
+   of JSON values or a JSON value. */
 import kernel from "../kernel-registry.json" with { type: "json" };
 
 const { collapse, blocks, context, phrasing, closing, opening } = kernel.$passages;

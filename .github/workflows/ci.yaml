@@ -4,7 +4,8 @@ name: ci
 # tests, and Playwright's `smoke` project; the Python suite's selection follows the test
 # tiers, the directories under `tests/` (`tests/conftest.py`, `TIERS`):
 # - a pull request runs `model` and `process`, plus the `browser` and
-#   `journeys` tests it edits;
+#   `journeys` tests it edits, and leaves the server tests tagged `integration` to the
+#   other events, except in the files it edits;
 # - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
@@ -103,15 +104,27 @@ jobs:
       # main goes on to them, since nobody would start it again for the rest.
       - name: Run Effect/Bun server tests
         if: &goes-on success() || (failure() && github.event_name != 'pull_request')
-        run: pnpm run test:server
+        run: >-
+          pnpm run test:server
+          ${{ github.event_name == 'pull_request' && '--tags-filter=!integration' || '--reporter=default --reporter=github-actions --reporter=json --outputFile.json=.tmp/test-results/server-results.json' }}
+
+      - name: Run the integration server tests in edited files
+        if: github.event_name == 'pull_request'
+        run: pnpm run test:server:edited HEAD^1
 
       # Smoke runs unconditionally without `--only-changed` on pull requests so
       # runtime-only changes still hit the real-browser gate. Non-PR runs include
       # `--project=smoke` in the single E2E step below so a smoke failure's traces
       # are not cleared by a second Playwright run.
+      #
+      # They run on the joined runtime of that bundle, with the tests of what a page's
+      # script or an outside package imports. The rest of the browser tests hold back and
+      # change the runtime's own modules, so they run on those.
       - name: Run Playwright smoke tests
         if: github.event_name == 'pull_request'
-        run: pnpm run test:e2e --workers=3 --project=smoke
+        run: |
+          pnpm run test:e2e --workers=3 --project=smoke --project=browser smoke.spec.ts public-api.spec.ts
+          rm -r dist
 
       - name: Run Playwright E2E tests
         if: *goes-on

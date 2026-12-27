@@ -140,7 +140,10 @@ lf-text-document .lf-text-document-run > *::highlight(lf-token-ok-ink) {
 lf-text-document .lf-text-document-run > *::highlight(lf-token-danger-ink) {
   color: var(--lf-danger-ink);
 }
-/* A run of rows (lf-text-document.js, `RunView`) is drawn only while it is in view. */
+/* A run of rows (lf-text-document.js, `RunView`) is drawn only while it is in view.
+   The first Tab or Shift+Tab across a long text makes Chromium style and lay out each
+   run it skips, a cost that grows with the text (`leaf-dev bench`'s `tab-across`).
+   The skip stays for the load and scrolling it saves (#11641). */
 lf-text-document .lf-text-document-run {
   content-visibility: auto;
 }

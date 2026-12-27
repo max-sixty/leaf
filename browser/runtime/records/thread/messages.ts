@@ -1085,8 +1085,8 @@ type Standing = {
 // The words or part a thread is about, as its head quotes them: those its opening
 // comment named, placed as the thread's anchor places them while it stands on them,
 // and as the opening anchor did once a revision or a reply has moved it off them
-// (`build_threads`). A comment on a whole element is about where the thread stands
-// now, or, while it is detached, the element it opened on.
+// (server/records/threads.ts, `buildThreads`). A comment on a whole element is about
+// where the thread stands now, or, while it is detached, the element it opened on.
 export const threadPassage = (thread: Standing) => {
   const opened = thread.root.anchor ?? null;
   const now = thread.anchor;

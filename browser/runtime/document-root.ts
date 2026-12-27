@@ -74,7 +74,6 @@ import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
-import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
@@ -153,7 +152,6 @@ import {
 } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
-import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
 import { LiveRegion, Notifications } from "./transport/notifications.js";
@@ -342,7 +340,6 @@ const ChromeRoot = Html.component({
         BlockControls(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
-        CommentMarks(h, {}),
         CommentNotes(h, {}),
         VisualActions(h, {}),
         DrawKeys(h, {}),
@@ -569,7 +566,6 @@ const LeafRoot = Component.provide(LeafDocument, [
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
   DocumentConfig.layer,
-  leafHttpLayer,
   ServerClock.layer,
   Traffic.layer,
   UserInputs.layer,

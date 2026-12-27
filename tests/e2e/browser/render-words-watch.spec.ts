@@ -8,9 +8,13 @@ import { openDevtools, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { exampleMediaDir, SERVED_TIMEOUT_MS } from "../harness/session.ts";
+import { exampleMediaDir } from "../harness/session.ts";
 import { allowClipboard, openPage } from "../harness/waits.ts";
-import { consumeBrowserErrors, takeBrowserErrors } from "../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  judgeWatches,
+  takeBrowserErrors,
+} from "../harness/watches.ts";
 
 const renderWordsWatch = inPage<typeof RenderWordsWatch>(
   "tests/in_page/render_words_watch.js",
@@ -31,10 +35,6 @@ declare const TextUpdateEvent: new (
 ) => Event;
 declare global {
   interface Window {
-    lfWatchJudgement?: { complete: boolean; error: unknown };
-    lfShiftsJudged?: () => Promise<void>;
-    lfWordsJudged?: () => Promise<void>;
-    lfSwapsJudged?: () => Promise<void>;
     clipboardBackup?: ClipboardItems;
     pastedPicture?: number | undefined;
     nativeCommandEvents?: { type: string; trusted: boolean }[];
@@ -55,40 +55,6 @@ const escapeAttr = (s: string) =>
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!,
   );
-
-async function judgeWatches(page: Page) {
-  for (const frame of page.frames()) {
-    try {
-      await frame.waitForFunction(
-        () => {
-          let j = window.lfWatchJudgement;
-          if (!j) {
-            j = window.lfWatchJudgement = { complete: false, error: null };
-            (async () => {
-              await window.lfShiftsJudged?.();
-              await window.lfWordsJudged?.();
-              await window.lfSwapsJudged?.();
-            })().then(
-              () => (j!.complete = true),
-              (err) => (j!.error = err),
-            );
-          }
-          if (j.error) {
-            delete window.lfWatchJudgement;
-            throw j.error;
-          }
-          if (!j.complete) return false;
-          delete window.lfWatchJudgement;
-          return true;
-        },
-        undefined,
-        { polling: 10, timeout: SERVED_TIMEOUT_MS },
-      );
-    } catch (err) {
-      if (!frame.isDetached() && !page.isClosed()) throw err;
-    }
-  }
-}
 
 async function expectClean(page: Page) {
   await judgeWatches(page);

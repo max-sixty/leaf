@@ -25,6 +25,7 @@ import { holdMatching, openPage, rendered, resized } from "../harness/waits.ts";
 import {
   consumeBrowserErrors,
   createWatchedBrowser,
+  judgeWatches,
   takeBrowserErrors,
   type WatchedBrowser,
 } from "../harness/watches.ts";
@@ -75,8 +76,6 @@ interface ShiftEvidence {
 }
 interface ShiftWindow extends Window {
   lfShiftsJudged?: () => Promise<void>;
-  lfWordsJudged?: () => Promise<void>;
-  lfSwapsJudged?: () => Promise<void>;
   lfInputRenderingOpen?: () => boolean;
   lfWatchPlatform?: { frame: (cb: FrameRequestCallback) => number };
   lfInputWork?: { current: () => { event: Event; node: Node | null } | null };
@@ -117,22 +116,6 @@ const requireBox = async (locator: Locator) => {
   if (!box) throw new Error("expected locator to have a bounding box");
   return box;
 };
-
-async function judgeWatches(page: Page): Promise<void> {
-  for (const frame of page.frames()) {
-    if (frame.isDetached()) continue;
-    try {
-      await frame.evaluate(async () => {
-        const w = window as ShiftWindow;
-        await w.lfShiftsJudged?.();
-        await w.lfWordsJudged?.();
-        await w.lfSwapsJudged?.();
-      });
-    } catch (err) {
-      if (!frame.isDetached() && !page.isClosed()) throw err;
-    }
-  }
-}
 
 async function updatesRendered(page: Page): Promise<void> {
   const asked = await page.evaluate(() => globalThis.__leafRenderDriver.requestFrame());

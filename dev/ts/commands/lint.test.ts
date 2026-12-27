@@ -95,8 +95,10 @@ async function okCases(ready: any, write: any, adjust: any, assert: any) {
     tempDirs.push(root);
     mkdirSync(path.join(root, "server/agents"), { recursive: true });
     mkdirSync(path.join(root, "tests/e2e/browser"), { recursive: true });
+    mkdirSync(path.join(root, "dev/ts/commands"), { recursive: true });
     const badServer = path.join(root, "server/agents/sleepy.test.ts");
     const badSpec = path.join(root, "tests/e2e/browser/sleepy.spec.ts");
+    const badDev = path.join(root, "dev/ts/commands/sleepy.test.ts");
     writeFileSync(
       badServer,
       'function* t() {\n  yield* Effect.sleep("10 millis");\n  expect(1).toBe(1);\n}\nfunction u(waitUntilReady: any) {\n  return waitUntilReady(null, { timeoutMs: 50 });\n}\n',
@@ -105,13 +107,20 @@ async function okCases(ready: any, write: any, adjust: any, assert: any) {
       badSpec,
       'async function t(page: any, expect: any) {\n  await page.waitForTimeout(10);\n  expect(1).toBe(1);\n  await expect(page.locator("#x")).toBeHidden({ timeout: 1000 });\n}\n',
     );
+    writeFileSync(
+      badDev,
+      "async function t(expect: any) {\n  await Bun.sleep(200);\n  expect(1).toBe(1);\n}\n",
+    );
     const repoFindings = await Effect.runPromise(
-      lintRepoFiles(root, [badServer, badSpec]).pipe(Effect.provide(BunServices.layer)),
+      lintRepoFiles(root, [badServer, badSpec, badDev]).pipe(
+        Effect.provide(BunServices.layer),
+      ),
     );
     expect(repoFindings.map((f) => [f.code, f.at, f.values["line"]])).toEqual([
       ["test-no-sleep-assertion", "server/agents/sleepy.test.ts", 2],
       ["test-no-sleep-assertion", "tests/e2e/browser/sleepy.spec.ts", 2],
       ["test-literal-timeout", "tests/e2e/browser/sleepy.spec.ts", 4],
+      ["test-no-sleep-assertion", "dev/ts/commands/sleepy.test.ts", 2],
     ]);
   });
 

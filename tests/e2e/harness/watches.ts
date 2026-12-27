@@ -459,6 +459,23 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
   );
 }
 
+/** Run every frame's shift, word and swap judgements to completion, throwing the
+ *  first problem a watch reports. A frame that detaches meanwhile is skipped. */
+export async function judgeWatches(page: Page): Promise<void> {
+  for (const frame of page.frames()) {
+    try {
+      await judgeFrameWatches(frame);
+    } catch (err) {
+      if (!frame.isDetached() && !page.isClosed()) {
+        throw new Error(
+          `judging the watches in ${frame.url()}: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
+        );
+      }
+    }
+  }
+}
+
 export interface WatchedBrowser {
   readonly unwatched: Browser;
   newContext(options?: BrowserContextOptions): Promise<BrowserContext>;
@@ -729,18 +746,7 @@ export function createWatchedBrowser(
           for (const page of watchedPages) {
             const state = pageWatchStates.get(page);
             if (!state || !state.javaScriptEnabled || page.isClosed()) continue;
-            for (const frame of page.frames()) {
-              try {
-                await judgeFrameWatches(frame);
-              } catch (err) {
-                if (!frame.isDetached() && !page.isClosed()) {
-                  throw new Error(
-                    `judging the watches in ${frame.url()}: ${err instanceof Error ? err.message : String(err)}`,
-                    { cause: err },
-                  );
-                }
-              }
-            }
+            await judgeWatches(page);
           }
         } catch (err) {
           drainError = err;

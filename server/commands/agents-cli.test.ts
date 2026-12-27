@@ -1077,6 +1077,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         yield* comment(page, "And at this");
         assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -1099,6 +1100,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* untilAnswers(url, true);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -1123,6 +1125,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live("a port past 65535 is refused before anything starts", () =>
@@ -1168,32 +1171,42 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("a wait says at once that it started a page's server again", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-said-" });
-      const env = sessionEnv(`${dir}/state`, "said");
-      const { page, url } = yield* servedPage(env, `${dir}/page`);
-      yield* killServer(page, url);
+  it.live(
+    "a wait says at once that it started a page's server again",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-said-" });
+        const env = sessionEnv(`${dir}/state`, "said");
+        const { page, url } = yield* servedPage(env, `${dir}/page`);
+        yield* killServer(page, url);
 
-      const said = `${dir}/said`;
-      const waiting = yield* spawner.spawn(
-        ChildProcess.make(
-          "sh",
-          ["-c", 'exec "$@" 2>"$0"', said, process.execPath, yield* getMainTs, "wait"],
-          { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
-        ),
-      );
-      while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-        assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
-        yield* Effect.sleep(Duration.millis(50));
-      }
-      assert.strictEqual(
-        yield* fs.readFileString(said),
-        `${page}: server had died; restarted at ${url}\n`,
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const said = `${dir}/said`;
+        const waiting = yield* spawner.spawn(
+          ChildProcess.make(
+            "sh",
+            [
+              "-c",
+              'exec "$@" 2>"$0"',
+              said,
+              process.execPath,
+              yield* getMainTs,
+              "wait",
+            ],
+            { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
+          ),
+        );
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
+          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+          yield* Effect.sleep(Duration.millis(50));
+        }
+        assert.strictEqual(
+          yield* fs.readFileString(said),
+          `${page}: server had died; restarted at ${url}\n`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -1216,50 +1229,54 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(exitCode, 0, stdout);
         assert.deepStrictEqual(codes(JSON.parse(stdout)), ["server-restarted"]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("a page whose port was taken comes back once it is free, by its watch", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-port-" });
-      const env = sessionEnv(pathService.join(dir, "state"), "blocked");
-      const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
-      yield* promptHook(env, "blocked");
-      yield* killServer(page, url);
-      const { hostname, port } = new URL(url);
-      const blocker = Bun.serve({
-        hostname,
-        port: Number(port),
-        fetch: () => new Response(null, { status: 503 }),
-      });
+  it.live(
+    "a page whose port was taken comes back once it is free, by its watch",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-port-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "blocked");
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        yield* promptHook(env, "blocked");
+        yield* killServer(page, url);
+        const { hostname, port } = new URL(url);
+        const blocker = Bun.serve({
+          hostname,
+          port: Number(port),
+          fetch: () => new Response(null, { status: 503 }),
+        });
 
-      const waited = yield* runMainCli(["wait"], { env });
-      assert.strictEqual(waited.exitCode, 2, waited.stdout);
-      assert.deepStrictEqual(codes(JSON.parse(waited.stdout)), [
-        "revive-refused",
-        "server-down",
-      ]);
+        const waited = yield* runMainCli(["wait"], { env });
+        assert.strictEqual(waited.exitCode, 2, waited.stdout);
+        assert.deepStrictEqual(codes(JSON.parse(waited.stdout)), [
+          "revive-refused",
+          "server-down",
+        ]);
 
-      const refusals = readObservations(page, { types: ["leaf_command"] }).pipe(
-        Effect.map(
-          (seen) => seen.filter((o) => o["command"] === "server _serve").length,
-        ),
-      );
-      const refusedBefore = yield* refusals;
-      yield* Effect.forkChild(
-        runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--watch"],
-          JSON.stringify({ session_id: "blocked", hook_event_name: "Stop" }),
-          { env },
-        ),
-      );
-      while ((yield* refusals) === refusedBefore) {
-        yield* Effect.sleep(Duration.millis(50));
-      }
-      yield* Effect.promise(() => blocker.stop(true));
-      yield* untilAnswers(url, true);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const refusals = readObservations(page, { types: ["leaf_command"] }).pipe(
+          Effect.map(
+            (seen) => seen.filter((o) => o["command"] === "server _serve").length,
+          ),
+        );
+        const refusedBefore = yield* refusals;
+        yield* Effect.forkChild(
+          runMainCliWithStdin(
+            ["hook", "--harness", "claude-code", "--watch"],
+            JSON.stringify({ session_id: "blocked", hook_event_name: "Stop" }),
+            { env },
+          ),
+        );
+        while ((yield* refusals) === refusedBefore) {
+          yield* Effect.sleep(Duration.millis(50));
+        }
+        yield* Effect.promise(() => blocker.stop(true));
+        yield* untilAnswers(url, true);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>
@@ -1375,6 +1392,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           );
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -2039,77 +2057,89 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
-  it.live("a message whose diagram doesn't draw is refused before it posts", () =>
-    Effect.gen(function* () {
-      const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);
-      const diagram = (edge: string) =>
-        `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
-      const posted = yield* leaf(
-        ...["thread", "create", pageDir, "--title=T", diagram("-->")],
-      );
-      assert.strictEqual(posted.exitCode, 0, posted.error);
-      const refused = yield* Effect.all(
-        [
-          leaf("thread", "create", pageDir, "--title=T", diagram("--> -->")),
-          leaf("thread", "reply", pageDir, posted.id, diagram("--> -->")),
-          leaf("thread", "edit", pageDir, posted.id, diagram("--> -->")),
-        ],
-        { concurrency: "unbounded" },
-      );
-      assert.deepStrictEqual(
-        refused.map(({ error, exitCode }) => [exitCode, error.split(":\n")[0]]),
-        ["comment", "reply", "edit"].map((kind) => [
-          1,
-          `the HTML in the ${kind} doesn't draw`,
-        ]),
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.live(
+    "a message whose diagram doesn't draw is refused before it posts",
+    () =>
+      Effect.gen(function* () {
+        const { leaf, pageDir } = yield* madePage("<p>Hello</p>", [
+          "default",
+          "diagram",
+        ]);
+        const diagram = (edge: string) =>
+          `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
+        const posted = yield* leaf(
+          ...["thread", "create", pageDir, "--title=T", diagram("-->")],
+        );
+        assert.strictEqual(posted.exitCode, 0, posted.error);
+        const refused = yield* Effect.all(
+          [
+            leaf("thread", "create", pageDir, "--title=T", diagram("--> -->")),
+            leaf("thread", "reply", pageDir, posted.id, diagram("--> -->")),
+            leaf("thread", "edit", pageDir, posted.id, diagram("--> -->")),
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.deepStrictEqual(
+          refused.map(({ error, exitCode }) => [exitCode, error.split(":\n")[0]]),
+          ["comment", "reply", "edit"].map((kind) => [
+            1,
+            `the HTML in the ${kind} doesn't draw`,
+          ]),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("a thread goes on a part only where its picture drew it", () =>
-    Effect.gen(function* () {
-      const { leaf, pageDir } = yield* madePage(
-        '<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  Seed([Seed]) --> Hopper{Full?}\n</pre></lf-diagram>',
-        ["default", "diagram"],
-      );
-      const on = (part: string) =>
-        leaf(
-          ...["thread", "create", pageDir, "--element=flow", `--part=${part}`],
+  it.live(
+    "a thread goes on a part only where its picture drew it",
+    () =>
+      Effect.gen(function* () {
+        const { leaf, pageDir } = yield* madePage(
+          '<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  Seed([Seed]) --> Hopper{Full?}\n</pre></lf-diagram>',
+          ["default", "diagram"],
+        );
+        const on = (part: string) =>
+          leaf(
+            ...["thread", "create", pageDir, "--element=flow", `--part=${part}`],
+            ...["--title=T", "--text=x"],
+          );
+        const unchecked = yield* on("node:Seed");
+        assert.deepStrictEqual(
+          [unchecked.exitCode, codes(unchecked)],
+          [0, ["unchecked-part"]],
+        );
+
+        const { widget } = yield* leaf("page", "state", pageDir, "flow");
+        assert.includeMembers(
+          (widget?.parts ?? []).map(({ id }) => id),
+          ["node:Seed", "node:Hopper"],
+        );
+
+        const drawn = yield* on("node:Seed");
+        assert.deepStrictEqual([drawn.exitCode, codes(drawn)], [0, []]);
+        const wrong = yield* on("node:Nope");
+        assert.deepStrictEqual([wrong.exitCode, codes(wrong)], [1, ["unanchorable"]]);
+        assert.include(wrong.error, "it drew node:Seed, node:Hopper");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "a comment on a chart's point doesn't fail the page's render check",
+    () =>
+      Effect.gen(function* () {
+        const { leaf, pageDir } = yield* madePage(
+          '<h1 id="top">Plan</h1><lf-chart id="ch"><pre>\n{ariaLabel: "Bar", marks: [Plot.barY([{x: "a", y: 1}], {x: "x", y: "y"})]}\n</pre></lf-chart>',
+        );
+        const { exitCode } = yield* leaf(
+          ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
           ...["--title=T", "--text=x"],
         );
-      const unchecked = yield* on("node:Seed");
-      assert.deepStrictEqual(
-        [unchecked.exitCode, codes(unchecked)],
-        [0, ["unchecked-part"]],
-      );
-
-      const { widget } = yield* leaf("page", "state", pageDir, "flow");
-      assert.includeMembers(
-        (widget?.parts ?? []).map(({ id }) => id),
-        ["node:Seed", "node:Hopper"],
-      );
-
-      const drawn = yield* on("node:Seed");
-      assert.deepStrictEqual([drawn.exitCode, codes(drawn)], [0, []]);
-      const wrong = yield* on("node:Nope");
-      assert.deepStrictEqual([wrong.exitCode, codes(wrong)], [1, ["unanchorable"]]);
-      assert.include(wrong.error, "it drew node:Seed, node:Hopper");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("a comment on a chart's point doesn't fail the page's render check", () =>
-    Effect.gen(function* () {
-      const { leaf, pageDir } = yield* madePage(
-        '<h1 id="top">Plan</h1><lf-chart id="ch"><pre>\n{ariaLabel: "Bar", marks: [Plot.barY([{x: "a", y: 1}], {x: "x", y: "y"})]}\n</pre></lf-chart>',
-      );
-      const { exitCode } = yield* leaf(
-        ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
-        ...["--title=T", "--text=x"],
-      );
-      assert.strictEqual(exitCode, 0);
-      const report = yield* leaf("page", "check", "--render", pageDir);
-      assert.notInclude(codes(report), "undrawn-part");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        assert.strictEqual(exitCode, 0);
+        const report = yield* leaf("page", "check", "--render", pageDir);
+        assert.notInclude(codes(report), "undrawn-part");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -2297,112 +2327,122 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("a wait says why a page's server wouldn't start again, naming the page", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-refused-" });
-      const env = sessionEnv(pathService.join(dir, "state"), "refused");
-      const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
-      const handedOver = (pageDir: string, waiting: Fiber.Fiber<unknown, unknown>) =>
-        Effect.gen(function* () {
-          while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handover")) {
-            assert.isUndefined(waiting.pollUnsafe(), "the wait ended early");
-            yield* Effect.sleep(Duration.millis(50));
-          }
-        });
-      const codes = (findings: ReadonlyArray<Record<string, any>>) =>
-        findings.map((finding) => [finding["code"], finding["values"].page]);
-      const down = [
-        ["revive-refused", page],
-        ["server-down", page],
-      ];
+  it.live(
+    "a wait says why a page's server wouldn't start again, naming the page",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-refused-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "refused");
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        const handedOver = (pageDir: string, waiting: Fiber.Fiber<unknown, unknown>) =>
+          Effect.gen(function* () {
+            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handover")) {
+              assert.isUndefined(waiting.pollUnsafe(), "the wait ended early");
+              yield* Effect.sleep(Duration.millis(50));
+            }
+          });
+        const codes = (findings: ReadonlyArray<Record<string, any>>) =>
+          findings.map((finding) => [finding["code"], finding["values"].page]);
+        const down = [
+          ["revive-refused", page],
+          ["server-down", page],
+        ];
 
-      // The wait stands still while its page's server dies and loses the address.
-      const later = yield* Effect.forkChild(runMainCli(["wait", page], { env }));
-      yield* handedOver(page, later);
-      const signal = (name: string, pattern: string) =>
-        assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);
-      signal("STOP", ` wait ${page}`);
-      signal("KILL", `_serve.*${page}`);
-      yield* Effect.acquireRelease(
-        Effect.try(() =>
-          Bun.serve({
-            hostname: "127.0.0.1",
-            port: Number(new URL(url).port),
-            fetch: () => new Response("another program"),
-          }),
-        ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
-        (other) => Effect.promise(() => other.stop(true)),
-      );
-      signal("CONT", ` wait ${page}`);
-      const ended = yield* Fiber.join(later);
-      assert.strictEqual(ended.exitCode, 2, ended.stderr);
-      assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);
+        // The wait stands still while its page's server dies and loses the address.
+        const later = yield* Effect.forkChild(runMainCli(["wait", page], { env }));
+        yield* handedOver(page, later);
+        const signal = (name: string, pattern: string) =>
+          assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);
+        signal("STOP", ` wait ${page}`);
+        signal("KILL", `_serve.*${page}`);
+        yield* Effect.acquireRelease(
+          Effect.try(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: Number(new URL(url).port),
+              fetch: () => new Response("another program"),
+            }),
+          ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
+          (other) => Effect.promise(() => other.stop(true)),
+        );
+        signal("CONT", ` wait ${page}`);
+        const ended = yield* Fiber.join(later);
+        assert.strictEqual(ended.exitCode, 2, ended.stderr);
+        assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);
 
-      const first = yield* runMainCli(["wait"], { env });
-      assert.strictEqual(first.exitCode, 2, first.stderr);
-      assert.deepStrictEqual(codes(JSON.parse(first.stdout).findings), down);
+        const first = yield* runMainCli(["wait"], { env });
+        assert.strictEqual(first.exitCode, 2, first.stderr);
+        assert.deepStrictEqual(codes(JSON.parse(first.stdout).findings), down);
 
-      const other = yield* stampedPage(env, pathService.join(dir, "other"));
-      yield* Effect.acquireRelease(
-        leafJson(env, "server", "start", other, "--alongside"),
-        () => runMainCli(["server", "stop", other], { env }).pipe(Effect.orDie),
-      );
-      const both = yield* Effect.forkChild(leafJson(env, "wait"));
-      yield* handedOver(other, both);
-      yield* comment(other, "Please look at this");
-      const delivered = yield* Fiber.join(both);
-      assert.strictEqual(delivered.batches[0].page, other);
-      assert.deepStrictEqual(codes(delivered.findings), down.slice(0, 1));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const other = yield* stampedPage(env, pathService.join(dir, "other"));
+        yield* Effect.acquireRelease(
+          leafJson(env, "server", "start", other, "--alongside"),
+          () =>
+            runMainCli(["server", "stop", other], { env }).pipe(
+              Effect.scoped,
+              Effect.orDie,
+            ),
+        );
+        const both = yield* Effect.forkChild(leafJson(env, "wait"));
+        yield* handedOver(other, both);
+        yield* comment(other, "Please look at this");
+        const delivered = yield* Fiber.join(both);
+        assert.strictEqual(delivered.batches[0].page, other);
+        assert.deepStrictEqual(codes(delivered.findings), down.slice(0, 1));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("a page the next Leaf can't serve stays up, and the prompt says why", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unservable-" });
-      const env = sessionEnv(pathService.join(dir, "state"), "updated");
-      const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
-      const serves = Effect.promise(() => fetch(url)).pipe(
-        Effect.map((response) => assert.strictEqual(response.status, 200)),
-      );
-
-      const service = pathService.join(page, SERVICE_FILE);
-      const started = (yield* SERVICE.read(service))!;
-      yield* SERVICE.write(service, {
-        ...started,
-        runtime: { ...started.runtime, path: pathService.join(dir, "earlier") },
-      });
-      yield* fs.makeDirectory(pathService.join(page, "look"));
-      yield* fs.writeFileString(
-        pathService.join(page, "look", "registry.json"),
-        '{"lf-look": 3}',
-      );
-
-      for (const [name, reason] of [
-        ["dropped", "unknown package 'dropped'"],
-        ["./look", "registry declarations must be objects"],
-      ] as const) {
-        yield* fs.writeFileString(
-          pathService.join(page, "layer.json"),
-          JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL}`,
-            packages: [name],
-          }),
+  it.live(
+    "a page the next Leaf can't serve stays up, and the prompt says why",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-unservable-" });
+        const env = sessionEnv(pathService.join(dir, "state"), "updated");
+        const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
+        const serves = Effect.promise(() => fetch(url)).pipe(
+          Effect.map((response) => assert.strictEqual(response.status, 200)),
         );
-        const refused = yield* runMainCli(["server", "start", page], { env });
-        assert.strictEqual(refused.exitCode, 1, refused.stdout);
-        assert.include(refused.stderr, reason);
-        yield* serves;
 
-        const prompted = yield* promptHook(env, "updated");
-        assert.include(prompted, `${page}: this Leaf can't serve the page`);
-        assert.include(prompted, reason);
-        yield* serves;
-      }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const service = pathService.join(page, SERVICE_FILE);
+        const started = (yield* SERVICE.read(service))!;
+        yield* SERVICE.write(service, {
+          ...started,
+          runtime: { ...started.runtime, path: pathService.join(dir, "earlier") },
+        });
+        yield* fs.makeDirectory(pathService.join(page, "look"));
+        yield* fs.writeFileString(
+          pathService.join(page, "look", "registry.json"),
+          '{"lf-look": 3}',
+        );
+
+        for (const [name, reason] of [
+          ["dropped", "unknown package 'dropped'"],
+          ["./look", "registry declarations must be objects"],
+        ] as const) {
+          yield* fs.writeFileString(
+            pathService.join(page, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL}`,
+              packages: [name],
+            }),
+          );
+          const refused = yield* runMainCli(["server", "start", page], { env });
+          assert.strictEqual(refused.exitCode, 1, refused.stdout);
+          assert.include(refused.stderr, reason);
+          yield* serves;
+
+          const prompted = yield* promptHook(env, "updated");
+          assert.include(prompted, `${page}: this Leaf can't serve the page`);
+          assert.include(prompted, reason);
+          yield* serves;
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -2442,97 +2482,111 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(refused.stderr, "Leaf can't read the page");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("a start leaves a page with the live session it was given to", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-held-" });
-      const maker = sessionEnv(`${dir}/state`, "maker");
-      const taker = sessionEnv(`${dir}/state`, "taker");
-      const { page, url } = yield* servedPage(maker, `${dir}/page`);
-      yield* leafJson(taker, "page", "claim", page);
-      yield* leafJson(
-        maker,
-        "page",
-        "claim",
-        yield* stampedPage(maker, `${dir}/other`),
-      );
-      const service = fs.readFileString(
-        SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
-      );
-      const before = yield* service;
+  it.live(
+    "a start leaves a page with the live session it was given to",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-held-" });
+        const maker = sessionEnv(`${dir}/state`, "maker");
+        const taker = sessionEnv(`${dir}/state`, "taker");
+        const { page, url } = yield* servedPage(maker, `${dir}/page`);
+        yield* leafJson(taker, "page", "claim", page);
+        yield* leafJson(
+          maker,
+          "page",
+          "claim",
+          yield* stampedPage(maker, `${dir}/other`),
+        );
+        const service = fs.readFileString(
+          SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
+        );
+        const before = yield* service;
 
-      const again = yield* runMainCli(["server", "start", page], { env: maker });
-      assert.strictEqual(again.exitCode, 1);
-      const { error } = JSON.parse(again.stdout);
-      assert.include(error, "session taker");
-      assert.include(error, `leaf page claim ${page}`);
-      const state = yield* leafJson(taker, "page", "state", page);
-      assert.strictEqual(state.claim_session, "taker");
-      assert.strictEqual(yield* service, before);
-      yield* untilAnswers(url, true);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const again = yield* runMainCli(["server", "start", page], { env: maker });
+        assert.strictEqual(again.exitCode, 1);
+        const { error } = JSON.parse(again.stdout);
+        assert.include(error, "session taker");
+        assert.include(error, `leaf page claim ${page}`);
+        const state = yield* leafJson(taker, "page", "state", page);
+        assert.strictEqual(state.claim_session, "taker");
+        assert.strictEqual(yield* service, before);
+        yield* untilAnswers(url, true);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("a start takes and serves a page whose holder has ended", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-ended-" });
-      const maker = sessionEnv(`${dir}/state`, "maker");
-      const successor = sessionEnv(`${dir}/state`, "successor");
-      const { page, url } = yield* servedPage(maker, `${dir}/page`);
-      yield* leafJson(maker, "session", "end", "maker");
+  it.live(
+    "a start takes and serves a page whose holder has ended",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-ended-" });
+        const maker = sessionEnv(`${dir}/state`, "maker");
+        const successor = sessionEnv(`${dir}/state`, "successor");
+        const { page, url } = yield* servedPage(maker, `${dir}/page`);
+        yield* leafJson(maker, "session", "end", "maker");
 
-      const started = yield* leafJson(successor, "server", "start", page);
-      assert.strictEqual(started.url, url);
-      const state = yield* leafJson(successor, "page", "state", page);
-      assert.strictEqual(state.claim_session, "successor");
-      yield* untilAnswers(url, true);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const started = yield* leafJson(successor, "server", "start", page);
+        assert.strictEqual(started.url, url);
+        const state = yield* leafJson(successor, "page", "state", page);
+        assert.strictEqual(state.claim_session, "successor");
+        yield* untilAnswers(url, true);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("the site shows how to list what leaf runs", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const root = pathService.resolve(yield* getMainTs, "../..");
-      const document = new new Window().DOMParser().parseFromString(
-        yield* fs.readFileString(pathService.join(root, "docs", "how-it-works.html")),
-        "text/html",
-      );
-      const shown = document.querySelector("#machine-see pre code");
-      assert.isNotNull(shown);
-      const listing = shown!.textContent!.split("\n")[0]!;
+  it.live(
+    "the site shows how to list what leaf runs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = pathService.resolve(yield* getMainTs, "../..");
+        const document = new new Window().DOMParser().parseFromString(
+          yield* fs.readFileString(pathService.join(root, "docs", "how-it-works.html")),
+          "text/html",
+        );
+        const shown = document.querySelector("#machine-see pre code");
+        assert.isNotNull(shown);
+        const listing = shown!.textContent!.split("\n")[0]!;
 
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-list-run-" });
-      const env = sessionEnv(`${dir}/state`, "maker");
-      const page = yield* stampedPage(env, `${dir}/page`);
-      const binLeaf = pathService.join(root, "bin", "leaf");
-      // The launcher an installed Leaf runs by, whose processes the command is for.
-      yield* Effect.acquireRelease(
-        runProcess(binLeaf, ["server", "start", page], { env }).pipe(
-          Effect.tap((started) =>
-            Effect.sync(() => {
-              assert.strictEqual(started.exitCode, 0, started.stderr || started.stdout);
-            }),
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-list-run-" });
+        const env = sessionEnv(`${dir}/state`, "maker");
+        const page = yield* stampedPage(env, `${dir}/page`);
+        const binLeaf = pathService.join(root, "bin", "leaf");
+        // The launcher an installed Leaf runs by, whose processes the command is for.
+        yield* Effect.acquireRelease(
+          runProcess(binLeaf, ["server", "start", page], { env }).pipe(
+            Effect.tap((started) =>
+              Effect.sync(() => {
+                assert.strictEqual(
+                  started.exitCode,
+                  0,
+                  started.stderr || started.stdout,
+                );
+              }),
+            ),
           ),
-        ),
-        () =>
-          runProcess(binLeaf, ["server", "stop", page], { env }).pipe(Effect.ignore),
-      );
+          () =>
+            runProcess(binLeaf, ["server", "stop", page], { env }).pipe(Effect.ignore),
+        );
 
-      const listed = (yield* runProcess("sh", ["-c", listing])).stdout.split("\n");
-      assert.isTrue(
-        listed.some((line) => line.includes(page) && line.includes("_serve")),
-        listed.join("\n"),
-      );
-      // Not the listing itself, which ends in its own search words.
-      assert.isFalse(
-        listed.some((line) => line.includes("grep")),
-        listed.join("\n"),
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const listed = (yield* runProcess("sh", ["-c", listing])).stdout.split("\n");
+        assert.isTrue(
+          listed.some((line) => line.includes(page) && line.includes("_serve")),
+          listed.join("\n"),
+        );
+        // Not the listing itself, which ends in its own search words.
+        assert.isFalse(
+          listed.some((line) => line.includes("grep")),
+          listed.join("\n"),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -2700,6 +2754,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(resolved.thread, reaction.id);
         assert.deepStrictEqual(yield* nextHookNotes(), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(

@@ -25,7 +25,6 @@ import {
   Context,
   Effect,
   FiberHandle,
-  HttpClient,
   Layer,
   Schedule,
   Schema,
@@ -100,7 +99,7 @@ export type StateFeedService = Readonly<{
 export const readState: Effect.Effect<
   StateRead,
   unknown,
-  DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic
+  DocumentConfig | ServerClient | Traffic
 > = Effect.gen(function* () {
   const config = yield* DocumentConfig;
   const serverClient = yield* ServerClient;
@@ -194,7 +193,7 @@ const fromStore = (load: PerformanceNavigationTiming) =>
 export const documentRead: Effect.Effect<
   StateRead,
   unknown,
-  DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic
+  DocumentConfig | ServerClient | Traffic
 > = Effect.gen(function* () {
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
@@ -331,12 +330,11 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       StateFeed,
       Effect.gen(function* () {
         const config = yield* DocumentConfig;
-        const httpClient = yield* HttpClient.HttpClient;
         const registry = yield* AtomRegistry.AtomRegistry;
         const serverClock = yield* ServerClock;
         const serverClient = yield* ServerClient;
         const services = yield* Effect.context<
-          DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic
+          DocumentConfig | ServerClient | Traffic
         >();
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
@@ -593,7 +591,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               Stream.decodeText(),
               Stream.pipeThroughChannel(Sse.decode()),
               Stream.runForEach((event) => hear(state, event)),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
               // A server that answered in another delivery's name still answers, and may
               // be taking the gestures a reload onto it waits for.
               Effect.tapError((error) =>

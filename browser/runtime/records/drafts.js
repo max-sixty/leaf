@@ -87,10 +87,12 @@
    copy to keep the text it started from, and still leave conflicting edits for the user
    to sort.
 
-   A comment's drawing can change without a word changing. A pending edit remembers
-   the drawing it started from so typing beside it neither restores an erased drawing
-   nor drops a new one. A drawing belongs to one capture of the passage. When both
-   copies change it, keep a drawing over none and this document's over another's.
+   What stands beside the words can change without a word changing: a comment's drawing,
+   or a field a widget keeps there. A pending edit remembers the payload it started from,
+   so each copy's changes stand, and typing beside a drawing neither restores an erased
+   one nor drops a new one. Where both copies change a field, this document's stands. A
+   drawing belongs to one capture of the passage. When both copies change it, keep a
+   drawing over none and this document's over another's.
 
    The log knows nothing of the joined generation. Where another tab sends or
    cancels its words while the answer carrying them is on its way here, they come
@@ -223,11 +225,7 @@ const UnsentEntrySchema = Schema.Struct({
   pending: Schema.NullOr(
     Schema.Struct({
       attempt: Schema.NullOr(Schema.String),
-      drawing: Schema.NullOr(
-        Schema.ObjectKeyword.pipe(
-          Schema.refine((_value        )                         => true),
-        ),
-      ),
+      payload: Schema.optional(Schema.ObjectKeyword),
     }),
   ),
   store: Schema.NullOr(Schema.String),
@@ -379,33 +377,44 @@ export const draftDrawing = (payload               ) =>
   isAnchoredCommentBoxDraft(payload) ? payload.drawing : null;
 const replacing = (record                     ) => ({
   attempt: record && !record.settled ? record.attempt : null,
-  drawing: draftDrawing(record?.payload),
+  payload: record?.payload,
 });
 
 // What a draft keeps beside its words is its widget's or box's to name, so the joined
-// draft keeps each field either copy holds, this document's where both do: a letter's mark
-// that the user typed its words, or a launch's repository. A comment keeps the local
+// draft is the other copy's with each field this document changed since `before`: a
+// letter's mark that the user typed its words, a launch's repository, or the words of a
+// file that each device keeps in a field of its own. A comment keeps the local
 // passage and mode. Undo and a refused send bring back independent work, so neither
-// drawing started from the other. Competing saves can also erase the shared drawing when
+// copy started from the other. Competing saves can also erase the shared drawing when
 // the other copy left it alone.
 export function joinedDraftPayload(
   mine                          ,
   theirs                          ,
-  before                      = null,
-) {
+  before               ,
+)                           {
   if (!mine) return theirs;
-  if (!isAnchoredCommentBoxDraft(mine)) return { ...theirs, ...mine };
+  if (!isAnchoredCommentBoxDraft(mine)) {
+    const was                          = { ...before };
+    const changed = ([key, value]                   ) => !alike(value, was[key]);
+    return Object.fromEntries([
+      ...Object.entries(theirs ?? {}).filter(
+        (field) => field[0] in mine || changed(field),
+      ),
+      ...Object.entries(mine).filter(changed),
+    ]);
+  }
   const other = draftDrawing(theirs);
+  const started = draftDrawing(before);
   const takeOther =
-    alike(mine.drawing, before) || (!mine.drawing && !alike(other, before));
+    alike(mine.drawing, started) || (!mine.drawing && !alike(other, started));
   return takeOther ? { ...mine, drawing: other } : mine;
 }
 
 // Keep unsaved work unless this document is sending it, in which case the log
 // may already hold it. The other words never held it, so a refusal gives it back beside
-// them (`Sending`'s `apart`). Only words, ink and a field the other copy lacks
-// warrant a new generation. Metadata both hold, such as the time each tab touched the
-// draft, must never start another write.
+// them (`Sending`'s `apart`). Only words, ink and a widget's field warrant a new
+// generation. A comment's metadata, such as the time each tab touched the draft, must
+// never start another write.
 function adopt(
   ctx        ,
   record                    ,
@@ -433,12 +442,12 @@ function adopt(
     const held = bothWords(record.held, mine.held);
     const payload = retiredOpening
       ? mine.payload
-      : joinedDraftPayload(mine.payload, record.payload, copy.pending?.drawing);
+      : joinedDraftPayload(mine.payload, record.payload, copy.pending?.payload);
     if (
       text !== record.text ||
       held !== (record.held ?? "") ||
       !alike(draftDrawing(payload), draftDrawing(record.payload)) ||
-      Object.keys(payload ?? {}).some((key) => !(key in (record.payload ?? {})))
+      (!isAnchoredCommentBoxDraft(payload) && !alike(payload, record.payload))
     ) {
       const joined = createDraftRecord(ctx, text, payload, held || null);
       if ([mine, record].some(({ attempt }) => cameBack.has(attempt)))

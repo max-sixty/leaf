@@ -474,17 +474,6 @@ def turn_closed(record: Mapping[str, object] | None) -> bool:
     return bool(record and record.get("turn_closed") is not None)
 
 
-def page_claim(
-    page_dir: Path,
-    *,
-    state_home: Path | None = None,
-) -> dict | None:
-    """Read `page_dir`'s claim joined with its claimant's session."""
-    return run_server_bridge(
-        PLUGIN_ROOT, "page-claim", str(page_dir), env=_state_home_env(state_home)
-    )
-
-
 class _HeldLease:
     """A lease held by `dev/ts/server-bridge.ts` until closed or context-exited."""
 
@@ -552,11 +541,6 @@ def take_session_lane(
         "fork-lane", session_id, state_home=state_home, arm=arm
     ) as lease_path:
         yield lease_path
-
-
-def running_server(page_dir: Path) -> dict | None:
-    """Return `page_dir`'s active service record, or None."""
-    return run_server_bridge(PLUGIN_ROOT, "running-server", str(page_dir))
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:

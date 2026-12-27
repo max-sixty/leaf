@@ -95,9 +95,7 @@ jobs:
             StrictHostKeyChecking yes
             LogLevel ERROR
           END
-          (cd 'C:\listen' && exec python -m http.server 8123 --bind 127.0.0.1) > /dev/null 2>&1 &
-          for b in firefox chrome; do open http://127.0.0.1:8123/selftest.html $b; hear wait 25; look $b-here; echo "PICTURE $b-here"; base64 $b-here.png; echo END; done
-          kill $!
+          PYTHONUTF8=1 python 'C:\listen\selftest.py' ssh
       - name: Show what `look` saw
         if: inputs.selftest && always()
         run: |

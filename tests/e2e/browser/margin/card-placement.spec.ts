@@ -215,8 +215,11 @@ async function scrollWrites(
     );
     await rendered(page);
   }
-  expect(await readTop(), "the scroll did not go where its steps lead").toBe(
+  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
+  // in the fifth decimal.
+  expect(await readTop(), "the scroll did not go where its steps lead").toBeCloseTo(
     start + steps.reduce((a, b) => a + b, 0),
+    2,
   );
   return page.evaluate(() => {
     const win = window as WriteWatchWindow;

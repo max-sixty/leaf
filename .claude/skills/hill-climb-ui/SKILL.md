@@ -9,7 +9,7 @@ Find why real Leaf pages fall behind plain HTML, trace each gap to its owning la
 Leaf (core runtime and CSS, bundled packages and themes, checks, or authoring
 instructions), fix the cause, and confirm that fresh Leaf authors produce better pages.
 Load `/developing-leaf` for repository work. [`evals/README.md`](../../../evals/README.md)
-owns `leaf-dev eval` commands and options, `dev/leaf_dev/arms.py` owns default author and
+owns `leaf-dev eval` commands and options, `dev/arms.json` owns default author and
 judge model pins, and
 [`notes/agent-usability-evals.md`](../../../notes/agent-usability-evals.md) lists what
 earlier campaigns tried and dropped.

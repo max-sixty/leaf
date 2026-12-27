@@ -63,9 +63,10 @@ every tier; both landing gates add the later-tier tests whose own source the cha
 edits (`--changed-since`, whose misses `pytest_collection_modifyitems` lists, with how
 to run offline).
 
-CLI output and agent-facing text are regtest recordings, normalized for temporary paths
-and ids but never for instruction text; after an intentional change, reset only the
-affected test (`--regtest-reset -n0 <node-id>`) and read the diff. Linux evidence comes
+Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
+temporary paths and ids but never for instruction text; after an intentional change,
+update only the affected test (`pnpm run test:server <file> -t <name> -u`) and read the
+diff. Linux evidence comes
 from the candidate's and base's GitHub Actions runs on Ubuntu 24.04; local Docker only
 reproduces a concrete Worker or container failure.
 

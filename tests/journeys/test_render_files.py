@@ -212,9 +212,8 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     caret_visible()
     page.unroute("**/api/files/notes", hold_writes)
 
-    # Keep the compared disk version stable until the reader chooses. A background
-    # read must not occupy the save path and silently swallow that choice, even when
-    # the page stamps the file anew.
+    # The page's news of the file starts a read, and a choice made before that read
+    # answers is saved once it does.
     held_reads = []
 
     def hold_reads(route):
@@ -224,18 +223,16 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
             held_reads.append(route)
 
     page.route("**/api/files/notes", hold_reads)
-    with page.expect_response(lambda response: response.url.endswith("/api/state")):
+    with page.expect_request("**/api/files/notes"):
         os.utime(file)
-    assert not held_reads
+    choose("Save draft")
+    page.unroute("**/api/files/notes", hold_reads)
     with receipt(failed_draft):
-        choose("Save draft")
+        for route in held_reads:
+            route.continue_()
     expect(status).to_have_text("Auto-saves", use_inner_text=True)
     expect(editor).to_be_focused()
     assert file.read_text() == failed_draft
-    page.unroute("**/api/files/notes", hold_reads)
-    # The save moved the stamp too; the read that follows it is answered now.
-    for route in held_reads:
-        route.continue_()
     consume_browser_errors(
         page,
         NO_ANSWER_CONSOLE,
@@ -312,25 +309,20 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     )
     assert min(halves) > 100, halves
 
-    # A failed Save draft keeps the conflict's control and every choice, the open
-    # comparison included: the control says the draft is not saved and carries the
-    # failure as its description, and Save draft again is the retry.
+    # Save draft settles the conflict, so where its write fails the status says the draft
+    # is not saved, as for any other write, and Retry sends it.
     page.route("**/api/files/notes", fail_write)
     choose("Save draft")
-    not_saved = widget.get_by_role("button", name="Not saved", exact=True)
-    expect(not_saved).to_have_accessible_description(
-        "The page's server did not answer."
-    )
-    expect(not_saved).to_have_text("Not saved", use_inner_text=True)
-    assert editor_room()[0] == resting_room[0]
-    expect(retry).to_be_hidden()
-    expect(comparison).to_be_visible()
-    page.unroute("**/api/files/notes", fail_write)
+    expect(status).to_have_text("Not saved", use_inner_text=True)
+    expect(retry).to_have_accessible_description("The page's server did not answer.")
+    expect(conflict).to_have_count(0)
+    expect(comparison).to_have_count(0)
+    assert editor_room() == resting_room
+    assert file.read_text() == "# Other version\n"
     editor.focus()
-    page.keyboard.type("Recovered.\n")
-    draft += "Recovered.\n"
+    page.unroute("**/api/files/notes", fail_write)
     with receipt(draft):
-        choose("Save draft")
+        retry.click()
     expect(widget.get_by_role("button")).to_have_count(0)
     expect(comparison).to_have_count(0)
     assert editor_room() == resting_room
@@ -367,10 +359,11 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         file.write_text("# Newest\n")
     choose("Use file version")
     expect(editor).to_contain_text("Newest")
-    page.keyboard.press("ControlOrMeta+z")
-    rendered(page)
-    expect(editor).to_have_text("# Newest")
     assert file.read_text() == "# Newest\n"
+    # Undo gives back the words the choice replaced, and they save as typing does.
+    with receipt("# Mine\n"):
+        page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_text("# Mine")
     consume_browser_errors(
         page,
         http_error_console(409),

@@ -173,7 +173,7 @@ export type TravelSteps = {
     id: string,
     options: {
       part?: ThreadPart;
-      focus?: boolean;
+      focus?: boolean | "visible";
       // Draws what the thread is read in, as its card, once its place is revealed;
       // `false` ends the travel there.
       present?: Effect.Effect<boolean> | null;
@@ -239,11 +239,13 @@ export function createThreadRoutes(
       shows,
       part = null,
       focusIn = (landed) => landed,
+      focusVisible = false,
       intent,
     }: {
       shows: boolean;
       part?: ThreadPart;
       focusIn?: (landed: T) => FocusDestination;
+      focusVisible?: boolean;
       intent: UserIntent;
     },
   ) =>
@@ -254,6 +256,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
+            focusVisible,
             scroll: shows ? [partLanding(at, part)] : [],
           }
         );
@@ -421,6 +424,7 @@ export function createThreadRoutes(
                 shows: navigationStep,
                 part,
                 focusIn,
+                focusVisible: focus === "visible",
                 intent: arriving,
               }),
             );

@@ -295,9 +295,8 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### Remaining order
 
-1. **Land the last `tests/journeys/` batches:** Threads (`#12187`), Controls, Chrome and
-   Rings (`#12247`), and `test_render_commands.py`, which waits for `#12172` to move the
-   browser probes it reads. Before writing any TypeScript, classify every Python test in
+1. **Land the last `tests/journeys/` batches:** Controls, Chrome and Rings (`#12247`),
+   and `test_render_commands.py`. Before writing any TypeScript, classify every Python test in
    a PR **Triage Ledger** as drop, already covered by a named test, lower tier
    (`tests/runtime/`), merged into its existing `browser/` sibling (measured `< 8 s`), or
    `journeys/` only when measured `>= 8 s` or needing network; a batch that drops nothing

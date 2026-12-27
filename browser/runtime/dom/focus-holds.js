@@ -48,13 +48,11 @@
    A hold is a reading and nothing more, so one its caller never restores, such as a
    batch's that commits, costs nothing. */
 import {
-  eachRenderedElement,
+  closestAcross,
   excludedByInert,
   isElement,
   nativeLayerHolding,
-  renderedParent,
   renderedUnder,
-  shadowHost,
 } from "../lib/shadow-tree.js";
 import {
   activeIn,
@@ -86,7 +84,9 @@ const dropped = () => {
 // and its restore, after the held node, tries the item now carrying the same key, then
 // the nearest item that survived after it, then before it, before the caller's own
 // stand-ins: the user is never left on the body because the row they were on left the
-// list. Where focus won't land on one, the restore goes on to the next.
+// list. In an item it takes the control like the one the user was on, as Reply for
+// Reply, or the item itself where it holds none, or where the user was in a widget's
+// shadow tree. Where focus won't land on one, the restore goes on to the next.
 export function holdFocus(
   scope         ,
   { key = null }                          = {},
@@ -94,93 +94,33 @@ export function holdFocus(
   const node = heldIn(scope);
   if (!node) return null;
   const restore = holdOn(node);
-  if (!key) return restore;
-  let item                 = node;
-  while (item && !item.matches(`[${key}]`)) item = renderedParent(item);
-  if (!item || item === scope || !renderedUnder(item, scope)) return restore;
-  // The items are read in the tree the held one stands in, which is the scope's own or a
-  // shadow tree inside it.
-  const tree = item.getRootNode() === scope.getRootNode() ? scope : item.getRootNode();
-  const items = () =>
-    [...tree.querySelectorAll(`[${key}]`)].filter((item) => renderedUnder(item, scope));
-  // A key marking several nodes of one place counts once, where it first stands.
-  const keys = [...new Set(items().map((each) => each.getAttribute(key)))];
-  const at = keys.indexOf(item.getAttribute(key));
-  const order = [keys[at], ...keys.slice(at + 1), ...keys.slice(0, at).reverse()];
-  // In an item, the control like the one the user was on, as Remove for Remove, read
-  // in the item's own tree, or the item itself where it holds none. Where the user was
-  // in a host's shadow tree, the way down to that node, one control like it per tree,
-  // so the restore lands where keys reach the control and not on a host that takes
-  // focus and passes no key on.
-  // Not lib/shadow-tree.js's `hostIn`, which answers null where the climb leaves the item's tree:
-  // this keeps the outermost host it reached.
-  let control = node;
-  const within           = [];
-  while (control.getRootNode() !== item.getRootNode()) {
-    const host = shadowHost(control.getRootNode());
-    if (!host) break; // Slotted document controls already name their native kind.
-    within.unshift(likeSelector(control));
-    control = host;
-  }
-  const like = likeSelector(control);
-  const inside = (place         ) => {
-    for (const selector of within) {
-      const next = place.shadowRoot?.querySelector(selector);
-      if (!drawn(next)) break;
-      place = next           ;
-    }
-    return place;
-  };
-  const [same, ...rest] = order;
+  const item = key && closestAcross(node, `[${key}]`);
+  if (!item || !renderedUnder(item, scope)) return restore;
+  const keyOf = (each         ) => each.getAttribute(key);
+  const items = () => [...scope.querySelectorAll(`[${key}]`)];
+  const keys = items().map(keyOf);
+  const at = keys.indexOf(keyOf(item));
+  const like = item.contains(node) ? likeSelector(node) : null;
   return (...standIns) => {
-    // The items now present, by key, read once for the whole restore: a list whose keys
-    // all changed tries every held key against it.
-    let byKey                                                   = null;
-    const keyed = (value                           ) => {
-      if (!byKey) {
-        byKey = new Map();
-        for (const each of items()) {
-          const at = each.getAttribute(key);
-          let group = byKey.get(at);
-          if (!group) {
-            group = [];
-            byKey.set(at, group);
-          }
-          group.push(each);
-        }
-      }
-      return byKey.get(value) ?? [];
-    };
-    // The drawn item keyed so, where a hidden copy of it stands too. One key may mark
-    // several nodes of one place, as a diff line's text and its gutter's Comment: the one
-    // like the control the user was on, or holding one, comes first.
-    // Read in the item's own tree, as `like` was (`eachRenderedElement`, entering no
-    // host's root).
-    const matching = (root         )                 => {
-      if (root.matches(like) && drawn(root)) return root;
-      let found                 = null;
-      eachRenderedElement(
-        root,
-        (child) => {
-          found ??= matching(child);
-        },
-        () => null,
-      );
-      return found;
-    };
+    // Read once for the whole restore, as a neighbour is first asked for.
+    let byKey                                         ;
     const find = (value                           ) => {
-      const found = keyed(value).filter(placeable);
-      const alikeControl =
-        found.find((each) => each.matches(like)) ?? found.map(matching).find(Boolean);
-      return alikeControl ? inside(alikeControl) : (found[0] ?? null);
+      byKey ??= new Map(items().map((each) => [keyOf(each), each]));
+      const found = byKey.get(value ?? null);
+      if (!found || !like || found.matches(like)) return found ?? null;
+      return [...found.querySelectorAll(like)].find(drawn) ?? found;
     };
     // The item keyed the same is the same place, so the caret goes with the user; a
     // neighbour is another place, which this hold lands on with no caret.
-    const neighbour = (value                           ) => () => {
+    const neighbour = (value               ) => () => {
       const place = find(value);
-      return Boolean(place && focusDestination(place, "return"));
+      return Boolean(place && placeable(place) && focusDestination(place, "return"));
     };
-    return restore(() => find(same), ...rest.map(neighbour), ...standIns);
+    return restore(
+      () => find(keys[at]),
+      ...[...keys.slice(at + 1), ...keys.slice(0, at).reverse()].map(neighbour),
+      ...standIns,
+    );
   };
 }
 

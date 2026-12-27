@@ -9,9 +9,8 @@ import pytest
 from interact_support import ROOT
 from model_folds import leaf_page
 
-from leaf_dev import arms, docs, leaf_assets, page_fixtures, serving
-from leaf_dev.example_data import named_source
-from leaf_dev.html_source import SourceDocument
+from leaf_dev import arms, leaf_assets, page_fixtures, serving
+from leaf_dev.example_data import captured_value, named_source
 from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
 from leaf_dev.page_io import layer_packages, read_observations
 
@@ -54,15 +53,14 @@ def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, r
     }
 
 
-def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatch):
-    """A base arm's copy of a source (`arms.arm_source`) builds as this checkout's own
-    sources do: a product document has its parts composed, and a fixture with no layer
-    shares the example media, each image from the asset tree the copy's checkout pins."""
+def test_an_arms_copy_of_a_source_resolves_media_from_its_own_pin(
+    tmp_path, monkeypatch
+):
+    """A base arm's copy of a source (`arms.arm_source`) resolves shared example
+    media from the asset tree that copy's checkout pins."""
     monkeypatch.setattr(leaf_assets, "CACHE", tmp_path / "cache")
     pinned = tmp_path / "cache" / "base-revision"
     (pinned / "examples" / "media").mkdir(parents=True)
-    catalog_preview = pinned / "examples" / "example-comparison.jpg"
-    catalog_preview.write_bytes(b"the base's preview")
     checkout = tmp_path / "base"
     (checkout / leaf_assets.LOCK).parent.mkdir(parents=True)
     (checkout / leaf_assets.LOCK).write_text(
@@ -71,21 +69,18 @@ def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatc
     fixture = checkout / "tests" / "fixtures" / "pages" / "fixture.html"
     fixture.parent.mkdir(parents=True)
     fixture.touch()
-    document = checkout / "docs" / "using.html"
-    document.parent.mkdir()
-    document.write_text(
-        '<nav class="sitenav"></nav>'
-        '<a href="/examples/comparison/"><img alt="Comparison"></a>'
-        '<table id="all-verbs"><tbody></tbody></table>'
-    )
 
     assert page_fixtures.media_source(fixture) == pinned / "examples" / "media"
-    composed = SourceDocument(page_fixtures.authored_markup(document)).tree
-    assert composed.select("nav.sitenav a[aria-current=page]")
-    assert composed.select("table#all-verbs tr")
-    [image] = composed.select("img")
-    assert image.attrs["src"] == docs.media_url(catalog_preview)
-    assert page_fixtures.composition_inputs(document) == (docs.registries(), [])
+
+
+def test_a_unified_diff_capture_refuses_a_line_range(tmp_path):
+    """A patch is captured whole: a `lines` range beside `"format": "unified-diff"`
+    is refused rather than silently dropped, and the same range on text applies."""
+    source = tmp_path / "change.patch"
+    source.write_text("one\ntwo\nthree\n")
+    with pytest.raises(ValueError, match="takes the whole patch"):
+        captured_value(source, {"format": "unified-diff", "lines": "1:2"})
+    assert captured_value(source, {"lines": "2:3"}) == "two\nthree\n"
 
 
 def test_a_page_directory_source_builds_with_the_package_copy_it_holds(

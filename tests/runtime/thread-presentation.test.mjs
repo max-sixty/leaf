@@ -13,9 +13,12 @@ import {
 import { readAtom } from "/runtime/base/state-atom.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { attachPrimary } from "/runtime/records/thread/destination.js";
+import {
+  attachChromePrimary,
+  attachPrimary,
+  primaryNow,
+} from "/runtime/records/thread/destination.js";
 import { threadRouter } from "./thread-router.mjs";
-import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
 import {
@@ -58,17 +61,6 @@ const surfaceView = {
   invalidate() {},
   reveal() {},
 };
-
-// The page's thread presenter with every capability standing still.
-// A presenter whose readers take the primary's place in the page's thread opening.
-function threadPresenter() {
-  return {
-    presenter: createThreadPresentation({
-      composition: surfaceView.composition,
-      attachPrimary,
-    }),
-  };
-}
 
 // A page widget `id` whose view draws an outlet for the threads about it
 // (`ThreadCards`), mounted on the page once it offers that outlet.
@@ -282,36 +274,29 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
 // place to the next with the chrome's reader never drawing between; one that leaves with
 // no replacement gives the place back to the chrome's once that script ends.
 test("a package's reader replaced in one script keeps the chrome's from drawing between", async (t) => {
-  const { presenter } = threadPresenter();
   const panel = document.createElement("aside");
   document.body.append(panel);
-  const spec = { reveal: () => false };
-  const chrome = presenter.registerChromeThreadPresentation(panel, {
-    reveal: () => false,
+  const reader = (owner) => ({
+    owner,
+    open: () => {},
+    reader: { owner, destination: () => null, ownsDestination: () => false },
   });
-  const unregisterFirst = presenter.registerThreadPresentation(
-    document.createElement("div"),
-    spec,
-  );
+  const panelReads = () => primaryNow()?.owner === panel;
+  const detachPanel = attachChromePrimary(reader(panel));
+  const detachFirst = attachPrimary(reader(document.createElement("div")));
   t.after(() => {
-    chrome.unregister();
+    detachPanel();
     panel.remove();
   });
-  assert.equal(chrome.primary, false);
-  unregisterFirst();
-  const unregisterSecond = presenter.registerThreadPresentation(
-    document.createElement("div"),
-    spec,
-  );
-  assert.equal(chrome.primary, false, "the chrome's reader stands in no gap");
+  assert.equal(panelReads(), false);
+  assert.throws(() => attachPrimary(reader(document.createElement("div"))));
+  detachFirst();
+  const detachSecond = attachPrimary(reader(document.createElement("div")));
+  assert.equal(panelReads(), false, "the panel's reader stands in no gap");
   await turns();
-  assert.equal(chrome.primary, false);
-  unregisterSecond();
-  assert.equal(
-    chrome.primary,
-    false,
-    "the chrome's reader waits for the script to end",
-  );
+  assert.equal(panelReads(), false);
+  detachSecond();
+  assert.equal(panelReads(), false, "the panel's reader waits for the script to end");
   await turns();
-  assert.equal(chrome.primary, true, "then takes the place back");
+  assert.equal(panelReads(), true, "then takes the place back");
 });

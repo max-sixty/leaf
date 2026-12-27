@@ -1004,6 +1004,8 @@ export interface DeliveryService {
     options?: {
       readonly reading?: PageWorkReading | undefined;
       readonly received?: boolean | undefined;
+      /** Also when only the changes that go along with other input are new. */
+      readonly along?: boolean | undefined;
     },
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
@@ -1627,7 +1629,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         }
 
-        if (pending.length === 0 && owed.length === 0) return [];
+        if (pending.length === 0 && owed.length === 0 && !options?.along) return [];
         const refusal = yield* withFsPath(writeRefusal(log.pageDir)).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );

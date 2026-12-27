@@ -119,9 +119,8 @@ import {
   KeyPresses,
   KeyPressesMessage,
   KeyScopeRows,
-  sayRan,
 } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
@@ -1261,12 +1260,9 @@ export const commandReferenceDoors = Layer.effectDiscard(
       listed: "keys",
     };
     yield* registered(() =>
-      declareKeys(
-        Atom.make((): readonly KeyScope[] => [
-          { scope: "page", stands: "page", title: null, rows: [open] },
-        ]),
-        (row, _scope, binding) => {
-          sayRan(row, binding);
+      declarePageCommand(
+        () => open,
+        () => {
           beforeOpening();
           openCommandReference();
         },

@@ -12,11 +12,18 @@ import {
 import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
+import type * as Posts from "../../../in_page/posts.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
-import { pageComment, panelField, undo, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  pageComment,
+  panelField,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { DRAFT_TEXT, JOURNEY_V1 } from "../../harness/pages.ts";
+import { DRAFT_TEXT, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import {
@@ -59,14 +66,22 @@ import {
   readCaret,
   setCaret,
   storedDraftText,
+  tellOfEdits,
+  untilDraftSettled,
 } from "./helpers.ts";
-import { caretTruthfulProbe, draftBoxes, draftBoxParityDiffs } from "./probes.ts";
+import {
+  caretTruthfulProbe,
+  draftBoxes,
+  draftBoxParityDiffs,
+  movedGlyphs,
+} from "./probes.ts";
 
 test.use({ watchShifts: false });
 
 const copyOutcomes = inPage<typeof CopyOutcomes>("tests/in_page/copy_outcomes.js");
 const draftDrawing = inPage<typeof DraftDrawing>("tests/in_page/draft_drawing.js");
 const gestures = inPage<typeof Gestures>("tests/in_page/gestures.js");
+const posts = inPage<typeof Posts>("tests/in_page/posts.js");
 const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
 const CHROME_ROOT = "body > div.lf-chrome";
@@ -260,50 +275,6 @@ function draftAsDrawn(
     },
     [...words],
   );
-}
-
-type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
-
-function movedGlyphs(
-  drawn: DrawnGlyphsResult,
-  reopenedEnd: DrawnGlyphsResult,
-  reopenedStart: DrawnGlyphsResult,
-) {
-  const startShift = reopenedStart.caretHeight
-    ? reopenedStart.caretHeight - reopenedEnd.firstHeight
-    : 0;
-  type Entry = readonly [string, number, number, number, boolean, number, number];
-  const toMap = (r: DrawnGlyphsResult, shift: number) =>
-    new Map<number | null, Entry>(
-      r.glyphs.map(([g, at, l, t, w, aside]) => [
-        at,
-        [g, l, t, w, aside, r.scroll, shift],
-      ]),
-    );
-  const endMap = toMap(reopenedEnd, 0);
-  const startMap = toMap(reopenedStart, startShift);
-  const moved: unknown[] = [];
-  const r2 = (n: number) => Math.round(n * 100) / 100;
-  for (const [glyph, at, x, y, w] of drawn.glyphs) {
-    const ce = endMap.get(at);
-    const cs = startMap.get(at);
-    const match = ce && !ce[4] ? ce : cs && !cs[4] ? cs : (ce ?? cs);
-    if (!match || match[0] !== glyph) {
-      moved.push([glyph, at, [r2(x), r2(y), r2(w)], "missing"]);
-      continue;
-    }
-    const [, left, rawTop, width, aside, scroll, shift] = match;
-    const top = rawTop + scroll - shift;
-    if (
-      !aside &&
-      (Math.abs(left - x) > 0.35 ||
-        Math.abs(top - y) > 0.35 ||
-        Math.abs(width - w) > 0.15)
-    ) {
-      moved.push([glyph, at, [r2(x), r2(y), r2(w)], [r2(left), r2(top), r2(width)]]);
-    }
-  }
-  return moved;
 }
 
 const actionValues = async (served: ServedPage) =>
@@ -2368,6 +2339,7 @@ test("a reopened draft undoes the typing its saved words came from", async ({
   await expect(shown).toHaveText("First words.");
   expect(await actionValues(served)).toEqual(["Second words.", "First words."]);
 
+  await tellOfEdits(page, served);
   await served.publish(
     3,
     source("Revised notes", " restated", "Words the agent wrote."),
@@ -2403,6 +2375,7 @@ test("saved words survive a later revision that still marks the draft", async ({
     await pressDraftControl(page, "save", "note");
     await roundTrip(page);
     await expect(shown).toHaveText(words);
+    await tellOfEdits(page, served);
   };
 
   await save("Rent rises by five.");
@@ -2422,6 +2395,34 @@ test("saved words survive a later revision that still marks the draft", async ({
   await waitForRevision(page, 3);
   await expect(page.locator("h1")).toHaveText("Notice to tenants");
   await expect(shown).toHaveText("Rent stays as it is.");
+});
+
+test("saved words stand over a rewrite by an agent that hasn't read them, until they are undone", async ({
+  page,
+  serve,
+}) => {
+  const source = (mark: string, words: string) =>
+    leafPage(
+      "Notice",
+      `<h1>Notice</h1><lf-draft id="note"${mark}><pre>${words}</pre></lf-draft>`,
+    );
+  const served = await serve(source("", "Rent rises."));
+  await openPage(page, served.baseUrl);
+  const shown = page.locator("#note .lf-draft-body");
+  const editor = await openEdit(page, "note");
+  await writeField(editor, "Rent rises by five.");
+  await pressDraftControl(page, "save", "note");
+  await roundTrip(page);
+
+  await served.publish(
+    2,
+    source(" restated", "Rent rises by ten."),
+    "Revise the notice",
+  );
+  await waitForRevision(page, 2);
+  await expect(shown).toHaveText("Rent rises by five.");
+  await undo(page);
+  await expect(shown).toHaveText("Rent rises by ten.");
 });
 
 test(
@@ -3767,4 +3768,67 @@ test("typing a formula in a plain draft loads Temml and typesets it", async ({
   await rendered(page);
   expectDrawnNear(await draftAsDrawn(draft, words), shown, 0.01);
   await page.keyboard.press("Escape");
+});
+
+test("a click on a reply's draft opens it in the panel", async ({ page, serve }) => {
+  // A draft an agent sends in a reply opens at a click on its words in the panel's
+  // thread, as one on the page does. The message the reader draws it in is Leaf's own
+  // surface, marked as generated chrome, and a draft that took that mark for a press
+  // of its own would leave the click to it, so only its pencil would open it.
+  const served = await serve(leafPage("Reply draft", "<h1>Reply draft</h1>"));
+  const question = appendComment(served, "Could you draft the note?");
+  await served.postReply(
+    { responds: question },
+    'Here it is:\n\n<lf-draft id="reply-draft">\n<pre>The note to send.</pre></lf-draft>',
+    { done: true },
+  );
+  await openPage(page, served.url);
+  const draft = (await openPanelThread(page, question)).locator("lf-draft");
+  await draft
+    .locator(".lf-draft-body")
+    .getByText("The note to send.")
+    .click({ modifiers: ["ControlOrMeta"] });
+  await expect(draft.locator("leaf-text")).toBeFocused();
+});
+
+test("an empty draft survives reload and a live revision", async ({ page, serve }) => {
+  // Empty text is a real replacement, not the absence of a saved draft. Deleting
+  // the whole body must survive a live revision and reload, then arrive in the log
+  // as an ordinary absolute edit.
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.baseUrl);
+  const draft = page.locator("#draft-ops");
+  await draft.locator('[data-lf-draft-action="edit"]').click();
+  await writeField(draft.locator("leaf-text"), "");
+  expect(await storedDraftText(page, "widget:edit:draft-ops")).toBe("");
+
+  await served.publish(2, JOURNEY_V2, "v2");
+  await told(page);
+  await waitForRevision(page, 2);
+  await expect(draft.locator("leaf-text")).toBeFocused();
+  await expect(draft.locator("leaf-text")).toHaveJSProperty("value", "");
+  expect(page.url()).not.toContain("/versions/");
+
+  await page.reload({ waitUntil: "load" });
+  await waitUntilReady(page);
+  await expect(draft.locator("leaf-text")).toBeVisible();
+  await expect(draft.locator("leaf-text")).toHaveJSProperty("value", "");
+
+  await posts.call("failAction", page, "edit");
+  await pressDraftControl(page, "save", "draft-ops");
+  // A 503 cannot say whether the server appended before its answer was lost. Keep
+  // the one saved gesture visibly pending and its draft recoverable; reopening the
+  // editor would invite a second gesture while this attempt is still retrying.
+  await expect(draft).toHaveAttribute("aria-busy", "true");
+  await expect(draft.locator("leaf-text")).toHaveCount(0);
+  await expect(draft.locator(".lf-draft-body")).toHaveText("");
+  expect(await storedDraftText(page, "widget:edit:draft-ops")).toBe("");
+
+  await posts.call("stopFailing", page);
+  await waitForRevision(page, 2);
+  await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText("");
+  await untilDraftSettled(page, "widget:edit:draft-ops");
+  const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+  expect(actions.at(-1)?.["verb"]).toBe("edit");
+  expect(actions.at(-1)?.["detail"]).toEqual({ value: "" });
 });

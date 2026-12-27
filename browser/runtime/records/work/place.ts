@@ -69,8 +69,7 @@ import { registry } from "../../state/registry.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  sourceKeysOf,
-  sourceParentsOf,
+  sourceHolds,
   type SourceElement,
 } from "../../state/page-source.js";
 import {
@@ -193,9 +192,7 @@ export function readWork(
     },
     get asks() {
       const source =
-        typeof key === "string"
-          ? (readPageSourceIndex(get).get(key) as SourceElement | undefined)
-          : key;
+        typeof key === "string" ? readPageSourceIndex(get).byId.get(key) : key;
       return Boolean(source && asksIn(source));
     },
   };
@@ -271,10 +268,8 @@ export const subjectPlace = (subject: ServedSubject, get?: AtomRead) =>
 // Questions here also keeps its rows' questions in order (`rows`) and those a message's
 // widget stands for (`inMessages`), so a region's reading walks Questions no further.
 const filedOnPage = Atom.make((get) => {
-  const sourceIndex = readPageSourceIndex(get);
-  const sourceParents = sourceParentsOf(sourceIndex);
-  const sourceOf = (id: string) =>
-    (sourceIndex.get(id) as SourceElement | undefined) ?? null;
+  const { byId, parents: sourceParents } = readPageSourceIndex(get);
+  const sourceOf = (id: string) => byId.get(id) ?? null;
   const widgets = filedForRegions(
     get(workAtom).liveWidgets.onPage,
     () => null,
@@ -347,10 +342,8 @@ const regionKey = (
   if (!source) return null;
   const index = readSourceIndex(get, source.scope ?? PAGE_OUTPUT_SCOPE);
   return (
-    sourceKeysOf(index).get(source.key) ??
-    (source.attrs.id
-      ? (index.get(source.attrs.id) as SourceElement | undefined)
-      : undefined) ??
+    index.byKey.get(source.key) ??
+    (source.attrs.id ? index.byId.get(source.attrs.id) : undefined) ??
     source
   );
 };
@@ -384,24 +377,12 @@ function drawnInMessages(
   if (!items.length) return [];
   if (key === null)
     return items.filter((item) => messageElementIn(item.source.id, region));
-  const inSource = (
-    index: ReadonlyMap<string, unknown>,
-    id: string | undefined,
-  ): boolean => {
-    const parents = sourceParentsOf(index);
-    for (
-      let at = id ? (index.get(id) as SourceElement | undefined) : undefined;
-      at;
-      at = parents.get(at)
-    )
-      if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
-    return false;
-  };
   const scope = typeof key === "string" ? undefined : key.scope;
   if (scope?.kind === "message") {
     const index = readSourceIndex(get, scope);
     return items.filter(
-      (item) => item.message === scope.message && inSource(index, item.source.id),
+      (item) =>
+        item.message === scope.message && sourceHolds(index, key, item.source.id),
     );
   }
   const seated = get(seatedThreadsAtom);
@@ -410,9 +391,7 @@ function drawnInMessages(
   return items.filter((item) => {
     const thread = threadNamed(item.thread ?? "", threads);
     return Boolean(
-      thread &&
-      seated.has(thread.id) &&
-      inSource(page, thread.anchor?.element ?? undefined),
+      thread && seated.has(thread.id) && sourceHolds(page, key, thread.anchor?.element),
     );
   });
 }

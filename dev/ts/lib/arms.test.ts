@@ -76,6 +76,47 @@ describe("arms", () => {
       ),
     );
     expect(Exit.isFailure(outside)).toBe(true);
+
+    const missing = await Effect.runPromiseExit(
+      armSource(
+        arms,
+        "base",
+        path.join(REPO_ROOT, "examples", "nonexistent-new-example.html"),
+        true,
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(Exit.isFailure(missing)).toBe(true);
+  });
+
+  it("generates examples/corpus.html for a base arm under --authored", async () => {
+    const scratch = makeTemp();
+    const baseDir = path.join(scratch, "base");
+    const examplesDir = path.join(baseDir, "examples");
+    const docsDir = path.join(baseDir, "docs");
+    const fs = await import("node:fs");
+    fs.mkdirSync(examplesDir, { recursive: true });
+    fs.mkdirSync(docsDir, { recursive: true });
+    writeFileSync(
+      path.join(docsDir, "examples.html"),
+      "<!doctype html><html><body></body></html>",
+      "utf8",
+    );
+    writeFileSync(path.join(examplesDir, "layer.json"), '["reading"]', "utf8");
+    writeFileSync(
+      path.join(examplesDir, "mini.html"),
+      '<!doctype html><html><head><title>Mini</title></head><body><main><p id="m1">Hi</p></main></body></html>',
+      "utf8",
+    );
+
+    const arms: Arms = {
+      base: { directory: baseDir, commit: "b".repeat(40) },
+      head: { directory: REPO_ROOT, commit: "a".repeat(40) },
+    };
+    const resolved = await run(
+      armSource(arms, "base", path.join(REPO_ROOT, "examples", "corpus.html"), true),
+    );
+    expect(resolved).toBe(path.join(baseDir, "examples", "corpus.html"));
+    expect(existsSync(resolved)).toBe(true);
   });
 
   it("surfaces leaf's diagnostic first in said() and full details in formatTraceback()", async () => {

@@ -31,7 +31,7 @@ import {
 import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
@@ -237,23 +237,14 @@ const holdModifier = Effect.gen(function* () {
     ),
   );
   yield* registered(() =>
-    declareKeys(
-      Atom.make((get) => [
-        {
-          scope: "page" as const,
-          stands: "page" as const,
-          title: null,
-          rows: [
-            {
-              command: "aim.comment",
-              title: "Comment under the pointer",
-              keys: [],
-              label: `${spell(AIM_MODIFIER)} click`,
-              does: aims(get) ? ("browser" as const) : ("unavailable" as const),
-            },
-          ],
-        },
-      ]).pipe(Atom.withEquality(Equal.equals)),
+    declarePageCommand(
+      (get) => ({
+        command: "aim.comment",
+        title: "Comment under the pointer",
+        keys: [],
+        label: `${spell(AIM_MODIFIER)} click`,
+        does: aims(get) ? "browser" : "unavailable",
+      }),
       () => {},
     ),
   );

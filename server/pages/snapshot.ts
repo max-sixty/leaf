@@ -44,11 +44,7 @@ import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import {
-  type PayloadProvenance,
-  payloadProvenance,
-  readPageCandidate,
-} from "../source/layer";
+import { readPageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import {
   type LoadedRevision,
@@ -77,7 +73,6 @@ export interface CapturePageSnapshotOptions {
   readonly log?: ReadonlyArray<EventRecord> | undefined;
   readonly data?: StoredData | undefined;
   readonly events?: ReadonlyArray<EventRecord> | undefined;
-  readonly producer?: PayloadProvenance | undefined;
   readonly tx?: PageTransactionHandle | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
   readonly preview?: ServedReading["preview"] | undefined;
@@ -148,9 +143,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const canonicalDir = yield* canonicalPath(pageDir);
   const useProcess = options.process ?? true;
 
-  const producer =
-    options.producer ??
-    (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
+  const producer = yield* runtime.producer;
 
   // Built before the log is taken, since a send waits for as long as it is held.
   const exec =
@@ -323,7 +316,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const source: PageSource = {
     pageDir: canonicalDir,
     writable: false,
-    producer,
     dataResources,
     activeRevision: Effect.succeed(revision),
     revisionNames: Effect.succeed(revisionNames),

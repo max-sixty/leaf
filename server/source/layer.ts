@@ -268,11 +268,11 @@ export const layerRoots = Effect.fn("layer.layerRoots")(function* (
 });
 
 export interface PayloadProvenance {
-  readonly path?: string | undefined;
-  readonly commit?: string | undefined;
-  readonly dirty?: boolean | undefined;
-  readonly committed?: string | undefined;
-  readonly installed?: string | undefined;
+  readonly path?: string;
+  readonly commit?: string;
+  readonly dirty?: boolean;
+  readonly committed?: string;
+  readonly installed?: string;
 }
 
 const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;

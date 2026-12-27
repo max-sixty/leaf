@@ -35,6 +35,8 @@ import {
   orLayerUnavailable,
   type PackageSnapshot,
   packageStamp,
+  type PayloadProvenance,
+  payloadProvenance,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -415,6 +417,8 @@ class PendingArtifact extends Context.Service<PendingArtifact, RevisionArtifact>
 
 export interface ServingRuntimeService {
   readonly identity: string;
+  /** Where this copy of Leaf came from, read once: a checkout asks Git three times. */
+  readonly producer: Effect.Effect<PayloadProvenance>;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
   readonly executing: (
@@ -790,6 +794,9 @@ export class ServingRuntime extends Context.Service<
 
       return {
         identity: runtimeIdentity,
+        producer: yield* Effect.cached(
+          provideFs(payloadProvenance({ root: rootDir })).pipe(Effect.orElseSucceed(() => ({}))),
+        ),
         source,
         probes,
         resources: selectResources,

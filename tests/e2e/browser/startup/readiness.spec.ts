@@ -9,6 +9,7 @@ import type { Locator, Page, Request, Route } from "playwright/test";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
 import type * as StartupReadiness from "../../../in_page/startup_readiness.ts";
 import {
+  openPanelThread,
   openQuestions,
   openThreads,
   pageComment,
@@ -32,6 +33,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   compose,
+  holdMatching,
   holdRoutes,
   openPage,
   panelView,
@@ -50,11 +52,15 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import {
+  afterWake,
+  answerAsAnotherRuntime,
   askedAgain,
   blurActive,
   collectErrorTexts,
+  holdRuntimeReloadAtLeaf,
   pagePath,
   setVisibility,
+  wakePage,
   widgetFixture,
 } from "./helpers.ts";
 
@@ -73,9 +79,9 @@ const FAILED_ENTRY_ERRORS = [
 ] as const;
 
 const checkpoint = inPage<typeof Checkpoint>("tests/in_page/checkpoint.js");
-const startupReadiness = inPage<typeof StartupReadiness>(
-  "tests/in_page/startup_readiness.js",
-);
+const startupReadiness = inPage<
+  Omit<typeof StartupReadiness, "anchoringIsReady"> & { anchoringIsReady(): boolean }
+>("tests/in_page/startup_readiness.js");
 
 type Served = Awaited<ReturnType<ServeFixture>>;
 
@@ -108,6 +114,16 @@ const LINKED_NOTE =
   '<h1>Note</h1><details id="more" open><summary>More</summary><div id="note" contenteditable="true">' +
   '<p><a href="https://example.com/">Original link</a></p><p>red<br>oaks</p><ul><li>one</li><li>two</li></ul><p>on Monday</p></div></details>';
 const NOTE_KEPT = "Original link\nred\noaks\none\ntwo\non Monday with Bob";
+const RESULT = '<p id="result">The backfill copied 310 million rows.</p>';
+const ROWS: Parameters<Served["appendEvent"]>[0] = {
+  kind: "comment",
+  author: "user",
+  revision: 1,
+  id: "rows",
+  text: "Which rows?",
+  anchor: { element: "result" },
+};
+const ROWS_CARD = '.lf-margin-preview .lf-page-thread[data-lf-thread="rows"]';
 const PLAN = '<p><label>Plan <input id="plan" autocomplete="off"></label></p>';
 
 const rewriteTheNote = (s: string) =>
@@ -161,29 +177,6 @@ async function typeIntoWho(
   await page.keyboard.type(words);
 }
 
-function afterWake<T>(wait: Promise<T>, served: Served, text?: string): Promise<T> {
-  wakePage(served, text);
-  return wait;
-}
-
-async function holdRuntimeReloadAtLeaf(
-  page: Page,
-  served: Served,
-  whileHeld: () => Promise<void>,
-) {
-  const unroute = await answerAsAnotherRuntime(page);
-  try {
-    await holdRoutes(page, "**/leaf.js", async (held) => {
-      await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
-      await held;
-      await page.waitForFunction(() => document.readyState !== "loading");
-      await whileHeld();
-    });
-  } finally {
-    await unroute();
-  }
-}
-
 async function withDeferredRuntimeReload(
   page: Page,
   served: Served,
@@ -227,39 +220,20 @@ async function reloadIntoRevision(page: Page, served: Served, source: string) {
   }
 }
 
-async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<void>> {
-  let answers = true;
-  const handler = async (route: Route) => {
-    const url = route.request().url();
-    if (!answers || url.includes("/api/news")) {
-      await route.continue().catch(() => {});
-      return;
-    }
-    try {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
-      });
-      if (url.endsWith("/registry.json")) answers = false;
-    } catch {
-      await route.abort("failed").catch(() => {});
-    }
-  };
-  const apiRoute = await page.route("**/api/**", handler);
-  const regRoute = await page.route("**/registry.json", handler);
-  return async () => {
-    if (!page.isClosed()) {
-      await apiRoute.dispose().catch(() => {});
-      await regRoute.dispose().catch(() => {});
-    }
-  };
+/** Answer `route` as a Leaf of another runtime does, and say whether the page took it. */
+async function fromAnotherRuntime(route: Route): Promise<boolean> {
+  try {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
+    });
+    return true;
+  } catch {
+    await route.abort("failed").catch(() => {});
+    return false;
+  }
 }
-
-function wakePage(served: Served, text = "Wake.") {
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
-}
-
 async function restartUnderAnotherRuntime(page: Page, served: Served) {
   const unroute = await answerAsAnotherRuntime(page);
   try {
@@ -268,6 +242,81 @@ async function restartUnderAnotherRuntime(page: Page, served: Served) {
   } finally {
     await unroute();
   }
+}
+
+/** Reload into another runtime, hold the arriving document's requests that `holds`
+ *  matches by path while `meanwhile` runs, then reload again: the user does, or Leaf does
+ *  on hearing `again` answer the held requests. */
+async function reloadTwice(
+  page: Page,
+  served: Served,
+  holds: (path: string) => boolean,
+  meanwhile: () => Promise<void>,
+  again: "the user" | ((route: Route) => Promise<unknown>),
+) {
+  let documents = 0;
+  let released = false;
+  const held: Route[] = [];
+  const arrived = Promise.withResolvers<void>();
+  const passOn = (route: Route) => route.continue().catch(() => {});
+  const onRequest = (req: Request) => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) documents += 1;
+  };
+  const answer = async (route: Route) => {
+    const at = pagePath(route.request().url());
+    if (at.startsWith("/api/news")) return passOn(route);
+    if (documents === 0) return fromAnotherRuntime(route);
+    if (documents === 1 && holds(at) && !released) {
+      held.push(route);
+      return arrived.resolve();
+    }
+    if (documents === 1 && again !== "the user") {
+      if (at === "/registry.json") return fromAnotherRuntime(route);
+      if (holds(at)) return again(route);
+    }
+    return passOn(route);
+  };
+  page.on("request", onRequest);
+  const routes = [
+    await page.route("**/api/**", answer),
+    await page.route("**/registry.json", answer),
+  ];
+  try {
+    await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+    await arrived.promise;
+    await page.waitForFunction(() => document.readyState !== "loading");
+    await meanwhile();
+    released = true;
+    if (again === "the user") {
+      await page.reload({ waitUntil: "commit" });
+      await Promise.all(held.map(passOn));
+    } else {
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "commit" }),
+        ...held.map(again),
+      ]);
+    }
+    await waitUntilReady(page);
+  } finally {
+    page.off("request", onRequest);
+    for (const route of routes) await route.dispose().catch(() => {});
+  }
+}
+
+async function scrollAway(page: Page) {
+  await page.mouse.move(400, 300);
+  await page.evaluate(() => {
+    Object.assign(window, { __lfWheeled: false });
+    addEventListener("wheel", () => Object.assign(window, { __lfWheeled: true }), {
+      capture: true,
+      once: true,
+      passive: true,
+    });
+  });
+  await page.mouse.wheel(0, 200);
+  await page.waitForFunction(
+    () => (window as Window & { __lfWheeled?: boolean }).__lfWheeled === true,
+  );
 }
 
 async function withFailedEntry(
@@ -311,15 +360,7 @@ async function withFailedEntry(
       return;
     }
     if (options.initialRuntimeReload && documents === 0) {
-      try {
-        const response = await route.fetch();
-        await route.fulfill({
-          response,
-          headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
-        });
-      } catch {
-        await route.abort("failed").catch(() => {});
-      }
+      await fromAnotherRuntime(route);
       return;
     }
     if (documents === 1 && pagePath(url) === "/registry.json") {
@@ -2156,6 +2197,245 @@ test(
       await page.keyboard.press("Tab");
       await expect(page.locator("#next")).toBeFocused();
     });
+  },
+);
+
+const isApi = (at: string) => at.startsWith("/api/");
+
+test("values ride two reloads by Leaf while a page script loads and the user scrolls away", async ({
+  page,
+  serve,
+}) => {
+  const { served } = await openLive(
+    page,
+    serve,
+    '<h1>Form</h1><form autocomplete="off"><p><label>Name <input id="who"></label></p>' +
+      '<label><input type="radio" name="pace" id="slow"> slow</label>' +
+      '<label><input type="radio" name="pace" checked> steady</label></form>' +
+      '<script src="page/held.js"></script>',
+    { files: { "page/held.js": "" } },
+  );
+  await page.locator("#who").fill("Ada");
+  await page.locator("#slow").check();
+  await blurActive(page);
+  const scripts = await holdMatching(page, () => true, "**/held.js");
+  let next: Promise<void> | undefined;
+  await reloadTwice(
+    page,
+    served,
+    isApi,
+    async () => {
+      await scripts.next();
+      expect(await startupReadiness.call("anchoringIsReady", page)).toBe(false);
+      await scrollAway(page);
+      next = scripts.next().then((route) => route.continue());
+    },
+    fromAnotherRuntime,
+  );
+  await next;
+  await scripts.release();
+  await expect(page.locator("#who")).toHaveValue("Ada");
+  await expect(page.locator("#slow")).toBeChecked();
+});
+
+for (const by of ["Leaf", "the user"] as const)
+  test(`a carried value rides a step Back before Leaf starts and a reload by ${by}`, async ({
+    page,
+    serve,
+  }) => {
+    const { served } = await openLive(page, serve, NAME_AND_TOWN);
+    await page.locator("#who").fill("Ada");
+    await blurActive(page);
+    await page.waitForFunction(() => navigation.transition === null);
+    await page.evaluate(() => {
+      location.hash = "#later";
+    });
+    await page.waitForFunction(() => navigation.transition === null);
+    await reloadTwice(
+      page,
+      served,
+      (at) => at.endsWith("/registry.json") && at !== "/registry.json",
+      async () => {
+        await page.evaluate(() => history.back());
+        await page.waitForFunction(() => location.hash === "");
+      },
+      by === "the user"
+        ? by
+        : async (route) => {
+            const response = await route.fetch();
+            const registry = (await response.json()) as {
+              $layer: { identity: string };
+            };
+            registry.$layer.identity = "another";
+            await route.fulfill({ response, json: registry });
+          },
+    );
+    await expect(page.locator("#who")).toHaveValue("Ada");
+  });
+
+test("a reload the user asks for after moving on returns where they went", async ({
+  page,
+  serve,
+}) => {
+  const { served } = await openLive(
+    page,
+    serve,
+    '<h1>Rehearsal</h1><p><input id="who" aria-label="Name"></p>' + RESULT,
+    { events: [ROWS] },
+  );
+  const who = page.locator("#who");
+  await who.fill("Ada");
+  const marker = page.locator('[data-lf-margin-for="result"] .lf-margin-marker');
+  await marker.click();
+  const reply = page.locator(`${ROWS_CARD} .lf-thread-reply leaf-text`);
+  await writeField(reply, "Hold");
+  await page.keyboard.press("Escape");
+  await reloadTwice(
+    page,
+    served,
+    isApi,
+    async () => {
+      await startupReadiness.waitFor("anchoringIsReady", page);
+      await scrollAway(page);
+      await who.fill("Grace");
+    },
+    "the user",
+  );
+  // The browser keeps no value of its own on this reload, and the value the first
+  // reload carried is not put back over the one typed since.
+  await expect(who).not.toHaveValue("Ada");
+  await expect(who).toBeFocused();
+  await expect(page).not.toHaveURL(/thread=/);
+  await expect(reply).toHaveCount(0);
+  await marker.click();
+  await expect(reply).toHaveJSProperty("value", "Hold");
+});
+
+for (const view of ["card", "panel"] as const)
+  test(`a reload into another runtime waits for the ${view}'s reply box to be left and keeps the user's place`, async ({
+    page,
+    serve,
+  }) => {
+    const rows = Array.from({ length: 40 }, (_, n) => `row ${n}`).join("\n");
+    const served = await serve(
+      leafPage(
+        "Restarted",
+        `<h1>Rehearsal</h1>${RESULT}<details id="why"><summary>Why</summary><p>No errors.</p></details>` +
+          `<pre id="trace" style="height: 4lh; overflow: auto">${rows}</pre>`,
+      ),
+      { events: [ROWS] },
+    );
+    // The card's page stands at a version's own address, the panel's at the live one.
+    await openPage(page, view === "card" ? served.url : served.baseUrl);
+    await page.locator("#why > summary").click();
+    const trace = page.locator("#trace");
+    await trace.evaluate((box) => {
+      box.scrollTop = 100;
+    });
+    let thread = page.locator(ROWS_CARD);
+    let reply = thread.locator(".lf-thread-reply leaf-text");
+    if (view === "card")
+      await page.locator('[data-lf-margin-for="result"] .lf-margin-marker').click();
+    else {
+      thread = await openPanelThread(page, "rows");
+      reply = panelField(page);
+    }
+    await writeField(reply, "Hello there world");
+    const origin = await timeOrigin(page);
+    await withDeferredRuntimeReload(
+      page,
+      served,
+      async () => {
+        expect(await timeOrigin(page)).toBe(origin);
+        await expect(reply).toBeFocused();
+      },
+      () => Promise.all([page.waitForNavigation(), page.keyboard.press("Escape")]),
+    );
+    // No reload keeps a scrolled box's offset, the maintainer's pick.
+    const kept = async () => {
+      await expect(page.locator("#why")).toHaveJSProperty("open", true);
+      await expect(trace).toHaveJSProperty("scrollTop", 0);
+    };
+    await expect(thread).toBeVisible();
+    await expect(reply).toHaveJSProperty("value", "Hello there world");
+    await kept();
+    await reloadReady(page);
+    await kept();
+  });
+
+test(
+  "a page that starts after an early error takes typing once it draws",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.addInitScript(EARLY_THROW);
+    await openLive(
+      page,
+      serve,
+      `${EVERY_EDITABLE}<script>document.title = "Ran";</script>`,
+    );
+    await holdRoutes(page, "**/runtime/base/rendering.js", async (held) => {
+      await page.reload({ waitUntil: "commit" });
+      await held;
+      await expect(page.locator("#town")).toBeDisabled();
+      await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", false);
+    });
+    await waitUntilReady(page);
+    await expect(page).toHaveTitle("Ran");
+    await typeEverywhere(page);
+    await reloadReady(page);
+    await expect(page.locator("#town")).toHaveValue("Paris");
+    await expectDraft(page, TYPED_KEPT);
+    drainBrowserErrors(page, "thrown early", "Script error.");
+  },
+);
+
+for (const by of ["the user", "Leaf"] as const)
+  test(
+    `a reload by ${by} puts back an id field and moves other words to the page draft once`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const { served } = await openLive(page, serve, EVERY_EDITABLE);
+      await typeEverywhere(page);
+      if (by === "Leaf") await restartUnderAnotherRuntime(page, served);
+      else await reloadReady(page);
+      await expect(page.locator("#town")).toHaveValue("Paris");
+      await expect(page.locator('[name="who"]')).toHaveValue("");
+      await expect(page.locator("#notes p")).toHaveText(["Notes", "Two"]);
+      await expectDraft(page, TYPED_KEPT);
+      await reloadReady(page);
+      await expectDraft(page, TYPED_KEPT);
+    },
+  );
+
+test(
+  "a reload by the user while Leaf's waits on a page script carries every word on",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const { served } = await openLive(
+      page,
+      serve,
+      `${EVERY_EDITABLE}<script src="page/held.js"></script>`,
+      { files: { "page/held.js": "" } },
+    );
+    await typeEverywhere(page);
+    const unroute = await answerAsAnotherRuntime(page);
+    const scripts = await holdMatching(page, () => true, "**/held.js");
+    await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+    const interrupted = (await scripts.next()).request().url();
+    await expect(page.locator("#town")).toHaveValue("Paris");
+    await page.locator("#town").click();
+    await page.reload({ waitUntil: "commit" });
+    await (await scripts.next()).continue();
+    await waitUntilReady(page);
+    await scripts.release();
+    await unroute();
+    await expect(page.locator("#town")).toHaveValue("Paris");
+    await expectDraft(page, TYPED_KEPT);
+    // Firefox logs the script its departing document stopped loading.
+    drainBrowserErrors(
+      page,
+      `Loading failed for the <script> with source “${interrupted}”`,
+    );
   },
 );
 

@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
 import type * as StartupPresentation from "../../../in_page/startup_presentation.ts";
 import { overPlainHttp, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -15,6 +16,7 @@ import {
   holdRoutes,
   openPage,
   rendered,
+  resized,
   scrollSettled,
   waitForRevision,
   waitUntilReady,
@@ -22,6 +24,10 @@ import {
 import { setVisibility, widgetFixture } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const renderNavigation = inPage<typeof RenderNavigation>(
+  "tests/in_page/render_navigation.js",
+);
 
 const PANEL = ".lf-floating-panel";
 const startupPresentation = inPage<typeof StartupPresentation>(
@@ -1073,3 +1079,55 @@ test(
     await expect(page.locator("#own > template")).toHaveCount(0);
   },
 );
+
+test("a box that starts scrolling after it arrives gets its marks, and gives them back", async ({
+  page,
+  serve,
+}) => {
+  const wide = '<div class="wide">A block held to nine hundred pixels wide.</div>';
+  const served = await serve(
+    leafPage(
+      "Late scrollers",
+      '<div id="meter"></div>' +
+        `<div id="by-window" class="lf-scroll">${wide}</div>` +
+        `<div id="holder"><div id="by-container" class="lf-scroll">${wide}</div></div>` +
+        `<div id="by-script" class="lf-scroll">${wide}</div>` +
+        '<details id="more"><summary>More</summary><table id="drawn"><tbody>' +
+        "<tr><td>Cell</td></tr></tbody></table></details>",
+      {
+        head:
+          "<style>.wide { width: 900px; }" +
+          "#by-window, #by-container, #by-script { overflow-x: visible; }" +
+          "@media (height < 860px) { #by-window { overflow-x: auto; } }" +
+          "#holder { container-type: inline-size; width: 800px; }" +
+          "@container (width < 600px) { #by-container { overflow-x: auto; } }" +
+          "#by-script.scrolls, #by-insert { overflow-x: auto; }" +
+          "@keyframes pulse { from { width: 120px; } to { width: 160px; } }" +
+          "#meter { container-type: inline-size; block-size: 8px;" +
+          " animation: pulse 1s linear infinite; }</style>",
+      },
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1200, 900);
+  const late = ["window", "container", "script"].map((by) => page.locator(`#by-${by}`));
+  for (const box of late) await expect(box).not.toHaveAttribute("data-lf-scrolls", "");
+
+  // The window's case asks its height, which no box's size follows.
+  await resized(page, 1200, 800);
+  await renderNavigation.call("scrollLate", page);
+  for (const box of [...late, page.locator("#by-insert")]) {
+    await expect(box).toHaveAttribute("data-lf-scrolls", "");
+    await expect(box).toHaveAttribute("data-lf-more-after", "");
+  }
+
+  await resized(page, 1200, 900);
+  await expect(late[0]!).not.toHaveAttribute("data-lf-scrolls", "");
+  await expect(late[0]!).not.toHaveAttribute("data-lf-more-after", "");
+  // The animated container holds back neither the others nor the page's settling.
+  await rendered(page);
+
+  await page.locator("#more > summary").click();
+  // The theme scrolls a table only sideways, which the slot reads as `across`.
+  await expect(page.locator("#drawn")).toHaveAttribute("data-lf-scrolls", "across");
+});

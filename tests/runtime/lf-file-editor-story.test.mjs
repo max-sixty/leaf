@@ -134,6 +134,81 @@ test("Save draft sends the reader's line over the newest file, with every other 
     assert.equal(story.model.open.latest, null);
   }).pipe(Effect.scoped, Effect.runSync));
 
+test("a save and a choice during a conflict leave every line but the one it stands on", () =>
+  Effect.gen(function* () {
+    const props = {
+      id: "editor",
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    };
+    const file = (
+      /** @type {string} */ revision,
+      /** @type {string[]} */ ...lines
+    ) => ({
+      ...base,
+      revision,
+      text: `${lines.join("\n")}\n`,
+    });
+    const story = yield* Story.make(FileEditor, props);
+    const typed = (/** @type {string[]} */ ...lines) =>
+      story.send(Msg.Typed({ binding, text: file("", ...lines).text }));
+    story.resolve(ReadFile, file("first", "gate", "signs", "pump"));
+    typed("gate mine", "signs", "pump")
+      .send(Msg.FileChanged({ binding }))
+      .resolve(ReadFile, file("second", "gate theirs", "signs", "pump"))
+      .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop);
+    typed("gate mine", "signs", "pump on").send(
+      Msg.Rested({ binding, generation: story.model.open.generation }),
+    );
+    const { text } = file("", "gate theirs", "signs", "pump on");
+    story
+      .expectHas(SaveFile.make({ binding, revision: "second", text }))
+      // Were the save's text kept as what the draft stands over, the next opening would
+      // put the reader's line over the other's without asking.
+      .expectHas(
+        KeepWords.make({
+          id: "editor",
+          binding,
+          words: {
+            base: file("second", "gate", "signs", "pump"),
+            text: story.model.open.text,
+            sent: null,
+          },
+          from: [],
+        }),
+      )
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .resolve(SaveFile, { ...base, revision: "saved", text })
+      .resolve(KeepWords, Component.noop);
+    assert.equal(story.model.open.latest?.revision, "saved");
+    assert.equal(story.model.open.text, file("", "gate mine", "signs", "pump on").text);
+    // The next save reaches the file with its answer lost. A choice made then keeps what
+    // was typed since, and takes the save for the reader's own.
+    typed("gate mine", "signs up", "pump on")
+      .send(Msg.Rested({ binding, generation: story.model.open.generation }))
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("The response was lost."))
+      .resolve(Announce, Component.noop);
+    typed("gate mine", "signs up now", "pump on")
+      .send(Msg.UseFile())
+      .resolve(CloseChoices, Component.noop)
+      .resolve(KeepWords, Component.noop);
+    const chosen = file("", "gate theirs", "signs up now", "pump on").text;
+    assert.equal(story.model.open.text, chosen);
+    story
+      .resolve(ReadFile, file("lost", "gate theirs", "signs up", "pump on"))
+      .resolve(KeepWords, Component.noop)
+      .expectHas(SaveFile.make({ binding, revision: "lost", text: chosen }))
+      .keepPending(WaitForFile)
+      .resolve(SaveFile, { ...base, revision: "chosen", text: chosen })
+      .resolve(KeepWords, Component.noop);
+    assert.equal(story.model.open.latest, null);
+  }).pipe(Effect.scoped, Effect.runSync));
+
 test("words a save hasn't put in the file are kept until one has", () =>
   Effect.gen(function* () {
     const props = {
@@ -170,6 +245,80 @@ test("words a save hasn't put in the file are kept until one has", () =>
       .resolve(KeepWords, Component.noop)
       .resolve(Announce, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("Retry settles a lost save the reader typed away, leaving nothing unsaved", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(FileEditor, {
+      id: "editor",
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    });
+    story
+      .resolve(ReadFile, base)
+      .send(Msg.Typed({ binding, text: "Original\nDraft\n" }))
+      .send(Msg.Rested({ binding, generation: 1 }))
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("The response was lost."))
+      .resolve(Announce, Component.noop)
+      .send(Msg.Typed({ binding, text: base.text }));
+    // The save may have reached the file, so the failure stands until a read says.
+    assert.notEqual(story.model.open.failure, null);
+
+    story
+      .send(Msg.RetryPressed())
+      .resolve(KeepWords, Component.noop)
+      .resolve(ReadFile, base)
+      .expectHas(KeepWords.make({ id: "editor", binding, words: null, from: [] }))
+      .resolve(KeepWords, Component.noop)
+      .expectNone();
+    const { failure, sent, text } = story.model.open;
+    assert.deepEqual(
+      { failure, sent, text },
+      { failure: null, sent: null, text: base.text },
+    );
+  }).pipe(Effect.scoped, Effect.runSync));
+
+for (const [name, windowFocused] of [
+  ["a retry answered while the window is away returns the reader to the editor", false],
+  ["a retry answered after the reader left it leaves them where they went", true],
+])
+  test(name, (t) => {
+    t.mock.method(document, "hasFocus", () => windowFocused);
+    return Effect.gen(function* () {
+      let answer = null;
+      const services = Layer.mergeAll(
+        ReadFile.toLayer(() =>
+          Effect.callback((resume) => {
+            answer = (result) => resume(result);
+          }),
+        ),
+        Announce.toLayer(() => Effect.void),
+        AtomRegistry.layer,
+      ).pipe(Layer.provideMerge(TestHost.layer()));
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(FileEditor, {
+          bindings: [binding],
+          labels: { [binding]: base.label },
+          writable: true,
+        });
+        yield* TestHost.settle;
+        answer(Effect.fail(new Error("The file is gone.")));
+        yield* TestHost.settle;
+        play.root.send(Msg.FocusedStatus({ on: "retry" }));
+        play.root.send(Msg.RetryPressed());
+        // Focus leaves Retry as the window does, or as the reader goes elsewhere.
+        play.root.send(Msg.LeftStatus());
+        yield* TestHost.settle;
+        const { returned } = play.root.model();
+        answer(Effect.succeed(base));
+        yield* TestHost.settle;
+        assert.equal(play.root.model().open.text, base.text);
+        assert.equal(play.root.model().returned !== returned, !windowFocused);
+      }).pipe(Effect.provide(services));
+    }).pipe(Effect.scoped, Effect.runPromise);
+  });
 
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {
   const props = {
@@ -287,7 +436,9 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       yield* TestClock.adjust("500 millis");
       yield* TestHost.settle;
       assert.ok(releaseSave !== null, "pause timer started SaveFile");
-      yield* play.expect(Locator.text("Saving changes…")).toBeAbsent();
+      yield* play
+        .expect(Locator.text("Saving changes…", { exact: false }))
+        .toBeAbsent();
       yield* play.expect(status).toHaveText(/Auto-saves/);
       yield* TestClock.adjust("1 second");
       yield* play.expect(status).toHaveText(/Saving changes…/);
@@ -304,7 +455,7 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       const finishRetrySave = releaseSave;
       releaseSave = null;
       finishRetrySave();
-      yield* play.expect(Locator.text("Not saved")).toBeAbsent();
+      yield* play.expect(Locator.text("Not saved", { exact: false })).toBeAbsent();
       yield* play.expect(status).toHaveText(/Auto-saves/);
       assert.equal(stored.text, "Updated notes\n");
 
@@ -332,6 +483,8 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
         writable: false,
       });
       yield* TestHost.settle;
-      yield* readOnlyPlay.expect(Locator.text("Auto-saves")).toBeAbsent();
+      yield* readOnlyPlay
+        .expect(Locator.text("Auto-saves", { exact: false }))
+        .toBeAbsent();
     }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.runPromise));

@@ -286,6 +286,7 @@ import { alike } from "../../records/drafts.js";
 import { MarginChrome } from "../margin-chrome.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import type { createMarginRail } from "./margin-rail.js";
+import type { createMarginRoving } from "./margin-roving.js";
 import {
   resolveCard,
   type CardIntent,
@@ -370,6 +371,7 @@ type ShownCardProps = {
 type GripBounds = Parameters<typeof surfaceGrip>[0]["bounds"];
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
 type RailView = ReturnType<typeof createMarginRail>["MarginRail"];
+type KeysView = ReturnType<typeof createMarginRoving>["MarginKeys"];
 /** The margin's chrome layer, as the card composes it with the rail. */
 export type MarginCardChrome = ReturnType<
   ReturnType<typeof createMarginCard>["chrome"]
@@ -1248,6 +1250,7 @@ export function createMarginCard({
                     rises,
                   });
                   watch();
+                  // `.then`, not `await`: the tests' word watch follows a press through nothing else.
                   return driver
                     .position(
                       floatingUi.computePosition,
@@ -1611,14 +1614,16 @@ export function createMarginCard({
   // The margin's chrome (annotations/margin-chrome.js): the rail (margin-rail.js), and
   // after it the card, which its thread asks the margin's growth rule as it decides
   // (card.ts, `FloatingThread`), with what follows the page's readings for them
-  // (`follows`), and the beacon toward a comment box a scroll carried away
-  // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
-  // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other. The application builds it on Effect UI's sync
-  // Scheduler, with the root's other views (application.js, `applicationLayer`): what
-  // the user types in the card's reply reaches its draft in the task they type in.
+  // (`follows`), the beacon toward a comment box a scroll carried away
+  // (writing-beacon.js), and the margin's keys. The card follows the rail so that Tab
+  // reaches it from the rail's stop and leaves it past the rail (`cardKeys`); their
+  // z-indexes, not this order, decide which paints over the other. The application
+  // builds it on Effect UI's sync Scheduler, with the root's other views
+  // (application.js, `applicationLayer`): what the user types in the card's reply
+  // reaches its draft in the task they type in.
   const chrome = (
     rail: RailView,
+    keys: readonly KeysView[],
     follows: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
   ) => {
     const MarginChromeView = Html.component({
@@ -1635,6 +1640,7 @@ export function createMarginCard({
           rail(h, { key: "rail", props: {} }),
           MarginCard(h, { key: "card", props: h.reads.card }),
           h.reads.writing ? WritingBeacon(h, { key: "beacon" }) : null,
+          ...keys.map((Keys) => Keys(h, {})),
         ]),
     });
     return MarginChrome.toLayer(

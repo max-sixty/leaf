@@ -42,6 +42,7 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  told,
   waitUntilReady,
   wordPoint,
 } from "../../harness/waits.ts";
@@ -1047,7 +1048,7 @@ test("the thread walk reaches a page draft hidden by a folded panel", async ({
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   const card = page.locator(MARGIN_THREAD);
   await expect(card).toBeFocused();
-  await press(page, "Escape", ".");
+  await press(page, "Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await page.keyboard.press("t");
@@ -2448,3 +2449,99 @@ test(
     });
   },
 );
+
+test("a card the user scrolled away stays there until they go back into it", async ({
+  page,
+  serve,
+}) => {
+  const ctx = filler(40);
+  const served = await openAnchored(
+    page,
+    serve,
+    leafPage(
+      "A card away",
+      `<h1>A card away</h1><p id="near">The passage to review.</p>${ctx}`,
+    ),
+    [["near", "The passage"]],
+  );
+  await resized(page, 1440, 900);
+  await page.keyboard.press("t");
+  await expect(page.locator(MARGIN_THREAD)).toBeFocused();
+  await scrollSettled(page);
+  const before = await scrollYOf(page);
+  const card = page.locator(".lf-margin-preview");
+  const reply = card.locator("leaf-text");
+  /** Whether the whole card is in the window. */
+  const shown = () =>
+    card.evaluate((node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    });
+
+  await test.step("commands and news at the page's foot leave the page there", async () => {
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+g");
+    await scrollSettled(page);
+    const foot = await scrollYOf(page);
+    expect(await shown()).toBe(false);
+    await page.keyboard.press("g");
+    await expect(page.locator("body")).toHaveAttribute("data-lf-go-to-active", "");
+    // A key Go to has no use for takes it down.
+    await page.keyboard.press("F2");
+    await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
+    const thread = (await page.locator(MARGIN_THREAD).getAttribute("data-lf-thread"))!;
+    appendAgentReply(served, thread, "A turn arriving while the card is away.");
+    await told(page);
+    await expect(card).toContainText("A turn arriving while the card is away.");
+    await page.keyboard.press("c");
+    await expect(panelField(page)).toBeFocused();
+    await rendered(page);
+    expect(await scrollYOf(page)).toBe(foot);
+    expect(await shown()).toBe(false);
+    await page.keyboard.press("Escape");
+  });
+
+  /** Scroll the page until the card's Reply crosses the window's top by more than the
+   *  pixel of slack that reads a card held flush at the edge as shown. */
+  const cutOffReply = async () => {
+    await reply.evaluate(async (box) => {
+      const frame = () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+      scrollBy(0, box.getBoundingClientRect().top - 20);
+      await frame();
+      while (box.getBoundingClientRect().top >= -1) {
+        scrollBy(0, 2);
+        await frame();
+      }
+    });
+    await rendered(page);
+  };
+
+  await test.step("c from a card half past the window's top brings it back", async () => {
+    await page.evaluate((top) => scrollTo(0, top), before);
+    await rendered(page);
+    await card.locator(".lf-msg-body").first().click();
+    await cutOffReply();
+    await page.keyboard.press("c");
+    await expect(reply).toBeFocused();
+    await expect.poll(shown).toBe(true);
+  });
+
+  await test.step("a click into a Reply cut off there, and typing, move nothing", async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.locator(MARGIN_THREAD)).toBeFocused();
+    await cutOffReply();
+    const at = (await reply.boundingBox())!;
+    const held = await scrollYOf(page);
+    expect(at.y + at.height).toBeGreaterThan(8);
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height - 6);
+    await expect(reply).toBeFocused();
+    await page.keyboard.type("S");
+    await expect(reply).toHaveJSProperty("value", "S");
+    await rendered(page);
+    expect(await scrollYOf(page)).toBe(held);
+    expectClose((await reply.boundingBox())!.y, at.y, 0.5);
+  });
+});

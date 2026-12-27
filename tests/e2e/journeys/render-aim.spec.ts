@@ -1,8 +1,8 @@
-/** Modifier aiming, Design mode on hoisted margin actions, typed diagram part
- *  anchors, and incremental comment-box growth without scrolling the page. */
+/** Modifier aiming, Design mode on hoisted margin actions, typed diagram and
+ *  film part anchors, and incremental comment-box growth without scrolling the page. */
 import type { Locator } from "playwright/test";
 import type * as ControlName from "../../../dev/leaf_dev/in_page/control_name.ts";
-import { expectCommentNotes, writeField } from "../harness/actions.ts";
+import { expectCommentNotes, openPanelThread, writeField } from "../harness/actions.ts";
 import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -490,4 +490,52 @@ test("a declared box takes its comment on every type that carries an id", async 
     ).toHaveCount(1);
     await expectCommentNotes(page, `#${diagram}`, 1);
   }
+});
+
+test("a comment on a sort film's step returns to the input and step it was made on", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serveExample(serve, "rust-sort");
+  const page = await openPage(
+    await browser.newPage({
+      reducedMotion: "reduce",
+      viewport: { width: 1715, height: 1046 },
+    }),
+    served.url,
+  );
+  const film = page.locator("#sort-film");
+  const moment = film.locator(".sort-moment");
+  const stands = (part: string) =>
+    expect(moment).toHaveAttribute("data-lf-part", `moment:${part}`);
+  for (const control of [".sort-play", ".sort-scrub"]) {
+    await film.locator(control).focus();
+    await page.keyboard.press("ArrowRight");
+    await stands("random:7:1");
+    await page.keyboard.press("ArrowLeft");
+    await stands("random:7:0");
+  }
+
+  await moment.click({ modifiers: ["Alt"] });
+  const draft = page.locator(".lf-anchored-comment-box-draft");
+  await expect(draft.locator("blockquote")).toContainText("Random, shuffle 7, step 1");
+  await writeField(draft.locator("leaf-text"), "Why does this run start here?");
+  await draft.locator("leaf-text").press("Enter");
+  await expect(page.getByRole("dialog", { name: /Thread for/ })).toBeVisible();
+  const comment = (await served.readEvents()).find(({ kind }) => kind === "comment")!;
+  expect(comment["anchor"]).toMatchObject({
+    element: "sort-film",
+    part: "moment:random:7:0",
+  });
+  await page.getByRole("button", { name: "Close thread card" }).click();
+
+  await film.locator('input[value="nearly"]').check();
+  await stands("nearly:7:0");
+  const view = await openPanelThread(page, String(comment.id));
+  await expect(view.locator(".lf-quote-label")).toContainText(
+    "Random, shuffle 7, step 1",
+  );
+  await page.locator(".lf-fp-close").click();
+  await page.getByRole("button", { name: "1 comment" }).press("Enter");
+  await stands("random:7:0");
 });

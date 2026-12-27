@@ -9,6 +9,7 @@
    `<lf-w>`, whose tag declares bound data, so the data it draws are its own. */
 
 import assert from "node:assert/strict";
+import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
 import "./boot.mjs";
 
@@ -31,6 +32,7 @@ const page = (lines, prose = "<p>Words before the data</p>") => {
   document.body.innerHTML =
     `<main>${prose}<lf-w id="w"><div id="doc" data-lf-projection ` +
     `data-lf-datum="doc">${lines}</div></lf-w><p>Words after the data</p></main>`;
+  seatWidgets(document.querySelectorAll("lf-w"));
   return document.querySelector("#doc");
 };
 
@@ -89,6 +91,7 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
     '<main><p>Words before the data</p><lf-w id="w"><details><summary>Source</summary>' +
     '<div data-lf-projection data-lf-datum="source"><p>Shared line</p></div>' +
     "</details></lf-w></main>";
+  seatWidgets(document.querySelectorAll("lf-w"));
   const hidden = document.querySelector('[data-lf-datum="source"]');
   const quote = { element: "w", quote: "Shared line" };
   const foundIn = (datum, copy) => {
@@ -140,6 +143,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
     '<pre data-lf-projection data-lf-datum="source">Shared line with `code`.\nShared line with code.</pre>' +
     "</lf-tab>" +
     "</lf-tabs></lf-w></lf-tab></lf-tabs></main>";
+  seatWidgets(document.querySelectorAll("lf-w"));
   const preview = document.querySelector('[data-lf-datum="preview"]');
   const source = document.querySelector('[data-lf-datum="source"]');
   const previewTab = document.querySelector("#essay-doc--preview");
@@ -270,6 +274,7 @@ const linesPage = (lines) => {
       )
       .join("") +
     "</lf-w><p>Words after the data</p></main>";
+  seatWidgets(document.querySelectorAll("lf-w"));
   return lines.map(
     (_, at) =>
       /** @type {Text} */ (
@@ -422,6 +427,7 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   });
   document.body.innerHTML =
     '<main><lf-w id="w"><lf-slotted-datum><p>MARK two</p></lf-slotted-datum></lf-w></main>';
+  seatWidgets(document.querySelectorAll("lf-w"));
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-slotted-datum"));
   const tree = document.createElement("template");
   tree.innerHTML =
@@ -454,6 +460,7 @@ test("a selection between a row with no key and a keyed row stands detached", ()
       '<main><p>Words before the data</p><lf-w id="w">' +
       order.map((row) => rows[row]).join("") +
       "</lf-w><p>Words after the data</p></main>";
+    seatWidgets(document.querySelectorAll("lf-w"));
     const [from, to] = document.querySelectorAll("[data-lf-datum]");
     const range = document.createRange();
     range.setStart(from.firstChild, 0);

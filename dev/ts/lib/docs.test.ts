@@ -36,7 +36,7 @@ import {
   hasClass,
   mediaUrl,
   productDocInputs,
-  SERVED_SCHEMA_PATH,
+  servedStateSchema,
   walkHtmlElements,
 } from "./docs.ts";
 import { ASSETS_LOCK } from "./leaf-assets.ts";
@@ -321,11 +321,7 @@ describe("product document composition (docs.ts)", () => {
     );
 
     const servedDefs = Object.keys(
-      (
-        JSON.parse(fs.readFileSync(SERVED_SCHEMA_PATH, "utf8")) as {
-          readonly $defs: Record<string, unknown>;
-        }
-      ).$defs,
+      (await runEffect(servedStateSchema))["$defs"] as Record<string, unknown>,
     );
     const eventKinds = Object.keys(
       (kernelRegistry()["$events"] as { readonly kinds: Record<string, unknown> })

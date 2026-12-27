@@ -1,7 +1,7 @@
 /**
  * Run tests as concurrent copies so a failure that needs a loaded machine shows.
  *
- *   dev/leaf-dev suite flake "tests/journeys/threads/test_layout.py::test_x[pr-walkthrough]"
+ *   dev/leaf-dev suite flake "tests/journeys/test_render_widgets.py::test_x[pr-walkthrough]"
  *
  * Runs pytest node ids as `--copies` private checkouts of a working-tree snapshot,
  * `--workers` at a time (in macOS's background band `taskpolicy -b` outside CI, with

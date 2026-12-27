@@ -3,7 +3,9 @@ import type * as Focus from "../../../in_page/focus.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, select, wordPoint } from "../../harness/waits.ts";
+import { dwelt, openPage, PREVIEW, select, wordPoint } from "../../harness/waits.ts";
+import { expectNear } from "../margin/helpers.ts";
+import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -226,4 +228,156 @@ test("a card longer than the window scrolls to its last words", async ({
   const last = card.getByText("The last words.");
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
+});
+
+/** The width `el`'s words take: a `display: contents` span has no box of its own. */
+const textWidth = (el: Element) => {
+  const words = document.createRange();
+  words.selectNodeContents(el);
+  return words.getBoundingClientRect().width;
+};
+
+test("a gloss opens at its phrase for pointer, keyboard, and touch", async ({
+  browser,
+  browserName,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "gloss",
+      `
+<h1>Rollout</h1>
+<p style="margin-top: 110vh; text-align: right">
+  Start with a
+  <lf-gloss id="gloss-path"
+    >walking skeleton<span popover>A thin, end-to-end path through the real system.</span></lf-gloss
+  >.
+</p>
+`,
+    ),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+
+  const gloss = page.locator("#gloss-path");
+  const mark = gloss.getByRole("button", { name: "Explain “walking skeleton”" });
+  const bubble = page.locator("#gloss-path > .lf-gloss-popover");
+
+  const phrase = gloss.locator(':scope > [data-lf-authored="text"]');
+  const words = "A thin, end-to-end path through the real system.";
+
+  await expect(bubble).toBeHidden();
+  // An accent underline is the phrase's only mark: its button draws nothing and takes
+  // no room.
+  await expect(gloss).toHaveCSS("cursor", "help");
+  await expect(gloss.locator(".lf-gloss-mark")).toHaveCSS("opacity", "0");
+  expectNear((await boxOf(gloss)).width, await phrase.evaluate(textWidth), 1);
+  const [underline, accent] = await gloss.evaluate((el) => {
+    const drawn = getComputedStyle(el).textDecorationColor;
+    el.style.color = "var(--lf-accent)";
+    const token = getComputedStyle(el).color;
+    el.style.color = "";
+    return [drawn, token];
+  });
+  expect(underline).toBe(accent);
+
+  const preview = page.locator(PREVIEW);
+  expect(
+    await mark.evaluate(
+      (button) =>
+        (button as HTMLElement & { ariaDescribedByElements?: Element[] | null })
+          .ariaDescribedByElements?.[0] ===
+        button.closest("lf-gloss")?.querySelector(":scope > .lf-gloss-popover"),
+    ),
+  ).toBe(true);
+
+  await gloss.hover();
+  await expect(preview).toBeVisible();
+  await expect(preview.locator(".lf-preview-word")).toHaveText("walking skeleton");
+  await expect(preview.locator(".lf-preview-detail")).toHaveText(words);
+  await expect(bubble).toBeHidden();
+  await expect(preview).toBeInViewport({ ratio: 1 });
+
+  // The pointer can move from the phrase onto its explanation, which stays (WCAG
+  // 1.4.13), and leaving both puts it away.
+  const face = await boxOf(preview.locator(".lf-preview-face"));
+  await page.mouse.move(face.x + face.width / 2, face.y + face.height / 2, {
+    steps: 40,
+  });
+  // Past the wait after which leaving the phrase alone would put it away.
+  await dwelt(page);
+  await expect(preview).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(preview).toBeHidden();
+  await gloss.hover();
+  await expect(preview).toBeVisible();
+  // WCAG's hover-content route: Escape dismisses it without the pointer moving or
+  // focus going to a control the user never used.
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+
+  // A press pins the page's card, which the phrase's preview no longer covers.
+  // Auto popovers light-dismiss on a press outside the card. The phrase is outside
+  // the card too, so the click that pins must reconcile the browser's just-closed
+  // popover with the widget state before the pointer leaves.
+  await gloss.click({ position: { x: 20, y: 8 } });
+  await page.mouse.move(0, 0);
+  await expect(bubble).toBeVisible();
+  await expect(bubble).toHaveText(words);
+  await expect(bubble).toBeInViewport({ ratio: 1 });
+  await gloss.hover();
+  await expect(preview).toBeHidden();
+  await gloss.click({ position: { x: 20, y: 8 } });
+  await expect(bubble).toBeHidden();
+  await expect(mark).toHaveAttribute("aria-expanded", "false");
+  await gloss.click({ position: { x: 20, y: 8 } });
+  await expect(bubble).toBeVisible();
+  await page.locator("h1").click();
+  await expect(bubble).toBeHidden();
+
+  await page.mouse.move(0, 0);
+  await focus.call("releaseFocus", page);
+  await page.keyboard.press("Tab");
+  await expect(mark).toBeFocused();
+  await expect(preview.locator(".lf-preview-detail")).toHaveText(words);
+  await expect(bubble).toBeHidden();
+  await expect(gloss).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+
+  // Enter pins the card while the phrase's words stand selected: a press from the
+  // keyboard ends no selection, so the selected words don't refuse it.
+  await phrase.evaluate((el) => getSelection()!.selectAllChildren(el));
+  await expect(mark).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(bubble).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bubble).toBeHidden();
+
+  await expect(phrase).toHaveText("walking skeleton");
+  await page.close();
+
+  // Playwright's Firefox tap on words a widget draws in a `display: contents` span
+  // gives no click, where a real touch in Firefox does (#10214).
+  if (browserName === "chromium") {
+    const context = await browser.newContext({
+      viewport: { width: 420, height: 900 },
+      hasTouch: true,
+    });
+    const touch = await openPage(await context.newPage(), served.url);
+    const touchGloss = touch.locator("#gloss-path");
+    const touchBubble = touchGloss.locator(":scope > .lf-gloss-popover");
+    await touchGloss.tap({ position: { x: 20, y: 8 } });
+    await expect(touchBubble).toBeVisible();
+    const pop = await boxOf(touchBubble);
+    expect(pop.x, JSON.stringify(pop)).toBeGreaterThanOrEqual(11);
+    expect(pop.x + pop.width, JSON.stringify(pop)).toBeLessThanOrEqual(409);
+    await touchGloss.tap({ position: { x: 20, y: 8 } });
+    await expect(touchBubble).toBeHidden();
+    await touchGloss.tap({ position: { x: 20, y: 8 } });
+    await expect(touchBubble).toBeVisible();
+    await touch.locator("h1").tap();
+    await expect(touchBubble).toBeHidden();
+  }
 });

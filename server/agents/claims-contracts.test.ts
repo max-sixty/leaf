@@ -59,6 +59,7 @@ import {
   writeRollout,
 } from "./claims-wait-test-helpers";
 import {
+  claimSession,
   createPage,
   fakeProcLayer,
   hookLines as hook,
@@ -498,6 +499,38 @@ describe("agents/claims contracts", () => {
         assert.isFalse(after.listening);
       });
       yield* Scope.close(firstScope, Exit.void);
+    },
+  );
+
+  liveTest(
+    "leaves a page with the host that drives App Server when the host's agent claims it",
+    "leaf-claim-hosted-",
+    function* ({ dir, st }) {
+      const page = yield* makePage(dir, "hosted");
+      yield* inEnv({ XDG_STATE_HOME: st, CODEX_THREAD_ID: "hosted" }, function* () {
+        const { generation } = yield* claimSession(page, {
+          id: "hosted",
+          harness: "embedded",
+          appServerPid: process.pid,
+        });
+        yield* cmdClaim(page);
+        const { claim } = (yield* readClaim(page))!;
+        assert.deepStrictEqual(
+          [claim.harness, claim.generation],
+          ["embedded", generation],
+        );
+        assert.deepStrictEqual(yield* hook("codex", "Stop", "hosted"), []);
+      });
+
+      // The same session resumed in a terminal is an ordinary Codex session.
+      yield* inEnv(
+        { XDG_STATE_HOME: st, CODEX_THREAD_ID: "hosted" },
+        function* () {
+          const h = (yield* Harnesses.use((hs) => hs.fromEnv))!;
+          assert.strictEqual(h.name, "codex");
+        },
+        { proc: fakeProcLayer({ ancestry: [{ pid: 41, name: "codex" }] }) },
+      );
     },
   );
 

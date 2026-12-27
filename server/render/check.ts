@@ -15,7 +15,7 @@ import { PlaywrightOpError, SERVED_TIMEOUT_MS, type Viewport } from "./probes";
 import {
   outOfReachOnAPhone,
   type SavedScreens,
-  saveOpening,
+  saveBothWidths,
   saveScreens,
 } from "./screens";
 import { renderPage, type RenderReading, renderRevision } from "./version";
@@ -60,7 +60,7 @@ export const runBrowserPageCheck = (
         Effect.gen(function* () {
           if (!request.screens) return;
           // A screenshot that can't be saved fails the check as `browser-error`.
-          saved = yield* saveOpening(page, request.pageDir).pipe(
+          saved = yield* saveBothWidths(page, request.pageDir).pipe(
             Effect.catchTag("PlatformError", (err) =>
               Effect.fail(
                 new PlaywrightOpError({

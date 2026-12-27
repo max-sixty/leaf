@@ -33,6 +33,7 @@ import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
+import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline,             } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
@@ -41,7 +42,6 @@ import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
-  dataOwner,
   DATUM,
   elementByIdWith,
   followFiling,
@@ -100,7 +100,7 @@ import {
   changeAccount,
   changeCard,
   changeSince,
-  comparisonBaseAtom,
+  comparisonAtom,
   comparisonChangesAtom,
   openedChangeAtom,
   toggleChangeCard,
@@ -224,7 +224,7 @@ export const inventoryReading = (get          ) => {
     revision: get(runtimeAtoms.revision),
     agent: get(agentAtom),
     changes: get(comparisonChangesAtom),
-    comparedTo: get(comparisonBaseAtom),
+    comparison: get(comparisonAtom),
     openedChange: get(openedChangeAtom),
     currentStamp: get(runtimeAtoms.currentStamp),
   };
@@ -292,7 +292,7 @@ export function createAnnotationInventory({
       // A projected datum's node is generated, so it stands at no authored position
       // among its siblings; it is named by its widget and key, which also survive a
       // renderer replacing it (records/projection/data.js).
-      const projection = node.matches(DATUM) ? dataOwner(node)?.id : undefined;
+      const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
@@ -869,15 +869,15 @@ export function createAnnotationInventory({
     // a section rewritten whole gets one entry rather than one per paragraph. It says
     // what the change did in blocks (`changeAccount`): "2 paragraphs replaced by 3".
     // Its words and card read the comparison the reading holds (`changes`,
-    // `comparedTo`, `openedChange`, `currentStamp`).
+    // `comparison`, `openedChange`, `currentStamp`).
     const comparing = {
-      base: reading.comparedTo,
+      comparison: reading.comparison,
       opened: reading.openedChange,
       stamp: reading.currentStamp,
     };
     reading.changes.forEach((change, index) => {
       const target = change.at;
-      const did = changeAccount(change);
+      const did = changeAccount(change, comparing);
       const account = changeSince(change, comparing);
       const card = changeCard(change, comparing);
       const mapAccount = card ? did : account;

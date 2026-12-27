@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 node_modules/
 /server/platform/start.js.*
+/dist/
 .wrangler/
 docs/example-*.jpg
 .claude/settings.local.json
@@ -14,6 +15,3 @@ evals/results/
 /tsconfig.json
 # Generated on demand by developer tools and the combined-page tests.
 /examples/corpus.*
-
-# Hypothesis example database (journeys/test_floating_box_motion.py).
-.hypothesis/

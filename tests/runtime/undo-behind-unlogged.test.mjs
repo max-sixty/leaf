@@ -49,7 +49,6 @@ const reading = (events) =>
                 rank: null,
                 in_force: true,
               })),
-              actions: events.map((event) => event.id),
               desired: events.slice(-1).map((event) => event.id),
             },
           },

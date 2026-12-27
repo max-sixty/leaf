@@ -22,8 +22,9 @@ refuses a change that raises their total.
 
 One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
 and the separate chrome roots are gone. The floating panel, the comment box, thread
-opening and navigation, the margin's cards and layout, Versions, page search and the page
-modes have each been rebuilt whole.
+opening and navigation, the margin's cards, comment marks and layout, Versions and
+comparing them, page search and the page modes have each been rebuilt whole. Every owner
+offers its keys from a view.
 
 `CommentBox` (`annotations/composing/box.ts`) is the comment box's one owner. Its state is
 atoms, every gesture that opens or closes the box goes through the service, and a widget's
@@ -31,40 +32,27 @@ seat is judged before the box moves there.
 
 ## What's left
 
-In order. (`leaf-dev effect-census --check` stays on as a guard against raising the
-count, though the census makes a poor list to work through because most sites it counts
-are one read as the user acts.)
+In order. `leaf-dev effect-census --check` guards the count of old forms. It isn't a list
+to work through, since most sites it counts are one read as the user acts.
 
-1. **The served state's contract and its arrival.** Make `receiveState` and
-   `runSerialized` (`host/state-application.ts`) Effects that their callers yield (and
-   fork an accepted answer's state application in `Delivery`'s scope so it does not hold
-   up the next send), then write the served state's shape as canonical Effect Schema in
-   `server/serving/served-state.ts` and retire `server/serving/state.schema.json`.
-2. **Where a press takes the user.** Resolve and `⌘Z` land in the Command that pressed
-   (built, `#12203`). Then one step settles a sent draft's words, or gives them back
-   with the error (`records/draft-delivery.ts`, `host/delivery.ts`). Then the draft
-   store is an Atom and its sync follows it (`records/drafts.ts`). Then opening a
-   rewrite is state, not a DOM event (`thread/message-edit.ts`).
-3. **The keyboard.** Every owner reports its keys from a view, and `outside-keys.ts`
-   goes (built). Then one reading of the keys, held as an Atom, if it's still worth its
-   size.
-4. **Owners that make themselves**, in place of `application.ts`'s factories: one
-   service for going to a question or task; read tracking, sending, undo and Resume
-   writing as Layers; letting go without functions handed down.
-5. **Comparing versions.** The comparison is one reading, and each panel list draws its
-   own Tab stop (built). Then the settling window as one fiber, and a route's waits that
-   end with its gesture.
-6. **Startup.** A reload's arrival returns to its record in one function.
-7. **The margin.** Comment marks are one host service, and the rail tells the layout
-   what it drew (built). Then one Mount for paint that stands over the page.
-8. **Smaller ones, each alone:** Copy as a button component, a notice's life as one
-   fiber, the live sample as a scoped fiber, tooltips' order, the panel icon's own
-   Mount.
-9. **Back and Forward** on Effect UI's Router, tried on one real page first. Effect
-   4.2.2 has what it waited for (`#12202` moves Leaf to it).
-10. **A last look.** For each boundary still standing, name what a user or a package
-    relies on it for, and take out any that nobody does. An outside review checks the
-    answer.
+1. **Unsent words.** One draft store as an Atom that its sync follows
+   (`records/drafts.ts`), and one step that settles a sent draft's words or gives them
+   back with the error (`host/delivery.ts`). Then opening a rewrite of a message is
+   state, not a DOM event (`records/thread/message-edit.ts`).
+2. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
+   still worth its size.
+3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
+   for going to a question or task; then sending, read marks, undo and Resume writing as
+   Layers; letting go without functions handed down.
+4. **Arriving.** A reload's arrival returns to its record in one function, a route's waits
+   end with its gesture, and the settling window is one fiber.
+5. **The margin.** One Mount for paint that stands over the page, and placement as one
+   fiber.
+6. **Smaller ones, each alone:** a notice's life as one fiber, the panel icon's own Mount,
+   Copy as a button component, the live sample as a scoped fiber, tooltips' order.
+7. **Back and Forward** on Effect UI's Router, tried on one real page first.
+8. **A last look.** For each boundary still standing, name what a user or a package relies
+   on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
 
@@ -95,10 +83,6 @@ Decisions about one module are in that module's header.
 (`host/state-feed.ts`, `host/delivery.ts`), apart from what the list above names; the
 algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
 harness.
-
-**Waiting on an Effect release after 4.2.1:** Back and Forward stay in
-`records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
-`#11760` and `#11931`; `#11759` is still open.
 
 ## How the work runs
 

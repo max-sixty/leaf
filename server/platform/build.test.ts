@@ -113,6 +113,7 @@ describe("an installed copy", () => {
       expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
       await vi.waitUntil(() => bundled(root), settled);
       expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
+      expect(fs.readdirSync(path.join(root, "dist"))).toEqual(["kernel"]);
 
       // The bundle goes with its folder, as Codex copies the one it was given.
       fs.renameSync(root, path.join(home, "before"));
@@ -167,6 +168,19 @@ describe("an installed copy", () => {
 
     expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
     expect(bundled(root)).toBe(false);
+    expect(await leaf("page", "list")).toEqual(listed);
+  });
+
+  it("tries once where the browser files can't be joined", async () => {
+    const { follow, leaf, root } = install();
+    fs.writeFileSync(path.join(root, "dist"), "");
+    const browser = fs.readdirSync(path.join(root, "browser"));
+
+    expect((await follow()).code).toBe(0);
+    await vi.waitUntil(() => started(root).includes("start.js.jsc"), settled);
+
+    expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
+    expect(fs.readdirSync(path.join(root, "browser"))).toEqual(browser);
     expect(await leaf("page", "list")).toEqual(listed);
   });
 

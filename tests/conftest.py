@@ -61,8 +61,7 @@ def pytest_configure(config):
     - The run is a host, and names its browser the way one does, through
       LEAF_BROWSER_EXECUTABLE, so every leaf it runs draws with the pinned headless
       shell the `_chromium` fixture drives. Only a test that opens it needs it
-      installed. A test whose subject is how a host that named no browser gets one
-      clears every variable (`test_render_commands`, `unnamed_browser`).
+      installed.
     - On Linux, text is laid out in the fixed fontconfig's faces
       (`leaf_dev.browser.linux_font_environment`).
     - A test that outlives most of `faulthandler_timeout` has its stacks printed to
@@ -515,16 +514,12 @@ def _touches(item, base):
 # A harness session states its identity in the environment, under names of its own
 # (`identityVariables` in server/agents/harnesses/). The suite is a Claude Code session,
 # which Leaf answers with wherever no nearer harness's process runs above the command, so
-# a test about a Codex session takes this away, and a test about no session at all takes
-# the whole set (`sessionless`).
-CLAUDE_IDENTITY = (
+# a test about no session at all takes the whole set away (`sessionless`).
+IDENTITY_VARIABLES = (
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_PID",
     "CLAUDE_JOB_DIR",
     "CLAUDE_CODE_HOST_SESSION_ID",
-)
-IDENTITY_VARIABLES = (
-    *CLAUDE_IDENTITY,
     "LEAF_SESSION_ID",
     "CODEX_THREAD_ID",
     "PI_SESSION_ID",
@@ -618,15 +613,6 @@ def sessionless(monkeypatch):
     """A command run from outside any harness session: a terminal, a login item."""
     for name in IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-
-
-@pytest.fixture
-def codex_env():
-    """The environment a Codex session's commands run in, for the tests that put
-    a real one above a leaf: everything this process holds but the Claude Code
-    identity, which `session_harness` answers with wherever no codex runs above
-    the command, as for a process the Codex task detaches."""
-    return {k: v for k, v in os.environ.items() if k not in CLAUDE_IDENTITY}
 
 
 def _retire(process: subprocess.Popen) -> None:

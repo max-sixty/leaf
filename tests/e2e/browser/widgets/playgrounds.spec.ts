@@ -30,6 +30,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   allowClipboard,
+  contentFrameOf,
   copiedText,
   dwelt,
   holdMatching,
@@ -101,6 +102,10 @@ const FILTERS_PAGE = leafPage(
   draw();
 </script>`,
 );
+
+interface PaintedWindow extends Window {
+  shown?: string[];
+}
 
 interface ActionDetail {
   readonly values: Record<string, unknown>;
@@ -1861,42 +1866,45 @@ function serveSlowVan(serve: ServeFixture, late = ""): Promise<ServedPage> {
   );
 }
 
-test("words typed while a page script loads are the user's", async ({
-  page,
-  serve,
-}) => {
-  const served = await serveSlowVan(
-    serve,
-    'document.querySelector("[name=note]").value = "None";',
-  );
-  await openPage(page, served.baseUrl);
-  const note = page.getByLabel("Note");
-  const packers = page.getByLabel("Packers");
-  await page.route("**/api/event", refuse);
-  await note.fill("Side door");
-  await holdRoutes(page, "**/held.js", async (held) => {
-    await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+test(
+  "words typed while a page script loads are the user's",
+  {
+    tag: "@firefox",
+  },
+  async ({ page, serve }) => {
+    const served = await serveSlowVan(
+      serve,
+      'document.querySelector("[name=note]").value = "None";',
+    );
+    await openPage(page, served.baseUrl);
+    const note = page.getByLabel("Note");
+    const packers = page.getByLabel("Packers");
+    await page.route("**/api/event", refuse);
+    await note.fill("Side door");
+    await holdRoutes(page, "**/held.js", async (held) => {
+      await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+      await expect(packers).toHaveValue("5");
+      await expect(note).toHaveValue("Side door");
+      await page.unroute("**/api/event", refuse);
+      await note.fill("Back gate");
+      await note.press("Tab");
+      await expect
+        .poll(() => lastValues(served), {
+          message: "the later words were never saved alone",
+        })
+        .toEqual([{ note: "Back gate" }]);
+    });
+    await waitUntilReady(page);
+    await expect(note).toHaveValue("Back gate");
+    await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
+    await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
+    expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
+    await sending(page, "the reset", () => btn(page, "Reset", true).click());
     await expect(packers).toHaveValue("5");
-    await expect(note).toHaveValue("Side door");
-    await page.unroute("**/api/event", refuse);
-    await note.fill("Back gate");
-    await note.press("Tab");
-    await expect
-      .poll(() => lastValues(served), {
-        message: "the later words were never saved alone",
-      })
-      .toEqual([{ note: "Back gate" }]);
-  });
-  await waitUntilReady(page);
-  await expect(note).toHaveValue("Back gate");
-  await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
-  await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
-  expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
-  await sending(page, "the reset", () => btn(page, "Reset", true).click());
-  await expect(packers).toHaveValue("5");
-  await expect(note).toHaveValue("None");
-  expect(await lastValues(served)).toEqual([{}]);
-});
+    await expect(note).toHaveValue("None");
+    expect(await lastValues(served)).toEqual([{}]);
+  },
+);
 
 for (const reloads of ["after", "before"] as const) {
   test(`a setting undone before the server has it stays undone, reloading ${reloads} the answer`, async ({
@@ -5698,6 +5706,120 @@ for (const [name, source] of Object.entries(WORDS_CASES))
     await expect(page.locator(PICTURES)).toHaveCount(0);
   });
 
+const distinctPictures = async (page: Page, pictures: Locator) => {
+  const shots = new Set<string>();
+  for (const picture of await pictures.all()) {
+    const box = (await picture.boundingBox())!;
+    // Inset past the picture frame's current/hovered border so only the preview pixels compare.
+    const shot = await page.screenshot({
+      clip: {
+        x: box.x + 4,
+        y: box.y + 4,
+        width: box.width - 8,
+        height: box.height - 8,
+      },
+    });
+    shots.add(shot.toString("base64"));
+  }
+  return shots.size;
+};
+
+const PRESET_DISTINCTION_CASES = [
+  {
+    name: "pictures frame what distinguishes every option instead of a partial change beside it",
+    style: ".row { display: flex; gap: 360px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=soft&amp;fill=blue",
+      "edge=soft&amp;fill=violet",
+    ],
+    expected: 4,
+  },
+  {
+    name: "pictures frame what distinguishes every option instead of a partial change above it",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=soft&amp;fill=blue",
+      "edge=soft&amp;fill=violet",
+    ],
+    expected: 4,
+  },
+  {
+    name: "a distant change above the anchor does not push the anchor out of the frame",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 3,
+  },
+  {
+    name: "a distinguishing change above an anchor taller than the frame still joins the frame",
+    style:
+      ".row { display: flex; flex-direction: column; gap: 100px; } #early { margin-top: 300px; } #main { height: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 4,
+  },
+] as const;
+
+for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
+  test(name, async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Presets",
+        `<h1>Presets</h1>
+<style>
+  .row { padding: 16px; }
+  .swatch { width: 32px; height: 32px; border: 2px solid #ccc; background: #eee; }
+  ${style}
+  #pick[data-lf-playground-field-edge="firm"] #early { border-color: #666; }
+  #pick[data-lf-playground-field-fill="ink"] #main { background: #222; }
+  #pick[data-lf-playground-field-fill="blue"] #main { background: #2f5480; }
+  #pick[data-lf-playground-field-fill="violet"] #main { background: #6b46c1; }
+</style>
+<lf-playground id="pick" label="Which preset?" controls="rail"><form>
+<fieldset>
+  ${presets
+    .map(
+      (value, i) =>
+        `<button id="p-${i}" commandfor="pick" command="--set" value="${value}">${String.fromCharCode(65 + i)}</button>`,
+    )
+    .join("\n  ")}
+</fieldset>
+<fieldset><legend>Edge</legend>
+  <label><input type="radio" name="edge" value="firm" checked> Firm</label>
+  <label><input type="radio" name="edge" value="soft"> Soft</label>
+</fieldset>
+<fieldset><legend>Fill</legend>
+  <label><input type="radio" name="fill" value="none" checked> None</label>
+  <label><input type="radio" name="fill" value="ink"> Ink</label>
+  <label><input type="radio" name="fill" value="blue"> Blue</label>
+  <label><input type="radio" name="fill" value="violet"> Violet</label>
+</fieldset>
+<footer><button>Use it</button></footer></form>
+<div class="row"><div class="swatch" id="early"></div><div class="swatch" id="main"></div></div>
+</lf-playground>`,
+      ),
+    );
+    await page.setViewportSize({ width: 960, height: 800 });
+    await openPage(page, served.url);
+    await page.locator("#p-1").hover();
+    const pictures = page.locator(PICTURES);
+    await expect(pictures).toHaveCount(4);
+    await expect(pictures.first()).toBeVisible();
+    expect(await distinctPictures(page, pictures)).toBe(expected);
+  });
+
 test("a finger on an option sets it, under words that stand on the page", async ({
   browser,
   serve,
@@ -6229,4 +6351,136 @@ test("playground candidates keep previews operable and submit one choice", async
   await expect(
     quotedPage.getByText("Checkout · deployed · 18 checks passed", { exact: true }),
   ).toBeVisible();
+});
+
+test("a sample child wears the playground's values from its first paint", async ({
+  page,
+  serve,
+}) => {
+  const LOUD = "rgb(200, 0, 0)";
+  await openDoc(
+    serve,
+    page,
+    "sample playground",
+    `
+<h1>Tone playground</h1>
+<p id="host-note">The page around the playground.</p>
+<lf-group id="tone-ask" label="Which tone?"><h2 id="tone-ask-h">Which tone?</h2>
+  <lf-playground id="tone-playground" controls="top">
+    <form><fieldset id="tone"><legend>Tone</legend>
+      <label><input type="radio" name="tone" value="quiet" checked> Quiet</label>
+      <label><input type="radio" name="tone" value="loud"> Loud</label>
+    </fieldset><button>Use these settings</button></form>
+    <lf-sample id="tone-sample" label="tone sample"><template id="tone-page" data-sample>
+      <style>:root[data-lf-playground-field-tone="loud"] p { color: ${LOUD}; }</style>
+      <h1>Child page</h1>
+      <p id="child-note">The page the candidate restyles.</p>
+      <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
+    </template></lf-sample>
+    <output name="summary">Use the <output for="tone"></output> tone.</output>
+  </lf-playground></lf-group>`,
+  );
+  const sample = page.locator("#tone-sample");
+  const child = page.frameLocator("#tone-sample iframe");
+  const root = child.locator(":root");
+  await expect(root).toHaveAttribute(`${FIELD}tone`, "quiet");
+  await page.getByRole("radio", { name: "Quiet", exact: true }).press("ArrowRight");
+  await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
+  await expect(child.locator("#child-note")).toHaveCSS("color", LOUD);
+  await expect(page.locator("#host-note")).not.toHaveCSS("color", LOUD);
+
+  // The next child notes the color its words show in each frame, while its parent's first
+  // answer, which carries the port and the values, waits as it would on a busy machine.
+  await page.addInitScript(() => {
+    if (window === top) return;
+    const shown: string[] = [];
+    (window as PaintedWindow).shown = shown;
+    const look = () => {
+      for (const words of document.querySelectorAll("#child-note, #child-draft p"))
+        if (words.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+          shown.push(getComputedStyle(words).color);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    const held = new WeakSet<Event>();
+    addEventListener(
+      "message",
+      (event) => {
+        if (event.source !== parent || !event.ports.length || held.has(event)) return;
+        event.stopImmediatePropagation();
+        const { data, source, ports } = event;
+        const later = new MessageEvent("message", { data, source, ports: [...ports] });
+        held.add(later);
+        let frames = 12;
+        const wait = () =>
+          (frames -= 1) ? requestAnimationFrame(wait) : dispatchEvent(later);
+        requestAnimationFrame(wait);
+      },
+      true,
+    );
+  });
+  await btn(sample, "Reset", true).click();
+  await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
+  await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+  const frame = await contentFrameOf(sample.locator("iframe"));
+  await frame.waitForFunction(() => (window as PaintedWindow).shown!.length > 0);
+  expect(
+    await frame.evaluate(() => [...new Set((window as PaintedWindow).shown)]),
+  ).toEqual([LOUD]);
+});
+
+test("a press on a playground's control leaves the user in its sample", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "focus playground",
+    `
+<h1>Ring playground</h1>
+<lf-group id="ring-ask" label="Which ring?"><h2 id="ring-ask-h">Which ring?</h2>
+  <lf-playground id="ring-playground" controls="top">
+    <form>
+      <button id="ring-wide" commandfor="ring-playground" command="--set" value="width=4">Wide</button>
+      <fieldset id="ring"><legend>Ring</legend>
+        <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
+        <label><input type="radio" name="ring" value="thick"> Thick</label>
+      </fieldset>
+      <label>Width <input type="range" name="width" min="1" max="4" value="2"></label>
+      <label><input type="checkbox" name="dim" role="switch"> Dim</label>
+      <button type="reset">Reset</button><button>Use these settings</button>
+    </form>
+    <lf-sample id="ring-sample" label="ring sample"><template id="ring-page" data-sample>
+      <p>The page the candidate restyles.</p>
+      <button id="child-button" type="button">The current location</button>
+    </template></lf-sample>
+    <output name="summary">Use the <output for="ring"></output> ring.</output>
+  </lf-playground></lf-group>`,
+  );
+  const playground = page.locator("#ring-playground");
+  const child = page.frameLocator("#ring-sample iframe");
+  const inChild = child.locator("#child-button");
+  const holdsUser = () =>
+    inChild.evaluate((el) => el.matches(":focus") && document.hasFocus());
+
+  await inChild.focus();
+  await playground.getByRole("switch", { name: "Dim" }).click();
+  expect(await fieldValues(playground)).toMatchObject({ dim: true });
+  expect(await holdsUser(), "after the switch").toBe(true);
+  await btn(playground, "Wide", true).click();
+  expect(await fieldValues(playground)).toMatchObject({ width: 4 });
+  expect(await holdsUser(), "after the preset").toBe(true);
+  // A change of the user's own ends the preset's Undo, and the button resets again.
+  await playground.getByRole("slider", { name: "Width" }).fill("1");
+  await inChild.focus();
+  await playground.locator("form button[type=reset]").click();
+  expect(await fieldValues(playground)).toMatchObject({ width: 2, dim: false });
+  expect(await holdsUser(), "after Reset").toBe(true);
+
+  // A sample whose page has nothing focused holds no one, so the press takes the user to
+  // the control.
+  await child.getByText("The page the candidate").click();
+  await page.locator("#ring-thin").click();
+  await expect(page.getByRole("radio", { name: "Thin", exact: true })).toBeFocused();
 });

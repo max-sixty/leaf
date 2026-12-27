@@ -772,7 +772,7 @@ export async function contentsMarksChanges(
   for (const key of ["g", "Shift+V", "v"]) {
     await page.keyboard.press(key);
   }
-  await ctx.expect(page.locator("[data-lf-ins-block]").first()).toBeAttached();
+  await ctx.expect(page.locator(".lf-change-bar").first()).toBeAttached();
   await settle(page);
 }
 

@@ -160,6 +160,7 @@ export { buildPageTargetUrl,               };
 
 
 
+/** The signature each entry was parked at, or null once unparked. */
 
 
 
@@ -520,25 +521,6 @@ export function parkedPages(
       .filter((entry) => isParked(entry, parked))
       .flatMap((entry) => entry.pages.map((page) => page.page_key)),
   );
-}
-
-export function toggleParked(
-  entries                      ,
-  parked           ,
-  target           ,
-)                                                              {
-  // A park whose entry is missing from `entries` (offline, restarting) carries forward:
-  // only a live entry whose standing changed has outlived its park.
-  const next                         = { ...parked };
-  for (const entry of entries) {
-    if (Object.hasOwn(next, entry.key) && !isParked(entry, parked)) {
-      delete next[entry.key];
-    }
-  }
-  const nowParked = !Object.hasOwn(next, target.key);
-  if (nowParked) next[target.key] = target.parkSignature;
-  else delete next[target.key];
-  return { parked: next, nowParked };
 }
 
 function pageMatches(page           , needle        )          {

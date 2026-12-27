@@ -3,16 +3,8 @@
 
    The browser orders data readings by when the server took them, independently of
    the log sequence. Readings of page sources read the data `deliverData` delivers, not
-   the accepted data in `applicationState`. A delivery sets `data-lf-data-version` once
-   every member that joined it stands drawn at what it reads (`joinDataDelivery`):
-   every seat whose tag declares inputs, by the reading of it the page's presentation
-   follows too (host/widget-seat.js, `makeSeatLayer`), and every task announced in such a
-   widget and piece of work that finishes its drawing (`FinishDrawing`), which never
-   stands drawn and leaves as it ends. A seat falls behind in the step that changes its
-   readings, so however late it says what it drew, the mark never names data the page
-   hasn't drawn. A consumer of a widget's output falls behind only as the producer publishes,
-   so the wait rests on a producer publishing no later than the task in which it stands
-   drawn, which `data-subscriptions.test.mjs` guards.
+   the accepted data in `applicationState`, so a widget the reading's version replaces
+   never draws that version's data (host/state-application.js, `applyState`).
 
    An input reads the binding `inputBinding` resolves (`state/registry.ts`): one place in
    its value, which the widget's `select` names from the element's attributes, or the
@@ -23,22 +15,12 @@
    the producer's `Output(scopedId)` atoms (`state/widget-output.ts`), message-local
    first and page-level second. Readers share each value, frozen, rather than copy it
    for each. */
-import {
-  AsyncResult,
-  Atom,
-  Effect,
-  Equal,
-  HashSet,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
 import { createStateAtom } from "../base/state-atom.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { valueDigest } from "../lib/digest.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { runtime } from "../state/context.js";
 import { registry, type InputBinding } from "../state/registry.js";
-import { setRuntimeRootAttribute } from "../state/root-state.js";
 import { applicationState } from "../state/semantic-state.js";
 import { type OutputScope } from "../state/page-source.js";
 import { readWidgetOutput } from "../state/widget-output.js";
@@ -55,43 +37,8 @@ export function acceptData(
   return applicationState.acceptData(candidate, taken);
 }
 
-// What the data version waits on: each member's reading of whether it stands drawn.
-const members = createStateAtom(HashSet.empty<Atom.Atom<boolean>>());
-
-const settled = Atom.make((get) => {
-  for (const stands of get(members.atom)) if (!get(stands)) return false;
-  return true;
-});
-
-/** Joins the members each delivery waits on, until the returned leave. A seat gives its
- *  reading of whether it stands drawn at what it reads (host/widget-seat.js,
- *  `makeSeatLayer`). Work with none to give never stands drawn, and leaves as it ends. */
-export function joinDataDelivery(
-  stands: Atom.Atom<boolean> = Atom.make(false),
-): () => void {
-  members.set(HashSet.add(members.peek(), stands));
-  return () => void members.set(HashSet.remove(members.peek(), stands));
-}
-
-/** Hands the accepted data to its readings, so a version draws its widgets from it. */
-export const handData = () => deliveredData.set(runtime.data);
-
-/** Delivers the accepted data to its readings, and marks its version once every member
- *  stands drawn at what it then reads, unless the page has accepted newer data by then. */
-export const deliverData = Effect.gen(function* () {
-  const snapshot = runtime.data;
-  const { version } = snapshot;
-  deliveredData.set(snapshot);
-  if (version === null) return;
-  const waiting = Atom.make(
-    (get) => get(runtimeAtoms.data).version === version && !get(settled),
-  );
-  // Each change wakes the wait, which reads `waiting` again as it resumes, after the
-  // task that made the change, so a moment within that task never ends it.
-  yield* Stream.runForEachWhile(Atom.toStream(waiting), () => Atom.get(waiting));
-  if (runtime.data.version === version)
-    setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.dataVersion, version);
-});
+/** Delivers the accepted data to its readings, so a version draws its widgets from it. */
+export const deliverData = () => deliveredData.set(runtime.data);
 
 /** Why a reading has no value: its source fails or holds another contract, a widget's
  *  output can't be copied, or a widget binds an input two ways. */
@@ -162,7 +109,7 @@ const readingAtom = Atom.family(({ source, contract, path }: ReadingKey) =>
       return failed(
         `data source ${source} carries contract ${reading.contract}, not ${contract}`,
       );
-    if (!Object.hasOwn(reading, "value"))
+    if (!("value" in reading))
       return reading.error === undefined
         ? Effect.succeed(NO_READING)
         : failed(`data source ${source}: ${reading.error}`);

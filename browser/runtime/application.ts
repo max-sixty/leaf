@@ -50,7 +50,6 @@ import { sinceSeenLayer } from "./host/since-seen.js";
 import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { createWritingResume } from "./records/draft-resume.js";
-import { projectionStamp } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
@@ -102,6 +101,7 @@ import {
   AnchorTravel,
   anchorTravelLayer,
   focusForNavigation,
+  returnToThreadCommand,
   supplyClearance,
   supplyFocus,
 } from "./features/anchor-travel.js";
@@ -115,7 +115,7 @@ import {
   commentSeatAtom,
 } from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
-import { restoreSelectionLayer } from "./annotations/composing/capture.js";
+import { restoreSelectionCommand } from "./annotations/composing/capture.js";
 import {
   commentBox,
   commentLayer,
@@ -159,7 +159,10 @@ import { createQuestionWalk } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
 import { createThreadWalk } from "./panel/thread-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
-import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
+import {
+  commandReferenceRow,
+  openReferenceCommand,
+} from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
@@ -329,31 +332,10 @@ export function applicationLayer({
       }),
     ),
   );
-  const deliveryLayer = Layer.unwrap(
-    Effect.gen(function* () {
-      const { receiveState, runSerialized } = yield* StateApplication;
-      const { reportCarried } = yield* ServerClient;
-      return Delivery.layer({
-        ledger,
-        applyAcceptedState: receiveState,
-        settleRejected: async (entry, state, cover) => {
-          if (state)
-            await receiveState(state).catch((error) =>
-              reportCarried(error, "state in refused event response"),
-            );
-          return runSerialized(async () => {
-            const dependents = ledger.refuse(entry, cover);
-            drawnAnswers([
-              entry.event.attempt,
-              ...dependents.map(({ attempt }) => attempt),
-            ]);
-            return dependents;
-          });
-        },
-      });
-    }),
-  );
-  const stateLayer = Layer.mergeAll(StateFeed.layer({}), deliveryLayer).pipe(
+  const stateLayer = Layer.mergeAll(
+    StateFeed.layer,
+    Delivery.layer({ ledger, accountRefused: drawnAnswers }),
+  ).pipe(
     Layer.provideMerge(
       StateApplication.layer({
         accountPending: (events) => drawnAnswers(ledger.present(events)),
@@ -366,7 +348,6 @@ export function applicationLayer({
     Effect.gen(function* () {
       const travel = yield* AnchorTravel;
       const delivery = yield* Delivery;
-      const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
       const comment = yield* CommentBox;
@@ -483,10 +464,7 @@ export function applicationLayer({
         markRead: async (messages: ContentVersion[]) => {
           applicationState.markRead(messages);
           try {
-            return await delivery.deliverBookkeeping(
-              { kind: "read", messages },
-              receiveState,
-            );
+            return await delivery.deliverBookkeeping({ kind: "read", messages });
           } finally {
             applicationState.settleMarkRead(messages);
           }
@@ -500,7 +478,12 @@ export function applicationLayer({
       });
       const messageCommands = {
         reply: { actions: threadActions, landSent, landInThread },
-        resolution: { pendingEntries, actions: threadActions, undo },
+        resolution: {
+          pendingEntries,
+          actions: threadActions,
+          undo,
+          scope: yield* Effect.scope,
+        },
         reaction: { actions: threadActions },
         read,
         openThread: openPageThread,
@@ -603,15 +586,15 @@ export function applicationLayer({
         ),
       );
       const heard = Layer.mergeAll(
-        // What the owners hear on every page, the keys they offer among it, in the order
-        // the reference lists them.
-        projectionStamp,
+        // What the owners hear on every page.
         sampleStepsLayer,
         undo.layer,
         read.layer,
         overlay?.layer ?? Layer.empty,
         threadDestinations.layer,
-        restoreSelectionLayer,
+        restoreSelectionCommand,
+        returnToThreadCommand,
+        openReferenceCommand,
         commentLayer,
         threadKeysLayer,
         BoxAct.layer,
@@ -645,11 +628,11 @@ export function applicationLayer({
         ),
         keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
-        // keeps a send alive past its document (transport/server-client.js, `postEvent`).
+        // keeps a send alive past its document (transport/server-client.js, `postEventEffect`).
         // Nothing draws it ahead of the answer.
         sinceSeenLayer({
           markSeen: (revision) =>
-            delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
+            delivery.deliverBookkeeping({ kind: "seen", revision }),
           versionsShown: (get) => panelShows("versions", get),
           sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
         }),
@@ -688,7 +671,7 @@ export function applicationLayer({
               overlay?.following ?? Layer.empty,
               read.watching,
               pageMapRow,
-              commandReferenceDoors,
+              commandReferenceRow,
             ]),
       ).pipe(
         Layer.provideMerge(

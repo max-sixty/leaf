@@ -1133,7 +1133,32 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
     if (files) assert.deepEqual(stored[id], drawn, id);
     else if (patch) {
       assert.equal(stored[id]?.files.length, 1, id);
-      assert.equal(stored[id]?.error, `That file's diff cannot be shown: ${widget}`, id);
+      assert.equal(
+        stored[id]?.error,
+        `That file's diff cannot be shown: ${widget}`,
+        id,
+      );
     }
+  }
+});
+
+test("markup in a diffed file stays its words", async () => {
+  const markup = "<img src=x onerror=globalThis.pwned=1>";
+  const mounted = mountDiff(
+    "inert",
+    "diff --git a/example.html b/example.html\n--- a/example.html\n+++ b/example.html\n" +
+      `@@ -1 +1 @@\n-old\n+${markup}\n`,
+  );
+  try {
+    const details = () => mounted.element()?.querySelector("details");
+    while (!details()) await drawSettled();
+    const fold = /** @type {HTMLDetailsElement} */ (details());
+    fold.open = true;
+    fold.dispatchEvent(new Event("toggle"));
+    while (!mounted.element().textContent?.includes(markup)) await drawSettled();
+    assert.equal(mounted.element().querySelector("img"), null);
+  } finally {
+    mounted.tree.close();
+    mounted.host.remove();
   }
 });

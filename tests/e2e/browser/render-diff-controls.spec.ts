@@ -1526,3 +1526,67 @@ test.describe("evidence fold transitions", () => {
     },
   );
 });
+
+test(
+  "a narrow rename keeps both file names whole before either folder",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const before = "legacy/worktrunk/skills/worktrunk/reference/original.py";
+    const after = "plugins/worktrunk/skills/worktrunk/reference/config.py";
+    const patch =
+      `diff --git a/${before} b/${after}\nsimilarity index 50%\n` +
+      `rename from ${before}\nrename to ${after}\n--- a/${before}\n+++ b/${after}\n` +
+      "@@ -1 +1 @@\n-old()\n+new()\n";
+    const served = await serve(
+      leafPage(
+        "Rename allocation",
+        `<lf-diff id="patch"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
+        { layout: null },
+      ),
+    );
+    await openPage(page, served.url);
+    const head = page.locator("#patch .lf-diff-head");
+    const read = () =>
+      head.evaluate((el) => {
+        const path = el.querySelector(".lf-diff-path")!;
+        const arrow = path.querySelector(".lf-diff-arrow")!;
+        const margins = getComputedStyle(arrow);
+        const names = [...path.querySelectorAll(".lf-diff-base")].map((base) => {
+          const words = new Range();
+          words.selectNodeContents(base);
+          const { left, right, width } = base.getBoundingClientRect();
+          return { left, right, width, whole: words.getBoundingClientRect().width };
+        });
+        const { left, right, width } = arrow.getBoundingClientRect();
+        return {
+          names,
+          arrow: { left, right },
+          folders: [...path.querySelectorAll(".lf-diff-dir")].map(
+            (dir) => dir.getBoundingClientRect().width,
+          ),
+          fits:
+            names.reduce((sum, name) => sum + name.whole, 0) +
+              width +
+              parseFloat(margins.marginLeft) +
+              parseFloat(margins.marginRight) <=
+            path.getBoundingClientRect().width,
+        };
+      });
+
+    const fitted = new Set<boolean>();
+    for (const width of [280, 390, 800, 280]) {
+      await resized(page, width, 900);
+      const { names, arrow, folders, fits } = await read();
+      fitted.add(fits);
+      for (const name of names)
+        expect(name.width).toBeGreaterThan(fits ? name.whole - 0.5 : 0);
+      if (!fits) expect(folders.every((folder) => folder === 0)).toBe(true);
+      expect(arrow.left).toBeGreaterThan(names[0]!.right);
+      expect(names[1]!.left).toBeGreaterThan(arrow.right);
+    }
+    expect([...fitted], "a width that fits both names and one that doesn't").toEqual([
+      false,
+      true,
+    ]);
+  },
+);

@@ -12,6 +12,7 @@ import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   panelSettled,
@@ -1626,4 +1627,70 @@ test("a plan row reads with a long agent name on a phone", async ({
     return [at(0), at(words.length - 1)] as const;
   });
   expect(order[0]).toBeLessThan(order[1]);
+});
+
+test("a Done card that draws late leaves the card the reader scrolled to", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(WALKED_PAGE);
+  await openPage(page, served.url);
+  await resized(page, 1000, 560);
+  served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    text:
+      "Ship this change?\n\n" +
+      '<lf-options id="ship"><lf-option id="ship-yes">Yes</lf-option>' +
+      '<lf-option id="ship-no">No</lf-option></lf-options>\n\n' +
+      '<lf-diff id="review" source="review-patch"></lf-diff>',
+  });
+  // The message binds the diff's source, so its data is set after it.
+  await served.setData(
+    "review-patch",
+    "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n" +
+      "@@ -1 +1 @@\n-old\n+new\n",
+  );
+  await told(page);
+  await openQuestions(page);
+  const done = onCard(page, "widget:ship");
+  await sending(page, "the pick", () => done.locator("#ship-yes").click());
+  await expect(done.locator(".lf-fp-said")).toContainText("Answered");
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+
+  // A fresh page loads the diff's renderer once the Done card opens, and it is held until
+  // the reader has moved on.
+  const renderer = await holdMatching(
+    page,
+    () => true,
+    "**/vendor/pierre-diffs.esm.js",
+  );
+  await page.reload({ waitUntil: "load" });
+  await waitUntilReady(page);
+  const view = await openQuestions(page);
+  await showDone(page);
+  await done.locator(".lf-fp-work-line").click();
+  await expect(done).toHaveAttribute("data-lf-open", "");
+  const drawing = await renderer.next();
+
+  const read = onCard(page, "widget:pick-4");
+  const box = await boxOf(view);
+  await page.mouse.move(box.x + 100, box.y + 110);
+  const distance = Math.round((await boxOf(read)).y - box.y - 115);
+  const target = (await view.evaluate((v) => v.scrollTop)) + distance;
+  await page.mouse.wheel(0, distance);
+  await expect
+    .poll(async () => Math.abs((await view.evaluate((v) => v.scrollTop)) - target))
+    .toBeLessThan(2);
+  const before = (await boxOf(read)).y;
+  await drawing.continue();
+  await waitUntilReady(page);
+  await rendered(page);
+  await expect(
+    done.locator("#review .lf-diff-line, #review [data-lf-datum]").first(),
+  ).toBeAttached();
+  expectNear((await boxOf(read)).y, before, 1);
 });

@@ -3,7 +3,7 @@
  *  section's answer. */
 import type { Locator, Page, Request, Route } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import { centre, undo } from "../../harness/actions.ts";
+import { centre, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE } from "../../harness/pages.ts";
@@ -1755,4 +1755,75 @@ test("a column's dot leads its name on a right-to-left page", async ({
   }
   const { pixels } = await samplePng(page, shot, points);
   expect(pixels.some(([r, g]) => g > r + 40)).toBe(true);
+});
+
+test("a card keeps its live sample through a cancelled, a moved and an undone drag", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    BOARD_PAGE.replace(
+      "<strong>Heated perch</strong>",
+      `<strong>Heated perch</strong>
+<lf-sample id="card-sample" label="Current sample"><template data-sample id="card-sample-page">
+  <h2>Painted sample</h2>
+  <lf-group id="choice-ask" label="Choose a sample"><h3 id="choice-ask-h">Choose a sample</h3>
+    <lf-options id="choice"><lf-option id="alpha">Alpha</lf-option><lf-option id="beta">Beta</lf-option></lf-options>
+  </lf-group>
+  <lf-draft id="sample-draft"><pre>Original sample draft.</pre></lf-draft>
+</template></lf-sample>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const live = page.frameLocator("#card-sample iframe");
+  await live.locator("#beta").click();
+  await live.locator('#sample-draft [data-lf-draft-action="edit"]').click();
+  const editor = live.locator("#sample-draft leaf-text");
+  await writeField(editor, "Edited sample draft");
+
+  // The sample's document is the same one, holding the user's pick and unsent words.
+  const frame = page.locator("#card-sample iframe");
+  const first = await frame.evaluateHandle(
+    (el) => (el as HTMLIFrameElement).contentDocument,
+  );
+  const keepsSample = async () => {
+    expect(
+      await frame.evaluate(
+        (el, was) => (el as HTMLIFrameElement).contentDocument === was,
+        first,
+      ),
+    ).toBe(true);
+    await expect(editor).toHaveJSProperty("value", "Edited sample draft");
+    await expect(live.locator("#beta")).toHaveAttribute("selected", "");
+  };
+  const heater = (column: string) => page.locator(`#${column} > #card-heater`);
+
+  await keyMove(page, "#card-heater", "Space", "ArrowRight", "Escape");
+  await expect(heater("col-todo")).toHaveCount(1);
+  await keepsSample();
+
+  await sending(page, "the keyboard move", () =>
+    keyMove(page, "#card-heater", "Space", "ArrowRight", "Space"),
+  );
+  await expect(heater("col-done")).toHaveCount(1);
+  await keepsSample();
+  await undo(page);
+  await expect(heater("col-todo")).toHaveCount(1);
+  await keepsSample();
+
+  const grip = page.locator("#card-heater .lf-grip");
+  await grip.scrollIntoViewIfNeeded();
+  const [x, y] = await centre(grip);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y + 35, { steps: 8 });
+  await expect(page.locator("#card-heater.lf-inhand")).toHaveCount(1);
+  const done = await boxOf(page.locator("#col-done"));
+  await page.mouse.move(done.x + done.width / 2, done.y + 40, { steps: 15 });
+  await sending(page, "the drop", () => page.mouse.up());
+  await expect(heater("col-done")).toHaveCount(1);
+  await keepsSample();
+  await undo(page);
+  await expect(heater("col-todo")).toHaveCount(1);
+  await keepsSample();
 });

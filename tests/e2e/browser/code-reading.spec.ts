@@ -1,10 +1,16 @@
 /** Reader code views copy only their source across plain HTTP, sample sandboxes,
  *  and thread surfaces without losing keyboard place. */
-import { openPanelThread, overPlainHttp, postUserEvent } from "../harness/actions.ts";
+import {
+  dispatchTouch,
+  openDevtools,
+  openPanelThread,
+  overPlainHttp,
+  postUserEvent,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { allowClipboard, copiedText, openPage } from "../harness/waits.ts";
+import { allowClipboard, copiedText, openPage, rendered } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 for (const gesture of ["click", "Enter"] as const) {
@@ -191,3 +197,57 @@ for (const surface of ["panel", "margin"] as const) {
     await expect(thread).toBeVisible();
   });
 }
+
+test("a finger's first tap on a block shows its Copy without pressing it", async ({
+  browser,
+  serve,
+}) => {
+  const source = `dense_source_${"dense_source_".repeat(30)}`;
+  const served = await serve(
+    leafPage(
+      "Code copy by touch",
+      `<h1 id="title">Code copy by touch</h1><pre id="plain"><code>${source}</code></pre>`,
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await allowClipboard(context);
+  const page = await openPage(await context.newPage(), served.url);
+  const block = page.locator("#plain");
+  const control = page.locator(".lf-chrome .lf-code-copy");
+  await rendered(page);
+  await expect(control).toHaveCount(0);
+
+  await test.step("the tap lands where Copy then shows, and copies nothing", async () => {
+    await page.evaluate(() => navigator.clipboard.writeText("cleared"));
+    const frame = (await block.boundingBox())!;
+    const [inset, size] = await page.evaluate(() =>
+      ["--lf-block-control-inset", "--lf-code-copy-box"].map((name) =>
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)),
+      ),
+    );
+    await page.touchscreen.tap(
+      frame.x + frame.width - inset! - size! / 2,
+      frame.y + inset! + size! / 2,
+    );
+    await expect(control).toHaveCSS("opacity", "1");
+    await rendered(page);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("cleared");
+    expect(await copiedText(control, () => control.tap())).toBe(source);
+  });
+
+  await test.step("a sideways swipe scrolls the focused block", async () => {
+    const frame = (await block.boundingBox())!;
+    const cdp = await openDevtools(page);
+    const [x, y] = [frame.x + frame.width - 60, frame.y + 20];
+    await dispatchTouch(cdp, "touchStart", [[x, y]]);
+    for (let step = 1; step < 15; step += 1)
+      await dispatchTouch(cdp, "touchMove", [[x - (240 * step) / 14, y]]);
+    await dispatchTouch(cdp, "touchEnd", []);
+    await expect.poll(() => block.evaluate((pre) => pre.scrollLeft)).toBeGreaterThan(0);
+  });
+  await context.close();
+});

@@ -3,11 +3,14 @@
    words of Open latest. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import { servedState } from "../served.mjs";
-import { readAtom } from "/runtime/base/state-atom.js";
-import { versionsAtom } from "/runtime/features/version-picker.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+
+// A page opened at one version's own address, which stays on that version.
+history.replaceState(null, "", "/versions/v1.html");
+await import("./boot.mjs");
+const { readAtom } = await import("/runtime/base/state-atom.js");
+const { versionsAtom } = await import("/runtime/features/version-picker.js");
+const { applicationState } = await import("/runtime/state/semantic-state.js");
 
 const versions = Array.from({ length: 10 }, (_, at) => ({
   version: at + 1,
@@ -18,16 +21,6 @@ let taken = 0;
 
 /** Versions as a page pinned to `shown` of the ten reads them. @param {number} shown */
 const pinnedTo = (shown) => {
-  applicationState.identify(shown);
-  applicationState.captureDocument({
-    ...applicationState.peek().document,
-    live: false,
-    revision: shown,
-    stamp: shown,
-    registry: {},
-    authored: new Map(),
-    descriptors: new Map(),
-  });
   const answer = servedState({
     taken: (taken += 1),
     versions,
@@ -38,7 +31,16 @@ const pinnedTo = (shown) => {
   answer.browser.views = {
     [shown]: { ...view, basis: { ...view.basis, revision: shown } },
   };
-  assert.equal(applicationState.adopt(answer), true);
+  const pinned = {
+    ...applicationState.peek().document,
+    live: false,
+    revision: shown,
+    stamp: shown,
+    registry: {},
+    authored: new Map(),
+    descriptors: new Map(),
+  };
+  assert.equal(applicationState.adopt(answer, pinned), true);
   return readAtom(versionsAtom);
 };
 

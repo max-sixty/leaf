@@ -1,17 +1,10 @@
-/** The focus-ring reader for browser tests and `leaf-dev stills`, over
- *  `dev/leaf_dev/in_page/focus_rings.ts`. */
-import { type CDPSession, expect, type Locator, type Page } from "playwright/test";
-import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
-import { openDevtools } from "./actions.ts";
-import { inPage } from "./in-page.ts";
+/** Focus rings, element marks and drawn colours as a browser test reads them. */
+import { expect, type Locator, type Page } from "playwright/test";
+import { type DrawnRing, focusRingsInPage, readRings } from "./ring-reader.ts";
 import { rendered } from "./waits.ts";
 
 export type Rgb = readonly [number, number, number];
-export type DrawnRing = FocusRings.DrawnRing;
-
-const focusRingsInPage = inPage<typeof FocusRings>(
-  "dev/leaf_dev/in_page/focus_rings.js",
-);
+export type { DrawnRing };
 
 /** Decode a Playwright PNG screenshot in the browser via `focus_rings.samplePng`. */
 export function samplePng(
@@ -202,116 +195,10 @@ export function readMark(locator: Locator): Promise<ElementMark | null> {
   });
 }
 
-const ringSessions = new WeakMap<Page, Promise<CDPSession>>();
-
-function ringSession(page: Page): Promise<CDPSession> {
-  const existing = ringSessions.get(page);
-  if (existing) return existing;
-  const created = (async () => {
-    const cdp = await openDevtools(page);
-    await cdp.send("DOM.enable");
-    return cdp;
-  })();
-  ringSessions.set(page, created);
-  created.catch(() => {
-    if (ringSessions.get(page) === created) ringSessions.delete(page);
-  });
-  return created;
-}
-
-interface RingBoxEdges {
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-
-async function pseudoRectangles(
-  page: Page,
-  candidates: readonly { readonly pseudo: "after" | null }[],
-): Promise<(RingBoxEdges | null)[]> {
-  if (!candidates.some((c) => c.pseudo)) {
-    await page.evaluate(() => {
-      delete (globalThis as { __lfRingBoxes?: unknown }).__lfRingBoxes;
-    });
-    return candidates.map(() => null);
-  }
-  const cdp = await ringSession(page);
-  await cdp.send("DOM.getDocument", { depth: 0 });
-  const group = { objectGroup: "lf-rings" };
-  const evaluated = (await cdp.send("Runtime.evaluate", {
-    expression: "globalThis.__lfRingBoxes",
-    ...group,
-  })) as { result: { objectId: string } };
-  await cdp.send("Runtime.evaluate", { expression: "delete globalThis.__lfRingBoxes" });
-  const listed = (await cdp.send("Runtime.getProperties", {
-    objectId: evaluated.result.objectId,
-    ownProperties: true,
-  })) as { result: readonly { name: string; value?: { objectId?: string } }[] };
-  const ids = new Map<number, string>();
-  for (const prop of listed.result) {
-    if (/^\d+$/.test(prop.name) && prop.value?.objectId) {
-      ids.set(Number(prop.name), prop.value.objectId);
-    }
-  }
-
-  const rectangles: (RingBoxEdges | null)[] = [];
-  for (let i = 0; i < candidates.length; i += 1) {
-    const candidate = candidates[i]!;
-    if (!candidate.pseudo) {
-      rectangles.push(null);
-      continue;
-    }
-    const { nodeId } = (await cdp.send("DOM.requestNode", {
-      objectId: ids.get(i)!,
-    })) as { nodeId: number };
-    const { node } = (await cdp.send("DOM.describeNode", { nodeId })) as {
-      node: {
-        pseudoElements?: readonly { pseudoType: string; backendNodeId: number }[];
-      };
-    };
-    const pseudoNode = node.pseudoElements?.find(
-      (p) => p.pseudoType === candidate.pseudo,
-    );
-    if (!pseudoNode) {
-      throw new Error(`missing pseudo-element ${candidate.pseudo} for node`);
-    }
-    const { model } = (await cdp.send("DOM.getBoxModel", {
-      backendNodeId: pseudoNode.backendNodeId,
-    })) as { model: { border: readonly number[] } };
-    const xs = [model.border[0]!, model.border[2]!, model.border[4]!, model.border[6]!];
-    const ys = [model.border[1]!, model.border[3]!, model.border[5]!, model.border[7]!];
-    rectangles.push({
-      left: Math.min(...xs),
-      right: Math.max(...xs),
-      top: Math.min(...ys),
-      bottom: Math.max(...ys),
-    });
-  }
-  await cdp.send("Runtime.releaseObjectGroup", group);
-  return rectangles;
-}
-
-/** Read every visible focus ring on `page` with cut/cover diagnostics via the canonical
- *  `dev/leaf_dev/in_page/focus_rings.ts` reader. Only opens Chromium CDP when a
- *  candidate wears a pseudo-element ring, so ordinary and no-ring assertions run on
- *  Firefox too. */
+/** Every visible focus ring on `page`, read once the runtime has rendered. */
 export async function ringsDrawn(page: Page): Promise<DrawnRing[]> {
   await rendered(page);
-  const candidates = await focusRingsInPage.call("ringCandidates", page);
-  if (candidates.length === 0) return [];
-
-  const rectangles = await pseudoRectangles(page, candidates);
-  const immediate = await focusRingsInPage.call("ringsDrawn", page, rectangles);
-  if (immediate !== null) return immediate;
-
-  const shot = await page.screenshot();
-  return focusRingsInPage.call(
-    "confirmRings",
-    page,
-    Buffer.from(shot.buffer, shot.byteOffset, shot.byteLength).toString("base64"),
-    page.viewportSize()?.width ?? null,
-  );
+  return readRings(page);
 }
 
 export async function currentLocationRing(page: Page): Promise<DrawnRing | null> {

@@ -1316,5 +1316,5 @@ test("the ring reader names each way a ring is cut, covered or missing", async (
 
   expect(await focusRings.call("seenStop", page)).toBeNull();
   await plant("#control { outline: none !important }");
-  expect(await focusRings.call("seenStop", page)).toMatchObject({ carriers: [] });
+  expect(await focusRings.call("seenStop", page)).toContain("button#control");
 });

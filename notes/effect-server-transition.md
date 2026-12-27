@@ -346,9 +346,7 @@ shares). Each remaining action deletes once its Python callers move:
    fan-out); and delete the remaining Python copies of `dev/leaf_dev/docs.py`,
    `prompts.py`, `corpus.py`, `commands/site/verify.py`, and dead site-verification
    code (`dev/leaf_dev/website.py` / `dev/tests/{process,browser}/test_website_server.py`
-   once verified covered by `dev/ts/commands/site.test.ts`); and consolidate the
-   duplicate focus-ring readers (`dev/ts/lib/rings.ts`, `tests/e2e/harness/rings.ts`,
-   `dev/leaf_dev/rings.py`) once the `tests/e2e/harness/` freeze lifts.
+   once verified covered by `dev/ts/commands/site.test.ts`).
 3. **Resume remaining `tests/journeys/` batches under the merge-into-sibling rule:**
    Instead of creating twin `journeys/` files beside existing `browser/` specs, each
    batch's Triage Ledger assigns every Python test one measured outcome: already

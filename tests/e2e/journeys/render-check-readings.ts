@@ -1049,8 +1049,8 @@ export async function tabStopFindings(page: Page): Promise<string[]> {
       continue;
     }
     outside = 0;
-    if (unseen && unseen.carriers.length === 0) {
-      findings.push(`nothing shows the keyboard on ${unseen.lost}`);
+    if (unseen) {
+      findings.push(`nothing shows the keyboard on ${unseen}`);
     }
     // What the runtime moves in answer to the scroll Tab made can trail the landing.
     if ((await faults()).length === 0) continue;

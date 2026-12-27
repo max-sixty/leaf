@@ -291,8 +291,8 @@ HELD = """* { caret-animation: manual !important; }
 def screenshot(page) -> bytes:
     """The PNG of `page`'s viewport, a tab brought to a state.
 
-    It takes the whole window; a reader that wants a region of it, as the ring reading
-    does (`rings.py`), reads the region out of this capture. In Chromium, a capture
+    It takes the whole window; a reader that wants a region of it reads the region out
+    of this capture. In Chromium, a capture
     clipped to a region can leave some of the page unpainted in the tab's next capture,
     such as a margin card's lower half.
 

@@ -32,7 +32,6 @@ from leaf_dev.page_fixtures import (
     read_event_lines,
     read_fixture,
     record_run_context,
-    refresh_composition,
 )
 from leaf_dev.page_io import kernel_event_kinds
 
@@ -74,11 +73,9 @@ def build_source(
     arm: Path, state: Path, source: Path, page: Path, *packages: str
 ) -> None:
     """Build the authored `source` into the page directory `page` with the arm's own
-    launcher under the state home `state`, to serve or check from that arm. A
-    generated source, such as the corpus, is generated first (`refresh_composition`).
-    The page selects `packages` after the source's own.
+    launcher under the state home `state`, to serve or check from that arm. The page
+    selects `packages` after the source's own.
     """
-    refresh_composition(source)
     fixture = read_fixture(
         source, runtime=arm, env=environment(XDG_STATE_HOME=str(state))
     )

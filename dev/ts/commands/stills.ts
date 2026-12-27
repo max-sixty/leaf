@@ -36,8 +36,8 @@ import {
 } from "../lib/browser.ts";
 import { runDirectory, tryAsync } from "../lib/cli.ts";
 import type * as FrameEdgesMod from "../../leaf_dev/in_page/frame_edges.ts";
+import { ringsDrawn } from "../../../tests/e2e/harness/rings.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { ringsDrawn } from "../lib/rings.ts";
 import { resolveStates } from "../lib/states/index.ts";
 import {
   formatTraceback,
@@ -193,7 +193,7 @@ const readGeometry = (
             kind: "ring",
             side: "",
             box: seen.who,
-            frame: seen.rule,
+            frame: "",
             said: faults.join("; "),
           });
         }

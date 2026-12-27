@@ -8,6 +8,7 @@ import {
   browserName,
   redacted,
 } from "/runtime/panel/page-about.js";
+import { shareUrl } from "/runtime/state/context.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
 
 const get = /** @type {any} */ (() => null);
@@ -32,7 +33,11 @@ test("a browser is named by its own agent string, and what it doesn't say is lef
   const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
   const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)";
   const ANDROID = "Mozilla/5.0 (Linux; Android 10; K)";
-  for (const [agent, touchPoints, name] of /** @type {[string, number, string][]} */ ([
+  for (const [
+    agent,
+    touchPoints,
+    name,
+  ] of /** @type {[string, number, string][]} */ ([
     [
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0",
       0,
@@ -50,13 +55,35 @@ test("a browser is named by its own agent string, and what it doesn't say is lef
       5,
       "Chrome 143 on iOS",
     ],
-    [`${WINDOWS} ${CHROME} Safari/537.36 Edg/143.0.0.0`, 0, "Edge 143 on Windows"],
-    [`${WINDOWS} ${CHROME} Safari/537.36 OPR/125.0.0.0`, 0, "Opera 125 on Windows"],
+    [
+      `${WINDOWS} ${CHROME} Safari/537.36 Edg/143.0.0.0`,
+      0,
+      "Edge 143 on Windows",
+    ],
+    [
+      `${WINDOWS} ${CHROME} Safari/537.36 OPR/125.0.0.0`,
+      0,
+      "Opera 125 on Windows",
+    ],
     [`${ANDROID} ${CHROME} Mobile Safari/537.36`, 5, "Chrome 143 on Android"],
     ["Mozilla/5.0 (X11; Linux x86_64) Something/3", 0, "Linux"],
     ["Something/3", 0, ""],
   ]))
     assert.equal(browserName(agent, touchPoints), name, agent);
+});
+
+test("a shared link carries the page's access with the view and passage the user is on", (t) => {
+  // A reload leaves the address without its access key, which the page's root keeps.
+  const at = location.href;
+  t.after(() => history.replaceState(null, "", at));
+  history.replaceState(null, "", "/versions/v1.html?view=reading#p30");
+  const link = new URL(shareUrl(`${location.origin}/?t=key`));
+  assert.equal(link.pathname, "/versions/v1.html");
+  assert.deepEqual(Object.fromEntries(link.searchParams), {
+    view: "reading",
+    t: "key",
+  });
+  assert.equal(link.hash, "#p30");
 });
 
 test("an error's words lose links, paths and the page's names, and keep the rest", () => {
@@ -66,9 +93,15 @@ test("an error's words lose links, paths and the page's names, and keep the rest
     ["Only image/png and image/jpeg pictures", null],
     ["loaf.png is over 10 MB", null],
     ["Sent 3/4 and/or lost", null],
-    ["Failed: http://127.0.0.1:80/p/?t=k-1#a, again", "Failed: (removed) again"],
+    [
+      "Failed: http://127.0.0.1:80/p/?t=k-1#a, again",
+      "Failed: (removed) again",
+    ],
     ["No file:///Users/ann/loaf.png here", "No (removed) here"],
-    ["No /Users/ann lee/My Bakery/rye loaf.png: denied", "No (removed): denied"],
+    [
+      "No /Users/ann lee/My Bakery/rye loaf.png: denied",
+      "No (removed): denied",
+    ],
     ["Read “/home/ann/prices.csv”", "Read “(removed)”"],
     ["Read ~/bakery/prices.csv", "Read (removed)"],
     ["Read C:\\Users\\ann\\prices.csv", "Read (removed)"],
@@ -82,11 +115,17 @@ test("an error's words lose links, paths and the page's names, and keep the rest
     ],
     ["See [the plan](http://127.0.0.1:80/p/?t=k)", "See [the plan]((removed)"],
     ["Save / discard", null],
-    ["“Spring prices” left bakery.local:8000", "“(removed)” left (removed):8000"],
+    [
+      "“Spring prices” left bakery.local:8000",
+      "“(removed)” left (removed):8000",
+    ],
     ["“Spring prices / rye” wasn’t sent", "“(removed)” wasn’t sent"],
     ["Two\n  lines", "Two lines"],
   ])
-    assert.equal(redacted(/** @type {string} */ (message), names), left ?? message);
+    assert.equal(
+      redacted(/** @type {string} */ (message), names),
+      left ?? message,
+    );
 });
 
 test("a long list of errors says its newest few, cut, and how many more there were", () => {
@@ -106,10 +145,15 @@ test("the longest report still fits the address GitHub opens", () =>
       rows: [],
       returnTo: null,
     });
-    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, {
+      found: true,
+    });
     s.expectMount(PresentCopy);
     const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
     // GitHub answered 8,100 characters and refused 8,190 in December 2026. What the
     // page adds to these, its Leaf, browser and packages, takes a few hundred.
-    assert.ok(String(link.attrs.href).length < 7_600, String(link.attrs.href).length);
+    assert.ok(
+      String(link.attrs.href).length < 7_600,
+      String(link.attrs.href).length,
+    );
   }).pipe(Effect.scoped, Effect.runSync));

@@ -2,7 +2,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { type Browser, devices, type Locator, type Page } from "playwright/test";
+import {
+  type Browser,
+  devices,
+  type Locator,
+  type Page,
+} from "playwright/test";
 import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import type * as WidgetPreparation from "../../in_page/widget_preparation.ts";
@@ -21,10 +26,16 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage, LONG_PAGE, runLeaf, type ServeFixture } from "../harness/serve.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  runLeaf,
+  type ServeFixture,
+} from "../harness/serve.ts";
 import {
   evaluateProbe,
   expectPanelSays,
+  holdRoutes,
   openPage,
   panelControl,
   panelSettled,
@@ -41,7 +52,11 @@ import { drainBrowserErrors } from "../harness/watches.ts";
 import { lineKey, press, solidPng } from "./drafts/helpers.ts";
 import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
-import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  expectClose,
+} from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
   "tests/in_page/chrome_contracts.js",
@@ -51,7 +66,8 @@ const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
 
-const { defaultBrowserType: _iphoneEngine, ...IPHONE_15 } = devices["iPhone 15"];
+const { defaultBrowserType: _iphoneEngine, ...IPHONE_15 } =
+  devices["iPhone 15"];
 const CHROME_ROOT = "body > div.lf-chrome";
 const ROW_START = process.platform === "darwin" ? "Meta+ArrowLeft" : "Home";
 const ROW_END = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
@@ -201,9 +217,12 @@ async function restyleCounts(
   const done = Promise.withResolvers<void>();
   cdp.on(
     "Tracing.dataCollected",
-    (data: { value: { name?: string; args?: { elementCount?: number } }[] }) => {
+    (data: {
+      value: { name?: string; args?: { elementCount?: number } }[];
+    }) => {
       for (const e of data.value) {
-        if (e.name === "UpdateLayoutTree") counts.push(e.args?.elementCount ?? 0);
+        if (e.name === "UpdateLayoutTree")
+          counts.push(e.args?.elementCount ?? 0);
       }
     },
   );
@@ -225,16 +244,22 @@ async function restyleCounts(
   return counts;
 }
 
-async function maxRestyled(page: Page, move: () => Promise<unknown>): Promise<number> {
+async function maxRestyled(
+  page: Page,
+  move: () => Promise<unknown>,
+): Promise<number> {
   const counts = await restyleCounts(page, async () => {
     await move();
     await rendered(page);
   });
-  expect(sumCounts(counts), "the move must restyle something").toBeGreaterThan(0);
+  expect(sumCounts(counts), "the move must restyle something").toBeGreaterThan(
+    0,
+  );
   return Math.max(...counts);
 }
 
-const sumCounts = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
+const sumCounts = (counts: readonly number[]) =>
+  counts.reduce((a, b) => a + b, 0);
 
 async function openSixHundredParagraphs(
   page: Page,
@@ -271,7 +296,10 @@ async function openIphoneWithKeyboard(
   return page;
 }
 
-async function openKeepRootsDraft(page: Page, serve: ServeFixture): Promise<Locator> {
+async function openKeepRootsDraft(
+  page: Page,
+  serve: ServeFixture,
+): Promise<Locator> {
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, (await serve(LONG_PAGE)).url);
   return pageComment(page);
@@ -294,7 +322,9 @@ function readCaretMetrics(field: Locator): Promise<{
     while (at.nodeType === Node.ELEMENT_NODE && offset > 0) {
       at = at.childNodes[offset - 1]!;
       offset =
-        at.nodeType === Node.TEXT_NODE ? (at as Text).length : at.childNodes.length;
+        at.nodeType === Node.TEXT_NODE
+          ? (at as Text).length
+          : at.childNodes.length;
     }
     const caret = document.createRange();
     caret.setStart(at, offset);
@@ -304,7 +334,10 @@ function readCaretMetrics(field: Locator): Promise<{
       const style = getComputedStyle(node);
       const right = node.getBoundingClientRect().right;
       if (style.overflowX === "clip") {
-        clip = Math.min(clip, right + (parseFloat(style.overflowClipMargin) || 0));
+        clip = Math.min(
+          clip,
+          right + (parseFloat(style.overflowClipMargin) || 0),
+        );
       }
       const inset = /^inset\(([^)]+)\)$/.exec(style.clipPath);
       if (inset) {
@@ -312,7 +345,9 @@ function readCaretMetrics(field: Locator): Promise<{
         clip = Math.min(clip, right - (sides[1] ?? sides[0]!));
       }
     }
-    const holder = (at.nodeType === Node.TEXT_NODE ? at.parentElement : at) as Element;
+    const holder = (
+      at.nodeType === Node.TEXT_NODE ? at.parentElement : at
+    ) as Element;
     return {
       bottom: rect.bottom,
       room: clip - rect.right,
@@ -328,9 +363,14 @@ function readStill(field: Locator): Promise<number[]> {
   return field.evaluate((box) => {
     const { top, height } = box.getBoundingClientRect();
     const lines = [
-      ...(window as ChromeTestWindow).__lfRoots!.get(box)!.querySelectorAll(".cm-line"),
+      ...(window as ChromeTestWindow)
+        .__lfRoots!.get(box)!
+        .querySelectorAll(".cm-line"),
     ];
-    return [height, ...lines.map((line) => line.getBoundingClientRect().top - top)];
+    return [
+      height,
+      ...lines.map((line) => line.getBoundingClientRect().top - top),
+    ];
   });
 }
 
@@ -354,7 +394,11 @@ function readWordsAndRules(
       const top = root.getBoundingClientRect().top;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       const found: Record<string, WordPlacement> = {};
-      for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+      for (
+        let current = walker.nextNode();
+        current;
+        current = walker.nextNode()
+      ) {
         const text = current as Text;
         if (text.parentElement?.closest(".lf-md-unseen")) continue;
         for (const word of wanted) {
@@ -366,7 +410,11 @@ function readWordsAndRules(
           const r = range.getBoundingClientRect();
           const rules: number[] = [];
           let items = 0;
-          for (let el = text.parentElement; el && el !== root; el = el.parentElement) {
+          for (
+            let el = text.parentElement;
+            el && el !== root;
+            el = el.parentElement
+          ) {
             const s = getComputedStyle(el);
             if (parseFloat(s.borderLeftWidth) > 0) {
               rules.push(Math.round(el.getBoundingClientRect().left - origin));
@@ -387,20 +435,30 @@ function readWordsAndRules(
   );
 }
 
-function readShownWords(locator: Locator, inShadowContent: boolean): Promise<string> {
+function readShownWords(
+  locator: Locator,
+  inShadowContent: boolean,
+): Promise<string> {
   return locator.evaluate((node, shadow: boolean) => {
     const root = shadow
-      ? (window as ChromeTestWindow).__lfRoots!.get(node)!.querySelector(".cm-content")!
+      ? (window as ChromeTestWindow)
+          .__lfRoots!.get(node)!
+          .querySelector(".cm-content")!
       : node;
     const words: string[] = [];
     const walker = document.createTreeWalker(
       root,
       NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
     );
-    for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    for (
+      let current = walker.nextNode();
+      current;
+      current = walker.nextNode()
+    ) {
       if (current.nodeType === Node.ELEMENT_NODE) {
         const input = current as HTMLInputElement;
-        if (input.type === "checkbox") words.push(input.checked ? "[done]" : "[open]");
+        if (input.type === "checkbox")
+          words.push(input.checked ? "[done]" : "[open]");
         continue;
       }
       if (!(current as Text).parentElement?.closest(".lf-md-unseen")) {
@@ -439,7 +497,10 @@ function expectPlacementsMatch(
   });
   const stripY = (r: Record<string, WordPlacement>) =>
     Object.fromEntries(
-      Object.entries(r).map(([k, { x, rules, items }]) => [k, { x, rules, items }]),
+      Object.entries(r).map(([k, { x, rules, items }]) => [
+        k,
+        { x, rules, items },
+      ]),
     );
   expect(stripY(draft)).toEqual(stripY(sent));
 }
@@ -460,9 +521,15 @@ test("another thread's reply keeps the selected thread in place", async ({
   const lastSelected = view.locator(".lf-msg").last();
   await lastSelected.scrollIntoViewIfNeeded();
   await rendered(page);
-  const before = await lastSelected.evaluate((el) => el.getBoundingClientRect().top);
+  const before = await lastSelected.evaluate(
+    (el) => el.getBoundingClientRect().top,
+  );
 
-  appendAgentReply(served, other, "This belongs to the other thread. ".repeat(5));
+  appendAgentReply(
+    served,
+    other,
+    "This belongs to the other thread. ".repeat(5),
+  );
   await told(page);
   await rendered(page);
   await expect(view).toBeVisible();
@@ -477,7 +544,8 @@ test("live revision retains the runtime favicon", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.baseUrl);
   await page.evaluate(() => {
-    (window as ChromeTestWindow).__lfFavicon = document.querySelector("link[rel=icon]");
+    (window as ChromeTestWindow).__lfFavicon =
+      document.querySelector("link[rel=icon]");
   });
   await saveSource(
     served,
@@ -545,7 +613,9 @@ for (const scheme of ["light", "dark"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Keep the first paragraph.", { anchor: { element: "p0" } });
+    appendComment(served, "Keep the first paragraph.", {
+      anchor: { element: "p0" },
+    });
     const page = await openPage(
       await browser.newPage({ colorScheme: scheme }),
       served.url,
@@ -564,7 +634,9 @@ for (const scheme of ["light", "dark"] as const) {
         await reply.click();
         await expect(reply).toBeFocused();
       } else if (state === "outside") {
-        await preview.getByRole("button", { name: "Close thread card" }).focus();
+        await preview
+          .getByRole("button", { name: "Close thread card" })
+          .focus();
       }
       const alpha = await face.evaluate((node) => {
         const canvas = document.createElement("canvas");
@@ -590,7 +662,10 @@ test("a compact comment keeps no room for Send under a mouse", async ({
     page,
     (
       await serve(
-        leafPage("Compact comment", '<p id="passage">A passage to comment on.</p>'),
+        leafPage(
+          "Compact comment",
+          '<p id="passage">A passage to comment on.</p>',
+        ),
       )
     ).url,
   );
@@ -601,11 +676,15 @@ test("a compact comment keeps no room for Send under a mouse", async ({
   const restingBox = async () => {
     await rendered(page);
     await expect
-      .poll(() => evaluateProbe<boolean>(page, "restingIn", ".lf-anchored-comment-box"))
+      .poll(() =>
+        evaluateProbe<boolean>(page, "restingIn", ".lf-anchored-comment-box"),
+      )
       .toBe(true);
     return (await field.boundingBox())!;
   };
-  await page.keyboard.insertText("this is a nice feature; is it in leaf, or you");
+  await page.keyboard.insertText(
+    "this is a nice feature; is it in leaf, or you",
+  );
   const before = await restingBox();
   await page.keyboard.press("Space");
   const after = await restingBox();
@@ -681,7 +760,10 @@ test("hiding and showing annotations restyles only the chrome", async ({
   ).toBeLessThan(whole / 4);
 });
 
-test("a page mode restyles only what the pointer is over", async ({ page, serve }) => {
+test("a page mode restyles only what the pointer is over", async ({
+  page,
+  serve,
+}) => {
   const paragraphs = Array.from(
     { length: 600 },
     (_, i) => `<p>Paragraph ${i} of the section.</p>`,
@@ -712,21 +794,35 @@ test("a page mode restyles only what the pointer is over", async ({ page, serve 
   await expect(words).toHaveCSS("cursor", "pointer");
   moves["alt up"] = await maxRestyled(page, () => page.keyboard.up("Alt"));
   await expect(aimed).toHaveCount(0);
-  moves["picker open"] = await maxRestyled(page, () => page.keyboard.press("s"));
+  moves["picker open"] = await maxRestyled(page, () =>
+    page.keyboard.press("s"),
+  );
   await expect(aimed).toHaveId("section");
-  moves["picker close"] = await maxRestyled(page, () => page.keyboard.press("Escape"));
-  moves["design mode in"] = await maxRestyled(page, () => page.keyboard.press("l"));
+  moves["picker close"] = await maxRestyled(page, () =>
+    page.keyboard.press("Escape"),
+  );
+  moves["design mode in"] = await maxRestyled(page, () =>
+    page.keyboard.press("l"),
+  );
   await expectDesignMode(page);
   moves["design mode out"] = await maxRestyled(page, () =>
     page.keyboard.press("Escape"),
   );
   await expectDesignMode(page, false);
-  moves["draw mode in"] = await maxRestyled(page, () => page.keyboard.press("w"));
+  moves["draw mode in"] = await maxRestyled(page, () =>
+    page.keyboard.press("w"),
+  );
   await expect(words).toHaveCSS("cursor", "crosshair");
-  moves["draw mode out"] = await maxRestyled(page, () => page.keyboard.press("Escape"));
+  moves["draw mode out"] = await maxRestyled(page, () =>
+    page.keyboard.press("Escape"),
+  );
   await expect(root).not.toHaveAttribute("data-lf-draw-mode", "");
 
-  const capture = await panelControl(page, "command:capture.area.open", "annotate");
+  const capture = await panelControl(
+    page,
+    "command:capture.area.open",
+    "annotate",
+  );
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await capture.focus();
   moves["capture area in"] = await maxRestyled(page, () =>
@@ -780,8 +876,13 @@ test.describe("restyle scaling without shift cameras", () => {
 
     const short = await restyled(8);
     const long = await restyled(48);
-    expect(long.down - short.down, JSON.stringify({ short, long })).toBeLessThan(10);
-    expect(long.up - short.up, JSON.stringify({ short, long })).toBeLessThan(10);
+    expect(
+      long.down - short.down,
+      JSON.stringify({ short, long }),
+    ).toBeLessThan(10);
+    expect(long.up - short.up, JSON.stringify({ short, long })).toBeLessThan(
+      10,
+    );
   });
 
   test("a focus move near a long page's end restyles what focus marks", async ({
@@ -841,14 +942,19 @@ test.describe("restyle scaling without shift cameras", () => {
         await rendered(page);
       });
       await expect(page.locator("main:focus-within")).toHaveCount(1);
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.evaluate(() =>
+        (document.activeElement as HTMLElement | null)?.blur(),
+      );
       await expect(page.locator("main:focus-within")).toHaveCount(0);
       await rendered(page);
       const arming = await restyleCounts(page, async () => {
         await page.keyboard.press("g");
         await rendered(page);
       });
-      await expect(page.locator("body")).toHaveAttribute("data-lf-go-to-active", "");
+      await expect(page.locator("body")).toHaveAttribute(
+        "data-lf-go-to-active",
+        "",
+      );
       return { entering: sumCounts(entering), goTo: sumCounts(arming) };
     };
 
@@ -858,8 +964,362 @@ test.describe("restyle scaling without shift cameras", () => {
       long.entering - short.entering,
       JSON.stringify({ short, long }),
     ).toBeLessThan(10);
-    expect(long.goTo - short.goTo, JSON.stringify({ short, long })).toBeLessThan(10);
+    expect(
+      long.goTo - short.goTo,
+      JSON.stringify({ short, long }),
+    ).toBeLessThan(10);
   });
+
+  // The margin's rows are siblings, and Chromium restyles every child of a parent it has
+  // evaluated an `:nth-child()` for; focus marks every ancestor of where it lands. Neither
+  // may reach the rest of the page.
+  test("sending a comment and resolving it restyle only what they change", async ({
+    page,
+    serve,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const restyled = async (sections: number) => {
+      const body = Array.from(
+        { length: sections },
+        (_, i) =>
+          `<section id="s${i + 1}"><h2>Section ${i + 1}</h2><p id="p${i + 1}">Some words about section ${i + 1}.</p>` +
+          `<lf-group id="q${i + 1}" label="Question ${i + 1}"><h3 id="q${i + 1}-h">Question ${i + 1}</h3><lf-options id="o${i + 1}">` +
+          `<lf-option id="o${i + 1}-1">One</lf-option><lf-option id="o${i + 1}-2">Two</lf-option></lf-options></lf-group></section>`,
+      ).join("");
+      await openPage(
+        page,
+        (await serve(leafPage("Questions", `<article>${body}</article>`))).url,
+      );
+      await page.locator("#p1").evaluate((el) => {
+        getSelection()!.setBaseAndExtent(el.firstChild!, 0, el.firstChild!, 10);
+      });
+      await page.keyboard.press("c");
+      await writeField(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Why this section?",
+      );
+      await rendered(page);
+      const resolve = page.locator(".lf-margin-preview .lf-resolve");
+      const counts = { send: 0, resolve: 0 };
+      // A read of the send's own news would draw the thread a second time.
+      await holdRoutes(page, "**/api/state*", async () => {
+        counts.send = sumCounts(
+          await restyleCounts(page, async () => {
+            await sending(page, "the comment", () =>
+              page.keyboard.press("ControlOrMeta+Enter"),
+            );
+            await expect(resolve).toBeVisible();
+            await rendered(page);
+          }),
+        );
+        counts.resolve = sumCounts(
+          await restyleCounts(page, async () => {
+            await sending(page, "the resolve", () => resolve.click());
+            await rendered(page);
+            await page.keyboard.press("Tab");
+            await rendered(page);
+          }),
+        );
+      });
+      await expect(page.locator("#o1-1 .lf-pick")).toBeFocused();
+      return counts;
+    };
+
+    const short = await restyled(4);
+    const long = await restyled(24);
+    expect(
+      long.send - short.send,
+      JSON.stringify({ short, long }),
+    ).toBeLessThan(10);
+    expect(
+      long.resolve - short.resolve,
+      JSON.stringify({ short, long }),
+    ).toBeLessThan(10);
+  });
+});
+
+const BANDED_PAGE = leafPage(
+  "Bands",
+  Array.from(
+    { length: 12 },
+    (_, i) =>
+      `<section id="band-${i}" style="min-height: 420px"><h2>Location ${i}</h2><p>Body ${i}</p></section>`,
+  ).join(""),
+);
+
+test(
+  "a list's band names the group passing under it and stands clear of the row walked to",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(BANDED_PAGE, {
+      events: Array.from({ length: 12 }, (_, i) => ({
+        kind: "comment",
+        author: "user" as const,
+        revision: 1,
+        text: `Band note ${i}`,
+        anchor: { element: `band-${i}` },
+      })),
+    });
+    await openPage(page, served.url);
+    await resized(page, 1000, 480);
+    const lists = [
+      {
+        name: "Threads",
+        open: () => openThreads(page),
+        list: panelView("threads"),
+        row: ".lf-fp-thread",
+      },
+      {
+        name: "Page Map",
+        open: async () => {
+          await page.keyboard.press("g");
+          await page.keyboard.press("Shift+p");
+        },
+        list: ".lf-page-map-list",
+        row: ".lf-page-map-action",
+      },
+      {
+        name: "command reference",
+        open: () => page.keyboard.press("?"),
+        list: ".lf-command-reference-results",
+        row: ".lf-command-reference-row",
+      },
+    ];
+    for (const { name, open, list: selector, row } of lists) {
+      await test.step(name, async () => {
+        await open();
+        const list = page.locator(selector);
+        await expect(list).toBeVisible();
+        await list.evaluate((el) => {
+          el.scrollTop = 160;
+        });
+        await rendered(page);
+        const stands = await list.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const band = (el.getRootNode() as Document | ShadowRoot)
+            .elementFromPoint(box.left + box.width / 2, box.top + 2)
+            ?.closest(".lf-rows-head")
+            ?.getBoundingClientRect();
+          return band
+            ? {
+                top: band.top - box.top,
+                left: band.left - box.left,
+                right: band.right - (box.left + el.clientWidth),
+              }
+            : null;
+        });
+        expect(
+          stands,
+          "no band stands at the top of the scrolled list",
+        ).not.toBeNull();
+        expectClose(stands!.top, 0, 1);
+        expectClose(stands!.left, 0, 1);
+        expectClose(stands!.right, 0, 1);
+
+        await list.locator(row).nth(11).focus();
+        for (let step = 0; step < 11; step += 1) {
+          await page.keyboard.press("ArrowUp");
+          await rendered(page);
+          const under = await list.evaluate((el) => {
+            const root = el.getRootNode() as Document | ShadowRoot;
+            const at = root.activeElement!;
+            const { left, top, width } = at.getBoundingClientRect();
+            const band = root
+              .elementFromPoint(left + width / 2, top + 1)
+              ?.closest(".lf-rows-head");
+            return band ? `${at.textContent} under ${band.textContent}` : null;
+          });
+          expect(under).toBeNull();
+        }
+        for (let step = 0; step < 3; step += 1)
+          await page.keyboard.press("Escape");
+        await expect(list).toBeHidden();
+        await panelSettled(page, false);
+      });
+    }
+  },
+);
+
+test(
+  "a page's rules for its body leave the chrome as it was",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const styled = LONG_PAGE.replace(
+      "</head>",
+      "<style>body { position: relative; top: 24px; left: 16px; text-align: center;" +
+        " text-indent: 3em; text-shadow: 1px 1px red; letter-spacing: 0.2em; }" +
+        " body > :last-child { border: 6px solid red; margin: 3rem; }</style></head>",
+    );
+    expect(styled).not.toBe(LONG_PAGE);
+    const chrome = async (source: string) => {
+      const served = await serve(source);
+      appendComment(served, "Beside its paragraph.", {
+        anchor: { element: "p2" },
+      });
+      await openPage(page, served.url);
+      await expect(
+        page.locator('[data-lf-margin-for="p2"] .lf-margin-marker'),
+      ).toBeVisible();
+      return page.evaluate(() => {
+        const box = (at: string) =>
+          document.querySelector(at)!.getBoundingClientRect();
+        const placeholder = ".lf-floating-panel .lf-compose-placeholder-words";
+        const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
+        const paragraph = box("#p2");
+        const words = box(placeholder);
+        const face = getComputedStyle(document.querySelector(placeholder)!);
+        return {
+          marker: [
+            marker.left - paragraph.left,
+            marker.top - paragraph.top,
+          ].map(Math.round),
+          words: [words.x - paragraph.left, words.y, words.width].map(
+            Math.round,
+          ),
+          face: [
+            face.textAlign,
+            face.textIndent,
+            face.textShadow,
+            face.letterSpacing,
+          ],
+        };
+      });
+    };
+    expect(await chrome(styled)).toEqual(await chrome(LONG_PAGE));
+  },
+);
+
+test(
+  "a scrolling draft shows the caret's row with the padding beside it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(LONG_PAGE)).url);
+    const field = await pageComment(page);
+    await writeField(
+      field,
+      Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n"),
+    );
+    await rendered(page);
+    const hidden = () =>
+      field.evaluate((box) => ({
+        above: box.scrollTop,
+        below: box.scrollHeight - box.clientHeight - box.scrollTop,
+      }));
+    expect((await hidden()).above).toBeGreaterThan(40);
+    for (const key of ["Shift+Enter", "w"]) {
+      await page.keyboard.press(key);
+      await rendered(page);
+      expect((await hidden()).below, key).toBeLessThan(1);
+    }
+    await page.keyboard.press("ControlOrMeta+Home");
+    await rendered(page);
+    expect((await hidden()).above).toBeLessThan(1);
+  },
+);
+
+/** The words of the draft in `field`, row by row as it draws them, with where each row
+ *  stands in the box. */
+const wordRows = (field: Locator) =>
+  field.evaluate((box) => {
+    const content = (window as ChromeTestWindow)
+      .__lfRoots!.get(box)!
+      .querySelector(".cm-content")!;
+    const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+    const rows: { top: number; words: string[] }[] = [];
+    const { top: edge } = box.getBoundingClientRect();
+    for (let node = walker.nextNode() as Text | null; node;) {
+      for (const word of node.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const top = Math.round(range.getClientRects()[0]!.top - edge);
+        const row = rows.find((r) => Math.abs(r.top - top) < 4);
+        if (row) row.words.push(word[0]);
+        else rows.push({ top, words: [word[0]] });
+      }
+      node = walker.nextNode() as Text | null;
+    }
+    return rows;
+  });
+
+test(
+  "a space or a new line at a draft's end moves no word above it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const field = await openKeepRootsDraft(page, serve);
+    const words =
+      "great, let's go with the more square form. I don't have a strong view of which one is better, and the other parts of this thread can wait until later".split(
+        " ",
+      );
+    for (let end = 1; end <= words.length; end += 1) {
+      const draft = words.slice(0, end).join(" ");
+      await writeField(field, draft);
+      await rendered(page);
+      const rows = await wordRows(field);
+      expect(rows.flatMap((row) => row.words)).toEqual(words.slice(0, end));
+      await page.keyboard.press("Space");
+      await rendered(page);
+      expect(await wordRows(field), draft).toEqual(rows);
+    }
+
+    await writeField(field, words.join(" "));
+    await panelSettled(page, false);
+    const full = await wordRows(field);
+    expect(full.length).toBeGreaterThan(1);
+    await page.keyboard.press("Shift+Enter");
+    await panelSettled(page, false);
+    const opened = await wordRows(field);
+    const openedBox = await field.boundingBox();
+    expect(opened.map((row) => row.words)).toEqual(
+      full.map((row) => row.words),
+    );
+    await page.keyboard.type("S");
+    await panelSettled(page, false);
+    expect((await wordRows(field)).slice(0, full.length)).toEqual(opened);
+    expect(await field.boundingBox()).toEqual(openedBox);
+  },
+);
+
+test("a message wears the same type on its card as in the panel", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const id = appendComment(served, "Which detail should we keep?", {
+    anchor: { element: "p0" },
+  });
+  appendAgentReply(
+    served,
+    id,
+    "**Keep the evidence.** Explain how it was measured.",
+  );
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  const faces = (thread: Locator) =>
+    thread.locator(".lf-msg").evaluateAll((messages) =>
+      messages.map((message) =>
+        [".lf-msg-body", ":scope > .lf-msg-head b", ".lf-msg-meta"].map(
+          (part) => {
+            const node = message.querySelector(part);
+            if (!node) return null;
+            const s = getComputedStyle(node);
+            return [
+              s.fontFamily,
+              s.fontSize,
+              s.fontWeight,
+              s.lineHeight,
+              s.color,
+            ];
+          },
+        ),
+      ),
+    );
+  await page.locator('[data-lf-margin-for="p0"] .lf-margin-marker').click();
+  const card = page.locator(".lf-margin-preview .lf-page-thread");
+  await expect(card.locator(".lf-msg")).toHaveCount(2);
+  const anchored = await faces(card);
+  expect(anchored.flat().filter(Boolean).length).toBeGreaterThanOrEqual(4);
+  expect(await faces(await openPanelThread(page, id))).toEqual(anchored);
 });
 
 test(
@@ -875,7 +1335,9 @@ test(
     await openPage(page, (await serve(deepBand)).url);
     await resized(page, 1512, 860);
     const words = page.locator("#p40");
-    await words.evaluate((n) => scrollBy(0, n.getBoundingClientRect().top - 740));
+    await words.evaluate((n) =>
+      scrollBy(0, n.getBoundingClientRect().top - 740),
+    );
     await rendered(page);
     await words.click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
     const field = page.locator(".lf-response-control");
@@ -903,14 +1365,18 @@ for (const surface of ["anchored-comment-box", "card", "panel"] as const) {
       }
       await openPage(page, served.url);
       const words = page.locator("#p40");
-      await words.evaluate((n) => scrollBy(0, n.getBoundingClientRect().top - 300));
+      await words.evaluate((n) =>
+        scrollBy(0, n.getBoundingClientRect().top - 300),
+      );
       await rendered(page);
       let box: Locator;
       if (surface === "anchored-comment-box") {
         await words.click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
         box = page.locator(".lf-response-control");
       } else if (surface === "card") {
-        await page.locator('[data-lf-margin-for="p40"] .lf-margin-marker').click();
+        await page
+          .locator('[data-lf-margin-for="p40"] .lf-margin-marker')
+          .click();
         box = page.locator(".lf-margin-preview .lf-thread-reply leaf-text");
       } else {
         box = await pageComment(page);
@@ -929,13 +1395,18 @@ for (const surface of ["anchored-comment-box", "card", "panel"] as const) {
       // as CodeMirror's drag scroll is.
       expect(
         await page.evaluate(
-          () => new Promise<number>((done) => setTimeout(() => done(scrollY), 250)),
+          () =>
+            new Promise<number>((done) => setTimeout(() => done(scrollY), 250)),
         ),
       ).toBe(scrolled);
       // Dragged on to the window's foot, the selection still scrolls nothing.
-      await page.mouse.move(x + 1, (await page.evaluate(() => innerHeight)) - 2);
+      await page.mouse.move(
+        x + 1,
+        (await page.evaluate(() => innerHeight)) - 2,
+      );
       const afterFoot = await page.evaluate(
-        () => new Promise<number>((done) => setTimeout(() => done(scrollY), 250)),
+        () =>
+          new Promise<number>((done) => setTimeout(() => done(scrollY), 250)),
       );
       await page.mouse.up();
       expect(afterFoot).toBe(scrolled);
@@ -949,7 +1420,9 @@ test(
   async ({ page, serve }) => {
     await page.addInitScript(KEEP_ROOTS);
     await openPage(page, (await serve(LONG_PAGE)).url);
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await page.evaluate(() =>
+      scrollTo(0, document.documentElement.scrollHeight),
+    );
     await rendered(page);
     const box = await pageComment(page);
     await writeField(
@@ -968,7 +1441,9 @@ test(
           ).offsetHeight,
       );
     const tall = await contentHeight();
-    await page.getByRole("button", { name: "More room to write", exact: true }).click();
+    await page
+      .getByRole("button", { name: "More room to write", exact: true })
+      .click();
     await panelSettled(page, false);
     await rendered(page);
     expect(await contentHeight()).toBeLessThan(tall);
@@ -985,7 +1460,10 @@ test(
       page,
       (
         await serve(
-          leafPage("Compact comment", '<p id="passage">A passage to comment on.</p>'),
+          leafPage(
+            "Compact comment",
+            '<p id="passage">A passage to comment on.</p>',
+          ),
         )
       ).url,
     );
@@ -1016,7 +1494,8 @@ test(
             word.setStart(text, match.index);
             word.setEnd(text, match.index + match[0].length);
             top ??= word.getBoundingClientRect().top;
-            if (word.getBoundingClientRect().top > top + 1) return words.join(" ");
+            if (word.getBoundingClientRect().top > top + 1)
+              return words.join(" ");
             words.push(match[0]);
           }
         }
@@ -1043,7 +1522,9 @@ test(
 
       await resized(page, 346, 900);
       await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.insertText("this is a nice feature; is it in leaf, or you");
+      await page.keyboard.insertText(
+        "this is a nice feature; is it in leaf, or you",
+      );
       await press(page, "Space", "ArrowLeft");
       await rendered(page);
       expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
@@ -1086,7 +1567,10 @@ for (const [touch, threadCount] of [
       }),
       served.url,
     );
-    await page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first().click();
+    await page
+      .locator('.lf-margin-marker[data-lf-kinds~="comment"]')
+      .first()
+      .click();
     const preview = page.locator(".lf-margin-preview:not([hidden])");
     const resolve = preview.getByRole("button", { name: "Resolve thread" });
     const dismiss = preview.getByRole("button", { name: "Close thread card" });
@@ -1098,12 +1582,14 @@ for (const [touch, threadCount] of [
       ),
     ).toBe(true);
     const centers = await preview.evaluate((el) =>
-      [".lf-margin-preview-expand", ".lf-resolve", ".lf-margin-preview-close"].map(
-        (sel) => {
-          const r = el.querySelector(sel)!.getBoundingClientRect();
-          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-        },
-      ),
+      [
+        ".lf-margin-preview-expand",
+        ".lf-resolve",
+        ".lf-margin-preview-close",
+      ].map((sel) => {
+        const r = el.querySelector(sel)!.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
     );
     for (const c of centers) expectClose(c.y, centers[0]!.y, 1);
     expect(centers[0]!.x).toBeLessThan(centers[1]!.x);
@@ -1111,7 +1597,8 @@ for (const [touch, threadCount] of [
     if (threadCount === 2) {
       const row = await preview.evaluate((el) => {
         const actions = el.querySelector(".lf-margin-thread-controls")!;
-        const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+        const box = (sel: string) =>
+          el.querySelector(sel)!.getBoundingClientRect();
         const mid = (sel: string) => {
           const r = box(sel);
           return r.y + r.height / 2;
@@ -1171,7 +1658,9 @@ test(
       walk(document);
       return found;
     });
-    expect(Object.keys(sizes).some((name) => name.includes("lf-fp-search"))).toBe(true);
+    expect(
+      Object.keys(sizes).some((name) => name.includes("lf-fp-search")),
+    ).toBe(true);
     expect(Math.min(...Object.values(sizes))).toBeGreaterThanOrEqual(16);
     expect(
       await page
@@ -1224,7 +1713,8 @@ test(
     });
     expect(await page.evaluate(() => scrollY)).toBe(beforeScroll);
     expect(
-      placed.barBottom <= placed.wordsTop || placed.wordsBottom <= placed.barTop,
+      placed.barBottom <= placed.wordsTop ||
+        placed.wordsBottom <= placed.barTop,
       JSON.stringify(placed),
     ).toBe(true);
     expect(placed.barTop).toBeGreaterThanOrEqual(0);
@@ -1260,7 +1750,10 @@ test("code a page script writes and dresses is boxed and coloured", async ({
           if (code?.contains(range.startContainer)) coloured += 1;
         }
       }
-      return code?.querySelectorAll("[data-lf-pre-line]").length === 2 && coloured > 0;
+      return (
+        code?.querySelectorAll("[data-lf-pre-line]").length === 2 &&
+        coloured > 0
+      );
     }),
   );
 });
@@ -1271,7 +1764,10 @@ test("script region moves reload without leaving duplicate nodes", async ({
 }) => {
   const script =
     '<script id="page-behavior" type="module">window.pageRuns = (window.pageRuns || 0) + 1;</script>';
-  const source = leafPage("Script lifetime", '<p id="words">Original words.</p>');
+  const source = leafPage(
+    "Script lifetime",
+    '<p id="words">Original words.</p>',
+  );
   const main = source.replace("</main>", `${script}</main>`);
   const tail = source.replace("</body>", `${script}</body>`);
   const served = await serve(source.replace("</head>", `${script}</head>`));
@@ -1289,7 +1785,9 @@ test("script region moves reload without leaving duplicate nodes", async ({
     expect(nextOrigin !== origin, `revision ${revision}`).toBe(reloads);
     origin = nextOrigin;
     await expect(page.locator("#page-behavior")).toHaveCount(1);
-    expect(await page.evaluate(() => (window as ChromeTestWindow).pageRuns)).toBe(1);
+    expect(
+      await page.evaluate(() => (window as ChromeTestWindow).pageRuns),
+    ).toBe(1);
   }
   await expect(page.locator("#words")).toHaveText("Revised words.");
 });
@@ -1305,9 +1803,8 @@ for (const mode of ["overlay", "page"] as const) {
     await openPage(page, served.url);
     const entryAttr = await page.evaluate(
       () =>
-        (document.querySelector("script[data-lf-entry]") as HTMLElement).dataset[
-          "lfEntry"
-        ]!,
+        (document.querySelector("script[data-lf-entry]") as HTMLElement)
+          .dataset["lfEntry"]!,
     );
     const layer = new URL(entryAttr, page.url()).href;
     const files: Record<string, string> = {};
@@ -1319,7 +1816,9 @@ for (const mode of ["overlay", "page"] as const) {
       const dir = name.startsWith("annotation-")
         ? "runtime/annotations/annotation-overlay"
         : "runtime";
-      const answer = await page.request.get(new URL(`${dir}/${name}.css`, layer).href);
+      const answer = await page.request.get(
+        new URL(`${dir}/${name}.css`, layer).href,
+      );
       expect(answer.ok(), String(answer.status())).toBe(true);
       files[name] = await answer.text();
     }
@@ -1336,7 +1835,9 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    const carrier = (await page.locator("script[data-lf-sheets]").textContent())!;
+    const carrier = (await page
+      .locator("script[data-lf-sheets]")
+      .textContent())!;
     const selected = JSON.parse(carrier) as Record<string, string>;
     expect("annotations" in selected).toBe(mode === "overlay");
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
@@ -1379,13 +1880,18 @@ test("message Markdown reads a link scheme as the attribute resolves it", async 
     route.fulfill({ contentType: "image/png", body: png.bytes }),
   );
   await openPage(page, served.url);
-  const prose = (await openPanelThread(page, root)).locator(".lf-msg-text").first();
+  const prose = (await openPanelThread(page, root))
+    .locator(".lf-msg-text")
+    .first();
   await expect(prose).toContainText("press me blocked image beside the page");
   expect(
     await prose.evaluate((node) =>
       [...node.querySelectorAll("a")].map((link) => link.href),
     ),
-  ).toEqual(["https://example.com/?a=1&b=2", "https://example.com/?a=1&amp;b=2"]);
+  ).toEqual([
+    "https://example.com/?a=1&b=2",
+    "https://example.com/?a=1&amp;b=2",
+  ]);
   await expect(prose.locator("img")).toHaveCount(2);
   await expect(prose.locator("img").first()).toHaveAttribute(
     "alt",
@@ -1400,7 +1906,10 @@ test("message Markdown reads a link scheme as the attribute resolves it", async 
     name: "View image: A media chart",
     exact: true,
   });
-  await expect(mediaButton.locator("img")).toHaveAttribute("alt", "A media chart");
+  await expect(mediaButton.locator("img")).toHaveAttribute(
+    "alt",
+    "A media chart",
+  );
   await mediaButton.focus();
   await page.keyboard.press("Enter");
   const viewer = page.getByRole("dialog", { name: "Image viewer" });
@@ -1433,8 +1942,12 @@ test("words in a threaded page element stay selectable beside threads", async ({
   expect(await paragraph.innerText()).toContain(selected);
   await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
   await page.keyboard.press("c");
-  await expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).toBeFocused();
-  await expect(page.locator("#lf-anchored-comment-box-quote")).toContainText(selected);
+  await expect(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+  ).toBeFocused();
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toContainText(
+    selected,
+  );
 });
 
 for (const [label, surface, width, html] of [
@@ -1458,7 +1971,9 @@ for (const [label, surface, width, html] of [
     });
     const readShape = () =>
       page.evaluate(() => {
-        const main = document.querySelector("body > main")!.getBoundingClientRect();
+        const main = document
+          .querySelector("body > main")!
+          .getBoundingClientRect();
         const rail = document.querySelector("#rail")?.getBoundingClientRect();
         return [
           main.left,
@@ -1513,7 +2028,10 @@ test("a dialog a script closes stays closed", async ({ page, serve }) => {
     ".lf-page-map-dialog",
   );
   await page.locator("#image").click();
-  await closes(page.getByRole("dialog", { name: "Image viewer" }), "#lf-media-viewer");
+  await closes(
+    page.getByRole("dialog", { name: "Image viewer" }),
+    "#lf-media-viewer",
+  );
 });
 
 test("the page paints beneath Leaf and rises only through the top layer", async ({
@@ -1527,7 +2045,10 @@ test("the page paints beneath Leaf and rises only through the top layer", async 
   const drawnAt = (over: string) =>
     panel.evaluate((box, sel) => {
       const r = box.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const hit = document.elementFromPoint(
+        r.left + r.width / 2,
+        r.top + r.height / 2,
+      );
       return hit === document.querySelector(sel)
         ? "page"
         : box.contains(hit)
@@ -1566,10 +2087,16 @@ test("the page paints beneath Leaf and rises only through the top layer", async 
   await dialog.evaluate((el) => (el as HTMLDialogElement).close());
 });
 
-test("a Page Map update keeps the row the user was on", async ({ page, serve }) => {
+test("a Page Map update keeps the row the user was on", async ({
+  page,
+  serve,
+}) => {
   const fixture = leafPage(
     "Page Map place",
-    Array.from({ length: 30 }, (_, i) => `<p id="place-${i}">Target ${i}</p>`).join(""),
+    Array.from(
+      { length: 30 },
+      (_, i) => `<p id="place-${i}">Target ${i}</p>`,
+    ).join(""),
   );
   await openPage(page, (await serve(fixture)).url);
   await resized(page, 1280, 600);
@@ -1599,15 +2126,20 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
   const grown = await dialog
     .getByRole("button", { name: "Moving action", exact: true })
     .evaluate(
-      (node) => node.closest(".lf-page-map-group")!.getBoundingClientRect().height,
+      (node) =>
+        node.closest(".lf-page-map-group")!.getBoundingClientRect().height,
     );
   expect(room).toBeGreaterThan(grown);
 
   await chromeContracts.call("move", page);
-  await expect(dialog.locator(".lf-page-map-action-label-word").first()).toHaveText(
-    "Moving action",
+  await expect(
+    dialog.locator(".lf-page-map-action-label-word").first(),
+  ).toHaveText("Moving action");
+  expectClose(
+    await row.evaluate((node) => node.getBoundingClientRect().top),
+    top,
+    1,
   );
-  expectClose(await row.evaluate((node) => node.getBoundingClientRect().top), top, 1);
 });
 
 for (const aim of ["focus", "pointer"] as const) {
@@ -1634,7 +2166,10 @@ for (const aim of ["focus", "pointer"] as const) {
       await openPage(page, served.url);
       await resized(page, 1280, 600);
       await press(page, "g", "Shift+p");
-      const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+      const dialog = page.getByRole("dialog", {
+        name: "Page Map",
+        exact: true,
+      });
       await expect(dialog).toBeVisible();
       const rows = dialog.locator(".lf-page-map-action");
       const row = rows.filter({ hasText: "Question 15?" });
@@ -1651,7 +2186,9 @@ for (const aim of ["focus", "pointer"] as const) {
               node.closest(".lf-page-map-list")!.getBoundingClientRect().top,
           ),
       ).toBe(true);
-      const top = await row.evaluate((node) => node.getBoundingClientRect().top);
+      const top = await row.evaluate(
+        (node) => node.getBoundingClientRect().top,
+      );
 
       appendComment(served, "Question 14?", {
         anchor: { element: "place-14" },
@@ -1676,8 +2213,11 @@ test("a gesture's frame unsettles the rendering until it lands", async ({
 }) => {
   await openPage(
     page,
-    (await serve(leafPage("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>')))
-      .url,
+    (
+      await serve(
+        leafPage("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>'),
+      )
+    ).url,
   );
   const toggle = page.locator(".lf-fp-icon");
   await toggle.hover();
@@ -1720,7 +2260,9 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
         : PHONE_PAGE;
       const served = await serve(source);
       const page = await openPage(await browser.newPage(IPHONE_15), served.url);
-      expect(await page.evaluate(() => innerWidth)).toBe(page.viewportSize()!.width);
+      expect(await page.evaluate(() => innerWidth)).toBe(
+        page.viewportSize()!.width,
+      );
       const metas = page.locator('meta[name="viewport"]');
       await expect(metas).toHaveCount(1);
       await expect(metas).toHaveAttribute(
@@ -1738,14 +2280,20 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
         "placeholder",
         "Comment on “Paragraph one”",
       );
-      await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /.+/);
+      await expect(page.locator(PANEL)).not.toHaveAttribute(
+        "data-lf-open",
+        /.+/,
+      );
       await expect(page.locator(".lf-fp-icon")).toBeVisible();
       const box = (await comment.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(
         await page.evaluate(() => innerWidth),
       );
       await comment.tap();
-      await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /.+/);
+      await expect(page.locator(PANEL)).not.toHaveAttribute(
+        "data-lf-open",
+        /.+/,
+      );
       await expect(field).toBeFocused();
       await writeField(field, "From a phone");
       await sending(page, "the comment", () =>
@@ -1754,7 +2302,9 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
           .getByRole("button", { name: "Comment", exact: true })
           .tap(),
       );
-      const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
+      const comments = (await served.readEvents()).filter(
+        (e) => e.kind === "comment",
+      );
       expect(comments).toHaveLength(1);
       expect(comments[0]!["text"]).toBe("From a phone");
       expect((comments[0]!["anchor"] as { quote?: string }).quote).toBe(
@@ -1808,7 +2358,9 @@ for (const [keyboard, cases] of [
           await rendered(page);
           const words = page.locator("#words");
           expect((await words.boundingBox())!.y).toBe(top);
-          await words.evaluate((node) => getSelection()!.selectAllChildren(node));
+          await words.evaluate((node) =>
+            getSelection()!.selectAllChildren(node),
+          );
           await selectionField(page).tap();
           const field = page.locator(".lf-anchored-comment-box leaf-text");
           await expect(field).toBeFocused();
@@ -1824,12 +2376,14 @@ for (const [keyboard, cases] of [
             page.evaluate(() => {
               const range = document.createRange();
               range.selectNodeContents(document.querySelector("#words")!);
-              return [...range.getClientRects()].map(({ x, y, width, height }) => ({
-                foot: y + height,
-                reached:
-                  document.elementFromPoint(x + width / 2, y + height / 2)?.id ===
-                  "words",
-              }));
+              return [...range.getClientRects()].map(
+                ({ x, y, width, height }) => ({
+                  foot: y + height,
+                  reached:
+                    document.elementFromPoint(x + width / 2, y + height / 2)
+                      ?.id === "words",
+                }),
+              );
             });
           await expect
             .poll(async () =>
@@ -1890,7 +2444,8 @@ test(
         const head = question.getByRole("heading");
         await openPage(page, served.url);
         await question.evaluate(
-          (node, at) => scrollTo(0, scrollY + node.getBoundingClientRect().top - at),
+          (node, at) =>
+            scrollTo(0, scrollY + node.getBoundingClientRect().top - at),
           top,
         );
         await rendered(page);
@@ -1921,7 +2476,10 @@ test(
   },
 );
 
-for (const keyboard of ["shortens the window", "stands over the page"] as const) {
+for (const keyboard of [
+  "shortens the window",
+  "stands over the page",
+] as const) {
   test(
     `a keyboard leaves the line a link opened in view (${keyboard})`,
     { tag: "@webkit" },
@@ -1945,7 +2503,10 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
         isolatedSession.env,
       );
       const page = await openIphoneWithKeyboard(browser, served.baseUrl);
-      const editor = page.getByRole("textbox", { name: "File contents", exact: true });
+      const editor = page.getByRole("textbox", {
+        name: "File contents",
+        exact: true,
+      });
       await expect(editor).toHaveAttribute("aria-readonly", "false");
       await page.locator("#jump").tap();
       const line = editor.locator(".cm-activeLine");
@@ -1997,7 +2558,9 @@ test(
     await field.tap();
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
     await page.keyboard.insertText(
-      Array.from({ length: 16 }, (_, n) => `Line ${n + 1} of the reply.`).join("\n"),
+      Array.from({ length: 16 }, (_, n) => `Line ${n + 1} of the reply.`).join(
+        "\n",
+      ),
     );
     await rendered(page);
     const [shown, reply] = await Promise.all([
@@ -2010,7 +2573,9 @@ test(
     // Turned on its side and back, the phone leaves the window moved up behind the keyboard.
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(347, 200));
     await rendered(page);
-    expect((await page.locator(PANEL).boundingBox())!.y).toBeGreaterThanOrEqual(200);
+    expect((await page.locator(PANEL).boundingBox())!.y).toBeGreaterThanOrEqual(
+      200,
+    );
     expect(await field.boundingBox()).toMatchObject({ y: reply!.y + 200 });
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
 
@@ -2034,7 +2599,9 @@ test(
       (_, i) =>
         `Paragraph ${i + 1} of the letter runs on for long enough to wrap on a phone.`,
     );
-    const above = [...paragraphs, ...paragraphs].map((w) => `<p>${w}</p>`).join("");
+    const above = [...paragraphs, ...paragraphs]
+      .map((w) => `<p>${w}</p>`)
+      .join("");
     const served = await serve(
       leafPage(
         "Letter",
@@ -2069,14 +2636,19 @@ test(
 
     await staysClearAbove(172);
     await rendered(page);
-    expect((await page.locator(PANEL).boundingBox())!.y).toBeGreaterThanOrEqual(402);
+    expect((await page.locator(PANEL).boundingBox())!.y).toBeGreaterThanOrEqual(
+      402,
+    );
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await page.setViewportSize({ width: 402, height: 714 });
     await staysClearAbove(384);
   },
 );
 
-for (const keyboard of ["shortens the window", "stands over the page"] as const) {
+for (const keyboard of [
+  "shortens the window",
+  "stands over the page",
+] as const) {
   test(
     `shrinking a phone viewport reveals a covered anchored comment box (${keyboard})`,
     { tag: "@webkit" },
@@ -2135,14 +2707,18 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       await openAnchored("mid");
       const beforeFlip = (await frame.boundingBox())!;
       const panelH = (await panel.boundingBox())!.height;
-      expect(beforeFlip.y + beforeFlip.height).toBeGreaterThan(367 - panelH - 14);
+      expect(beforeFlip.y + beforeFlip.height).toBeGreaterThan(
+        367 - panelH - 14,
+      );
       await leave(367);
       await waitEditorClear();
       let words = (await page.locator("#mid p").boundingBox())!;
       expect(words.y + words.height).toBeLessThanOrEqual(
         Math.min(367, (await panel.boundingBox())!.y),
       );
-      expect(await page.evaluate(() => Math.round(scrollY))).toBeLessThanOrEqual(40);
+      expect(
+        await page.evaluate(() => Math.round(scrollY)),
+      ).toBeLessThanOrEqual(40);
 
       await page.keyboard.press("Escape");
       await leave(714);
@@ -2162,19 +2738,19 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
 
       await page.evaluate(() => window.scrollTo(0, 900));
       await rendered(page);
-      expect(await page.evaluate(() => Math.round(scrollY))).toBeGreaterThanOrEqual(
-        800,
-      );
+      expect(
+        await page.evaluate(() => Math.round(scrollY)),
+      ).toBeGreaterThanOrEqual(800);
       await leave(714);
-      expect(await page.evaluate(() => Math.round(scrollY))).toBeGreaterThanOrEqual(
-        800,
-      );
+      expect(
+        await page.evaluate(() => Math.round(scrollY)),
+      ).toBeGreaterThanOrEqual(800);
       await leave(367);
       await rendered(page);
       await scrollSettled(page);
-      expect(await page.evaluate(() => Math.round(scrollY))).toBeGreaterThanOrEqual(
-        800,
-      );
+      expect(
+        await page.evaluate(() => Math.round(scrollY)),
+      ).toBeGreaterThanOrEqual(800);
       drainBrowserErrors(page, { code: "moved-without-input" });
 
       await press(page, "Escape", "g", "i");
@@ -2183,7 +2759,9 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       await sending(page, "the comment", () =>
         page.locator(".lf-anchored-comment-box .lf-compose-submit").click(),
       );
-      const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
+      const comments = (await served.readEvents()).filter(
+        (e) => e.kind === "comment",
+      );
       expect(comments).toHaveLength(1);
       expect(comments[0]!["text"]).toBe("Still reachable");
     },
@@ -2204,7 +2782,9 @@ test(
     const standsOn = (height: number) =>
       expect
         .poll(async () => {
-          const { y, height: tall } = (await page.locator(PANEL).boundingBox())!;
+          const { y, height: tall } = (await page
+            .locator(PANEL)
+            .boundingBox())!;
           return height - y - tall;
         })
         .toBeCloseTo(gap, 0);
@@ -2229,7 +2809,10 @@ test(
     await standsOn(384);
     await cover(230);
     await standsOn(384);
-    expect(await chromeContracts.call("heightShown", page)).toBeCloseTo(384 / 1.7, 0);
+    expect(await chromeContracts.call("heightShown", page)).toBeCloseTo(
+      384 / 1.7,
+      0,
+    );
     await cover(330);
     await cover(385);
     await standsOn(329);
@@ -2260,7 +2843,11 @@ test(
     );
     const root = appendComment(served, "Which run was that?");
     for (let turn = 0; turn < 6; turn += 1)
-      appendAgentReply(served, root, `Turn ${turn}. ${"It ran twice. ".repeat(12)}`);
+      appendAgentReply(
+        served,
+        root,
+        `Turn ${turn}. ${"It ran twice. ".repeat(12)}`,
+      );
     const page = await openIphoneWithKeyboard(browser, served.url);
     await openPanelThread(page, root);
     const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
@@ -2272,10 +2859,15 @@ test(
       [714, 402, 330],
     ] as const) {
       await page.setViewportSize({ width, height });
-      await page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), covered);
+      await page.evaluate(
+        (by) => (window as ChromeTestWindow).__cover!(by),
+        covered,
+      );
       await expect
         .poll(async () => {
-          const { y, height: tall } = (await page.locator(PANEL).boundingBox())!;
+          const { y, height: tall } = (await page
+            .locator(PANEL)
+            .boundingBox())!;
           return y >= 0 && y + tall <= height - covered;
         })
         .toBe(true);
@@ -2347,7 +2939,9 @@ test(
   "a phone on its side shows the words being typed in a thread",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
-    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const served = await serve(
+      leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"),
+    );
     const root = appendComment(served, "Which run was that?");
     for (let turn = 1; turn < 6; turn += 1)
       served.appendEvent({
@@ -2450,7 +3044,9 @@ test(
         const seen = new Promise<Reading>((resolve) => {
           const focused = () => {
             const taken = read();
-            requestAnimationFrame(() => resolve({ rest, taken, drawn: read() }));
+            requestAnimationFrame(() =>
+              resolve({ rest, taken, drawn: read() }),
+            );
           };
           field.addEventListener("focusin", focused, { once: true });
         });
@@ -2459,7 +3055,9 @@ test(
       await field.tap();
       return reading.evaluate(({ seen }) => seen);
     };
-    const middle = await page.evaluate(() => Math.floor(screen.height * 0.44) / 2);
+    const middle = await page.evaluate(
+      () => Math.floor(screen.height * 0.44) / 2,
+    );
     const panel = page
       .locator(".lf-floating-panel leaf-text")
       .filter({ visible: true });
@@ -2467,14 +3065,18 @@ test(
     await writeField(panel, "A line.");
     await rendered(page);
     const short = await tapped(panel);
-    expect(short.rest.middle, "a field below the keyboard's top").toBeGreaterThan(
-      middle * 2,
-    );
+    expect(
+      short.rest.middle,
+      "a field below the keyboard's top",
+    ).toBeGreaterThan(middle * 2);
     expect(short.taken.middle).toBeCloseTo(middle, 0);
     expect(short.taken.caret).toBeCloseTo(short.rest.caret, 0);
     expect(short.drawn.middle).toBeCloseTo(short.rest.middle, 0);
 
-    await writeField(panel, `${"A line of a long draft.\n\n".repeat(40)}Its end.`);
+    await writeField(
+      panel,
+      `${"A line of a long draft.\n\n".repeat(40)}Its end.`,
+    );
     await rendered(page);
     const long = await tapped(panel);
     expect(
@@ -2515,9 +3117,9 @@ test(
     });
     expect(again).toBe(once);
     await rendered(page);
-    expect(await panel.evaluate((node) => (node as HTMLElement).style.transform)).toBe(
-      "",
-    );
+    expect(
+      await panel.evaluate((node) => (node as HTMLElement).style.transform),
+    ).toBe("");
 
     const inline = await tapped(page.locator("#inline"));
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
@@ -2625,7 +3227,10 @@ test(
   "sending a comment leaves the page where it stood",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
-    const lines = Array.from({ length: 40 }, (_, i) => `<p id="p${i}">Line ${i}.</p>`);
+    const lines = Array.from(
+      { length: 40 },
+      (_, i) => `<p id="p${i}">Line ${i}.</p>`,
+    );
     const page = await openIphoneWithKeyboard(
       browser,
       (await serve(leafPage("Phone", lines.join("")))).url,
@@ -2645,7 +3250,9 @@ test(
               const panel = document.querySelector(".lf-floating-panel")!;
               // Once the next frame is drawn.
               requestAnimationFrame(() =>
-                setTimeout(() => heard(panel.getBoundingClientRect().top < 384)),
+                setTimeout(() =>
+                  heard(panel.getBoundingClientRect().top < 384),
+                ),
               );
             },
             { once: true },
@@ -2684,7 +3291,11 @@ test(
             "pointerdown",
             () => {
               (window as ChromeTestWindow).__cover!(300);
-              heard(document.documentElement.style.getPropertyValue("--lf-keyboard"));
+              heard(
+                document.documentElement.style.getPropertyValue(
+                  "--lf-keyboard",
+                ),
+              );
             },
             { once: true },
           ),
@@ -2708,7 +3319,11 @@ test(
           document.addEventListener(
             "click",
             () =>
-              heard(document.documentElement.style.getPropertyValue("--lf-keyboard")),
+              heard(
+                document.documentElement.style.getPropertyValue(
+                  "--lf-keyboard",
+                ),
+              ),
             { capture: true, once: true },
           ),
         ),
@@ -2723,10 +3338,14 @@ test(
     await rewrite.tap();
     await writeField(rewrite, "Is this one wrong?");
     await rendered(page);
-    await page.evaluate(() => ((window as ChromeTestWindow).__releaseLate = true));
+    await page.evaluate(
+      () => ((window as ChromeTestWindow).__releaseLate = true),
+    );
     await view.locator(".lf-msg-edit-save").tap();
     await expect(view.locator(".lf-msg-editor")).toHaveCount(0);
-    await expect(view.locator(".lf-msg").first()).toContainText("Is this one wrong?");
+    await expect(view.locator(".lf-msg").first()).toContainText(
+      "Is this one wrong?",
+    );
   },
 );
 
@@ -2734,7 +3353,9 @@ test(
   "Save takes a tap at a thread's end while the keyboard is up",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
-    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const served = await serve(
+      leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"),
+    );
     const root = appendComment(served, "Which run was that?");
     for (let turn = 1; turn < 8; turn += 1)
       served.appendEvent({
@@ -2770,7 +3391,9 @@ test(
   "a tap on the panel lands while the user types in it over the keyboard",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
-    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const served = await serve(
+      leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"),
+    );
     const root = appendComment(served, "Which run was that?");
     const page = await openIphoneWithKeyboard(browser, served.url);
     const panel = page.locator(PANEL);
@@ -2800,7 +3423,10 @@ test(
   "the last lines of a page come out from behind the keyboard",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
-    const lines = Array.from({ length: 30 }, (_, i) => `<p>Line ${i}.</p>`).join("");
+    const lines = Array.from(
+      { length: 30 },
+      (_, i) => `<p>Line ${i}.</p>`,
+    ).join("");
     const draft = `<lf-draft id="last"><pre>The last words here.</pre></lf-draft>`;
     const page = await openIphoneWithKeyboard(
       browser,
@@ -2867,7 +3493,9 @@ test(
     );
     // Safari's Page Zoom lays the page out in fewer pixels, all of them shown.
     await page.evaluate(() => {
-      Object.defineProperty(VisualViewport.prototype, "scale", { get: () => 1.25 });
+      Object.defineProperty(VisualViewport.prototype, "scale", {
+        get: () => 1.25,
+      });
     });
     const field = page
       .locator(".lf-floating-panel leaf-text")
@@ -2877,8 +3505,8 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     await page.waitForFunction(
       () =>
-        document.querySelector(".lf-floating-panel")!.getBoundingClientRect().bottom <=
-        384,
+        document.querySelector(".lf-floating-panel")!.getBoundingClientRect()
+          .bottom <= 384,
     );
   },
 );
@@ -2918,7 +3546,10 @@ test(
   async ({ browser, serve }) => {
     const served = await serve(PHONE_PAGE);
     const page = await openPage(
-      await browser.newPage({ hasTouch: true, viewport: { width: 754, height: 276 } }),
+      await browser.newPage({
+        hasTouch: true,
+        viewport: { width: 754, height: 276 },
+      }),
       served.url,
     );
 
@@ -2929,27 +3560,44 @@ test(
         const caretHit = cb
           ? document.elementFromPoint(cb.left, (cb.top + cb.bottom) / 2)
           : null;
-        const sendEl = document.querySelector(".lf-fp-field .lf-compose-submit");
+        const sendEl = document.querySelector(
+          ".lf-fp-field .lf-compose-submit",
+        );
         const sb = sendEl?.getBoundingClientRect();
         const sendHit = sb
-          ? document.elementFromPoint(sb.left + sb.width / 2, sb.top + sb.height / 2)
+          ? document.elementFromPoint(
+              sb.left + sb.width / 2,
+              sb.top + sb.height / 2,
+            )
           : null;
         return {
           caretTop: cb?.top ?? null,
           caretBottom: cb?.bottom ?? null,
-          caretHit: Boolean(caretHit && (caretHit === lt || lt.contains(caretHit))),
+          caretHit: Boolean(
+            caretHit && (caretHit === lt || lt.contains(caretHit)),
+          ),
           sendTop: sb?.top ?? null,
           sendBottom: sb?.bottom ?? null,
           sendHit: Boolean(
-            sendHit && sendEl && (sendHit === sendEl || sendEl.contains(sendHit)),
+            sendHit &&
+            sendEl &&
+            (sendHit === sendEl || sendEl.contains(sendHit)),
           ),
         };
       });
-      expect(reading.caretTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
-      expect(reading.caretBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.caretTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(
+        -0.5,
+      );
+      expect(reading.caretBottom, JSON.stringify(reading)).toBeLessThanOrEqual(
+        41.5,
+      );
       expect(reading.caretHit, JSON.stringify(reading)).toBe(true);
-      expect(reading.sendTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
-      expect(reading.sendBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.sendTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(
+        -0.5,
+      );
+      expect(reading.sendBottom, JSON.stringify(reading)).toBeLessThanOrEqual(
+        41.5,
+      );
       expect(reading.sendHit, JSON.stringify(reading)).toBe(true);
     };
 
@@ -3015,11 +3663,15 @@ test(
     );
 
     const page = await openPage(
-      await browser.newPage({ viewport: { width: 754, height: 276 }, hasTouch: true }),
+      await browser.newPage({
+        viewport: { width: 754, height: 276 },
+        hasTouch: true,
+      }),
       longServed.url,
     );
     const view = page.locator(".lf-fp-view");
-    const viewHeight = () => view.evaluate((el) => el.getBoundingClientRect().height);
+    const viewHeight = () =>
+      view.evaluate((el) => el.getBoundingClientRect().height);
 
     await test.step("turning sideways to upright expands Questions and keeps its scroll place", async () => {
       await page.locator(".lf-fp-icon").tap();
@@ -3072,7 +3724,9 @@ test(
         clientHeight: el.clientHeight,
       }));
       expect(upright.height).toBeGreaterThan(220);
-      expect(upright.scrollHeight).toBeLessThanOrEqual(upright.clientHeight + 1);
+      expect(upright.scrollHeight).toBeLessThanOrEqual(
+        upright.clientHeight + 1,
+      );
 
       await resized(page, 754, 698);
       await rendered(page);
@@ -3181,7 +3835,10 @@ for (const [surface, scheme] of [
             return [
               name,
               Object.fromEntries(
-                [...face, "font-size"].map((p) => [p, style.getPropertyValue(p)]),
+                [...face, "font-size"].map((p) => [
+                  p,
+                  style.getPropertyValue(p),
+                ]),
               ),
             ];
           }),
@@ -3208,9 +3865,13 @@ for (const [surface, scheme] of [
     const findEditor = (node: CdpDomNode): CdpDomNode | null => {
       const attrs = node.attributes ?? [];
       for (let i = 0; i < attrs.length; i += 2) {
-        if (attrs[i] === "id" && attrs[i + 1] === "draft-face-editor") return node;
+        if (attrs[i] === "id" && attrs[i + 1] === "draft-face-editor")
+          return node;
       }
-      for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
+      for (const child of [
+        ...(node.children ?? []),
+        ...(node.shadowRoots ?? []),
+      ]) {
         const hit = findEditor(child);
         if (hit) return hit;
       }
@@ -3226,7 +3887,9 @@ for (const [surface, scheme] of [
       const { computedStyle } = (await cdp.send("CSS.getComputedStyleForNode", {
         nodeId,
       })) as { computedStyle: readonly { name: string; value: string }[] };
-      const style = Object.fromEntries(computedStyle.map((e) => [e.name, e.value]));
+      const style = Object.fromEntries(
+        computedStyle.map((e) => [e.name, e.value]),
+      );
       draft[name] = Object.fromEntries(
         [...FACE, "font-size"].map((prop) => [prop, style[prop]!]),
       );
@@ -3245,21 +3908,34 @@ for (const [surface, scheme] of [
       for (const name of Object.keys(FACES)) {
         if (name === "heading" || name === "code block") continue;
         faceMap[name]!["font-size"] =
-          Math.round((px(String(faceMap[name]!["font-size"])) / px(base)) * 1000) /
-          1000;
+          Math.round(
+            (px(String(faceMap[name]!["font-size"])) / px(base)) * 1000,
+          ) / 1000;
       }
     }
     expect(draft).toEqual(sentNormalized);
   });
 }
 
-test("a draft nests its blocks as its sent message does", async ({ page, serve }) => {
+test("a draft nests its blocks as its sent message does", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(LONG_PAGE);
   const root = appendComment(served, NESTED, { anchor: { element: "p0" } });
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
-  const words = ["alpha", "beta", "gamma", "delta", "zeta", "omega", "kappa", "lambda"];
+  const words = [
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "zeta",
+    "omega",
+    "kappa",
+    "lambda",
+  ];
   const sent = await readWordsAndRules(
     view.locator(".lf-msg-text").first(),
     words,
@@ -3271,7 +3947,10 @@ test("a draft nests its blocks as its sent message does", async ({ page, serve }
   expectPlacementsMatch(await readWordsAndRules(box, words, true), sent, words);
 });
 
-test("a draft draws what its message shows for the source", async ({ page, serve }) => {
+test("a draft draws what its message shows for the source", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(LONG_PAGE);
   const root = appendComment(served, SPELLED, { anchor: { element: "p0" } });
   await page.addInitScript(KEEP_ROOTS);
@@ -3296,7 +3975,9 @@ test("a draft draws what its message shows for the source", async ({ page, serve
       const content = (window as ChromeTestWindow)
         .__lfRoots!.get(el)!
         .querySelector(".cm-content")!;
-      const r = content.querySelector("input[type=checkbox]")!.getBoundingClientRect();
+      const r = content
+        .querySelector("input[type=checkbox]")!
+        .getBoundingClientRect();
       const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
       return [
         x,
@@ -3360,7 +4041,9 @@ test(
         for (const key of keys) {
           await page.keyboard.press(key);
           landed.push(
-            await field.evaluate((el) => (el as HTMLTextAreaElement).selectionStart),
+            await field.evaluate(
+              (el) => (el as HTMLTextAreaElement).selectionStart,
+            ),
           );
           await rendered(page);
           expectListClose(await readStill(field), still, 0.5, landed);
@@ -3391,7 +4074,9 @@ test(
             .querySelectorAll(".cm-line"),
         ].map(
           (line) =>
-            !line.querySelector(".lf-md-quote-marker")!.matches(".lf-md-unseen"),
+            !line
+              .querySelector(".lf-md-quote-marker")!
+              .matches(".lf-md-unseen"),
         ),
       );
     const seen = [await readShown()];
@@ -3474,7 +4159,10 @@ test(
           expectListClose(await readStill(field), still, 0.5, landed);
         }
         expect(landed.map(([line]) => line)).toEqual(
-          Array.from({ length: lines.length - 1 }, (_, i) => lines.length - 2 - i),
+          Array.from(
+            { length: lines.length - 1 },
+            (_, i) => lines.length - 2 - i,
+          ),
         );
         const reversed = lines.slice(0, -1).reverse();
         for (let i = 0; i < landed.length; i += 1) {
@@ -3565,9 +4253,13 @@ test(
           const focus = () => [sel.focusNode, sel.focusOffset] as const;
           const before = focus();
           const heard = new Promise<void>((done) =>
-            document.addEventListener("selectionchange", () => setTimeout(done), {
-              once: true,
-            }),
+            document.addEventListener(
+              "selectionchange",
+              () => setTimeout(done),
+              {
+                once: true,
+              },
+            ),
           );
           sel.modify("move", "backward", "lineboundary");
           if (focus().some((v, i) => v !== before[i])) await heard;
@@ -3613,15 +4305,19 @@ test(
       for (const source of ["- First line", "> First line"]) {
         await writeField(field, source);
         await selectRange(8, 8);
-        expect(await pressed([ROW_START, ROW_START, ROW_START]), source).toEqual([
-          2, 0, 0,
-        ]);
+        expect(
+          await pressed([ROW_START, ROW_START, ROW_START]),
+          source,
+        ).toEqual([2, 0, 0]);
       }
     });
   },
 );
 
-test("a new line in an open fence starts in its code", async ({ page, serve }) => {
+test("a new line in an open fence starts in its code", async ({
+  page,
+  serve,
+}) => {
   const field = await openKeepRootsDraft(page, serve);
   const readLastLine = () =>
     field.evaluate((box) => {
@@ -3669,7 +4365,9 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
             (el) => (el as HTMLTextAreaElement).value,
           );
           await page.keyboard.press("Shift+Enter");
-          const after = await field.evaluate((el) => (el as HTMLTextAreaElement).value);
+          const after = await field.evaluate(
+            (el) => (el as HTMLTextAreaElement).value,
+          );
           for (let i = 0; i < after.length - before.length - 1; i += 1) {
             await page.keyboard.press("Shift+ArrowLeft");
           }
@@ -3720,9 +4418,19 @@ test(
     await press(page, "F9", "ControlOrMeta+v");
     const code = "it says:\n\n```\nRead access\nRead and write";
     await expect(field).toHaveJSProperty("value", code);
-    await press(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
+    await press(
+      page,
+      "ArrowUp",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowDown",
+    );
     await page.keyboard.type("is it admin?");
-    await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
+    await expect(field).toHaveJSProperty(
+      "value",
+      `${code}\n\`\`\`\nis it admin?`,
+    );
     await press(page, "ControlOrMeta+a", "Backspace");
     await writeField(field, "```\ncode");
     await page.keyboard.type("```after");
@@ -3779,7 +4487,9 @@ test("words on a fence's opening line show in the draft and the message", async 
       .querySelectorAll(".cm-line");
     const leftOf = (line: Element) => {
       const range = document.createRange();
-      const node = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!;
+      const node = document
+        .createTreeWalker(line, NodeFilter.SHOW_TEXT)
+        .nextNode()!;
       range.setStart(node, 0);
       range.setEnd(node, 1);
       return range.getBoundingClientRect().left;
@@ -3792,7 +4502,9 @@ test("words on a fence's opening line show in the draft and the message", async 
   });
   expectClose(one, two, 0.5);
   expect(padding).toBeGreaterThan(0);
-  await sending(page, "Read access to code", () => page.keyboard.press("Enter"));
+  await sending(page, "Read access to code", () =>
+    page.keyboard.press("Enter"),
+  );
   await expect(page.locator(".lf-msg-body pre code").last()).toHaveText(
     "Read access to code\n    Read and write\n",
   );

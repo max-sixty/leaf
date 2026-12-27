@@ -1,5 +1,5 @@
-/** Thin Playwright/CDP wrapper over the canonical focus-ring reader in
- *  `dev/leaf_dev/in_page/focus_rings.ts` (shared with `dev/leaf_dev/rings.py`). */
+/** The focus-ring reader for browser tests and `leaf-dev stills`, over
+ *  `dev/leaf_dev/in_page/focus_rings.ts`. */
 import { type CDPSession, expect, type Locator, type Page } from "playwright/test";
 import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
 import { openDevtools } from "./actions.ts";

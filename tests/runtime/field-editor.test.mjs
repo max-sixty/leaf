@@ -80,7 +80,8 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
       const view = {
         state,
         dispatch(transaction) {
-          view.state = transaction.state ?? view.state.update(transaction).state;
+          view.state =
+            transaction.state ?? view.state.update(transaction).state;
         },
       };
       for (const binding of state.facet(keymap).flat())
@@ -120,7 +121,9 @@ async function draftField(source, caret = source.length, body = false) {
     },
     moveByChar(range, forward) {
       const head = range.head + (forward ? 1 : -1);
-      return EditorSelection.cursor(Math.max(0, Math.min(head, view.state.doc.length)));
+      return EditorSelection.cursor(
+        Math.max(0, Math.min(head, view.state.doc.length)),
+      );
     },
     moveVertically(range, forward) {
       const { doc } = view.state;
@@ -159,7 +162,7 @@ async function draftField(source, caret = source.length, body = false) {
     view,
     press,
     // Keys as the browser tests write them: Enter as `↵`, Shift+Enter as `⏎`,
-    // Backspace as `⌫`, Delete as `⌦`, the vertical arrows as `↑` and `↓`, and undo as `↶`.
+    // Backspace as `⌫`, Delete as `⌦`, the vertical arrows as `↑` and `↓`, Tab as `⇥`, and undo as `↶`.
     /** @param {string} keys */
     type(keys) {
       const named = {
@@ -169,6 +172,7 @@ async function draftField(source, caret = source.length, body = false) {
         "⌦": "Delete",
         "↑": "ArrowUp",
         "↓": "ArrowDown",
+        "⇥": "Tab",
         "↶": "Mod-z",
       };
       for (const key of keys)
@@ -202,7 +206,11 @@ test("a fence is left by typing its marks, or by Down from the draft's last line
     ["Down in an item", "- ```⏎x↓b", "- ```\n  x\n  ```\n  b"],
     ["a shorter run stays code", "````⏎x```", "````\nx```"],
     ["blank lines stay in the code", "```⏎a⏎⏎⏎b", "```\na\n\n\nb"],
-    ["marks amid a closed fence stay code", "```⏎a⏎b⏎```↑↑```", "```\na```\nb\n```"],
+    [
+      "marks amid a closed fence stay code",
+      "```⏎a⏎b⏎```↑↑```",
+      "```\na```\nb\n```",
+    ],
     ["going back through the closing marks", "```⏎a```⌫", "```\na\n``"],
     ["one undo takes Down back", "```⏎a↓↶", "```\na"],
     ["one undo takes the closing marks back", "```⏎a```↶", "```\na``"],
@@ -212,12 +220,40 @@ test("a fence is left by typing its marks, or by Down from the draft's last line
   }
 });
 
+test("Shift+Enter begins each line in the containers the message reads it in", async () => {
+  for (const [name, keys, expected] of [
+    ["a fence in a quote", "> ```⏎x⏎```⏎after", "> ```\n> x\n> ```\n> after"],
+    [
+      "a fence in an item",
+      "- a⏎```⏎x⏎```⏎more",
+      "- a\n- ```\n  x\n  ```\n  more",
+    ],
+    ["leaving a list", "- a⏎⏎b", "- a\n\nb"],
+    ["leaving a quote", "> a⏎⏎b", "> a\n\nb"],
+    ["leaving a nested quote", "> > a⏎⏎b", "> > a\n>\n> b"],
+    ["outdenting a nested item", "1. a⏎b⏎⇥c⏎⏎d", "1. a\n2. b\n   1. c\n3. d"],
+    ["leaving a list, then its quote", "> - a⏎⏎⏎x", "> - a\n\nx"],
+    ["continuing a task", "- [ ] a⏎b", "- [ ] a\n- [ ] b"],
+    ["leaving a task list", "- [ ] a⏎⏎b", "- [ ] a\n\nb"],
+  ]) {
+    const field = await draftField("");
+    assert.equal(field.type(keys), expected, name);
+  }
+  const split = await draftField("- one two", "- one ".length);
+  assert.equal(split.type("⏎"), "- one \n- two", "splitting an item");
+});
+
 test("a paste keeps a fence's marks and its containers", async () => {
   for (const [name, source, pasted, expected] of [
     ["after the opening marks", "```", "one\ntwo", "```\none\ntwo"],
     ["after the opening marks, one word", "```", "one", "```\none"],
     ["after a language", "```python", "x = 1", "```python\nx = 1"],
-    ["after the closing marks", "```\ncode\n```", "after", "```\ncode\n```\nafter"],
+    [
+      "after the closing marks",
+      "```\ncode\n```",
+      "after",
+      "```\ncode\n```\nafter",
+    ],
     ["among the words on the opening line", "```a b ", "c", "```a b c"],
     ["in the code", "```\ncode", " more", "```\ncode more"],
     ["in a quote", "> ```", "one\ntwo", "> ```\n> one\n> two"],
@@ -260,7 +296,12 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
       "Open **daily** in *May*, see [menu](https://a.example/)",
     ],
     ["a list", "", list, "- Soup\n- Bread\n  - rye"],
-    ["a numbered list", "", '<ol start="3"><li>c</li><li>d</li></ol>', "3. c\n4. d"],
+    [
+      "a numbered list",
+      "",
+      '<ol start="3"><li>c</li><li>d</li></ol>',
+      "3. c\n4. d",
+    ],
     ["a list after words", "We sell:", list, null],
     [
       "a paragraph after words",
@@ -339,9 +380,16 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
   }
   const at = async (source, anchor, head, html) => {
     const { state } = (await draftField(source)).view;
-    return pastedMarkdown(state.update({ selection: { anchor, head } }).state, html);
+    return pastedMarkdown(
+      state.update({ selection: { anchor, head } }).state,
+      html,
+    );
   };
-  assert.equal(await at("Before words", 0, 0, list), null, "a list before words");
+  assert.equal(
+    await at("Before words", 0, 0, list),
+    null,
+    "a list before words",
+  );
   assert.equal(
     await at("- a\n- b", 0, 7, list),
     "- Soup\n- Bread\n  - rye",
@@ -371,7 +419,9 @@ const CODE = [false, true].flatMap((pasted) =>
 );
 const DRAFTS = ["", "> ", "- "].flatMap((container) => {
   const last = [PROSE, ...CODE];
-  const left = CODE.flatMap((code) => LEAVE.map((leave) => ({ ...code, leave })));
+  const left = CODE.flatMap((code) =>
+    LEAVE.map((leave) => ({ ...code, leave })),
+  );
   return [
     ...last.map((block) => ({ container, blocks: [block] })),
     ...[PROSE, ...left].flatMap((block) =>
@@ -395,7 +445,8 @@ function keysOf({ container, blocks }) {
     else steps.push({ keys: block.lines.map((line) => `⏎${line}`).join("") });
     if (!next) return;
     // Backticks typed after closing marks lengthen them, so a new block starts a line.
-    const leave = block.leave === "```" && next.kind === "code" ? "```⏎" : block.leave;
+    const leave =
+      block.leave === "```" && next.kind === "code" ? "```⏎" : block.leave;
     steps.push({ keys: leave });
   });
   return steps;
@@ -418,13 +469,17 @@ function sentBlocks(source, renderMarkdown) {
   const body = document.createElement("div");
   body.innerHTML = renderMarkdown(source);
   for (const br of body.querySelectorAll("br")) br.replaceWith("\n");
-  const holders = body.querySelectorAll(":scope > blockquote, :scope > ul > li");
+  const holders = body.querySelectorAll(
+    ":scope > blockquote, :scope > ul > li",
+  );
   const blocks = [];
   for (const holder of holders.length ? holders : [body]) {
     // A tight list item holds its words with no paragraph around them.
     for (const node of holder.childNodes) {
       const code = node.nodeName === "PRE";
-      const text = code ? node.textContent.replace(/\n$/, "") : node.textContent.trim();
+      const text = code
+        ? node.textContent.replace(/\n$/, "")
+        : node.textContent.trim();
       if (code || text) blocks.push({ kind: code ? "code" : "prose", text });
     }
   }
@@ -444,7 +499,8 @@ test("what a draft's keys meant is what its message holds", async () => {
     let source = "";
     try {
       for (const step of steps)
-        source = "paste" in step ? field.paste(step.paste) : field.type(step.keys);
+        source =
+          "paste" in step ? field.paste(step.paste) : field.type(step.keys);
     } catch (error) {
       assert.fail(`${keys}\nthrew ${error.stack}`);
     }
@@ -517,7 +573,12 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["mid-line", "Alpha ▏bravo.", enter("Enter"), "Alpha \n▏bravo."],
     ["at a paragraph's end", "Alpha.▏", enter("Enter"), "Alpha.\n▏"],
     ["twice", "Alpha.▏", enter("Enter", "Enter"), "Alpha.\n\n▏"],
-    ["within bold words", "**Alpha ▏bravo**", enter("Enter"), "**Alpha \n▏bravo**"],
+    [
+      "within bold words",
+      "**Alpha ▏bravo**",
+      enter("Enter"),
+      "**Alpha \n▏bravo**",
+    ],
     [
       "below an indented line",
       "Dear:\n  1 Elm▏",
@@ -532,12 +593,32 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["in a done task", "- [x] Alpha▏", enter("Enter"), "- [x] Alpha\n- [ ] ▏"],
     ["on an item's second line", "- A\n  B▏", enter("Enter"), "- A\n  B\n- ▏"],
     ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n\n▏"],
-    ["Shift+Enter in an item", "- A▏\n- B", enter("Shift-Enter"), "- A\n  ▏\n- B"],
+    [
+      "Shift+Enter in an item",
+      "- A▏\n- B",
+      enter("Shift-Enter"),
+      "- A\n  ▏\n- B",
+    ],
     // Before an item's first words there is no line of it to break, so both begin an item.
-    ["Shift+Enter at an item's words", "- ▏A", enter("Shift-Enter"), "- \n- ▏A"],
-    ["Shift+Enter in a line", "Alpha ▏bravo.", enter("Shift-Enter"), "Alpha \n▏bravo."],
+    [
+      "Shift+Enter at an item's words",
+      "- ▏A",
+      enter("Shift-Enter"),
+      "- \n- ▏A",
+    ],
+    [
+      "Shift+Enter in a line",
+      "Alpha ▏bravo.",
+      enter("Shift-Enter"),
+      "Alpha \n▏bravo.",
+    ],
     // Before a heading's words the line goes above its `#`, and the caret with it.
-    ["at a heading's words", "A\n\n# ▏Title", enter("Enter"), "A\n\n▏\n# Title"],
+    [
+      "at a heading's words",
+      "A\n\n# ▏Title",
+      enter("Enter"),
+      "A\n\n▏\n# Title",
+    ],
     ["at a quoted heading's", "> # ▏Title", enter("Enter"), "> ▏\n> # Title"],
     ["among a heading's words", "# Ti▏tle", enter("Enter"), "# Ti\n▏tle"],
     ["at a heading's end", "# Title▏\n\nA", enter("Enter"), "# Title\n▏\n\nA"],
@@ -564,7 +645,10 @@ test("a backslash a person types stays where they typed it", async () => {
     [true, "↵"],
     [false, "⏎"],
   ])) {
-    for (const typed of ["Look in C:\\temp\\\nThen", "Look in C:\\temp\\\n\nThen"]) {
+    for (const typed of [
+      "Look in C:\\temp\\\nThen",
+      "Look in C:\\temp\\\n\nThen",
+    ]) {
       const field = await draftField("", 0, body);
       assert.equal(field.type(typed.replaceAll("\n", key)), typed);
     }
@@ -626,7 +710,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ],
     ["a heading's below a paragraph", "Para.\n# Title", 8, "⌫", "Para.\nTitle"],
     ["then typing joins its words", "Para.\n# Title", 8, "⌫Q", "Para.\nQTitle"],
-    ["a heading directly above a paragraph", "# Title\nBody.", 2, "⌫", "Title\nBody."],
+    [
+      "a heading directly above a paragraph",
+      "# Title\nBody.",
+      2,
+      "⌫",
+      "Title\nBody.",
+    ],
     [
       "a heading between two paragraphs",
       "Para.\n# Title\nBody.",
@@ -649,10 +739,22 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "- Title\n  Body.",
     ],
     ["loose bullet item 2nd", "- A\n\n- B", 7, "⌫", "- A\n\nB"],
-    ["loose bullet item middle of 3", "- A\n\n- B\n\n- C", 7, "⌫", "- A\n\nB\n\n- C"],
+    [
+      "loose bullet item middle of 3",
+      "- A\n\n- B\n\n- C",
+      7,
+      "⌫",
+      "- A\n\nB\n\n- C",
+    ],
     ["bullet after empty bullet", "- \n- B", 5, "⌫", "- \nB"],
     ["bullet after empty bullet twice", "- \n- B", 5, "⌫⌫", "B"],
-    ["nested bullet un-bullets into parent item", "- A\n  - B", 8, "⌫", "- A\n  B"],
+    [
+      "nested bullet un-bullets into parent item",
+      "- A\n  - B",
+      8,
+      "⌫",
+      "- A\n  B",
+    ],
     [
       "multi-line bullet un-indents continuation",
       "- A\n- B1\n  B2",
@@ -660,7 +762,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌫",
       "- A\nB1\nB2",
     ],
-    ["item holding nested child lifts both", "- A\n- B\n  - C", 6, "⌫", "- A\nB\n- C"],
+    [
+      "item holding nested child lifts both",
+      "- A\n- B\n  - C",
+      6,
+      "⌫",
+      "- A\nB\n- C",
+    ],
     [
       "item holding second paragraph lifts both",
       "- A\n- B\n\n  more",
@@ -675,7 +783,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌫",
       "- A\n  - x\n  y\n  - z",
     ],
-    ["Home then Backspace keeps caret before words", "- A\n- B", 4, "⌫x", "- A\nxB"],
+    [
+      "Home then Backspace keeps caret before words",
+      "- A\n- B",
+      4,
+      "⌫x",
+      "- A\nxB",
+    ],
     ["empty 2nd para in item at EOF", "- A\n\n  ", 7, "⌫", "- A\n"],
     [
       "loose task item 2nd strips box then bullet",
@@ -705,9 +819,21 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["the innermost marker first", "> - item", 4, "⌫", "> item"],
     ["a task's box", "- [ ] task", 6, "⌫", "- task"],
     ["an item's above a paragraph", "- B\n\nC", 2, "⌫", "B\n\nC"],
-    ["a later paragraph in a quote un-quotes first", "> a\n>\n> b", 8, "⌫", "> a\n\nb"],
+    [
+      "a later paragraph in a quote un-quotes first",
+      "> a\n>\n> b",
+      8,
+      "⌫",
+      "> a\n\nb",
+    ],
     ["then joins the paragraph before", "> a\n>\n> b", 8, "⌫⌫", "> a\nb"],
-    ["quote middle para un-quotes", "> A\n>\n> B\n>\n> C", 8, "⌫", "> A\n\nB\n\n> C"],
+    [
+      "quote middle para un-quotes",
+      "> A\n>\n> B\n>\n> C",
+      8,
+      "⌫",
+      "> A\n\nB\n\n> C",
+    ],
     [
       "quote multi-line 2nd para un-quotes whole",
       "> A\n>\n> B1\n> B2\n>\n> C",
@@ -729,7 +855,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌫⌫",
       "> > A\n\nB",
     ],
-    ["nested quote with lazy continuation", "> > Deep\nNext", 4, "⌫", "> Deep\nNext"],
+    [
+      "nested quote with lazy continuation",
+      "> > Deep\nNext",
+      4,
+      "⌫",
+      "> Deep\nNext",
+    ],
     ["quote empty middle line un-quotes", "> A\n> \n> B", 6, "⌫", "> A\n\n> B"],
     ["quoted tight list item 2nd", "> - A\n> - B", 10, "⌫", "> - A\n> B"],
     ["quoted loose list item 2nd", "> - A\n>\n> - B", 12, "⌫", "> - A\n>\n> B"],
@@ -747,12 +879,24 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌫",
       "> ```\n> x\n> ```",
     ],
-    ["a blank line the field draws goes first", "a\n\n\n\nb", 5, "⌫", "a\n\n\nb"],
+    [
+      "a blank line the field draws goes first",
+      "a\n\n\n\nb",
+      5,
+      "⌫",
+      "a\n\n\nb",
+    ],
     ["a new item goes whole", "- second\n- ", 11, "⌫", "- second"],
     ["an empty item above goes whole", "- \n\nWords", 4, "⌫", "- \nWords"],
     ["a draft's only, empty item goes whole", "- ", 2, "⌫", ""],
     ["Delete on an empty quote line", "> \nTitle\n===", 2, "⌦", "Title\n==="],
-    ["Delete before an empty quote above a rule", "A\n>\n---", 1, "⌦", "A\n---"],
+    [
+      "Delete before an empty quote above a rule",
+      "A\n>\n---",
+      1,
+      "⌦",
+      "A\n---",
+    ],
     ["a line's last letter alone", "Alpha\\\nb", 8, "⌫", "Alpha\\\n"],
     // Delete does the same to the block after.
     [
@@ -780,7 +924,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["Delete before a new item", "- A\n- \n- C", 3, "⌦", "- A\n- C"],
     ["Delete on a first, empty item", "- \n- B", 2, "⌦", "- B"],
     ["Delete on an empty item above a space", "- \n ", 2, "⌦", " "],
-    ["not where two lists would join", "1. a\n> \n1. b", 7, "⌦", "1. a\n> \n1. b"],
+    [
+      "not where two lists would join",
+      "1. a\n> \n1. b",
+      7,
+      "⌦",
+      "1. a\n> \n1. b",
+    ],
     [
       "Delete joins a paragraph's first line to a heading",
       "# A\nB\nC",
@@ -788,7 +938,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌦",
       "# AB\nC",
     ],
-    ["Backspace at a quoted item below an item", "- A\n> - B", 8, "⌫", "- A\n> B"],
+    [
+      "Backspace at a quoted item below an item",
+      "- A\n> - B",
+      8,
+      "⌫",
+      "- A\n> B",
+    ],
     // Code, its fence and a rule stay whole.
     ["Backspace at code's first line", CODE, CODE.indexOf("x = 1"), "⌫", CODE],
     [
@@ -798,7 +954,13 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌦",
       "```\nx\n```\n\nAfter.",
     ],
-    ["Backspace after code", "```\nx\n```\n\nAfter.", 11, "⌫", "```\nx\n```\nAfter."],
+    [
+      "Backspace after code",
+      "```\nx\n```\n\nAfter.",
+      11,
+      "⌫",
+      "```\nx\n```\nAfter.",
+    ],
     ["Backspace at a fence's line", "```\nx\n```", 6, "⌫", "```\nx\n```"],
     ["Delete at a rule's end", "---\nText", 3, "⌦", "---\nText"],
     // A table's rows show their source at the caret, which keys edit as characters.
@@ -811,8 +973,20 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "| a |\n| - |\n| 1 |",
     ],
     // A blank line goes whole.
-    ["Delete on a gap above a heading", "Para\n\n# Title", 5, "⌦", "Para\n# Title"],
-    ["Backspace on a gap above a heading", "Para\n\n# Title", 5, "⌫", "Para\n# Title"],
+    [
+      "Delete on a gap above a heading",
+      "Para\n\n# Title",
+      5,
+      "⌦",
+      "Para\n# Title",
+    ],
+    [
+      "Backspace on a gap above a heading",
+      "Para\n\n# Title",
+      5,
+      "⌫",
+      "Para\n# Title",
+    ],
     ["Backspace on one of two gaps", "A\n\n\nB", 2, "⌫", "A\n\nB"],
     [
       "a line of code in a quote joins the one above",
@@ -821,13 +995,31 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌫",
       "> ```\n> ab\n> ```",
     ],
-    ["typing on a blank line", "Alpha.\n\nBravo.", 7, "Zed", "Alpha.\nZed\nBravo."],
-    ["typing a heading on a gap", "Alpha.\n\nBravo.", 7, "# T", "Alpha.\n# T\nBravo."],
+    [
+      "typing on a blank line",
+      "Alpha.\n\nBravo.",
+      7,
+      "Zed",
+      "Alpha.\nZed\nBravo.",
+    ],
+    [
+      "typing a heading on a gap",
+      "Alpha.\n\nBravo.",
+      7,
+      "# T",
+      "Alpha.\n# T\nBravo.",
+    ],
     ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>Z\n> b"],
     ["typing on a first, empty line", "\n", 0, "x", "x\n"],
     ["typing below a line that ends in a backslash", "A\\\n", 3, "x", "A\\\nx"],
     ["typing before a break of two spaces", "A  \nB", 1, " x y", "A x y  \nB"],
-    ["typing two spaces at a wrapped line's end", "A\nB", 1, ".  X", "A.  X\nB"],
+    [
+      "typing two spaces at a wrapped line's end",
+      "A\nB",
+      1,
+      ".  X",
+      "A.  X\nB",
+    ],
   ]) {
     const field = await draftField(source, caret, true);
     assert.equal(field.type(keys), expected, name);
@@ -873,12 +1065,19 @@ test("line starts keep their promises through typing and Backspace", async () =>
     const last = state.doc.line(state.doc.lines);
     const { boxes, lines } = previewInfo(state);
     return (
-      boxes.filter(({ from, to }) => from <= last.from && last.from <= to).length +
-      Number(/lf-md-heading/.test(lines.get(last.from) ?? ""))
+      boxes.filter(({ from, to }) => from <= last.from && last.from <= to)
+        .length + Number(/lf-md-heading/.test(lines.get(last.from) ?? ""))
     );
   };
   const markers = ["- ", "* ", "+ ", "1. ", "1) ", "# ", "## "];
-  for (const before of ["", "Para\n", "Para\n  ", "- a\n", "- a\n\n", "> a\n"]) {
+  for (const before of [
+    "",
+    "Para\n",
+    "Para\n  ",
+    "- a\n",
+    "- a\n\n",
+    "> a\n",
+  ]) {
     for (const marker of ["", ...markers]) {
       const field = await draftField(before);
       // Until the space, the marker itself is words.
@@ -897,7 +1096,11 @@ test("line starts keep their promises through typing and Backspace", async () =>
         for (const ch of body) {
           const source = field.type(ch);
           assert.equal(source, was + ch);
-          assert.equal(drawn(field), Number(Boolean(marker)), JSON.stringify(source));
+          assert.equal(
+            drawn(field),
+            Number(Boolean(marker)),
+            JSON.stringify(source),
+          );
           const typed = field.view.state;
           assert.equal(field.type("⌫"), was, JSON.stringify(source));
           field.view.state = typed;
@@ -926,7 +1129,8 @@ test("line starts keep their promises through typing and Backspace", async () =>
     assert.equal(after, `Prose\n${split}Start\n- `);
     assert.equal(state.selection.main.head, after.indexOf("Start"));
     assert.equal(
-      previewInfo(state).boxes.filter((box) => box.cls.includes("lf-md-listed")).length,
+      previewInfo(state).boxes.filter((box) => box.cls.includes("lf-md-listed"))
+        .length,
       3,
       after,
     );
@@ -941,7 +1145,11 @@ test("line starts keep their promises through typing and Backspace", async () =>
     ]) {
       const field = await draftField(source, at);
       field.press(key);
-      assert.equal(field.view.state.doc.toString(), "First\nMiddle\nLast", source);
+      assert.equal(
+        field.view.state.doc.toString(),
+        "First\nMiddle\nLast",
+        source,
+      );
       assert.equal(field.view.state.selection.main.head, left, source);
     }
     // A table takes any continuation as another row, even without pipes.
@@ -1022,7 +1230,13 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at a 
       true,
       "1. A\nB▏\n\n3. C",
     ],
-    ["ordered middle item col0", "1. A\n▏2. B\n3. C", true, true, "1. A\n▏B\n\n3. C"],
+    [
+      "ordered middle item col0",
+      "1. A\n▏2. B\n3. C",
+      true,
+      true,
+      "1. A\n▏B\n\n3. C",
+    ],
     ["nested item outdents first", "- A\n  - B▏", true, true, "- A\n- B▏"],
     [
       "task item un-bullets whole",
@@ -1044,9 +1258,21 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at a 
     ["quote nested steps one level", "> > A▏", true, true, "> A▏"],
     ["quote continuation line 2", "> A\n> B▏", true, true, "A\nB▏"],
     ["quote empty middle line", "> A\n> ▏\n> B", true, true, "> A\n▏\n> B"],
-    ["quoted list item exits list first", "> - A\n> - B▏", true, true, "> - A\n> B▏"],
+    [
+      "quoted list item exits list first",
+      "> - A\n> - B▏",
+      true,
+      true,
+      "> - A\n> B▏",
+    ],
     ["heading in list keeps #", "- # Title▏", true, true, "# Title▏"],
-    ["multi-line item selection", "1. «A\n2. B»\n3. C", true, true, "«A\nB»\n\n3. C"],
+    [
+      "multi-line item selection",
+      "1. «A\n2. B»\n3. C",
+      true,
+      true,
+      "«A\nB»\n\n3. C",
+    ],
     ["multi-line quote selection", "> «A\n>\n> B»", true, true, "«A\n\nB»"],
     ["a draft stops at plain margin", "plain▏", true, true, "plain▏"],
     ["comment depth-1 bullet un-bullets", "- one▏", false, true, "one▏"],
@@ -1096,9 +1322,26 @@ const FUZZ_LINES = JSON.parse(
   readFileSync(new URL("../draft_fuzz_lines.json", import.meta.url), "utf8"),
 );
 const FUZZ_KEYS = [
-  ...["Enter", "Enter", "Shift-Enter", "Backspace", "Backspace", "Backspace", "Delete"],
+  ...[
+    "Enter",
+    "Enter",
+    "Shift-Enter",
+    "Backspace",
+    "Backspace",
+    "Backspace",
+    "Delete",
+  ],
   ...["Delete", "Tab", "Shift-Tab", "type:x", "type:Q", "type: "],
-  ...["type:-", "type:#", "type:>", "type:*", "type:[", "type:\\", "type:~", "type:|"],
+  ...[
+    "type:-",
+    "type:#",
+    "type:>",
+    "type:*",
+    "type:[",
+    "type:\\",
+    "type:~",
+    "type:|",
+  ],
   ...["type:`", "paste:a\nb", "paste:p\n\nq", "paste:word\n---"],
 ];
 
@@ -1132,11 +1375,19 @@ function renderedBlocks(source) {
       });
       return;
     }
-    if (tag === "INPUT" && el.classList.contains("task-list-item-checkbox")) return;
+    if (tag === "INPUT" && el.classList.contains("task-list-item-checkbox"))
+      return;
     /** @type {Record<string, string>} */
-    const inlineTags = { STRONG: "strong", EM: "em", S: "s", DEL: "s", CODE: "code" };
+    const inlineTags = {
+      STRONG: "strong",
+      EM: "em",
+      S: "s",
+      DEL: "s",
+      CODE: "code",
+    };
     const tagFmt =
-      inlineTags[tag] ?? (tag === "A" ? `a:${el.getAttribute("href") ?? ""}` : null);
+      inlineTags[tag] ??
+      (tag === "A" ? `a:${el.getAttribute("href") ?? ""}` : null);
     const nextFmt = tagFmt
       ? fmt
         ? [...fmt.split(","), tagFmt].sort().join(",")
@@ -1281,13 +1532,22 @@ const nonSpaceStream = (/** @type {RenderedBlock[]} */ blocks) =>
 const wordsOnly = (/** @type {StyledChar[]} */ s) =>
   s.map((c) => c.ch).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
 
-const sameStream = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) =>
-  a.length === b.length && a.every((c, i) => c.ch === b[i].ch && c.fmt === b[i].fmt);
+const sameStream = (
+  /** @type {StyledChar[]} */ a,
+  /** @type {StyledChar[]} */ b,
+) =>
+  a.length === b.length &&
+  a.every((c, i) => c.ch === b[i].ch && c.fmt === b[i].fmt);
 
-const sameChars = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) =>
-  a.length === b.length && a.every((c, i) => c.ch === b[i].ch);
+const sameChars = (
+  /** @type {StyledChar[]} */ a,
+  /** @type {StyledChar[]} */ b,
+) => a.length === b.length && a.every((c, i) => c.ch === b[i].ch);
 
-const streamDiff = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) => {
+const streamDiff = (
+  /** @type {StyledChar[]} */ a,
+  /** @type {StyledChar[]} */ b,
+) => {
   let pre = 0;
   while (
     pre < a.length &&
@@ -1310,7 +1570,10 @@ const streamDiff = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b
   };
 };
 
-const charDiff = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) => {
+const charDiff = (
+  /** @type {StyledChar[]} */ a,
+  /** @type {StyledChar[]} */ b,
+) => {
   let pre = 0;
   while (pre < a.length && pre < b.length && a[pre].ch === b[pre].ch) pre++;
   let suf = 0;
@@ -1355,7 +1618,10 @@ function previewInfo(state) {
       const s = val.spec;
       if (from === to && !s.widget) {
         if (s.class)
-          lines.set(from, (lines.get(from) ? `${lines.get(from)} ` : "") + s.class);
+          lines.set(
+            from,
+            (lines.get(from) ? `${lines.get(from)} ` : "") + s.class,
+          );
       } else if (s.widget) {
         widgets.push({
           from,
@@ -1414,7 +1680,12 @@ function openingEnd(state, line, preview) {
       }
     }
     for (const w of preview.widgets) {
-      if (w.name === "TaskBox" && w.from <= end && w.to > end && w.to <= line.to) {
+      if (
+        w.name === "TaskBox" &&
+        w.from <= end &&
+        w.to > end &&
+        w.to <= line.to
+      ) {
         end = w.to;
         moved = true;
       }
@@ -1497,7 +1768,8 @@ function classifyStep(state, key, blocks) {
   const touchesMark =
     inRawImage ||
     preview.ranges.some((r) => {
-      if (!/\blf-md-mark\b/.test(r.cls) || /\blf-md-marker\b/.test(r.cls)) return false;
+      if (!/\blf-md-mark\b/.test(r.cls) || /\blf-md-marker\b/.test(r.cls))
+        return false;
       if (isHeadingLine && r.to <= openEnd) return false;
       return r.from <= sel.to && r.to >= sel.from;
     }) ||
@@ -1512,7 +1784,9 @@ function classifyStep(state, key, blocks) {
   // Whether the caret sits inside an inline code span, link, or heading inline construct.
   const inInlineSpan = preview.ranges.some(
     (r) =>
-      (r.tag || /\blf-md-link\b/.test(r.cls)) && r.from <= sel.to && r.to >= sel.from,
+      (r.tag || /\blf-md-link\b/.test(r.cls)) &&
+      r.from <= sel.to &&
+      r.to >= sel.from,
   );
   const inLink = preview.ranges.some(
     (r) => /\blf-md-link\b/.test(r.cls) && r.from <= sel.to && r.to >= sel.from,
@@ -1573,7 +1847,8 @@ function classifyStep(state, key, blocks) {
 
 // A list or task marker without words can read differently at the end of a draft,
 // where the editor anticipates the next word (`field-editor-reading.ts`).
-const BARE_ITEM = /(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*(\n|$)/;
+const BARE_ITEM =
+  /(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*(\n|$)/;
 
 /** Check R1–R6 for a single executed step. */
 function checkStepInvariants({
@@ -1603,7 +1878,10 @@ function checkStepInvariants({
         "R1 undo doc",
         `${label}: ${JSON.stringify(undoneDoc)} !== ${JSON.stringify(was)}`,
       );
-    if (undoneSel.anchor !== beforeSel.anchor || undoneSel.head !== beforeSel.head)
+    if (
+      undoneSel.anchor !== beforeSel.anchor ||
+      undoneSel.head !== beforeSel.head
+    )
       recordFailure(
         "R1 undo selection",
         `${label}: [${undoneSel.anchor},${undoneSel.head}] !== [${beforeSel.anchor},${beforeSel.head}]`,
@@ -1645,8 +1923,12 @@ function checkStepInvariants({
     // The field may add line breaks, prefixes or escapes.
     const kept = was.slice(0, beforeSel.from) + was.slice(beforeSel.to);
     let matched = 0;
-    for (let i = 0; i < now.length; i++) if (now[i] === kept[matched]) matched++;
-    if (matched !== kept.length || now.split(ch).length <= kept.split(ch).length)
+    for (let i = 0; i < now.length; i++)
+      if (now[i] === kept[matched]) matched++;
+    if (
+      matched !== kept.length ||
+      now.split(ch).length <= kept.split(ch).length
+    )
       recordFailure(
         "R2 typing lost source",
         `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
@@ -1662,7 +1944,10 @@ function checkStepInvariants({
       beforeSel.head !== edge &&
       after.selection.main.head === beforeSel.head
     )
-      recordFailure("R6 dead key", `${label}: ${key} left ${JSON.stringify(was)}`);
+      recordFailure(
+        "R6 dead key",
+        `${label}: ${key} left ${JSON.stringify(was)}`,
+      );
     if (key === "Shift-Tab") {
       const inContainer = info.preview.boxes.some(
         (b) =>
@@ -1777,7 +2062,8 @@ function checkStepInvariants({
       }
       if (
         lastLine < lastStart - 1 &&
-        blockSignature(blocksBefore.at(-1)) !== blockSignature(blocksAfter.at(-1))
+        blockSignature(blocksBefore.at(-1)) !==
+          blockSignature(blocksAfter.at(-1))
       ) {
         recordFailure(
           `R4 ${key} trailing frame`,
@@ -1821,8 +2107,14 @@ function checkStepInvariants({
           `${label}: removed=${JSON.stringify(diff.removed)} inserted=${JSON.stringify(diff.inserted)} now=${JSON.stringify(now)}`,
         );
       }
-      if (posAfter !== (trailingBreak ? posBefore : posBefore + 1) && !besidePunct) {
-        recordFailure("R5 type-word caret", `${label}: ${posBefore} -> ${posAfter}`);
+      if (
+        posAfter !== (trailingBreak ? posBefore : posBefore + 1) &&
+        !besidePunct
+      ) {
+        recordFailure(
+          "R5 type-word caret",
+          `${label}: ${posBefore} -> ${posAfter}`,
+        );
       }
     } else if (
       !(info.inLink
@@ -2146,7 +2438,8 @@ test("Backspace takes back a line Return or Shift+Enter began, and blank lines s
     const field = await draftField(source, caret, true);
     const label = `${key} in ${JSON.stringify(source)}`;
     assert.ok(field.press(key), label);
-    for (let i = 0; i < backspaces; i++) assert.ok(field.press("Backspace"), label);
+    for (let i = 0; i < backspaces; i++)
+      assert.ok(field.press("Backspace"), label);
     assert.equal(field.view.state.doc.toString(), source, label);
     assert.equal(field.view.state.selection.main.head, caret, label);
   }
@@ -2163,7 +2456,10 @@ test("Backspace takes back a line Return or Shift+Enter began, and blank lines s
       const line = doc.line(ln);
       if (line.text.trim()) continue;
       const wrapped = boxes.some(
-        (b) => /\blf-md-item\b/.test(b.cls) && b.from <= line.from && line.to <= b.to,
+        (b) =>
+          /\blf-md-item\b/.test(b.cls) &&
+          b.from <= line.from &&
+          line.to <= b.to,
       );
       assert.equal(
         wrapped,
@@ -2256,7 +2552,10 @@ test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both 
             const bs = renderedBlocks(f.view.state.doc.toString());
             if (
               bs.some(
-                (b) => b.path.length === 0 && b.kind === "p" && b.text.includes(words),
+                (b) =>
+                  b.path.length === 0 &&
+                  b.kind === "p" &&
+                  b.text.includes(words),
               )
             )
               reached = true;
@@ -2270,7 +2569,9 @@ test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both 
           f.press("Backspace");
           const bs = renderedBlocks(f.view.state.doc.toString());
           assert.ok(
-            bs.some((b) => b.path.length === depth - 1 && b.text.includes(words)),
+            bs.some(
+              (b) => b.path.length === depth - 1 && b.text.includes(words),
+            ),
             `Backspace on nested item reduced depth by 1 for ${JSON.stringify(source)} line ${ln}`,
           );
         } else if (depth === 0 && nonPlain > 0) {
@@ -2279,7 +2580,8 @@ test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both 
           const bs = renderedBlocks(f.view.state.doc.toString());
           assert.ok(
             bs.some(
-              (b) => b.path.length === 0 && b.kind === "p" && b.text.includes(words),
+              (b) =>
+                b.path.length === 0 && b.kind === "p" && b.text.includes(words),
             ),
             `Backspace converted ${target.kind} to plain p for ${JSON.stringify(source)}`,
           );
@@ -2300,9 +2602,21 @@ test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both 
       f.type(typed);
       const bs = renderedBlocks(f.view.state.doc.toString());
       assert.equal(bs.length, 1, `syntax ${JSON.stringify(typed)} block count`);
-      assert.deepEqual(bs[0].path, expectPath, `syntax ${JSON.stringify(typed)} path`);
-      assert.equal(bs[0].kind, expectKind, `syntax ${JSON.stringify(typed)} kind`);
-      assert.equal(bs[0].text.trim(), "Alpha", `syntax ${JSON.stringify(typed)} text`);
+      assert.deepEqual(
+        bs[0].path,
+        expectPath,
+        `syntax ${JSON.stringify(typed)} path`,
+      );
+      assert.equal(
+        bs[0].kind,
+        expectKind,
+        `syntax ${JSON.stringify(typed)} kind`,
+      );
+      assert.equal(
+        bs[0].text.trim(),
+        "Alpha",
+        `syntax ${JSON.stringify(typed)} text`,
+      );
     }
     // Tab nesting + Shift+Tab round-trip on second item.
     const nestField = await draftField("- First\n- Second", 10, body);
@@ -2353,7 +2667,9 @@ test("typing multi-block documents from empty keeps R1 and matches rendered bloc
         f.view.state = after;
       }
     }
-    const gotBlocks = renderedBlocks(f.view.state.doc.toString()).map(blockSignature);
+    const gotBlocks = renderedBlocks(f.view.state.doc.toString()).map(
+      blockSignature,
+    );
     const wantBlocks = renderedBlocks(target).map(blockSignature);
     assert.deepEqual(
       gotBlocks,
@@ -2439,16 +2755,24 @@ test("the field's keys keep their promises over generated drafts", async () => {
     const named = () =>
       `seed ${start} draft ${n}, ${body ? "draft" : "comment"} ${JSON.stringify(source)}, ` +
       `keys ${JSON.stringify(keys)}`;
-    for (let step = 0, steps = 1 + Math.floor(next() * 4); step < steps; step++) {
+    for (
+      let step = 0, steps = 1 + Math.floor(next() * 4);
+      step < steps;
+      step++
+    ) {
       if (step > 0 && next() < 0.35) {
         const docLen = view.state.doc.length;
         const anchor = Math.floor(next() * (docLen + 1));
         const head =
-          docLen > 0 && next() < 0.35 ? Math.floor(next() * (docLen + 1)) : anchor;
+          docLen > 0 && next() < 0.35
+            ? Math.floor(next() * (docLen + 1))
+            : anchor;
         view.dispatch({ selection: { anchor, head } });
         keys.push(anchor === head ? `@${anchor}` : `@${anchor}..${head}`);
       }
-      const key = pick(body ? FUZZ_KEYS : FUZZ_KEYS.filter((k) => k !== "Enter"));
+      const key = pick(
+        body ? FUZZ_KEYS : FUZZ_KEYS.filter((k) => k !== "Enter"),
+      );
       keys.push(key);
       view.dispatch({ annotations: isolateHistory.of("full") });
       const before = view.state;
@@ -2530,7 +2854,9 @@ test("non-enclosing highlights reveal syntax while enclosing highlights and poin
   field.view.dispatch({ selection: { anchor: 0, head: linkStart + 6 } });
   assert.deepEqual(marks(), ["[", "](https://example.com/1m-context-ga)"]);
   // Partial selection of `- ` reveals the list marker rather than treating it as enclosed.
-  field.view.dispatch({ selection: { anchor: itemStart, head: itemStart + 1 } });
+  field.view.dispatch({
+    selection: { anchor: itemStart, head: itemStart + 1 },
+  });
   assert.deepEqual(marks(), ["- "]);
   // Enclosing selection (Cmd+A) collapses link, inline code, and list markers.
   field.view.dispatch({ selection: { anchor: 0, head: source.length } });

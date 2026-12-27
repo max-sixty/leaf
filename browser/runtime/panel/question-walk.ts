@@ -128,7 +128,8 @@ function seatAt(
 ) {
   if (at?.kind !== "current-location") return null;
   const card = closestAcross(at.node, QUESTION_CARD)?.getAttribute("data-lf-key");
-  const shown = card && heldQuestions(get).find(({ id }) => id === card);
+  const { questions, done } = get(workListsAtom);
+  const shown = card && [...questions, ...done].find(({ id }) => id === card);
   const candidates = { all: records, placeNames, contexts: readWork(get).contexts };
   const drawn = at.thread ? questionHolding(candidates, at.node) : null;
   const seat =
@@ -216,9 +217,11 @@ const walkWithin = (region: Element) =>
     { keys: [], press: null, region },
   );
 
-/** Whether one of Questions' items is arrived at on `node`. */
-export const questionsList = (node: Element | null) =>
-  Boolean(node && QUESTION_WALK.on(readAtom, locationAt(node)));
+/** Whether an item waiting in Questions is arrived at on `node`. */
+export function questionsList(node: Element | null) {
+  const on = node && QUESTION_WALK.on(readAtom, locationAt(node));
+  return readAtom(QUESTION_WALK.stops).some(({ key }) => key === on);
+}
 
 export const createQuestionWalk = Effect.fnUntraced(function* ({
   notifications,
@@ -267,7 +270,7 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
 
   // The question the user last went to, which a tally's step goes on from, or null once
   // they went anywhere else. Tab passes over what it crosses, so it changes neither.
-  let last: { key: string; place: WeakRef<Element> | null } | null = null;
+  let last: { key: string | null; place: WeakRef<Element> | null } | null = null;
   yield* registered(() =>
     onCurrentLocation((node, cause) => {
       if (cause === "step" || !node) return;
@@ -275,7 +278,10 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
       const key = QUESTION_WALK.on(readAtom, locationAt(node, place));
       // A thread's card can hand the user back to its passage, which is on no stop.
       if (!key && place && last?.place?.deref() === place) return;
-      last = key ? { key, place: place && new WeakRef(place) } : null;
+      last =
+        key || questionAt(readAtom, node)
+          ? { key, place: place && new WeakRef(place) }
+          : null;
     }),
   );
   const arriving = (walk: StandingWalk): Walk<PlacedStop> => ({
@@ -316,6 +322,9 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     const key = last?.key;
     if (key && readAtom(inRegion.seats!).some((seat) => seat.key === key))
       return step({ stop: key });
+    // One that waits on the agent has no seat.
+    const place = last?.place?.deref();
+    if (place?.isConnected && under(place, region)) return step(locationAt(place));
     const reading = readingBlock(readingRegionFor(region) ?? null, region);
     return step(reading ? { node: reading, place: reading, kind: "view" } : here);
   }

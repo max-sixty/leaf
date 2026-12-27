@@ -2105,20 +2105,29 @@ test("a tally's Next question goes on from a question answered in a thread", asy
     leafPage(
       "Tallied asks",
       '<h1>Tallied asks</h1><p><lf-tally id="left" for="queue" next></lf-tally></p>' +
-        '<section id="queue"><p id="one">One.</p><p id="two">Two.</p><p id="three">Three.</p></section>',
+        '<section id="queue"><p id="one">One.</p><p id="two">Two.</p><p id="three">Three.</p><p id="four">Four.</p></section>',
     ),
-    { events: ["one", "two", "three"].map((id) => askedAt(id, { element: id })) },
+    {
+      events: ["one", "two", "three", "four"].map((id) => askedAt(id, { element: id })),
+    },
   );
   await openPage(page, served.url);
-  for (const id of ["one", "two"]) {
-    await page.keyboard.press("q");
-    await expect(page.locator(`#${id}-ask`)).toBeFocused();
-  }
-  await page.keyboard.press("1");
-  await expect(page.locator("#two-yes")).toHaveAttribute("selected", "");
-  await roundTrip(page);
-  await page.locator("#left").getByRole("button", { name: "Next question" }).click();
+  const next = page.locator("#left").getByRole("button", { name: "Next question" });
+  await page.keyboard.press("q");
+  await expect(page.locator("#one-ask")).toBeFocused();
+  await page.keyboard.press("q");
+  await expect(page.locator("#two-ask")).toBeFocused();
+  // In words, so the question waits on the agent.
+  await page.keyboard.press("c");
+  await page.keyboard.type("Not sure");
+  await sending(page, "a reply in words", () => page.keyboard.press("Enter"));
+  await next.click();
   await expect(page.locator("#three-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await expect(page.locator("#three-yes")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+  await next.click();
+  await expect(page.locator("#four-ask")).toBeFocused();
 });
 
 test("h from a question in a thread goes on from the thread's passage", async ({

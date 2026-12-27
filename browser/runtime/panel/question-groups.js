@@ -199,8 +199,8 @@ export const placeWith = (get          , item              )         => {
 };
 // Everything Questions has held on this page: what waits on the user and what the user
 // finished. It only grows as they answer, so an order read from it holds still while
-// the list empties. They come as they were asked, the user's own tasks last, so one with
-// no place on the page keeps its seat too.
+// the list empties. They come in the order the page's state lists them, the
+// user's own tasks last, so one with no place on the page keeps its seat too.
 export function heldQuestions(get          ) {
   const { questions, done } = get(workListsAtom);
   const asked = new Map([...get(workAtom).byId.keys()].map((id, at) => [id, at]));

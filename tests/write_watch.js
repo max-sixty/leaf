@@ -328,6 +328,9 @@
     // it, and its style is the same: a code line states its indent there (marks.css,
     // `[data-lf-pre-line]`).
     (what, node) => what === "style" && is(node, "div.cm-line") && inEditor(node),
+    // It writes the style of a box around lines (`BlockWrapper`) again too, whenever an
+    // edit redraws the lines in the box, as a numbered item's or a table's.
+    (what, node) => what === "style" && is(node, "[data-lf-level]") && inEditor(node),
     // CodeMirror's CompositeTile.sync replaces the children of a line, or of a mark in a
     // line, with equal nodes it reuses from elsewhere in the same update, in either
     // editor host. A line can get another line's break, and as the caret moves between

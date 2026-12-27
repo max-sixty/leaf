@@ -83,7 +83,7 @@ change is about how engines differ, and check CPU, memory pressure and other run
 suites before widening a selection or its parallelism. For anything wider, such as a
 whole browser file, a tier, or the other engines on the head you hand over, dispatch
 `ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
-nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
+nightly selection, with three macOS jobs beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
 pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
 bundle lock check. The website's delivery checks (the site build and

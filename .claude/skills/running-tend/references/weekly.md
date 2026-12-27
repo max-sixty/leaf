@@ -8,27 +8,25 @@ interface sweep before dependency maintenance.
 Run `/ui-sweep` following its **Reconcile** route: turn reproduced defects into tested
 repairs, and leave design judgments in the run report.
 
-## Test tier budgets and macOS caps
+## Test tier budgets and macOS cap
 
-Keep every test directory within its runtime budget and keep the scheduled `test-macos`
-job (`gtimeout`) and `test-macos-e2e` shards (`globalTimeout` in
-`.config/playwright.config.ts`) below their deadlines (tests unreached when a deadline
-fires go without a macOS run).
+Keep every test directory within its runtime budget and keep the scheduled
+`test-macos-e2e` shards below Playwright's `globalTimeout` in
+`.config/playwright.config.ts` (tests unreached when the deadline fires go without a
+macOS run).
 
 - **Per-test tier budgets.** Read the latest finished daily `ci` run
   (`gh run list -w ci -e schedule`): the Linux `test` and `test-e2e` shard summaries
   list tests over budget (`leaf-dev suite profile`). Ignore a single slow run
   (contention); once a test is over budget in two daily runs, move it to `journeys/` or
-  speed it up. Also review `Playwright journeys under 8 s browser/ budget` on `test-e2e`
-  for fast journeys that should move up into `browser/`. Open one pull request for the moves, listing each test and its times.
-- **macOS caps.** Moving tests adds to `journeys/`, which has no per-test budget; its
-  budget is the scheduled `test-macos` (`gtimeout`) and `test-macos-e2e`
-  (`globalTimeout`) deadlines. Check those jobs' durations against their deadlines and
-  run `leaf-dev suite profile` on their `pytest-results-*` artifacts. When nearing a
-  cap, open one pull request cutting repeated setup (such as per-test browser launches)
-  and cases `tests/AGENTS.md` lets go (**Removing a test another covers**; **Fixtures**
-  on second-engine cases), naming the worker-minutes saved and coverage given up per
-  cut.
+  speed it up. Open one pull request for the moves, listing each test and its times.
+- **`test-macos-e2e` cap.** Moving tests adds to `journeys/`, which has no per-test
+  budget; check the `test-macos-e2e` shards' durations against `globalTimeout` and run
+  `leaf-dev suite profile` on their `pytest-results-test-macos-e2e-shard-*` artifacts.
+  When nearing the cap, open one pull request cutting repeated setup (such as per-test
+  browser launches) and cases `tests/AGENTS.md` lets go (**Removing a test another
+  covers**; **Fixtures** on second-engine cases), naming the worker-minutes saved and
+  coverage given up per cut.
 
 ## Dependencies
 

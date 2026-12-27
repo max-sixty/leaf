@@ -16,7 +16,8 @@ A red run on `main` affects whoever pulls next, so treat it as live
   `test-firefox-e2e`, and `dev-tests`. When both reports need diagnosis, `main-suite`'s
   owns the failures it shows; the daily report diagnoses only the rest, linking the
   other report and its causes. A `test-firefox` failure reproduces with
-  `--browser firefox` on its node id.
+  `--browser firefox` on its node id, and a `test-firefox-e2e` failure reproduces with
+  `--project=browser-firefox` (or `smoke-firefox`, `journeys-firefox`).
 - **Cancellation vs timeout.** A `test` job that held a runner and still ended cancelled
   hit its timeout and is a failure. One with `runner_id` 0 was replaced while it waited.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
@@ -69,8 +70,6 @@ Fix the durable cause rather than patching one occurrence.
   every copy in enough copies that the base's failure rate would expect three failures
   (for example, 54 copies for 1 of 18). If dispatch cannot reproduce it, use the failing
   scheduled run as "before" and the next scheduled run on `main` after merge as "after".
-  For a `test-macos-e2e` Playwright failure, inspect its trace in the
-  `pytest-results-test-macos-e2e-shard-*` artifact.
 
 - **A new user's first run.** The last step of `dev-tests` (`leaf-dev journey
   first-run`) needs Docker too. Its log ends with the command that failed and all it

@@ -325,7 +325,9 @@ test("a held release leaves the next tap the control it lands on", async ({
   await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
 });
 
-test("a tap at the edge of a mode's bar puts no caret in the field it covers", async ({
+// Writing in the panel's field ends a page mode, so a tap the browser gives the field
+// never leaves a caret in it while the mode stands.
+test("a tap at the edge of a mode's bar ends the mode as it puts a caret in the field", async ({
   page,
   serve,
 }) => {
@@ -335,7 +337,8 @@ test("a tap at the edge of a mode's bar puts no caret in the field it covers", a
   const card = (await page.locator(".lf-fp-card").boundingBox())!;
   await page.touchscreen.tap(card.x + 120, card.y + 4);
   await rendered(page);
-  await expect(panelField(page)).not.toBeFocused();
+  await expect(panelField(page)).toBeFocused();
+  await expect(page.locator(".lf-fp-mode")).toBeHidden();
 });
 
 test("a tap whose release comes late keeps the box it opened", async ({

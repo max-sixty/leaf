@@ -2061,12 +2061,12 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     "a message whose diagram doesn't draw is refused before it posts",
     () =>
       Effect.gen(function* () {
-        const { leaf, pageDir } = yield* madePage("<p>Hello</p>", [
+        const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>", [
           "default",
           "diagram",
         ]);
-        const diagram = (edge: string) =>
-          `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
+        const diagram = (edge: string, id = "flow") =>
+          `--text=<lf-diagram id="${id}">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
         const posted = yield* leaf(
           ...["thread", "create", pageDir, "--title=T", diagram("-->")],
         );
@@ -2086,6 +2086,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             `the HTML in the ${kind} doesn't draw`,
           ]),
         );
+        for (const { error } of refused)
+          assert.include(error, '<lf-diagram id="flow"> failed: ');
+        assert.deepStrictEqual(
+          (yield* readEvents(pageDir)).map(({ kind }) => kind),
+          ["activation", "comment"],
+        );
+        // A host with no browser posts it unrun, and the user's own browser reports it.
+        const unrun = yield* runMainCli(
+          ["thread", "create", pageDir, "--title=T", diagram("--> -->", "unrun")],
+          { env: { ...env, LEAF_BROWSER_EXECUTABLE: `${pageDir}/not-a-browser` } },
+        );
+        assert.strictEqual(unrun.exitCode, 0, unrun.stdout);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     { tags: ["integration"] },
   );

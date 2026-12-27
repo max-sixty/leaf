@@ -65,7 +65,7 @@ export interface LeafHost {
 
 /** The Bun that `bin/leaf` picks, which needn't be on `PATH`: the launcher starts it,
  *  and `BUN_OPTIONS` has it print its own path in place of running Leaf. */
-const leafBun = (env: NodeJS.ProcessEnv): string =>
+export const leafBun = (env: NodeJS.ProcessEnv): string =>
   execFileSync(LEAF, ["--root"], {
     env: { ...env, BUN_OPTIONS: "--print process.execPath" },
     encoding: "utf8",

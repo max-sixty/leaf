@@ -150,9 +150,9 @@ updates that the session holding the page before took and left unanswered.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step. The address it sends to belongs to
-  Antigravity's process, which gives it to the agent's commands and not to hooks. When a
-  conversation goes on in a new process, its first prompt asks the agent, that once, to run
-  `leaf server start`, which records the new address.
+  Antigravity's process, which gives it to the agent's commands and not to hooks. So the
+  first prompt after a restart asks the agent to run `leaf server start`, which records the
+  new one. It asks once for each restart, whether or not the user allows the command.
 - **Codex**: the adapter (`codex-adapter.ts`), a detached process, one for each Codex
   session. It queues a pointer to the delivery as the session's next message. It lasts
   as long as the session holds a page, whatever the pages' status, because Codex's

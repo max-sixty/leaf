@@ -333,38 +333,29 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ),
         );
 
-    // Antigravity gives its address to the agent's commands and not to hooks. When a
-    // conversation goes on in a new process, its first prompt drops the old one's address
-    // and asks the agent, that once, for a command that records the new one.
-    const dropEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
+    // Antigravity gives its address to the agent's commands and not to hooks. So the first
+    // prompt after a restart, when the session's record still names the old process, asks
+    // the agent for a command that records the new one.
+    const askForEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
-        const recorded = (yield* sessions.readState(sessionId))?.antigravityEndpoint;
-        if (recorded === undefined || recorded.pid === pid) return;
+        const last = (yield* sessions.readLifecycle(sessionId))?.owner;
+        if (last?.kind !== "antigravity" || last.pid === pid) return;
         const [held] = yield* readClaims(home, sessionId).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),
         );
         if (held === undefined) return;
-        const line =
+        yield* sessions.queueLines(sessionId, [
           "Leaf: Antigravity has restarted since you last ran `leaf`, so a comment can't " +
-          `wake you while you are idle. Run \`leaf server start ${held.claim.page}\` once, ` +
-          "which mends that.";
-        yield* sessions.updateState(sessionId, (cur) =>
-          Effect.succeed([
-            {
-              ...cur,
-              antigravityEndpoint: undefined,
-              queuedLines: [...(cur.queuedLines ?? []), line],
-            },
-            undefined,
-          ] as const),
-        );
+            `wake you while you are idle. Run \`leaf server start ${held.claim.page}\` ` +
+            "once, which mends that.",
+        ]);
       }).pipe(Effect.ignore);
 
     const recordEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
         const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
-        if (address === undefined) return yield* dropEndpoint(sessionId, pid);
+        if (address === undefined) return yield* askForEndpoint(sessionId, pid);
         const token = (yield* readEnv("ANTIGRAVITY_CSRF_TOKEN")) ?? "";
         const exe = yield* readEnv("ANTIGRAVITY_AGENTAPI_EXE");
         const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
@@ -669,7 +660,8 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           reason === "model_stop"
         ) {
           hookEventName = "Stop";
-          stopHookActive = Boolean(payload.continuationActive);
+          // Its guide names `continuationActive` for this, which stays false (1.5.25).
+          stopHookActive = (payload.executionNum ?? 0) > 0;
         } else {
           hookEventName = "Interrupt";
         }

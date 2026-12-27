@@ -66,34 +66,14 @@ import {
 
 
 
-const BLOCK_CONTAINERS = new Set([
-  "ul",
-  "ol",
-  "blockquote",
-  "details",
-  "div",
-  "section",
-  "dl",
-]);
-
-const INLINE_LEAF_BLOCKS = new Set([
+const PROSE_SENTENCE_BLOCKS = new Set([
   "p",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "summary",
-  "th",
-  "td",
+  "li",
+  "div",
+  "dd",
   "caption",
   "figcaption",
-  "dt",
-  "dd",
 ]);
-
-const PROSE_SENTENCE_BLOCKS = new Set(["p", "li", "dd", "caption", "figcaption"]);
 
 /** The parts of a table HTML calls row groups, which hold its rows. */
 const ROW_GROUPS = new Set(["thead", "tbody", "tfoot"]);
@@ -539,20 +519,35 @@ function diffTable(before               , after               )                 
   );
 }
 
-function splitListItem(li               )
-
-
-  {
-  const inline               = [];
-  const blocks                  = [];
-  for (const child of li.children) {
-    if (!blocks.length && !isBlock(child)) {
-      inline.push(child);
-    } else if (isElement(child)) {
-      blocks.push(child);
+/** The blocks among `nodes`, with the words that stand directly between them, as raw
+ * HTML may leave some, each run in a block of its own, keyed after `key`. */
+function blocksIn(key        , nodes                       )                  {
+  const out                  = [];
+  let run               = [];
+  const close = () => {
+    if (run.some((node) => typeof node === "string" && node.trim()))
+      out.push(element("div", `${key}/words${out.length}`, {}, run));
+    else out.push(...run.filter(isElement));
+    run = [];
+  };
+  for (const node of nodes) {
+    if (!isBlock(node)) run.push(node);
+    else {
+      close();
+      out.push(node);
     }
   }
-  return { inline, blocks };
+  close();
+  return out;
+}
+
+function splitListItem({ key, children }               ) {
+  const at = children.findIndex(isBlock);
+  const lead = at < 0 ? children.length : at;
+  return {
+    inline: children.slice(0, lead),
+    blocks: blocksIn(key, children.slice(lead)),
+  };
 }
 
 const holdsWords = (nodes                       ) =>
@@ -671,26 +666,31 @@ function diffBlockPair(before               , after               )             
   if (tag === "tr") return diffRowPair(before, after);
   if (tag === "pre") return diffPre(before, after);
   if (tag === "li") return diffLi(before, after);
-  if (INLINE_LEAF_BLOCKS.has(tag)) {
-    const { children, changed } = diffInlineNodes(
-      before.children,
-      after.children,
-      PROSE_SENTENCE_BLOCKS.has(tag),
+  // A rule and a replaced element, such as <picture>, hold no words to compare.
+  if (tag === "hr" || !isBlock(after)) return replaceWholeBlock(before, after);
+  const { changed, node, items } = diffChildren(before, after);
+  // A disclosure the change reaches opens to show it.
+  return tag === "details" && changed
+    ? { changed, node: { ...node, attrs: { ...node.attrs, open: "" } } }
+    : { changed, node, ...((tag === "ul" || tag === "ol") && { items }) };
+}
+
+/** `after` drawn around the difference of what the two hold: their words, or their
+ * blocks where either holds any. */
+function diffChildren(before               , after               )                 {
+  if (before.children.some(isBlock) || after.children.some(isBlock)) {
+    const items = diffBlockList(
+      blocksIn(before.key, before.children),
+      blocksIn(after.key, after.children),
     );
-    return { changed, node: rebuilt(after, children) };
+    return { ...rebuiltAround(after, items), items };
   }
-  if (BLOCK_CONTAINERS.has(tag)) {
-    const childBlocks = diffBlockList(elementsOf(before), elementsOf(after));
-    const { changed, node } = rebuiltAround(after, childBlocks);
-    // A disclosure the change reaches opens to show it.
-    if (tag === "details" && changed)
-      return { changed, node: { ...node, attrs: { ...node.attrs, open: "" } } };
-    return tag === "ul" || tag === "ol"
-      ? { changed, node, items: childBlocks }
-      : { changed, node };
-  }
-  // Fallback for replaced non-prose elements such as <picture> or <hr>.
-  return replaceWholeBlock(before, after);
+  const { children, changed } = diffInlineNodes(
+    before.children,
+    after.children,
+    PROSE_SENTENCE_BLOCKS.has(after.tag),
+  );
+  return { changed, node: rebuilt(after, children) };
 }
 
 function firstImage(node               )                            {
@@ -844,7 +844,7 @@ export function diffProse(
   before                       ,
   after                       ,
 )                  {
-  const blocks = diffBlockList(before.filter(isElement), after.filter(isElement));
+  const blocks = diffBlockList(blocksIn("before", before), blocksIn("after", after));
   return {
     blocks,
     changedBlocks: foldUnits(blocks).filter((unit) => unit.changed).length,

@@ -186,10 +186,7 @@ export class Person {
   /** Type into `field`, which has just been pressed. */
   async type(field: Part, words: string) {
     await expect
-      .poll(hand.keyboard, {
-        message: `No keyboard came up for ${field}`,
-        timeout: 20_000,
-      })
+      .poll(hand.keyboard, { message: `No keyboard came up for ${field}` })
       .not.toBeNull();
     await this.look();
     const keyboard = (await hand.keyboard())!;
@@ -208,9 +205,7 @@ export class Person {
   }
 
   keyboardGone() {
-    return expect
-      .poll(hand.keyboard, { message: "The keyboard stays up", timeout: 20_000 })
-      .toBeNull();
+    return expect.poll(hand.keyboard, { message: "The keyboard stays up" }).toBeNull();
   }
 
   async leaveAndReturn() {

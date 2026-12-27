@@ -5,14 +5,8 @@
    A widget keeps its choices here under its own identity (`widgetKey` / `Kept`): `Kept`
    is a `UiAtom.family` over the tab's entries, so `Seat` reads declared kept keys into
    `props.kept` and widgets update them via `$.run(Kept.set({ id, name }, value))`, both
-   by the widget's id and scope.
-
-   A kept value is JSON. One that is a record, a plain object, is kept an entry to a
-   key, so a change to one entry writes that entry alone and moves no other entry's
-   bytes: a diff that keeps a fold for each file writes only the one the user pressed.
-   The member's own key says which entries the record holds. Any other value is kept
-   whole under the member's key. */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+   by the widget's id and scope. A kept value is JSON. */
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 
 import { drawnFrom } from "../base/ui-marks.js";
 import { PAGE_OUTPUT_SCOPE } from "./page-source.js";
@@ -43,109 +37,21 @@ export const widgetKey = (element         , ...names          ) =>
 
 
 
-// A kept value's entries where it is a record, which is kept an entry to a key.
-const entriesOf = (value         )                      =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value           )
-    : undefined;
-
-// The tab's key for a kept member of the widget at `id`, or one of its entries, by the
-// id and scope its props hold.
-const keptKey = (id        , scope        , ...names          ) =>
-  keyFor(id, scope, "kept", ...names);
-
-// A kept member's main entry: its value whole, or which entries hold its record.
 
 
-const readStored = (
-  get          ,
-  id        ,
-  name        ,
-  scope        ,
-)          => {
-  const key = keptKey(id, scope, name);
-  const stored = key === null ? undefined : (get(tabValue(key))                      );
-  if (stored === null || typeof stored !== "object") return undefined;
-  const { value, entries } = stored;
-  return Array.isArray(entries)
-    ? Object.fromEntries(
-        entries.flatMap((entry        ) => {
-          const each = get(tabValue(keptKey(id, scope, name, entry) ));
-          return each === undefined ? [] : [[entry, each]];
-        }),
-      )
-    : value;
+
+
+// What a widget with no id keeps.
+const NOTHING                                    = Atom.writable(
+  () => undefined,
+  () => {},
+);
+
+// The tab's entry for a kept member, with the page's scope where the caller names none.
+const keptAtom = ({ id, name, scope }         )                                  => {
+  const key = keyFor(id, scope || "page", "kept", name);
+  return key === null ? NOTHING : tabValue(key);
 };
-
-const writeStored = (
-  keep                                       ,
-  id        ,
-  name        ,
-  held         ,
-  now         ,
-  scope        ,
-) => {
-  const key = keptKey(id, scope, name);
-  if (key === null) return;
-  const [before, after] = [entriesOf(held), entriesOf(now)];
-  const at = (entry        ) => keptKey(id, scope, name, entry) ;
-  for (const entry of Object.keys(before ?? {}))
-    if (!after || after[entry] === undefined) keep(at(entry), undefined);
-  if (!after) {
-    keep(key, now === undefined ? undefined : { value: now });
-    return;
-  }
-  const entries = Object.keys(after).filter((entry) => after[entry] !== undefined);
-  for (const entry of entries)
-    if (!Equal.equals(after[entry], before?.[entry])) keep(at(entry), after[entry]);
-  const had =
-    before && Object.keys(before).filter((each) => before[each] !== undefined);
-  if (had?.length !== entries.length || entries.some((entry, i) => entry !== had[i]))
-    keep(key, { entries });
-};
-
-
-
-
-
-
-
-const stripUndefined = (value         )          => {
-  const entries = entriesOf(value);
-  if (!entries || !Object.values(entries).includes(undefined)) return value;
-  return Object.fromEntries(
-    Object.entries(entries).filter(([, entry]) => entry !== undefined),
-  );
-};
-
-
-
-// A kept member: what the tab's entries hold for it. A widget's new value is stored,
-// entry by entry where it is a record, unless it equals the one kept.
-const keptMember = Atom.family(({ id, name, scope }               ) => {
-  const member                         = Atom.writable(
-    (get) => readStored(get, id, name, scope),
-    (ctx, next         ) => {
-      const prev = ctx.get(member);
-      const cleaned = stripUndefined(next);
-      if (Equal.equals(prev, cleaned)) return;
-      writeStored(
-        (key, value) => ctx.set(tabValue(key), value),
-        id,
-        name,
-        prev,
-        cleaned,
-        scope,
-      );
-    },
-  );
-  return member;
-});
-
-// The member for an argument as callers give it, with the page's scope where it names
-// none, so both spellings of the page's scope reach one member.
-const keptAtom = ({ id, name, scope }         ) =>
-  keptMember({ id, name, scope: scope || "page" });
 
 /** Tab-scoped kept widget state (`UiAtom.family`), updated via
  *  `$.run(Kept.set({ id, name, scope }, value))`. */

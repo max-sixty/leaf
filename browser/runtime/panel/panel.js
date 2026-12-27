@@ -63,9 +63,9 @@
  *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
  *   name beside its way out over the name first, at the row's far end from the ✕ it
  *   names; one word over "In Draw mode"; and going to write ending the mode, over a
- *   field that took no words until the user left the mode themselves. On the page too the ✕ is the mode's way out for a pointer.
- *   A draft the field holds
- *   stays, unwritable, through the mode. The ✕ takes a symbol's width, the folded
+ *   field that took no words until the user left the mode themselves. On the page too
+ *   the ✕ is the mode's way out for a pointer. A draft the field holds stays,
+ *   unwritable, through the mode. The ✕ takes a symbol's width, the folded
  *   icon's, beside the field; more room would stand it apart from the field, which the
  *   user questioned. An open view has its ✕ on a line of its own, its
  *   head line or its tabs (**Opened**), but for a mode's ✕, which keeps its place in

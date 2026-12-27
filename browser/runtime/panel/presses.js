@@ -87,6 +87,7 @@ const actsOf = (
     PressedBack: () => goBack(),
     PressedClose: closePanel,
     PressedShowOnPage: thread.showOpenOnPage,
+    EnteredReply: thread.enterReply,
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
     PressedNextUnread: ({ thread: key }) => thread.nextUnread(key),
     PressedNews: ({ thread: id }) => thread.showNews(id),

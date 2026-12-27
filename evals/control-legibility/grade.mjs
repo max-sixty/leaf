@@ -1,7 +1,7 @@
 /**
  * The judge for control-legibility.
  *
- * Grades both checks produced by `views.py` against live DOM ground truth:
+ * Grades both checks produced by `views.ts` against live DOM ground truth:
  *
  * - `reading`: compares each numbered control's cold reading with the control's live
  *   DOM accessible name, flagging misread actions, unclear controls, and same-view

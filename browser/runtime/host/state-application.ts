@@ -83,7 +83,7 @@ export class StateApplication extends Context.Service<
         const serverClient = yield* ServerClient;
 
         let observedNews: ObservedNews | null = null;
-        const admission = Semaphore.makeUnsafe(1);
+        const admission = yield* Semaphore.make(1);
         // Every answer handed in through any door, a state read or a gesture's POST, while
         // it is still being prepared or applied. Until one is adopted or dropped,
         // `runtime.state` is the state before it, so whoever asks what the page already

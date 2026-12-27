@@ -61,8 +61,7 @@ def pytest_configure(config):
     - The run is a host, and names its browser the way one does, through
       LEAF_BROWSER_EXECUTABLE, so every leaf it runs draws with the pinned headless
       shell the `_chromium` fixture drives. Only a test that opens it needs it
-      installed. A test whose subject is how a host that named no browser gets one
-      clears every variable (`test_render_commands`, `unnamed_browser`).
+      installed.
     - On Linux, text is laid out in the fixed fontconfig's faces
       (`leaf_dev.browser.linux_font_environment`).
     - A test that outlives most of `faulthandler_timeout` has its stacks printed to
@@ -711,11 +710,10 @@ def _chromium(_playwright):
 def _browser(request):
     """The process the `browser` fixture lends: the worker's `_chromium`, or its
     `_firefox` under `--browser firefox`. The `browser` fixture closes any contexts
-    a test leaves open. `dev/tests` imports this fixture without the option, so it
-    lends Chromium there."""
+    a test leaves open."""
     yield request.getfixturevalue(
         "_firefox"
-        if request.config.getoption("--browser", "chromium") == "firefox"
+        if request.config.getoption("--browser") == "firefox"
         else "_chromium"
     )
 

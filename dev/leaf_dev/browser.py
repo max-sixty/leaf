@@ -50,11 +50,10 @@ class Window:
     description: str = ""
 
 
-# The windows a tool opens a page in by name, as `eval run --viewport large` or
-# `stills --viewport phone` does. `tab`, and stills and probe for a state that names
-# no window of its own (`states.State`), open `macbook` unless told another. An eval
-# author's request and a judge's instructions give a window's description, which
-# states its size, so a change to either changes what those agents are asked.
+# The windows a tool opens a page in by name, as `eval run --viewport large` does. `tab`
+# opens `macbook` unless told another. An eval author's request and a judge's
+# instructions give a window's description, which states its size, so a change to either
+# changes what those agents are asked.
 WINDOWS = {
     "macbook": Window(
         (1440, 900), description="a 1440px by 900px MacBook content viewport"
@@ -127,8 +126,6 @@ def headless_shell(**options):
         yield browser
 
 
-ENGINES = ("chromium", "firefox", "webkit", "ios")
-
 # Firefox's own smooth scroll reads the host's reduced-motion setting, which a
 # context's `reduced_motion` emulates only for the page's media queries. On a host
 # that asks for reduced motion, every smooth scroll lands in one step while the page
@@ -174,41 +171,6 @@ def playwright_disabled_features(playwright) -> str:
             )["arguments"]
             if switch.startswith("--disable-features=")
         )
-
-
-@contextmanager
-def launch(engine: str, scheme: str = "light"):
-    """The browser `engine` names, closed however the block is left: Playwright's
-    Chromium shell (`headless_shell`'s build) showing the scrollbars readers see,
-    including the room a classic bar takes; Playwright's Firefox or WebKit, which
-    readers use as well; or a WebDriver session on the iOS simulator's Safari in
-    `scheme` (`ios_safari`), for a difference only iPhones show. A host without a
-    Playwright engine gets Playwright's own error, which names the install command.
-
-    The Chromium shell keeps an overlay scrollbar shown after a scroll, as `screenshot`
-    requires, by disabling Chromium's `ScrollbarAnimations` feature, which Chromium
-    keeps so that web platform tests' screenshots can't flake on their timing."""
-    if engine == "ios":
-        from leaf_dev.ios_safari import ios_safari
-
-        with ios_safari(scheme) as driver:
-            yield driver
-    elif engine == "chromium":
-        with sync_playwright() as playwright:
-            features = playwright_disabled_features(playwright)
-            with playwright.chromium.launch(
-                ignore_default_args=["--hide-scrollbars", features],
-                args=[f"{features},ScrollbarAnimations"],
-            ) as browser:
-                yield browser
-    else:
-        with (
-            sync_playwright() as playwright,
-            getattr(playwright, engine).launch(
-                **({"firefox_user_prefs": FIREFOX_PREFS} if engine == "firefox" else {})
-            ) as browser,
-        ):
-            yield browser
 
 
 @cache
@@ -308,22 +270,14 @@ def screenshot(page) -> bytes:
       and reaches the caret inside Leaf's text field, whose closed shadow root
       inherits both from its host (`runtime/annotations/composing/text-field.js`).
     - An overlay scrollbar, such as a Mac's, starts to fade half a second after its
-      box scrolls. The Chromium shell `launch` opens keeps it shown until the pointer
-      passes over it and leaves, as a reader sees it while scrolling; Playwright's
-      Firefox and WebKit draw no overlay bar, `headless_shell` draws no bar at all, and
-      a classic bar never fades.
+      box scrolls. Playwright's Firefox and WebKit draw no overlay bar, `headless_shell`
+      draws no bar at all, and a classic bar never fades.
 
     The page's own motion is the page's, and follows the tab's `motion`. A `tab`
     reduces it unless told otherwise, so Leaf's runtime and theme play none; probe
     shows what a user sees unless told to reduce it, so a probe shot can catch that
-    motion at any point. `visits` also waits for a Leaf page whose runtime runs to
-    settle, so no smooth scroll or finite transition is under way.
-
-    Safari on the iOS simulator takes no input, so it draws no caret or scrollbar to
-    hold."""
-    if isinstance(page, Page):
-        return page.screenshot(caret="initial", style=HELD)
-    return page.screenshot()
+    motion at any point."""
+    return page.screenshot(caret="initial", style=HELD)
 
 
 def chromium_alone(page: Page | Browser, reading: str) -> None:
@@ -647,19 +601,6 @@ def threads_tab(page: Page | FrameLocator, press=mouse_press):
     return on_tab(page, "Threads", press)
 
 
-def open_questions(page: Page | FrameLocator):
-    """Open Questions by pointer, as a user reaches it: the icon, which opens the tabbed
-    view on Threads, then Questions' tab, and return the view."""
-    tab = on_tab(page, "Questions")
-    if page.locator(PANEL).get_attribute("data-lf-open") != "work-list" or (
-        tab.get_attribute("aria-pressed") != "true"
-    ):
-        tab.click()
-    view = page.locator(panel_view("work-list"))
-    view.wait_for()
-    return view
-
-
 def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
     thread opened over Threads by its way back, else by the icon, or the Threads tab
@@ -699,24 +640,3 @@ def show_done(page: Page | FrameLocator):
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
     return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-work-item")
-
-
-def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:
-    """Open the floating panel's Threads view by Go to Threads (`g` then `T`), in
-    `frame`'s page where given, a live sample's. The pointer's route to Threads has
-    changed between runtimes, so a driver one checkout runs against another's runtime,
-    as `stills`, `bench` and `site verify` do, takes this
-    route, which both share."""
-    within = frame or page
-    # Completing `g T` again closes the view (panel/page-keys/go-to-sequence.js).
-    if within.locator(PANEL).get_attribute("data-lf-open") == "threads":
-        return
-    # A press at the frame's top corner gives its document the keys; the page's own
-    # only needs focus off any control.
-    if frame:
-        frame.locator("body").click(position={"x": 2, "y": 2})
-    else:
-        page.evaluate("() => document.activeElement?.blur()")
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
-    within.locator(panel_view("threads")).wait_for()

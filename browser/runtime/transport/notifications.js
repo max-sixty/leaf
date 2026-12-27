@@ -81,7 +81,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import {               } from "../base/state-atom.js";
+import { firstReading,               } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
@@ -147,15 +147,6 @@ export const NOTICE_MS = 4000;
 
 
 
-
-
-
-
-
-
-
-
-
 /** What a press on a notice's words does on the folded icon's peek. */
 export const peekPress = ({ opens, news, press }               ) =>
   opens ?? (news ? (press?.run ?? null) : null);
@@ -169,6 +160,8 @@ const IDLE_NOTICE                = Object.freeze({
   news: false,
   held: false,
 });
+// A walk's step in the seat: the walk says its words (`answerStep`).
+const STEP                = Object.freeze({ ...IDLE_NOTICE });
 const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
 
 // What the seat says, whether it shows, the press it offers, or null: the action it
@@ -177,13 +170,12 @@ const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
 // news, which answers no gesture of the user's; and whether it is past its time, held
 // until the user's next input (`showNotice`). Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with. Each reading below is the atom the service sets,
-// typed read-only, so a reader takes the service's own reading and nothing else writes it.
-const stepping = Atom.make(false);
-const noticed = Atom.make               (IDLE_NOTICE);
+// typed read-only, or one read from it, so nothing else writes it.
+const seat = Atom.make               (IDLE_NOTICE);
 const gestured = Atom.make             (INITIAL_GESTURE);
 const announced = Atom.make                     (null);
-export const answeringStepAtom                     = stepping;
-export const noticeReadingAtom                           = noticed;
+export const answeringStepAtom = Atom.make((get) => get(seat) === STEP);
+export const noticeReadingAtom                           = seat;
 // The latest moment the icon answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry`.
 export const gestureAtom                         = gestured;
@@ -199,13 +191,8 @@ export const announcementAtom                                 = announced;
 export const noticeWords = (message       ) =>
   typeof message === "string" ? [leafSays(message)] : message;
 
-function premisesHold(
-  read          ,
-  stands                      ,
-  press                    ,
-)          {
-  return (stands?.(read) ?? true) && (press?.stands(read) ?? true);
-}
+const premisesHold = (read          , { stands, press }               ) =>
+  (stands?.(read) ?? true) && (press?.stands(read) ?? true);
 
 // How long a notice stands is one rule, kept in one place (`showNotice`) so a better
 // guess at what the user still needs can replace it whole. Every notice stands its
@@ -223,6 +210,18 @@ function premisesHold(
 // away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
 export const NOTICE_PRESS = "data-lf-notice-press";
 
+const nextInput = Effect.callback      ((resume) => {
+  const stop = onUserInput((event) => {
+    const onPress = event
+      .composedPath()
+      .some((node) => node instanceof Element && node.hasAttribute(NOTICE_PRESS));
+    if (onPress) return;
+    stop();
+    resume(Effect.void);
+  });
+  return Effect.sync(stop);
+});
+
 export class Notifications extends Context.Service
 
 
@@ -239,47 +238,25 @@ export class Notifications extends Context.Service
         const yields = Atom.make((get) => yieldsTo(get));
         const readInRegistry           = (atom) => registry.get(atom);
         const mounted = [
-          registry.mount(stepping),
-          registry.mount(noticed),
+          registry.mount(seat),
           registry.mount(gestured),
           registry.mount(announced),
         ];
         const setAtom =    (writable                  , next   ) =>
           Atom.batch(() => registry.set(writable, next));
-        // The reading changes in the gesture's task. Its seat paints visible news immediately
-        // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
-        const presentNotice = (reading               ) =>
-          setAtom(noticed, Object.freeze(reading));
-
-        const runSeatTimer = yield* FiberHandle.makeRuntime                    ().pipe(
+        const runMoment = yield* FiberHandle.makeRuntime                    ().pipe(
           Effect.map(unhandledRunner),
         );
         const runAnnounce = yield* FiberSet.makeRuntime().pipe(
           Effect.map(unhandledRunner),
         );
 
-        // The seat holds at most one occupant (`idle`, `notice`, or `step`). One fiber
-        // handle owns the active occupant's timer, released with its premise watch by
-        // `leaveSeat`.
-        let seat       = { kind: "idle" };
-        // The newest news held back while something else has the seat.
-        let waiting                = null;
+        // The latest news whose moment isn't over: in the seat, or waiting for it.
+        let news                = null;
 
         function gestureInLayer(moment        ) {
           const beat = registry.get(gestured).beat + 1;
           setAtom(gestured, Object.freeze({ moment, beat }));
-        }
-
-        function leaveSeat(keepsNews         ) {
-          const previous = seat;
-          seat = { kind: "idle" };
-          runSeatTimer(Effect.void);
-          if (previous.kind === "notice") {
-            previous.stopWatching?.();
-            if (keepsNews) waiting ??= previous.news;
-          } else if (previous.kind === "step") {
-            setAtom(stepping, false);
-          }
         }
 
         function announceInLayer(msg                                    ) {
@@ -304,125 +281,76 @@ export class Notifications extends Context.Service
           );
         }
 
-        function drainNews() {
-          if (registry.get(yields) || seat.kind !== "idle" || !waiting) return false;
-          const { message, options } = waiting;
-          waiting = null;
-          return showNotice(message, options);
+        // The user's own words take the seat from news until they go.
+        const wordsGo = firstReading((get) => (get(yields) ? null : true));
+
+        // An interrupted moment ends after the call that replaced it, so what holds once
+        // `notice` returns is done here, in the caller, and a moment has no cleanup.
+        function take(occupant               , moment                        ) {
+          setAtom(seat, occupant);
+          runMoment(Effect.andThen(moment, Effect.sync(giveToNews)));
         }
 
-        function retireNotice() {
-          leaveSeat(false);
-          if (!drainNews()) presentNotice(IDLE_NOTICE);
+        function giveToNews() {
+          if (registry.get(yields)) return take(IDLE_NOTICE, wordsGo);
+          if (news && premisesHold(readInRegistry, news.options))
+            return showNotice(news);
+          news = null;
+          setAtom(seat, IDLE_NOTICE);
         }
 
-        function yieldNotice() {
-          leaveSeat(true);
-          presentNotice(IDLE_NOTICE);
-        }
-
-        function showNotice(message       , options               ) {
-          const {
-            background = false,
-            announce: speak = true,
-            press = null,
-            opens = null,
-            stands = null,
-            about = null,
-            holds = false,
-          } = options;
-          if (!premisesHold(readInRegistry, stands, press)) return false;
-          leaveSeat(!background);
-          const stays = holds || Boolean(press && !background);
-          const current             = {
-            kind: "notice",
-            news: background
-              ? { message, options: { ...options, announce: false } }
-              : null,
-            stopWatching: null,
-          };
-          seat = current;
-          const reading = {
+        function showNotice({ message, options }        ) {
+          const { background = false, press = null, holds = false } = options;
+          const reading                = {
             message,
             visible: true,
             press,
-            opens,
-            about,
+            opens: options.opens ?? null,
+            about: options.about ?? null,
             news: background,
+            held: false,
           };
-          runSeatTimer(
-            Effect.sleep(NOTICE_MS).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  if (stays) presentNotice({ ...reading, held: true });
-                  else retireNotice();
-                }),
-              ),
-            ),
+          const shown = { message, options: { ...options, announce: false } };
+          if (background) news = shown;
+          const stand = Effect.gen(function* () {
+            yield* Effect.sleep(NOTICE_MS);
+            if (background || !(press || holds)) return;
+            setAtom(seat, { ...reading, held: true });
+            yield* nextInput;
+          });
+          const premiseFalls = firstReading((get) =>
+            premisesHold(get, options) ? null : true,
           );
-          presentNotice({ ...reading, held: false });
-          if (speak) announceInLayer(message);
+          take(
+            reading,
+            Effect.gen(function* () {
+              yield* Effect.raceFirst(stand, premiseFalls);
+              if (news === shown) news = null;
+            }),
+          );
+          if (options.announce ?? true) announceInLayer(message);
           options.shown?.();
           if (!background) gestureInLayer("notice");
-          const premises = [stands, press?.stands].filter((premise) => premise != null);
-          if (seat === current && premises.length) {
-            const standingAtom = Atom.make((get) =>
-              premises.every((premise) => premise(get)),
-            );
-            const dispose = registry.subscribe(
-              standingAtom,
-              (stillStands) => {
-                if (!stillStands && seat === current) retireNotice();
-              },
-              { immediate: true },
-            );
-            if (seat === current) current.stopWatching = dispose;
-            else dispose();
-          }
-          return true;
         }
 
         function noticeInLayer(message       , options                = {}) {
-          const { background, press, stands } = options;
-          if (!premisesHold(readInRegistry, stands ?? null, press ?? null)) return;
-          const replaces =
-            seat.kind === "notice" &&
-            seat.news &&
-            !seat.news.options.press &&
-            !seat.news.options.opens;
-          if (
-            background &&
-            (registry.get(yields) || (seat.kind !== "idle" && !replaces))
-          )
-            waiting = { message, options };
-          else showNotice(message, options);
-        }
-
-        function answerStepInLayer() {
-          if (seat.kind === "notice") yieldNotice();
-          seat = { kind: "step" };
-          runSeatTimer(
-            Effect.sleep(NOTICE_MS).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  leaveSeat(false);
-                  drainNews();
-                }),
-              ),
-            ),
-          );
-          setAtom(stepping, true);
+          if (!premisesHold(readInRegistry, options)) return;
+          const next = { message, options };
+          if (!options.background) return showNotice(next);
+          news = next;
+          const occupant = registry.get(seat);
+          const replaces = occupant.news && !occupant.press && !occupant.opens;
+          if (occupant === IDLE_NOTICE || replaces) giveToNews();
         }
 
         const unyield = registry.subscribe(yields, (active) => {
-          if (active && seat.kind === "notice" && seat.news) yieldNotice();
-          else if (!active) drainNews();
+          if (active && registry.get(seat).news) giveToNews();
         });
 
         const service                       = {
           announce: announceInLayer,
           notice: noticeInLayer,
-          answerStep: answerStepInLayer,
+          answerStep: () => take(STEP, Effect.sleep(NOTICE_MS)),
           gesture: gestureInLayer,
         };
 
@@ -430,26 +358,11 @@ export class Notifications extends Context.Service
         const onAnnounce = ({ detail }                                 ) =>
           announceInLayer(detail);
         addEventListener(ANNOUNCE, onAnnounce);
-        const stopUserInput = onUserInput((event) => {
-          if (!registry.get(noticed).held) return;
-          const path = event.composedPath();
-          if (
-            path.some(
-              (node) => node instanceof Element && node.hasAttribute(NOTICE_PRESS),
-            )
-          )
-            return;
-          retireNotice();
-        });
-
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             window.removeEventListener(ANNOUNCE, onAnnounce);
-            stopUserInput();
             unyield();
-            leaveSeat(false);
-            waiting = null;
-            presentNotice(IDLE_NOTICE);
+            setAtom(seat, IDLE_NOTICE);
             setAtom(gestured, INITIAL_GESTURE);
             setAtom(announced, null);
             for (const unlisten of mounted) unlisten();

@@ -23,7 +23,6 @@ import {
   PageMatchSteps,
   PanelFocus,
   PanelSearchField,
-  PanelWalk,
   PresentView,
   panelWalkModel,
   SettleThreads,
@@ -141,7 +140,6 @@ const scene = (props, steps) =>
     // No comment box stands in the panel's row (box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
-    const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"
@@ -155,15 +153,6 @@ const scene = (props, steps) =>
     const activeKey =
       listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
     s.expectMount(PanelFocus({}));
-    s.expectMount(
-      PanelWalk({
-        openingKey: props.stage?.openingKey ?? null,
-        walkable: walkModel.stops.length > 0,
-        rovingKeys: walkModel.rovingKeys,
-        defaultAtKey: walkModel.defaultAtKey,
-        walkTo: null,
-      }),
-    );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
     s.expectMount(ActiveIcon({ seated: false }));
     // The row of filters scrolls sideways, marked as a scroll surface.
@@ -1375,7 +1364,7 @@ test("mountChrome preserves .lf-fp-editors and the field's editor across stage o
   }
 });
 
-test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
+test("drawn data-lf-walk-key markers match panelWalkModel across every view kind, and Tab reaches one of them", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
   const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));

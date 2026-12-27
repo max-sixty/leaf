@@ -25,7 +25,6 @@ import type * as PageDataMod from "../../server/records/page-data.ts";
 import type * as ReaderMod from "../../server/records/reader.ts";
 import type * as TransactionMod from "../../server/records/transaction.ts";
 import type * as EventEndpointMod from "../../server/serving/event-endpoint.ts";
-import type * as ServiceRecordMod from "../../server/serving/service-record.ts";
 import type * as ServicesMod from "../../server/serving/services.ts";
 import type * as AnchorCaptureMod from "../../server/source/anchor-capture.ts";
 import type * as DataMod from "../../server/source/data.ts";
@@ -34,7 +33,6 @@ import type * as LayerMod from "../../server/source/layer.ts";
 import type * as RegistryMod from "../../server/source/registry.ts";
 import type * as RevisionsMod from "../../server/source/revisions.ts";
 import type * as UrlsMod from "../../server/source/urls.ts";
-import type * as FilesMod from "../../server/storage/files.ts";
 import type * as StateHomeMod from "../../server/storage/state-home.ts";
 
 const readStdinJson = async <T>(): Promise<T> =>
@@ -317,60 +315,6 @@ const dispatch = async (
           const sessions = yield* sessionsMod.Sessions;
           const record = yield* sessions.readLifecycle(sessionId);
           return record === null ? null : flattenSession(record);
-        }),
-      );
-    }
-
-    case "page-claim": {
-      const [pageDir] = rest;
-      if (!pageDir) throw new Error("page-claim requires <pageDir>");
-      const claimsMod = await loadArm<typeof ClaimsMod>(arm, "agents/claims.ts");
-      return runWithAgents(
-        arm,
-        Effect.gen(function* () {
-          const claims = yield* claimsMod.Claims;
-          const resolved = yield* claims.read(pageDir);
-          if (resolved === null) return null;
-          const { claim, session } = resolved;
-          return {
-            page: claim.page,
-            ts: DateTime.formatIso(claim.ts),
-            id: claim.id,
-            generation: claim.generation,
-            acquisition: claim.acquisition,
-            harness: claim.harness,
-            agent: claim.agent,
-            cwd: claim.cwd,
-            ended:
-              session === null || session.endedAt === null
-                ? null
-                : DateTime.formatIso(session.endedAt),
-            turn:
-              session === null || session.turn.kind === "unstarted"
-                ? null
-                : session.turn.id,
-            turn_closed:
-              session !== null && session.turn.kind === "closed"
-                ? DateTime.formatIso(session.turn.closedAt)
-                : null,
-          };
-        }),
-      );
-    }
-
-    case "running-server": {
-      const [pageDir] = rest;
-      if (!pageDir) throw new Error("running-server requires <pageDir>");
-      const [serviceRecordMod, filesMod] = await Promise.all([
-        loadArm<typeof ServiceRecordMod>(arm, "serving/service-record.ts"),
-        loadArm<typeof FilesMod>(arm, "storage/files.ts"),
-      ]);
-      return runWithAgents(
-        arm,
-        Effect.gen(function* () {
-          const services = yield* serviceRecordMod.PageServices;
-          const canonical = yield* filesMod.canonicalPath(pageDir);
-          return (yield* services.runningServer(canonical)) ?? null;
         }),
       );
     }

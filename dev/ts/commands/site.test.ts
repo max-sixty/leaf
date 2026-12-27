@@ -543,17 +543,18 @@ describe("site verify", () => {
 
   it("answered preserves server error bodies and bounds oversized refusal pages", async () => {
     const url = "https://leaf.page/examples/triage-board/api/state";
-    const ok = await Effect.runPromise(answered(makeRes(200), url));
+    const ok = await answered(makeRes(200), url);
     expect(ok.status()).toBe(200);
 
     const fault = JSON.stringify({ error: "KeyError: 'browser'" });
-    await expect(
-      Effect.runPromise(answered(makeRes(500, { body: fault }), url)),
-    ).rejects.toThrow(`${url} returned 500: ${fault}`);
-
-    const huge = await Effect.runPromise(
-      answered(makeRes(502, { body: "b".repeat(4000) }), url).pipe(Effect.flip),
+    await expect(answered(makeRes(500, { body: fault }), url)).rejects.toThrow(
+      `${url} returned 500: ${fault}`,
     );
+
+    const huge = await answered(makeRes(502, { body: "b".repeat(4000) }), url).catch(
+      (error: Error) => error,
+    );
+    if (!(huge instanceof Error)) throw new Error("a 502 was answered");
     expect(huge.message.length).toBeLessThan(url.length + 600);
   });
 
@@ -713,7 +714,7 @@ describe("site verify", () => {
       const slept: Array<number> = [];
       const [session] = await Effect.runPromise(
         withClock(
-          [0, 0, 12_000, 12_000],
+          [0, 12_000],
           slept,
           websiteSession(site.browser, release, {
             origin: "https://leaf.page",
@@ -736,7 +737,7 @@ describe("site verify", () => {
       const slept: Array<number> = [];
       const [session] = await Effect.runPromise(
         withClock(
-          [0, 0, 12_000, 12_000],
+          [0, 12_000],
           slept,
           websiteSession(site.browser, release, {
             origin: "https://leaf.page",
@@ -758,7 +759,7 @@ describe("site verify", () => {
       const slept: Array<number> = [];
       const failure = await Effect.runPromise(
         withClock(
-          [0, 0, 400_000],
+          [0, 400_000],
           slept,
           websiteSession(site.browser, release, {
             origin: "https://leaf.page",

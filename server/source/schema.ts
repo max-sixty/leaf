@@ -421,19 +421,36 @@ function* refusedUnits(units: ReadonlyArray<OutputUnit>): Generator<ChosenUnit> 
 const firstRefused = (units: ReadonlyArray<OutputUnit>): ChosenUnit | undefined =>
   refusedUnits(units).next().value ?? undefined;
 
+/**
+ * What each `leaf:` reference names: `leaf:event/<kind>`, a kind's logged record;
+ * `leaf:event`, any of them; and `leaf:message/<kind>`, a message kind's record as the
+ * server serves it, whose text may be empty.
+ */
 export const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
+  const messages: Record<string, JsonSchemaObject> = {};
   for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
     const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };
     for (const [key, value] of Object.entries(contract.record)) {
       if (key !== "additionalProperties") openRecord[key] = value;
     }
     events[`leaf:event/${kind}`] = openRecord;
+    if ("message" in contract) {
+      const $id = `leaf:message/${kind}`;
+      messages[$id] = {
+        ...openRecord,
+        $id,
+        properties: { ...contract.record.properties, text: { type: "string" } },
+      };
+    }
   }
-  return events;
+  const anyOf = Object.keys(events)
+    .sort()
+    .map(($ref) => ({ $ref }));
+  return { ...events, ...messages, "leaf:event": { $id: "leaf:event", anyOf } };
 })();
 
-/** Return `schema` with every `leaf:event/<kind>` reference resolvable under `$defs`. */
+/** Return `schema` with every `leaf:` reference resolvable under `$defs`. */
 export function withLeafResources(schema: JsonSchemaObject): JsonSchemaObject {
   const existingDefs = Predicate.isObject(schema["$defs"]) ? schema["$defs"] : {};
   return {

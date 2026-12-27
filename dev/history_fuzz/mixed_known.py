@@ -66,6 +66,10 @@ def lost(h, word, entry):
     on = next((x["on"] for x in h.threads() if x["id"] == thread and x["closed"]), None)
     if "cut" in entry and on and (on in h.source.gone or on not in h.source.there()):
         return "a reply to a resolved thread, as what its comment is on leaves the page"
+    if entry.get("chosen against"):
+        return "a file's words on a line that the other device then chose its own draft of"
+    if entry.get("taken back") and entry["kind"] == "field":
+        return "a form's field taken back by an undo"
     if entry.get("taken back"):
         return "a letter's save taken back before it was sent"
     if entry.get("unheard"):

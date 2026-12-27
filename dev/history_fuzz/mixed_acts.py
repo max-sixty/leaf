@@ -351,6 +351,10 @@ def press_pick(h, d, thing, p, times):
             d.key("Space")
     elif was is None or d.hand == "keys" or not d.press(f"#{option}", 14, 12, times):
         raise No("no option to press")
+    elif option not in str(d.js("mx.clicks.slice(-3)")):
+        # Something moved under the pointer, which this player doesn't judge.
+        h.count_as("a press that landed beside what it was aimed at")
+        raise No("it landed elsewhere")
     if thing in MANY:
         want = sorted({*was} ^ {option})
     else:

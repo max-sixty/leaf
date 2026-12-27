@@ -481,6 +481,9 @@ class Play(Troubles):
             mine = [x for x in self.typed.values() if x["kind"] == "letter" and x["device"] == d.name and x["state"] == "sent"]
             for entry in mine[-1:]:
                 entry["taken back"] = True
+        if any(x.startswith("Undone: Changed") for x in d.js("mx.said.slice(-2)")):
+            for entry in self.typed.values():
+                entry["taken back"] = entry.get("taken back") or entry["kind"] == "field" and entry["device"] == d.name
         self.say(d.name, "presses undo")
         self.count_as("undo")
 
@@ -879,6 +882,10 @@ class Play(Troubles):
             self.count_as("a clash in a file: " + how)
             self.pump(400)
         if how == "Save draft":
+            # What the other device saved on the same line goes, as this one chose.
+            for entry in self.typed.values():
+                if entry["place"] == "file" and entry["device"] != d.name:
+                    entry["chosen against"] = True
             self.against |= {w for w, at in self.wrote if at == -1}
         for entry in self.typed.values():
             if how != "Save draft" and entry["place"] == "file" and entry["device"] == d.name:
@@ -1117,9 +1124,8 @@ class Play(Troubles):
             # its own back in the box beside the other's, and the person sees both there.
             self.count_as("KNOWN a refused paragraph back in the box beside the one that stands")
             return
-        blocks = [x for x in saves[-1]["detail"]["value"].split("\n\n") if x.strip()]
-        half = len(blocks) // 2
-        if twice and len(self.devices) > 1 and half and all({*SENTENCE.findall(a.lower())} & {*SENTENCE.findall(b.lower())} for a, b in zip(blocks[:half], blocks[half:])):
+        said = SENTENCE.findall(saves[-1]["detail"]["value"].lower())
+        if twice and len(self.devices) > 1 and len({x for x in said if said.count(x) > 1}) * 2 > len({*said}):
             # Nothing is lost, and the person sees both.
             self.count_as("KNOWN a letter saved with two devices' copies of it joined")
             return

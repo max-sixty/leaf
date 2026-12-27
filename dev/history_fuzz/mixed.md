@@ -126,7 +126,8 @@ Back, two tabs of one browser, paste and drop, and a playground's presets.
 
 `mixed_dropped_option.py`, `mixed_undone_comment.py`, `mixed_editor_removed.py`,
 `mixed_retried_file.py`, `mixed_resolved_box.py`, `mixed_undone_setting.py`,
-`mixed_choice_undone.py` and `mixed_stalled_tab.py` play by hand the faults this player found on `main`
+`mixed_choice_undone.py`, `mixed_stalled_tab.py`, `mixed_file_two_devices.py` and
+`mixed_file_reloaded.py` play by hand the faults this player found on `main`
 (found-mixed.md).
 
 ## The files, and how to add to them

@@ -9,6 +9,10 @@
   a box or a draft. No crash is needed, and nothing says so.
 - **Steps**: `python dev/history_fuzz/mixed_file_two_devices.py TREE webkit 20 reload`, on
   d51566fb54, about 1 try in 30. None in 19 on 09729e9a84. Seed 800441 lost a whole phrase.
+- **The same with one device and a good signal**: `mixed_file_reloaded.py TREE tab webkit 20`.
+  They type in a second tab of the browser, go on in the first, and load it again. 1 try in 41
+  in WebKit lost the letters since the last pause, and none in 40 in Chromium. With `claude`,
+  who writes the same line on disk, none in 40 in Chromium and none in 41 in WebKit.
 
 ## A tab in view that crashes as nothing answers loses what was typed since
 

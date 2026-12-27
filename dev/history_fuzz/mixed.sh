@@ -38,6 +38,15 @@ if [ ! -e "$home/ready" ]; then
   touch "$home/ready"
 fi
 
+# The player runs the first bun on PATH, which has to be as new as this commit's launcher asks.
+needs=$(sed -n 's/.*bun (>= \([0-9.]*\)).*/\1/Ip' "$home/leaf/bin/leaf" | head -1)
+has=$(bun --version)
+if [ -n "$needs" ] && [ "$(printf '%s\n' "$needs" "$has" | sort -V | head -1)" != "$needs" ]; then
+  echo "$commit needs Bun $needs or later, and $(command -v bun) is $has. Put a newer one first on" >&2
+  echo "PATH: https://bun.sh/install, or npm install --prefix DIR bun@latest and DIR/node_modules/.bin" >&2
+  exit 2
+fi
+
 # The player's Python and its three browsers are this checkout's, whichever Leaf it plays.
 cd "$repo"
 starts='from playwright.sync_api import sync_playwright

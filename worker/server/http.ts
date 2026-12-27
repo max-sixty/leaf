@@ -249,7 +249,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           }).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           const liveSamples = yield* makeSampleRegistry((childDir) =>
             makeLivePageSource(childDir, {
-              producer: source.producer,
               release: manifest.release,
             }).pipe(withServices),
           ).pipe(withServices, Effect.provideService(Scope.Scope, scope));

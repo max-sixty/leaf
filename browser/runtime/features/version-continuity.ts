@@ -37,7 +37,7 @@
  * traversal returns to its entry's record instead. An in-place patch restores the
  * reading position even so, because content above it may have changed height, and leaves
  * the comparison standing: it reads the revision again as the root draws it
- * (features/version.js, `comparisonLoad`).
+ * (features/version.js, `comparisonAtom`).
  */
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {

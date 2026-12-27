@@ -37,10 +37,10 @@ const file = (revision, ...lines) => ({
 const base = file("first", "One", "Two", "Three");
 /** @param {string[]} lines */
 const words = (...lines) => ({ base, text: file("", ...lines).text, sent: null });
-/** @param {(story: any) => Generator<any, void, any>} play */
+/** @param {(story: any) => void} play */
 const opened = (play) =>
   Effect.gen(function* () {
-    yield* play(yield* Story.make(FileEditor, props));
+    play(yield* Story.make(FileEditor, props));
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("words two closed pages typed on one line are both there to choose from", () => {
@@ -56,23 +56,23 @@ test("words two closed pages typed on one line are both there to choose from", (
   const from = ["half", "more"];
   // The last page's words come up with every other's that leave its lines alone, and go
   // to the file. The other's on its line stay in the draft.
-  opened(function* (story) {
+  opened((story) => {
     assert.equal(story.model.open.text, saved.text);
     const take = KeepWords.make({ id, binding, words: own, from });
     story.expectHas(take);
-    yield* take.effect;
+    Effect.runSync(take.effect);
     story
       .resolve(KeepWords, Component.noop)
       .resolve(ReadFile, base)
       .resolve(SaveFile, saved);
     const clear = KeepWords.make({ id, binding, words: null, from: [] });
     story.expectHas(clear);
-    yield* clear.effect;
+    Effect.runSync(clear.effect);
     story.resolve(KeepWords, Component.noop);
   });
   assert.deepEqual(kept.read()?.payload, { bit });
   // The next opening asks about those.
-  opened(function* (story) {
+  opened((story) => {
     story
       .resolve(KeepWords, Component.noop)
       .resolve(ReadFile, saved)

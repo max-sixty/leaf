@@ -6,11 +6,10 @@
    A press starts from one origin, whichever walk it is (`walkOrigin`): the user's current
    location, which is focus, then the caret, then the page place the floating panel holds
    while the user is in it (`pagePlace`); else what they let go of while they still see it
-   (`parked`); else what the window shows. Only a current location can be on a stop, and
-   the press then steps to that stop's neighbour, round either end. A walk that keeps
-   seats for what the user finished steps from one of those the same way. From anywhere else
-   the press arrives at the stop at the user's place, else at the nearest one in its
-   direction (`stepFrom`).
+   (`parked`); else what the window shows. From a stop, or a seat that is a stop no
+   longer (`seats`), the press steps to the next stop in the walk's order, round either
+   end, but returns first to a stop let go of. From anywhere else it arrives at the stop
+   at the user's place, else at the nearest one in its direction (`stepFrom`).
 
    Focus can't say two things, and each is an atom that only `Walks` writes:
    - `flight`: the stop an arrival is on its way to, and those its chain of steps has
@@ -69,9 +68,7 @@ import { Notifications,                 } from "../transport/notifications.js";
 import { placeOf, questionIn } from "./current-target.js";
 import { QUESTION_CARD } from "./questions/view-elements.js";
 import { LISTED_NAME } from "./thread/messages.js";
-import { resolveThreadPlace } from "./thread/placement.js";
 import { drawnThreadId, THREAD } from "./thread/selectors.js";
-import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { CLICKABLE_PIPS_AT_MOST,               } from "./walk-pips.js";
 import {
   beginWalk,
@@ -112,15 +109,10 @@ export const heldPagePlace = (get          ) => heldPlace(get)?.focus?.deref() ?
 const PLACELESS = `${THREAD}, ${QUESTION_CARD}`;
 const threadOf = (node                ) => drawnThreadId(closestAcross(node, THREAD));
 
-/** The page place a walk reads for a user at `node`: in a question a thread asks, the
- *  thread's own, null where it has none, since `placeOf` answers with the question. */
-export function walkPlace(get          , node         ) {
-  const place = placeOf(get, node);
-  const thread = threadOf(place);
-  return thread
-    ? resolveThreadPlace(get, threadNamed(thread, get(threadStateAtom)))
-    : place;
-}
+// Where a walk measures from at `node`: in a thread, what the thread is about, since
+// `placeOf` answers a question drawn there with the question.
+const walkPlace = (get          , node         ) =>
+  placeOf(get, closestAcross(node, THREAD) ?? node);
 
 /** A current location at `node`, standing for `place`, in the thread drawn around it. */
 export const locationAt = (
@@ -346,10 +338,9 @@ export function positionOf(walk      , get          )                      {
   const on = walk.on(get, at);
   if (on === null && !walk.stands?.(get, at) && !holds(walk, get)) return null;
   const labelled = stops.length <= CLICKABLE_PIPS_AT_MOST;
-  const index = stops.findIndex((stop) => stop.key === on);
   return {
-    target: stops[index]?.key ?? null,
-    position: index + 1,
+    target: stops.find((stop) => stop.key === on)?.key ?? null,
+    position: stops.findIndex((stop) => stop.key === on) + 1,
     total: stops.length,
     ...walk.names(get),
     marks: stops.map(({ mark, name }) => {
@@ -487,16 +478,13 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
         step(walk, dir, from) {
           const stops = read(walk.stops);
           const seats = read(walk.seats ?? walk.stops);
-          const stopAt = (key                           ) =>
-            stops.find((stop) => stop.key === key) ?? null;
-          // The next stop round from the seat `key`, or null where the walk has none.
-          const neighbour = (key                           ) => {
-            const from = seats.findIndex((seat) => seat.key === key);
-            if (from < 0) return null;
-            let index = from;
-            do index = ListNavigation.step(index, seats.length - 1, dir);
-            while (index !== from && !stopAt(seats[index] .key));
-            return stopAt(seats[index] .key);
+          const neighbour = (key               ) => {
+            const index = seats.findIndex((seat) => seat.key === key);
+            if (index < 0) return null;
+            const from = dir > 0 ? index + 1 : index;
+            const round = [...seats.slice(from), ...seats.slice(0, from)];
+            const stands = (seat      ) => stops.includes(seat);
+            return (dir > 0 ? round.find(stands) : round.findLast(stands)) ?? null;
           };
           const pending = read(flight.atom);
           const ahead = pending?.walk === walk ? neighbour(pending.key) : null;
@@ -506,11 +494,13 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
             return next ? go(walk, next) : Promise.resolve(false);
           }
           const at = from ?? walkOrigin();
-          const near = walk.near?.(at);
+          const on = walk.on(read, at);
+          const near = walk.near?.(at) ?? (at.kind === "at" ? on : null);
+          const stop = stops.find(({ key }) => key === near) ?? null;
           const next =
-            neighbour(walk.on(read, at)) ??
-            (stopAt(near) ? null : neighbour(near)) ??
-            stepFrom(stops, at, dir, (stop) => stop.place, stopAt(near));
+            (at.kind === "at" ? stop : null) ??
+            neighbour(on) ??
+            stepFrom(stops, at, dir, ({ place }) => place, stop);
           return next ? go(walk, next) : Promise.resolve(false);
         },
         join(walk, key) {

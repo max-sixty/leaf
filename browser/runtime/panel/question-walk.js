@@ -1,18 +1,16 @@
-/* Compiled from question-walk.ts by build/typescript.mjs; edit that file. */ /* The question walk, `q` and Shift+`q`: everything waiting on the user, in the order the
-   panel's Questions lists it (question-groups.ts). What waits is the server's reading
-   (`work_lists.questions`), less a thread the page draws resolved before the server has
-   the resolve, so the user's next step goes on to the next question at once. The walk
-   decides none of the rest, and stops once at each place a question is arrived at,
-   however many items share it. A question the user finished keeps its seat in that
-   order, which the walk passes over and goes on from, so an answer is followed by the
-   question after it even where neither has a place on the page.
+/* Compiled from question-walk.ts by build/typescript.mjs; edit that file. */ /* The question walk, `q` and Shift+`q`. Every question on the page has a seat, whoever it
+   waits on, in the order the panel's Questions lists them (question-groups.ts), one for
+   each place a question is arrived at. `q` goes to the next seat waiting on the user
+   after the one they are at or last let go of; only from a place at no question does it
+   take the nearest. What waits is the server's reading, less a thread the page draws
+   resolved before the server has the resolve.
 
    Each stop is arrived at by its item's owner: a widget's question by the question view,
    a thread by the opening `t` uses, and an action handed back, which has none, by travel.
 
    A walk can also keep to one region of the page, as a tally's Next question does
-   (`nextWithin`). Pressed from outside the region, it goes on from the question the user
-   last stood on there, else from what they see of the region.
+   (`nextWithin`). Pressed from outside the region, it goes on from the seat the user last
+   went to there, else from what they see of the region.
 
    Experimental: change this freely. */
 import { Atom, Effect } from "/vendor/effect-ui.js";
@@ -42,7 +40,6 @@ import { retireWalk } from "../records/walk-position.js";
 import {
   locationAt,
   walkOrigin,
-  walkPlace,
 
 
 
@@ -50,16 +47,12 @@ import {
 } from "../records/walks.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { isNews } from "../state/thread/model.js";
-import {
-  workListsAtom,
 
-} from "../state/work-list-api.js";
-import { questionPlaceNames,               } from "../state/work/source.js";
+
 
 import {
   groupingWith,
   heldQuestions,
-  inWalkOrder,
   questionGroupsWith,
   questionStop,
   seatOf,
@@ -67,6 +60,7 @@ import {
 
 } from "./question-groups.js";
 import { workListTitleWith } from "./work-list-title.js";
+
 
 
 
@@ -83,89 +77,74 @@ export const NEXT_QUESTION = Object.freeze({
   tone: "user"         ,
 });
 
-// The seats of `items`, one for each place, a stop where any of them waits on the user,
-// with what finds the question a place is in without asking of every seat.
-function stopsAmong(get          , items                         ) {
+// The seats, each a stop where any item arrived at there waits on the user.
+const seatsAtom = Atom.make((get)                        => {
   const inventory = get(workAtom);
   const threads = get(threadStateAtom);
-  const waiting = new Set(get(workListsAtom).questions.map(({ id }) => id));
-  const list = new Map                              ();
-  for (const item of items) {
+  const groups = questionGroupsWith(get, heldQuestions(get), groupingWith(get));
+  const seats = new Map                              ();
+  for (const item of groups.flatMap(({ items }) => items)) {
     const { stop, place } = seatOf(get, item);
     const at =
       (stop.kind === "question" && questionPlace(stop.question, inventory).node) ||
       stop.key;
-    let waits = waiting.has(item.id);
-    if (list.has(at) && (!waits || list.get(at) .waits)) continue;
     const thread = stop.thread && threadNamed(stop.thread, threads);
     // Resolved here, and the list hasn't heard. What the list holds of a thread whose
     // resolve the log has, such as a reply that failed since, still waits on the user.
-    if (thread && thread.resolved && thread.resolved.seq === undefined) waits = false;
-    list.set(at, {
+    const resolved = thread && thread.resolved && thread.resolved.seq === undefined;
+    const waits = item.record.next_actor === "user" && !resolved;
+    if (seats.has(at) && (!waits || seats.get(at) .waits)) continue;
+    seats.set(at, {
       ...stop,
+      record: item.record,
       place,
       waits,
       mark: thread && isNews(thread) ? QUESTION_NEWS : QUESTION,
       name: (read) => workListTitleWith(read, item.record),
     });
   }
-  const seats = [...list.values()];
-  const records = seats.flatMap((stop) =>
-    stop.kind === "question" ? [stop.question] : [],
-  );
-  return { seats, records, placeNames: questionPlaceNames(records) };
-}
+  return [...seats.values()];
+}).pipe(Atom.keepAlive);
 
-
-// The seat `at` is on: the question drawn around the user in a thread's view; else the
-// thread; else the item their Questions card shows; else the question a thread asks
-// them, or the innermost holding their place; else the innermost widget an action was
-// handed back on.
-function seatAt(
-  { seats, records, placeNames }       ,
-  get          ,
-  at                   ,
-) {
-  if (at?.kind !== "current-location") return null;
-  const card = closestAcross(at.node, QUESTION_CARD)?.getAttribute("data-lf-key");
-  const { questions, done } = get(workListsAtom);
-  const shown = card && [...questions, ...done].find(({ id }) => id === card);
-  const candidates = { all: records, placeNames, contexts: readWork(get).contexts };
-  const drawn = at.thread ? questionHolding(candidates, at.node) : null;
+// The seat `at` is on, or was let go of at: the question drawn around the user in a
+// thread's view; else the thread; else the item their Questions card shows; else the
+// question a thread asks them, or the innermost holding their place; else the innermost
+// widget an action was handed back on.
+function seatAt(get          , at                   ) {
+  if (at?.kind !== "current-location" && at?.kind !== "at") return null;
+  const seats = get(seatsAtom);
+  const asking = (id                           ) =>
+    id && seats.find(({ record }) => record.id === id);
+  const drawn = at.thread ? questionHolding(readWork(get), at.node) : null;
   const seat =
-    (drawn && drawn.thread === at.thread && seats.find(({ id }) => id === drawn.id)) ||
-    (at.thread &&
-      seats.find(
-        ({ kind, id, waits }) => waits && kind === "thread" && id === at.thread,
-      )) ||
-    (shown && seats.find(({ key }) => key === questionStop(shown).key));
-  if (seat) return seat.key;
-  const question =
-    questionAsked(get, at.node) ?? questionHolding(candidates, placeOf(get, at.place));
-  const placed = question
-    ? seats.find(({ kind, id }) => kind === "question" && id === question.id)
-    : seats.findLast((one) => {
-        const element = one.kind === "subject" && stopElement(get, one);
-        return element && under(at.place, element);
-      });
-  return placed?.key ?? null;
+    asking(at.question ?? (drawn?.thread === at.thread ? drawn?.id : null)) ||
+    seats.find(({ kind, id }) => kind === "thread" && id === at.thread) ||
+    asking(closestAcross(at.node, QUESTION_CARD)?.getAttribute("data-lf-key")) ||
+    asking((questionAsked(get, at.node) ?? questionAt(get, at.place))?.id) ||
+    seats.findLast((one) => {
+      const element = one.kind === "subject" && stopElement(get, one);
+      return element && under(at.place, element);
+    });
+  return seat ? seat.key : null;
 }
 
 
-const walkOver = (
-  amongAtom                  ,
-  {
-    keys,
-    press,
-    region = null,
-  }                                                                    ,
-)               => {
-  const seats = Atom.make((get) => get(amongAtom).seats);
+// The walk, or as much of it as `region` holds.
+const walkOver = (region                )               => {
+  const seats = Atom.make((get) => {
+    const all = get(seatsAtom);
+    if (!region) return all;
+    const work = readWork(get, region);
+    const held = new Set([...work.all, ...work.user].map(({ id }) => id));
+    return all.filter(
+      ({ record, place }) => held.has(record.id) || (place && under(place, region)),
+    );
+  });
   const stops = Atom.make((get) => get(seats).filter(({ waits }) => waits));
   return {
     id: "work-list",
-    keys,
-    press,
+    keys: region ? [] : ["q", "Shift+q"],
+    press: region ? null : NEXT_QUESTION,
     stops,
     seats,
     names: (get) => ({
@@ -174,48 +153,15 @@ const walkOver = (
       qualifier:
         region && get(stops).length < get(QUESTION_WALK.stops).length ? "here" : "",
     }),
-    on: (get, at) => seatAt(get(amongAtom), get, at),
-    // The question let go of, ahead of the thread it stands in.
-    near(at) {
-      const stopFor = (kind                    , id                           ) =>
-        readAtom(seats).find((stop) => stop.kind === kind && stop.id === id);
-      return (
-        (stopFor("question", at.question) ?? stopFor("thread", at.thread))?.key ?? null
-      );
+    on(get, at) {
+      const key = seatAt(get, at);
+      return get(seats).some((seat) => seat.key === key) ? key : null;
     },
-    // At a question that waits on the agent, or in a thread about one, so a reply given
-    // there leaves the walk standing.
-    stands: (get, at) =>
-      Boolean(at && (questionAsked(get, at.node) ?? questionAt(get, at.node))) &&
-      (!region || Boolean(at?.place && under(at.place, region))),
   };
 };
 
 /** The walk but for its arrival, which readers of where it stands need not have. */
-export const QUESTION_WALK = walkOver(
-  Atom.make((get) =>
-    stopsAmong(
-      get,
-      questionGroupsWith(get, heldQuestions(get), groupingWith(get)).flatMap(
-        ({ items }) => items,
-      ),
-    ),
-  ).pipe(Atom.keepAlive),
-  { keys: ["q", "Shift+q"], press: NEXT_QUESTION },
-);
-// The walk within one region: every seat whose item the region holds, in page order.
-const walkWithin = (region         ) =>
-  walkOver(
-    Atom.make((get) => {
-      const held = new Set(readWork(get, region).user.map(({ id }) => id));
-      const items = heldQuestions(get).filter((item) => {
-        const { place } = seatOf(get, item);
-        return held.has(item.id) || (place && under(place, region));
-      });
-      return stopsAmong(get, inWalkOrder(get, items));
-    }),
-    { keys: [], press: null, region },
-  );
+export const QUESTION_WALK = walkOver(null);
 
 /** Whether an item waiting in Questions is arrived at on `node`. */
 export function questionsList(node                , get           = readAtom) {
@@ -268,20 +214,13 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     return Boolean(await openPageThread(stop.message ?? stop.id, { part, focus }));
   }
 
-  // The question the user last went to, which a tally's step goes on from, or null once
+  // The seat the user last went to, which a tally's step goes on from, or null once
   // they went anywhere else. Tab passes over what it crosses, so it changes neither.
-  let last                                                                = null;
+  let last                = null;
   yield* registered(() =>
     onCurrentLocation((node, cause) => {
-      if (cause === "step" || !node) return;
-      const place = walkPlace(readAtom, node);
-      const key = QUESTION_WALK.on(readAtom, locationAt(node, place));
-      // A thread's card can hand the user back to its passage, which is on no stop.
-      if (!key && place && last?.place?.deref() === place) return;
-      last =
-        key || questionAt(readAtom, node)
-          ? { key, place: place && new WeakRef(place) }
-          : null;
+      if (cause !== "step" && node)
+        last = QUESTION_WALK.on(readAtom, locationAt(node, placeOf(readAtom, node)));
     }),
   );
   const arriving = (walk              )                   => ({
@@ -289,7 +228,7 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     arrive: (stop) => Effect.promise(() => arriveAt(stop)),
   });
   const walk = arriving(QUESTION_WALK);
-  const within = weakFamily((region         ) => arriving(walkWithin(region)));
+  const within = weakFamily((region         ) => arriving(walkOver(region)));
 
   /** Goes to a question named outright, as Show, a Page Map row or `Navigate` does, and
    *  says where it stands in the walk only where the user is then on its own stop: one
@@ -319,12 +258,8 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     const here = walkOrigin();
     const on = here.kind === "current-location" || here.kind === "enter";
     if (on && under(here.place, region)) return step(here);
-    const key = last?.key;
-    if (key && readAtom(inRegion.seats ).some((seat) => seat.key === key))
-      return step({ stop: key });
-    // One that waits on the agent has no seat.
-    const place = last?.place?.deref();
-    if (place?.isConnected && under(place, region)) return step(locationAt(place));
+    if (last && readAtom(inRegion.seats ).some(({ key }) => key === last))
+      return step({ stop: last });
     const reading = readingBlock(readingRegionFor(region) ?? null, region);
     return step(reading ? { node: reading, place: reading, kind: "view" } : here);
   }

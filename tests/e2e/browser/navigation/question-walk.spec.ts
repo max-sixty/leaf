@@ -10,6 +10,7 @@ import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts"
 import type * as WorkItems from "../../../in_page/work_items.ts";
 import {
   openPanelThread,
+  openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
@@ -2138,6 +2139,55 @@ test("a tally's Next question goes on from a question answered in a thread", asy
   await roundTrip(page);
   await next.click();
   await expect(page.locator("#four-ask")).toBeFocused();
+});
+
+test("q goes on from a question answered in words in a thread about the whole page", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Whole-page asks", "<h1>Whole-page asks</h1>"), {
+    events: ["one", "two", "three"].map((id) => askedAt(id)),
+  });
+  await openPage(page, served.url);
+  for (const id of ["one", "two"]) {
+    await page.keyboard.press("q");
+    await expect(page.locator(`#${id}-ask`)).toBeFocused();
+  }
+  await page.keyboard.press("c");
+  await page.keyboard.type("Not sure");
+  await sending(page, "a reply in words", () => page.keyboard.press("Enter"));
+  await page.keyboard.press("q");
+  await expect(page.locator("#three-ask")).toBeFocused();
+});
+
+test("travel to an answered question clears the Questions view that would cover it", async ({
+  page,
+  serve,
+}) => {
+  const ask = (id: string) =>
+    `<lf-group id="${id}-ask" label="Is ${id} right?"><h2>Is ${id} right?</h2><lf-options id="${id}"><lf-option id="${id}-yes">Yes</lf-option><lf-option id="${id}-no">No</lf-option></lf-options></lf-group>`;
+  const served = await serve(
+    leafPage(
+      "Links to an ask",
+      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${ask("one")}${ask("two")}${ask("three")}${"<p>Words to scroll by.</p>".repeat(30)}`,
+    ),
+  );
+  await page.setViewportSize({ width: 700, height: 500 });
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await page.keyboard.press("q");
+  await expect(page.locator("#two-ask")).toBeFocused();
+  await page.keyboard.press("1");
+  await expect(page.locator("#two-yes")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+  await page.evaluate(() => scrollTo(0, 0));
+  await openQuestions(page);
+  const card = page.locator(".lf-fp-work-item").first();
+  await expect(card).toBeVisible();
+  await page.locator("#go").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#two-ask")).toBeFocused();
+  await expect(card).toBeHidden();
 });
 
 test("h from a question in a thread goes on from the thread's passage", async ({

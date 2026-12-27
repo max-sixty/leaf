@@ -197,23 +197,35 @@ export const placeWith = (get: AtomRead, item: WorkListItem): Inline => {
   const { heading } = seatOf(get, item);
   return heading ? addressableLabelWith(get, heading) : "";
 };
-// Everything Questions has held on this page: what waits on the user and what the user
-// finished. It only grows as they answer, so an order read from it holds still while
-// the list empties. They come in the order the page's state lists them, the
-// user's own tasks last, so one with no place on the page keeps its seat too.
-export function heldQuestions(get: AtomRead) {
+// Every question on the page, whoever it waits on, and the user's tasks, in the order the
+// page's state lists them, but for a question another's row carries.
+export function heldQuestions(get: AtomRead): WorkListItem[] {
   const { questions, done } = get(workListsAtom);
-  const asked = new Map([...get(workAtom).byId.keys()].map((id, at) => [id, at]));
-  const seat = (item: WorkListItem) =>
-    asked.get(item.id)! + (item.kind === "task" ? asked.size : 0);
-  return [...questions, ...done.filter((item) => item.owner === "user")].sort(
-    (a, b) => seat(a) - seat(b),
-  );
+  const listed = [...questions, ...done.filter(({ owner }) => owner === "user")];
+  const rows = new Map(listed.map((item) => [item.id, item]));
+  const joined = new Set(questions.flatMap(({ also }) => also));
+  return get(workAtom).all.flatMap((record): WorkListItem[] => {
+    const row = rows.get(record.id);
+    if (row || isTask(record) || joined.has(record.id)) return row ? [row] : [];
+    const { id, thread } = record;
+    return [
+      {
+        kind: "question",
+        id,
+        owner: "user",
+        subject: { kind: "page" },
+        thread,
+        also: [],
+        workflow: null,
+        record,
+      },
+    ];
+  });
 }
 // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
 // the items that lead their walk stops: the list's one order, which the walk follows
-// too. The groups and their order are read from
-// everything Questions has held (`heldQuestions`), not from which items remain, so the
+// too. The groups and their order are read from what waits on the user and what has
+// ended (`heldQuestions`), not from which items remain, so the
 // list, which keeps an answered item in its seat, and the walk, which steps over it,
 // stand in one order: a plan's goals in the plan's order, else each group where the
 // first item it holds comes in page order. A group's items stand by their steps' order
@@ -229,14 +241,14 @@ export function questionGroupsWith(
   by: Grouping,
   carrying: Carrying = NO_CARDS,
 ) {
-  const heldItems = heldQuestions(get);
+  const shown = new Set(items.map((item) => item.id));
   const carried = new Set([...carrying.values()].flat());
-  const keyed = new Map(
-    [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
-      item.id,
-      item,
-    ]),
+  // A question waiting on the agent is on no list, so it orders only the walk's groups.
+  const unlisted = ({ record }: WorkListItem) => record.next_actor === "agent";
+  const held = heldQuestions(get).filter(
+    (item) => shown.has(item.id) || !(carried.has(item.id) || unlisted(item)),
   );
+  const keyed = new Map([...held, ...items].map((item) => [item.id, item]));
   const basis = inWalkOrder(get, [...keyed.values()]);
   type Group = {
     key: string;
@@ -295,7 +307,8 @@ export function questionGroupsWith(
     }
   }
   // The basis establishes group order before the visible items select their seats.
-  for (const item of basis) groupOf(item);
+  // A kind stands where the list first shows it, whichever question the walk adds.
+  for (const item of basis) if (by !== "kind" || !unlisted(item)) groupOf(item);
   const stops = new Map<string, { at: number; items: WorkListItem[] }>();
   basis.forEach((item, at) => {
     const key = seatOf(get, item).stop.key;
@@ -303,7 +316,6 @@ export function questionGroupsWith(
     if (previous) previous.items.push(item);
     else stops.set(key, { at, items: [item] });
   });
-  const shown = new Set(items.map((item) => item.id));
   const leads = new Set<WorkListItem>();
   for (const stop of stops.values()) {
     const listed = stop.items.filter((item) => shown.has(item.id));

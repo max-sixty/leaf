@@ -3767,19 +3767,6 @@ def compare_with(page, version=None):
     press.click()
 
 
-def change_bars(page):
-    """The bars a comparison stands beside the blocks that changed, but for those in a
-    gap where blocks were taken out. One stands while its block is near the window."""
-    return page.locator(".lf-change-bar:not([data-lf-gap])")
-
-
-def barred_ids(page):
-    """The ids of the blocks with a bar beside them, sorted."""
-    return change_bars(page).evaluate_all(
-        "bars => bars.map(bar => bar.dataset.lfFor ?? '').sort()"
-    )
-
-
 def show_changes(page):
     """Press `g V v`: Versions opens on the version it offers, the one the user last
     saw or else the newest one older than the version being read, or the one compared

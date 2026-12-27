@@ -247,10 +247,7 @@ async function boot() {
         if (inSample) yield* answerThreadCommand;
         const feed = yield* StateFeed;
         const answer = yield* documentRead;
-        yield* Effect.tryPromise({
-          try: () => feed.startFeed(answer),
-          catch: (error) => error,
-        });
+        yield* feed.startFeed(answer);
       }),
       pageStartup({ scripts: initialDocument.scripts, bootIntent }),
       entryScope,

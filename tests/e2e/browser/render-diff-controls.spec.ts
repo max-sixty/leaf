@@ -3,7 +3,11 @@
  *  manifest evidence checks, resolved and inline threads, file-tree standalone and
  *  search behavior, and evidence disclosure motion. */
 import type { Locator } from "playwright/test";
+import type * as Aims from "../../in_page/aims.ts";
+import { openDevtools } from "../harness/actions.ts";
+import { SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
 import { leafPage, patchManifest } from "../harness/serve.ts";
 import {
   holdMatching,
@@ -21,6 +25,7 @@ import { consumeBrowserErrors } from "../harness/watches.ts";
 import { lineKey } from "./drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
+const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 const SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>";
 
@@ -1398,6 +1403,49 @@ test("a file tree offers search only where its list scrolls", async ({
   await expect(short.getByRole("treeitem", { name: "file_09.py" })).toBeVisible();
   const after = (await row.boundingBox())!;
   expect([after.x, after.y]).toEqual([before.x, before.y]);
+});
+
+test("a call tree's fold toggle takes a finger above a one-line summary", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Call toggle",
+      '<lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData("calls", callDiff(callNode("root", [callNode("step")])));
+  await served.setData(
+    "patch-data",
+    await patchManifest(ONE_FILE_PATCH, isolatedSession.env),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await openDevtools(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await openPage(page, served.url);
+  const widget = page.locator("#calls");
+  const toggle = widget.locator(".lf-call-toggle");
+  await expect(toggle).toBeVisible();
+  // One line of summary leaves the tools row only as tall as the toggle's face, so
+  // the row's own padding has to hold the reach that `lf-call-diff`'s clip would cut.
+  const summary = widget.locator(".lf-call-summary");
+  expect(
+    await summary.evaluate(
+      (el) =>
+        el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBeLessThan(1.5);
+  const measured = await aimsInPage.all("flooredAims", widget, {
+    selectors: ".lf-call-toggle",
+    deadline: SERVED_TIMEOUT_MS,
+  });
+  expect(measured.floor).toBe(44);
+  expect(measured.seen).toBe(1);
+  expect(measured.short).toEqual([]);
 });
 
 // Explicitly scrubs native CSS transitions on ::details-content.

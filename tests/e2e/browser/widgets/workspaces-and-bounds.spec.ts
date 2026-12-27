@@ -16,7 +16,12 @@ import {
   solidSvg,
 } from "../../harness/pages.ts";
 import { markEdges, parseRgb, tokenColour } from "../../harness/rings.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  patchManifest,
+  runLeaf,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
@@ -265,10 +270,10 @@ async function serveLiveProgress(serve: ServeFixture, env: NodeJS.ProcessEnv) {
     packages,
     reading: packages.includes("reading"),
   });
-  const manifest = await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
-    input: read("live-progress.patch"),
-  });
-  await served.setData("release-patch", JSON.parse(manifest));
+  await served.setData(
+    "release-patch",
+    await patchManifest(read("live-progress.patch"), env),
+  );
   await served.setData("release-log", data["release-log"]);
   return served;
 }

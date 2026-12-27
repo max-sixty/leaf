@@ -23,7 +23,7 @@ class SynthDriver(handler.SynthDriver):
     supportedNotifications = frozenset(
         {handler.synthIndexReached, handler.synthDoneSpeaking}
     )
-    _availableVoices = {name: handler.VoiceInfo(name, description)}  # noqa: RUF012
+    _availableVoices = {name: handler.VoiceInfo(name, description, "en")}  # noqa: RUF012
 
     @classmethod
     def check(cls):

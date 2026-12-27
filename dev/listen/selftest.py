@@ -15,9 +15,15 @@ from pathlib import Path
 
 NOTE = 'Say "Hello" to Ann, it\'s £5'
 LIVE = "The driver has just replied."
-# Each step: the command, and what NVDA must say before the command returns.
+# Each step: the command, and what it must print. Where that is nothing, NVDA must be silent.
 STEPS: list[tuple[list[str], list[str]]] = [
-    (["hear", "wait", "1"], ["Fruit order"]),
+    # NVDA reads a new page aloud until a key stops it.
+    (
+        ["hear", "wait", "1"],
+        ["Fruit order", "The van leaves at noon.", "(still speaking)"],
+    ),
+    (["hear", "press", "Ctrl"], ["keys so far"]),
+    (["hear", "wait", "3"], []),
     (["hear", "press", "Ctrl+Home"], ["Fruit order", "heading", "level 1"]),
     (["hear", "press", "h"], ["What to bring", "heading", "level 2"]),
     (["hear", "press", "Shift+h"], ["Fruit order", "level 1"]),
@@ -26,7 +32,7 @@ STEPS: list[tuple[list[str], list[str]]] = [
     (["hear", "press", "Space"], ["checked"]),
     (["hear", "press", "e"], ["edit", "Note"]),
     (["hear", "press", "Enter"], ["Focus mode"]),
-    (["hear", "type", NOTE], ["£"]),
+    (["hear", "type", NOTE], ["pound"]),
     (["hear", "press", "NVDA+Up"], [NOTE]),
     (["hear", "press", "NVDA+Space"], ["Browse mode"]),
     (["hear", "press", "t"], ["table", "2 rows", "3 columns", "Fruit"]),
@@ -78,6 +84,9 @@ def visit(shell: list[str], port: int, browser: str, name: str) -> list[str]:
         return [f"{name}: open"]
     for command, expected in STEPS:
         said = run(shell, command)
+        if not expected and not said.startswith("keys so far"):
+            print("!!! NVDA was not silent", flush=True)
+            missed.append(f"{name}: {shlex.join(command)}: silence")
         for words in expected:
             if words not in said:
                 print(f"!!! NVDA did not say {words!r}", flush=True)

@@ -30,7 +30,7 @@ ADDRESS = ("127.0.0.1", 7001)
 # key in some tenths of a second; a phrase that comes later still is in the next command.
 QUIET = 1.5
 # NVDA may read on for minutes, and the person can stop it with a key at any time.
-LONGEST_WAIT = 15
+LONGEST_WAIT = 10
 # Two presses this far apart still count to NVDA as a double press (its limit is 0.5).
 BETWEEN_KEYS = 0.15
 
@@ -250,13 +250,18 @@ class Desk:
     def open(self, url: str, browser: str = "chrome") -> str:
         if browser not in BROWSERS:
             raise ValueError("open URL [chrome|firefox]")
+        self.speech.read()
+        said = len(self.speech.unheard)
         subprocess.Popen([BROWSERS[browser], url])
         began = time.monotonic()
-        while foreground_program() != BROWSERS[browser].name:
+        while (
+            foreground_program() != BROWSERS[browser].name
+            or len(self.speech.unheard) == said
+        ):
             if time.monotonic() - began > 60:
                 raise TimeoutError(f"{browser} did not come to the front")
             time.sleep(0.1)
-        self.settle()
+            self.speech.read()
         return f"{browser} is open"
 
     def look(self) -> tuple[bytes, str]:

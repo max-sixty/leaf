@@ -57,7 +57,13 @@ import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { WakeNotifier } from "./services";
-import { NoopWakeLayer, noopWakeLayer } from "./serving-test-helpers";
+import {
+  NoopWakeLayer,
+  type TestEnv,
+  agentsLayer,
+  inDirectory,
+  noopWakeLayer,
+} from "./serving-test-helpers";
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
 
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
@@ -770,17 +776,18 @@ describe("server/serving/listing-publisher & lifetime", () => {
           : Effect.void,
       titleUntitledThreads: () => Effect.succeed(true),
     });
-    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
-      Layer.provideMerge(BaseDeps),
-    );
+    // On the state home that the test files share, any page's server that starts retires
+    // this session, since the process that owned it is dead.
+    const pages = (env: TestEnv) =>
+      Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+        Layer.provideMerge(agentsLayer(env)),
+      );
     await Effect.runPromise(
-      Effect.scoped(
+      inDirectory(pages, (temp) =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
           const home = yield* StateHome;
           const sessions = yield* Sessions;
-          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-back-" });
           yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
           const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
           const left = yield* sessions.ensure("back", {
@@ -813,7 +820,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           });
           yield* Deferred.await(judgedBack);
         }),
-      ).pipe(Effect.provide(pages)),
+      ),
     );
   });
 

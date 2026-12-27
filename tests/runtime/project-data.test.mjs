@@ -32,7 +32,7 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
+import { drawNodes, drawSource, walkSource } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
@@ -687,6 +687,88 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
     ]);
   } finally {
     tree.close();
+    document.body.replaceChildren();
+  }
+});
+
+// The widget that drew a row owns it, whatever Leaf element stands between them and
+// whichever of the widgets around it binds data, and hears of a change to it.
+test("a row is its drawing widget's through an element Leaf declares, and inside a widget that binds data", async () => {
+  adoptRegistry({
+    $layer: { identity: "project-data-between" },
+    $modules: { "lf-bound": true, "lf-unbound": true },
+    "lf-bound": { inputs: { rows: { contract: "rows", source: "source" } } },
+    "lf-unbound": {},
+    "lf-between": {},
+  });
+  // Draws one row inside the `lf-between` its author wrote, and then a widget inside it.
+  const draws = (name) =>
+    Html.component({
+      name,
+      props: Schema.Struct(widgetProps),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        drawRoot(h, (root) =>
+          root.children(
+            (h.props.children ?? []).map((child) =>
+              child.tag === "lf-between"
+                ? drawSource(h, child, {
+                    children: [
+                      h.p.key("row").attrs(datumMarks("a", null)).children("A"),
+                    ],
+                  })
+                : drawSource(h, child),
+            ),
+          ),
+        ),
+    });
+  defineTestWidget("lf-bound", draws("Bound"));
+  defineTestWidget("lf-unbound", draws("Unbound"));
+  const refused = new Map();
+  let placed = 0;
+  hearTheWalk(
+    createDataProjection({
+      placeAgain: () => void (placed += 1),
+      refuse: (widget, reason) => refused.set(widget.id, reason),
+    }),
+  );
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(
+    main,
+    parse(
+      '<lf-bound id="bound"><lf-between id="b1"></lf-between>' +
+        '<lf-unbound id="unbound"><lf-between id="b2"></lf-between></lf-unbound></lf-bound>',
+    ),
+  );
+  try {
+    await settle();
+    const rows = [...main.querySelectorAll("p")];
+    assert.deepEqual(
+      rows.map((row) => datumAimTarget(row)?.anchor),
+      [
+        { element: "bound", datum: "a" },
+        { element: "unbound", datum: "a" },
+      ],
+    );
+    document.body.setAttribute("data-lf-presented", "");
+    refused.clear();
+    placed = 0;
+    // Drawn twice in the inner widget, the key fails that widget alone.
+    rows[1].after(rows[1].cloneNode(true));
+    await settled();
+    assert.deepEqual(
+      [...refused],
+      [["unbound", "<lf-unbound id=unbound> received duplicate key a"]],
+    );
+    assert.equal(placed, 1);
+  } finally {
+    tree.close();
+    document.body.removeAttribute("data-lf-presented");
     document.body.replaceChildren();
   }
 });

@@ -184,7 +184,7 @@ const setCopy = (ctx: string, copy: DraftCopy) =>
 type Sending = { ctx: string; words: ActiveDraft; apart: boolean };
 const sending = Atom.make<ReadonlyMap<string, Sending>>(new Map()).pipe(Atom.keepAlive);
 const setSending = (sent: Iterable<readonly [string, Sending]>) =>
-  Atom.batch(() => documentRuntime.registry.set(sending, new Map(sent)));
+  documentRuntime.registry.set(sending, new Map(sent));
 export const startSending = (sent: Sending) =>
   setSending([...readAtom(sending), [sent.words.attempt, sent]]);
 // What this document is still sending under `attempt`, if anything.
@@ -1188,6 +1188,13 @@ export const draftsAtom = Atom.make((get) => {
       part !== "widget" || (standing && !standing.has(widgetIn(name))),
   );
 }).pipe(Atom.withEquality(sameFields));
+/** Whether the document shown has the widget the draft `ctx` is written in, with its verb. */
+export const standsInWidget = (ctx: string) => {
+  const { part, name } = draftSubject(ctx) ?? {};
+  if (part !== "widget" || !name) return false;
+  const widget = readAtom(widgets.atom)?.get(widgetIn(name));
+  return Boolean(widget?.specs.has(name.split(":", 1)[0]!));
+};
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>
   get(listed)

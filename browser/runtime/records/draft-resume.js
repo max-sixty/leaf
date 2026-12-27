@@ -35,6 +35,7 @@ import {
   resumeWritingPlace,
   saveDraft,
   savedWritingSelection,
+  standsInWidget,
 } from "./drafts.js";
 import {
   draftDestination,
@@ -44,6 +45,7 @@ import {
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
+import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { Command, Effect,            } from "/vendor/effect-ui.js";
@@ -243,9 +245,17 @@ export function createWritingResume({
     }
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
-    if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
-      getService(Notifications).notice("Draft moved to the page's comment box");
-      return resumeDraft(PAGE_DRAFT);
+    if (runtime.showsActive && !holdsBox(target)) {
+      // A reload doesn't ask for the words, so they stay with a widget that still stands,
+      // as they do until the page has drawn the box they may have there.
+      const stays =
+        (route.travel === false || !pagePresented()) && standsInWidget(target);
+      if (stays || moveToPage(target)) {
+        getService(Notifications).notice(
+          stays ? "Words kept here" : "Draft moved to the page's comment box",
+        );
+        return stays ? undefined : resumeDraft(PAGE_DRAFT);
+      }
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.

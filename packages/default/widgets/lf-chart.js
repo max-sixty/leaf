@@ -89,6 +89,8 @@ const axes = (axis                           ) =>
 const Said = Schema.Struct({
   name: Schema.String,
   detail: Schema.Array(Schema.String),
+  // Whether the user chose the point, by a click or the keys, so `c` comments on it.
+  chosen: Schema.Boolean,
 });
 const sameSaid = Schema.toEquivalence(Schema.NullOr(Said));
 // One sequenced gesture forwarded from the component to `ChartSurface`.
@@ -244,7 +246,9 @@ const ChartSurface = Mount.makeStream(
           stand(null);
         };
         const saidOf = (point              , mode    ) =>
-          point && mode !== "placed" ? sayPoint(point) : null;
+          point && mode !== "placed"
+            ? { ...sayPoint(point), chosen: mode === "kept" }
+            : null;
         const select = (nextAt              , nextBy    ) => {
           if (nextAt !== at) clearWalk();
           at = nextAt;
@@ -464,7 +468,7 @@ const ChartSurface = Mount.makeStream(
             const walk = walkPlace(plot, landed, shown.ring);
             walked = true;
             stand(walk);
-            send(Message.SteppedTo({ said: sayPoint(landed), words: walk.words }));
+            send(Message.SteppedTo({ said: saidOf(at, by), words: walk.words }));
           } else {
             clearWalk();
             send(Message.SteppedTo({ said: null, words: "" }));
@@ -633,7 +637,9 @@ export const Chart = Html.component({
       placedTip(h, {
         at: `#${CSS.escape(ring)}`,
         dismissed: Message.Dismissed(),
-        ...said,
+        name: said.name,
+        detail: said.detail,
+        comments: said.chosen,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>

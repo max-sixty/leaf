@@ -62,6 +62,12 @@
   margin-block-start: 2px;
   color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
 }
+.lf-preview-comment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 4px;
+}
 /* A thread's line in the user's turn takes the turn's colour
    (records/thread/messages.js, `ThreadsSay`). */
 .lf-preview-detail [data-lf-turn="user"] {

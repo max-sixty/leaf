@@ -988,6 +988,14 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   return `sel:${selected.join(",")}|${yield* metadataStamp({ dirs })}`;
 });
 
+/** Where a package chosen by path is found, or null where each is chosen by name, which
+ *  makes the same layer on every page. */
+export const packagesBase = (
+  packages: ReadonlyArray<string>,
+  pageDir: string,
+): string | null =>
+  packages.every((value) => HTML_NAME_RE.test(value)) ? null : pageDir;
+
 /** Words a refusal while reading a page's layer as that layer being unavailable. */
 export const orLayerUnavailable = <A, E, R>(
   read: Effect.Effect<A, E | RefusedError, R>,

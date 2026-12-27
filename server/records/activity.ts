@@ -5,7 +5,7 @@
  * Pure TypeScript using Effect `DateTime` and `Duration` (zero `new Date()`,
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
-import { DateTime, Duration, Option, Predicate, type Types } from "effect";
+import { DateTime, Duration, Option, Predicate, Schema, type Types } from "effect";
 import type {
   ServedCompactActivity,
   ServedStallReason,
@@ -178,11 +178,19 @@ export type ServedAnswer = ServedWorkflow & {
   readonly answer: AnswerAddress;
 };
 
+export const ActivityCounts = Schema.Struct({
+  running: Schema.Int,
+  waiting: Schema.Int,
+  stalled: Schema.Int,
+  undelivered: Schema.Int,
+});
+
+export const ActivityDetailSource = Schema.NullOr(
+  Schema.Struct({ event_id: Schema.String, item: Schema.String }),
+);
+
 export type CanonicalActivity = ServedCompactActivity & {
-  readonly detail_source: {
-    readonly event_id: string;
-    readonly item: string;
-  } | null;
+  readonly detail_source: typeof ActivityDetailSource.Type;
   readonly workflows: ReadonlyArray<ServedWorkflow>;
   readonly own_tasks: ReadonlyArray<OwnTaskRecord>;
   readonly records: ReadonlyArray<UpdateTaskRecord>;
@@ -723,7 +731,7 @@ export const canonicalActivity = (
   let state: "running" | "stalled" | "waiting" | "idle";
   let reason: ServedStallReason | null = null;
   let detail = "";
-  let detailSource: { readonly event_id: string; readonly item: string } | null = null;
+  let detailSource: typeof ActivityDetailSource.Type = null;
   let ts: string | null = handed.ts ?? null;
 
   if (attended && inHandStarts.size > 0) {

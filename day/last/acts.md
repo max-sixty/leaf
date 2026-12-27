@@ -138,3 +138,15 @@
 134. 14:28:13.202 prt: send again
 135. 14:28:29.219 rig: pick, undo, pick the same again new
 136. 14:29:09.158 rig: pick, undo, pick the same again old
+137. 14:30:05.324 map: open the Tarn Path thread
+138. 14:30:19.573 map: open the Tarn Path thread
+139. 14:30:38.396 map: press See it on the draft it was drawn on
+140. 14:30:43.890 prt: circle August on the chart, type at once
+141. 14:30:52.943 prt: circled the wrong August, undo
+142. 14:30:56.517 prt: circle the August bar, half a sentence
+143. 14:30:59.843 map: Back from the older draft
+144. 14:31:01.225 guide: half-written comment, before quitting Claude
+145. 14:31:21.234 rig: circle, send, ctrl+z in draw mode, card open new
+146. 14:31:26.309 rig: circle, send, Escape, ctrl+z in draw mode new
+147. 14:31:39.280 rig: circle, send, ctrl+z in draw mode, card open old
+148. 14:31:43.687 rig: circle, send, Escape, ctrl+z in draw mode old

@@ -263,8 +263,8 @@ export const blockingAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
   return work.answers.filter((item) => item.seq <= cursor && !item.queued);
 };
 
-/** Blocking answers owed that hold the claimant's turn open (no active start holds them). */
-export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
+/** Blocking answers owed that the claimant's session doesn't have in hand (no start holds them). */
+export const unstartedAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
   blockingAnswers(work).filter(
     (item) => holdingStart(item, work.presence) === undefined,
   );

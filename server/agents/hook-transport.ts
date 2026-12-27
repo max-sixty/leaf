@@ -24,7 +24,8 @@ import {
   type CanonicalActivity,
   type ServedAnswer,
   dueOwnTasks as dueOwnTasksOf,
-  turnAnswers,
+  blockingAnswers,
+  unstartedAnswers,
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import { type EventRecord, readPageLog } from "../records/events";
@@ -305,9 +306,10 @@ export class HookTransport extends Context.Service<
               const listening = work.presence.listening;
               const watched = yield* harnesses.watcherLive(harness, listening);
               const redelivered = new Set(pending.map((e) => e.id));
-              const owed = turnAnswers(work).filter(
-                (item) => !redelivered.has(item.input),
-              );
+              // A prompt lists what the agent has in hand apart, as `running`.
+              const owed = (
+                options?.lists ? unstartedAnswers(work) : blockingAnswers(work)
+              ).filter((item) => !redelivered.has(item.input));
               const batch =
                 pending.length > 0
                   ? yield* delivery.batchData(log.pageDir, log, pending, { reading })
@@ -465,7 +467,7 @@ export class HookTransport extends Context.Service<
                       return;
                     }
                     const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                    const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
+                    const stillOwed = new Set(blockingAnswers(work).map((a) => a.input));
                     const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
                     const byId = new Map(txn.events.map((e) => [e.id, e]));
                     const eventsToRemind: Array<EventRecord> = [];

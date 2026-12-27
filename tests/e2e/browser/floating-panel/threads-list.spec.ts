@@ -15,6 +15,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { shiftsJudged } from "../../harness/watches.ts";
 import { withDeckKeys } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { appendComment, expectClose, summarizeThread } from "../threads/support.ts";
@@ -315,9 +316,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     await expectPreviewWords(notice, "1 thread resolved");
     await settled(page);
     expect(await readTops(rows)).toEqual(landed);
-    await page.evaluate(() =>
-      (window as Window & { lfShiftsJudged?: () => Promise<void> }).lfShiftsJudged?.(),
-    );
+    await shiftsJudged(page);
     await expect(rows.first()).toHaveText(/Is the opening right\?/);
     await (await panelTab(page, "Threads")).click();
     await expect(notice).toHaveCount(0);

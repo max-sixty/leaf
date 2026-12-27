@@ -424,6 +424,11 @@ interface WatchWindow extends Window {
   lfSwapsJudged?: () => Promise<void>;
 }
 
+/** Wait until the shift watch has judged every frame painted so far, so the moves it
+ *  reports after this are of what the test does next. */
+export const shiftsJudged = (page: Page): Promise<void> =>
+  page.evaluate(() => (window as WatchWindow).lfShiftsJudged?.());
+
 async function judgeFrameWatches(frame: Frame): Promise<void> {
   await frame.waitForFunction(
     () => {

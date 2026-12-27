@@ -29,10 +29,16 @@ import {
   previewParts,
   rendered,
   resized,
+  roundTrip,
   scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
+import {
+  consumeBrowserErrors,
+  shiftsJudged,
+  takeBrowserErrors,
+} from "../../harness/watches.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -1079,4 +1085,73 @@ test.describe("agent replies", () => {
     await panelSettled(page, true, "thread");
     expect(await working.isVisible()).toBe(false);
   });
+});
+
+test("each message and step stands below what was said before it until the answer", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Record the release", {
+    anchor: { element: "h-how" },
+  });
+  const codexSay = await served.claimForCodex();
+  await codexSay({ parent: root, responds: root }, "Checking the board", {
+    ephemeral: true,
+  });
+  await openPage(page, served.url);
+  const view = await openPanelThread(page, root);
+  const steps = view.locator(".lf-thread-working");
+  await expect(steps).toHaveCount(1);
+  const order = () =>
+    view.evaluate((el) =>
+      [
+        ...el.querySelectorAll<HTMLElement>(
+          ".lf-msg[data-lf-author=user], .lf-thread-working",
+        ),
+      ]
+        .filter((node) => node.checkVisibility())
+        .map((node) =>
+          node.matches(".lf-thread-working")
+            ? "working"
+            : node.querySelector<HTMLElement>(".lf-msg-text")!.innerText.trim(),
+        ),
+    );
+  const sent = ["Record the release", "working", "And the changelog?"];
+
+  await writeField(page.locator(PANEL_REPLY), "And the changelog?");
+  const held = await holdMatching(page, () => true);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const send = await held.next();
+  await expect(view.getByText("And the changelog?")).toBeVisible();
+  expect(await order()).toEqual(sent);
+  await send.continue();
+  await held.release();
+  await roundTrip(page);
+  await told(page);
+  expect(await order()).toEqual(sent);
+
+  const asked = (await served.readEvents()).findLast(
+    (event) => event.kind === "reply" && event["author"] === "user",
+  )!;
+  await codexSay({ responds: String(asked.id) }, "Reading the changelog", {
+    ephemeral: true,
+  });
+  await told(page);
+  expect(await order()).toEqual([...sent, "working"]);
+  await expect(steps.first()).not.toHaveAttribute("data-lf-live", "");
+  await expect(steps.last()).toHaveAttribute("data-lf-live", "");
+  await expect(steps.last()).toContainText("Reading the changelog");
+
+  // The answer ends both steps, and its words move into the room they leave.
+  await shiftsJudged(page);
+  expect(takeBrowserErrors(page)).toEqual([]);
+  const answer = await codexSay(
+    { responds: String(asked.id) },
+    "Recorded, with the changelog.",
+  );
+  await told(page);
+  await expect(byEvent(view, answer.id)).toBeVisible();
+  expect(await order()).toEqual(["Record the release", "And the changelog?"]);
+  await consumeBrowserErrors(page, { code: "moved-without-input" });
 });

@@ -645,7 +645,7 @@ describe("source/product-page contracts", () => {
           '"words": ',
           '"answer": ',
           '"question": ',
-          '"value": ',
+          '"answer": ',
           '"when": ',
           '"receipt": ',
         ];

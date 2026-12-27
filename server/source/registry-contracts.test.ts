@@ -377,26 +377,26 @@ describe("source/registry contracts", () => {
     const preds: ReadonlyArray<readonly [string, Obj, string | null, Obj?]> = [
       [
         "lf-options",
-        { value: "choose", when: { pick: [true] } },
+        { answer: "choose", when: { pick: [true] } },
         "undeclared-attributes",
         { key: "question", names: ["pick"] },
       ],
       [
         "lf-options",
-        { value: "choose", when: { settled: ["yes"] } },
+        { answer: "choose", when: { settled: ["yes"] } },
         "predicate-schema",
         { key: "question", attr: "settled", value: "yes" },
       ],
-      ["lf-options", { value: "choose", when: { id: [true] } }, null],
+      ["lf-options", { answer: "choose", when: { id: [true] } }, null],
       [
         "lf-test-task",
-        { value: "status", when: { status: ["reviewing"] } },
+        { answer: "status", when: { status: ["reviewing"] } },
         "predicate-schema",
         { key: "question", attr: "status", value: "reviewing" },
       ],
       [
         "lf-suggestion",
-        { value: "decide", all: "approve" },
+        { answer: "decide", all: "approve" },
         "question-blanket",
         { outcome: "approve" },
       ],

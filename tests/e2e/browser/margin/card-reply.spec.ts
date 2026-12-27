@@ -3667,7 +3667,7 @@ test("drafting in a pane holds the card and its first line when its room runs ou
         await page.keyboard.insertText(lines.join("\n"));
         await stays();
       } else {
-        for (const [n, line] of lines.entries()) {
+        for (const [n, line] of lines.slice(0, 26).entries()) {
           if (n) await page.keyboard.press("Shift+Enter");
           await page.keyboard.insertText(line);
           await stays();

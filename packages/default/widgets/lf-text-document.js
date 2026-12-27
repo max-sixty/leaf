@@ -1717,7 +1717,9 @@ export const TextDocument = Html.component({
         )
         .children(
           busy && Busy(h, { key: "busy" }),
+          // A document whose words are drawn already stands without its new colours.
           failure !== null &&
+            drawn !== value &&
             ShowFailure(h, {
               key: "failure",
               props: { reason: failure, source: textOf(value.value) },

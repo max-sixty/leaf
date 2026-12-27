@@ -170,18 +170,17 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.loaded("grammar", true);
     s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
     named(config, "4");
-    // A grammar that doesn't load shows why, with the text it was for, and leaves the
-    // file on screen.
+    // A grammar that doesn't load leaves the file on screen, and says nothing where only
+    // the language is new. It shows why once there is a text it keeps from drawing.
     const failures = () =>
       Scene.children(s.view, ShowFailure).map(({ props }) => props);
-    assert.deepEqual(failures(), []);
-    s.props({
-      ...toml,
-      value: readmeReading,
-      attrs: { ...props.attrs, class: "language-python" },
-    });
+    const python = { ...toml, attrs: { ...props.attrs, class: "language-python" } };
+    s.props(python);
     const reason = new Error("no grammar");
     s.loadFailed("grammar", reason);
+    assert.deepEqual(failures(), []);
+    named(config, "4");
+    s.props({ ...python, value: readmeReading });
     assert.deepEqual(failures(), [{ reason, source: readme.text }]);
     named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));

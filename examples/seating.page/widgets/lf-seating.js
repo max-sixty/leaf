@@ -1504,7 +1504,4 @@ const labels = {
 };
 export default defineWidget("lf-seating", Seating, {
   kept: ["view", "sayings", "letters"],
-  datumLabel: (key) =>
-    labels[key.split(":")[0]]?.(key.split(":")[1], null) ??
-    key.split(":")[1].replaceAll("-", " "),
 });

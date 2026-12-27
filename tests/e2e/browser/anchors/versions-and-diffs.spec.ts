@@ -987,6 +987,50 @@ test("a comment stays on its line while the diff holds the line", async ({
   await expect(page.locator("#patch [data-line]")).toHaveCount(0);
 });
 
+test("a comment on a closed file's line takes its new number as the line moves", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "one closed file",
+      '<h1>Review</h1><lf-diff id="patch" source="review-patch" collapsed></lf-diff>',
+    ),
+  );
+  const show = (lines: readonly string[]) =>
+    served.setData(
+      "review-patch",
+      `diff --git a/rows.py b/rows.py\nnew file mode 100644\n--- /dev/null\n+++ b/rows.py\n@@ -0,0 +1,${lines.length} @@\n` +
+        lines.map((line) => `+${line}\n`).join(""),
+    );
+  await show(["import csv", "import json", "import os"]);
+  await openPage(page, served.url);
+  await waitForDiffRendered(page);
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Is this used?",
+    anchor: {
+      element: "patch",
+      datum: lineKey("rows.py", "new", "import csv"),
+      source: "review-patch",
+    },
+  });
+  await told(page);
+  const [id] = await commentIds(served);
+  const head = await threadHead(page, id!);
+  await expect(head).toHaveText("§ rows.py · new line 1");
+
+  // The file keeps its counts, so nothing the diff draws changes.
+  const drawn = () => page.locator("#patch").evaluate((diff) => diff.outerHTML);
+  const before = await drawn();
+  await show(["import json", "import os", "import csv"]);
+  await told(page);
+  await expect(head).toHaveText("§ rows.py · new line 3");
+  expect(await drawn()).toBe(before);
+  await expect(page.locator("#patch [data-line]")).toHaveCount(0);
+});
+
 test("a collapsed diff renders only opened files and hydrates comment travel", async ({
   browser,
   serve,

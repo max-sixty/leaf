@@ -2722,5 +2722,4 @@ function papersWhole(ui) {
 
 export default defineWidget("lf-medicine-week", Week, {
   kept: ["showing", "forms", "counting"],
-  datumLabel: (key) => key.split("/").slice(1).join(" ") || null,
 });

@@ -46,7 +46,6 @@ jobs:
           }
 
       - name: Let in the key's holder
-        timeout-minutes: 3
         env:
           KEY: ${{ inputs.key }}
           SELFTEST: ${{ inputs.selftest }}
@@ -60,7 +59,7 @@ jobs:
             KEY=$(cat visitor.pub)
           fi
           echo "${KEY:?needs the SSH public key to let in}" > keys
-          cat > sshd <<END
+          cat > /c/ProgramData/ssh/sshd_config <<END
           Port 2222
           ListenAddress 127.0.0.1
           HostKey C:/door/host
@@ -70,14 +69,11 @@ jobs:
           ClientAliveInterval 15
           Subsystem sftp sftp-server.exe
           END
-          # Only the system may let in another user, and it takes a host key that it alone
-          # and the administrators can read.
-          MSYS_NO_PATHCONV=1 icacls host /inheritance:r /grant:r 'SYSTEM:F' 'Administrators:F'
-          MSYS_NO_PATHCONV=1 icacls host /remove:g "$USERNAME"
-          MSYS_NO_PATHCONV=1 schtasks /create /tn sshd /ru SYSTEM /sc once /st 00:00 \
-            /tr 'C:\Windows\System32\OpenSSH\sshd.exe -D -f C:/door/sshd -E C:/door/sshd.log'
-          MSYS_NO_PATHCONV=1 schtasks /run /tn sshd
-          until netstat -an | grep -q '127.0.0.1:2222 .*LISTENING'; do sleep 1; done
+          # The service takes a host key that only the system and the administrators have.
+          export MSYS_NO_PATHCONV=1
+          icacls host /setowner Administrators
+          icacls host /inheritance:r /grant:r 'SYSTEM:F' 'Administrators:F' /remove:g "$USERNAME"
+          powershell -Command 'Restart-Service sshd'
 
       - name: Try it out
         if: inputs.selftest
@@ -98,8 +94,6 @@ jobs:
       - if: inputs.selftest && !cancelled()
         run: |
           cat /c/listen/desk.log /c/listen/desk.err || true
-          cat /c/door/sshd.log || true
-          sc.exe qc sshd; icacls 'C:\ProgramData\ssh' 'C:\ProgramData\ssh\logs'; ls -l 'C:\ProgramData\ssh'
           tail -c 60000 /c/listen/nvda.log
       - if: inputs.selftest && !cancelled()
         uses: actions/upload-artifact@v7

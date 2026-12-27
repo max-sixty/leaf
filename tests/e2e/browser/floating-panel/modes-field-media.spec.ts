@@ -589,6 +589,13 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     await expectRest(page, "mark");
     await page.locator("#on").click();
     await expect(page).toHaveURL(/#later$/);
+
+    await fromBody(page, "w");
+    await expect(chip).toHaveText("Draw");
+    await field(page).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+    await expect(field(page)).toBeFocused();
+    await expectRest(page, "row");
   });
 });
 

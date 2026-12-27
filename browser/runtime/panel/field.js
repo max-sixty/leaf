@@ -825,7 +825,9 @@ export function createField({
       else if (modeSays(readAtom) !== null) {
         const editor = pressedEditor(event);
         if (!editor) return;
-        modes.leaveAll();
+        // The page's field stays drawn where the panel rests folded, which the mode held up.
+        if (pressedEditor(event, PAGE_BOX)) openPageField();
+        else modes.leaveAll();
         focusDestination(editor, "press");
       }
     };

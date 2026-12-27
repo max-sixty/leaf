@@ -157,9 +157,9 @@ const coveredRewrites = Effect.fnUntraced(function* (
   log: ReadonlyArray<EventRecord>,
   after: number,
   checked: SourceCheck,
-  page: PageReading,
 ) {
   const { document } = checked.reading;
+  const page = pageReading(checked.reading, log, checked.revision.candidate);
   const edits = new Map<string, Array<EventMap["action"]>>();
   for (const action of page.projection.inForce.values()) {
     if (action.meaning.state?.record?.kind === "body") {
@@ -302,11 +302,9 @@ export const revisionAdvice = Effect.fn("advice.revisionAdvice")(function* (
   ].filter((finding) => finding.values["thread"] !== settled);
   if (!fresh) return threads;
   const log = activation === null ? events : [...events, activation];
-  const page = pageReading(checked.reading, log, checked.revision.candidate);
   return [
     ...threads,
-    ...(yield* coveredRewrites(pageDir, log, after, checked, page)),
-    ...stoppedActions(page),
+    ...(yield* coveredRewrites(pageDir, log, after, checked)),
     ...(yield* sourceAdvice(pageDir, checked)),
   ];
 });

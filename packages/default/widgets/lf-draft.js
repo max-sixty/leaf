@@ -493,8 +493,7 @@ const HostDraft = Mount.makeStream(
             if (!editor || event.target !== editor) return;
             const text = editor.value;
             const kept = unsentEdit(args.id);
-            if (kept?.text !== text)
-              edit.save(text, { over: kept?.over ?? over });
+            if (kept?.text !== text) edit.save(text, { over: kept?.over ?? over });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -665,7 +664,8 @@ const unsentEdit = (id        ) => {
 const takeUpEdit = (id        ) => {
   const edit = draft(id, "edit");
   const kept = edit.read();
-  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, undone: undefined });
+  if (kept && !unsentEdit(id))
+    edit.save(kept.text, { ...kept.payload, undone: undefined });
 };
 const clearEdit = (id        ) => {
   if (unsentEdit(id)) draft(id, "edit").clear();

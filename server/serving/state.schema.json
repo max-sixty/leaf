@@ -1013,10 +1013,9 @@
             "additionalProperties": false
           }
         },
-        "actions": { "type": "array", "items": { "type": "string" } },
         "desired": { "type": "array", "items": { "type": "string" } }
       },
-      "required": ["entries", "actions", "desired"],
+      "required": ["entries", "desired"],
       "additionalProperties": false
     },
     "Answer": {

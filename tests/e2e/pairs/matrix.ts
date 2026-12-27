@@ -1,9 +1,9 @@
 /** Every arrival on a page against everything a person can be in the middle of, pair by
  *  pair. A `Place` puts them somewhere, usually in a text box; an `Arrival` is what comes
  *  while they are there. `play` types `BEFORE`, lets the arrival land, types `AFTER`, and
- *  says where every letter went, which letters ran as keys, what the log holds that they
- *  didn't do, what else they had written or set that went, and how far what they were
- *  looking at moved. */
+ *  says where every letter went, and in which box, which letters ran as keys, what the log
+ *  holds that they didn't do or lacks that they did, what else they had written or set that
+ *  went, and how far what they were looking at moved. */
 import fs from "node:fs";
 import path from "node:path";
 import { type Browser, expect, type Page } from "playwright/test";
@@ -121,7 +121,8 @@ export interface Place {
   stored?(rig: Rig): Promise<string[]>;
   /** Leaves the box as they would, and returns the words that were then saved. */
   leave?(rig: Rig): Promise<string>;
-  /** User events that being here makes by itself, such as a draft that saves. */
+  /** User events that being here makes by itself, such as a draft that saves. Where they
+   *  don't type, it is what they do in `then`, which has to reach the log. */
   readonly own?: (event: LoggedEvent) => boolean;
 }
 
@@ -162,6 +163,9 @@ interface LoggedEvent {
 
 interface Field {
   readonly at: string;
+  /** What the box answers, by which it is the same box wherever Leaf puts it: the draft
+   *  Leaf keeps of it, such as a thread's reply, or else the field's name. */
+  readonly box: string;
   readonly value: string;
   readonly focused: boolean;
 }
@@ -179,6 +183,9 @@ export interface Outcome {
   readonly arrival: string;
   readonly words: "empty" | "begun";
   readonly engine: string;
+  /** The box they began in, and any other that they end in or that holds their words. */
+  readonly box: string | null;
+  readonly elsewhere: readonly string[];
   /** `kept`: every letter is in one box they still hold. `left`: every letter is in one
    *  box, a draft or the log, but they no longer hold it. `split`: every letter is
    *  somewhere, in pieces. `lost`: some letters are nowhere. */
@@ -280,8 +287,12 @@ const FIELDS = `(() => {
       const value = node.value ?? node.innerText ?? "";
       if (!value.trim() && node !== held) continue;
       const near = node.closest("[id]") ?? node.getRootNode().host?.closest("[id]");
+      const at = [node.localName, node.getAttribute("name") ?? "", near?.id ?? ""].join(" ");
+      let draft;
+      for (let up = node; up && !draft; up = up.parentElement ?? up.getRootNode().host)
+        draft = up.getAttribute("data-lf-draft") ?? (up.localName === "lf-draft" && "widget:edit:" + up.id);
       const shown = node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length > 0;
-      found.push({ at: [node.localName, node.getAttribute("name") ?? "", near?.id ?? ""].join(" ") + (shown ? "" : " (hidden)"), value, focused: node === held });
+      found.push({ at: at + (shown ? "" : " (hidden)"), box: draft || at, value, focused: node === held });
     }
   };
   walk(document);
@@ -440,6 +451,14 @@ const SETTLES = 20_000;
  *  (`handsBusy` in browser/runtime/dom/user-inputs.ts), after which it lands. */
 const HANDS = 2700;
 
+/** Brings the place's block to the middle of the window. */
+export async function goThere(page: Page, { block }: Place): Promise<void> {
+  await page
+    .locator(`#${block.id}`)
+    .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await rendered(page);
+}
+
 export async function play(
   place: Place,
   arrival: Arrival,
@@ -464,15 +483,7 @@ export async function play(
   if (arrival.fits && !arrival.fits(place, subject)) return null;
   await page.addInitScript(KEYS);
   await openPage(page, served.baseUrl);
-  const goThere = async () => {
-    await page
-      .locator(`#${place.block.id}`)
-      .evaluate((node) =>
-        node.scrollIntoView({ block: "center", behavior: "instant" }),
-      );
-    await rendered(page);
-  };
-  await goThere();
+  await goThere(page, place);
   const rig: Rig = {
     page,
     served,
@@ -488,7 +499,7 @@ export async function play(
   };
   if (arrival.first) {
     await arrival.first(rig);
-    await goThere();
+    await goThere(page, place);
   }
   await place.first?.(rig);
   await place.enter(rig);
@@ -561,12 +572,30 @@ export async function play(
     await page.waitForTimeout(REST);
   }
 
+  // What someone who wasn't typing did has to reach the log, unless the version took away
+  // what they did it to, or the server refuses the page.
+  const mine = async () =>
+    (await served.readEvents()).some(
+      (event) => event.seq > since && event.author === "user" && place.own!(event),
+    );
+  if (
+    !typing &&
+    place.own &&
+    (await page.locator(`#${place.block.id}`).count()) &&
+    (await reaches(page))
+  )
+    await expect
+      .poll(mine, { timeout: SETTLES })
+      .toBe(true)
+      .catch(() => wrong.push("nothing they did is in the log"));
+
   await picture(rig, arrival, "ended");
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
-  const drafts = Object.values(await draftsOf(page).catch(() => ({}))).flatMap(
-    ({ text }) => (text ? [text] : []),
+  const kept = Object.entries(await draftsOf(page).catch(() => ({}))).flatMap(
+    ([box, { text }]) => (text ? [{ box, value: text, focused: false }] : []),
   );
+  const drafts = kept.map(({ value }) => value);
   const log = (await served.readEvents()) as LoggedEvent[];
   const made = log.filter(
     (event: LoggedEvent) =>
@@ -598,6 +627,21 @@ export async function play(
     ...made.map(said),
     ...((await place.stored?.(rig)) ?? []),
   ];
+  // A thread's id is new in each play.
+  const named = (box: string) =>
+    (["thread", "message"] as const).reduce(
+      (name, key) => (subject[key] ? name.replace(subject[key], key) : name),
+      box,
+    );
+  const began = typing ? had.find(({ focused }) => focused)?.box : undefined;
+  const elsewhere = !typing
+    ? []
+    : [...fields, ...kept].flatMap(({ box, value, focused }) =>
+        box !== began &&
+        (focused || [BEFORE, rest].some((text) => value.includes(written(text).trim())))
+          ? [named(box)]
+          : [],
+      );
   const invented = made.filter(
     (event) =>
       !place.own?.(event) &&
@@ -662,6 +706,8 @@ export async function play(
     arrival: arrival.name,
     words,
     engine: browser.browserType().name(),
+    box: began === undefined ? null : named(began),
+    elsewhere: [...new Set(elsewhere)],
     verdict,
     ran,
     astray,
@@ -703,6 +749,7 @@ export function waited({ shows }: Outcome): boolean {
 export function faults(outcome: Outcome): string[] {
   return [
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
+    ...outcome.elsewhere.map((box) => `in another box, ${box}`),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
     ...outcome.changed.map((each) => `changed ${each}`),

@@ -2,7 +2,7 @@
  *  `node tests/e2e/pairs/table.ts [.tmp/pairs/chromium.jsonl …]`. */
 import fs from "node:fs";
 import path from "node:path";
-import { faults, type Outcome, waited } from "./matrix.ts";
+import { faults as faultsIn, type Outcome, waited } from "./matrix.ts";
 
 const files = process.argv.slice(2);
 const dir = ".tmp/pairs";
@@ -17,9 +17,24 @@ const latest = new Map(
 );
 const outcomes = [...latest.values()];
 const unique = (key: "place" | "arrival") => [...new Set(outcomes.map((o) => o[key]))];
+/** The box that most pairs of a row began in, which is the one its name says. */
+const rows = Map.groupBy(outcomes, ({ engine, place }) => `${engine} ${place}`);
+const usual = new Map(
+  [...rows].map(([row, pairs]) => {
+    const boxes = [...Map.groupBy(pairs, ({ box }) => box)];
+    return [row, boxes.sort(([, a], [, b]) => b.length - a.length)[0]![0]];
+  }),
+);
+const meant = (o: Outcome) => usual.get(`${o.engine} ${o.place}`);
+const faults = (o: Outcome): string[] => [
+  ...(o.box === meant(o) ? [] : [`began in ${o.box}, not ${meant(o)}`]),
+  ...faultsIn(o),
+];
 const mark = (o: Outcome): string =>
   faults(o).length
-    ? "✗"
+    ? o.elsewhere.length
+      ? "≠"
+      : "✗"
     : o.joined
       ? "+"
       : o.verdict === "left"
@@ -51,15 +66,48 @@ for (const engine of new Set(outcomes.map((o) => o.engine))) {
   }
 }
 console.log(
-  "\n✗ a fault, ○ every letter kept but the box left them, = nothing lost since the version waited, + both devices' texts kept in one draft, as designed, · nothing lost. First mark: before the first letter; second: with words in it.\n",
+  "\n✗ a fault, ≠ a fault that ends in another box or leaves words there, ○ every letter kept but the box left them, = nothing lost since the version waited, + both devices' texts kept in one draft, as designed, · nothing lost. First mark: before the first letter; second: with words in it.\n",
 );
-/** The causes already traced, each with the pairs it accounts for. */
-const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
+type Causes = Readonly<Record<string, (o: Outcome) => boolean>>;
+/** The causes already traced, each with the pairs it accounts for. Only the first ones
+ *  explain words in another box. */
+const ELSEWHERE: Causes = {
+  "their own reload leaves them out of what they were in, or puts it elsewhere on the screen":
+    ({ arrival, verdict, moved, line }) =>
+      arrival === "they reload" && (verdict !== "kept" || moved !== 0 || line !== 0),
+  "the browser's own undo in an empty field goes to another field, with the next words":
+    ({ arrival, words, engine, box, elsewhere }) =>
+      arrival === "answers, then undo here in the box" &&
+      words === "empty" &&
+      engine !== "firefox" &&
+      /^(input|textarea) /.test(box ?? "") &&
+      elsewhere.length > 0,
+};
+const CAUSES: Causes = {
+  ...ELSEWHERE,
   "a press takes back the same answer, just given on another device": ({
     place,
     arrival,
   }) =>
     /^(picking|marking|press|click)/.test(place) && arrival === "makes the same pick",
+  "a card lifted by keys goes back as the page reloads for a new Leaf": ({
+    place,
+    arrival,
+  }) => place === "move a card by keys" && arrival === "Leaf updates",
+  "a press on an answer is dropped within a second of a version wrapping its question":
+    ({ place, arrival }) =>
+      /^(picking|marking|press|click)/.test(place) &&
+      arrival === "suggests a change to the block",
+  "a comment box changes sides as the window goes narrow and wide again": ({
+    place,
+    arrival,
+    engine,
+    verdict,
+  }) =>
+    place.startsWith("comment") &&
+    arrival === "window narrowed and back" &&
+    engine !== "chromium" &&
+    verdict === "kept",
   "another device's undo empties the box being typed in, whose words are the user's newest act":
     ({ place, arrival, verdict }) =>
       place === "text in a playground" &&
@@ -105,9 +153,6 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "comment with a picture uploading" &&
     /^(server gone|key refused|they reload)/.test(arrival) &&
     ran === "",
-  "their own reload leaves them out of what they were in, or puts it elsewhere on the screen":
-    ({ arrival, verdict, moved, line }) =>
-      arrival === "they reload" && (verdict !== "kept" || moved !== 0 || line !== 0),
   "a comment box's reactions close as the page reloads for a new Leaf": ({
     place,
     arrival,
@@ -123,13 +168,17 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
   "a question that settles folds away the option under a hand at rest": ({
     place,
     arrival,
-  }) => place === "picking an option" && arrival === "settles the question",
+  }) => /^(picking|click)/.test(place) && arrival === "settles the question",
   "both devices' texts kept in one draft, by design": ({ joined }) => joined,
 };
 const UNTRACED = "not traced";
 const failed = Map.groupBy(
   outcomes.filter((each) => faults(each).length || each.joined),
-  (o) => Object.keys(CAUSES).find((cause) => CAUSES[cause]!(o)) ?? UNTRACED,
+  (o) => {
+    const causes = o.elsewhere.length ? ELSEWHERE : CAUSES;
+    const known = Object.keys(causes).find((cause) => causes[cause]!(o));
+    return (o.box === meant(o) && known) || UNTRACED;
+  },
 );
 for (const [cause, pairs] of failed) {
   const counts = [...Map.groupBy(pairs, ({ engine }) => engine)];

@@ -225,7 +225,10 @@ export const OPENED: readonly Place[] = [
     pressDraftControl(page, "edit", "letter"),
   ),
   opened("something else", "by its digit", byDigit("3")),
-  opened("something else, already answered", "by its digit", byDigit("3")),
+  // They stand on it since they answered it, and `q` goes to a question still open.
+  opened("something else, already answered", "by its digit", ({ page }) =>
+    page.keyboard.press("3"),
+  ),
   opened("something else in a deck", "by its digit", byDigit("3")),
   byCode("something else", "#which .lf-options-write leaf-text"),
   byCode("file editor", "#notes [role=textbox]"),

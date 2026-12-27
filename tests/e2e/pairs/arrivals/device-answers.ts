@@ -2,7 +2,14 @@
  *  the undo keys on this one. */
 import { expect, type ElementHandle } from "playwright/test";
 import { told } from "../../harness/waits.ts";
-import type { Act, Arrival, Block, Rig, Subject } from "../matrix.ts";
+import {
+  type Act,
+  type Arrival,
+  type Block,
+  goThere,
+  type Rig,
+  type Subject,
+} from "../matrix.ts";
 import { device } from "./on.ts";
 
 const still = (id: string, html: string): Block => ({ id, html, reworded: html });
@@ -85,6 +92,8 @@ async function answerAside({ page, served }: Rig): Promise<void> {
     )
     .toBe(true);
   await told(page);
+  // Left on the option, `c` would comment on it and `/` search the page.
+  await page.keyboard.press("Escape");
 }
 
 /** What another device does before the undo columns press the keys: an answer in the
@@ -198,7 +207,11 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
       await page.keyboard.press("ControlOrMeta+z");
       await told(page);
       await page.waitForTimeout(300);
-      await box.click({ timeout: 1500 }).catch(() => place.enter(rig));
+      await box.click({ timeout: 1500 }).catch(async () => {
+        // Undo scrolled to what it took back.
+        await goThere(page, place);
+        await place.enter(rig);
+      });
       await page.keyboard.press("ControlOrMeta+End");
       return undone(rig);
     },

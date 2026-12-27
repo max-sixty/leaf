@@ -1,5 +1,5 @@
-/** Someone searching, or part of the way through a gesture. A gesture may end on what
- *  they aimed at or on nothing, and never on something else. */
+/** Someone searching, or part of the way through a gesture. A gesture ends on what they
+ *  aimed at, unless the version took that away, and never on something else. */
 import { expect, type Page } from "playwright/test";
 import {
   appendAgentReply,
@@ -457,7 +457,9 @@ export const HANDS: readonly Place[] = [
       await page.mouse.up();
       await rendered(page);
       const now = await selected(page);
-      return now === "" || tents(now) ? [] : [`selected ${JSON.stringify(now)}`];
+      return tents(now) || (now === "" && !(await plan.count()))
+        ? []
+        : [`selected ${JSON.stringify(now)}`];
     },
   },
   {

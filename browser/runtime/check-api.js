@@ -55,7 +55,7 @@ export {
   shownParts,
   markedParts,
 } from "./dom/geometry.js";
-export { authorWrote, inChrome, uiInside } from "./base/ui-marks.js";
+export { authorWrote, inChrome, LEAF_DRAWN, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
 // The margin's own registration, which a widget reaches through `Contribute`
@@ -208,7 +208,8 @@ export {
   readSampleVisibility,
 } from "./base/frame-visibility.js";
 export { releaseReachStop } from "./dom/focus-targets.js";
-export { reveal, dragHeld } from "./dom/widget-elements.js";
+export { reveal } from "./dom/widget-elements.js";
+export { dragHeld } from "./dom/press.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";

@@ -2,6 +2,7 @@ import {
   elementBorderFrame,
   innerBox,
   layoutBox,
+  LEAF_DRAWN,
   pageDocument,
   pageScroller,
   inPage,
@@ -25,11 +26,21 @@ import {
   skipped,
 } from "/runtime/lib/shadow-tree.js";
 import { contentsRects, DRAWING } from "/runtime/lib/shown-box.js";
-import { laidOutItems } from "./framing.js";
 import { at as element, place } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
+
+// The items a flex or grid box lays out: its children the page put there and the box
+// places, which leaves out what is not drawn, what is out of flow, and the layer's own
+// generated boxes. `tests/in_page/framing.ts` reads the same items.
+/** @param {Element} box */
+export const laidOutItems = (box) =>
+  [...builtIn(box, "children")].filter((child) => {
+    if (child.matches(LEAF_DRAWN)) return false;
+    const c = getComputedStyle(child);
+    return c.display !== "none" && c.position !== "absolute" && c.position !== "fixed";
+  });
 
 // Whether the window hides what runs past it sideways, by the root's own overflow or by
 // the `body`'s it takes where the root has none.
@@ -305,7 +316,7 @@ function arrangedBoxes(open) {
     return basePath + steps.reverse().join("");
   };
   const walk = (/** @type {Element} */ el, /** @type {string} */ path) => {
-    if (!inPage(el) || el.matches(".lf-ui, [data-lf-gen]")) return;
+    if (!inPage(el) || el.matches(LEAF_DRAWN)) return;
     const widget = el.localName.includes("-");
     if (widget && !opens.has(el.localName)) return;
     if (!widget) boxes.push([el, path]);
@@ -499,8 +510,6 @@ function misplacements() {
   // holds, or nothing where it shows all of it. Imported rather than restated, so the
   // band a handover is refused against and the band the page paints to cannot come
   // apart — and because `overflow` is one of three ways to draw nothing past an edge.
-  // (`trappedMargins`, framing.js, reads `contain` for the neighbouring question:
-  // which margins a formatting context keeps in.)
   const main = layoutBox();
   if (!main) return { found: [], named: [] };
   const styleOf = memo((el) => getComputedStyle(el));

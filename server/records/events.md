@@ -286,9 +286,10 @@ the widget whole, when the other came after the last `seq` its widget showed the
 (`through_seq`) and hasn't been taken back. That is the last its tab had read, but a
 widget shows the user's own unanswered act over anything the tab reads later, so another
 act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
-Unsent work on a whole widget, as a form's settings, is exempt. What a later reader
-couldn't recover without that vocabulary, admission records in the `meaning` of each
-`action` and `report`:
+Where one act is unsent work, as a form's settings are, and the other isn't, as its
+answer isn't, neither refuses the other at the same `unit`. What a later reader couldn't
+recover without that vocabulary, admission records in the `meaning` of each `action` and
+`report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is

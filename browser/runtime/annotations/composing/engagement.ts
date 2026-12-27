@@ -3,7 +3,7 @@
    `RevisionHost`, and while it holds, the state feed follows it to install the revision
    as it ends (features/version.js). */
 import { typesText } from "../../dom/focus-targets.js";
-import { dragHeld } from "../../dom/widget-elements.js";
+import { dragHeld } from "../../dom/press.js";
 import { focused } from "../../dom/focus.js";
 import { selectionAtom } from "../../dom/native-selection.js";
 import type { AtomRead } from "../../base/state-atom.js";

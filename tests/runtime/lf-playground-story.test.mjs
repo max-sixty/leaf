@@ -59,7 +59,11 @@ const read = (set = {}, { start = START, by = "user", seen = 1, over = {} } = {}
 // What the tab keeps until the log has it is written at once.
 const keep = (s) => {
   for (const { command } of [...s.pending])
-    if (command.name.startsWith("leaf/Kept")) s.resolve(command, Component.noop);
+    if (command.name.startsWith("leaf/Kept")) {
+      const { arg, value } = command.args;
+      s.resolve(command, Component.noop);
+      s.props((props) => ({ ...props, kept: { ...props.kept, [arg.name]: value } }));
+    }
 };
 
 /** @param {any} state @param {(s: any) => void} body */
@@ -70,7 +74,7 @@ const story = (state, body, kept) =>
       id: "card",
       attrs: { id: "card", label: "Which card?" },
       children,
-      ...(kept && { kept: { mine: kept, logged: {} } }),
+      ...(kept && { kept: { mine: kept, logged: state.tune.detail.values ?? {} } }),
     });
     const s = {
       ...["props", "resolve"].reduce(
@@ -184,6 +188,24 @@ test("settings refused over another device's go again over them", () =>
     assert.deepEqual(record(s).detail, { values: all });
     assert.equal(s.model.unsent, false);
   }));
+
+test("settings sent after a reload outlive a refusal over another device's", () => {
+  const state = verbs({ tune: { tone: "loud" } });
+  const mine = { tone: "loud", title: "Ridge note" };
+  story(
+    state,
+    (s) => {
+      s.send(Message.Paused());
+      // The other device puts the form back to how the page starts it.
+      log(s, {});
+      record(s, "refused");
+      assert.deepEqual(s.model.mine, { title: "Ridge note" });
+      pause(s);
+      record(s);
+    },
+    mine,
+  );
+});
 
 test("a setting the author has taken up stays the user's as they change another", () =>
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {

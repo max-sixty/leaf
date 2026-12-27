@@ -7,6 +7,8 @@ hosts Leaf may meet.
 A project belongs here when an agent or its user builds an interface with it, or when
 the user responds through it to something an agent made. A tool doesn't belong if all it
 does is run sessions, list them, or sort them by whether they are waiting for the user.
+The note isn't a full survey. It covers the projects that many people use, and those that
+do something the others here don't.
 
 The facts come from release notes, repositories, official documentation and
 announcements, read between December 9 and 26, 2026. Seven tools were also installed and
@@ -75,8 +77,10 @@ comment and its answer: 92% of a 19.4 s average over three Codex trials on [Octo
   the evidence, controls and decisions together on it.
 - **The agent builds an app that people go on using together**, such as an issue tracker
   or a family calendar. Pi Roam is made for that: its agent writes the app, and other
-  people join by a link, each with a role. Fabric, an early prototype, is for web apps
-  that other people can copy and send changes to, where the owner opens the source.
+  people join by a link, each with a role. In Cloudflare OS, a company's employees build
+  and share apps. In Fabric, an early prototype, anyone can copy an app whose owner has
+  opened its source, and send changes back. [Other systems for shared
+  apps](#other-systems-for-shared-apps) lists more.
 - **People edit a document together, or comment under their own names.** A Leaf page has
   one user, with no accounts or co-editing. Use Claude Docs, OpenAI Space, Workbench, Pi
   Roam or a self-hosted Chopin. Leaf's website doesn't fill that gap: it keeps private
@@ -213,6 +217,49 @@ chooses its plugins. By its source, Krouse's own website works with agents like 
   undo one. A comment that tags Krouse's Claude Code waits until he asks it to read.
 - **A suggested edit** is a comment that holds the new words. When the owner accepts it,
   the page changes in one new version, which the owner can undo.
+
+### Other systems for shared apps
+
+Pi Roam and Fabric are examples of malleable software, which the people who use it can
+change. Other systems take different approaches. Stars are GitHub's on December 26.
+
+- **[Cloudflare OS](https://github.com/cloudflare/cloudflare-os)** (Apache-2.0, 12.2k)
+  is an agent workspace that a company runs for its staff. Thousands of Cloudflare's
+  employees [used the first version
+  daily](https://blog.cloudflare.com/cloudflare-os/). In October, Cloudflare said that
+  [thousands of organizations](https://blog.cloudflare.com/managed-cloudflare-os/) had
+  started using the open-source rewrite. Each document, deck or app is a separate copy of
+  a small program, and an agent can change that copy's code. When the original program
+  changes, the user can review and accept an update that combines both sets of changes.
+  When an agent's action needs approval, the system simulates the result, so the agent
+  carries on and the user approves or rejects the action later. If an agent rewrites
+  words in a document while the user is changing them, the user's version wins.
+- **[Quick](https://shopify.engineering/quick)** is Shopify's internal web host, which
+  other companies can't use. By June 2026 it had more than 50,000 sites, and over half of
+  Shopify's employees had made one. A site is a folder of HTML that any employee can open
+  or overwrite. Its pages can call a small, fixed set of services, such as a database, AI
+  models and live updates between viewers, and Quick supplies skills that teach an agent
+  to use them. One site can import another's code, and employees share libraries that
+  way, including some that add comments to a page.
+- **[Patchwork](https://patchwork.inkandswitch.com/)**, from the research lab Ink &
+  Switch, had its first public release in July 2026, and the lab
+  [works in it every day](https://www.inkandswitch.com/newsletter/dispatch-017/).
+  Different tools can open the same document, and people can combine tools that weren't
+  designed to work together. The lab provides a skill that teaches coding agents to build
+  new tools. Patchwork is built on
+  [Automerge](https://github.com/automerge/automerge) (MIT, 6.8k), a library that merges
+  changes made at the same time or offline.
+- **[Playbit](https://playbit.app/)** runs apps on each person's own Mac or iPhone, where
+  they work offline and sync. While a developer or their coding agent changes an app,
+  everyone using it in the same session gets the new version at once. If the new code
+  doesn't compile, the last working version stays open.
+- **[Webstrates](https://webstrates.net/)**, a research project from Aarhus University,
+  and **[Hyperclay](https://hyperclay-website.pages.dev/docs/how-hyperclay-works/)**
+  store an app's data and code together, in the page itself. Webstrates saves each change
+  to the open page's HTML and shows it to everyone viewing the page. Its makers wrote up
+  [what they learned in ten years](https://hal.science/hal-03860618). A Hyperclay app is
+  one HTML file, and saving it sends the whole file to the server. Leaf records decisions
+  apart from the page's HTML, so they survive when the agent rewrites the page.
 
 ### Other labs
 
@@ -497,6 +544,12 @@ These let an agent change an app's own interface, and the change stays for every
 session. A Leaf page, by contrast, is written for one task. In [Pi
 Roam](#pi-roam) and [Fabric](#fabric), an agent can change the whole interface. Others:
 
+- [bb](https://github.com/get-bb/bb) (MIT, 7.1k stars on December 26) is a workspace for
+  Claude Code, Codex and other agents. Much of it is built as plugins, and the user asks
+  an agent to write more or picks from [more than 500](https://getbb.app/marketplace).
+  Plugins run with full trust. One of bb's own shows an agent's HTML inside its reply.
+  Another lets the user put notes on elements of a page open in the desktop app's
+  browser tab, and the notes go with the user's next message.
 - [Moi](https://github.com/moi-computer/moi) (Elastic License) is a local workspace
   whose widgets and full views the user's own Claude Code or Codex builds. A button in a
   view can send the agent a chat message.

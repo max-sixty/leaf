@@ -38,6 +38,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { sameSegments } from "../../readings/resolved-target.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -175,14 +176,6 @@ const matchRanges = (segments       ) =>
   segments
     .filter(({ start, end }) => end > start)
     .map((segment) => staticRange(segment, segment));
-const sameMatch = (left       , right       ) =>
-  left.length === right.length &&
-  left.every(
-    ({ node, start, end }, index) =>
-      node === right[index] .node &&
-      start === right[index] .start &&
-      end === right[index] .end,
-  );
 
 // Whether any of a match's lines shows, clipped by what clips its own block.
 function matchShows(segments       ) {
@@ -522,7 +515,7 @@ export class PageFinder extends Context.Service                               ()
         if (!query || !pageSearchOpen(read) || reading === wholePage()) return stood;
         const now = look(query);
         const was = found[active];
-        const at = was ? now.found.findIndex((match) => sameMatch(match, was)) : -1;
+        const at = was ? now.found.findIndex((match) => sameSegments(match, was)) : -1;
         const beside = was
           ? Math.min(active, now.found.length - 1)
           : firstOf(now.found);
@@ -688,7 +681,7 @@ export class PageFinder extends Context.Service                               ()
           const now = refreshed();
           const stood = was.found[was.active];
           const standing = now.found[now.active];
-          if (stood && standing && sameMatch(standing, stood)) accept(now);
+          if (stood && standing && sameSegments(standing, stood)) accept(now);
           else search.set(now);
         },
         repeat: (direction) => {

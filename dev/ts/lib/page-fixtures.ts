@@ -9,7 +9,7 @@ import { Effect, type FileSystem, Layer, type Path } from "effect";
 import type { CliError } from "effect/cli";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
-import { tryUser, userError } from "./cli.ts";
+import { tryUser } from "./cli.ts";
 import { corpusCompositionInputs, corpusSourceRoot, generateCorpus } from "./corpus.ts";
 import { productDocInputs } from "./docs.ts";
 import {
@@ -57,29 +57,30 @@ export const compositionInputs = (
     return [[], []] as const;
   });
 
+/** Synchronously resolve an example, developer gallery, regression fixture, product doc, or `corpus`. */
+export const resolveNamedSource = (name: string, root: string = REPO_ROOT): string => {
+  const stem = name.endsWith(".html") ? name.slice(0, -5) : name;
+  const corpusPath = path.join(root, CORPUS);
+  const all = [corpusPath, ...authoredSources(root, [...SOURCE_DIRS, PRODUCT_DOCS])];
+  const found = all.filter((p) => fileStem(p) === stem);
+  if (found.length > 1) {
+    throw new Error(`${stem} names more than one source: ${found.join(", ")}`);
+  }
+  if (found.length === 0) {
+    const names = [...new Set(all.map(fileStem))].sort();
+    throw new Error(`no source named ${stem}; available: ${names.join(", ")}`);
+  }
+  return found[0]!;
+};
+
 /** Resolve an example, developer gallery, regression fixture, product doc, or `corpus`. */
 export const namedSource = (
   name: string,
   root: string = REPO_ROOT,
 ): Effect.Effect<string, CliError.UserError> =>
   Effect.gen(function* () {
-    const stem = name.endsWith(".html") ? name.slice(0, -5) : name;
-    const corpusPath = path.join(root, CORPUS);
-    const all = [corpusPath, ...authoredSources(root, [...SOURCE_DIRS, PRODUCT_DOCS])];
-    const found = all.filter((p) => fileStem(p) === stem);
-    if (found.length > 1) {
-      return yield* userError(
-        `${stem} names more than one source: ${found.join(", ")}`,
-      );
-    }
-    if (found.length === 0) {
-      const names = [...new Set(all.map(fileStem))].sort();
-      return yield* userError(
-        `no source named ${stem}; available: ${names.join(", ")}`,
-      );
-    }
-    const chosen = found[0]!;
-    if (chosen === corpusPath) {
+    const chosen = yield* tryUser(() => resolveNamedSource(name, root));
+    if (chosen === path.join(root, CORPUS)) {
       yield* refreshComposition(chosen);
     }
     return chosen;

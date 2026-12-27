@@ -45,6 +45,7 @@ import {
   Component,
   Context,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -107,10 +108,10 @@ import {
   transcriptFoot,
   transcriptMessage,
   transcriptNewsMoves,
+  watchHeldParts,
 
 
 } from "./held-news.js";
-import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
@@ -146,14 +147,13 @@ import {
 // The thread as the registry reads it, one member for each thread
 // ---------------------------------------------------------------------------
 
-const sameQuote = (a         , b         ) => JSON.stringify(a) === JSON.stringify(b);
 // The words the thread is about, which follow the page and where placement puts them
 // as well as the thread.
 const quoteAtom = Atom.family((key        ) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return record ? quoteReading(get, record) : null;
-  }).pipe(Atom.withEquality(sameQuote)),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 // What a card draws its thread from: its reading and quote.
 const sourceAtom = Atom.family((key        ) =>

@@ -18,6 +18,26 @@ const IDENTITY = new window.DOMMatrixReadOnly();
 const ATOMIC_INLINE =
   "img, video, audio, canvas, iframe, embed, object, input, select, textarea, button";
 
+// A box's own `rotate`, `scale` and `transform`, in the order CSS applies them, as one
+// list of transform functions for the browser to read.
+const AXES                                   = { x: "1,0,0", y: "0,1,0", z: "0,0,1" };
+function transformOf({ rotate, scale, transform }                     ) {
+  const functions           = [];
+  if (rotate !== "none") {
+    const axis = rotate.split(" ");
+    const angle = axis.pop();
+    functions.push(
+      `rotate3d(${axis.length === 3 ? axis.join() : AXES[axis[0] ?? "z"]},${angle})`,
+    );
+  }
+  if (scale !== "none") {
+    const [x, y = x, z = 1] = scale.split(" ");
+    functions.push(`scale3d(${x},${y},${z})`);
+  }
+  if (transform !== "none") functions.push(transform);
+  return functions.join(" ");
+}
+
 // What `node`'s own box adds to the map of the layout pixels it holds: its rotate, scale
 // and transform, where CSS transforms its box, and its zoom, which scales what it holds
 // whatever box it draws. CSS transforms only a box of its own that is block-level or
@@ -38,39 +58,7 @@ function ownTransform(node         ) {
     !style.display.startsWith("table-column") &&
     (style.display !== "inline" || isSVG(node, "svg") || node.matches(ATOMIC_INLINE));
   if (zoom === 1 && !turns) return null;
-  let local = new window.DOMMatrix();
-  if (turns && style.rotate !== "none") {
-    const split = style.rotate.lastIndexOf(" ");
-    const angle = style.rotate.slice(split + 1);
-    const parts = style.rotate
-      .slice(0, split + 1)
-      .trim()
-      .split(" ");
-    const degrees =
-      parseFloat(angle) *
-      (angle.endsWith("turn")
-        ? 360
-        : angle.endsWith("grad")
-          ? 0.9
-          : angle.endsWith("rad")
-            ? 180 / Math.PI
-            : 1);
-    const axis                           =
-      parts.length === 3
-        ? [Number(parts[0]), Number(parts[1]), Number(parts[2])]
-        : parts[0] === "x"
-          ? [1, 0, 0]
-          : parts[0] === "y"
-            ? [0, 1, 0]
-            : [0, 0, 1];
-    local = local.rotateAxisAngle(...axis, degrees);
-  }
-  if (turns && style.scale !== "none") {
-    const scale = style.scale.split(" ").map(Number);
-    local = local.scale(scale[0], scale[1] ?? scale[0], scale[2] ?? 1);
-  }
-  if (turns && style.transform !== "none")
-    local = local.multiply(new window.DOMMatrix(style.transform));
+  const local = new window.DOMMatrix(turns ? transformOf(style) : undefined);
   return local.scale(zoom, zoom);
 }
 

@@ -19,25 +19,14 @@
 
 
 
-
-
-
-
-
-
-const isPointerState = (value         )                        =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "x") === "number" &&
-  typeof Reflect.get(value, "y") === "number" &&
-  typeof Reflect.get(value, "buttons") === "number";
-
 let scrollHeld                                        = null;
 
 /** Whether document `:hover` has caught up to the element under the resting pointer. */
 export function hoverCaughtUp()          {
-  const at = Reflect.get(globalThis, "__lfPointer");
-  if (!isPointerState(at) || at.buttons) return true;
+  const at = Reflect.get(globalThis, "__lfPointer")
+
+               ;
+  if (!at || at.buttons) return true;
   const hovered = [...document.querySelectorAll(":hover")];
   const ends = hovered.filter(
     (n, i) => !hovered[i + 1] || !n.contains(hovered[i + 1] ),

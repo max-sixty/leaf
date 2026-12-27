@@ -67,9 +67,9 @@
    finds it.
 
    `MarginBars`, which the chrome draws (document-root.js), draws every box from these
-   readings (`paintAtom`): each a child bound once, placed in the stand the last pass
-   stood it in (readings/target-paint-geometry.js, `paintHomes`, `drawStands`), so a box moving between
-   stands keeps its node, and the card, keyed by its change, its scroll. The layer's one
+   readings (`paintAtom`), each in the stand the last pass stood it in
+   (readings/target-paint-geometry.js, `paintHomes`, `drawStands`). The card, keyed by its
+   change, keeps its node, and so its scroll, as it moves between stands. The layer's one
    Mount measures and positions them (`PlaceBars`), on layout, a resize and a change in a
    target's size, and writes only their styles. Each box is paint over the page, standing
    in the planes that carry its target, so a scroll moves it without a write and the
@@ -562,26 +562,6 @@ const PlaceBars = Mount.make(
     }),
 );
 
-// One of the empty boxes: a bar, the outline or the ring.
-const PaintBox = Html.component({
-  name: "MarginBars.mark",
-  props: Face,
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.span
-      .attrs({
-        class: h.props.className,
-        "data-lf-for": h.props.for ?? undefined,
-        "data-lf-gap": h.props.gap ?? undefined,
-        "data-lf-traced": h.props.traced ? "" : undefined,
-      })
-      .onMount(bars.Stand({ key: h.props.key })),
-});
-
 // Opening the card brings it whole into the window, clear of the floating panel: the page
 // scrolls to it, and where the page ends first, since the card adds nothing to its length,
 // the card stands higher by what is left.
@@ -678,7 +658,8 @@ const pressAway = Subscription.make("MarginBars.pressAway", null, () =>
 const Homes = UiAtom.share(bars.atom, { name: "MarginBars.homes" });
 
 // The layer: each stand the last pass placed, its frames, outermost first, and its
-// carrier holding its boxes, each bound once and placed in its stand.
+// carrier holding its boxes. The card is bound once, so one that moves between stands
+// keeps its node.
 const Stands = Html.component({
   name: "MarginBars.stands",
   props: Schema.Struct({
@@ -689,29 +670,37 @@ const Stands = Html.component({
   model: Schema.Null,
   message: StandsMessage,
   reads: { homes: Homes },
-  children: ($) => {
-    const faces = new Map($.props.faces.map((face) => [face.key, face]));
-    return {
-      boxes: Component.childMany(PaintBox, {
-        keys: [...faces.keys()],
-        props: (key) => faces.get(key)!,
+  children: ({ props: { card } }) => ({
+    // Keyed by its change, so another change's card opens at its own start.
+    card:
+      card &&
+      Component.child(ChangeCard, {
+        key: card.key,
+        props: { place: card.key, redline: card.redline },
       }),
-      // Keyed by its change, so another change's card opens at its own start.
-      card:
-        $.props.card &&
-        Component.child(ChangeCard, {
-          key: $.props.card.key,
-          props: { place: $.props.card.key, redline: $.props.card.redline },
-        }),
-    };
-  },
+  }),
 }).make({
   init: () => null,
   update: { ClosedCard: ($) => $.run(CloseCard.make({})) },
   subscriptions: ({ props }) => (props.card ? [pressAway] : []),
   view: (h) => {
-    const box = (key: string) =>
-      key === h.props.card?.key ? h.children.card() : h.children.boxes(key);
+    const faces = new Map(h.props.faces.map((face) => [face.key, face]));
+    const box = (key: string) => {
+      const face = faces.get(key);
+      return face
+        ? h.span
+            .key(key)
+            .attrs({
+              class: face.className,
+              "data-lf-for": face.for ?? undefined,
+              "data-lf-gap": face.gap ?? undefined,
+              "data-lf-traced": face.traced ? "" : undefined,
+            })
+            .onMount(bars.Stand({ key }))
+        : key === h.props.card?.key
+          ? h.children.card()
+          : null;
+    };
     const stands = drawStands(h, h.reads.homes, box, bars.Stand);
     return h.div
       .class("lf-ui lf-margin-bars")

@@ -72,6 +72,11 @@ test(
       s.expect(figure).toHaveText("100%");
       at({ value: 2.5, unit: "%" }, { digits: "2" });
       s.expect(figure).toHaveText("2.50%");
+      // A negative value keeps its sign only while a digit other than zero shows.
+      at({ value: -0.6, unit: "%" }, { digits: "0" });
+      s.expect(figure).toHaveText("-1%");
+      at({ value: -0.2, unit: "%" }, { digits: "0" });
+      s.expect(figure).toHaveText("0%");
       // No reading reads as none, never as the last figure or as zero.
       at({ value: null, unit: "s" });
       s.expect(figure).toHaveText("no data");

@@ -379,6 +379,10 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   expect(
     await page.evaluate(async () => {
       const settle = () => new Promise<void>((r) => setTimeout(r));
+      const frames = async () => {
+        for (let i = 0; i < 3; i += 1)
+          await new Promise((r) => requestAnimationFrame(r));
+      };
       const owner = document.getElementById("held-probe") as HTMLElement & {
         value: string;
       };
@@ -388,13 +392,14 @@ test("derived comments follow keys, held readings survive moves, and failing pai
       document.body.append(owner);
       await settle();
       const afterMove = owner.querySelector(".probe-region")!.textContent;
+      // Away long enough for the page to be drawn without it.
       owner.remove();
-      await settle();
+      await frames();
       document.body.prepend(owner);
-      await settle();
+      await frames();
       const afterReconnect = owner.querySelector(".probe-region")!.textContent;
       (owner.querySelector(".probe-region") as HTMLElement).hidden = true;
-      for (let i = 0; i < 3; i += 1) await new Promise((r) => requestAnimationFrame(r));
+      await frames();
       await settle();
       return {
         waiting,

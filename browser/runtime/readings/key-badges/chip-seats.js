@@ -10,8 +10,8 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   A layer of chips is a view (`chipSeats`): it binds a seat to each chip its reading
-   holds, by the chip's key, and draws the seat in the home the last placement stood it
+   A layer of chips is a view (`chipSeats`): it draws a seat for each chip its reading
+   holds, by the chip's key, in the home the last placement stood it
    in, or otherwise in an unseen box at the layer's corner (`.lf-paint-unplaced`), where
    a seat the reading has just brought waits to be measured and a seat whose target is
    far waits to come near. The layer's one Mount measures what the view drew once the
@@ -20,7 +20,7 @@
    styles; one its placement found no room for stands hidden. The view, the measuring
    and the placing all run in the microtasks of the task that changed the reading, so
    a chip stands where it belongs in the frame that first shows it. */
-import { Component, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 
 import { drawStands,                 } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
@@ -86,7 +86,7 @@ export const homed = (seat                )                      =>
   seat instanceof HTMLElement && !seat.closest(".lf-paint-unplaced");
 
 /** The seats of a layer of chips, which its view draws inside the layer (the header):
- *  one bound to each of `faces`, by its `key`, drawing the chip `chip` draws for it, in
+ *  one for each of `faces`, by its `key`, drawing the chip `chip` draws for it, in
  *  its home among `homes`' stands or else at the layer's corner. */
 export function chipSeats                                    (
   name        ,
@@ -94,20 +94,6 @@ export function chipSeats                                    (
   face                 ,
   chip                                                    ,
 ) {
-  const Seat = Html.component({
-    name: `${name}.seat`,
-    props: face,
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) =>
-      h.span
-        .class("lf-chip-seat")
-        .onMount(homes.Stand({ key: h.props.key }))
-        .children(chip(h, h.props)),
-  });
   const Homes = UiAtom.share(homes.atom, { name: `${name}.homes` });
   return Html.component({
     name: `${name}.seats`,
@@ -115,29 +101,29 @@ export function chipSeats                                    (
     model: Schema.Null,
     message: Schema.Never,
     reads: { homes: Homes },
-    children: ($) => {
-      const faces = new Map($.props.faces.map((one) => [one.key, one]));
-      return {
-        seats: Component.childMany(Seat, {
-          keys: [...faces.keys()],
-          props: (key) => faces.get(key) ,
-        }),
-      };
-    },
   }).make({
     init: () => null,
     update: {},
     view: (h) => {
+      const faces = new Map(h.props.faces.map((one) => [one.key, one]));
+      const seat = (key        ) => {
+        const face = faces.get(key);
+        return face
+          ? h.span
+              .key(key)
+              .class("lf-chip-seat")
+              .onMount(homes.Stand({ key }))
+              .children(chip(h, face))
+          : null;
+      };
       const stood = new Set(h.reads.homes.flatMap(({ boxes }) => boxes));
       return contents(h, [
-        ...drawStands(h, h.reads.homes, (key) => h.children.seats(key), homes.Stand),
+        ...drawStands(h, h.reads.homes, seat, homes.Stand),
         h.div
           .key("unplaced")
           .class("lf-paint-unplaced")
           .children(
-            h.props.faces.flatMap(({ key }) =>
-              stood.has(key) ? [] : [h.children.seats(key)],
-            ),
+            h.props.faces.flatMap(({ key }) => (stood.has(key) ? [] : [seat(key)])),
           ),
       ]);
     },

@@ -58,7 +58,6 @@ import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
 import { datumOf } from "./records/thread/outlets.js";
-import { createThreadPresentation } from "./records/thread/presentation.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
@@ -77,7 +76,11 @@ import {
 } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
-import { composeThread as composeThreadAt } from "./records/thread/surfaces.js";
+import { readerAt } from "./records/thread/primary-reader.js";
+import {
+  composeThread as composeThreadAt,
+  declareOutletSide,
+} from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { ThreadsHere, threadKeysLayer } from "./records/thread/thread-keys.js";
 import {
@@ -168,10 +171,11 @@ import { PageModes } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
-import { sourceParentsOf,                    } from "./state/page-source.js";
+import { sourceHolds } from "./state/page-source.js";
 import { ServerClient } from "./transport/server-client.js";
 import { Application } from "./page-startup.js";
 
+import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
 
@@ -182,48 +186,16 @@ import "./annotations/composing/text-field.js";
 
 
 
-const freezeAnchor = (
-  anchor                                     ,
-)                                      =>
-  Object.freeze(
-    Object.fromEntries(
-      Object.entries(anchor).map(([key, value]) => [
-        key,
-        Array.isArray(value)
-          ? Object.freeze([...value])
-          : value && typeof value === "object"
-            ? Object.freeze({ ...(value                           ) })
-            : value,
-      ]),
-    ),
-  )                                       ;
-const sourceSectionInRegion = (
-  get          ,
-  section                           ,
-  region              ,
-)          => {
-  if (!section) return false;
-  if (typeof region === "string") {
-    if (section === region) return true;
-  } else if ("tag" in region) {
-    if (region.attrs.id === section) return true;
-  } else {
+// Whether the section an anchor names, drawn or not, is `region` or stands in it.
+const sectionIn = (get          , section        , region              ) => {
+  if (typeof region !== "string" && !("tag" in region))
     return region instanceof Element && region.id === section;
-  }
-  const index = readPageSourceIndex(get);
-  const parents = sourceParentsOf(index);
-  for (
-    let cur = index.get(section)                             ;
-    cur;
-    cur = parents.get(cur)
-  ) {
-    if (typeof region === "string" ? cur.attrs.id === region : cur === region)
-      return true;
-  }
-  return false;
+  const id = typeof region === "string" ? region : region.attrs.id;
+  return section === id || sourceHolds(readPageSourceIndex(get), region, section);
 };
-// The open comment box a widget's reading names (`composing`), read through `get`: the
-// box's state and where placement puts it.
+
+// The comment the user is writing, about the page or a place in `region`: what it is
+// about, whether a widget seats its box there, and whether placement finds that exactly.
 const readActiveComposition = (
   get          ,
   region               ,
@@ -232,23 +204,18 @@ const readActiveComposition = (
   if (!anchor) return null;
   const seat = get(commentSeatAtom);
   const pending = pendingPlacement(get);
-  const exact = pending?.status === "exact";
-  if (region === undefined) {
-    return Object.freeze({
-      anchor: freezeAnchor(anchor),
-      seated: seat !== null,
-      exact,
-    });
-  }
-  const matchesRegion =
-    sourceSectionInRegion(get, anchor.element, region) ||
-    Boolean(pending?.place && nodeInRegion(pending.place, region));
-  if (!matchesRegion) return null;
-  const outlet = seat && elementById(seat.outlet);
+  if (
+    region !== undefined &&
+    !(anchor.element && sectionIn(get, anchor.element, region)) &&
+    !nodeInRegion(pending?.place ?? null, region)
+  )
+    return null;
   return Object.freeze({
-    anchor: freezeAnchor(anchor),
-    seated: Boolean(outlet && nodeInRegion(outlet, region)),
-    exact,
+    anchor: immutable(structuredClone(anchor))          ,
+    seated:
+      seat !== null &&
+      (region === undefined || nodeInRegion(elementById(seat.outlet), region)),
+    exact: pending?.status === "exact",
   });
 };
 // A widget's reading of the threads (threads.js, `readThreads`), made anew at each
@@ -301,7 +268,7 @@ function readThreadsWithComposing(get          , region               ) {
       return readActiveComposition(get, region);
     },
     get commentable() {
-      return !offlineInteractive && readPageSourceIndex(get).has(regionId);
+      return !offlineInteractive && readPageSourceIndex(get).byId.has(regionId);
     },
   })                               ;
 }
@@ -538,21 +505,13 @@ export function applicationLayer({
         read,
         openThread: openPageThread,
       };
-      const threadPresenter = createThreadPresentation({
-        composition: {
-          open: comment.commentOn,
-          // The outlet the open box stands in, by the id its element wears.
-          outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
-        },
-        attachPrimary,
-      });
+      // The outlet the open box stands in, by the id its element wears.
+      declareOutletSide((get) => get(commentSeatAtom)?.outlet ?? null);
       const floatingPanel = createPanel({
         comment,
         modes,
         read,
         threadActions,
-        registerChromeThreadPresentation:
-          threadPresenter.registerChromeThreadPresentation,
         workListActions,
         withdraw: undo.withdraw,
         threadOpening: threadDestinations,
@@ -585,7 +544,8 @@ export function applicationLayer({
           composeThread: (caller, datum) =>
             composeThreadAt(caller, datum, comment.commentOn),
           pressMark: margin.pressMark,
-          registerThreadPresentation: threadPresenter.registerThreadPresentation,
+          registerThreadPresentation: (owner, open) =>
+            attachPrimary({ owner, open, reader: readerAt(owner) }),
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
           // user on the thread it starts as a send from Leaf's own comment box does
           // (annotations/composing/box.js), with the page left where it stands, and

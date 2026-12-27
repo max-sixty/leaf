@@ -30,16 +30,6 @@ import { pendingPlacement, placedThread } from "./placement.js";
 import { drawnWidget } from "../../readings/references.js";
 
 
-
-
-
-
-
-
-
-
-
-
 // The mark an outlet's element wears (`ThreadCards`), which the stylesheets dress as a
 // surface of threads.
 const OUTLET = "[data-lf-thread-surface]";
@@ -49,17 +39,15 @@ const outletNode = (offer                              ) =>
   offer ? elementById(offer.outlet) : null;
 
 /** A node inside an outlet stands at the place of the thread drawn there, or of the
- *  comment box while it stands there. */
-export const declareOutletSide = (composition                                    ) =>
+ *  comment box while it stands there, in the outlet whose id `composing` reads. */
+export const declareOutletSide = (composing                                  ) =>
   declareSide((get, node) => {
     const outlet = closestAcross(node, OUTLET);
     if (!outlet) return null;
     const thread = closestAcross(node, ".lf-page-thread");
     if (thread && under(thread, outlet))
       return placedThread(get, drawnThreadId(thread))?.place ?? null;
-    return composition.outlet(get) === outlet.id
-      ? (pendingPlacement(get)?.place ?? null)
-      : null;
+    return composing(get) === outlet.id ? (pendingPlacement(get)?.place ?? null) : null;
   });
 
 // What a comment the widget `caller` asks for stands on: the widget, or the part of its
@@ -78,7 +66,11 @@ function commentTarget(caller                , datum                    ) {
 export function composeThread(
   caller                ,
   datum                    ,
-  open                            ,
+  open
+
+
+
+               ,
 )          {
   if (offlineInteractive) return false;
   const target = commentTarget(caller, datum);

@@ -401,6 +401,21 @@ test("a save takes in each paragraph only the agent changed, else stands as type
       ],
     ],
     [
+      "one paragraph both added, in two places",
+      letter(fee, "Bye.", clubs, coat),
+      letter(fee, clubs, coat, "Bye."),
+      letter(fee, "Bye.", clubs, coat),
+      [{ was: "", now: "\n\nBye." }],
+    ],
+    [
+      "a copy each of one paragraph out",
+      letter(clubs, fee, coat),
+      letter(fee, clubs, coat),
+      letter(clubs, fee, coat),
+      [{ was: `${fee}\n\n`, now: "" }],
+      letter(fee, clubs, fee, coat),
+    ],
+    [
       "lines with no blank one between them, which are one paragraph",
       "Hi,\nThe fee is due.\nJo",
       "Hi,\nThe fee is £184.\nJo B",

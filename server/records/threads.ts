@@ -535,7 +535,7 @@ export class InForce {
     if (event.kind === "action") return this.admit(event);
     if (event.kind === "undo") return this.withdraw(event.undoes);
     if (event.restated !== undefined && event.revision !== undefined) {
-      return this.restate(event.revision, event.restated);
+      return this.restate(event.revision, event.restated, event.kept);
     }
     return [];
   }
@@ -599,13 +599,18 @@ export class InForce {
     return after !== before ? [{ coordinate, before, after }] : [];
   }
 
-  private restate(revision: number, restated: ReadonlyArray<string>): Array<Change> {
+  private restate(
+    revision: number,
+    restated: ReadonlyArray<string>,
+    kept: EventRecord["kept"] = {},
+  ): Array<Change> {
     const hit = new Map<string, Map<string, Set<string>>>();
     for (const identity of restated) {
       this.floors.set(identity, Math.max(this.floors.get(identity) ?? 0, revision));
       const restingIds = this.resting.get(identity);
       if (restingIds === undefined) continue;
       for (const actionId of restingIds) {
+        if (actionId === kept[identity]) continue;
         const key = this.coordOfId.get(actionId);
         if (key === undefined) continue;
         const current = this.at.get(key)?.get(actionId);

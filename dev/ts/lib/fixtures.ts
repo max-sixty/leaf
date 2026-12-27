@@ -785,6 +785,15 @@ export const preparePage = (
     readonly dress?: ((markup: string) => string) | undefined;
     readonly missingMedia?: MissingMediaFinder | undefined;
     readonly admitEvents?: SeedAdmitter | undefined;
+    readonly eachVersion?:
+      | ((
+          version: string,
+        ) => Effect.Effect<
+          void,
+          CliError.UserError | ExitStatusError,
+          ChildProcessSpawner.ChildProcessSpawner
+        >)
+      | undefined;
   },
 ): Effect.Effect<
   PreparedPage,
@@ -865,6 +874,9 @@ export const preparePage = (
           acknowledge: last,
         });
         pending.splice(0, admitted);
+      }
+      if (options?.eachVersion) {
+        yield* options.eachVersion(version);
       }
     }
     return {

@@ -985,13 +985,18 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const loadRevision = Effect.fn(function* (url: string) {
           const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
-          warmWidgetModules(source);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
-          const sheets = yield* Effect.forEach(
-            links.filter((link) => !held.some((node) => node.isEqualNode(link))),
-            loadSheet,
+          const [sheets] = yield* Effect.all(
+            [
+              Effect.forEach(
+                links.filter((link) => !held.some((node) => node.isEqualNode(link))),
+                loadSheet,
+                { concurrency: "unbounded" },
+              ),
+              Effect.promise(() => warmWidgetModules(source)),
+            ],
             { concurrency: "unbounded" },
           );
           return { doc, nodes, sheets: new Map(sheets) };

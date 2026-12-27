@@ -1580,8 +1580,7 @@ for (const previous of ["reply-after-empty-anchored-comment-box", "drawing"] as 
       await page.keyboard.press("Escape");
       await page.keyboard.press("g");
       await page.keyboard.press("i");
-      await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", "");
+      await expect(reply).toBeFocused();
       await page.keyboard.press("Escape");
     }
     await openPanelThread(page, mine);

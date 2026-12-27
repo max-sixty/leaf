@@ -11,6 +11,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  contentFrameOf,
   holdRoutes,
   openPage,
   rendered,
@@ -215,6 +216,31 @@ test("panel rest follows the reader across host pages, renews cookies, and falls
     await waitUntilReady(page);
     await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
   });
+});
+
+test("a sample starts without its host's saved chrome", async ({ browser, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Folded host",
+      '<lf-sample id="practice" label="Practice">' +
+        '<template id="practice-source" data-sample>' +
+        "<h1>Practice</h1><p>A sentence to practise on.</p>" +
+        "</template></lf-sample>",
+    ),
+  );
+  const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  const priming = await openPage(await context.newPage(), served.url);
+  await priming.locator("body").focus();
+  await priming.keyboard.press(".");
+  await expect(priming.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+  await priming.close();
+
+  const host = await context.newPage();
+  await host.goto(served.url, { waitUntil: "load" });
+  await waitUntilReady(await contentFrameOf(host.locator("#practice iframe")));
+  await expect(host.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+  const child = host.frameLocator("#practice iframe");
+  await expect(child.locator(PANEL)).toHaveAttribute("data-lf-rest", "row");
 });
 
 test("column starts as row while other layouts start folded until chosen", async ({

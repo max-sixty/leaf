@@ -67,11 +67,11 @@ export const lazyWidgetFor = (tag: string): LazyWidget => {
   return lazy;
 };
 
-/** Begin downloading declared widget modules for `scope` without awaiting them. */
-export function warmWidgetModules(scope: Scope) {
-  for (const tag of widgetImports(scope, registry.$modules))
-    void lazyWidgetFor(tag).preload();
-}
+/** Download the widget modules `scope` declares, settling once each has loaded or failed. */
+export const warmWidgetModules = (scope: Scope) =>
+  Promise.all(
+    widgetImports(scope, registry.$modules).map((tag) => lazyWidgetFor(tag).preload()),
+  );
 
 export type InitialSource = {
   readonly source: HTMLElement;

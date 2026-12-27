@@ -557,7 +557,7 @@ describe("agents/advice", () => {
               const state = (yield* run("page", "state", page)) as unknown as {
                 active: { revision: number };
               };
-              yield* user({
+              return yield* user({
                 kind: "action",
                 revision: state.active.revision,
                 widget: "d1",
@@ -596,11 +596,19 @@ describe("agents/advice", () => {
             return fromReply;
           });
 
-          yield* edit("Cut the flag; backfill first.");
+          const cut = yield* edit("Cut the flag; backfill first.");
           yield* writeDraft("Ship it to everyone.");
           assert.deepStrictEqual(yield* heardMarked, [false]);
           yield* writeDraft("Ship it to **everyone**.");
           assert.deepStrictEqual(yield* heardMarked, [false]);
+          yield* user({
+            kind: "pickup",
+            author: "page",
+            events: [cut],
+            phase: "opened",
+            session: null,
+            turn: null,
+          });
           yield* writeDraft("Ship it to a tenth.", " restated");
           assert.deepStrictEqual(yield* heardMarked, []);
 
@@ -613,7 +621,7 @@ describe("agents/advice", () => {
 
           yield* writeDraft("Ship it next year.", " restated");
           yield* edit("Ship it next May.");
-          assert.deepStrictEqual(yield* heardMarked, []);
+          assert.deepStrictEqual(yield* heardMarked, [true]);
         }),
       ),
     300_000,

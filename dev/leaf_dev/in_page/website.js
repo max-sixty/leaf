@@ -1,9 +1,10 @@
 /* Compiled from website.ts by build/typescript.mjs; edit that file. */ /*
- * Browser-side observations for the website's pages (`leaf_dev.website`), which
- * `leaf-dev site verify` and `leaf-dev journey run` install before each navigation.
- * Shared startup evidence is installed separately. Reply readings use sessionStorage
- * because the agent journey may navigate before Python reads them. __leafVerifier is
- * the website-specific Playwright boundary exposed to the Python orchestrator.
+ * Browser-side observations for the website's pages (`dev/ts/commands/_site/verify.ts`
+ * and `dev/ts/commands/_journey/website.ts`), which `leaf-dev site verify` and
+ * `leaf-dev journey run` install before each navigation. Shared startup evidence is
+ * installed separately. Reply readings use sessionStorage because the agent journey
+ * may navigate before the runner reads them. __leafVerifier is the website-specific
+ * Playwright boundary exposed to the orchestrator.
  *
  * A reply shows the user one of two ways, in the floating panel's view of its thread
  * or on its card at its passage, and the page records each as it happens, whatever

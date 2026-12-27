@@ -410,23 +410,6 @@ const collection = (all: readonly (Question | Task)[]): WorkLists => ({
 
 const NO_WORK_LISTS: WireWorkLists = { questions: [], tasks: [], done: [] };
 
-// The ids of the captured widgets that declare `awaits`, of the page's markup and of
-// messages': whether a region's markup asks the user something, whatever the inventory
-// says of its question (records/work/place.js, `asks`).
-function askingWidgets(descriptors: SemanticDocument["descriptors"]) {
-  const declaring = [...descriptors.values()].filter(
-    ({ declaration }) => declaration.awaits !== undefined,
-  );
-  return {
-    onPage: declaring
-      .filter(({ document }) => document.kind === "page")
-      .map(({ id }) => id),
-    inMessages: declaring
-      .filter(({ document }) => document.kind !== "page")
-      .map(({ id }) => id),
-  };
-}
-
 // Each question and task by its id, indexed as the reading arrives, so a reader asking
 // for one does no walk of its own. Question ids name their source's kind and task ids
 // an event, so the two never collide.
@@ -1037,7 +1020,6 @@ export function createSemanticApplication({
         liveWidgets: liveWidgetQuestions(items.all),
       },
       workflows,
-      asking: askingWidgets(document.descriptors),
       thread: {
         named: threadsNamed,
         collection: { phase, threads },

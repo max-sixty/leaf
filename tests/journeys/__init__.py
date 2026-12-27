@@ -4,9 +4,7 @@ from browser.threads import open_panel_thread
 from playwright.sync_api import expect
 from render_harness import (
     PANEL,
-    close_panel_menu,
     open_threads,
-    panel_menu,
     panel_settled,
     panel_view,
     show_resolved,
@@ -40,12 +38,3 @@ def detached_threads(page, thread_ids):
         page.locator(".lf-fp-close").click()
         panel_settled(page, open=False)
     return detached
-
-
-def expect_showing(page, version):
-    """The Leaf menu names the version the page shows on its Versions row; read it
-    and put the menu away."""
-    expect(
-        panel_menu(page).locator('.lf-fp-item[data-lf-row="versions"]')
-    ).to_contain_text(f"v{version}")
-    close_panel_menu(page)

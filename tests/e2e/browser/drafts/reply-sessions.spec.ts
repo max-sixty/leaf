@@ -557,12 +557,26 @@ for (const surface of ["panel", "margin"] as const) {
       await expect(field).toBeFocused();
       await page.keyboard.type("two short");
       await expect(field).toHaveJSProperty("value", "It says two short");
-      await sending(page, "the reply", () =>
-        page.keyboard.press("ControlOrMeta+Enter"),
-      );
+      // The draft's settling can be read before the state that holds the reply.
+      const answered = Promise.withResolvers<void>();
+      await page.route("**/api/event", async (route) => {
+        const response = await route.fetch();
+        await answered.promise;
+        await route.fulfill({ response });
+      });
+      await page.route("**/api/state*", async (route) => {
+        await answered.promise;
+        await route.continue();
+      });
+      const settled = page.waitForResponse("**/api/drafts*");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await (await settled).finished();
+      await rendered(page);
       const messages = page
         .locator(surface === "panel" ? PANEL_THREAD : ".lf-margin-preview")
         .locator(".lf-msg");
+      await expect(messages).toContainText([/bit|page/, "It says two short"]);
+      answered.resolve();
       await expect(messages).toContainText(["Deleted", "It says two short"]);
       const reply = (await served.readEvents()).at(-1)!;
       expect([reply.kind, reply["parent"], reply["text"]]).toEqual([

@@ -1059,20 +1059,27 @@ export function createSemanticApplication({
 
   // The threads an undo took from the log, from another device or as this one's got
   // through, while the user was writing a reply in them. Each stays, its messages going,
-  // until they send the reply or leave it, so the letters they type next don't run as
-  // keys.
+  // until they leave the reply or the log holds it, so the letters they type next don't
+  // run as keys and a reply on its way keeps its thread.
   const goneFrom = (prior: Immutable<FoldInputs>, next: FoldInputs) => {
-    if (!next.replying.length) return [];
+    const names = [
+      ...next.replying,
+      ...next.unresolved.flatMap(({ event }) =>
+        event.kind === "reply" ? event.parent : [],
+      ),
+    ];
+    if (!names.length) return [];
     const served = ({ authoritative, document }: Immutable<FoldInputs>) =>
       authoritative?.browser.views[String(document.revision)]?.thread.threads ?? [];
     const held = threadNames(served(next));
     const before = threadNames([...prior.gone, ...served(prior)]);
-    return next.replying.flatMap((name) => {
-      const thread = held.has(name) ? null : before.get(name);
-      if (!thread) return [];
-      const msgs = thread.msgs.map((message) => ({ ...message, withdrawing: true }));
-      return { ...thread, msgs };
-    });
+    const gone = names.flatMap((name) =>
+      held.has(name) ? [] : (before.get(name) ?? []),
+    );
+    return [...new Set(gone)].map((thread) => ({
+      ...thread,
+      msgs: thread.msgs.map((message) => ({ ...message, withdrawing: true })),
+    }));
   };
 
   // Publish what is no fold input, without running `derive`.

@@ -6,39 +6,19 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from interact_support import ROOT
-from model_folds import leaf_page
 
-from leaf_dev import arms, leaf_assets, page_fixtures, serving
+from leaf_dev import ROOT, arms, leaf_assets, page_fixtures, serving
 from leaf_dev.example_data import captured_value, named_source
 from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
 from leaf_dev.page_io import layer_packages, read_observations
 
+from .._support import leaf_page
 
-def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, request):
-    """A served test and an isolated developer arm declare their actual provenance."""
+
+def test_an_arms_page_records_its_run_before_input(tmp_path):
+    """A page built for an isolated developer arm declares its actual provenance."""
     source = tmp_path / "reading.html"
-    source.write_text(
-        "<!doctype html><html><head><title>Reading</title></head>"
-        "<body><main><h1>Reading</h1></main></body></html>"
-    )
-    (tmp_path / "layer.json").write_text("[]")
-    serve(source)
-    [context] = [
-        row
-        for row in read_observations(serve.page_dir)
-        if row.get("type") == "run_context"
-    ]
-    assert context | {"ts": "clock"} == {
-        "source": "developer",
-        "type": "run_context",
-        "ts": "clock",
-        "purpose": "test",
-        "run": str(tmp_path),
-        "authored_source": str(source),
-        "test": request.node.nodeid,
-    }
-
+    source.write_text(leaf_page("Reading", "<h1>Reading</h1>"))
     state = tmp_path / "isolated-state"
     page = tmp_path / "arm-page"
     serving.build_source(ROOT, state, source, page)

@@ -6,9 +6,9 @@ import urllib.request
 from contextlib import ExitStack
 from pathlib import Path
 
-from interact_support import STATED_TIMEOUT, wait_for
-
 from leaf_dev import ROOT, website
+
+from .._support import STATED_TIMEOUT, wait_for
 
 
 def test_local_worker_wrapper_announces_independent_bound_ports(tmp_path, spawn):

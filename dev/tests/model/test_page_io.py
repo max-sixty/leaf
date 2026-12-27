@@ -7,8 +7,6 @@ import re
 import subprocess
 from pathlib import Path
 
-from interact_support import append_event
-
 from leaf_dev import ROOT
 from leaf_dev.page_fixtures import copy_page_logs
 from leaf_dev.page_io import (
@@ -24,6 +22,8 @@ from leaf_dev.page_io import (
     turn_closed,
     turn_open,
 )
+
+from .._support import append_event
 
 
 def test_identity_variables_match_server_env():

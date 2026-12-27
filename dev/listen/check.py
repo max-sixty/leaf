@@ -342,8 +342,8 @@ def b_object(p: Person) -> None:
     """B, by NVDA's object navigation, which leaves the selection and focus alone."""
     p.to("The piano", "h")
     p.select("The piano is out", "The piano is out")
-    for key in ("numpad8", "numpad6", "numpad6", "numpad6"):
-        if "Comment" in p.press(f"NVDA+{key}"):
+    for _ in range(3):
+        if "Comment" in p.press("NVDA+numpad6"):
             break
     p.press("NVDA+numpadEnter")
     p.wait()

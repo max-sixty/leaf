@@ -332,8 +332,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
   const { reviseSource } = await import("/runtime/records/source-revision.js");
   const { EMPTY_SOURCE, indexSource, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
-  const { setMessageIndexes } =
-    await import("/runtime/state/widget-output.js");
+  const { setMessageIndexes } = await import("/runtime/state/widget-output.js");
   const { declareContainerScope, keyLocation } =
     await import("/runtime/dom/keyboard/key-location.js");
   const { questionScope } = await import("/runtime/state/work/source.js");

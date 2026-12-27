@@ -83,10 +83,7 @@ import {
 
 
 } from "../../state/page-source.js";
-import {
-  setMessageIndexes,
-  sourceNodeById,
-} from "../../state/widget-output.js";
+import { setMessageIndexes, sourceNodeById } from "../../state/widget-output.js";
 import { ago } from "../../state/clock.js";
 import { clockTime } from "../../lib/clock-time.js";
 import {

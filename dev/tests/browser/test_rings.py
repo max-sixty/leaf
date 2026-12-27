@@ -2,18 +2,15 @@
 
 import io
 
-import pytest
-from journeys.test_render_controls import seen_stop
 from PIL import Image
 from playwright.sync_api import expect
-from render_harness import any_suggestion_control, leaf_page, open_page, rgb_pixel
 
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import focus_rings
 from leaf_dev.render_probes import rendered
-from leaf_dev.rings import current_location_ring, ring_rule, rings_drawn
+from leaf_dev.rings import current_location_ring, ring_rule, ring_rules, rings_drawn
 
-pytestmark = pytest.mark.shifts_unsurveyed
+from .._support import leaf_page
 
 RING_PROBE_PAGE = leaf_page(
     "ring",
@@ -22,6 +19,13 @@ RING_PROBE_PAGE = leaf_page(
     "<p>After.</p>"
     '<script type="module">document.getElementById("ring-control").classList.add("lf-ui");</script>',
 )
+
+
+def pixel_is_red(page, x, y):
+    """Whether the page draws the red of a planted band at a point of its window."""
+    shot = page.screenshot(clip={"x": x - 0.5, "y": y - 0.5, "width": 1, "height": 1})
+    red, green, blue = Image.open(io.BytesIO(shot)).convert("RGB").tobytes()
+    return red > 200 and green < 80 and blue < 80
 
 
 def test_the_ring_rule_reading_uses_browser_serialization(browser):
@@ -45,13 +49,14 @@ def test_the_ring_rule_reading_uses_browser_serialization(browser):
 
 
 def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
-    browser, serve
+    open_page,
 ):
     """`shownBand` reports cuts from overflow, paint containment, and content-visibility."""
-    example = named_source("release-notes")
-    url = serve(example, comments=2, seed_log=False)
-    page = open_page(browser, url)
-    any_suggestion_control(page, "accept").first.focus()
+    page = open_page(named_source("release-notes"))
+    page.locator(
+        '[data-lf-margin-entry-owner^="suggestion:"]'
+        '[data-lf-margin-entry-key="accept"]:visible'
+    ).first.focus()
     page.evaluate("document.activeElement.scrollIntoView({block: 'center'})")
 
     plant = """(how) => {
@@ -75,31 +80,29 @@ def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
         assert any("left edge" in c for c in cuts), (how, style, cuts)
 
 
-def test_seen_stop_reports_a_focused_target_stripped_of_its_ring(browser, serve):
-    """`seen_stop` accepts a ringed stop and flags one whose outline is removed."""
+def test_seen_stop_reports_a_focused_target_stripped_of_its_ring(open_page):
+    """`focus_rings.seen_stop` accepts a ringed stop, and names one whose outline is
+    removed with the boxes whose rings might show it, none of which a ring rule draws."""
     page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Target rings",
-                '<h1>Target rings</h1><button id="target">Review</button>',
-            )
-        ),
+        leaf_page(
+            "Target rings",
+            '<h1>Target rings</h1><button id="target">Review</button>',
+        )
     )
     target = page.locator("#target")
     page.keyboard.press("Tab")
     expect(target).to_be_focused()
     rendered(page)
-    assert seen_stop(page) is None
+    assert focus_rings.seen_stop(page) is None
     target.evaluate("node => node.style.setProperty('outline', 'none', 'important')")
-    assert seen_stop(page), (
-        "the focused target has no ring, but the stop reading accepts it"
-    )
+    seen = focus_rings.seen_stop(page)
+    assert seen, "the focused target has no ring, but the stop reading accepts it"
+    assert not any(ring_rules(page, seen["carriers"])), seen
 
 
-def test_the_ring_reading_sees_and_measures_a_ring_cast_as_a_shadow(browser, serve):
+def test_the_ring_reading_sees_and_measures_a_ring_cast_as_a_shadow(open_page):
     """`shadowBand` distinguishes `--lf-focus-shadow` from lifts, inset washes, and wider bands."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     plant = """(how) => {
       const box = document.querySelector('main p');
       box.classList.toggle('probe-target', true);
@@ -145,9 +148,9 @@ def test_the_ring_reading_sees_and_measures_a_ring_cast_as_a_shadow(browser, ser
     ), seen["cuts"]
 
 
-def test_the_ring_reading_still_sees_what_is_painted_over_a_ring(browser, serve):
+def test_the_ring_reading_still_sees_what_is_painted_over_a_ring(open_page):
     """Hit testing reports a fixed band laid over an outward ring's run."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     page.locator("body").click()
     page.locator("#ring-control").focus()
     page.keyboard.press("Tab")
@@ -167,11 +170,9 @@ def test_the_ring_reading_still_sees_what_is_painted_over_a_ring(browser, serve)
     assert any("top edge is under" in c for c in current_location_ring(page)["covers"])
 
 
-def test_the_ring_reading_passes_over_a_neighbour_the_control_paints_across(
-    browser, serve
-):
+def test_the_ring_reading_passes_over_a_neighbour_the_control_paints_across(open_page):
     """Stacking-context ranking excuses boxes a z-index control paints over and flags lifted covers."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     page.evaluate(
         """() => {
           document.getElementById('ring-holder').style.position = 'relative';
@@ -228,13 +229,7 @@ def test_the_ring_reading_passes_over_a_neighbour_the_control_paints_across(
           return [b.right + parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth) / 2,
                   (b.top + b.bottom) / 2];
         }""")
-        shot = page.screenshot(
-            clip={"x": x - 0.5, "y": y - 0.5, "width": 1, "height": 1}
-        )
-        red, green, blue = rgb_pixel(
-            Image.open(io.BytesIO(shot)).convert("RGB"), (0, 0)
-        )
-        painted = red > 200 and green < 80 and blue < 80
+        painted = pixel_is_red(page, x, y)
         covers = current_location_ring(page)["covers"]
         assert bool(covers) == painted, (z, covers, painted)
 
@@ -242,10 +237,10 @@ def test_the_ring_reading_passes_over_a_neighbour_the_control_paints_across(
 
 
 def test_the_ring_reading_sees_a_neighbour_lifted_out_of_the_flow_it_was_ranked_in(
-    browser, serve
+    open_page,
 ):
     """A positioned neighbour in a static holder paints over a z-index: auto control."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     page.evaluate(
         """() => {
           const control = document.getElementById('ring-control');
@@ -297,17 +292,15 @@ def test_the_ring_reading_sees_a_neighbour_lifted_out_of_the_flow_it_was_ranked_
       const b = document.activeElement.getBoundingClientRect();
       return [b.left + b.width / 2, b.top - 3];
     }""")
-    shot = page.screenshot(clip={"x": x - 0.5, "y": y - 0.5, "width": 1, "height": 1})
-    red, green, blue = rgb_pixel(Image.open(io.BytesIO(shot)).convert("RGB"), (0, 0))
-    assert not (red > 200 and green < 80 and blue < 80)
+    assert not pixel_is_red(page, x, y)
     assert current_location_ring(page)["covers"] == []
 
 
 def test_the_ring_reading_sees_a_neighbour_paint_over_a_ring_drawn_inside_its_box(
-    browser, serve
+    open_page,
 ):
     """Inset ring cover checks step inside the inset band before excusing a cover."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     inset = page.evaluate(
         """() => {
       const control = document.getElementById('ring-control');
@@ -344,16 +337,13 @@ def test_the_ring_reading_sees_a_neighbour_paint_over_a_ring_drawn_inside_its_bo
     assert any("top edge" in c for c in current_location_ring(page)["covers"])
 
 
-def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(browser, serve):
+def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(open_page):
     page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Frame stops",
-                '<h1>Frame stops</h1><iframe srcdoc="<button id=first>First</button>'
-                '<button id=second>Second</button>"></iframe>',
-            )
-        ),
+        leaf_page(
+            "Frame stops",
+            '<h1>Frame stops</h1><iframe srcdoc="<button id=first>First</button>'
+            '<button id=second>Second</button>"></iframe>',
+        )
     )
     page.frame_locator("iframe").locator("#first").focus()
     assert focus_rings.new_stop(page) == "new"
@@ -361,9 +351,9 @@ def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(browser, serve)
     assert focus_rings.new_stop(page) == "new"
 
 
-def test_the_ring_reading_measures_a_displaced_pseudo_element(browser, serve):
+def test_the_ring_reading_measures_a_displaced_pseudo_element(open_page):
     """A pseudo's ring is checked where it paints, even outside its originating box."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     page.evaluate("""() => {
       const sheet = document.createElement('style');
       document.head.append(sheet);
@@ -394,10 +384,10 @@ def test_the_ring_reading_measures_a_displaced_pseudo_element(browser, serve):
 
 
 def test_the_ring_reading_passes_over_a_reach_inside_the_control_that_paints_nothing(
-    browser, serve
+    open_page,
 ):
     """Screenshot verification excuses a transparent pseudo reach and reports a painted one."""
-    page = open_page(browser, serve(RING_PROBE_PAGE))
+    page = open_page(RING_PROBE_PAGE)
     page.evaluate("""() => {
       const sheet = document.createElement('style');
       document.head.append(sheet);

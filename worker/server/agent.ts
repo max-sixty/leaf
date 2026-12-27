@@ -232,7 +232,11 @@ const inputHolders = Effect.fn("agent.inputHolders")(function* (
   return holders;
 });
 
-/** Write the canonical harness failure answer for one user move. */
+/**
+ * Write the canonical harness failure answer for one user move. Leaf owes no answer to a
+ * press that hands work over, so the failure of one no agent took up opens a thread on
+ * its control.
+ */
 export const writeFailureAnswer = Effect.fn("agent.writeFailureAnswer")(function* (
   pageDir: string,
   responds: string,
@@ -242,25 +246,37 @@ export const writeFailureAnswer = Effect.fn("agent.writeFailureAnswer")(function
   const thread = yield* Thread;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
-  const onlyIfUnclaimed = options?.onlyIfUnclaimed ?? true;
+  const identity = { agent: WEBSITE_AGENT, session: WEBSITE_AGENT_SESSION };
+  const isUnclaimed = (txn: PageTransactionHandle) =>
+    inputHolders(pageDir, txn).pipe(
+      Effect.provideService(Presence, presence),
+      Effect.provideService(Delivery, delivery),
+      Effect.map((holders) => holders.get(responds) === null),
+    );
 
-  return yield* thread.failAnswer(
+  const failed = yield* thread.failAnswer(
     pageDir,
     responds,
     failure,
     FAILURE_ANSWERS[failure],
     {
       attempt: `website-agent-${responds}`,
-      identity: { agent: WEBSITE_AGENT, session: WEBSITE_AGENT_SESSION },
-      fence: onlyIfUnclaimed
-        ? (txn) =>
-            inputHolders(pageDir, txn).pipe(
-              Effect.provideService(Presence, presence),
-              Effect.provideService(Delivery, delivery),
-              Effect.map((holders) => holders.get(responds) === null),
-            )
-        : undefined,
+      identity,
+      fence: (options?.onlyIfUnclaimed ?? true) ? isUnclaimed : undefined,
     },
+  );
+  if (failed !== null) return failed;
+  return yield* withPageTransaction(pageDir, {}, (txn) =>
+    Effect.gen(function* () {
+      const press = txn.events.find(({ id }) => id === responds);
+      if (press?.kind !== "action" || press.meaning.scope !== "page") return null;
+      if (!(yield* isUnclaimed(txn))) return null;
+      const [said] = yield* thread.openThread(txn, FAILURE_ANSWERS[failure], {
+        element: press.widget,
+        identity,
+      });
+      return said;
+    }),
   );
 });
 
@@ -594,12 +610,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           const currentAgent = (yield* readEnv("LEAF_AGENT")) ?? WEBSITE_AGENT;
           const leafDir = pathService.dirname(leafBin);
           const install = pathService.dirname(leafDir);
-          const commands = `${leafDir}:${pathService.join(install, "worker/server")}`;
           const siteCwd =
             options.siteRoot ?? (yield* readEnv("LEAF_SITE_ROOT")) ?? "/app/site";
           const started = yield* privateAppServer(codexExecutable, {
             env: {
-              PATH: currentPath.length > 0 ? `${commands}:${currentPath}` : commands,
+              PATH: currentPath.length > 0 ? `${leafDir}:${currentPath}` : leafDir,
               LEAF_INSTALL: install,
               LEAF_AGENT: currentAgent,
             },

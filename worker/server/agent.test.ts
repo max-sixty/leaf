@@ -320,6 +320,7 @@ describe("worker/server/agent", () => {
                 model_reasoning_effort: "low",
               });
               const instructions = String(seenThreadStart[0]!["baseInstructions"]);
+              expect(instructions).toContain("What is particular to this place:");
               expect(instructions).toContain("# Leaf");
               expect(instructions).toContain(
                 yield* fs.readFileString(pathService.join(pageDir, "index.html")),
@@ -1162,6 +1163,34 @@ describe("worker/server/agent", () => {
         expect(yield* harness.attach(pageDir, press.id)).toBeNull();
       }),
     );
+  });
+
+  it("says on its control that a press handing work over could not be taken up", async () => {
+    await Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-web-busy-press-",
+      });
+      const pageDir = pathService.join(root, "page");
+      yield* Effect.gen(function* () {
+        yield* initPageWithARequest(pageDir);
+        const edit = yield* pressRow(pageDir, "edit");
+        expect(yield* writeFailureAnswer(pageDir, edit.id, "rate_limited")).toBeNull();
+
+        const press = yield* pressRow(pageDir);
+        const said = yield* writeFailureAnswer(pageDir, press.id, "rate_limited");
+        expect(said).toMatchObject({
+          kind: "comment",
+          text: FAILURE_ANSWERS.rate_limited,
+          anchor: { element: "row" },
+        });
+      }).pipe(
+        Effect.provide(
+          makeIsolatedWebsiteLayer({ stateRoot: pathService.join(root, "state") }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer), Effect.runPromise);
   });
 
   it("rejects attach with RefusedError and ignores prewarm after its scope closes without reviving App Server", async () => {

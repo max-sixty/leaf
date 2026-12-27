@@ -530,14 +530,18 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     expect(wayOut.x).toBeGreaterThan(box.x + box.width);
     expectClose(wayOut.width, wayOut.height, 0.5);
 
-    await field(page).click();
-    await expect(field(page)).not.toBeFocused();
-    await settled(page);
-    expect([await boxOf(fieldSlot), await boxOf(exitStep)]).toEqual([box, wayOut]);
-
-    await fromBody(page, "c");
-    await rendered(page);
-    await expect(field(page)).not.toBeFocused();
+    for (const write of [() => field(page).click(), () => press(page, "c")]) {
+      await write();
+      await expect(field(page)).toBeFocused();
+      await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
+      await expect(exitStep).toHaveCount(0);
+      await press(page, "Escape");
+      await expect(field(page)).not.toBeFocused();
+      await press(page, "w");
+      await expect(html).toHaveAttribute("data-lf-draw-mode", "");
+      await settled(page);
+      expect(await boxOf(exitStep)).toEqual(wayOut);
+    }
     await press(page, "g", "Shift+T");
     await expect(viewOf(page, "threads")).toBeVisible();
     await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");

@@ -218,9 +218,9 @@ const walkWithin = (region: Element) =>
   );
 
 /** Whether an item waiting in Questions is arrived at on `node`. */
-export function questionsList(node: Element | null) {
-  const on = node && QUESTION_WALK.on(readAtom, locationAt(node));
-  return readAtom(QUESTION_WALK.stops).some(({ key }) => key === on);
+export function questionsList(node: Element | null, get: AtomRead = readAtom) {
+  const on = node && QUESTION_WALK.on(get, locationAt(node));
+  return get(QUESTION_WALK.stops).some(({ key }) => key === on);
 }
 
 export const createQuestionWalk = Effect.fnUntraced(function* ({

@@ -20,7 +20,8 @@ keeps a turn going.
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
   (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
-  (`session-changes.ts`).
+  (`session-changes.ts`), or an Antigravity conversation to a new process
+  (`harnesses/antigravity.ts`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`remedies` again), with new input where no watch
   follows the turn.

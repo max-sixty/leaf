@@ -341,7 +341,7 @@ describe("agents/antigravity contracts", () => {
   );
 
   it.live(
-    "a conversation that goes on in a new process is told to record where it runs",
+    "the first prompt in a new process, and no other, asks the agent to record where it runs",
     () =>
       withDir("leaf-agy-resumed-", (dir, _fs, p) =>
         Effect.gen(function* () {
@@ -358,17 +358,12 @@ describe("agents/antigravity contracts", () => {
             conversationId: sid,
             terminationReason: "NO_TOOL_CALL",
           });
-          const remedy = `leaf server start ${page}`;
 
-          // The process that recorded the address is gone.
-          yield* setEp(sid, { ...endpoint, pid: 999_999 });
-          assert.include(stepMsg(yield* prompt), remedy);
-          const held = yield* stop;
-          assert.strictEqual(held["decision"], "continue");
-          assert.include(String(held["reason"]), remedy);
-
-          // The agent's own command records the new one.
           yield* setEp(sid, { ...endpoint, pid: process.pid });
+          assert.deepStrictEqual(yield* prompt, {});
+
+          yield* setEp(sid, { ...endpoint, pid: 999_999 });
+          assert.include(stepMsg(yield* prompt), `leaf server start ${page}`);
           assert.deepStrictEqual(yield* stop, {});
           assert.deepStrictEqual(yield* prompt, {});
         }).pipe(

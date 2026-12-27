@@ -36,7 +36,7 @@ import {
   parseAwareInstant,
   type SessionOwner,
 } from "../schemas";
-import type { SessionsService } from "../sessions";
+import { readClaims, type SessionsService } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -333,10 +333,38 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ),
         );
 
+    // Antigravity gives its address to the agent's commands and not to hooks. When a
+    // conversation goes on in a new process, its first prompt drops the old one's address
+    // and asks the agent, that once, for a command that records the new one.
+    const dropEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const recorded = (yield* sessions.readState(sessionId))?.antigravityEndpoint;
+        if (recorded === undefined || recorded.pid === pid) return;
+        const [held] = yield* readClaims(home, sessionId).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
+        if (held === undefined) return;
+        const line =
+          "Leaf: Antigravity has restarted since you last ran `leaf`, so a comment can't " +
+          `wake you while you are idle. Run \`leaf server start ${held.claim.page}\` once, ` +
+          "which mends that.";
+        yield* sessions.updateState(sessionId, (cur) =>
+          Effect.succeed([
+            {
+              ...cur,
+              antigravityEndpoint: undefined,
+              queuedLines: [...(cur.queuedLines ?? []), line],
+            },
+            undefined,
+          ] as const),
+        );
+      }).pipe(Effect.ignore);
+
     const recordEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
         const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
-        if (address === undefined) return;
+        if (address === undefined) return yield* dropEndpoint(sessionId, pid);
         const token = (yield* readEnv("ANTIGRAVITY_CSRF_TOKEN")) ?? "";
         const exe = yield* readEnv("ANTIGRAVITY_AGENTAPI_EXE");
         const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
@@ -495,19 +523,6 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const agy = yield* findOnPath("agy", pathEnv);
         return agy !== undefined ? ([agy, "agentapi"] as const) : undefined;
       });
-
-    // Antigravity gives its address to the agent's commands and not to hooks, so when a
-    // conversation goes on in a new process, a prompt serves its pages again but can't
-    // record where to wake it.
-    const watcherLive = (
-      harness: HarnessInstance,
-      listening: boolean,
-    ): Effect.Effect<boolean> =>
-      listening
-        ? Effect.succeed(true)
-        : readEndpoint(harness.session).pipe(
-            Effect.map((endpoint) => endpoint !== undefined),
-          );
 
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
@@ -703,12 +718,8 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       sidecarUrl,
       normalizeHookPayload,
       formatHookContext,
-      watcherLive,
       inputUnpicked: () =>
         "Leaf's Antigravity hooks put them in your context at your next turn.",
-      nothingListening: (pageDir) =>
-        "a comment can't wake this conversation while you are idle, because Leaf doesn't " +
-        `know where it runs. Run \`leaf server start ${pageDir}\` once, which records it.`,
     };
 
     return { runtime, ownerLives };

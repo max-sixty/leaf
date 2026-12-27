@@ -1,0 +1,302 @@
+/** Send's corner under a mouse: a comment box's words run the whole line, and Send stands
+ *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
+ *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). */
+import type { Locator, Page } from "playwright/test";
+import { textField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { openPage, rendered, sending } from "../../harness/waits.ts";
+import { LONG_THREAD_PAGE, LONG_THREAD_ROOT } from "../../browser/margin/helpers.ts";
+
+// How long the pointer rests on Send before it takes a press (`DWELL` in
+// `browser/runtime/lib/rest-arming.ts`).
+const SEND_DWELL = 150;
+
+// The field's shadow root is closed, so the reading keeps each one as it is attached.
+// Each fade Send starts is kept too, as whether the words held its corner then.
+const KEEP_ROOTS = `(() => {
+  const attach = Element.prototype.attachShadow;
+  window.__lfRoots = new WeakMap();
+  Element.prototype.attachShadow = function (init) {
+    const root = attach.call(this, init);
+    if (this.localName === 'leaf-text') window.__lfRoots.set(this, root);
+    return root;
+  };
+  window.__lfSendFades = [];
+  addEventListener('transitionrun', event => {
+    const send = event.target;
+    if (!(send instanceof Element) || !send.matches('.lf-compose-submit') || event.propertyName !== 'opacity') return;
+    const words = send.parentElement.querySelector(':scope > leaf-text');
+    window.__lfSendFades.push(words.matches(':state(corner-taken)'));
+  }, true);
+})()`;
+
+interface SendCornerWindow extends Window {
+  __lfRoots?: WeakMap<Element, ShadowRoot>;
+  __lfSendFades?: boolean[];
+}
+
+interface CornerReading {
+  readonly taken: boolean;
+  readonly shown: boolean;
+  readonly presses: boolean;
+  readonly middle: readonly [number, number];
+  readonly disc: number;
+  readonly line: number;
+  readonly rowEnd: number;
+  readonly rowMiddle: number;
+  readonly sendStart: number;
+  readonly value: string;
+}
+
+// Send as the user meets it, beside the last row of the field's words: whether it shows,
+// whether a press at its middle reaches it, the size of its disc, and where that row
+// stands and where its last glyph ends. A space at a row's end hangs past the line, so
+// it says nothing about where the line lets words run.
+function readCorner(field: Locator): Promise<CornerReading> {
+  return field.evaluate((el) => {
+    const send = el.querySelector<HTMLElement>(":scope > .lf-compose-submit")!;
+    const words = el.querySelector<HTMLTextAreaElement>(":scope > leaf-text")!;
+    const box = send.getBoundingClientRect();
+    const middle: readonly [number, number] = [
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    ];
+    const lines = (window as SendCornerWindow).__lfRoots
+      ?.get(words)
+      ?.querySelectorAll(".cm-line");
+    const lastLine = lines?.[lines.length - 1];
+    if (!lastLine) throw new Error("missing .cm-line in leaf-text shadow root");
+    const text = document.createRange();
+    text.selectNodeContents(lastLine);
+    const walk = document.createTreeWalker(lastLine, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const glyph = (node as Text).data.search(/\S\s*$/);
+      if (glyph >= 0) text.setEnd(node, glyph + 1);
+    }
+    const row = [...text.getClientRects()].filter((rect) => rect.width).at(-1);
+    return {
+      taken: words.matches(":state(corner-taken)"),
+      shown: getComputedStyle(send).opacity === "1",
+      presses: send.contains(document.elementFromPoint(middle[0], middle[1])),
+      middle,
+      disc: Number.parseFloat(getComputedStyle(send, "::before").blockSize),
+      line: Number.parseFloat(getComputedStyle(words).lineHeight),
+      rowEnd: row?.right ?? 0,
+      rowMiddle: row ? (row.top + row.bottom) / 2 : 0,
+      sendStart: box.left,
+      value: words.value,
+    };
+  });
+}
+
+const SENTENCE =
+  "Name the runner in the step itself, since the manifest the supervisor reads is " +
+  "written later and a reviewer reading this list cannot see it yet";
+
+async function openCardReply(page: Page): Promise<Locator> {
+  await page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click();
+  const card = page.locator(".lf-margin-preview");
+  await textField(card, { name: "Reply", exact: true }).click();
+  return card.locator(".lf-thread-reply .lf-compose-field");
+}
+
+async function openPanelField(page: Page): Promise<Locator> {
+  await page.locator(".lf-fp-field leaf-text").click();
+  return page.locator(".lf-fp-field .lf-compose-field");
+}
+
+/** Type the sentence a character at a time until the last row's words run into Send's
+ *  column, and return the reading there. */
+async function typeToTheCorner(page: Page, field: Locator): Promise<CornerReading> {
+  for (const character of SENTENCE.repeat(3)) {
+    await page.keyboard.type(character);
+    await rendered(page);
+    const reading = await readCorner(field);
+    if (reading.rowEnd > reading.sendStart) return reading;
+  }
+  throw new Error("three sentences never ran the words into Send's column");
+}
+
+async function arrive(page: Page, at: readonly [number, number]): Promise<void> {
+  await page.mouse.move(at[0] - 120, at[1]);
+  await page.mouse.move(at[0], at[1], { steps: 3 });
+}
+
+async function settled(page: Page, field: Locator): Promise<void> {
+  await rendered(page);
+  await expect
+    .poll(() => field.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
+}
+
+for (const commentBox of ["card", "panel"] as const) {
+  test(`send leaves the corner to the words and takes a press after a rest (${commentBox})`, async ({
+    page,
+    serve,
+  }) => {
+    // The words run under Send's column, and Send stands in the corner until the row
+    // beside it reaches it, leaving at once and fading back as the row leaves it free.
+    // Then a press there is the words': a quick press places the caret, so a click on
+    // the last letters never sends. Pointing at the corner shows Send over the words at
+    // once, in a square no taller than the row, and it takes a press once the pointer
+    // has rested there; typing puts it away again.
+    const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+    await page.addInitScript(KEEP_ROOTS);
+    await openPage(page, served.url);
+    const field =
+      commentBox === "card" ? await openCardReply(page) : await openPanelField(page);
+
+    await page.keyboard.type("Short");
+    await rendered(page);
+    const free = await readCorner(field);
+    expect(free.shown && free.presses, JSON.stringify(free)).toBe(true);
+
+    const taken = await typeToTheCorner(page, field);
+    expect(
+      taken.taken && !taken.shown && !taken.presses,
+      JSON.stringify(taken),
+    ).toBe(true);
+
+    // The row leaves the corner free again, the words and the caret after them, and
+    // Send fades back into it.
+    let erased = 0;
+    while ((await readCorner(field)).taken) {
+      await page.keyboard.press("Backspace");
+      await rendered(page);
+      erased += 1;
+    }
+    await page.waitForFunction(() =>
+      Boolean((window as SendCornerWindow).__lfSendFades?.includes(false)),
+    );
+    await page.keyboard.type(taken.value.slice(-erased));
+    await rendered(page);
+    expect((await readCorner(field)).taken).toBe(true);
+
+    // A quick press: the pointer arrives and presses just short of the rest that arms
+    // Send, on a paused clock, however slowly the driver delivers the moves.
+    await page.keyboard.press("ControlOrMeta+Home");
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+    await arrive(page, taken.middle);
+    await page.clock.runFor(SEND_DWELL - 1);
+    const pointed = await readCorner(field);
+    expect(pointed.shown && !pointed.presses, JSON.stringify(pointed)).toBe(true);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.type("Z");
+    const placed = await readCorner(field);
+    expect(placed.value.indexOf("Z"), placed.value).toBeGreaterThanOrEqual(
+      placed.value.length - 4,
+    );
+    expect(placed.shown, "typing left Send over the words").toBe(false);
+
+    // A rest: Send shows on arrival, and takes a press once the pointer has stayed.
+    await arrive(page, taken.middle);
+    await page.clock.runFor(SEND_DWELL);
+    const rested = await readCorner(field);
+    expect(rested.shown && rested.presses, JSON.stringify(rested)).toBe(true);
+    expect(rested.disc, JSON.stringify(rested)).toBeLessThanOrEqual(rested.line);
+    expect(
+      Math.abs(rested.middle[1] - rested.rowMiddle),
+      JSON.stringify(rested),
+    ).toBeLessThanOrEqual(1);
+    await page.clock.resume();
+    await sending(page, "the draft", async () => {
+      await page.mouse.down();
+      await page.mouse.up();
+    });
+    await expect(field.locator(":scope > leaf-text")).toHaveJSProperty("value", "");
+    // Only the corner coming free fades Send in: it leaves the words, and shows over
+    // them for the pointer, at once.
+    const fades = await page.evaluate(
+      () => (window as SendCornerWindow).__lfSendFades ?? [],
+    );
+    expect(fades).not.toContain(true);
+  });
+}
+
+test("a box's key gives way to words that reach it", async ({ page, serve }) => {
+  // A reply box holding words says the key that enters it just before Send, on Send's
+  // line, while the words' last row leaves that room free, and the key gives way once
+  // the row reaches it, as Send gives way to words that reach Send (`response.css`,
+  // `.lf-compose-key`; `text-field.ts`, `:state(key-corner-taken)`). Send keeps its own
+  // corner: words that reach the key alone leave Send standing.
+  const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+  await page.addInitScript(KEEP_ROOTS);
+  await openPage(page, served.url);
+  const card = page.locator(".lf-margin-preview .lf-page-thread");
+  const field = await openCardReply(page);
+  const key = field.locator(":scope > .lf-compose-key");
+  const words = field.locator(":scope > leaf-text");
+
+  const standOnTheCard = async () => {
+    await page.locator("#title").click();
+    await page.keyboard.press("t");
+    await expect(card).toBeFocused();
+    await expect(key).toHaveText("c");
+    await rendered(page);
+    return key.evaluate((el) => getComputedStyle(el).opacity);
+  };
+
+  await page.keyboard.type("Short");
+  expect(await standOnTheCard()).toBe("1");
+
+  await words.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  // The key's room before Send's corner, as the field reads it.
+  const room = await words.evaluate((w) => {
+    const s = getComputedStyle(w);
+    return (
+      Number.parseFloat(s.getPropertyValue("--lf-field-key-corner")) -
+      Number.parseFloat(s.getPropertyValue("--lf-field-corner"))
+    );
+  });
+  expect(room).toBeGreaterThan(0);
+
+  let reading: CornerReading | null = null;
+  for (const character of SENTENCE.repeat(3)) {
+    await page.keyboard.type(character);
+    await rendered(page);
+    const next = await readCorner(field);
+    if (next.rowEnd > next.sendStart - room) {
+      reading = next;
+      break;
+    }
+  }
+  expect(reading, "three sentences never ran the words to the key").not.toBeNull();
+  expect(reading!.rowEnd, JSON.stringify(reading)).toBeLessThan(reading!.sendStart);
+  expect(await standOnTheCard()).toBe("0");
+  expect(await words.evaluate((w) => w.matches(":state(key-corner-taken)"))).toBe(true);
+  expect((await readCorner(field)).shown).toBe(true);
+});
+
+for (const marker of ["", "- "] as const) {
+  test(`send follows the corner when an edit adds or removes a line (${marker ? "list" : "plain"})`, async ({
+    page,
+    serve,
+  }) => {
+    // A line the user starts after the panel's last row frees the corner, and joining
+    // it back with Backspace fills it again. The panel's field grows and shrinks at its
+    // top in one frame; once Send's fade settles, Send shows beside the free corner and
+    // stays away from the words that reach it. A list item's words alone reach the
+    // corner, not the box its lines stand in, which is as wide as the field.
+    const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+    await page.addInitScript(KEEP_ROOTS);
+    await openPage(page, served.url);
+    const field = await openPanelField(page);
+    await page.keyboard.type(`${marker}A line above.`);
+    await page.keyboard.press("Shift+Enter");
+    await typeToTheCorner(page, field);
+
+    await page.keyboard.press("Shift+Enter");
+    await settled(page, field);
+    const split = await readCorner(field);
+    expect(split.shown && split.presses, JSON.stringify(split)).toBe(true);
+
+    await page.keyboard.press("Backspace");
+    await settled(page, field);
+    const joined = await readCorner(field);
+    expect(joined.rowEnd, JSON.stringify(joined)).toBeGreaterThan(joined.sendStart);
+    expect(!joined.shown && !joined.presses, JSON.stringify(joined)).toBe(true);
+  });
+}

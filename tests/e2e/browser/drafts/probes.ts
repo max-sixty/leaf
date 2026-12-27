@@ -98,12 +98,57 @@ export async function caretTruthfulProbe(
   return null;
 }
 
+export type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
+
+export function movedGlyphs(
+  drawn: DrawnGlyphsResult,
+  reopenedEnd: DrawnGlyphsResult,
+  reopenedStart: DrawnGlyphsResult,
+) {
+  const startShift = reopenedStart.caretHeight
+    ? reopenedStart.caretHeight - reopenedEnd.firstHeight
+    : 0;
+  type Entry = readonly [string, number, number, number, boolean, number, number];
+  const toMap = (r: DrawnGlyphsResult, shift: number) =>
+    new Map<number | null, Entry>(
+      r.glyphs.map(([g, at, l, t, w, aside]) => [
+        at,
+        [g, l, t, w, aside, r.scroll, shift],
+      ]),
+    );
+  const endMap = toMap(reopenedEnd, 0);
+  const startMap = toMap(reopenedStart, startShift);
+  const moved: unknown[] = [];
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  for (const [glyph, at, x, y, w] of drawn.glyphs) {
+    const ce = endMap.get(at);
+    const cs = startMap.get(at);
+    const match = ce && !ce[4] ? ce : cs && !cs[4] ? cs : (ce ?? cs);
+    if (!match || match[0] !== glyph) {
+      moved.push([glyph, at, [r2(x), r2(y), r2(w)], "missing"]);
+      continue;
+    }
+    const [, left, rawTop, width, aside, scroll, shift] = match;
+    const top = rawTop + scroll - shift;
+    if (
+      !aside &&
+      (Math.abs(left - x) > 0.35 ||
+        Math.abs(top - y) > 0.35 ||
+        Math.abs(width - w) > 0.15)
+    ) {
+      moved.push([glyph, at, [r2(x), r2(y), r2(w)], [r2(left), r2(top), r2(width)]]);
+    }
+  }
+  return moved;
+}
+
 export function draftBoxParityDiffs(
   savedGeo: DraftBoxGeometry,
   openedGeo: DraftBoxGeometry,
-  opts?: { readonly checkHeight?: boolean },
+  opts?: { readonly scroll?: number; readonly checkHeight?: boolean },
 ): string[] {
   const tol = 1.5;
+  const scroll = opts?.scroll ?? 0;
   const diffs: string[] = [];
   if (
     (opts?.checkHeight ?? true) &&
@@ -129,7 +174,7 @@ export function draftBoxParityDiffs(
     for (const [axis, sv, ov] of [
       ["left", s[1], o[1]],
       ["right", s[2], o[2]],
-      ["top", s[3], o[3]],
+      ["top", s[3], o[3] + scroll],
     ] as const) {
       if (Math.abs(ov - sv) > tol)
         diffs.push(

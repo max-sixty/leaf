@@ -257,7 +257,10 @@ const ChartSurface = Mount.makeStream(
         };
         const saidOf = (point              , mode    ) =>
           point && mode !== "placed"
-            ? { ...sayPoint(point), part: mode === "kept" ? POINT + datumOf(point) : null }
+            ? {
+                ...sayPoint(point),
+                part: mode === "kept" ? POINT + datumOf(point) : null,
+              }
             : null;
         const select = (nextAt              , nextBy    ) => {
           if (nextAt !== at) clearWalk();

@@ -39,7 +39,7 @@ jobs:
         run: |
           export MSYS_NO_PATHCONV=1 WSL_UTF8=1
           wsl --version || true
-          curl -fsSL -o /c/linux.tar.gz https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz
+          curl -fsSL -o C:/linux.tar.gz https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz
           wsl --import leaf 'C:\linux' 'C:\linux.tar.gz' --version 2
           wsl -d leaf -u root --exec uname -a
           wsl -d leaf -u root --exec mkdir -p /listen

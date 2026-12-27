@@ -14,6 +14,16 @@
   while the answer is still on its way. The loaded page gives the words back to the server,
   which answers `settled` with no record, and the page drops them as sent.
 
+## A box that edits a comment closes as the comment is taken back on another device
+
+- **Doing**: editing their own comment, as the same person takes that comment back with Ctrl+Z
+  on their other device. The box closes, and they type on.
+- **Lost**: the next letters, which run as Leaf's keys. Of "It says two short", "two " is
+  gone. The letters before stay as a draft, and the ones after stand in a new comment box.
+- **Steps**: `python dev/history_fuzz/mixed_undone_comment.py TREE other chromium edit`. The
+  same in Firefox and WebKit on d51566fb54, and in Chromium on 09729e9a84, d1b485b1 and
+  `widgets/joined-fields`. A reply box stays open there (#12140). Seed 910008 met it.
+
 ## Words typed in a file go as the page is loaded again, if another device's come back then
 
 - **Doing**: typing in a file with no signal on one device, then in the same place on

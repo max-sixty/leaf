@@ -2,7 +2,9 @@
 in its thread. As the undo reaches the server the thread goes with the open box: the letters
 typed next run as Leaf's keys, and only those before stay, under Drafts.
 
-    python dev/history_fuzz/mixed_undone_comment.py TREE own|other chromium|firefox|webkit
+    python dev/history_fuzz/mixed_undone_comment.py TREE own|other chromium|firefox|webkit [edit]
+
+With `edit` they are editing the comment itself, in place of typing a reply.
 """
 
 import os
@@ -14,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 os.environ["MIXED_LEAF"] = sys.argv[1]
 import mixed
-from mixed_acts import open_reply
+from mixed_acts import open_edit, open_reply
 from mixed_play import Pick, Play
 
 way, engine = sys.argv[2], sys.argv[3]
@@ -32,7 +34,7 @@ try:
         h.net(a, "offline")
         h.undo(a)
         h.pump(800)
-    open_reply(h, a, thread, numbers)
+    (open_edit if "edit" in sys.argv else open_reply)(h, a, thread, numbers)
     h.pump(300)
     a.type("It says ")
     if way == "own":

@@ -273,6 +273,11 @@ function createDelivery({
         // at that script's checkpoint, so its geometry reads the foreground the
         // user will see.
         if (refusal) {
+          // Quick presses on one thing refused together are told once, by the last.
+          const more = readApplication().unresolved.some(
+            ({ coordinate, state }) =>
+              thing && coordinate === thing && state === "sending",
+          );
           const answers = [entry.answer, ...dependents.map(({ answer }) => answer)];
           void Promise.all(answers).then(() =>
             afterScript(() => {
@@ -280,6 +285,7 @@ function createDelivery({
                 entry.event.attempt,
                 ...covered,
               ]);
+              if (more && !said && !draft) return;
               const words = said ? `${refusal}. ${said}` : refusal;
               const raised = errors.raiseError(words, { draft, away, press });
               if (thing) refusals.set(thing, raised);

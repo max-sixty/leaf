@@ -173,3 +173,29 @@ test("an act made after undoing the unanswered one goes in over another device's
   for (const device of [phone, computer]) await farTable(device, "Ben, Cy");
   takeBrowserErrors(phone);
 });
+
+test("quick presses refused for one change on another device are told once", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const { computer, phone } = await open({ browser, page, serve } as Fixtures);
+  await phone.context().setOffline(true);
+  for (const guest of ["Ada", "Cy", "Ben"]) await move(phone, guest);
+  await sending(computer, "it", () => move(computer, "Ben"));
+  await phone.evaluate(() => {
+    const heard = new Set<string>();
+    Object.assign(window, { heard });
+    new MutationObserver(() => {
+      for (const live of document.querySelectorAll("[aria-live]"))
+        if (/^Not saved/.test(live.textContent)) heard.add(live.textContent);
+    }).observe(document, { childList: true, characterData: true, subtree: true });
+  });
+  await phone.context().setOffline(false);
+  await expect(phone.getByText(/Not saved: Moved Ben/).first()).toBeVisible();
+  for (const device of [phone, computer]) await farTable(device, "Ben");
+  expect(await phone.evaluate(() => [...(window as any).heard])).toEqual([
+    "Not saved: Moved Ben in the seats — Changed elsewhere",
+  ]);
+  takeBrowserErrors(phone);
+});

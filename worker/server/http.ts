@@ -82,6 +82,7 @@ import {
   siteMetadata,
 } from "./manifest";
 import { Publications } from "./storage";
+import { revisionPath } from "../../server/source/page-paths";
 
 const RELEASED_RESOURCE_RE = new RegExp(
   `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,
@@ -281,7 +282,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const resource = deliveredResource(
         artifact,
         `/${resourceRel}`,
-        deliveryAddress(pageRoot, `${pageEntry.assets}/revisions/${name}`),
+        deliveryAddress(pageRoot, `${pageEntry.assets}/${revisionPath(name!)}`),
       );
       if (resource === undefined) return null;
       return yield* resourceResponse(resource, {

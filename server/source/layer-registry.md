@@ -28,7 +28,8 @@ init` again keeps the selection unless `--package` or `--no-packages` replaces i
 the user decided and the agent reported never blocks a change. Each records the
 operation it was admitted under ([events.md](../records/events.md), "Admission",
 `meaning.state`), so one the new layer still accepts goes on applying, and any other
-stays in the log and sets nothing.
+stays in the log and sets nothing, which `page check` and claiming the page say of what
+the user decided.
 
 Leaf validates a page's merged vocabulary whenever it reads one, so a package whose
 registry breaks stops every command that reads the page's state or documents. It checks

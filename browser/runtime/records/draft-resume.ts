@@ -89,7 +89,7 @@ export function keepOnPage(root: SemanticRoot, records: readonly TypedWords[]) {
     .join("\n\n");
   if (!words) return;
   saveDraft(PAGE_DRAFT, onPage(words));
-  noticeDraftKept();
+  noticeDraftKept(PAGE_DRAFT);
 }
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the
@@ -121,7 +121,7 @@ function promoteSavedPageDraft(ctx: string, selection: Caret | null): boolean {
     generation: randomId(),
   });
   dropWritingPlace(ctx);
-  if (parked) noticeDraftKept();
+  if (parked) noticeDraftKept(parked);
   return true;
 }
 

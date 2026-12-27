@@ -36,7 +36,7 @@ import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
-const TS_TEST_FILE_RE = /^(?:server|worker\/server|tests\/e2e)\/.*\.(?:test|spec)\.ts$/;
+const TS_TEST_FILE_RE = /\.(?:test|spec)\.ts$/;
 const E2E_TS_FILE_RE = /^tests\/e2e\/.*\.ts$/;
 const SLEEP_RE =
   /^(?:await|yield\*)\s+(?:\w+\.withLive\(\s*)?(?:\w+\.)*(?:sleep|waitForTimeout)\(/;

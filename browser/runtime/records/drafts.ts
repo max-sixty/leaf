@@ -1527,14 +1527,17 @@ export function latestSavedPageDraft(): string | null {
 // What a box that stops showing the user's words says, once: that they are kept, with
 // Resume writing, the press that brings them back, at the panel field's end, where the
 // user looks for a moment's next press and its key (transport/notifications.js, `press`). A
-// refusal's error offers the same press (`keepRefusedWords`).
+// refusal's error offers the same press (`keepRefusedWords`). The notice stands only
+// while the draft at `ctx` does: once its words are sent it would be false, though a
+// writing place, such as the new thread's reply box, still stands.
 export const RESUME_WRITING: NoticePress = {
   action: "resume-writing",
   command: "writing.resume",
   stands: (get) => get(hasWritingPlaceAtom),
 };
-export function noticeDraftKept() {
+export function noticeDraftKept(ctx: string) {
   getService(Notifications).notice("Draft kept", {
+    stands: (get) => activeDraft(get, ctx) !== null,
     press: currentWritingPlace() && RESUME_WRITING,
   });
 }

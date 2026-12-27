@@ -104,70 +104,73 @@ describe("agents/threads-journeys", () => {
     ),
   );
 
-  it.live("a terminated page server stops its spawned Codex title App Server", () =>
-    withJourney("leaf-thread-titles-", ({ root, env, p, fs }) =>
-      Effect.gen(function* () {
-        const binDir = p.join(root, "title-codex");
-        const pidFile = p.join(root, "title-server.pid");
-        yield* writeStub(
-          p.join(binDir, "codex"),
-          `exec ${JSON.stringify(process.execPath)} --no-install -e '
+  it.live(
+    "a terminated page server stops its spawned Codex title App Server",
+    () =>
+      withJourney("leaf-thread-titles-", ({ root, env, p, fs }) =>
+        Effect.gen(function* () {
+          const binDir = p.join(root, "title-codex");
+          const pidFile = p.join(root, "title-server.pid");
+          yield* writeStub(
+            p.join(binDir, "codex"),
+            `exec ${JSON.stringify(process.execPath)} --no-install -e '
 const a = Bun.argv.slice(1);
 if (a[0] !== "app-server") process.exit(1);
 Bun.listen({ unix: a[2].replace(/^unix:\\/\\//, ""), socket: { data() {} } });
 await Bun.write(${JSON.stringify(pidFile)}, String(process.pid));
 await new Promise(() => {});
 ' "$@"`,
-        );
+          );
 
-        const page = yield* createJourneyPage(p.join(root, "page"));
-        yield* stopOnScopeExit(page);
-        yield* leafOk(["server", "start", page], {
-          ...env,
-          PATH: `${binDir}:${env["PATH"]}`,
-        });
-        yield* claimSession(page, { id: "codex-thread", harness: "codex" });
+          const page = yield* createJourneyPage(p.join(root, "page"));
+          yield* stopOnScopeExit(page);
+          yield* leafOk(["server", "start", page], {
+            ...env,
+            PATH: `${binDir}:${env["PATH"]}`,
+          });
+          yield* claimSession(page, { id: "codex-thread", harness: "codex" });
 
-        const eventUrl = new URL((yield* runningServerUrl(page))!);
-        eventUrl.pathname = "/api/event";
-        const body = JSON.stringify({
-          kind: "comment",
-          revision: 1,
-          text: "Name this new thread.",
-        });
-        const res = yield* Effect.promise(() =>
-          fetch(eventUrl.toString(), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body,
-          }),
-        );
-        assert.strictEqual(res.status, 200, yield* Effect.promise(() => res.text()));
+          const eventUrl = new URL((yield* runningServerUrl(page))!);
+          eventUrl.pathname = "/api/event";
+          const body = JSON.stringify({
+            kind: "comment",
+            revision: 1,
+            text: "Name this new thread.",
+          });
+          const res = yield* Effect.promise(() =>
+            fetch(eventUrl.toString(), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body,
+            }),
+          );
+          assert.strictEqual(res.status, 200, yield* Effect.promise(() => res.text()));
 
-        const titlePid = yield* eventually(
-          fs.readFileString(pidFile).pipe(
-            Effect.map((s) => Number.parseInt(s.trim(), 10) || undefined),
-            Effect.orElseSucceed(() => undefined),
-          ),
-        );
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            try {
-              process.kill(titlePid, "SIGTERM");
-            } catch {}
-          }),
-        );
+          const titlePid = yield* eventually(
+            fs.readFileString(pidFile).pipe(
+              Effect.map((s) => Number.parseInt(s.trim(), 10) || undefined),
+              Effect.orElseSucceed(() => undefined),
+            ),
+          );
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              try {
+                process.kill(titlePid, "SIGTERM");
+              } catch {}
+            }),
+          );
 
-        const [pageServerPid] = yield* serverPidsFor(page);
-        assert.isDefined(pageServerPid);
-        process.kill(pageServerPid!, "SIGTERM");
+          const [pageServerPid] = yield* serverPidsFor(page);
+          assert.isDefined(pageServerPid);
+          process.kill(pageServerPid!, "SIGTERM");
 
-        const proc = yield* ProcessInfo;
-        const dead = (pid: number) =>
-          proc.pidAlive(pid).pipe(Effect.map((a) => (a ? undefined : true)));
-        yield* eventually(dead(pageServerPid!));
-        yield* eventually(dead(titlePid));
-      }),
-    ),
+          const proc = yield* ProcessInfo;
+          const dead = (pid: number) =>
+            proc.pidAlive(pid).pipe(Effect.map((a) => (a ? undefined : true)));
+          yield* eventually(dead(pageServerPid!));
+          yield* eventually(dead(titlePid));
+        }),
+      ),
+    { tags: ["integration"] },
   );
 });

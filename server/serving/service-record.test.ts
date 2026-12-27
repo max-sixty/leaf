@@ -50,6 +50,14 @@ describe("serving/service-record", () => {
       `http://127.0.0.1:8080${pageRoot("/tmp/p", "tok")}/?t=tok`,
     );
     assert.strictEqual(
+      pageUrl("/tmp/p", "fd00::1", 41999, "k"),
+      `http://[fd00::1]:41999${pageRoot("/tmp/p", "k")}/?t=k`,
+    );
+    assert.strictEqual(
+      pageUrl("/tmp/p", "10.20.30.40", 41999, "k"),
+      `http://10.20.30.40:41999${pageRoot("/tmp/p", "k")}/?t=k`,
+    );
+    assert.strictEqual(
       formatLinkCommand(
         "devbox",
         8123,
@@ -71,10 +79,14 @@ describe("serving/service-record", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-key-" });
+        const leafStateDir = pathService.join(dir, "leaf");
+        yield* fs.makeDirectory(leafStateDir, { recursive: true, mode: 0o755 });
+        yield* fs.chmod(leafStateDir, 0o755);
 
         yield* Effect.gen(function* () {
           const services = yield* PageServices;
           const home = yield* StateHome;
+          assert.strictEqual((yield* fs.stat(home.root)).mode & 0o777, 0o700);
           const accessFile = ACCESS.file(home.accessPath, pathService);
 
           assert.isUndefined(yield* services.readHostKey);
@@ -91,6 +103,27 @@ describe("serving/service-record", () => {
           const st = yield* fs.stat(accessFile);
           assert.strictEqual(st.mode & 0o7777, 0o600);
           assert.include(services.linkCommand("127.0.0.1", 4000), "access@13.json");
+
+          // Loosened 0o644 permission on access@13.json is repaired back to 0o600 on hostKey.
+          yield* fs.chmod(accessFile, 0o644);
+          assert.strictEqual(yield* services.hostKey, tokens[0]);
+          assert.strictEqual((yield* fs.stat(accessFile)).mode & 0o7777, 0o600);
+
+          // A key written by another ACCESS shape (@999) is ignored and left intact while this Leaf mints its own once.
+          yield* fs.remove(accessFile);
+          const foreignAccess = pathService.join(
+            pathService.dirname(home.accessPath),
+            "access@999.json",
+          );
+          const foreignBody = JSON.stringify({
+            format: "leaf-access/999",
+            token: "older",
+          });
+          yield* fs.writeFileString(foreignAccess, foreignBody);
+          const minted = yield* services.hostKey;
+          assert.notStrictEqual(minted, "older");
+          assert.strictEqual(yield* services.hostKey, minted);
+          assert.strictEqual(yield* fs.readFileString(foreignAccess), foreignBody);
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -123,12 +156,29 @@ describe("serving/service-record", () => {
               { host: "my-box.ts.net", bind: "::" },
             );
 
-            // Bad --host (scheme/port) is refused.
-            const badHost = yield* svc
-              .pageAccess(pageDir, { host: "http://example.com:8080" })
-              .pipe(Effect.flip);
-            assert.instanceOf(badHost, RefusedError);
-            assert.include(badHost.reason, "not a hostname or IP address");
+            // Bad --host values (scheme, port, path, whitespace) are refused without writing service@15.json; bare IPv6 binds ::.
+            for (const junk of [
+              "http://example.com:8080",
+              "devbox:8443",
+              "http://devbox",
+              "devbox/page",
+              "devbox one",
+            ]) {
+              const badHost = yield* svc
+                .pageAccess(pageDir, { host: junk })
+                .pipe(Effect.flip);
+              assert.instanceOf(badHost, RefusedError);
+              assert.include(badHost.reason, "not a hostname or IP address");
+            }
+            assert.deepStrictEqual(
+              yield* svc.pageAccess(pageDir, { host: "fd7a:115c:a1e0::1" }),
+              { host: "fd7a:115c:a1e0::1", bind: "::" },
+            );
+            assert.isFalse(
+              yield* fs.exists(
+                SERVICE.file(pathService.join(pageDir, SERVICE_FILE), pathService),
+              ),
+            );
           }),
         ).pipe(
           Effect.provide(
@@ -136,13 +186,44 @@ describe("serving/service-record", () => {
           ),
         );
 
-        // 2. SSH_CONNECTION derives third field as host & bind.
+        // 2. SSH_CONNECTION derives third field as host & bind; UNKNOWN falls back to loopback;
+        //    stated loopback/wildcard hosts override SSH_CONNECTION cleanly.
+        yield* PageServices.use((svc) =>
+          Effect.gen(function* () {
+            assert.deepStrictEqual(yield* svc.pageAccess(pageDir), {
+              host: "10.0.0.42",
+              bind: "10.0.0.42",
+            });
+            for (const [stated, expectedBind] of [
+              ["127.0.0.1", "127.0.0.1"],
+              ["localhost", "127.0.0.1"],
+              ["::1", "::1"],
+              ["::ffff:127.0.0.1", "::ffff:127.0.0.1"],
+              ["0.0.0.0", "::"],
+              ["10.20.30.40", "::"],
+            ] as const) {
+              assert.deepStrictEqual(yield* svc.pageAccess(pageDir, { host: stated }), {
+                host: stated,
+                bind: expectedBind,
+              });
+            }
+          }),
+        ).pipe(
+          Effect.provide(
+            makeLayer({
+              XDG_STATE_HOME: stateDir,
+              XDG_CONFIG_HOME: configDir,
+              SSH_CONNECTION: "10.0.0.1 55555 10.0.0.42 22",
+            }),
+          ),
+        );
+
         yield* PageServices.use((svc) =>
           svc.pageAccess(pageDir).pipe(
             Effect.map((access) => {
               assert.deepStrictEqual(access, {
-                host: "10.0.0.42",
-                bind: "10.0.0.42",
+                host: "127.0.0.1",
+                bind: "127.0.0.1",
               });
             }),
           ),
@@ -151,7 +232,7 @@ describe("serving/service-record", () => {
             makeLayer({
               XDG_STATE_HOME: stateDir,
               XDG_CONFIG_HOME: configDir,
-              SSH_CONNECTION: "10.0.0.1 55555 10.0.0.42 22",
+              SSH_CONNECTION: "UNKNOWN 65535 UNKNOWN 65535",
             }),
           ),
         );
@@ -199,6 +280,12 @@ describe("serving/service-record", () => {
                 port: 49999,
               },
             );
+            // --port alone preserves recorded loopback host and bind.
+            assert.deepStrictEqual(yield* svc.pageAccess(pageDir, { port: 41235 }), {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port: 41235,
+            });
           }),
         ).pipe(
           Effect.provide(
@@ -210,17 +297,41 @@ describe("serving/service-record", () => {
           ),
         );
 
-        // 4. Wrong type in config.toml refuses cleanly.
-        yield* fs.writeFileString(cfgFile, "host = 123\n");
-        const badType = yield* PageServices.use((svc) =>
-          svc.readSettings().pipe(Effect.flip),
+        // 4. Malformed TOML, wrong type, invalid hostname, and localhost host in config.toml.
+        const freshPage = yield* canonicalPath(pathService.join(dir, "fresh-page"));
+        yield* fs.makeDirectory(freshPage, { recursive: true });
+        for (const [toml, expectedSub] of [
+          ["host = [\n", "config.toml:"],
+          ["host = 123\n", "host takes a string"],
+          ['host = "box:8443"\n', "config.toml: host box:8443: not a hostname"],
+        ] as const) {
+          yield* fs.writeFileString(cfgFile, toml);
+          const bad = yield* PageServices.use((svc) =>
+            svc.pageAccess(freshPage).pipe(Effect.flip),
+          ).pipe(
+            Effect.provide(
+              makeLayer({ XDG_STATE_HOME: stateDir, XDG_CONFIG_HOME: configDir }),
+            ),
+          );
+          assert.instanceOf(bad, RefusedError);
+          assert.include(bad.reason, expectedSub);
+        }
+        yield* fs.writeFileString(cfgFile, 'host = "localhost"\n');
+        yield* PageServices.use((svc) =>
+          svc.pageAccess(freshPage).pipe(
+            Effect.map((acc) => {
+              assert.deepStrictEqual(acc, { host: "localhost", bind: "127.0.0.1" });
+            }),
+          ),
         ).pipe(
           Effect.provide(
-            makeLayer({ XDG_STATE_HOME: stateDir, XDG_CONFIG_HOME: configDir }),
+            makeLayer({
+              XDG_STATE_HOME: stateDir,
+              XDG_CONFIG_HOME: configDir,
+              SSH_CONNECTION: "10.0.0.1 55555 10.0.0.42 22",
+            }),
           ),
         );
-        assert.instanceOf(badType, RefusedError);
-        assert.include(badType.reason, "host takes a string");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

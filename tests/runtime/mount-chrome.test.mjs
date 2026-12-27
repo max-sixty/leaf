@@ -523,7 +523,7 @@ test("mountChrome follows a derived props atom and waits across Atom.batch", asy
   assert.deepEqual(heard, []);
 });
 
-test("Node runtime tests load Effect UI dev checks and reject duplicate sibling keys", () => {
+test("runtime tests load Effect UI dev checks and reject duplicate sibling keys", () => {
   const DuplicateKeys = Html.component({
     name: "DuplicateKeys",
     model: Schema.Struct({}),

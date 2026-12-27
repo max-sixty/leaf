@@ -6,6 +6,7 @@
  * `Stdio`-backed stdin readers.
  */
 import {
+  Clock,
   Config,
   Effect,
   Option,
@@ -18,6 +19,12 @@ import { Base64Url, Hex } from "effect/encoding";
 import { NetAddress } from "effect/net";
 
 const textEncoder = new TextEncoder();
+
+/** Whole milliseconds elapsed since a `Clock.currentTimeMillis` reading. */
+export const elapsedMs = (startedMs: number): Effect.Effect<number> =>
+  Clock.currentTimeMillis.pipe(
+    Effect.map((now) => Math.max(0, Math.round(now - startedMs))),
+  );
 
 /** Read a non-empty environment variable via Effect `Config`, or `undefined`. */
 export const readEnv = (name: string): Effect.Effect<string | undefined> =>

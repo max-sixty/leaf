@@ -31,6 +31,7 @@ import {
   refuse,
   rendered,
   resized,
+  roundTrip,
   scrollSettled,
   sending,
   waitUntilReady,
@@ -39,6 +40,7 @@ import { anchoredComment } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
+  callOnActiveShadow,
   chooseCommentTarget,
   clearOfThePanel,
   composeWith,
@@ -307,6 +309,10 @@ test("a draft the chrome stands down says so and keeps an address", async ({
   await putAway(() => page.keyboard.press("Escape"));
   await press(page, "g", "i");
   await cameBack();
+  // Sent, the words are no longer kept, though the new thread's reply box is a place
+  // to write in.
+  await sending(page, "the resumed comment", () => page.keyboard.press("Enter"));
+  await expectPanelSays(page, "Draft kept", false);
 });
 
 test("picture paste belongs to the anchored comment box, not the shared text field", async ({
@@ -562,10 +568,11 @@ for (const [label, through] of [
     await page.keyboard.insertText(" words");
     await expect(box).toHaveJSProperty("value", "Kept early words");
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(box).toHaveJSProperty("value", "Kept early");
+    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(shelf).toHaveCount(1);
     await page.keyboard.press("ControlOrMeta+z");
     await expect(shelf).toHaveCount(0);
-    await expect(box).toHaveJSProperty("value", "Kept early");
+    await expect(box).toHaveJSProperty("value", "Kept");
   });
 }
 
@@ -656,6 +663,7 @@ test("a pasted image is a whole draft and leaves with the send that took it", as
   expect((await served.readEvents()).at(-1)!["text"]).toBe(imageMarkdown);
   const said = await page.evaluate(() => (window as UploadFocusWindow).__said ?? []);
   expect(said.filter((words) => words.includes("Draft kept"))).toEqual([]);
+  await expectPanelSays(page, "Draft kept", false);
 
   const typed = "A second comment, and no image with it.";
   await composeWith(page, "#p5", typed);
@@ -771,6 +779,63 @@ test("resume writing does not steal go-to hint addresses", async ({ page, serve 
   const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", "A page-wide draft");
+});
+
+test("resume writing returns to half a comment put away before another was sent", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  await composeWith(page, "#p3", "The caption runs");
+  await press(page, "Escape", "Escape");
+  await expectPanelSays(page, "Draft kept");
+
+  await composeWith(page, "#p5", "This line is good.");
+  const held = await holdMatching(page, () => true);
+  await press(page, "Enter");
+  await expect(field).toHaveCount(0);
+  for (const answered of [false, true]) {
+    if (answered) {
+      await held.release();
+      await roundTrip(page);
+    }
+    await press(page, "Escape", "Escape", "g", "i");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveJSProperty("value", "The caption runs");
+  }
+  await page.keyboard.type(" too long.");
+  await sending(page, "the comment", () => press(page, "Enter"));
+  expect(
+    (await served.readEvents())
+      .filter(({ kind }) => kind === "comment" || kind === "reply")
+      .map((event) => [
+        event.kind,
+        event["text"],
+        (event["anchor"] as { element?: string } | undefined)?.element,
+      ]),
+  ).toEqual([
+    ["comment", "This line is good.", "p5"],
+    ["comment", "The caption runs too long.", "p3"],
+  ]);
+});
+
+test("resume writing keeps to the comment on its way while no other words wait", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  await composeWith(page, "#p5", "This line is good.");
+  const held = await holdMatching(page, () => true);
+  await press(page, "Enter");
+  await press(page, "Escape", "Escape", "g", "i");
+  const reply = page.locator("leaf-text:focus");
+  await expect(reply).toHaveAttribute("aria-label", /Reply/);
+  await expect(reply).toHaveJSProperty("value", "");
+  await held.release();
+  await roundTrip(page);
 });
 
 test("resume writing is available as a touch action under Navigate", async ({
@@ -1282,21 +1347,10 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     readonly cells: string[];
   }
 
-  const reading = async (): Promise<LineReading[]> => {
-    const evalResult = (await cdp.send("Runtime.evaluate", {
-      expression: "document.activeElement",
-    })) as { result: { objectId: string } };
-    const { node } = (await cdp.send("DOM.describeNode", {
-      objectId: evalResult.result.objectId,
-      depth: 1,
-    })) as { node: { shadowRoots: readonly { backendNodeId: number }[] } };
-    const { object } = (await cdp.send("DOM.resolveNode", {
-      backendNodeId: node.shadowRoots[0]!.backendNodeId,
-    })) as { object: { objectId: string } };
-    const called = (await cdp.send("Runtime.callFunctionOn", {
-      objectId: object.objectId,
-      returnByValue: true,
-      functionDeclaration: `function() {
+  const reading = (): Promise<LineReading[]> =>
+    callOnActiveShadow<LineReading[]>(
+      cdp,
+      `function() {
         return [...this.querySelectorAll('.cm-line')].map(line => ({
           text: line.textContent,
           heading: line.classList.contains('lf-md-heading'),
@@ -1307,9 +1361,7 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
           cells: [...line.querySelectorAll('.lf-md-cell')].map(c => c.textContent),
         }));
       }`,
-    })) as { result: { value: LineReading[] } };
-    return called.result.value;
-  };
+    );
 
   try {
     let lines = await reading();

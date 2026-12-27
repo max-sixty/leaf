@@ -11,17 +11,12 @@ import {
   FileSystem,
   Option,
   Path,
-  type PlatformError,
+  PlatformError,
   Predicate,
   Schema,
   Semaphore,
 } from "effect";
-import {
-  appendFdAtomic,
-  fstatFdIdentity,
-  preadFdRange,
-  readFdAll,
-} from "../platform/fs-ops";
+import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type {
   Event as ContractEvent,
@@ -109,23 +104,45 @@ export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
   return cursor;
 };
 
+/** The ids of the events the agent has been handed or has worked on. */
+export const knownInput = (events: ReadonlyArray<EventRecord>): Set<string> =>
+  new Set(
+    events.flatMap((event) =>
+      event.kind === "pickup" && event.phase === "opened"
+        ? event.events
+        : event.kind === "start" || event.kind === "task_status"
+          ? [event.item]
+          : [],
+    ),
+  );
+
 /**
- * Attention-marked events past `cursor`, less what the
- * user has taken back since: an event they undid, whose undo says so, and an edit of a
- * message they deleted.
+ * Attention-marked events past `cursor`, with the edits a revision kept until the agent
+ * has been told of them or of a later edit in their place, less those the user has undone
+ * since, whose undo says so.
  */
 export const unacknowledged = (
   events: ReadonlyArray<EventRecord>,
   cursor: number,
 ): Array<EventRecord> => {
-  const pending = events.filter(
-    (event) => event.seq > cursor && requiresAgentAttention(event),
-  );
+  const told = knownInput(events);
+  const kept = new Set(events.flatMap((event) => Object.values(event.kept ?? {})));
   const undone = new Set<string>();
-  for (const event of pending) if (event.kind === "undo") undone.add(event.undoes);
-  return pending.filter(
+  for (const event of events) if (event.kind === "undo") undone.add(event.undoes);
+  const standing = events.filter((event) => !undone.has(event.id));
+  const lastTold = new Map<string, number>();
+  for (const event of standing) {
+    if (event.kind !== "action" || !told.has(event.id)) continue;
+    if (event.meaning.state?.record?.kind === "body") {
+      lastTold.set(event.widget, event.seq);
+    }
+  }
+  return standing.filter(
     (event) =>
-      !undone.has(event.id) && !(event.kind === "edit" && undone.has(event.message)),
+      (event.seq > cursor && requiresAgentAttention(event)) ||
+      (event.kind === "action" &&
+        kept.has(event.id) &&
+        event.seq > (lastTold.get(event.widget) ?? 0)),
   );
 };
 
@@ -599,137 +616,42 @@ export const admittedAttempts = Effect.fn("events.admittedAttempts")(function* (
   return found;
 });
 
-const NEWLINE_BYTE = Uint8Array.of(0x0a);
-
-const trailingChunkIsValidJson = (bytes: Uint8Array): boolean => {
-  if (bytes.byteLength === 0 || bytes[bytes.byteLength - 1] === 0x0a) return false;
-  const lastLf = bytes.lastIndexOf(0x0a);
-  try {
-    JSON.parse(utf8FatalDecoder.decode(bytes.subarray(lastLf + 1)));
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export interface LockedEventsState {
-  readonly events: Array<EventRecord>;
-  readonly byteLength: number;
-  readonly lineCount: number;
-  readonly needsLeadingNewline: boolean;
-}
-
-const repairTrailingNewline = Effect.fnUntraced(function* (
-  fd: number,
-  chunk: Uint8Array,
-  fileSize: number,
-): Effect.fn.Return<
-  {
-    readonly bytes: Uint8Array;
-    readonly byteLength: number;
-    readonly needsLeadingNewline: boolean;
-  },
-  PlatformError.PlatformError
-> {
-  if (chunk.byteLength === 0 || chunk[chunk.byteLength - 1] === 0x0a) {
-    return { bytes: chunk, byteLength: fileSize, needsLeadingNewline: false };
-  }
-  if (trailingChunkIsValidJson(chunk)) {
-    yield* appendFdAtomic(fd, NEWLINE_BYTE, fileSize);
-    return {
-      bytes: Buffer.concat([chunk, NEWLINE_BYTE]),
-      byteLength: fileSize + 1,
-      needsLeadingNewline: false,
-    };
-  }
-  return { bytes: chunk, byteLength: fileSize, needsLeadingNewline: true };
-});
+/** The log for the holder of its lock, which found the page there. */
+export const readLockedLog = (
+  pageDir: string,
+): Effect.Effect<
+  EventLogSnapshot,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  readCachedLog(pageDir).pipe(
+    Effect.filterOrFail(Predicate.isNotUndefined, () =>
+      PlatformError.systemError({
+        _tag: "NotFound",
+        module: "FileSystem",
+        method: "open",
+        pathOrDescriptor: pageDir,
+      }),
+    ),
+  );
 
 /**
- * Read a locked `events.jsonl` descriptor using the per-`FileSystem` incremental
- * tail cache via `advanceTail` whenever inode, offset, and `lastLine` still
- * match; repairs a valid trailing JSON record missing its trailing LF.
+ * End the locked log's last line where it lacks its newline, which only a writer that
+ * died leaves, and give the offset the next line starts at. The line then counts where
+ * it holds a whole event, and is skipped where it doesn't.
  */
-export const readLockedEvents = Effect.fn("events.readLockedEvents")(function* (
-  eventsPath: string,
+export const endLastLine = Effect.fn("events.endLastLine")(function* (
+  pageDir: string,
   fd: number,
 ): Effect.fn.Return<
-  LockedEventsState,
+  number,
   PlatformError.PlatformError,
-  FileSystem.FileSystem
+  FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
-  const slot = slotForPath(fs, eventsPath);
-
-  return yield* slot.lock.withPermits(1)(
-    Effect.gen(function* () {
-      const { ino, size } = yield* fstatFdIdentity(fd);
-      const prev = slot.snapshot;
-
-      if (
-        prev !== undefined &&
-        prev.tail.inode === ino &&
-        size >= prev.tail.offset &&
-        prev.tail.offset - prev.tail.lastLine.byteLength >= 0
-      ) {
-        const heldPrefix = yield* preadFdRange(
-          fd,
-          prev.tail.offset - prev.tail.lastLine.byteLength,
-          prev.tail.lastLine.byteLength,
-        );
-        if (Equal.equals(heldPrefix, prev.tail.lastLine)) {
-          if (size === prev.tail.offset) {
-            return {
-              events: [...prev.events],
-              byteLength: size,
-              lineCount: prev.tail.lines,
-              needsLeadingNewline: false,
-            };
-          }
-          const rawDelta = yield* preadFdRange(
-            fd,
-            prev.tail.offset,
-            size - prev.tail.offset,
-          );
-          const repaired = yield* repairTrailingNewline(fd, rawDelta, size);
-          const advanced = advanceTail(prev.tail, {
-            inode: ino,
-            heldPrefix,
-            appended: repaired.bytes,
-          });
-          if (advanced._tag === "ok") {
-            const next = extendSnapshot(prev, advanced.state, advanced.events);
-            slot.snapshot = repaired.needsLeadingNewline ? undefined : next;
-            return {
-              events: [...next.events],
-              byteLength: repaired.byteLength,
-              lineCount: advanced.state.lines,
-              needsLeadingNewline: repaired.needsLeadingNewline,
-            };
-          }
-        }
-      }
-
-      const rawBytes = yield* readFdAll(fd);
-      const repaired = yield* repairTrailingNewline(fd, rawBytes, rawBytes.byteLength);
-      const fresh = advanceTail(initialTailState(), {
-        inode: ino,
-        heldPrefix: new Uint8Array(0),
-        appended: repaired.bytes,
-      });
-      if (fresh._tag !== "ok") {
-        return yield* Effect.die("initialTailState advance cannot report gone");
-      }
-      const events = [...fresh.events];
-      slot.snapshot = repaired.needsLeadingNewline
-        ? undefined
-        : makeSnapshot(fresh.state, events);
-      return {
-        events,
-        byteLength: repaired.byteLength,
-        lineCount: fresh.state.lines,
-        needsLeadingNewline: repaired.needsLeadingNewline,
-      };
-    }),
-  );
+  const { tail } = yield* readLockedLog(pageDir);
+  const { size } = yield* fstatFd(fd);
+  const end = Number(size);
+  if (tail.offset === end) return end;
+  yield* appendFdAtomic(fd, Uint8Array.of(0x0a), end);
+  return end + 1;
 });

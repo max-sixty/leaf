@@ -21,6 +21,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { setFullTrace } from "../../harness/interaction-log.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE, QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
@@ -807,7 +808,7 @@ test("page whose state the server cannot read opens as written and recovers once
   });
   try {
     await page.goto(served.url, { waitUntil: "load" });
-    await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+    await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
       "aria-label",
       /Hit a problem/,
     );
@@ -1507,13 +1508,7 @@ test("passwords, payment codes, and one-time codes never reach drafts or full-tr
   page,
   serve,
 }) => {
-  const configPath = path.join(
-    isolatedSession.env["XDG_CONFIG_HOME"]!,
-    "leaf",
-    "config.toml",
-  );
-  fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, "full_trace = true\n", "utf8");
+  setFullTrace(isolatedSession.env);
 
   for (const shown of [
     "before they type",

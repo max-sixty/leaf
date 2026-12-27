@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { FILE_BINDINGS_FILE } from "../storage/files";
 import {
   DATA_SOURCE_RECORD,
-  asciiJsonString,
   dataDocumentReadings,
   dataVersion,
   declaredDataBindings,
@@ -12,8 +11,9 @@ import {
   mergeDataDocumentReadings,
   payloadError,
   readData,
-  readDataPublication,
+  readSource,
   resourceUrls,
+  sourceFilePath,
   valueRevision,
 } from "./data";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "./file-bindings";
@@ -27,6 +27,22 @@ const runScoped = <A, E>(
     FileSystem.FileSystem | Path.Path | import("effect/Scope").Scope
   >,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)));
+
+const counting = (contract: string, type: string): ComposedRegistry => ({
+  ...EMPTY_COMPOSED_REGISTRY,
+  $data: {
+    description: "",
+    contracts: { [contract]: { description: "", schema: { type } } },
+  },
+});
+
+const publish = (path: string, contract: string, run: string, value: unknown) =>
+  DATA_SOURCE_RECORD.write(path, {
+    contract,
+    run,
+    updated: "2026-01-01T00:00:00Z",
+    value,
+  });
 
 describe("source/data — JMESPath, contracts, publications & bound files", () => {
   it("evaluates full JMESPath expressions cleanly (nested flattens, functions, and __proto__ safety)", () => {
@@ -126,12 +142,31 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
     );
   });
 
-  it("formats ASCII-escaped JSON deterministically and detects data binding conflicts", () => {
-    expect(asciiJsonString({ a: "€10", b: [1, 2] })).toBe(
-      '{"a": "\\u20ac10", "b": [1, 2]}',
-    );
+  it("hashes value revisions deterministically and detects data binding conflicts", () => {
     expect(valueRevision({ a: 1, b: 2 })).toMatch(/^[a-f0-9]{16}$/);
     expect(valueRevision({ a: 1, b: 2 })).toBe(valueRevision({ a: 1, b: 2 }));
+    expect(valueRevision({ a: 1, b: 2 })).not.toBe(valueRevision({ a: 1, b: 3 }));
+
+    // Two errored sources with different prose hash to the same dataVersion.
+    const errA = dataVersion({
+      s: {
+        contract: "series",
+        revision: "aaaa",
+        run: "r1",
+        updated: "2026-12-24T10:00:00+00:00",
+        error: "error wording A",
+      },
+    });
+    const errB = dataVersion({
+      s: {
+        contract: "series",
+        revision: "aaaa",
+        run: "r1",
+        updated: "2026-12-24T10:00:00+00:00",
+        error: "completely different prose B",
+      },
+    });
+    expect(errA).toBe(errB);
 
     const registry: ComposedRegistry = {
       ...EMPTY_COMPOSED_REGISTRY,
@@ -284,79 +319,67 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
     );
   });
 
-  it("preserves raw JSON number formatting (12.0, 4e-08) in publication revision digests and omits error wording from dataVersion", async () => {
+  it("moves a source's version, not its value's revision, with the run, contract and schema", async () => {
     await runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const pageDir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-data-nums-",
+        const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-data-" });
+        const source = sourceFilePath(pageDir, "numbers", pathService);
+
+        yield* publish(source, "integer", "run-1", 1);
+        const first = yield* readData(pageDir, counting("integer", "integer"));
+        yield* publish(source, "integer", "run-2", 1);
+        const rerun = yield* readData(pageDir, counting("integer", "integer"));
+        expect(rerun.sources["numbers"]).toEqual({
+          ...first.sources["numbers"],
+          run: "run-2",
         });
-        const dataDir = pathService.join(pageDir, "data");
-        yield* fs.makeDirectory(dataDir, { recursive: true });
 
-        // Raw JSON as Python's json.dumps writes floats (`12.0`, `4e-08`).
-        const rawPath = pathService.join(dataDir, "series@16.json");
-        yield* fs.writeFileString(
-          rawPath,
-          '{"format": "leaf-data-source/16", "contract": "series", "run": "r1", "updated": "2026-12-24T10:00:00+00:00", "value": {"x": 12.0, "eps": 4e-08}}\n',
-        );
-
-        const loaded = yield* readDataPublication(
-          pathService.join(dataDir, "series.json"),
-        );
-        expect(loaded).toBeDefined();
-        expect(loaded!.publication.value).toEqual({ x: 12, eps: 4e-8 });
-
-        const { sha256Hex } = yield* Effect.promise(
-          () => import("../storage/state-home"),
-        );
-        const pythonExpected = sha256Hex('{"x": 12.0, "eps": 4e-08}\n').slice(0, 16);
-        const jsReencoded = valueRevision({ x: 12, eps: 4e-8 });
-        expect(loaded!.revision).toBe(pythonExpected);
-        expect(loaded!.revision).not.toBe(jsReencoded);
-
-        const reg: ComposedRegistry = {
-          ...EMPTY_COMPOSED_REGISTRY,
-          $data: {
-            description: "",
-            contracts: {
-              series: {
-                description: "",
-                schema: {
-                  type: "object",
-                  properties: {
-                    x: { type: "number" },
-                    eps: { type: "number" },
-                  },
-                },
-              },
-            },
-          },
-        };
-        const stored = yield* readData(pageDir, reg);
-        expect(stored.sources["series"]?.revision).toBe(pythonExpected);
-
-        // Two errored sources with different prose hash to the same dataVersion.
-        const errA = dataVersion({
-          s: {
-            contract: "series",
-            revision: "aaaa",
-            run: "r1",
-            updated: "2026-12-24T10:00:00+00:00",
-            error: "error wording A",
-          },
+        yield* publish(source, "count", "run-2", 1);
+        const rebound = yield* readData(pageDir, counting("count", "integer"));
+        expect(rebound.sources["numbers"]).toEqual({
+          ...rerun.sources["numbers"],
+          contract: "count",
         });
-        const errB = dataVersion({
-          s: {
-            contract: "series",
-            revision: "aaaa",
-            run: "r1",
-            updated: "2026-12-24T10:00:00+00:00",
-            error: "completely different prose B",
-          },
+
+        const invalid = yield* readData(pageDir, counting("count", "string"));
+        const { value: _value, ...unread } = rebound.sources["numbers"]!;
+        expect(invalid.sources["numbers"]).toEqual({
+          ...unread,
+          error: expect.any(String),
         });
-        expect(errA).toBe(errB);
+
+        const versions = [first, rerun, rebound, invalid].map((data) => data.version);
+        expect(new Set(versions).size).toBe(4);
+        expect(yield* readData(pageDir, counting("count", "integer"))).toEqual(rebound);
+      }),
+    );
+  });
+
+  it("reads one complete publication when another replaces it mid-read", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const disk = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* disk.makeTempDirectoryScoped({ prefix: "leaf-data-" });
+        const source = sourceFilePath(pageDir, "numbers", pathService);
+        yield* publish(source, "integer", "run-1", 1);
+        const read = readSource(pageDir, "numbers", counting("integer", "integer"));
+        const replacing = FileSystem.make({
+          ...disk,
+          readFile: (target) =>
+            Effect.tap(disk.readFile(target), () =>
+              publish(source, "integer", "run-2", 2).pipe(
+                Effect.provideService(FileSystem.FileSystem, disk),
+                Effect.provideService(Path.Path, pathService),
+              ),
+            ),
+        });
+        expect(
+          yield* Effect.provideService(read, FileSystem.FileSystem, replacing),
+        ).toMatchObject({ run: "run-1", value: 1 });
+        expect(yield* read).toMatchObject({ run: "run-2", value: 2 });
       }),
     );
   });

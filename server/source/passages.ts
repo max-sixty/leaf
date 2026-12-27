@@ -187,8 +187,9 @@ const PY_WS_RE = /[\s\x1c-\x1f\x85]+/;
 /** Put `words` on one line, cut at a word boundary to fit `limit` characters, ending in `…` when cut. */
 export const fitted = (words: string, limit: number): string => {
   const line = words.split(PY_WS_RE).filter(Boolean).join(" ");
-  if (line.length <= limit) return line;
-  const prefix = line.slice(0, Math.max(0, limit - 1));
+  const characters = [...line];
+  if (characters.length <= limit) return line;
+  const prefix = characters.slice(0, Math.max(0, limit - 1)).join("");
   const lastSpace = prefix.lastIndexOf(" ");
   const cut = lastSpace >= 0 ? prefix.slice(0, lastSpace) : prefix;
   return `${cut.replace(/[ ,;:]+$/, "")}\u2026`;

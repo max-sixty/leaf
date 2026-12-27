@@ -1091,7 +1091,7 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at a 
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
-// the browser stage (`tests/journeys/drafts/test_draft_fuzz.py`).
+// the browser stage (`tests/e2e/journeys/drafts/draft-fuzz.spec.ts`).
 const FUZZ_LINES = JSON.parse(
   readFileSync(new URL("../draft_fuzz_lines.json", import.meta.url), "utf8"),
 );

@@ -13,8 +13,10 @@ import {
 } from "playwright/test";
 import {
   openDevtools,
+  openPanelThread,
   openThreads,
   pageComment,
+  panelField,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -24,9 +26,11 @@ import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/ser
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
+  draftControl,
   holdMatching,
   holdRoutes,
   openPage,
+  panelSettled,
   pressDraftControl,
   readTraffic,
   refuse,
@@ -38,14 +42,16 @@ import {
 import {
   consumeBrowserErrors,
   httpErrorConsole,
+  takeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
+import { appendComment, SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   cancelDraft,
   chooseCommentTarget,
+  composeWith,
   cutOff,
   draftsOnServer,
   expectPanelSays,
@@ -354,6 +360,119 @@ test("another tab's save keeps the writer on the draft", async ({
       await cdp.detach();
     },
   );
+});
+
+for (const [act, ended] of [
+  ["save", "saved"],
+  ["cancel", "discarded"],
+] as const)
+  test(`a draft ${ended} on another device stays open under the user's typing`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    await openPage(page, served.url);
+    const draft = page.locator("#draft-ops");
+    const box = draft.locator("leaf-text");
+    await draft.locator('[data-lf-draft-action="edit"]').click();
+    await box.press("ControlOrMeta+End");
+    await page.keyboard.type(" Written here.");
+    const words = await box.evaluate((node) => (node as HTMLTextAreaElement).value);
+
+    const phone = await openPage(
+      await (await browser.newContext()).newPage(),
+      served.url,
+    );
+    const there = phone.locator("#draft-ops");
+    await expect(there.locator("leaf-text")).toHaveJSProperty("value", words);
+    await pressDraftControl(phone, act, "draft-ops");
+    await roundTrip(phone);
+    await expect.poll(() => storedDraft(page, "widget:edit:draft-ops")).toBeNull();
+
+    await page.keyboard.type(" Then tea.");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", `${words} Then tea.`);
+    await page.keyboard.press("Escape");
+    await roundTrip(page);
+    await expect(box).toHaveCount(0);
+    const edits = (await served.readEvents()).filter(
+      (event) => event["verb"] === "edit",
+    );
+    expect(edits.map((event) => (event["detail"] as { value: string }).value)).toEqual([
+      ...(act === "save" ? [words] : []),
+      `${words} Then tea.`,
+    ]);
+  });
+
+test("a comment sent from another device leaves its box to the user typing in it", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const box = page.locator(BOX);
+  await chooseCommentTarget(page, "#p3");
+  await page.keyboard.type("Say who pays.");
+
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await chooseCommentTarget(phone, "#p3");
+  await expect(phone.locator(BOX)).toHaveJSProperty("value", "Say who pays.");
+  await phone.keyboard.press("Enter");
+  await roundTrip(phone);
+  await expect(box).toHaveJSProperty("value", "");
+
+  await page.keyboard.type("And say when.");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "And say when.");
+  await page.keyboard.press("Enter");
+  await roundTrip(page);
+  await expect(box).toHaveCount(0);
+  const comments = (await served.readEvents()).filter(({ kind }) => kind === "comment");
+  expect(comments.map((event) => event["text"])).toEqual([
+    "Say who pays.",
+    "And say when.",
+  ]);
+});
+
+test("words typed right through another device's save stand once", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.url);
+  const box = page.locator("#draft-ops leaf-text");
+  await page.locator('#draft-ops [data-lf-draft-action="edit"]').click();
+  await box.press("ControlOrMeta+End");
+  await page.keyboard.type(" It takes");
+  const start = await box.evaluate((node) => (node as HTMLTextAreaElement).value);
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await expect(phone.locator("#draft-ops leaf-text")).toHaveJSProperty("value", start);
+  const more = " a minute or so on the largest table";
+  await Promise.all([
+    page.keyboard.type(more, { delay: 25 }),
+    pressDraftControl(phone, "save", "draft-ops"),
+  ]);
+  await roundTrip(phone);
+  await expect(box).toHaveJSProperty("value", start + more);
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      (await served.readEvents())
+        .filter((event) => event["verb"] === "edit")
+        .map((event) => (event["detail"] as { value: string }).value)
+        .at(-1),
+    )
+    .toBe(start + more);
 });
 
 test("one shared draft edit appends one action across tabs", async ({
@@ -1445,6 +1564,9 @@ test("an anchored comment box on one passage is one box in every tab", async ({
 
   const sent = "The point is buried, and the paragraph after it repeats it.";
   await writeField(first.locator(".lf-anchored-comment-box-draft leaf-text"), sent);
+  await second.evaluate(() => {
+    document.hasFocus = () => false;
+  });
   await first.keyboard.press("ControlOrMeta+Enter");
   await roundTrip(first);
   await expect(second.locator(".lf-anchored-comment-box-draft")).toBeHidden();
@@ -1464,6 +1586,98 @@ test("a draft follows the user to another device", async ({ browser, serve }) =>
   const finished = `${started} Finished on the phone.`;
   await writeField(await pageComment(phone), finished);
   await expect(await pageComment(laptop)).toHaveJSProperty("value", finished);
+});
+
+for (const subject of ["letter", "comment"] as const) {
+  test(`words refused on one device join those another is typing (${subject})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+    const laptop = await openPage(await browser.newPage(), served.url);
+    const phone = await openPage(await browser.newPage(), served.url);
+    const context = subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;
+    const box = async (page: Page) => {
+      const place =
+        subject === "letter"
+          ? page.locator("#draft-ops")
+          : (await openPanelThread(page, said)).locator(
+              `.lf-msg[data-lf-event="${said}"]`,
+            );
+      if (subject === "letter") await draftControl(page, "edit", "draft-ops").click();
+      else await place.locator(".lf-msg-text").dblclick();
+      return place.locator("leaf-text");
+    };
+    const save = (page: Page) =>
+      subject === "letter"
+        ? pressDraftControl(page, "save", "draft-ops")
+        : page.keyboard.press("Enter");
+
+    // The phone saves with its words reaching neither the drafts nor the log.
+    const writes = await holdMatching(phone, () => true, "**/api/draft");
+    const events = await holdMatching(phone, () => true);
+    await writeField(await box(phone), "Saved on the phone.");
+    await save(phone);
+    const refused = await events.next();
+
+    await writeField(await box(laptop), "Saved on the laptop.");
+    await save(laptop);
+    await roundTrip(laptop);
+    const typing = "Typed on the laptop.";
+    const typed = await box(laptop);
+    await writeField(typed, typing);
+    expect(await storedDraftText(laptop, context)).toBe(typing);
+
+    await writes.release();
+    await heardDraft(phone, context, typing);
+    await refused.continue();
+    await events.release();
+
+    const both = `Saved on the phone.\n\n${typing}`;
+    await heardDraft(phone, context, both);
+    expect(await storedDraftText(phone, context)).toBe(both);
+    await expect(typed).toHaveJSProperty("value", both);
+    await expect(typed).toBeFocused();
+    await laptop.keyboard.type(" And on.");
+    await expect(typed).toHaveJSProperty("value", `${both} And on.`);
+    await consumeBrowserErrors(phone, httpErrorConsole(400));
+  });
+}
+
+test("a letter typed on one device outlasts an edit another took back offline", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  const laptop = await openPage(await browser.newPage(), served.url);
+  const phone = await openPage(await browser.newPage(), served.url);
+  const context = "widget:edit:draft-ops";
+  const box = async (page: Page) => {
+    await draftControl(page, "edit", "draft-ops").click();
+    return page.locator("#draft-ops leaf-text");
+  };
+
+  await laptop.context().setOffline(true);
+  const typing = await box(phone);
+  await writeField(typing, "Typed on the phone.");
+  expect(await storedDraftText(phone, context)).toBe("Typed on the phone.");
+  await writeField(await box(laptop), "Taken back on the laptop.");
+  await pressDraftControl(laptop, "save", "draft-ops");
+  const letter = laptop.locator("#draft-ops .lf-draft-body");
+  await expect(letter).toHaveText("Taken back on the laptop.");
+  await laptop.keyboard.press("ControlOrMeta+z");
+  await expect(letter).not.toHaveText("Taken back on the laptop.");
+  await laptop.context().setOffline(false);
+
+  const both = "Typed on the phone.\n\nTaken back on the laptop.";
+  await heardDraft(phone, context, both);
+  await expect(typing).toHaveJSProperty("value", both);
+  await expect(typing).toBeFocused();
+  await phone.keyboard.press("Escape");
+  await expect(typing).toHaveCount(0);
+  await expect(await box(phone)).toHaveJSProperty("value", both);
+  takeBrowserErrors(laptop);
 });
 
 test("a tab gives its words to a store that replaced its own", async ({
@@ -1641,4 +1855,401 @@ test("a reading older than a write's answer leaves the words typed since", async
     await expect(box).toHaveJSProperty("value", "Zero. One. Two.");
   });
   expect(await storedDraftText(page, "general")).toBe("Zero. One. Two.");
+});
+
+// Marks what a page asks for as it goes, which the page that replaces it doesn't.
+const MARK_LEAVING = `(() => {
+  const send = window.fetch.bind(window);
+  addEventListener("pagehide", () => {
+    window.fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("X-Leaving", "1");
+      return send(input, { ...init, headers });
+    };
+  }, true);
+})()`;
+
+interface AcceptedAttemptWindow extends Window {
+  lfAcceptedAttempt?: boolean;
+}
+
+function leavingSays(route: Route): string {
+  const words = draftSays(route);
+  return route.request().headers()["x-leaving"] ? `resent ${words}` : words;
+}
+
+const writesOf = (hold: ReloadDraftHold, label: string) =>
+  hold.writes.filter((route) => leavingSays(route) === label);
+
+async function waitForWrite(
+  hold: ReloadDraftHold,
+  label: string,
+  count = 1,
+): Promise<Route> {
+  await expect.poll(() => writesOf(hold, label).length).toBeGreaterThanOrEqual(count);
+  return writesOf(hold, label)[count - 1]!;
+}
+
+test(
+  "words typed on a reload stand over the send it cut short",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(
+      browserName !== "firefox",
+      "Firefox's routes hold the pagehide keepalive resend, which Chromium's don't see",
+    );
+    // A reload that cuts short a send still out starts from the words it was sending,
+    // which the page it replaced resends as it goes. Each reload after counts that resend
+    // as its own write until the server takes one of its own, so the words typed after a
+    // second reload stand over the resend landing after them.
+    const served = await serve(LONG_PAGE);
+    await page.addInitScript(MARK_LEAVING);
+    await openPage(page, served.url);
+    let cutSend: Route | null = null;
+    const hold = await reloadWhileWriting(page, async () => {
+      cutSend = await sendCutShort(page);
+    });
+    await waitForWrite(hold, "resent Kept");
+    await refuse(cutSend!);
+    await waitForWrite(hold, "Kept");
+    await restarting(page, () => page.reload());
+    // The second reload starts writing the kept words on arrival; abort that write
+    // explicitly instead of waiting out `ANSWER_TIMEOUT_MS` (120 s) so the server still
+    // holds none of the reload's own writes when the user types on.
+    const reloadWrite = await waitForWrite(hold, "Kept", 2);
+    await refuse(reloadWrite);
+    // The send took the user out of the box; `c` puts them back in it.
+    await page.keyboard.press("c");
+    const field = await typeOnArrival(page, " words");
+    const secondWrite = await waitForWrite(hold, "Kept words");
+
+    await refuse(writesOf(hold, "Ke")[0]!);
+    for (const resend of writesOf(hold, "resent Kept")) await land(resend);
+    expect((await draftsOnServer(page))["general"]?.text).toBe("Kept");
+    await hold.dispose();
+    await land(secondWrite);
+    for (const route of hold.reads.splice(0)) await route.continue();
+    expect(await storedDraftText(page, "general")).toBe("Kept words");
+    await expect(field).toHaveJSProperty("value", "Kept words");
+  },
+);
+
+test(
+  "words typed on a reload stand over a resend landing after a rewrite",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(
+      browserName !== "firefox",
+      "Firefox's routes hold the pagehide keepalive resend, which Chromium's don't see",
+    );
+    // A reload goes on counting the writes of the page it replaced as its own after the
+    // server takes a generation those writes can still land over, as when the page's
+    // drafts store is replaced and the reload writes the words it carries into the new one.
+    const served = await serve(LONG_PAGE);
+    await page.addInitScript(MARK_LEAVING);
+    await openPage(page, served.url);
+    let cutSend: Route | null = null;
+    const hold = await reloadWhileWriting(page, async () => {
+      cutSend = await sendCutShort(page);
+    });
+    await waitForWrite(hold, "resent Kept");
+    await refuse(cutSend!);
+    unlinkDrafts(served.pageDir);
+    await page.unroute("**/api/drafts");
+    for (const route of hold.reads.splice(0)) await route.continue();
+    const restoredWrite = await waitForWrite(hold, "Kept");
+    await land(restoredWrite);
+    // The send took the user out of the box; `c` puts them back in it.
+    await page.keyboard.press("c");
+    const field = await typeOnArrival(page, " words");
+    const typedWrite = await waitForWrite(hold, "Kept words");
+
+    await refuse(writesOf(hold, "Ke")[0]!);
+    for (const resend of writesOf(hold, "resent Kept")) await land(resend);
+    expect((await draftsOnServer(page))["general"]?.text).toBe("Kept");
+    await hold.dispose();
+    await land(typedWrite);
+    expect(await storedDraftText(page, "general")).toBe("Kept words");
+    await expect(field).toHaveJSProperty("value", "Kept words");
+  },
+);
+
+test("a closed sender cannot append its accepted attempt twice", async ({
+  context,
+  serve,
+}) => {
+  // The log returns the accepted attempt when its first sender cannot settle it.
+  // Both tabs are held stale. The first tab's POST lands while the runtime never hears
+  // the answer, and the replacement tab sends before learning the attempt is in the log.
+  const served = await seatedReplyPage(serve);
+  const first = await context.newPage();
+  await cutOff(first);
+  await openPage(first, served.url);
+  const raw = "One answer survives its sender closing.";
+  const firstSay = seatReply(first);
+  await writeField(firstSay.locator("leaf-text"), raw);
+  expect(await storedDraftText(first, SEAT_DRAFT)).toBe(raw);
+
+  // Held from its first read, the second tab has its words from the document.
+  const second = await context.newPage();
+  const secondCut = await cutOff(second);
+  await openPage(second, served.url);
+  const secondSay = seatReply(second);
+  await expect(secondSay.locator("leaf-text")).toHaveJSProperty("value", raw);
+
+  await first.evaluate(() => {
+    const actualFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const sent = actualFetch(input, init);
+      if (!String(input).endsWith("/api/event")) return sent;
+      return sent.then(() => {
+        (window as AcceptedAttemptWindow).lfAcceptedAttempt = true;
+        return new Promise<Response>(() => {});
+      });
+    };
+  });
+  await firstSay.getByRole("button", { name: "Send", exact: true }).click();
+  await waitForSends(first, 1);
+  await first.waitForFunction(
+    () => (window as AcceptedAttemptWindow).lfAcceptedAttempt === true,
+  );
+
+  await secondSay.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(async () => (await readTraffic(second)).acked, {
+      message: "received the accepted attempt",
+    })
+    .toBe(1);
+
+  await first.close();
+  secondCut.restore();
+  await told(second);
+  const replies = (await served.readEvents()).filter((event) => event.kind === "reply");
+  expect(replies).toHaveLength(1);
+  expect(replies[0]!["text"]).toBe(raw);
+  expect(replies[0]!["attempt"]).toBeTruthy();
+});
+
+test(
+  "words typed on a reload stand however late the page it left writes",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(
+      browserName !== "firefox",
+      "Firefox's routes hold the pagehide keepalive resend, which Chromium's don't see",
+    );
+    // The writes the page a reload replaced sent count as the reload's own past the
+    // server's first answer to the reload. Order every write explicitly: the write that
+    // was out lands, the reload's first write goes over it, and the resend lands before
+    // the reload's write of the words typed on arrival.
+    const served = await serve(LONG_PAGE);
+    await page.addInitScript(MARK_LEAVING);
+    await openPage(page, served.url);
+    const hold = await reloadWhileWriting(page);
+    await waitForWrite(hold, "resent Kept");
+    await waitForWrite(hold, "Kept");
+    const field = await typeOnArrival(page, " words");
+
+    await land(writesOf(hold, "Ke")[0]!);
+    for (const first of writesOf(hold, "Kept")) await land(first);
+    const typedWrite = await waitForWrite(hold, "Kept words");
+    for (const resend of writesOf(hold, "resent Kept")) await land(resend);
+    expect((await draftsOnServer(page))["general"]?.text).toBe("Kept");
+    await hold.dispose();
+    await land(typedWrite);
+    for (const route of hold.reads.splice(0)) await route.continue();
+    expect(await storedDraftText(page, "general")).toBe("Kept words");
+    await expect(field).toHaveJSProperty("value", "Kept words");
+  },
+);
+
+test("one draft edit is what every tab of the page shows", async ({
+  context,
+  serve,
+}) => {
+  // An edit is one set of words wherever the user typed them: a keystroke reaches an
+  // open box in another tab, a settlement empties the other box and reveals the log's
+  // body, and a closed box stays closed for keystrokes made elsewhere.
+  const served = await serve(JOURNEY_V1);
+  const first = await openPage(await context.newPage(), served.url);
+  const second = await openPage(await context.newPage(), served.url);
+  const firstDraft = first.locator("#draft-ops");
+  const secondDraft = second.locator("#draft-ops");
+
+  const edited = "Run the migration after the backup.";
+  await firstDraft.locator('[data-lf-draft-action="edit"]').click();
+  await secondDraft.locator('[data-lf-draft-action="edit"]').click();
+  await writeField(firstDraft.locator("leaf-text"), edited);
+  await expect(secondDraft.locator("leaf-text")).toHaveJSProperty("value", edited);
+
+  // Headless Playwright leaves `document.hasFocus()` true on every tab; in a browser
+  // the tab the user isn't saving from is in the background, so the save closes it
+  // (`lf-draft.ts`, `#12048` keeps the box open only while the user is actively in it).
+  await second.evaluate(() => {
+    document.hasFocus = () => false;
+  });
+  await pressDraftControl(first, "save", "draft-ops");
+  await roundTrip(first);
+  await expect(secondDraft.locator("leaf-text")).toHaveCount(0);
+  // The body the other tab is left looking at is the log's, which is what closing the
+  // box in front of it was for: lf-draft holds its drawing while an editor is open.
+  await expect(secondDraft.locator(".lf-draft-body")).toHaveText(edited);
+  expect(await storedDraft(second, "widget:edit:draft-ops")).toBeNull();
+
+  // A second edit, with only the first tab's box open. The words arriving here are the
+  // fact to consume before reading an absence: the drafts read carrying them is the
+  // same task that would have opened a box here.
+  const discarded = "This tab discards these words.";
+  await firstDraft.locator('[data-lf-draft-action="edit"]').click();
+  await writeField(firstDraft.locator("leaf-text"), discarded);
+  await heardDraft(second, "widget:edit:draft-ops", discarded);
+  expect(
+    await secondDraft.locator("leaf-text").count(),
+    "the second tab opened an editor for a keystroke nobody made there",
+  ).toBe(0);
+
+  await cancelDraft(first);
+  await untilDraftSettled(second, "widget:edit:draft-ops");
+  await heardDraft(second, "widget:edit:draft-ops", null);
+  await secondDraft.locator('[data-lf-draft-action="edit"]').click();
+  await expect(secondDraft.locator("leaf-text")).toHaveJSProperty("value", edited);
+
+  const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+  expect(actions.map((e) => (e["detail"] as { value: string }).value)).toEqual([
+    edited,
+  ]);
+});
+
+test("a comment being typed reaches the page's other tabs", async ({
+  context,
+  serve,
+}) => {
+  // The general box and a thread's reply box are each one draft with a view in every
+  // tab: words typed in one tab arrive live with Send enabled, typing mid-sentence
+  // keeps the typing tab's caret put, and a send empties the other tab's box.
+  const served = await serve(LONG_PAGE, { comments: 1 });
+  const [root] = (await served.readEvents())
+    .filter((e) => e.kind === "comment")
+    .map((e) => String(e["id"]));
+  const first = await openPage(await context.newPage(), served.url);
+  const second = await openPage(await context.newPage(), served.url);
+  const general = '.lf-fp-field leaf-text[name="comment"]';
+  const send = ".lf-fp-field .lf-compose-submit";
+
+  let typed = "The page is missing the migration step.";
+  await writeField(await pageComment(first), typed);
+  await expect(await pageComment(second)).toHaveJSProperty("value", typed);
+  await expect(second.locator(send)).toHaveAttribute("aria-disabled", "false");
+  await second.keyboard.press("Escape");
+
+  // The tab doing the typing is the one tab the store says nothing to, which leaves
+  // the caret where the user put it.
+  await first.locator(general).click();
+  await first.keyboard.press("Home");
+  await first.keyboard.type("Late: ");
+  await expect(second.locator(general)).toHaveJSProperty("value", `Late: ${typed}`);
+  expect(
+    await first
+      .locator(general)
+      .evaluate((ta) => (ta as HTMLTextAreaElement).selectionStart),
+    "the caret moved in the tab that did the typing",
+  ).toBe(6);
+  typed = `Late: ${typed}`;
+
+  const reply = "Typed into the reply box of the other tab.";
+  // Travel through the Threads key route.
+  await first.keyboard.press("Escape");
+  for (const tab of [second, first]) {
+    await tab.locator("h1").click();
+    await tab.keyboard.press("Shift+t");
+    await panelSettled(tab, true, "thread");
+    await openPanelThread(tab, root!);
+  }
+  await writeField(panelField(second), reply);
+  await expect(panelField(first)).toHaveJSProperty("value", reply);
+  await second.locator(send).click();
+  await roundTrip(second);
+  await expect(panelField(first)).toHaveJSProperty("value", "");
+
+  for (const tab of [first, second]) {
+    await tab.locator(".lf-fp-close").click();
+    await panelSettled(tab, false);
+  }
+  await expect(first.locator(general)).toHaveJSProperty("value", typed);
+  await first.locator(general).click();
+  await first.locator(send).click();
+  await roundTrip(first);
+  await expect(second.locator(general)).toHaveJSProperty("value", "");
+  await expect(second.locator(send)).toHaveAttribute("aria-disabled", "true");
+  const said = (await served.readEvents())
+    .filter((e) => "text" in e)
+    .map((e) => e["text"]);
+  expect(said.slice(-2)).toEqual([reply, typed]);
+});
+
+test("a failed concurrent question send keeps the accepted attempt", async ({
+  context,
+  serve,
+}) => {
+  // One request may lose its answer while another tab gets the same attempt accepted.
+  // The first tab adopts that durable outcome instead of reporting failure or offering
+  // the words as a second message.
+  const served = await seatedReplyPage(serve);
+  const first = await openPage(await context.newPage(), served.url);
+  const second = await openPage(await context.newPage(), served.url);
+  const firstSay = seatReply(first);
+  const secondSay = seatReply(second);
+  const raw = "  Retry this exact answer.  ";
+  await writeField(firstSay.locator("leaf-text"), raw);
+  await expect(secondSay.locator("leaf-text")).toHaveJSProperty("value", raw);
+
+  const held = await holdMatching(first, () => true);
+  await firstSay.getByRole("button", { name: "Send", exact: true }).click();
+  const firstRoute = await held.next();
+  await secondSay.getByRole("button", { name: "Send", exact: true }).click();
+  await roundTrip(second);
+
+  await refuse(firstRoute);
+  await held.release();
+  await roundTrip(first);
+
+  // The words shown in the seated thread say the send landed; both reply boxes empty.
+  await expect(first.locator("#jobs .lf-page-thread")).toContainText(raw.trim());
+  const replies = (await served.readEvents()).filter((e) => e.kind === "reply");
+  expect(replies.map((e) => e["text"])).toEqual([raw]);
+  await expect(firstSay.locator("leaf-text")).toHaveJSProperty("value", "");
+  await expect(secondSay.locator("leaf-text")).toHaveJSProperty("value", "");
+});
+
+test("two passages hold two anchored comment box drafts", async ({
+  context,
+  serve,
+}) => {
+  // The draft key is the anchor, so two passages coexist across tabs, and a third tab
+  // arriving to both opens each on its own passage.
+  const served = await serve(LONG_PAGE);
+  const first = await openPage(await context.newPage(), served.url);
+  const second = await openPage(await context.newPage(), served.url);
+
+  const early = "This paragraph buries the point.";
+  const late = "And this one repeats it.";
+  await composeWith(first, "#p3", early);
+  await composeWith(second, "#p9", late);
+  await expect(
+    first.locator(".lf-anchored-comment-box-draft leaf-text"),
+  ).toHaveJSProperty("value", early);
+  await expect(
+    second.locator(".lf-anchored-comment-box-draft leaf-text"),
+  ).toHaveJSProperty("value", late);
+
+  const third = await openPage(await context.newPage(), served.url);
+  for (const [passage, words] of [
+    ["#p3", early],
+    ["#p9", late],
+  ] as const) {
+    await compose(third, passage);
+    await expect(
+      third.locator(".lf-anchored-comment-box-draft leaf-text"),
+    ).toHaveJSProperty("value", words);
+  }
 });

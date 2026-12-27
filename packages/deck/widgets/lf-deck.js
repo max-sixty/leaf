@@ -8,8 +8,9 @@
  * after it (lib/held-member.js). The page's questions decide
  * what still waits. A gesture that answers the open card moves the deck in the same
  * task, including when a draft saves as the gesture leaves it. An answer from another
- * tab moves it too. A comment that leaves the question with the agent, or a question
- * ended without an answer, leaves the card open. Back and Forward step through the
+ * window shows on the card and leaves it open, since the user may be about to press
+ * something on it. A comment that leaves the question with the agent, or a question
+ * ended without an answer, leaves the card open too. Back and Forward step through the
  * cards in authored order (and Forward from the last card opens the recap); the index
  * pips jump directly to any card or the recap, while answering a card or walking Questions
  * (`q`) moves to the next waiting card. At the end, the recap links to each question's
@@ -169,8 +170,7 @@ function readCard(
 )                                       {
   const { all, user } = readWork(get, card);
   const { open, total } = tally(all, user);
-  const waitingIds = user.map((item) => item.id);
-  const waiting = waitingIds[0];
+  const waiting = user.length > 0;
   const first = all[0];
   const cardId = card.attrs.id ?? "";
   const recap = first
@@ -188,20 +188,14 @@ function readCard(
     user,
     reading: {
       held: all,
-      waiting,
-      waitingIds,
+      waitingIds: user.map((item) => item.id),
       recap: recap && { ...recap, ...recapWords(get, all, waiting, agent) },
       mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
     },
   };
 }
 
-function recapWords(
-  get                 ,
-  held      ,
-  waiting                    ,
-  agent        ,
-) {
+function recapWords(get                 , held      , waiting         , agent        ) {
   if (waiting) return { words: "Waiting on me", voice: "leaf" }         ;
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" }         ;
@@ -249,63 +243,23 @@ export const DeckReading = UiAtom.family(
   { name: "Deck.reading" },
 );
 
-const answersOf = (held      ) =>
-  JSON.stringify(held.map((item) => item.answer?.value ?? null));
-const waitingIdsOf = (card                         )                    =>
-  card ? (card.waitingIds ?? (card.waiting ? [card.waiting] : [])) : [];
-const sameIds = (a                   , b                   ) =>
-  a.length === b.length && a.every((id, index) => id === b[index]);
-function isAnswered(
-  id        ,
-  card             ,
-  reading                               ,
-) {
-  if (reading.byId) {
-    const record = reading.byId.get(id);
-    return Boolean(record && record.state === "ended" && record.answered);
-  }
-  return (
-    card.held.length > 0 &&
-    card.held.every((item) => item.state === "ended" && item.answered)
-  );
-}
-function isStillOpen(
-  id        ,
-  card             ,
-  reading                               ,
-) {
-  if (reading.byId) {
-    const record = reading.byId.get(id);
-    return Boolean(record && record.state !== "ended" && record.next_actor !== null);
-  }
-  return card.held.some((item) => item.state !== "ended");
-}
-function nextWaited(
-  waitedIds                   ,
-  card             ,
-  reading                               ,
-)                    {
-  const current = waitingIdsOf(card);
-  const kept = waitedIds.filter(
-    (id) => !current.includes(id) && isStillOpen(id, card, reading),
-  );
-  const combined = kept.length ? [...kept, ...current] : current;
-  return sameIds(waitedIds, combined) ? waitedIds : combined;
-}
-function cardSettled(
-  waitedIds                   ,
-  card             ,
-  reading                               ,
-) {
-  if (!waitedIds.length || card.waiting) return false;
-  if (card.held.some((item) => item.state !== "ended")) return false;
-  return waitedIds.every((id) => isAnswered(id, card, reading));
-}
+// Whether the log brought the answer to one of the questions a card waited for. One given
+// in this window moves the deck as it's pressed, before the log holds it, but a question
+// asked in a thread ends only once the log has the reply.
+const answeredElsewhere = (waited                                       ) =>
+  waited.some((item) => item?.thread === null && Boolean(item.answer?.event));
 
-function nextWaiting(open        , reading                               ) {
-  const next = reading.cards.findIndex((card, index) => index > open && card.waiting);
+/** The first card after `after` with a question waiting on the user. */
+function nextWaiting(reading                  , after = -1) {
+  const next =
+    reading?.cards.findIndex(
+      ({ mark }, index) => index > after && mark === "waiting",
+    ) ?? -1;
   return next < 0 ? null : next;
 }
+
+const waitingIdsAt = (reading                  , open               ) =>
+  (open === null ? undefined : reading?.cards[open]?.waitingIds) ?? [];
 
 // Firefox parses `allow-discrete` yet does not animate `display` (bug 1834877,
 // browser/browser-support.md); detect via a detached animation without touching the DOM.
@@ -846,7 +800,6 @@ const DeckModel = Schema.Struct({
   rtl: Schema.Boolean,
   openDisplay: Schema.NullOr(Schema.String),
   waitedIds: Schema.Array(Schema.String),
-  answers: Schema.String,
   move: Schema.NullOr(Move),
   floor: Schema.NullOr(Schema.Number),
   settling: Schema.Boolean,
@@ -856,19 +809,6 @@ const DeckModel = Schema.Struct({
 });
 
 
-
-const firstWaiting = (reading                  ) => {
-  const first = reading?.cards.findIndex((card) => card.waiting) ?? -1;
-  return first < 0 ? null : first;
-};
-
-function cardState(reading                  , open               ) {
-  const card = open === null ? undefined : reading?.cards[open];
-  return {
-    waitedIds: [...waitingIdsOf(card)],
-    answers: card ? answersOf(card.held) : "",
-  };
-}
 
 function showCard(
   $          ,
@@ -880,7 +820,7 @@ function showCard(
   const key = keyAt(cards, open);
   if (key === null || key === $.model.open) return $;
   return $.evolve({
-    ...cardState(reading, open),
+    waitedIds: waitingIdsAt(reading, open),
     open: key,
     defaulted: false,
     move: null,
@@ -903,7 +843,7 @@ function requestMove(
   const rapid = reason !== "answer" && !swipe && $.model.cooling;
   const id = $.model.serial + 1;
   return $.evolve({
-    ...cardState(reading, open),
+    waitedIds: waitingIdsAt(reading, open),
     open: next,
     defaulted: false,
     move: {
@@ -942,26 +882,33 @@ function followReading(
   cards                          ,
   reading                  ,
 ) {
-  const { defaulted, waitedIds, answers } = $.model;
+  const { defaulted, waitedIds } = $.model;
   const open = indexOfKey(cards, $.model.open);
   if (open === null || !reading) return $;
   const current = reading.cards[open];
   if (!current) return $;
-  if (defaulted && !current.waiting) {
-    const first = firstWaiting(reading);
+  const { held, waitingIds } = current;
+  if (defaulted && !waitingIds.length) {
+    const first = nextWaiting(reading);
     if (first !== null) return showCard($, first, "waiting", cards, reading);
   }
-  const nextIds = nextWaited(waitedIds, current, reading);
-  if (cardSettled(waitedIds, current, reading))
-    return requestMove($, cards, nextWaiting(open, reading), reading, "answer");
-  const latest = answersOf(current.held);
-  const waitingChanged = nextIds !== waitedIds;
-  if (!defaulted && !waitingChanged && latest === answers) return $;
-  return $.evolve({
-    defaulted: false,
-    waitedIds: [...nextIds],
-    answers: latest,
-  });
+  const waited = waitedIds.map((id) => reading.byId.get(id));
+  if (
+    waited.length > 0 &&
+    !waitingIds.length &&
+    held.every((item) => item.state === "ended") &&
+    waited.every((item) => item?.state === "ended" && item.answered)
+  )
+    return answeredElsewhere(waited)
+      ? $
+      : requestMove($, cards, nextWaiting(reading, open), reading, "answer");
+  // A question the user passed to the agent still counts as one the card waits for.
+  const passed = waited.flatMap((item) =>
+    item && item.state !== "ended" && item.next_actor && !waitingIds.includes(item.id)
+      ? item.id
+      : [],
+  );
+  return $.evolve({ defaulted: false, waitedIds: [...passed, ...waitingIds] });
 }
 
 // The deck once a revision that keeps it drawn changes its cards, whose keys were
@@ -977,7 +924,7 @@ function revise($          , keys                   , before                   )
   if (!moved && !ended) return $;
   const kept = $.evolve({
     open: shown,
-    ...(shown !== open && { waitedIds: [], answers: "" }),
+    ...(shown !== open && { waitedIds: [] }),
     ...(moved || ended
       ? { move: null, settling: false, cooling: false, moving: false }
       : {}),
@@ -1017,7 +964,6 @@ export const Deck = Html.component({
       rtl,
       openDisplay: null,
       waitedIds: [],
-      answers: "",
       move: null,
       floor: null,
       settling: false,
@@ -1053,7 +999,7 @@ export const Deck = Html.component({
       requestMove(
         $,
         cardNodesOf($.props.children),
-        firstWaiting($.reads.reading) ?? 0,
+        nextWaiting($.reads.reading) ?? 0,
         $.reads.reading,
         "step",
       ),
@@ -1078,7 +1024,7 @@ export const Deck = Html.component({
       const open = indexOfKey(cardNodesOf($.props.children), $.model.open);
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const reading = $.reads.reading?.cards[open];
-      const question = reading?.waiting ?? reading?.held[0]?.id;
+      const question = reading?.waitingIds[0] ?? reading?.held[0]?.id;
       if (question) return $.run(Navigate.make({ to: { work: question } }));
       return $.run(FocusCard.make({ card: open }));
     },
@@ -1103,7 +1049,7 @@ export const Deck = Html.component({
         ? (move.reason === "back" ? -1 : 1) * (model.rtl ? -1 : 1)
         : null;
     const settling = model.settling ? open : null;
-    const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
+    const left = reading?.cards.filter(({ mark }) => mark === "waiting").length ?? 0;
     const review = left
       ? `Review ${counted(left, "remaining card")}`
       : "Review from the start";
@@ -1111,7 +1057,8 @@ export const Deck = Html.component({
     const behind =
       open === null
         ? 0
-        : (reading?.cards.slice(open + 1).filter((card) => card.waiting).length ?? 0);
+        : (reading?.cards.slice(open + 1).filter(({ mark }) => mark === "waiting")
+            .length ?? 0);
     const pips = h.div
       .class("lf-deck-pips")
       .attr("role", exhibit ? undefined : "group")
@@ -1340,7 +1287,7 @@ export const Deck = Html.component({
           WatchDeck({
             exhibit,
             open,
-            waiting: Boolean(open !== null && reading?.cards[open]?.waiting),
+            waiting: waitingIdsAt(reading, open).length > 0,
             move,
             moving,
             floor,

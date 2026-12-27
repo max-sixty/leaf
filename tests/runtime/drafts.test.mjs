@@ -1,7 +1,7 @@
 /* Words this document holds that the page's server never took, met by another tab's
    or device's generation of their draft there (`adopt`, runtime/records/drafts.js). The server
-   below answers each draft write as `drafts.py` does: it takes the write only over a
-   generation the write names or over none, and answers with what it holds. */
+   below answers each draft write as `server/serving/drafts.ts` does: it takes the write
+   only over a generation the write names or over none, and answers with what it holds. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -152,6 +152,20 @@ test("words one copy already holds don't come twice", async () => {
     server.get("reply:longer-there")?.attempt,
     "elsewhere-reply:longer-there",
   );
+
+  writtenElsewhere("reply:space-here", "Fit the bracket.");
+  const spaced = told("reply:space-here");
+  saveDraft("reply:space-here", "Fit the bracket. ");
+  assert.equal((await spaced).value, "Fit the bracket. ");
+
+  // As two devices join the same words, each puts its own last.
+  writtenElsewhere("reply:both", "Fit the bracket.\n\nMeasure it.\n\nThen the cable.");
+  const joined = told("reply:both");
+  saveDraft("reply:both", "Then the cable.\n\nFit the bracket. Twice.");
+  assert.equal(
+    (await joined).value,
+    "Measure it.\n\nThen the cable.\n\nFit the bracket. Twice.",
+  );
 });
 
 const ink = {
@@ -211,6 +225,51 @@ test("words joined from both copies keep this document's payload, else the other
   });
 });
 
+test("a widget's draft joined from two copies keeps what either says beside its words", async () => {
+  const ctx = "widget:launch:fleet";
+  writtenElsewhere(ctx, "Theirs.", { repo: "leaf", branch: "theirs" });
+  const joined = told(ctx);
+  saveDraft(ctx, "Mine.", { model: "small", branch: "mine" });
+  assert.deepEqual(await joined, {
+    value: "Theirs.\n\nMine.",
+    payload: { repo: "leaf", model: "small", branch: "mine" },
+  });
+
+  // The other copy already holds these words, but not what stands beside them.
+  writtenElsewhere(`${ctx} held`, "Fit the bracket. Then the cable.", { over: "a" });
+  const held = told(`${ctx} held`);
+  saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", typed: true });
+  const kept = {
+    value: "Fit the bracket. Then the cable.",
+    payload: { over: "a", typed: true },
+  };
+  assert.deepEqual(await held, kept);
+  assert.deepEqual(server.get(`${ctx} held`)?.payload, kept.payload);
+
+  // Words given back to a box the user has begun.
+  saveDraft(`${ctx} back`, "Begun since.", { over: "b" });
+  giveBackWords(`${ctx} back`, "Refused.", { over: "a", typed: true });
+  assert.deepEqual(loadDraft(`${ctx} back`)?.payload, { over: "b", typed: true });
+  await writesSettled();
+});
+
+test("fields two devices changed at once each keep their newer words", async () => {
+  for (const [ctx, saved] of [
+    ["widget:file:editor both", {}],
+    ["widget:file:editor put-away", { gone: "saved since" }],
+  ]) {
+    saveDraft(ctx, "", { phone: "a line", laptop: "one", ...saved });
+    await writesSettled();
+    // The laptop wrote on in its field, and put away one this document still holds.
+    writtenElsewhere(ctx, "", { phone: "a line", laptop: "one two" });
+    const joined = told(ctx);
+    saveDraft(ctx, "", { phone: "a line more", laptop: "one", ...saved });
+    const both = { phone: "a line more", laptop: "one two" };
+    assert.deepEqual((await joined)?.payload, both, ctx);
+    assert.deepEqual(server.get(ctx)?.payload, both, ctx);
+  }
+});
+
 test("an ink edit and a text edit survive either write order, including removing ink", async () => {
   for (const [before, after] of [
     [null, ink],
@@ -264,6 +323,33 @@ test("words this document is sending give way to another tab's", async () => {
   await sending;
   assert.equal(loadDraft("reply:sending")?.text, "Words another tab wrote.");
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
+});
+
+test("a refused save comes back beside words that never held it, not over ones that did", async () => {
+  for (const [ctx, saved, left] of /** @type {const} */ ([
+    ["rewrite:apart", false, "Saved here.\n\nWritten elsewhere."],
+    ["rewrite:over", true, "Written elsewhere."],
+  ])) {
+    if (!saved) held = [];
+    saveDraft(ctx, "Saved here.");
+    if (saved) await writesSettled();
+    /** @type {(sent: null) => void} */
+    let refuse = () => {};
+    const sending = sendDraft(
+      ctx,
+      () => true,
+      () => new Promise((resolve) => (refuse = resolve)),
+    );
+    writtenElsewhere(ctx, "Written elsewhere.");
+    const release = held ?? [];
+    held = null;
+    for (const answer of release) answer();
+    getService(Drafts).hearDrafts({ store: "store", version });
+    await writesSettled();
+    refuse(null);
+    await sending;
+    assert.equal(loadDraft(ctx)?.text, left);
+  }
 });
 
 /** What the browser keeps of this page's drafts, each entry's record by its draft.

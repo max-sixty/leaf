@@ -128,10 +128,10 @@ press there is no last step, so back leaves the page.
   from there. A thread's card about something that takes focus and carries its widget's
   keys, such as a table's row or a chart, steps back onto it while it is in view, so those
   keys go on. Page Map returns focus to whatever opened it.
-- Go-to, target hints, page search, reactions and the command reference own the keyboard
-  while active and handle their own exit. Escape closes a surface even if it was open
-  before the interaction began, and closing one with the pointer focuses the control
-  that reopens it.
+- Go-to, target hints, reactions and the command reference own the keyboard while active,
+  and page search while the user is in its field. Each handles its own exit. Escape
+  closes a surface even if it was open before the interaction began, and closing one with
+  the pointer focuses the control that reopens it.
 
 A mode the user stands in, such as Draw mode or Go-to, says so (`mode`): the panel
 names it beside a ✕ that runs its way out from any step inside it.

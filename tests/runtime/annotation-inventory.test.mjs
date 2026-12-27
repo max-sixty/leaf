@@ -69,7 +69,7 @@ test("an entry stays one object until what it is made from changes", () => {
     key: "probe",
     target: document.getElementById("other"),
     read: () => ({
-      entries: [{ key: "go", label: "Go", icon: "check" }],
+      entries: [{ key: "go", label: "Go", symbol: "check" }],
     }),
     activate() {},
   });
@@ -305,7 +305,9 @@ const threadStart = (/** @type {string} */ id) => ({
 // above one on the whole picture; a node inside another part is about that part alone,
 // which no reading of the picture's parts decides. A thread on a part the picture
 // doesn't draw now stands on the picture, and is about nothing drawn there.
-test("a part's thread is at its picture where focus there stands on the part", () => {
+test("a part's thread is at its picture where focus there stands on the part", (t) => {
+  registry["lf-plot"] = { visual: { prefixes: ["point:"] } };
+  t.after(() => delete registry["lf-plot"]);
   applicationState.identify(1);
   document.body.innerHTML =
     '<main><lf-plot id="plot"><svg><circle id="p"></circle>' +

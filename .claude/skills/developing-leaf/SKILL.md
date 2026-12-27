@@ -67,14 +67,16 @@ disclosure open doesn't show that the user can finish the task. Check:
 - **What the user receives.** Open the exact URL you will hand over in a fresh browser
   context. A page's server keeps the runtime and layer it started with. A `leaf-dev
   preview` follows edits to the page, its packages and the browser runtime, and needs a
-  restart after a Python or schema edit. If the page needs setup that the user can't
+  restart after an edit to its own TypeScript, a schema or a dependency
+  (`dev/ts/commands/preview.ts`). If the page needs setup that the user can't
   repeat, put it in the fixture.
 - **Each route and state the change can reach**, such as a destination already open, an
   item under the pointer, an item targeted from the keyboard, a focus ring that layout
   might cover, a drag before release, the page before its modules draw, the printed
   page, the other color scheme, and a phone (`--viewport phone`; `browser/AGENTS.md`,
-  "Leaf's interface"). Where the on-screen keyboard, a scrolling finger or Safari's own
-  bars decide what the user sees, try it on a simulated iPhone (`leaf-dev phone`).
+  "Leaf's interface"). Where the on-screen keyboard, a scrolling finger or the browser's
+  own bars decide what the user sees, try it on a simulated iPhone or Android phone
+  (`leaf-dev phone`).
 - **What the reader needs in view** before and after each input. Reach each control with
   a Playwright hover or click, which refuses a control that something paints over, and
   check in the source that aligned positions come from a layout constraint or one shared
@@ -94,7 +96,7 @@ module header give its options.
   those faults before handoff. A change that moves a rule to another sheet, layer or
   selector can affect any page, so read the style lists as well as the crops: the
   catalogue has a state for every authored page. Where no state reaches a
-  surface the change touches, add one to `STATES` (`dev/leaf_dev/states.py`).
+  surface the change touches, add one to `STATES` (`dev/ts/lib/states/index.ts`).
 - **A command for one surface**, such as `placement cards` for where thread cards
   stand, runs that surface through every case in a list it keeps. `leaf-dev --help`
   lists these commands.

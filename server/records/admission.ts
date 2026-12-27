@@ -21,8 +21,8 @@ import {
   DATA_SOURCE_RECORD,
   dataBindings,
   judgeDataReading,
-  readDataPublication,
   sourceReading,
+  valueRevision,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
 import {
@@ -47,6 +47,7 @@ import {
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
+  matchesWhen,
   stateDefinition,
   stateSpecs,
   verbWriter,
@@ -80,7 +81,6 @@ import {
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
   type AdmissionFinding,
-  EventRefusedError,
   eventRefused,
   makeFinding,
   withFindingValues,
@@ -97,18 +97,17 @@ import {
   recordedOwner,
 } from "./projection";
 import { actionAnswers, questionsInWords } from "./questions";
-import { isOpen } from "./standing";
+import { type DistributiveOmit, isOpen } from "./standing";
+import { parentTaskError } from "./goals";
+import { readContractError } from "./read-state";
+import { type TaskReading, startedItem } from "./tasks";
 import {
-  type TaskReading,
   WorkReading,
   agentInputs,
   attentionReading,
   pageActionBatches,
   pageWork,
-  parentTaskError,
-  readContractError,
-  startReading,
-} from "./tasks-workflows";
+} from "./workflows";
 import {
   ACTION_FIELDS,
   type ThreadStructure,
@@ -122,15 +121,13 @@ import {
   undoError,
   unsent,
   unshown,
+  withdrawnIds,
 } from "./threads";
 
 // ============================================================================
 // Narrowed command union derived from `EventMap` (`browser/types/contract.ts`)
 // ============================================================================
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-  ? Omit<T, K>
-  : never;
 type DerivedEventFields = "seq" | "attention" | "facts" | "meaning";
 
 type AdmittableCommandMap = {
@@ -357,14 +354,13 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
       if (!read.has(sourceName)) continue;
-      const loaded = yield* readDataPublication(logicalPath).pipe(
+      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
-      if (loaded === undefined) continue;
-      const { publication: pub, revision } = loaded;
+      if (pub === undefined) continue;
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision,
+        revision: valueRevision(pub.value),
         updated: pub.updated,
         value: pub.value,
       });
@@ -569,8 +565,10 @@ const answerMeaning = (
   const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
   const asking = asks(record, readings.registry);
+  const asksUnlessTold = matchesWhen({}, awaits.when);
   const registered =
     asking ||
+    asksUnlessTold ||
     readings.work.questions.all.some(
       (item) => item.source.kind === "widget" && item.source.id === event.widget,
     );
@@ -646,7 +644,7 @@ const attemptPayload = (
 export const matchingAttempt = (
   events: ReadonlyArray<EventRecord>,
   event: Readonly<Record<string, unknown>>,
-): Result.Result<EventRecord | null, EventRefusedError> => {
+): Result.Result<EventRecord | null, RefusedError> => {
   const attempt = event["attempt"];
   if (!Predicate.isString(attempt) || attempt.length === 0) {
     return Result.succeed(null);
@@ -1155,20 +1153,9 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
-  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
-  const { widget, meaning, attempt = "" } = event;
-  // Another browser's, unread here. A form refused its settings would only resend them.
-  const unread = (logged: EventRecord) =>
-    logged.kind === "action" &&
-    logged.seq > Number(through) &&
-    logged.widget === widget &&
-    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
-    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
-    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
-  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1200,6 +1187,27 @@ const staleDecisionError = (
     revision: action.revision,
     restated,
   });
+};
+
+const unreadActionError = (
+  event: EventRecord,
+  events: ReadonlyArray<EventRecord>,
+  through: unknown,
+): AdmissionFinding | null => {
+  if (event.kind !== "action") return null;
+  const { widget, meaning, attempt = "" } = event;
+  const withdrawn = withdrawnIds(events);
+  // Another browser's, unread here. A form's unsent settings and its answer each stand
+  // whatever became of the other.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    !withdrawn.has(logged.id) &&
+    (unsent(event) === unsent(logged) || meaning.unit !== logged.meaning.unit) &&
+    (meaning.unit === widget || [widget, meaning.unit].includes(logged.meaning.unit)) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  return events.some(unread) ? makeFinding("unread-action", { widget }) : null;
 };
 
 const declaredReportError = (
@@ -1237,8 +1245,8 @@ const taskError = (
   event: AdmittableCommand,
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const start = startReading(event);
-  if (start === null) {
+  const started = startedItem(event);
+  if (started === undefined) {
     if (event.kind === "reply") {
       return event.task?.gates !== undefined
         ? gatesError(event.task.gates, readings.work)
@@ -1248,21 +1256,20 @@ const taskError = (
   }
 
   const work = readings.work;
-  if (start === null && event.kind === "task") {
+  if (event.kind === "task") {
     if (event.subject.kind === "thread" && !work.threads.has(event.subject.id)) {
       return makeFinding("missing-thread", { thread: event.subject.id });
     }
     return gatesError(event.gates, work);
   }
 
-  const identity =
-    start !== null ? start.item : (event as AdmittableCommandMap["task_status"]).item;
+  const identity = started ?? (event as AdmittableCommandMap["task_status"]).item;
   const named = { task: identity };
   const ownTask = work.log.ownTasks.find((each) => each.id === identity);
   if (ownTask !== undefined && !isOpen(ownTask)) {
     return makeFinding("ended-task", { ...named, state: ownTask.outcome });
   }
-  if (start !== null) {
+  if (started !== undefined) {
     if (ownTask !== undefined || agentInputs(work).has(identity)) return null;
     return makeFinding("unowed-start", { item: identity });
   }
@@ -1379,7 +1386,8 @@ const parentError = (
       logged.id === event.parent && msgKinds.has(logged.kind) && !logged.no_reply,
   );
   if (!exists) return makeFinding("unknown-parent", { parent: event.parent });
-  if (unshown(readings.events, readings.withdrawn).has(event.parent)) {
+  const says = event.author === "user" && Predicate.isString(event.text);
+  if (!says && unshown(readings.events, readings.withdrawn).has(event.parent)) {
     return makeFinding("withdrawn-parent", { parent: event.parent });
   }
   return null;
@@ -1464,6 +1472,10 @@ const withdrawalError = (
   const err = undoError(event, readings.events);
   if (err !== null) return err;
   const target = readings.events.find((e) => e.id === event.undoes)!;
+  const revises = (e: EventRecord) => e.kind === "edit" && e.message === target.id;
+  if (readings.events.some((e) => revises(e) && !readings.withdrawn.has(e.id))) {
+    return makeFinding("edited-message", { message: target.id });
+  }
   if (target.kind !== "action") {
     return wordError(event, target.kind, EMPTY_COMPOSED_REGISTRY);
   }
@@ -1534,6 +1546,8 @@ const settledAttention = (
   }
   if (event.author !== "user" || contract["bookkeeping"]) return false;
   if (contract.message) return true;
+  // Only the agent can put back what a save left out of its changes.
+  if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
   return null;
 };
 
@@ -1748,10 +1762,6 @@ export const onThisPage = (
 export interface AdmitEventOptions {
   /** Explicit RFC 3339 timestamp stamped uniformly onto admitted events. */
   readonly now: string;
-  /** Optional deterministic id allocator (defaults to `newEventId`). */
-  readonly allocateId?: (
-    events: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  ) => string;
   /** Optional explicit agent identity applied via `voiced`. */
   readonly voice?: AgentVoice;
 }
@@ -1760,19 +1770,18 @@ export interface AdmitEventOptions {
  * Pure event admission: validates and narrows one command against `view` and
  * `events`, returning `Result` with an `EventRecord` carrying uniform `id`,
  * `ts`, `seq`, `attention`, and any derived `meaning`/`facts`, or
- * `EventRefusedError`.
+ * `RefusedError`.
  */
 export const admitEvent = (
   view: PageView,
   events: ReadonlyArray<EventRecord>,
   rawEvent: Readonly<Record<string, unknown>>,
   options: AdmitEventOptions,
-): Result.Result<EventRecord, EventRefusedError> => {
+): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
-  const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
-    id: Object.hasOwn(input, "id") ? String(input["id"]) : allocateId(events),
+    id: Object.hasOwn(input, "id") ? String(input["id"]) : newEventId(events),
     ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : options.now,
     seq: nextSeq,
   };
@@ -1803,7 +1812,9 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events, through);
+  const staleErr =
+    staleDecisionError(view, event, events) ??
+    unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {
@@ -1820,7 +1831,11 @@ export const admitEvent = (
     // The agent was told of the event, so it is told of the withdrawal, whether it has
     // yet to read the event or has already acted on it.
     const withdrawn = events.find((logged) => logged.id === event.undoes)!;
-    attention = withdrawn.attention || writtenSince(readings, withdrawn) ? true : null;
+    const kept = events.some(({ kept = {} }) =>
+      Object.values(kept).includes(withdrawn.id),
+    );
+    attention =
+      withdrawn.attention || kept || writtenSince(readings, withdrawn) ? true : null;
   }
   if (attention === null) {
     const candidate: EventRecord = Object.assign({}, event, { attention: true });
@@ -1848,7 +1863,7 @@ export const admitEvents = (
   log: ReadonlyArray<EventRecord>,
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
   options: AdmitEventOptions,
-): Result.Result<ReadonlyArray<EventRecord>, EventRefusedError> => {
+): Result.Result<ReadonlyArray<EventRecord>, RefusedError> => {
   const trial: Array<EventRecord> = [...log];
   const admitted: Array<EventRecord> = [];
   for (const event of events) {

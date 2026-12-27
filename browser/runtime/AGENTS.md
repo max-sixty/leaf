@@ -33,8 +33,8 @@ behind it ends, and an absent value is a missing attribute. The margin departs f
 by design, since a new row fits around the rows already there
 (`annotations/annotation-overlay/margin-layout.js`).
 Checks: `tests/write_watch.js` fails a write that changes nothing, and
-`test_page_fixture_renders` checks every corpus page, its `scroll_findings` failing a
-value a scroll rewrites on every step.
+`tests/e2e/journeys/render-check-fixtures.spec.ts` checks every corpus page, its
+`scrollFindings` failing a value a scroll rewrites on every step.
 
 ### The library of shared web code
 
@@ -71,8 +71,9 @@ actions logged up to the version shown, as `restated` leaves them; a widget in a
 message draws on its whole thread. An unresolved gesture adds only what it decides by
 itself: a thread opened, the user's reply and its wait, a widget's own `awaits`, a
 refused send's words. It never changes where a workflow stands, even as time passes,
-apart from that `awaits` until the server's reading arrives, and on a refusal the
-browser returns to the server's state.
+apart from that `awaits` until the server's reading arrives, though a gesture taken back
+before the server had it goes with the workflow it opens. On a refusal the browser
+returns to the server's state.
 
 A value only one component reads and writes lives in that component's `model`, drawn
 under a key that changes when the value should reset, as the menu's head keeps the line

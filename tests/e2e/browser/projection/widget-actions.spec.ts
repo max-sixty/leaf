@@ -12,7 +12,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,
@@ -20,12 +20,15 @@ import {
   resized,
   roundTrip,
   sending,
+  told,
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
   evaluateProbe,
   painted,
+  REPLY_HOST_PAGE,
+  serveDrift,
   suggestionControl,
   unfoldedButton,
   widgetFixture,
@@ -40,19 +43,6 @@ const widgetActionsInPage = inPage<typeof ProjectionWidgetActions>(
 const widgetVerbsInPage = inPage<typeof WidgetVerbs>("tests/in_page/widget_verbs.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
-);
-
-const DRIFT_PAGE = leafPage(
-  "a page still settling",
-  `
-<h1 id="drift-title">The feeders</h1>
-<lf-drift id="drift-note" offset="120"><strong>Two greys at the north feeder</strong> They came over the fence at a run, took the sunflower hearts from the hanging tray, and were gone again before the camera on the shed had finished waking up.</lf-drift>
-<p id="drift-four">They came back at four and stayed until dusk.</p>
-<p id="drift-week">The baffles went up the following week.</p>
-<p id="drift-seed">Nothing has been at the seed since.</p>
-<p id="drift-count">The count runs again on Sunday.</p>
-<p id="drift-sunday">Sunday is when the tally goes in.</p>
-`,
 );
 
 const TWO_HOLDER_PAGE = leafPage(
@@ -105,35 +95,6 @@ const READ_IDS = [
   "b-p",
   "frame-p",
 ] as const;
-
-/** Serve the drifting note, drawn in its shadow root, staged as `stage` says. */
-function serveDrift(serve: ServeFixture, stage: "deep" | "deep bare") {
-  const flag = { type: "boolean" };
-  return serve(DRIFT_PAGE.replace("<lf-drift id=", `<lf-drift ${stage} id=`), {
-    files: {
-      "page/registry.json": JSON.stringify({
-        "lf-drift": {
-          description: "A note its module moves.",
-          attributes: {
-            properties: {
-              offset: { type: "string" },
-              deep: flag,
-              bare: flag,
-              restated: flag,
-            },
-            required: ["id", "offset"],
-          },
-          content: "markup",
-          shadow: true,
-          verbs: {
-            settle: { unit: "widget", record: { kind: "value", attr: "offset" } },
-          },
-        },
-      }),
-      "page/widgets/lf-drift.js": widgetFixture("drift"),
-    },
-  });
-}
 
 const part = (more: object) => ({
   description: "Part of an owner's layout.",
@@ -689,38 +650,8 @@ test("a throwing settlement still reaches the layer's terminal state", async ({
   page,
   serve,
 }) => {
-  const slot = (outcome: string) => ({
-    description: "One side of a trial.",
-    attributes: { properties: {} },
-    content: "markup",
-    owners: ["lf-trial"],
-    "retired-when": outcome,
-  });
   const served = await serve(TWO_HOLDER_PAGE, {
-    files: {
-      "page/registry.json": JSON.stringify({
-        "lf-trial": {
-          description: "A trial the user settles.",
-          attributes: { properties: {}, required: ["id"] },
-          content: "members",
-          verbatim: true,
-          verbs: {
-            decide: {
-              decides: true,
-              detail: {
-                properties: { outcome: { enum: ["adopt", "shelve"] } },
-                required: ["outcome"],
-              },
-              unit: "widget",
-              withdraws: "shelve",
-            },
-          },
-        },
-        "lf-current": slot("adopt"),
-        "lf-proposed": slot("shelve"),
-      }),
-      "page/widgets/lf-trial.js": widgetFixture("replay-breaking-trial"),
-    },
+    files: trialFamilyFiles("replay-breaking-trial"),
   });
   await postUserEvent(served.baseUrl, {
     kind: "action",
@@ -821,4 +752,199 @@ test("settlement incremental reading matches a fresh reading across decisions, e
       expect(reading.says).not.toContain("old words");
     }
   }
+});
+
+/** The trial family, whose <lf-proposed> two holders own; `module` draws <lf-trial>. */
+function trialFamilyFiles(module = "authored-wrapper"): Record<string, string> {
+  const holder = (outcomes: readonly string[], more?: object) => ({
+    description: "A holder the user settles.",
+    attributes: { properties: {}, required: ["id"] },
+    content: "members",
+    verbatim: true,
+    verbs: {
+      decide: {
+        decides: true,
+        detail: {
+          properties: { outcome: { enum: outcomes }, decision: { type: "string" } },
+          required: ["outcome"],
+        },
+        unit: "widget",
+        ...more,
+      },
+    },
+  });
+  const slot = (owners: readonly string[], outcome: string) => ({
+    description: "One side of a trial.",
+    attributes: { properties: {} },
+    content: "markup",
+    owners,
+    "retired-when": outcome,
+  });
+  return {
+    "page/registry.json": JSON.stringify({
+      "lf-trial": holder(["adopt", "shelve", "pause"], { withdraws: "shelve" }),
+      "lf-pilot": holder(["run", "shelve"]),
+      "lf-current": slot(["lf-trial"], "adopt"),
+      "lf-proposed": slot(["lf-trial", "lf-pilot"], "shelve"),
+    }),
+    "page/widgets/lf-trial.js": widgetFixture(module),
+    "page/widgets/lf-pilot.js": widgetFixture("authored-wrapper"),
+  };
+}
+
+test("a settled third-party holder wears the layer's mark and retires multi-owner slots only when decided", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(TWO_HOLDER_PAGE, {
+    files: trialFamilyFiles(),
+  });
+  await served.postEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    anchor: { element: "th-now", quote: "warmed on every deploy" },
+    text: "Keep watching the current side.",
+  });
+  const proposedComment = await served.postEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    anchor: { element: "th-next", quote: "warmed on the first request" },
+    text: "Keep watching the proposed side.",
+  });
+
+  await test.step("multi-owner slot stays visible and quoted while undecided", async () => {
+    await openPage(page, served.url);
+    await expect(page.locator("#th-cache lf-proposed")).toBeVisible();
+    await expect(await threadHead(page, () => served.readEvents())).not.toHaveAttribute(
+      "data-lf-detached",
+      "",
+    );
+    expect(await painted(page, "lf-mark")).toContain("warmed on every deploy");
+  });
+
+  await test.step("settling retires the slot and detaches its quote without persisting a move", async () => {
+    await served.postEvent({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "th-cache",
+      verb: "decide",
+      detail: { outcome: "shelve" },
+    });
+    await openPage(page, served.url);
+    await expect(page.locator("#th-cache")).toHaveAttribute("data-lf-state", "shelve");
+    await expect(page.locator("#th-cache lf-proposed")).toBeHidden();
+    const proposedHead = (await openPanelThread(page, proposedComment.id)).locator(
+      ".lf-thread-quote-head",
+    );
+    await expect(proposedHead).toHaveAttribute("data-lf-detached", "");
+    expect(await painted(page, "lf-mark")).not.toContain("warmed on the first request");
+    const moved = (await served.readEvents()).filter(
+      (e) =>
+        typeof e["moved"] === "object" &&
+        e["moved"] !== null &&
+        Object.keys(e["moved"]).length > 0,
+    );
+    expect(moved).toEqual([]);
+  });
+
+  await test.step("displacing with a non-settling outcome clears the mark and restores the quote", async () => {
+    await served.postEvent({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "th-cache",
+      verb: "decide",
+      detail: { outcome: "pause" },
+    });
+    await openPage(page, served.url);
+    expect(await page.locator("#th-cache").getAttribute("data-lf-state")).toBeNull();
+    await expect(page.locator("#th-cache lf-proposed")).toBeVisible();
+    const proposedHead = (await openPanelThread(page, proposedComment.id)).locator(
+      ".lf-thread-quote-head",
+    );
+    await expect(proposedHead).not.toHaveAttribute("data-lf-detached", "");
+    expect(await painted(page, "lf-mark")).toContain("warmed on the first request");
+  });
+});
+
+test("a settled holder in a reply joins the panel wearing its mark", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(REPLY_HOST_PAGE, {
+    files: trialFamilyFiles(),
+    events: [
+      {
+        kind: "comment",
+        id: "c-trial",
+        author: "agent",
+        revision: 1,
+        text:
+          "Should the cache warm lazily?\n\n" +
+          '<lf-trial id="rq-cache">\n' +
+          '<lf-current><p id="rq-now">Warm on deploy.</p></lf-current>' +
+          '<lf-proposed><p id="rq-next">Warm on first request.</p></lf-proposed>' +
+          "</lf-trial>",
+      },
+    ],
+  });
+  await served.postEvent({
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget: "rq-cache",
+    verb: "decide",
+    detail: { outcome: "shelve" },
+  });
+
+  await openPage(page, served.url);
+  await openPanelThread(page, "c-trial");
+  await expect(page.locator("#rq-now")).toBeVisible();
+  await expect(page.locator("#rq-cache")).toHaveAttribute("data-lf-state", "shelve");
+  await expect(page.locator("#rq-next")).toBeHidden();
+});
+
+test("withdrawing a custom settlement clears the layer's mark", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(TWO_HOLDER_PAGE, {
+    files: trialFamilyFiles("decision-trial"),
+  });
+  const decision = await served.postEvent({
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget: "th-cache",
+    verb: "decide",
+    detail: { outcome: "shelve", decision: "shelved" },
+  });
+
+  await openPage(page, served.url);
+  await expect(page.locator("#th-cache [data-decision]")).toHaveAttribute(
+    "data-decision",
+    "shelved",
+  );
+  await expect(page.locator("#th-cache")).toHaveAttribute("data-lf-state", "shelve");
+  await expect(page.locator("#th-cache lf-proposed")).toHaveAttribute(
+    "data-lf-retired",
+    "",
+  );
+  await expect(page.locator("#th-cache lf-proposed")).toBeHidden();
+
+  served.appendEvent({ kind: "undo", author: "user", undoes: decision.id });
+  await told(page);
+  await expect(page.locator("#th-cache [data-decision]")).toHaveAttribute(
+    "data-decision",
+    "open",
+  );
+  await expect(page.locator("#th-cache")).not.toHaveAttribute("data-lf-state", /.+/);
+  await expect(page.locator("#th-cache lf-proposed")).not.toHaveAttribute(
+    "data-lf-retired",
+    "",
+  );
+  await expect(page.locator("#th-cache lf-proposed")).toBeVisible();
 });

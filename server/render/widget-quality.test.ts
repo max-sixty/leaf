@@ -1,0 +1,236 @@
+/**
+ * Real-Chromium `package check --render` tests: missing-example advice and
+ * distinct per-layout screens, clean starter widgets, and failing pressed
+ * controls (`press-threw`) while leaving-page controls stay contained.
+ *
+ * @module-tag integration
+ */
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, FileSystem, Path } from "effect";
+import { runMainCli, runProcess } from "../commands/cli-test-helpers";
+import { addTestWidget, WIDGET_FIXTURES } from "../source/journey-test-helpers";
+import { launcher } from "../storage/files";
+
+interface PackageCheckReport {
+  readonly status: number;
+  readonly findings: ReadonlyArray<{
+    readonly code: string;
+    readonly at?: string;
+    readonly severity: string;
+    readonly values: Readonly<Record<string, unknown>>;
+  }>;
+  readonly browser: {
+    readonly asked: ReadonlyArray<string>;
+    readonly ran: ReadonlyArray<string>;
+    readonly browser: string | null;
+    readonly screens?: {
+      readonly directory: string;
+      readonly views: ReadonlyArray<{
+        readonly shows: string;
+        readonly files: ReadonlyArray<string>;
+      }>;
+    };
+  } | null;
+}
+
+const chromiumExecutable = Effect.promise(() =>
+  import("playwright-core").then((pw) => pw.chromium.executablePath()),
+);
+
+const widgetFindings = (
+  pkgDir: string,
+  env: Readonly<Record<string, string | undefined>>,
+) =>
+  Effect.gen(function* () {
+    const ran = yield* runMainCli(["package", "check", pkgDir, "--render"], {
+      env: { ...env },
+    });
+    const report = JSON.parse(ran.stdout) as PackageCheckReport;
+    assert.deepStrictEqual(
+      report.browser?.ran,
+      ["widget quality"],
+      ran.stdout + ran.stderr,
+    );
+    return report.findings;
+  });
+
+describe("render/widget-quality (`package check --render`)", () => {
+  it.live("reports missing-example advice and saves distinct screens per layout", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-screens-" });
+      const pkg = pathService.join(tmp, "package");
+      const drawn = ["lf-first", "lf-second", "lf-third"] as const;
+      for (const widget of ["lf-bare", ...drawn]) {
+        yield* addTestWidget(pkg, widget, true);
+      }
+      const registryPath = pathService.join(pkg, "registry.json");
+      const registry = JSON.parse(yield* fs.readFileString(registryPath)) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      delete registry["lf-bare"]!["example"];
+      yield* fs.writeFileString(registryPath, JSON.stringify(registry));
+
+      const headlessShell = yield* chromiumExecutable;
+      const ran = yield* runProcess(
+        yield* launcher(),
+        ["package", "check", pkg, "--render"],
+        {
+          env: {
+            XDG_STATE_HOME: pathService.join(tmp, "state"),
+            LEAF_BROWSER_EXECUTABLE: headlessShell,
+          },
+        },
+      );
+      assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
+      const report = JSON.parse(ran.stdout) as PackageCheckReport;
+      assert.strictEqual(report.status, 0);
+      assert.isNotNull(report.browser);
+      const screens = report.browser!.screens!;
+      assert.isDefined(screens);
+      assert.deepStrictEqual(
+        {
+          asked: report.browser!.asked,
+          ran: report.browser!.ran,
+          browser: report.browser!.browser,
+        },
+        {
+          asked: ["widget quality"],
+          ran: ["widget quality"],
+          browser: headlessShell,
+        },
+      );
+
+      const shows = new Map<string, string>();
+      for (const view of screens.views) {
+        for (const file of view.files) {
+          shows.set(file, view.shows);
+        }
+      }
+      const actualFiles = (yield* fs.readDirectory(screens.directory)).sort();
+      assert.deepStrictEqual(actualFiles, [...shows.keys()].sort());
+
+      for (const layout of ["column", "workspace"] as const) {
+        const named: Array<string> = [];
+        for (const label of shows.values()) {
+          if (label.endsWith(` the worked examples draw, in the ${layout} layout`)) {
+            for (const match of label.matchAll(/<(lf-[a-z-]+)>/g)) {
+              named.push(match[1]!);
+            }
+          }
+        }
+        assert.deepStrictEqual(
+          named.sort(),
+          [...drawn].sort(),
+          JSON.stringify(screens),
+        );
+      }
+
+      const images = new Set<string>();
+      for (const name of shows.keys()) {
+        const bytes = yield* fs.readFile(pathService.join(screens.directory, name));
+        images.add(Buffer.from(bytes).toString("base64"));
+      }
+      assert.strictEqual(images.size, shows.size);
+      assert.deepStrictEqual(
+        report.findings.map((f) => [f.code, f.at, f.severity]),
+        [["example", "<lf-bare>", "advice"]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("starter widgets from `package init --widget` leave nothing to advise", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-starter-" });
+      const pkg = pathService.join(tmp, "package");
+      const env = {
+        XDG_STATE_HOME: pathService.join(tmp, "state"),
+        LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+      };
+      const init = yield* runMainCli(
+        ["package", "init", pkg, "--widget", "lf-one", "--widget", "lf-two"],
+        { env },
+      );
+      assert.strictEqual(init.exitCode, 0, init.stderr || init.stdout);
+      assert.deepStrictEqual(yield* widgetFindings(pkg, env), []);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("fails controls that throw when pressed without leaving the page", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-press-" });
+      const pkg = pathService.join(tmp, "package");
+      const env = {
+        XDG_STATE_HOME: pathService.join(tmp, "state"),
+        LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+      };
+      const init = yield* runMainCli(
+        [
+          "package",
+          "init",
+          pkg,
+          "--widget",
+          "lf-deletion",
+          "--widget",
+          "lf-leaving",
+          "--widget",
+          "lf-verdict",
+          "--widget",
+          "lf-sound",
+        ],
+        { env },
+      );
+      assert.strictEqual(init.exitCode, 0, init.stderr || init.stdout);
+
+      const verdictPath = pathService.join(pkg, "widgets", "lf-verdict.js");
+      const verdictSource = yield* fs.readFileString(verdictPath);
+      yield* fs.writeFileString(
+        verdictPath,
+        verdictSource.replace("RecordAction.make(", "RecordAction.record("),
+      );
+      yield* fs.writeFileString(
+        pathService.join(pkg, "widgets", "lf-deletion.js"),
+        yield* fs.readFileString(`${WIDGET_FIXTURES}/reasonless-deletion.js`),
+      );
+      yield* fs.writeFileString(
+        pathService.join(pkg, "widgets", "lf-leaving.js"),
+        yield* fs.readFileString(`${WIDGET_FIXTURES}/page-leaving-controls.js`),
+      );
+
+      const findings = yield* widgetFindings(pkg, env);
+      const summary = findings
+        .map((f) => `${f.code}|${f.at ?? ""}|${String(f.values["control"] ?? "")}`)
+        .sort();
+      assert.deepStrictEqual(
+        summary,
+        [
+          "press-threw|<lf-deletion id=deletion>|Reason",
+          "press-threw|<lf-verdict id=verdict>|Yes",
+        ],
+        JSON.stringify(findings),
+      );
+      const reported = new Map(
+        findings.map((f) => [f.at ?? "", String(f.values["text"] ?? "")]),
+      );
+      assert.include(
+        reported.get("<lf-verdict id=verdict>")!,
+        ".record is not a function",
+      );
+      assert.include(
+        reported.get("<lf-deletion id=deletion>")!,
+        'no reason may be "Example"',
+      );
+      assert.isTrue(
+        findings.every((f) => f.severity === "error"),
+        JSON.stringify(findings),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});

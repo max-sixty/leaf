@@ -63,7 +63,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
@@ -72,10 +72,8 @@ import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/tally.js";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import {
-  createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
-  makeSearchIndex,
-  rangeStartNode,
+  searchCounts,
   SearchCountsSchema,
 } from "./search-counts.js";
 
@@ -158,7 +156,7 @@ export const TabFacts = UiAtom.family(
         return {
           panels: panelsIn(key.children).map((node) => {
             const held = readWork(get, node);
-            const items = key.side && held.asks ? held.all : undefined;
+            const items = key.side ? held.all : undefined;
             const first = node.children.find((child) => typeof child !== "string");
             return {
               id: node.attrs.id ?? "",
@@ -207,7 +205,7 @@ export function rowFacts(
           : "";
   return {
     answer,
-    icon: mine ? actionIcon("question") : open ? "waiting" : total ? "check" : null,
+    symbol: mine ? actionSymbol("question") : open ? "waiting" : total ? "check" : null,
     status,
     description: [
       side && group && `${group} group`,
@@ -224,19 +222,18 @@ export function rowFacts(
   };
 }
 
-export const TabSearch = createSearchCountsFamily({
-  name: "TabSearch",
-  ready: (ids: readonly string[]) => ids.length > 0,
-  build: (ids) => {
-    const slots = new Map(ids.map((id, index) => [id, index]));
-    return makeSearchIndex(ids.length, (match) => {
-      for (let at = upFrom(rangeStartNode(match)); at; at = upFrom(at)) {
+export const TabSearch = searchCounts("TabSearch", (ids: readonly string[]) => {
+  const slots = new Map(ids.map((id, index) => [id, index]));
+  return {
+    size: ids.length,
+    slotOf(node) {
+      for (let at = upFrom(node); at; at = upFrom(at)) {
         const slot = slots.get(at.id);
         if (slot !== undefined) return slot;
       }
       return -1;
-    });
-  },
+    },
+  };
 });
 
 const StripRef = Html.ref("Tabs.strip", "div");
@@ -490,12 +487,12 @@ const Tab = (
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
           .children(drawInline(h, row.answer)),
-      row.icon &&
+      row.symbol &&
         h.span
           .class("lf-tab-status")
           .attr("aria-hidden", "true")
           .attr("title", row.status)
-          .children(iconSvg(h, row.icon, "lf-tab-status-icon")),
+          .children(symbolSvg(h, row.symbol, "lf-tab-status-symbol")),
     );
 };
 
@@ -533,21 +530,21 @@ const Bar = (
               "aria-description": row?.description || undefined,
             })
             .children(
-              iconSvg(h, "sidebar", "lf-tabbar-icon"),
+              symbolSvg(h, "sidebar", "lf-tabbar-symbol"),
               panel?.group && h.span.class("lf-tabbar-group").children(panel.group),
               panel?.group &&
                 h.span.class("lf-tabbar-sep").attr("aria-hidden", "true").children("·"),
               h.span.class("lf-tabbar-label").children(panel?.label ?? ""),
-              row?.icon === actionIcon("question") &&
+              row?.symbol === actionSymbol("question") &&
                 h.span
                   .class("lf-tab-status lf-tabbar-question")
                   .attr("aria-hidden", "true")
-                  .children(iconSvg(h, row.icon, "lf-tab-status-icon")),
+                  .children(symbolSvg(h, row.symbol, "lf-tab-status-symbol")),
               panel &&
                 h.span
                   .class("lf-tabbar-count")
                   .children(`${at + 1} / ${panels.length}`),
-              iconSvg(h, "down", "lf-tabbar-chevron"),
+              symbolSvg(h, "down", "lf-tabbar-chevron"),
             ),
       ),
       panels.length > 1 &&

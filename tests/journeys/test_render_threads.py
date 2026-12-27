@@ -18,7 +18,6 @@ from browser.threads import (
 from in_page import render_threads
 from interact_support import (
     append_carried_log_record,
-    append_command,
 )
 from leaf_support import read_events
 from PIL import Image
@@ -304,7 +303,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     expect(viewer).to_be_visible()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     close = viewer.get_by_role("button", name="Close image viewer", exact=True)
-    expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
+    expect(close.locator('svg[data-lf-symbol="cross"]')).to_have_count(1)
     close.click()
     expect(viewer).to_be_hidden()
     expect(media_open).to_be_focused()
@@ -722,8 +721,7 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
                     "anchor": {"element": wid},
                 },
             )
-        append_command(
-            d,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",

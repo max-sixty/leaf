@@ -38,6 +38,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { sameSegments } from "../../readings/resolved-target.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -47,6 +48,7 @@ import {                createStateAtom, readAtom } from "../../base/state-atom.
 import { landAtReading } from "../../dom/focus-layers.js";
 
 
+import { keyLocation } from "../../dom/keyboard/key-location.js";
 
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
@@ -135,6 +137,8 @@ const NONE         = Object.freeze({
 });
 const search = createStateAtom        (NONE);
 
+/** The key scope the search's field names. */
+export const PAGE_SEARCH = "page-search";
 /** Whether page search stands, which takes the floating panel's field. */
 export const pageSearchOpen = (get          ) => pageModeStands(get, "page-search");
 /** The search as widgets read it. Stepping keeps `matches` the same list. */
@@ -172,14 +176,6 @@ const matchRanges = (segments       ) =>
   segments
     .filter(({ start, end }) => end > start)
     .map((segment) => staticRange(segment, segment));
-const sameMatch = (left       , right       ) =>
-  left.length === right.length &&
-  left.every(
-    ({ node, start, end }, index) =>
-      node === right[index] .node &&
-      start === right[index] .start &&
-      end === right[index] .end,
-  );
 
 // Whether any of a match's lines shows, clipped by what clips its own block.
 function matchShows(segments       ) {
@@ -285,13 +281,13 @@ const stepRow = (get          , direction                     )         => ({
   does: runsIf(searchStands(get)),
 });
 // With no search to repeat, the press says so (dom/keyboard/AGENTS.md, "Page grammar").
-const repeatRow = (direction                     )         => ({
+const repeatRow = (get          , direction                     )         => ({
   command: `page.search.${direction}`,
   title: `${direction} match`,
   keys: [direction === "next" ? "n" : "Shift+n"],
   repeat: true,
   travels: true,
-  does: "runs",
+  does: runsIf(!pageSearchOpen(get)),
 });
 const scopes = Atom.make((get)                      => {
   const page           = {
@@ -305,8 +301,8 @@ const scopes = Atom.make((get)                      => {
         ...searchDoor(get),
         touch: { words: "Search page", group: "navigate", retains: true },
       },
-      repeatRow("next"),
-      repeatRow("previous"),
+      repeatRow(get, "next"),
+      repeatRow(get, "previous"),
     ],
   };
   const selecting = pageModeStands(get, "select-mode");
@@ -314,10 +310,13 @@ const scopes = Atom.make((get)                      => {
     return [
       page,
       {
-        scope: "page-search",
-        stands: "over",
+        scope: PAGE_SEARCH,
+        // Every key is the search's while the user is in its field. Once they step out,
+        // the page's keys work, and a box they write in keeps its Enter and Escape.
+        ...(get(keyLocation).on.includes(PAGE_SEARCH)
+          ? { stands: "over", claims: "all" }
+          : { stands: "page" }),
         title: "In page search",
-        claims: "all",
         mode: { says: "In page search", exit: "targeting.back" },
         rows: [
           {
@@ -516,7 +515,7 @@ export class PageFinder extends Context.Service                               ()
         if (!query || !pageSearchOpen(read) || reading === wholePage()) return stood;
         const now = look(query);
         const was = found[active];
-        const at = was ? now.found.findIndex((match) => sameMatch(match, was)) : -1;
+        const at = was ? now.found.findIndex((match) => sameSegments(match, was)) : -1;
         const beside = was
           ? Math.min(active, now.found.length - 1)
           : firstOf(now.found);
@@ -682,7 +681,7 @@ export class PageFinder extends Context.Service                               ()
           const now = refreshed();
           const stood = was.found[was.active];
           const standing = now.found[now.active];
-          if (stood && standing && sameMatch(standing, stood)) accept(now);
+          if (stood && standing && sameSegments(standing, stood)) accept(now);
           else search.set(now);
         },
         repeat: (direction) => {

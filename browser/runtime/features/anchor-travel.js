@@ -725,16 +725,16 @@ function createAnchorTravel({
               named.key,
               mayArrive,
             );
-      const shown = trip ? yield* Effect.promise(() => trip) : undefined;
+      if (trip) yield* Effect.promise(() => trip);
       if (!mayArrive()) return false;
-      const destination = () => fragmentAddress(url.hash, { shown });
+      const destination = () => fragmentAddress(url.hash);
       const landed = yield* arrive(
         () => {
           const address = destination();
           if (!address) return null;
           const focusing =
             address.key != null && address.place
-              ? addressedFocus(address.element, shown ?? address.key)
+              ? addressedFocus(address.element, address.key)
               : (address.place ?? address.element);
           return {
             where: address,
@@ -796,16 +796,14 @@ function createAnchorTravel({
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
         const trip = revealAddressed(source, widget, key, mayArrive);
-        const shown = trip ? yield* Effect.promise(() => trip) : undefined;
+        if (trip) yield* Effect.promise(() => trip);
         if (!mayArrive()) return false;
         source = referencedElement(caller, attribute);
         if (!source) {
           if (missing) notifications.notice(missing);
           return false;
         }
-        const place = (source         ) =>
-          shown === null ? null : addressedElement(source, shown ?? key);
-        const destination = place(source);
+        const destination = addressedElement(source, key);
 
         if (!destination) {
           // An absent address is no destination: keep the departure and its history,
@@ -817,12 +815,12 @@ function createAnchorTravel({
         const arrived = yield* arrive(
           () => {
             const source = referencedElement(caller, attribute);
-            const where = source && place(source);
+            const where = source && addressedElement(source, key);
             if (!source || !where) return null;
             const at = { place: where, element: source };
             return {
               where: at,
-              focus: focus ? addressedFocus(source, shown ?? key) : null,
+              focus: focus ? addressedFocus(source, key) : null,
               scroll: [
                 {
                   at,
@@ -873,13 +871,15 @@ function createAnchorTravel({
       focus = true,
       present = null,
       departure,
-      block = "center",
+      block: asked = "center",
       drawn = false,
     },
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
+    const stays = asked === "start" && destination && alreadyShown(destination);
+    const block = stays ? "nearest" : asked;
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
@@ -917,7 +917,8 @@ function createAnchorTravel({
             ? opening.threadFocusTarget(id, { part, page: true })
             : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
-        return threadLanding(id, target, block, part);
+        const landing = threadLanding(id, target, block, part);
+        return landing && { ...landing, focusVisible: focus === "visible" };
       },
       {
         intent: mayArrive,

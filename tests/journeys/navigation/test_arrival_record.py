@@ -304,7 +304,10 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
     expect(reply).to_have_js_property("value", "Hold")
 
 
-def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser):
+@pytest.mark.parametrize("words_back", [False, True])
+def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(
+    serve, browser, words_back
+):
     """A second revision that reloads the page while the first one's reload is still
     arriving carries what the first owes the user, the words they had selected, rather
     than a reading of the page half put back. Where the words are back first, the second
@@ -324,18 +327,30 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser
     }""")
     selected = page.evaluate("getSelection().toString()")
     assert selected
+
+    def selection_back():
+        page.wait_for_function("t => getSelection().toString() === t", arg=selected)
+
+    fourth = executable_revision(reworded, "fourth")
     held = hold_the_next_documents_widget(page)
     try:
         revise(page, serve, reworded, "third")
         holding(page, held, 1, "the third revision's widget module")
-        stamp_page(serve.page_dir, executable_revision(reworded, "fourth"), "Fourth")
-        birth = page.evaluate("performance.timeOrigin")
-        release(page, held)
-        told(page)
-        if page.evaluate("performance.timeOrigin") == birth:
+        if words_back:
+            release(page, held)
+            selection_back()
+            stamp_page(serve.page_dir, fourth, "Fourth")
+            told(page)
+            expect(
+                page.locator("meta[name=lf-revision][data-lf-runtime]")
+            ).to_have_attribute("content", "3")
             open_latest(page)
+        else:
+            with page.expect_navigation(wait_until="commit"):
+                stamp_page(serve.page_dir, fourth, "Fourth")
+            release(page, held)
         wait_for_revision(page, 4)
-        page.wait_for_function("t => getSelection().toString() === t", arg=selected)
+        selection_back()
     finally:
         release(page, held)
 

@@ -1,5 +1,5 @@
 /* Compiled from thread-walk.ts by build/typescript.mjs; edit that file. */ /* The thread walk, `t` and Shift+`t`: every thread standing on the page and every draft
-   that lights the Leaf icon's dot, in page order, those with no place on the page last. A
+   that lights the icon's dot, in page order, those with no place on the page last. A
    reply or a rewrite is its thread's while that lives, whose stop opens the thread.
 
    A thread's stop opens the thread where it is read. A draft's opens where the draft is
@@ -13,11 +13,11 @@ import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 
 import { holdsDraft } from "../records/comment-field.js";
 import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
-import { engagedAtom } from "../records/editor-sessions.js";
 
 
 
 
+import { standingRepliesAtom } from "../records/thread/focus.js";
 import { threadName } from "../records/thread/messages.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import { standsOnPage } from "../records/thread/replies.js";
@@ -56,7 +56,7 @@ const draftStop = (key        , place                )             => ({
 const stopsAtom = Atom.make((get)                        => {
   const state = get(threadStateAtom);
   const listed = get(draftsAtom);
-  const replies = get(engagedAtom);
+  const replies = get(standingRepliesAtom);
   const drafted = draftedThreads(listed, state);
   const threads = state.collection.threads
     .filter((thread) => standsOnPage(thread, replies, drafted))

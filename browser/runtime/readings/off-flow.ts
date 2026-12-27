@@ -31,9 +31,12 @@
      and away again as its keyboard rises, so the box comes back after each of its scrolls
      until the user's next input. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
-     window's height went, so a turn brings it back from wherever it stands;
-   - a version that carries what a text box the user is typing in stands by out of the
-     window, where the window showed that box before it (features/version-continuity.js).
+     window's height went, so a turn brings it back from wherever it stands.
+
+   A version that lands holds what a surface is about (`subject`) where the user sees it
+   while they are on the surface (reading-place.js, `capturePlace`), and so the surface too.
+   Where that marked no place, the version brings back the box they are typing in
+   (features/version-continuity.js).
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in
@@ -48,9 +51,8 @@
    answers with the landing of the placement that stands it (`standing`), and is
    judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
    altogether. What a scroller inside the surface hides is the browser's to reveal, so
-   the control is measured within the surface's own box. One in a popover opened from the
-   surface, as the comment box's other responses are, stands past that box, so it is
-   measured by itself.
+   the control is measured within the surface's own box. One that stands past that box, as
+   the comment box's other responses do, is measured by itself.
 
    A surface hears no keys of its own. A key reaches it only as what the keyboard makes
    of it, so a page key such as `g` or `j` acts around a surface the user is still
@@ -127,11 +129,17 @@ function follow(
       }
     if (lands) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
-    // By itself rather than within the popover, whose own box can have no height.
+    // By itself where a popover holds it, whose own box can have no height, or where it
+    // is drawn beyond the surface's box, as the comment box's options are.
     const opened = nativeLayerHolding(node);
+    const box = node.getBoundingClientRect();
+    const bounds = surface.getBoundingClientRect();
+    const beyond = box.bottom <= bounds.top || box.top >= bounds.bottom;
     const within =
-      opened && opened !== surface && under(opened, surface) ? node : surface;
-    const cut = cutFrom(node.getBoundingClientRect(), within);
+      beyond || (opened && opened !== surface && under(opened, surface))
+        ? node
+        : surface;
+    const cut = cutFrom(box, within);
     if (cut === 0) return;
     const [carrier] = carriersOf(surface);
     if (caret && carrier && cut !== null) moveScrollerBy(carrier, cut);
@@ -195,6 +203,9 @@ const floatingHolder = (node: Element) =>
 // The box the user sees of the surface floating over the page that holds `node`, or
 // null where none does.
 export const floatingBox = (node: Element) => floatingHolder(node)?.box() ?? null;
+
+// What in the page that surface is about, or null where it is about nothing drawn there.
+export const subjectOf = (node: Element) => floatingHolder(node)?.subject() ?? null;
 
 // The placement about to stand the surface floating over the page that holds `node`, or
 // null where it stands.

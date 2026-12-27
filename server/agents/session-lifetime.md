@@ -11,7 +11,8 @@ each part works.
 One lifecycle record per session (`schemas.ts`) holds its **owner**, its current
 **generation** and its latest **turn**. A claim names a generation. A prompt or a claim
 after the session ended starts a new one, a resume can take up the one it left, and a
-session that another's conversation is moved to starts with its pages ("Serving again").
+session that carries on from another, as after `/clear`, starts with its pages ("Serving
+again").
 The owner is what keeps the session alive: a process, or something that outlives one,
 such as a background job's record or a desktop chat (`ownerLives`). When a harness
 process exits, or says it has ended a session it owned, that session ends.
@@ -35,7 +36,7 @@ than reading its stamps. Whether a turn is running now is `claimantTurn`'s to sa
 
 A page has at most one **claim** (`claims.ts`), which names the session and generation
 that receive its input. `leaf server start` from an agent harness, `leaf page claim`,
-the prompt hook and the start hook of a session that a conversation was moved to publish
+the prompt hook and the start hook of a session that carries on from another publish
 one. It stops counting when the page is closed or released, another session claims the
 page, or its generation or owner ends. Ending a generation is one write to the session's
 record, so it ends every claim the session holds without touching a page. A page with a
@@ -96,7 +97,7 @@ listing that this page's own server publishes (`serving/listing-publisher.ts`).
 An update is one input the user hands over, such as a message or an answer on a widget.
 Each has a **workflow**, which says how far its delivery has got, and may open a
 **task**, which says who must act on it next. The agent also opens tasks of its own
-(both in `records/tasks-workflows.ts`). A task stays owed across turns and session
+(in `records/workflows.ts` and `records/tasks.ts`). A task stays owed across turns and session
 endings. An answer settles one that an update opened, and a terminal `task_status` ends
 one of the agent's own.
 
@@ -148,7 +149,10 @@ updates that the session holding the page before took and left unanswered.
   starts and, in place of the last, as each run settles.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
-  over the input before the turn's first model step.
+  over the input before the turn's first model step. The address it sends to belongs to
+  Antigravity's process, which gives it to the agent's commands and not to hooks. So the
+  first prompt after a restart asks the agent to run `leaf server start`, which records the
+  new one. It asks once for each restart, whether or not the user allows the command.
 - **Codex**: the adapter (`codex-adapter.ts`), a detached process, one for each Codex
   session. It queues a pointer to the delivery as the session's next message. It lasts
   as long as the session holds a page, whatever the pages' status, because Codex's
@@ -230,6 +234,16 @@ session by that word where its SessionEnd hasn't reached Leaf yet, so the two ca
 in either order. A copy, such as a fork of a session that goes on running, has no such
 record and takes nothing. The agent hears of a page the hook couldn't take.
 
+`/clear` on Claude Code also ends the session and starts another, in the same process,
+and the new one's start hook takes the pages the same way. Claude Code names the session
+it cleared only as that one ends, so Leaf's module passes the name on (`LEAF_CLEARED`).
+Where another terminal has since resumed the cleared session, its pages stay there.
+
+A session whose page a start takes, whether after a clear, a move or a resume, lists that
+page in its own state (`movedPages`). When it's resumed, it takes back each page it
+lists whose holder has ended, and the page leaves its list only once taken. A page that
+another running session holds stays there.
+
 Before it opens the turn, the prompt hook takes back and serves each such page that
 isn't up, as where no start hook ran or a start was refused. The agent hears only of a
 page whose start was refused then. A start still under way when the hook must end goes
@@ -254,7 +268,7 @@ of its pages. A nudge that fails after it was sent is retried with a growing del
 then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
-out, after a resume until the first prompt starts a watch, and where the user
+out, after a resume or a clear until the first prompt starts a watch, and where the user
 interrupted the turn in which the session claimed its first page, since the watch that
 started with that turn found no page and exited. The adapter and the host open turns
 themselves and take none.
@@ -289,8 +303,10 @@ and its services stay as they were.
 ### Which Leaf runs a session
 
 Several copies of Leaf can run on one machine and share its state. A session's hooks,
-watch and bare `leaf` commands run the copy its harness loaded. A checkout's `bin/leaf`
-runs that checkout, still for the session its environment names.
+watch and bare `leaf` commands run the copy its harness loaded. In Claude Code the hooks
+module puts that copy's `bin/` first on the session's `PATH`, ahead of the `bin/` of any
+other copy that the session inherited. A checkout's `bin/leaf` runs that checkout, still
+for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.
@@ -350,7 +366,9 @@ that runs on a page, such as the first after the agent installs Bun. A failure o
 follower, the process that lists the session's pages above the prompt, does the same
 (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for a package that
 broke, pauses nothing: the hooks and watch skip it, and the prompt hook names it to the
-agent. A `leaf wait` given that page, or left with no other, refuses with its repair.
+agent. An unreadable page folder (`PermissionDenied`) is skipped per claim when listing
+a session's pages so it never blocks or hides the session's other pages. A `leaf wait`
+given that page, or left with no other, refuses with its repair.
 
 ### A session's files
 
@@ -386,7 +404,7 @@ Then locks are taken in this order, and nothing is taken under the last:
 1. the page's serving lock (`acquireServing`). Whatever changes the page's server or the
    session holding the page takes it before reading the state it decides from, and keeps
    it until the change is complete, so a second change starts from what the first left.
-   The process it starts holds the lock too, until it is serving or has exited, so a
+   The process it starts holds the lock too, until it is serving or has refused, so a
    start whose starter was killed or left at its deadline is still the only change under
    way;
 2. the page lock, for `page init` and for a command that checks the page and then

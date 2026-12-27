@@ -1,60 +1,14 @@
-/* What a new version of a long text document's text changes in its rows: which rows
-   give way to which new ones (`changes`), and the keyed rows and runs the view draws
-   for it (`relist`), so a line the text leaves keeps its row and its node. */
+/* What a new version of a long text document's text changes in its rows: the
+   keyed rows and runs the view draws for it (`relist`), so a line the text leaves keeps
+   its row and its node. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { changes, relist } from "../../packages/default/widgets/lf-text-document.js";
+import { relist } from "../../packages/default/widgets/lf-text-document.js";
 
-/** Lines ending in a newline each, as a text ending in one is read. */
-const lines = (/** @type {string[]} */ text) => ({
-  text,
-  endings: text.map(() => "\n"),
-});
 const numbered = (count, word = "line") =>
   Array.from({ length: count }, (_, at) => `${word} ${at}`);
-
-test("added and removed rows give way where they stand", () => {
-  assert.deepEqual(changes(lines(["a", "b", "c"]), lines(["new", "a", "b", "c"])), [
-    { at: 0, removed: 0, to: 0, added: 1 },
-  ]);
-  assert.deepEqual(changes(lines(["a", "b", "c"]), lines(["a", "c"])), [
-    { at: 1, removed: 1, to: 1, added: 0 },
-  ]);
-  assert.deepEqual(changes(lines(["a", "b"]), lines(["a", "b"])), []);
-});
-
-test("a run of rows replaced by others is one change, however many it adds", () => {
-  assert.deepEqual(changes(lines(["a", "b", "c", "d"]), lines(["a", "B", "C", "d"])), [
-    { at: 1, removed: 2, to: 1, added: 2 },
-  ]);
-  assert.deepEqual(changes(lines(["a", "b", "c"]), lines(["a", "X", "Y", "c"])), [
-    { at: 1, removed: 1, to: 1, added: 2 },
-  ]);
-  // Changes apart stay apart, so each touches only its own rows.
-  assert.deepEqual(changes(lines(["a", "b", "c"]), lines(["new", "a", "B", "c"])), [
-    { at: 0, removed: 0, to: 0, added: 1 },
-    { at: 1, removed: 1, to: 2, added: 1 },
-  ]);
-});
-
-test("a row whose ending changes is a changed row", () => {
-  const before = { text: ["a", "b"], endings: ["\n", "\n"] };
-  const after = { text: ["a", "b"], endings: ["\r\n", "\n"] };
-  assert.deepEqual(changes(before, after), [{ at: 0, removed: 1, to: 0, added: 1 }]);
-});
-
-test("a rewrite past the walk's cap gives up rather than walk every line", () => {
-  const before = lines(numbered(2_000));
-  assert.equal(changes(before, lines(numbered(1_500, "rewritten"))), null);
-  // A few edits across the same text are well within it.
-  const edited = before.text.map((line, at) => (at % 500 ? line : `${line} edited`));
-  assert.deepEqual(
-    changes(before, lines(edited)),
-    [0, 500, 1_000, 1_500].map((at) => ({ at, removed: 1, to: at, added: 1 })),
-  );
-});
 
 const EMPTY = { runs: [], made: 0 };
 /** The listing of `text` drawn after the listings of each text before it. */
@@ -98,6 +52,28 @@ test("a line a new text leaves keeps its row, and an edited line its row's key",
   // the run itself.
   assert.equal(after.runs[0].key, before.runs[0].key);
   assert.equal(relist(after, "new\na\nB\nc\n").runs[0], after.runs[0]);
+});
+
+/** Where each of `after`'s rows comes from: a row of `before` as it was (`2`), that row
+ *  with new words (`2*`), or no row (`+`). */
+const from = (/** @type {string} */ before, /** @type {string} */ after) => {
+  const held = listed(before);
+  const rows = rowsOf(held);
+  return rowsOf(relist(held, after))
+    .map((row) => {
+      const at = rows.findIndex(({ key }) => key === row.key);
+      return at < 0 ? "+" : rows[at] === row ? `${at}` : `${at}*`;
+    })
+    .join(" ");
+};
+
+test("a replaced run of rows gives way in order, and changes apart stay apart", () => {
+  assert.equal(from("a\nb\nc\n", "a\nc\n"), "0 2");
+  assert.equal(from("a\nb\nc\nd\n", "a\nB\nC\nd\n"), "0 1* 2* 3");
+  assert.equal(from("a\nb\nc\n", "a\nX\nY\nc\n"), "0 1* + 2");
+  assert.equal(from("a\nb\nc\n", "new\na\nB\nc\n"), "+ 0 1* 2");
+  // A row whose ending changes is a changed row.
+  assert.equal(from("a\nb\n", "a\r\nb\n"), "0* 1");
 });
 
 test("lines added at a run's edge stand in runs of their own, moving no row", () => {

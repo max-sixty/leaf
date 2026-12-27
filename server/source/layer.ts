@@ -33,7 +33,6 @@ import {
   pluginRoot,
   statIfExists,
 } from "../storage/files";
-import { canonicalJsonString } from "../storage/records";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
@@ -246,7 +245,7 @@ export const writeLayerRecord = Effect.fn("layer.writeLayerRecord")(function* (
   const pathService = yield* Path.Path;
   const target = pathService.join(pageDir, LAYER_FILE);
   const encoded = new TextEncoder().encode(
-    `${canonicalJsonString({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
+    `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
   );
   yield* atomicReplaceFiles([{ path: target, data: encoded }]);
 });
@@ -994,7 +993,10 @@ export const orLayerUnavailable = <A, E, R>(
   read: Effect.Effect<A, E | RefusedError, R>,
 ) =>
   Effect.mapError(read, (error) =>
-    error instanceof RefusedError ? wrapLayerUnavailable(error.reason) : error,
+    error instanceof RefusedError &&
+    !error.findings?.some((f) => f.code === "layer-unavailable")
+      ? wrapLayerUnavailable(error.reason)
+      : error,
   );
 
 /**

@@ -18,7 +18,7 @@ runtime logged to the page. A state that holds its widgets (`State.upgraded`) is
 refused there too, since WebDriver holds no request.
 """
 
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,13 +29,13 @@ from playwright.sync_api import Page
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.remote.webdriver import WebDriver
 
-from leaf.pages.render_check.scheme import collect_page_errors
 from leaf_dev import ios_safari
 from leaf_dev.arms import Arm, arm_source
 from leaf_dev.browser import Window, load, settle, slow_cpu, tab
 from leaf_dev.main_thread import SCRIPT as MAIN_THREAD_SCRIPT
 from leaf_dev.main_thread import reading as main_thread_reading
 from leaf_dev.page_io import read_events
+from leaf_dev.render_probes import collect_page_errors
 from leaf_dev.serving import served_page, serving_source
 from leaf_dev.startup import layout_shifts_reading, observe_startup, startup_reading
 from leaf_dev.states import State
@@ -80,9 +80,7 @@ def visits(
     read: Callable[[str, Visit], None],
     motion: str = "reduce",
     scale: int = 1,
-    log: Path | None = None,
     authored: bool = False,
-    steps: Sequence[tuple[str, Callable[[Page], object]]] = (),
     run: Callable[[Page], object] | None = None,
     record: Callable[[Page, str], AbstractContextManager] | None = None,
     throttle: float | None = None,
@@ -92,18 +90,18 @@ def visits(
     open until the block ends.
 
     `source` is an authored page, served from the arm (the base's own copy when
-    `authored`, `arm_source`, with `log`'s events admitted), or a URL, opened as it
+    `authored`, `arm_source`), or a URL, opened as it
     is, whose messages the visit leaves unread, since a user may be reading there. The
     tab opens in `window` and `scheme`, at `scale` device pixels to a CSS pixel and with
-    `motion`, unless `browser` is the simulator's Safari. After the state's input, each
-    of `steps` runs, then `run`, whose return is the reading's `result`, and once the
+    `motion`, unless `browser` is the simulator's Safari. After the state's input, `run`
+    runs, whose return is the reading's `result`, and once the
     page has settled, `read(arm, visit)`. `record(page, arm)` wraps the interaction once
     the page is ready when the visit runs inputs or `run`, or wraps from before
     navigation when neither is given so startup itself is recorded; `throttle` slows
     Chromium's CPU from before the page loads."""
     ios = isinstance(browser, WebDriver)
     leaf = not isinstance(source, str)
-    inputs = [*([(state.name, state.drive)] if state.drive else []), *steps]
+    inputs = [(state.name, state.drive)] if state.drive else []
     refusal = None
     if ios and (inputs or run):
         refusal = (
@@ -129,7 +127,7 @@ def visits(
             else:
                 page_source = arm_source(arms, arm, source, authored=authored)
                 address = held.enter_context(
-                    serving_source(version.directory, page_source, scratch / arm, log)
+                    serving_source(version.directory, page_source, scratch / arm)
                 )
             visit.doing = "open"
             if ios:

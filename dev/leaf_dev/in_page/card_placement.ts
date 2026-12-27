@@ -1,5 +1,5 @@
 /* Where `leaf-dev placement cards` aims in a case, and what the tab shows once the
-   case's card or comment box has opened (commands/placement/cards.py). */
+   case's card or comment box has opened (dev/ts/commands/_placement/cards.ts). */
 import {
   cardMeasure,
   cardMinimum,
@@ -128,4 +128,34 @@ export function read(selector: string, subject: string, quote: string | null) {
     block: box(block?.getBoundingClientRect()),
     quote: words,
   };
+}
+
+/** Whether either a margin thread card or the panel's open thread view is shown. */
+export function openThread(): boolean {
+  return Boolean(
+    document.querySelector(".lf-margin-preview:not([hidden])") ??
+    document.activeElement?.closest(".lf-fp-opened"),
+  );
+}
+
+/** Whether `words` appears in a visible message inside the open margin card transcript. */
+export function answerShown(words: string): boolean {
+  const transcript = document.querySelector(".lf-margin-preview .lf-thread-transcript");
+  const message =
+    transcript &&
+    [...transcript.querySelectorAll(".lf-msg")].find((n) =>
+      (n.textContent ?? "").includes(words),
+    );
+  if (!transcript || !message?.checkVisibility()) return false;
+  const shown = transcript.getBoundingClientRect();
+  const box = message.getBoundingClientRect();
+  return box.top < shown.bottom && box.bottom > shown.top;
+}
+
+/** Scroll a margin marker into the upper third of the window if it is off-screen. */
+export function scrollMarkerIntoView(marker: Element): void {
+  const b = marker.getBoundingClientRect();
+  if (b.top < 0 || b.bottom > innerHeight) {
+    scrollBy(0, b.top - innerHeight / 3);
+  }
 }

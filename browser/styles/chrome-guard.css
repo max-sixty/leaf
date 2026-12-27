@@ -1,8 +1,8 @@
 /* The page's own rules stop at what Leaf draws, unless they mean to reach it: Leaf's
-   chrome (`.lf-chrome`), and inside the page the icons, native controls, disclosures
+   chrome (`.lf-chrome`), and inside the page the symbols, native controls, disclosures
    and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
    one is, so a rule it writes for its own `button` or `summary` would otherwise dress
-   each of Leaf's too: a filled, padded button face turns a quiet icon button into a
+   each of Leaf's too: a filled, padded button face turns a quiet symbol button into a
    solid block, a page's margin on `details` pulls each file of a patch apart, and a
    page's font sets the panel's. Here these elements roll their properties back to the
    layered cascade (Leaf's faces in shadow.css and base.css), and the chrome's own rules
@@ -17,9 +17,9 @@
    controls, such as a contents link or a filter's row, wear only a class of Leaf's own,
    because `.lf-ui` would keep their words out of a quote (readings/passages.js).
 
-   On an icon in the page, and on the shapes in it, it weighs an id, which the unmatched
+   On a symbol in the page, and on the shapes in it, it weighs an id, which the unmatched
    `#\#` gives it, since a page scopes the rules for its own drawings to what holds them
-   (`.story svg`, `#story path`) and a Leaf control can stand there too. An icon the
+   (`.story svg`, `#story path`) and a Leaf control can stand there too. A symbol the
    page's own widget draws wears the page's class and takes the page's rules.
 
    What reaches past it on purpose: tokens, on `:root` or on one of the chrome's public
@@ -55,8 +55,8 @@
   [class^="lf-"],
   [class*=" lf-"]
 ),
-svg[data-lf-icon][class^="lf-"]:not(.lf-chrome *, #\#),
-svg[data-lf-icon][class^="lf-"]:not(.lf-chrome *, #\#) * {
+svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#),
+svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#) * {
   all: revert-layer;
 }
 /* Chromium 152, which Antigravity Desktop embeds, crashes its renderer when it

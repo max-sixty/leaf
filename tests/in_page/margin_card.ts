@@ -1,4 +1,4 @@
-/* What tests/browser/margin/test_card_reply.py does inside the page: reading the
+/* What tests/e2e/browser/margin/card-reply.spec.ts does inside the page: reading the
    margin card's scroller and the room it may take, and failing its reply box. */
 import {
   effectiveScroller,

@@ -36,12 +36,8 @@ export const pageExportCommand = resultCommand(
     version: Flag.Int("version").pipe(
       Flag.withSchema(PositiveInt),
       Flag.optional,
-      Flag.withDescription("The stamped version to export (default: latest)."),
-    ),
-    draft: Flag.Boolean("draft").pipe(
-      Flag.withDefault(false),
       Flag.withDescription(
-        "Export the saved source, as the page now shows it, without stamping it; a save not yet live goes live.",
+        "The stamped version to export (default: the saved source, as the page now shows it; a save not yet live goes live).",
       ),
     ),
     runtime: Flag.Boolean("runtime").pipe(
@@ -52,24 +48,23 @@ export const pageExportCommand = resultCommand(
     ),
   },
   PageExportResultSchema,
-  ({ draft, out, page, runtime, version }) =>
+  ({ out, page, runtime, version }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
       return yield* cmdExport(pageDir, out, {
         version: Option.getOrUndefined(version),
-        draft,
         runtime,
       });
     }).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   Command.withShortDescription("Export a page to one HTML file that opens offline."),
   Command.withDescription(
-    "Export a stamped version or the saved source to one HTML file that opens offline.\n\n" +
-      "Exports the latest stamped version, which lacks anything saved since, unless --version or --draft says otherwise. The file shows the page with the decisions recorded on its widgets, and none of the conversation: no threads, tasks or version notes. The host's browser draws it once and it holds no script, so its widgets don't respond, and every tab and card is shown, one after another. With --runtime they respond, and no browser is needed.",
+    "Export the page to one HTML file that opens offline.\n\n" +
+      "The file shows the page with the decisions recorded on its widgets, and none of the conversation: no threads, tasks or version notes. The host's browser draws it once and it holds no script, so its widgets don't respond, and every tab and card is shown, one after another. With --runtime they respond, and no browser is needed.",
   ),
 );
 
-const PageInitResultSchema = Schema.Struct({
+export const PageInitResultSchema = Schema.Struct({
   user_instructions: Schema.optionalKey(Schema.String),
   page: Schema.String,
   packages: Schema.optionalKey(Schema.Array(Schema.String)),

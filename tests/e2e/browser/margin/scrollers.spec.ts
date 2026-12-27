@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as MarginScrollers from "../../../in_page/margin_scrollers.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
+import { PANEL_PAGE } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -24,6 +24,7 @@ import {
   expectNear,
   FOLLOWER_MARK,
   openNewPage,
+  PANE_PIN_PAGE,
   readEdges,
   rectsMeet,
   rowFor,
@@ -46,15 +47,6 @@ type NonlinearWin = Window & {
   __nonlinear: { host: HTMLElement; position: string };
 };
 
-const PANE_PIN_PAGE = leafPage(
-  "a pin in a pane",
-  `<div id="pin-split"><lf-pane id="pin-pane" label="Findings"><div>
-    <div style="height: 200px"></div><p id="pane-top">The first finding, commented on.</p>
-    <div style="height: 1600px"></div><p id="pane-end">The last finding.</p>
-  </div></lf-pane><lf-pane id="other-pane" label="Notes"><div><p>Notes.</p></div></lf-pane></div>`,
-  { head: regionsSideBySide("pin-split"), layout: "workspace" },
-);
-
 const SCALED_DECK_PAGE = leafPage(
   "a scaled deck",
   '<h1>Deck</h1><div style="position: relative; height: 480px">' +
@@ -64,6 +56,19 @@ const SCALED_DECK_PAGE = leafPage(
     `Words on a slide the deck has translated and scaled to fit its stage.${"<br>A further line of the slide's notes.".repeat(30)}` +
     '</div><pre id="command"><code>pnpm run test:e2e tests/e2e/browser/margin/scrollers.spec.ts</code></pre></div></div>' +
     "<p>Prose after the deck, so the page scrolls.</p>".repeat(40),
+);
+
+const WIDENED_TABLE_PAGE = leafPage(
+  "a widened table",
+  "<h1>Seats</h1><p>A paragraph at the measure, long enough to fill the column it " +
+    "stands in from one edge to the other.</p>" +
+    '<table id="grid" data-width="wide"><thead><tr><th></th><th>Caret elsewhere</th>' +
+    "<th>Caret in the field</th></tr></thead><tbody>" +
+    ("<tr><th>No view open</th><td>The field's placeholder says it, in place of the " +
+      "agent's status, for as long as the walk stands there.</td><td>The line over the " +
+      "field says it. It takes its own room in the panel, so it covers nothing.</td></tr>") +
+    '<tr><th>Command</th><td colspan="2"><pre id="command"><code>pnpm run test:e2e</code></pre></td></tr>' +
+    `</tbody></table>${"<p>Prose after the table, so the page scrolls.</p>".repeat(40)}`,
 );
 
 const listing = (
@@ -523,6 +528,58 @@ test(
     expect(scrolled.shown).toBe(true);
     expectNear(scrolled.offset, before.offset, 1, { before, scrolled });
     await outlineAndCopyStandOn(page, page.locator("#words"), "#words");
+  },
+);
+
+test(
+  "marks stand on a widened table in every engine",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(WIDENED_TABLE_PAGE, {
+      events: [commentOn("grid", undefined, "Caret in the field")],
+    });
+    await openPage(page, served.url);
+    await resized(page, 1728, 999);
+    await marginsLaidOut(page);
+    const header = page.locator("#grid thead th").nth(2);
+    const read = async () => {
+      const [pin, words] = await Promise.all([
+        page.locator(".lf-margin-cluster").boundingBox(),
+        header.boundingBox(),
+      ]);
+      return { x: pin!.x - words!.x, y: pin!.y - words!.y, words: words! };
+    };
+    const before = await read();
+    expect(before.x).toBeGreaterThanOrEqual(0);
+    expect(before.x).toBeLessThanOrEqual(before.words.width);
+    await page.evaluate(() => document.scrollingElement!.scrollBy(0, 120));
+    await marginsLaidOut(page);
+    const after = await read();
+    expectNear(after.words.y, before.words.y - 120, 1, after);
+    expectNear(after.x, before.x, 1, { before, after });
+    expectNear(after.y, before.y, 1, { before, after });
+    await outlineAndCopyStandOn(page, header, "#grid");
+  },
+);
+
+test(
+  "rows follow a pane and a shadow scroller in every engine",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANE_PIN_PAGE, { events: [commentOn("pane-top")] });
+    await openBoundedPane(page, served.url);
+    await marginScrollers.call("offerDeepInPane", page);
+    await marginsLaidOut(page);
+    const before = await marginScrollers.call("paneAndDeep", page);
+    await page.evaluate(() => {
+      document.querySelector("#pin-pane > div")!.scrollTop = 40;
+      (window as unknown as DeepWin).__deep.inner.scrollTop = 20;
+    });
+    await rendered(page);
+    const after = await marginScrollers.call("paneAndDeep", page);
+    expect([before.shown, after.shown]).toEqual([true, true]);
+    expectNear(after.pane, before.pane, 1, { before, after });
+    expectNear(after.deep, before.deep, 1, { before, after });
   },
 );
 

@@ -7,7 +7,7 @@ from interact_support import (
     COMPOSITE_TIMEOUT,
     wait_for,
 )
-from journeys.test_render_export import requested_documents
+from leaf_support import parse_events
 from playwright.sync_api import expect
 from render_harness import (
     is_problem,
@@ -16,14 +16,32 @@ from render_harness import (
     sending,
 )
 
-from leaf.base import server as server_model
-from leaf.source.render_probes import HANDOVER_DEADLINE_MS
+from leaf_dev.page_io import running_server
+from leaf_dev.render_probes import HANDOVER_DEADLINE_MS
 
 from ..journeys.test_render_export import (  # noqa: F401
     preview_slot_fixture,
     served_preview_fixture,
     watched_preview_fixture,
 )
+
+
+def requested_documents(page):
+    """Record each document the page's main frame requests, in order.
+
+    A reload is a document request. `framenavigated` would also count the address the
+    bootstrap rewrites in place with `history.replaceState`, which loads nothing.
+    """
+    documents = []
+    page.on(
+        "request",
+        lambda request: (
+            documents.append(request.url)
+            if request.is_navigation_request() and request.frame == page.main_frame
+            else None
+        ),
+    )
+    return documents
 
 
 def test_preview_watches_source_without_losing_user_state(browser, watched_preview):
@@ -36,7 +54,7 @@ def test_preview_watches_source_without_losing_user_state(browser, watched_previ
         page.locator("#opt-shim .lf-pick").click()
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
     feedback = (directory / "events.jsonl").read_bytes()
-    assert b'"kind": "action"' in feedback
+    assert any(event.get("kind") == "action" for event in parse_events(feedback))
     inode = (directory / "events.jsonl").stat().st_ino
 
     # A source edit leaves the server up, so it is not a restart span: the tab takes
@@ -224,7 +242,7 @@ def test_a_service_that_goes_away_mid_start_says_only_that_and_comes_back(
         assert [error for error in errors if is_problem(error, vanished)], errors
         # The page's own recovery is bounded; the re-vendor ahead of it is not.
         wait_for(
-            lambda: server_model.running_server(directory),
+            lambda: running_server(directory),
             bool,
             failure="the preview did not bring its service back",
             timeout=COMPOSITE_TIMEOUT,

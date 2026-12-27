@@ -38,7 +38,7 @@ import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import { iconSvg } from "../lib/icon-paths.js";
+import { symbolSvg } from "../lib/symbols.js";
 import { drawInline } from "../lib/inline.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
@@ -633,8 +633,8 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
   h.span
     .class("lf-row-lead")
     .children(
-      action.icon
-        ? iconSvg(h, action.icon, "lf-margin-kind")
+      action.symbol
+        ? symbolSvg(h, action.symbol, "lf-margin-kind")
         : h.span.class("lf-margin-kind").children(action.glyph),
     ),
   h.span

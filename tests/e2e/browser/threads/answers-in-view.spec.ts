@@ -1,10 +1,12 @@
-/** An answer to the user's own message in a thread drawn in the page arrives where they
- *  can read it, clear of Leaf's toolbar. */
+/** An answer to the user's own message arrives where they can read it: in the page clear
+ *  of Leaf's toolbar, and in the floating panel within its view. */
 import type { Locator, Page } from "playwright/test";
-import { writeField } from "../../harness/actions.ts";
+import { pageComment, selectionField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   openPage,
+  panelSettled,
   rendered,
   scrollSettled,
   sending,
@@ -12,7 +14,7 @@ import {
 } from "../../harness/waits.ts";
 import { clearOfThePanel } from "../drafts/helpers.ts";
 import { wheelStep } from "../margin/helpers.ts";
-import { appendAgentReply, longDiffThread } from "./support.ts";
+import { appendAgentReply, byEvent, longDiffThread } from "./support.ts";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -150,3 +152,91 @@ test("an answer with room for it moves only what follows it", async ({
   await rendered(page);
   expect(await scrollTop(page)).toBe(before);
 });
+
+const PHONE = { width: 390, height: 844 };
+const VIEW = ".lf-fp-view";
+
+/** Send `words` from the box the caret stands in, and settle the panel on its thread. */
+async function sends(page: Page, box: Locator, words: string) {
+  await writeField(box, words);
+  await sending(page, "the message", () => page.keyboard.press("ControlOrMeta+Enter"));
+  await panelSettled(page, true, "thread");
+}
+
+/** Send a first comment that opens its thread in the panel: on a phone about words midway
+ *  down the window, and in a wide window about the page. Returns the thread's id. */
+async function commentInPanel(page: Page, served: ServedPage, phone: boolean) {
+  let box: Locator;
+  if (phone) {
+    await page.setViewportSize(PHONE);
+    await openPage(page, served.url);
+    await page.locator("#p20").evaluate((node) => {
+      scrollBy(0, node.getBoundingClientRect().top - innerHeight / 2 + 40);
+      const words = node.firstChild!;
+      getSelection()!.setBaseAndExtent(words, 0, words, "Paragraph 20.".length);
+    });
+    await selectionField(page).click();
+    box = page.locator(".lf-anchored-comment-box leaf-text");
+  } else {
+    await openPage(page, served.url);
+    box = await pageComment(page);
+  }
+  await sends(page, box, "Is this one right?");
+  const sent = (await served.readEvents()).findLast(({ kind }) => kind === "comment")!;
+  return sent.id as string;
+}
+
+/** Answer `id` in `count` lines. Returns how far the answer's head stands below the top of
+ *  the panel's view, and its foot above the view's. */
+async function answered(page: Page, served: ServedPage, id: string, count: number) {
+  const { id: answer } = appendAgentReply(served, id, lines(count), { responds: id });
+  await told(page);
+  await panelSettled(page, true, "thread");
+  return byEvent(page.locator(VIEW), answer).evaluate((node, selector) => {
+    const view = node.closest(selector)!.getBoundingClientRect();
+    const { top, bottom } = node.getBoundingClientRect();
+    return { head: Math.round(top - view.top), foot: Math.round(view.bottom - bottom) };
+  }, VIEW);
+}
+
+for (const phone of [true, false])
+  test(
+    `an answer in the panel shows whole, or from its beginning, ${phone ? "on a phone" : "in a wide window"}`,
+    { tag: ["@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(LONG_PAGE);
+      const id = await commentInPanel(page, served, phone);
+      if (phone) {
+        // It fits the view alone, though not under the quotation and the question.
+        const whole = await answered(page, served, id, 10);
+        expect(whole.head).toBeGreaterThanOrEqual(0);
+        expect(whole.foot).toBeGreaterThanOrEqual(0);
+        await sends(page, page.locator(".lf-fp-field leaf-text"), "And the next one?");
+      }
+      const long = await answered(page, served, id, 60);
+      expect(long.foot).toBeLessThan(0);
+      expect(long.head).toBeGreaterThanOrEqual(0);
+      expect(long.head).toBeLessThan(24);
+    },
+  );
+
+test(
+  "an answer in the panel moves nothing once the user has scrolled its thread",
+  { tag: ["@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const id = await commentInPanel(page, served, true);
+    await answered(page, served, id, 30);
+    await sends(page, page.locator(".lf-fp-field leaf-text"), "And the next one?");
+    const view = page.locator(VIEW);
+    const scrolled = () => view.evaluate(({ scrollTop }) => scrollTop);
+    const sent = await scrolled();
+    await view.hover();
+    await page.mouse.wheel(0, -120);
+    await expect.poll(scrolled).toBeLessThan(sent);
+    await scrollSettled(page, VIEW);
+    const before = await scrolled();
+    await answered(page, served, id, 6);
+    expect(await scrolled()).toBe(before);
+  },
+);

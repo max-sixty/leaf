@@ -961,9 +961,10 @@ const bundles = {
   // Plot goes in, since an author writes the chart in Plot's own API.
   //
   // Which channels a tip says, how its `format` words each, and the lines it says
-  // them in are decided inside Plot's tip mark, by functions Plot doesn't export.
-  // The chart's preview says a point by those decisions, so Plot's published module,
-  // `dist/plot.js`, exports them (`tipSources` and `tipRows` in the entry).
+  // them in are decided inside Plot's tip mark, and where its pointer reads a datum
+  // inside its pointer, by functions Plot doesn't export. The chart says and picks a
+  // point by those decisions, so Plot's published module, `dist/plot.js`, exports them
+  // (the entry names them).
   plot: () => ({
     out: `${packageVendor("default")}/plot.esm.js`,
     entryPoints: [input("entries/plot/entry.mjs")],
@@ -1025,6 +1026,9 @@ function maybeIntervalK(`,
             "\nfunction* formatChannels(i, index, channels, scales, values) {",
             "\nexport function* formatChannels(i, index, channels, scales, values) {",
           ],
+          ["\nfunction applyFrameAnchor(", "\nexport function applyFrameAnchor("],
+          ["\nfunction anchorX$1(", "\nexport function anchorX$1("],
+          ["\nfunction anchorY$1(", "\nexport function anchorY$1("],
           // Plot sorts an axis of names by spelling, so months written January to
           // December stand April, August, December, and a line through them doubles
           // back, without a word to the author. Names stand in the order the data first
@@ -1293,7 +1297,7 @@ async function syntaxLoaders() {
   );
 }
 
-/** Effect UI adaptations shared between the browser vendor build and Node runtime tests. */
+/** Effect UI adaptations shared between the browser vendor build and runtime tests. */
 export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 
 const isThirdPartySpecifier = (specifier) =>
@@ -1507,6 +1511,16 @@ export async function serverVendorOutputs(
                 [
                   'registry = new Registry(require(import_path19.default.join(packageRoot, "browsers.json")));',
                   `registry = new Registry(${JSON.stringify(pwBrowsers)});`,
+                ],
+                // On macOS, Chrome clones its app at each launch, to stay validly signed if
+                // an update lands while it runs, and deletes the clone only when it closes
+                // itself. Leaf kills its browsers (`endBrowser`) within seconds, so each
+                // clone would stay until the Mac restarts, and macOS shows the user
+                // "Verifying “Google Chrome.app.bundle”…" for them. Playwright's own list
+                // takes the feature because Chrome obeys only the last `--disable-features`.
+                [
+                  '"msEdgeUpdateLaunchServicesPreferredVersion"\n    ]',
+                  '"msEdgeUpdateLaunchServicesPreferredVersion",\n      "MacAppCodeSignClone"\n    ]',
                 ],
               ],
             },

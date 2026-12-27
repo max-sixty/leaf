@@ -8,7 +8,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
@@ -20,10 +20,12 @@ import {
   rendered,
   resized,
   scrollSettled,
+  select,
   sending,
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { openVersionsMenu } from "../projection/helpers.ts";
@@ -38,7 +40,6 @@ import {
   lineKey,
   pageWidgets,
   pageWordsInPage,
-  patchManifest,
   renderAnchors,
   selectedCommentMarksChosenStart,
   showOnPage,
@@ -610,7 +611,7 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   );
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(comments.map((c) => c["anchor"])).toEqual([
+  expect(comments.map((c) => c["anchor"])).toMatchObject([
     { element: "patch", datum: '["app.py","file"]', source: "review-patch" },
   ]);
   await expect(outlet.locator(".lf-page-thread")).toContainText(
@@ -716,6 +717,51 @@ test("a drag across a written diff line is the passage c comments on", async ({
     lineKey("app.py", "new", '    return f"tok:{request.token.id}"'),
   );
 });
+
+test(
+  "a drag up over a line's thread is the passage c comments on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const words = ["alpha one", "beta two", "beta three", "gamma four"];
+    const patch =
+      "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
+      `@@ -0,0 +1,4 @@\n${words.map((line) => `+${line}\n`).join("")}`;
+    const served = await serve(
+      leafPage(
+        "threaded diff",
+        `<h1 id="title">Review</h1><lf-diff id="patch"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
+      ),
+      {
+        events: [
+          userComment("Why three?", {
+            element: "patch",
+            datum: lineKey("a.py", "new", "beta three"),
+          }),
+        ],
+      },
+    );
+    await openPage(page, served.url);
+    await waitForDiffRendered(page);
+    await expect(page.locator("#patch [data-lf-thread]")).toBeVisible();
+    const line = (text: string) =>
+      wordBox(page.locator("lf-diff [data-line]", { hasText: text }), text);
+    const [from, to] = [await line("gamma four"), await line("alpha one")];
+    await select(
+      page,
+      [from.right - 1, from.y + from.height / 2],
+      [to.x + 1, to.y + to.height / 2],
+      24,
+    );
+    await page.keyboard.press("c");
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await writeField(page.locator(".lf-response-control"), "All of these.");
+    await sending(page, "comment on the lines dragged over", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    const said = (await served.readEvents()).findLast((e) => e.kind === "comment")!;
+    expect((said["anchor"] as { quote?: string }).quote).toBe(words.join(" "));
+  },
+);
 
 test("back returns from a thread a widget surface holds", async ({ page, serve }) => {
   const filler = Array.from(

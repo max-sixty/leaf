@@ -2,10 +2,9 @@
  * Serialized page transaction (`withPageTransaction`) wrapping `FileLock.withLock`
  * on `events.jsonl`.
  *
- * Reads the locked descriptor once, repairs a valid trailing JSON line missing
- * its LF, and appends atomically via `pwrite` + `fsync` with `ftruncate`
- * rollback on failure. Each record a session wrote is stored with that session's
- * `SessionContext`, which a caller neither passes nor sees.
+ * Appends atomically via `pwrite` + `fsync` with `ftruncate` rollback on failure. Each
+ * record a session wrote is stored with that session's `SessionContext`, which a caller
+ * neither passes nor sees.
  */
 import {
   Context,
@@ -15,7 +14,6 @@ import {
   Path,
   type PlatformError,
   Predicate,
-  Schema,
 } from "effect";
 import { actingOn, jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
@@ -36,19 +34,12 @@ import {
   type EventRecord,
   type PageLog,
   acknowledged,
+  endLastLine,
   loggedIds,
   readEvents,
-  readLockedEvents,
+  readLockedLog,
 } from "./events";
-import { EventRefusedError, eventRefused } from "./findings";
-
-export class DuplicateEventIdError extends Schema.TaggedError<
-  DuplicateEventIdError,
-  { readonly brand: unique symbol }
->()("DuplicateEventIdError", {
-  ids: Schema.Array(Schema.String),
-  message: Schema.String,
-}) {}
+import { eventRefused } from "./findings";
 
 /** The harness's details of a session, stored as `context` beside what it writes. */
 export const SessionContext = Context.Reference<
@@ -59,18 +50,6 @@ export const SessionContext = Context.Reference<
 >("leaf/server/records/SessionContext", {
   defaultValue: () => () => Effect.succeed(null),
 });
-
-/** Turn a write that admission or the log refused into the command's refusal. */
-export const refusingWrites = <A, E, R>(
-  write: Effect.Effect<A, E | EventRefusedError | DuplicateEventIdError, R>,
-): Effect.Effect<A, E | RefusedError, R> =>
-  Effect.mapError(write, (err) =>
-    err instanceof EventRefusedError
-      ? new RefusedError({ reason: err.message, findings: [err.finding] })
-      : err instanceof DuplicateEventIdError
-        ? new RefusedError({ reason: err.message })
-        : err,
-  );
 
 export interface PageTransactionOptions {
   /** Maximum duration to wait for `events.jsonl`'s lock. `<= 0` fails immediately. */
@@ -90,7 +69,8 @@ export interface PageTransactionHandle extends PageLog {
     records: ReadonlyArray<EventRecord>,
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    DuplicateEventIdError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
   >;
   /** Admit and append one event (with attempt idempotency & conflict detection). */
   readonly appendAdmitted: (
@@ -98,10 +78,7 @@ export interface PageTransactionHandle extends PageLog {
     options?: AppendAdmittedOptions,
   ) => Effect.Effect<
     { readonly record: EventRecord; readonly appended: boolean },
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RefusedError
-    | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   >;
   /** Admit and append several events atomically (all or nothing). */
@@ -110,10 +87,7 @@ export interface PageTransactionHandle extends PageLog {
     options?: AppendAdmittedOptions,
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RefusedError
-    | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   >;
 }
@@ -122,10 +96,8 @@ const utf8Encoder = new TextEncoder();
 
 /**
  * Run `use` under an exclusive `flock(2)` lease on `<pageDir>/events.jsonl`
- * (`openExisting: true`), reading the locked descriptor incrementally via the
- * per-`FileSystem` tail cache, repairing a valid trailing JSON line missing its
- * newline, and exposing atomic append methods with `ftruncate` rollback on
- * write/fsync failure.
+ * (`openExisting: true`), exposing atomic append methods with `ftruncate` rollback
+ * on write/fsync failure.
  */
 export const withPageTransaction = <A, E, R>(
   pageDir: string,
@@ -159,17 +131,16 @@ export const withPageTransaction = <A, E, R>(
       eventsPath,
       (lock) =>
         Effect.gen(function* () {
-          const initial = yield* readLockedEvents(eventsPath, lock.fd);
-          let byteLength = initial.byteLength;
-          let lineCount = initial.lineCount;
-          let needsLeadingNewline = initial.needsLeadingNewline;
-          let currentEvents: Array<EventRecord> = initial.events;
+          // Ending a line needs room, and a page has to open on the full disk that tore
+          // its log, so only an append fails where the line can't be ended.
+          yield* endLastLine(resolvedPageDir, lock.fd).pipe(Effect.ignore);
+          let log = yield* readLockedLog(resolvedPageDir);
 
           const appendRecords: PageTransactionHandle["appendRecords"] = Effect.fn(
             "PageTransaction.appendRecords",
           )(function* (records) {
             if (records.length === 0) return [];
-            const existingIds = loggedIds(currentEvents);
+            const existingIds = loggedIds(log.events);
             const duplicates: Array<string> = [];
             for (const record of records) {
               if (Predicate.isString(record.id) && existingIds.has(record.id)) {
@@ -178,9 +149,8 @@ export const withPageTransaction = <A, E, R>(
             }
             if (duplicates.length > 0) {
               duplicates.sort();
-              return yield* new DuplicateEventIdError({
-                ids: duplicates,
-                message: `event ids already exist: ${JSON.stringify(duplicates)}`,
+              return yield* new RefusedError({
+                reason: `event ids already exist: ${JSON.stringify(duplicates)}`,
               });
             }
 
@@ -195,21 +165,11 @@ export const withPageTransaction = <A, E, R>(
               lines.push(`${jsonlLine(stored)}\n`);
             }
 
-            const hadLeadingNewline = needsLeadingNewline;
-            const prefix = hadLeadingNewline ? "\n" : "";
-            const payload = utf8Encoder.encode(`${prefix}${lines.join("")}`);
-            yield* appendFdAtomic(lock.fd, payload, byteLength);
-
-            const beforeLines = lineCount + (hadLeadingNewline ? 1 : 0);
-            const numbered: Array<EventRecord> = records.map((record, index) => ({
-              ...record,
-              seq: beforeLines + index + 1,
-            }));
-            byteLength += payload.byteLength;
-            lineCount = beforeLines + records.length;
-            needsLeadingNewline = false;
-            currentEvents = [...currentEvents, ...numbered];
-            return numbered;
+            const payload = utf8Encoder.encode(lines.join(""));
+            const end = yield* endLastLine(resolvedPageDir, lock.fd);
+            yield* appendFdAtomic(lock.fd, payload, end);
+            log = yield* readLockedLog(resolvedPageDir);
+            return log.events.slice(-records.length);
           });
 
           const appendAllAdmitted: PageTransactionHandle["appendAllAdmitted"] =
@@ -220,12 +180,12 @@ export const withPageTransaction = <A, E, R>(
                 if (refusal !== null) return yield* eventRefused(refusal, events[0]!);
                 const view = yield* loadPageSnapshotView(
                   resolvedPageDir,
-                  currentEvents,
+                  log.events,
                   events,
                 );
                 const now = yield* options.now ?? localNowIso;
                 const admitted = yield* Effect.fromResult(
-                  admitEvents(view, currentEvents, events, { now, ...admitOptions }),
+                  admitEvents(view, log.events, events, { now, ...admitOptions }),
                 );
                 return yield* appendRecords(admitted);
               },
@@ -235,12 +195,12 @@ export const withPageTransaction = <A, E, R>(
             "PageTransaction.appendAdmitted",
           )(function* (rawEvent, admitOptions) {
             const event = onThisPage(
-              listRevisions(currentEvents),
-              currentEvents,
+              listRevisions(log.events),
+              log.events,
               voiced(rawEvent, admitOptions?.voice),
             );
             const existing = yield* Effect.fromResult(
-              matchingAttempt(currentEvents, event),
+              matchingAttempt(log.events, event),
             );
             if (existing !== null) return { record: existing, appended: false };
             const [record] = yield* appendAllAdmitted([event], admitOptions);
@@ -250,10 +210,10 @@ export const withPageTransaction = <A, E, R>(
           const handle: PageTransactionHandle = {
             pageDir: resolvedPageDir,
             get events() {
-              return currentEvents;
+              return log.events;
             },
             get cursor() {
-              return acknowledged(currentEvents);
+              return acknowledged(log.events);
             },
             appendRecords,
             appendAdmitted,

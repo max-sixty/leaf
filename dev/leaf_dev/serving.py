@@ -9,7 +9,6 @@
 import http.cookiejar
 import json
 import shutil
-import signal
 import subprocess
 import tempfile
 import urllib.error
@@ -33,7 +32,6 @@ from leaf_dev.page_fixtures import (
     read_event_lines,
     read_fixture,
     record_run_context,
-    refresh_composition,
 )
 from leaf_dev.page_io import kernel_event_kinds
 
@@ -75,11 +73,9 @@ def build_source(
     arm: Path, state: Path, source: Path, page: Path, *packages: str
 ) -> None:
     """Build the authored `source` into the page directory `page` with the arm's own
-    launcher under the state home `state`, to serve or check from that arm. A
-    generated source, such as the corpus, is generated first (`refresh_composition`).
-    The page selects `packages` after the source's own.
+    launcher under the state home `state`, to serve or check from that arm. The page
+    selects `packages` after the source's own.
     """
-    refresh_composition(source)
     fixture = read_fixture(
         source, runtime=arm, env=environment(XDG_STATE_HOME=str(state))
     )
@@ -100,25 +96,8 @@ class ServedPage(NamedTuple):
     arm: Path
     state: Path
 
-    def leaf(
-        self, *args: str, timeout: float | None = None, session: str | None = None
-    ) -> subprocess.CompletedProcess:
-        """Run the arm's launcher under the state home, refusing a failed command.
-        With `session`, the command runs as that agent session, for an event that
-        must carry the agent's voice, as a summary or a thread's title does."""
-        voice = {"LEAF_SESSION_ID": session} if session is not None else {}
-        return run_leaf(
-            self.arm,
-            self.state,
-            *args,
-            env=environment(**voice),
-            check=True,
-            timeout=timeout,
-        )
 
-
-# The page `serving_source` serves while it does, for an input that writes to it from
-# outside the tab, as the agent or another tab does (states.py, `held_news`).
+# The page `serving_source` serves while it does (`visits.py`).
 served_page: ContextVar[ServedPage] = ContextVar("served_page")
 
 
@@ -166,21 +145,6 @@ def live_copies(pages: Iterable[Path], arm: Path, *, plain: bool):
             )
             copies.append(ServedPage(copy, address, arm, state))
         yield copies
-
-
-# The signals that stop a process serving Leaf in the foreground, such as a preview.
-STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
-
-
-def terminated(signum, _frame) -> None:
-    """Begin shutdown once and let its cleanup finish despite later stop signals.
-
-    Ignore both SIGINT and SIGTERM before unwinding so another stop cannot
-    interrupt the watcher or service cleanup.
-    """
-    for stop_signal in STOP_SIGNALS:
-        signal.signal(stop_signal, signal.SIG_IGN)
-    raise SystemExit(128 + signum)
 
 
 class PageClient:

@@ -14,7 +14,7 @@ import {
   type DataDocumentReading,
   type StoredData,
   authoredReadings,
-  dataBindingInventory,
+  dataBindings,
   dataDocumentReadings,
   dataOf,
   mergeDataDocumentReadings,
@@ -191,13 +191,14 @@ export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInven
       inventory.set(source, { contract, consumers: [] });
     }
     for (const doc of documents) {
-      const docInv = dataBindingInventory(doc.elements, doc.registry);
-      for (const [source, binding] of Object.entries(docInv)) {
-        if (binding.contract !== bindings.get(source)) continue;
+      for (const { record, input, spec, source } of dataBindings(
+        doc.elements,
+        doc.registry,
+      )) {
         const target = inventory.get(source)!;
-        for (const consumer of binding.consumers) {
-          target.consumers.push({ ...consumer, document: doc.document });
-        }
+        if (spec.contract !== target.contract) continue;
+        const widget = record.attrs["id"] ?? null;
+        target.consumers.push({ widget, input, document: doc.document });
       }
     }
     const sorted: Record<string, PageDataBindingInventoryEntry> = {};
@@ -209,7 +210,7 @@ export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInven
 );
 
 /** Latest source bindings across history, with saved `index.html` taking precedence. */
-const workingDataBindings = Effect.fn("pageData.workingDataBindings")(function* (
+export const workingDataBindings = Effect.fn("pageData.workingDataBindings")(function* (
   pageDir: string,
   registry: ComposedRegistry,
   events: ReadonlyArray<EventRecord>,

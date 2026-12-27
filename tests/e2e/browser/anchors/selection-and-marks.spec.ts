@@ -16,6 +16,7 @@ import {
   execLeaf,
   leafPage,
   LONG_PAGE,
+  patchManifest,
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
@@ -47,7 +48,6 @@ import {
   markPoint,
   openSelectedComment,
   PANEL,
-  patchManifest,
   pendingText,
   readExample,
   showOnPage,
@@ -2194,6 +2194,37 @@ test("select-all on a page with a shadow widget leaves the page responsive", asy
     /words before the widget.*words it stages/s,
   );
 });
+
+test(
+  "a drag down past a question's Done keeps the words below it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Past Done",
+        '<h1 id="t">Past Done</h1><p id="above">Words above the question.</p>' +
+          '<lf-group id="ask"><h2>Which ones?</h2><lf-options id="which" multiple>' +
+          '<lf-option id="a">One</lf-option><lf-option id="b">Two</lf-option>' +
+          "</lf-options></lf-group>" +
+          '<p id="below">Words below the question.</p>',
+      ),
+    );
+    await openPage(page, served.url);
+    await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+    const from = await wordBox(page.locator("#above"), "Words above");
+    const to = await wordBox(page.locator("#below"), "Words below the question.");
+    await select(
+      page,
+      [from.x + 1, from.y + from.height / 2],
+      [to.right - 1, to.y + to.height / 2],
+      24,
+    );
+    await rendered(page);
+    expect(await page.evaluate(() => String(getSelection()))).toContain(
+      "Words below the question",
+    );
+  },
+);
 
 test(
   "a thread takes the pointer only on the words its mark paints",

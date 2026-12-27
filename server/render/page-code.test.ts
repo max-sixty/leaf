@@ -49,8 +49,15 @@ describe("render/page-code & console pure logic", () => {
       location: () => ({ url }),
     });
 
+    const forcedLayout =
+      '[JavaScript Warning: "Layout was forced before the page was fully loaded."]';
     assert.isUndefined(
       consoleFinding(msg("error", "internal", "chrome://browser/content.js")),
+    );
+    assert.isUndefined(
+      consoleFinding(
+        msg("warning", forcedLayout, "chrome://juggler/content/content/main.js"),
+      ),
     );
     assert.isUndefined(
       consoleFinding(
@@ -60,23 +67,12 @@ describe("render/page-code & console pure logic", () => {
         ),
       ),
     );
-    assert.isUndefined(
-      consoleFinding(
-        msg(
-          "warning",
-          '[JavaScript Warning: "Layout was forced before the page was fully loaded"]',
-          "about:srcdoc",
-        ),
-      ),
-    );
-    assert.isDefined(
-      consoleFinding(
-        msg(
-          "warning",
-          '[JavaScript Warning: "Layout was forced before the page was fully loaded"]',
-          "http://127.0.0.1:8000/",
-        ),
-      ),
+    assert.isUndefined(consoleFinding(msg("warning", forcedLayout, "about:srcdoc")));
+    assert.deepStrictEqual(
+      consoleFinding(msg("warning", forcedLayout, "http://127.0.0.1:8000/")),
+      makeFinding("console-warning", {
+        values: { text: forcedLayout, url: "http://127.0.0.1:8000/" },
+      }),
     );
     assert.strictEqual(
       consoleFinding(msg("error", "real error"))?.code,

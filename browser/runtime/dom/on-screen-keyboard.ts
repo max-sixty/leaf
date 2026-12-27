@@ -17,6 +17,7 @@
  * viewport too, which moves nothing: what stands on the keyboard is zoomed with the page. */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
@@ -25,7 +26,7 @@ import { windowHeight } from "../lib/scroll-range.js";
 import { isHTML, renderedParent } from "../lib/shadow-tree.js";
 import { TEXT_FIELD } from "./control-selectors.js";
 import { typesText } from "./focus-targets.js";
-import { focused } from "./focus.js";
+import { focused, inFrameAtom } from "./focus.js";
 import { clickOwed } from "./press.js";
 import {
   fixedInWindow,
@@ -37,10 +38,9 @@ import {
 
 /** Whether focus is where it keeps a keyboard up. A page in a frame says nothing of what
  *  it has focused, so a frame counts. */
-export const typingAtom = Atom.make((get) => {
-  const at = focused(get);
-  return typesText(at) || at instanceof HTMLIFrameElement;
-});
+export const typingAtom = Atom.make(
+  (get) => typesText(focused(get)) || get(inFrameAtom),
+);
 const clickOwedAtom = Atom.make(clickOwed);
 /** The text field the user is in, unless it is Leaf's own: what takes focus there stands in
  *  a closed root, so that field holds the page itself (text-field.ts). */
@@ -48,6 +48,14 @@ const fieldAtom = Atom.make((get) => {
   const at = focused(get);
   return isHTML(at) && typesText(at) && !at.matches(TEXT_FIELD) ? at : null;
 });
+
+type KeyboardRoom = { readonly start: number; readonly height: number };
+const above = createStateAtom<KeyboardRoom | null>(null, {
+  equals: (a, b) => a?.start === b?.start && a?.height === b?.height,
+});
+/** What a standing keyboard leaves of the window: how far down it starts, which is as far
+ *  as Safari has panned the window up, and its height. */
+export const aboveKeyboardAtom = above.atom;
 
 export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -95,8 +103,18 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       setAboveKeyboard(stands ? height : Infinity, up && !stands);
       state("--lf-keyboard", stands ? Math.round(height + panned) : null);
       state("--lf-keyboard-height", stands ? Math.round(height) : null);
+      above.set(stands ? { start: panned, height } : null);
     };
     yield* registered(() => {
+      // Safari raises its keyboard again for the field focused as the user comes back to
+      // the page, with no `focusin` to hold the page by (`holdPage`), and scrolls the page
+      // away from where they read. So a held field gives focus up as the page hides, and
+      // the keyboard rises on their next tap.
+      const release = () => {
+        const at = focused((atom) => registry.get(atom));
+        if (MAC && stands && document.hidden && isHTML(at) && heldOver(at)) at.blur();
+      };
+      document.addEventListener("visibilitychange", release);
       visualViewport.addEventListener("resize", follow);
       const stops = [
         registry.subscribe(typingAtom, () => up && follow()),
@@ -105,6 +123,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       ];
       follow();
       return () => {
+        document.removeEventListener("visibilitychange", release);
         visualViewport.removeEventListener("resize", follow);
         for (const stop of stops) stop();
         cancelAnimation(frame);
@@ -119,6 +138,7 @@ const fixedOver = (node: Element) => {
     if (fixedInWindow(at)) return true;
   return false;
 };
+const heldOver = (node: Element) => Boolean(stuckBox(node) || fixedOver(node));
 
 /** Keep the page still as the keyboard rises for `field`, whose `editable` is taking
  * focus.
@@ -137,8 +157,8 @@ const fixedOver = (node: Element) => {
  * pixels. Where that is wrong, the page moves by half the error. */
 export function holdPage(field: HTMLElement, editable = field) {
   // Focus can leave a field and come back before the frame, and then it is held already.
-  if (!MAC || !coarsePointer.matches || field.style.transform) return;
-  if (!stuckBox(field) && !fixedOver(field)) return;
+  if (!MAC || !coarsePointer.matches || field.style.transform || !heldOver(field))
+    return;
   const left = Math.floor((window.screen.height * 0.44) / visualViewport.scale);
   const middle = Math.min(windowHeight(), left) / 2;
   const { top, height } = field.getBoundingClientRect();

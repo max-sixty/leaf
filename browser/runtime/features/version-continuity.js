@@ -46,7 +46,7 @@ import {
   renderingState,
 } from "../base/rendering.js";
 
-import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
+import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
@@ -78,7 +78,6 @@ import {
   revealAddressed,
 } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
-
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   elementById,
@@ -207,7 +206,13 @@ export function createVersionContinuity({
   ) {
     if (!currentIntent()) return;
     const { inputInView, draftEditing, questionCurrentLocation } = continuity;
-    if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
+    // The view restored held the box where the words it is about marked the place.
+    // It is judged once the page's scroll is drawn, the browser's own anchoring of it
+    // included, since the box follows a scroll only then.
+    if (inputInView?.isConnected) {
+      drawLater();
+      bringBackSurfaceOf(inputInView);
+    }
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );
@@ -1123,9 +1128,8 @@ export function createVersionContinuity({
     const arrivedAt = url.hash;
     let aimedAt                         = null;
     let drawing                              = null;
-    let shown       ;
     const land = () => {
-      const address = aimedAt && intent() && fragmentAddress(arrivedAt, { shown });
+      const address = aimedAt && intent() && fragmentAddress(arrivedAt);
       if (!address) return;
       const where = address.place ?? address.element;
       reveal(where, intent);
@@ -1151,13 +1155,7 @@ export function createVersionContinuity({
           address.key,
           intent,
         );
-        if (trip)
-          drawing = deferredArrival(
-            trip.then((at) => {
-              shown = at;
-              land();
-            }),
-          );
+        if (trip) drawing = deferredArrival(trip.then(land));
       }
       land();
     }

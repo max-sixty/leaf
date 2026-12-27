@@ -1,7 +1,7 @@
 # The server
 
 `server/` holds Leaf's server, its `leaf` commands and its harness hooks, in TypeScript
-built with Effect v4 (`effect@4.2.1`) on Bun (`@effect/platform-bun@4.2.1`).
+built with Effect v4 (pinned in `package.json`) on Bun.
 
 - `platform/`: narrow OS and CLI adapters Effect/Bun do not expose — POSIX `flock(2)`
   and leases, process inspection, signal teardown, `EPIPE`-safe fd writing and
@@ -73,8 +73,8 @@ script guards nothing: don't add one.
 
 A plugin update may replace the install directory, so anything that must survive an
 update belongs in the page directory or the state home. Each dependency of a bundled
-package's script states a minimum version and no maximum. The host supplies Chrome and
-`jq`; Leaf never downloads a browser.
+package's script states a minimum version and no maximum. The host supplies Bun, at the
+version `bin/leaf` checks for or later, Chrome and `jq`; Leaf never downloads a browser.
 
 ## Protocol references
 
@@ -104,7 +104,7 @@ stop using it, and the orderings a change elsewhere must keep.
   compiler then holds the handler to that schema, and `--help` shows an agent the fields
   to filter on.
 - Follow `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` for Effect
-  4.2.1 (`Layer.effect` rather than removed v3 `Layer.scoped`, colocated
+  v4 (`Layer.effect` rather than removed v3 `Layer.scoped`, colocated
   `static readonly layer` on `Context.Service` classes, and plain TypeScript functions
   for pure domain calculations).
 - Use Effect's `FileSystem`, `Path`, `Stream`, and `Equal` directly instead of wrapping
@@ -112,4 +112,12 @@ stop using it, and the orderings a change elsewhere must keep.
   strictly to narrow helpers inside `server/platform/`; `server/tsconfig.json` enforces
   `@effect/tsgo` diagnostics (`nodeBuiltinImport`, `globalDate`, `globalTimers`,
   `processEnv`, `runEffectInsideEffect`) across the rest of `server/`.
-- Verify changes with `pnpm run check:server` (Node) and `pnpm run test:server` (Bun).
+- Verify changes with `pnpm run check:server` (Node) and `pnpm run test:server [file]`
+  (Bun), including the `integration` tests of what you change, since a pull request runs
+  only those in the files it edits.
+- Tag a test `integration` when it, or a helper it calls, starts a page server or a
+  browser as a process of its own: `{ tags: ["integration"] }`, or
+  `@module-tag integration` in the header of a file whose tests nearly all do. Where a
+  test in one process proves the same contract, write that instead. If a test starts
+  neither process, tag it only when you can't bring it under its budget
+  (`tests/AGENTS.md`, "Run what the change needs").

@@ -45,8 +45,10 @@
    window stands, as a card landing the user on a message it shows or a seat bringing a
    folded thread's summary into view does: a hold keeps nothing once a scroll was chosen
    since, nor a focus that moved.
-   A reader who focused nothing is anchoring's to keep, by the first block in view.
-   Rejected: holding the reading line for every reader, which kept a diff's line still
+   A reader who focused nothing is anchoring's to keep, by the first block in view. A
+   browser without anchoring, as Safari before 27, has no other keeper, so there the hold
+   takes the page's reading line for every reader. Rejected where the browser anchors:
+   holding that line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words
    above the line went out of view where anchoring kept them in it, and a drag
    selecting them ran on through the rows that joined; a pointer resting over a second
@@ -125,7 +127,7 @@ import { focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
-import { applicationState } from "../state/semantic-state.js";
+import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
@@ -562,10 +564,12 @@ export function holdUserPlace(holds                                      = () =>
     if (place && holds(place) && !places.some((each) => each.place === place))
       places.push({ place, focus: candidate === node });
   }
-  if (node && !places.some(({ focus }) => focus)) {
-    const reading = readingAt(node);
+  const readIn = (column         ) => {
+    const reading = readingAt(column);
     if (reading && holds(reading)) places.push({ place: reading, focus: false });
-  }
+  };
+  if (node && !places.some(({ focus }) => focus)) readIn(node);
+  if (!CSS.supports("overflow-anchor: auto")) readIn(document.body);
   if (!places.length) return () => {};
   const choices = scrollChoices();
   let acted = false;
@@ -604,21 +608,31 @@ export function holdUserPlace(holds                                      = () =>
 export const ReadingPlace = flushSubscription(
   "leaf/ReadingPlace",
   (registry) => {
-    const reading = () => registry.get(applicationState.atom).authoritative;
-    let last = reading();
     let frame                = null;
     let holds                                   ;
     let keep                      = null;
+    const open = (which                        ) => {
+      if (which || frame === null) holds = which;
+      if (frame !== null) return;
+      // Safari holds the reader's words still from a place it notes before a layout,
+      // except a layout it runs inside a style update, as an answer's can be. Changing the
+      // live region's width, which nobody sees, gives Safari a layout of its own to note
+      // the place in, so an answer above the reader doesn't move the page.
+      const said = document.querySelector             ("body > .lf-chrome > .lf-live");
+      if (said) {
+        said.style.width = said.style.width ? "" : "2px";
+        void said.offsetWidth;
+      }
+      frame = nextRender(() => {
+        frame = null;
+      });
+    };
+    // Heard as the reading is adopted, since one that draws nothing would otherwise leave
+    // the window to open at the user's next press.
+    const deafen = registry.subscribe(runtimeAtoms.state, () => open());
     return {
       before: (revising) => {
-        const next = reading();
-        if (revising) holds = standsInWindow;
-        else if (frame === null) holds = undefined;
-        if ((revising || next !== last) && frame === null)
-          frame = nextRender(() => {
-            frame = null;
-          });
-        last = next;
+        if (revising) open(standsInWindow);
         keep = frame === null ? null : holdUserPlace(holds);
       },
       after: () => {
@@ -627,6 +641,7 @@ export const ReadingPlace = flushSubscription(
       },
       // Ending mid-draw runs the pending keep only to let go of the hold.
       dispose: () => {
+        deafen();
         cancelRender(frame);
         keep?.();
       },

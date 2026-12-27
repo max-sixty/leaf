@@ -41,7 +41,7 @@ export type PlanStep = Readonly<{
 }>;
 // The plan: each goal, a task of the agent's that other records stand under, with its
 // steps in the order the server lists them (`goalSteps` in
-// server/records/tasks-workflows.ts). A question a pinned revision doesn't hold is left
+// server/records/goals.ts). A question a pinned revision doesn't hold is left
 // out.
 const planPart = selectPart((root): readonly PlanStep[] => {
   const { byId } = root.effective.work;

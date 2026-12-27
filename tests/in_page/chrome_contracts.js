@@ -68,7 +68,7 @@ export { stackLevel } from "/runtime/check-api.js";
 /** Stand an action labelled with its words on each element `labels` names by id. */
 export function offerActions(labels                        )       {
   for (const [id, label] of Object.entries(labels))
-    stand(id, id, { entries: [{ key: "action", icon: "dot", label }] });
+    stand(id, id, { entries: [{ key: "action", symbol: "dot", label }] });
 }
 
 let moveOffer                      = null;
@@ -80,7 +80,7 @@ export function offerMoving(label        , from        , to        )       {
   const moving = registerContribution({
     key: "moving",
     target: () => document.getElementById(at),
-    read: ()          => ({ entries: [{ key: "action", icon: "dot", label }] }),
+    read: ()          => ({ entries: [{ key: "action", symbol: "dot", label }] }),
     activate: () => {},
   });
   moveOffer = () => {

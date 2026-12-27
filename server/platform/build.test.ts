@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { DateTime } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const checkout = path.resolve(import.meta.dirname, "../..");
@@ -24,6 +25,11 @@ const copyInto = (root: string) => {
   for (const part of parts) {
     fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
   }
+  // A pull request's CI has bundled the checkout (`ci.yaml`), and a harness installs it
+  // before any bundle.
+  const platform = path.join(root, "server/platform");
+  fs.rmSync(path.join(platform, "start.js.jsc"), { force: true });
+  fs.writeFileSync(path.join(platform, "start.js"), 'import "../main.ts";\n');
 };
 
 /** A copy of Leaf as a harness installs it. */
@@ -97,33 +103,37 @@ describe("an installed copy", () => {
     },
   );
 
-  it("builds one bundle for several first hooks, and runs it from then on", async () => {
-    const { follow, home, leaf, root } = install();
+  it(
+    "builds one bundle for several first hooks, and runs it from then on",
+    { tags: ["integration"] },
+    async () => {
+      const { follow, home, leaf, root } = install();
 
-    const first = await Promise.all([0, 1, 2, 3].map(follow));
-    expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
-    await vi.waitUntil(() => bundled(root), settled);
-    expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
+      const first = await Promise.all([0, 1, 2, 3].map(follow));
+      expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
+      await vi.waitUntil(() => bundled(root), settled);
+      expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
 
-    // The bundle goes with its folder, as Codex copies the one it was given.
-    fs.renameSync(root, path.join(home, "before"));
-    fs.cpSync(path.join(home, "before"), root, { recursive: true });
-    fs.rmSync(path.join(home, "before"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, "server/main.ts"),
-      "throw new Error('from source');",
-    );
-    expect(await leaf("page", "list")).toEqual(listed);
-    const page = path.join(home, "page");
-    expect((await leaf("page", "init", page)).code).toBe(0);
-    fs.writeFileSync(
-      path.join(page, "index.html"),
-      "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
-    );
-    const { code, out } = await leaf("page", "check", page, "--render");
-    expect(out).not.toContain("Failed to load");
-    expect(code).toBe(0);
-  });
+      // The bundle goes with its folder, as Codex copies the one it was given.
+      fs.renameSync(root, path.join(home, "before"));
+      fs.cpSync(path.join(home, "before"), root, { recursive: true });
+      fs.rmSync(path.join(home, "before"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, "server/main.ts"),
+        "throw new Error('from source');",
+      );
+      expect(await leaf("page", "list")).toEqual(listed);
+      const page = path.join(home, "page");
+      expect((await leaf("page", "init", page)).code).toBe(0);
+      fs.writeFileSync(
+        path.join(page, "index.html"),
+        "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
+      );
+      const { code, out } = await leaf("page", "check", page, "--render");
+      expect(out).not.toContain("Failed to load");
+      expect(code).toBe(0);
+    },
+  );
 
   it("keeps an old version's build out of the version that replaced it", async () => {
     const { follow, home, leaf, root } = install();
@@ -174,4 +184,89 @@ describe("an installed copy", () => {
       expect(started(root)).toEqual(["start.js"]);
     },
   );
+
+  it.each([
+    [["hook", "--harness", "codex"]],
+    [["hook", "--harness", "claude-code", "--if-claimed"]],
+    [["hook", "--harness", "claude-code", "--watch"]],
+    [["session-end"]],
+    [["page", "check", "page", "--render"]],
+    [["thread", "reply", "page", "--for", "c1", "--text", "export"]],
+  ])("bin/leaf dispatches %j through one bun invocation", (args) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-shim-"));
+    homes.push(tmp);
+    const stateLeaf = path.join(tmp, "state", "leaf");
+    fs.mkdirSync(stateLeaf, { recursive: true });
+    const fakeBun = path.join(tmp, "bun");
+    fs.writeFileSync(
+      fakeBun,
+      '#!/bin/sh\n[ "$*" = --version ] && echo 1.5.0 && exit\n' +
+        'for cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n',
+    );
+    fs.chmodSync(fakeBun, 0o755);
+    const env = { ...process.env };
+    env["PATH"] = `${tmp}:${env["PATH"] ?? ""}`;
+    env["XDG_STATE_HOME"] = path.join(tmp, "state");
+    delete env["SANDBOX_RUNTIME"];
+    delete env["WSL_DISTRO_NAME"];
+    delete env["WSL_INTEROP"];
+
+    const res = spawnSync(path.join(checkout, "bin", "leaf"), args, {
+      env,
+      encoding: "utf8",
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout.trimEnd().split("\n")).toEqual([
+      "--no-install",
+      "--no-env-file",
+      "--config=/dev/null",
+      `--tsconfig-override=${checkout}/server/vendor/tsconfig.json`,
+      `${checkout}/server/platform/start.js`,
+      ...args,
+    ]);
+  });
+
+  it("--root and --version describe the checkout and a cached install without writing to cwd", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-flags-"));
+    homes.push(tmp);
+    const commit = "123456789abc";
+    const cached = path.join(tmp, "plugins/cache/marketplace/leaf", commit);
+    copyInto(cached);
+    const layerFile = path.join(cached, "server/source/layer.ts");
+    fs.utimesSync(layerFile, 1_790_000_000, 1_790_000_000);
+    const copiedIso = DateTime.formatIso(
+      DateTime.makeUnsafe(Math.trunc(fs.statSync(layerFile).ctimeMs / 1000) * 1000),
+    ).replace(/\.000Z$/, "+00:00");
+    const elsewhere = path.join(tmp, "unrelated-project");
+    fs.mkdirSync(elsewhere);
+
+    const ask = (launcher: string, flag: string, extraEnv?: Record<string, string>) =>
+      spawnSync(launcher, [flag], {
+        cwd: elsewhere,
+        env: { ...process.env, ...extraEnv },
+        encoding: "utf8",
+      });
+
+    const checkoutBin = path.join(checkout, "bin/leaf");
+    const cachedBin = path.join(cached, "bin/leaf");
+
+    const here = ask(checkoutBin, "--root");
+    expect(here.status, here.stderr).toBe(0);
+    expect(here.stdout.trim()).toBe(fs.realpathSync(checkout));
+
+    const there = ask(cachedBin, "--root");
+    expect(there.status, there.stderr).toBe(0);
+    expect(there.stdout.trim()).toBe(fs.realpathSync(cached));
+
+    const cachedVer = ask(cachedBin, "--version", { TZ: "UTC" });
+    expect(cachedVer.status, cachedVer.stderr).toBe(0);
+    expect(cachedVer.stdout.trim()).toBe(`leaf ${commit}, installed ${copiedIso}`);
+
+    const checkoutVer = ask(checkoutBin, "--version");
+    expect(checkoutVer.status, checkoutVer.stderr).toBe(0);
+    expect(checkoutVer.stdout.trim()).toMatch(
+      /^leaf [0-9a-f]{12}\+?, committed \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/,
+    );
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
+  });
 });

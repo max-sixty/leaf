@@ -282,7 +282,7 @@ test("a part drawn in another state stands on its visual until travel reveals it
 });
 
 for (const by of ["user", "agent"] as const)
-  test(`the ${by}'s Resolve opens the comment on an undrawn part, which the visual ${by === "user" ? "then draws" : "leaves undrawn"}`, async ({
+  test(`the ${by}'s Resolve ${by === "user" ? "opens the comment on an undrawn part, which the visual then draws" : "keeps the card the user is in, and the visual leaves the next undrawn part undrawn"}`, async ({
     page,
     serve,
   }) => {
@@ -307,10 +307,13 @@ for (const by of ["user", "agent"] as const)
         thread: "whole-comment",
       });
     }
-    await expect(card).toHaveAttribute("data-lf-thread", "inner-comment");
-    if (by === "user") await expect(inner).toBeVisible();
-    else {
+    if (by === "user") {
+      await expect(card).toHaveAttribute("data-lf-thread", "inner-comment");
+      await expect(inner).toBeVisible();
+    } else {
+      await expect(card).toHaveAttribute("data-lf-resolved", "");
       await rendered(page);
+      await expect(card).toHaveAttribute("data-lf-thread", "whole-comment");
       await expect(inner).toBeHidden();
     }
   });
@@ -450,6 +453,7 @@ test("a widget's Comment button opens the box on a part of its drawing", async (
   expect((await lastComment(served)).anchor).toEqual({
     element: "plan",
     part: "thing:sofa",
+    shown: { label: "Sofa" },
   });
 });
 
@@ -552,7 +556,7 @@ test("a press on a mark over a shadow visual takes the part under the mark", asy
   await page.locator(".lf-margin-marker").click();
   await openCompactComment(page, "This runs past the edge.");
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
-  expect((await lastComment(served)).anchor).toEqual({
+  expect((await lastComment(served)).anchor).toMatchObject({
     element: "shadow-visual",
     part: "wide",
   });
@@ -608,7 +612,7 @@ test("a declared flowchart node keeps its comment across renderings", async ({
     page.keyboard.press("ControlOrMeta+Enter"),
   );
   const { id, anchor } = await lastComment(served);
-  expect(anchor).toEqual({ element: "flow", part: "node:S" });
+  expect(anchor).toMatchObject({ element: "flow", part: "node:S" });
   await openPanelThread(page, id);
   await expect(page.locator(PANEL_THREAD).locator(".lf-quote-label")).toHaveText(
     "§ diagram · Start request",
@@ -763,7 +767,7 @@ test("a comment on a dot says which one, and keeps its words as the drawing gain
   const served = await serve(dots(3));
   await openPage(page, served.baseUrl);
   const second = page.locator("#dots circle").nth(1);
-  const leaf = page.locator(".lf-fp-leaf");
+  const icon = page.locator(".lf-fp-icon");
   await altClick(second);
   await openCompactComment(page, "Why so late?");
   await page.keyboard.press("Escape");
@@ -774,12 +778,12 @@ test("a comment on a dot says which one, and keeps its words as the drawing gain
   await altClick(second);
   const field = await openCompactComment(page);
   await expect(field).toHaveJSProperty("value", "");
-  await expect(leaf).toHaveAccessibleName(/1 draft unsent/);
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
   await page.keyboard.type("And this one?");
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   expect((await lastComment(served))["anchor"]).toMatchObject({
     element: "dots",
     name: "circle 2 of 4",
   });
-  await expect(leaf).toHaveAccessibleName(/1 draft unsent/);
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
 });

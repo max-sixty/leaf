@@ -92,7 +92,7 @@ import {
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
-  sourceParentsOf,
+  sourceHolds,
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
@@ -550,7 +550,7 @@ const comparisonLoad = ({
         Effect.sync(() => {
           // A notice about the comparison, which the page field's standing words say as it
           // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          // they don't, as on the folded icon, and while this comparison stands.
           notifications.notice(
             n
               ? `${counted(n, "change")} since ${base.name}`
@@ -726,17 +726,6 @@ export const pressComparison = (revision: number) => {
     : showComparison(revisionBase(entry));
 };
 
-const underSource = (
-  node: SourceElement | null,
-  ancestor: SourceElement,
-  parents: ReadonlyMap<SourceElement, SourceElement>,
-  strict: boolean,
-): boolean => {
-  for (let cur = strict ? node && parents.get(node) : node; cur; cur = parents.get(cur))
-    if (cur === ancestor) return true;
-  return false;
-};
-
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
  *  element id string or `SourceElement`), each change with blocks inside it, read
  *  through `get`. */
@@ -746,19 +735,16 @@ export function comparisonChanges(
 ): readonly Change[] {
   const changes = get(comparisonChangesAtom);
   if (!owner || !changes.length) return changes;
-  const src =
-    typeof owner === "string"
-      ? (sourceNodeById(get, owner) as SourceElement | undefined)
-      : owner;
+  const src = typeof owner === "string" ? sourceNodeById(get, owner) : owner;
   if (!src) return [];
-  const parents = sourceParentsOf(readPageSourceIndex(get));
-  const hasNode = (el: Element) => underSource(drawnFrom(el), src, parents, true);
+  const index = readPageSourceIndex(get);
+  const hasNode = (el: Element) => {
+    const node = drawnFrom(el);
+    return node !== src && sourceHolds(index, src, node);
+  };
   return changes.flatMap((change) => {
     if (!change.blocks.length) {
-      const holder = gapHolder(change);
-      return underSource(holder ? drawnFrom(holder) : null, src, parents, false)
-        ? [change]
-        : [];
+      return sourceHolds(index, src, drawnFrom(gapHolder(change))) ? [change] : [];
     }
     const blocks = change.blocks.filter(hasNode);
     const [at] = blocks;
@@ -939,6 +925,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               claimReleaseClick();
           }),
         );
+        // A user who moves off it and comes back has aimed at it where it stands. Layout
+        // can slide it from under a still pointer, which is no move.
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            if (unseen && !event.composedPath().includes(unseen.control)) unseen = null;
+          },
+          { capture: true, signal: yield* Effect.abortSignal },
+        );
 
         const shown = () => registry.get(shownRevision)!;
         const show = (next: ShownRevision) => registry.set(shownRevision, sealed(next));
@@ -976,13 +971,18 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const loadRevision = Effect.fn(function* (url: string) {
           const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
-          warmWidgetModules(source);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
-          const sheets = yield* Effect.forEach(
-            links.filter((link) => !held.some((node) => node.isEqualNode(link))),
-            loadSheet,
+          const [sheets] = yield* Effect.all(
+            [
+              Effect.forEach(
+                links.filter((link) => !held.some((node) => node.isEqualNode(link))),
+                loadSheet,
+                { concurrency: "unbounded" },
+              ),
+              Effect.promise(() => warmWidgetModules(source)),
+            ],
             { concurrency: "unbounded" },
           );
           return { doc, nodes, sheets: new Map(sheets) };

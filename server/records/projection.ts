@@ -7,6 +7,7 @@
  */
 import { Equal, Predicate } from "effect";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
+import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import {
   EMPTY_SPOKEN,
@@ -15,11 +16,7 @@ import {
   enclosingOf,
   pagePassages,
 } from "../source/passages";
-import {
-  type SourceReading,
-  createSourceReading,
-  dataDocumentBindings,
-} from "../source/reading";
+import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
   type RecordSpec,
@@ -66,6 +63,8 @@ export class StateProjection {
   readonly inForce: ReadonlyMap<string, EventMap["action"]>;
   readonly ranks: ReadonlyMap<string, string>;
   readonly unsent: ReadonlyArray<EventMap["action"]>;
+  /** The user's latest actions that this layer's declarations no longer take. */
+  readonly stopped: ReadonlyArray<EventMap["action"]>;
 
   private _actionsByOwner?: Map<string, Array<ProjectedEntry>>;
   private _desiredByOwner?: Map<string, Array<ProjectedEntry>>;
@@ -80,6 +79,7 @@ export class StateProjection {
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
     readonly unsent?: ReadonlyArray<EventMap["action"]>;
+    readonly stopped?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
     this.reports = params.reports;
@@ -89,6 +89,7 @@ export class StateProjection {
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
     this.unsent = params.unsent ?? [];
+    this.stopped = params.stopped ?? [];
   }
 
   /** Standing actions by owning widget. */
@@ -294,7 +295,9 @@ export const stateProjection = (
   const standing = new Map<string, EventMap["action"]>(standingReversed);
 
   const actions = new Map<string, ProjectedEntry>();
+  const stopped: Array<EventMap["action"]> = [];
   for (const [key, { coordinate, event: winner }] of inForce.winners()) {
+    if (!classified.has(winner.id)) stopped.push(winner);
     if (!standing.has(winner.id)) continue;
     const cls = classified.get(winner.id);
     if (cls !== undefined) {
@@ -319,6 +322,7 @@ export const stateProjection = (
     inForce: standing,
     ranks,
     unsent: inForce.unsent().filter((action) => classified.has(action.id)),
+    stopped,
   });
 };
 
@@ -729,12 +733,12 @@ export const questionValue = (
       const ub = b.coordinate[1];
       return ua < ub ? -1 : ua > ub ? 1 : 0;
     });
-    const map: Record<string, unknown> = {};
-    for (const held of sorted) {
-      map[held.coordinate[1]] =
-        record !== undefined ? foldedValue(held.event, held.spec) : held.event.detail;
-    }
-    value = map;
+    value = Object.fromEntries(
+      sorted.map((held) => [
+        held.coordinate[1],
+        record !== undefined ? foldedValue(held.event, held.spec) : held.event.detail,
+      ]),
+    );
   }
 
   const present =
@@ -846,8 +850,11 @@ export const replaced = (
   previous: PageReading,
   current: SourceReading,
 ): ReplacedRecord => {
-  const kept = dataDocumentBindings(current.document, current.registry);
-  const prevBindings = dataDocumentBindings(previous.document, previous.registry);
+  const bindingsOf = ({ document, registry }: PageReading | SourceReading) =>
+    mergeDataDocumentReadings(dataDocumentReadings(document, "index.html", registry))
+      .bindings;
+  const kept = bindingsOf(current);
+  const prevBindings = bindingsOf(previous);
   const droppedBindings: Record<string, string> = {};
   for (const source of [...prevBindings.keys()].sort()) {
     if (!kept.has(source)) droppedBindings[source] = prevBindings.get(source)!;

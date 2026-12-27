@@ -849,8 +849,8 @@ const TellTried = Mount.make(
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
 // children, so a failure never hides authored content. Beneath the failure it shows the
-// widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`), such as a
-// file editor's unsaved text, waits there for the widget's next draw, which takes it up.
+// widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`) waits there
+// for the widget's next draw, which takes it up.
 // The authored children stay readable and their links usable (`outOfUse`), their frames
 // stand without their documents (`unloaded`), and the `<tag>` takes no typing where the
 // page around it is editable.

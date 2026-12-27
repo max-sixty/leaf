@@ -232,8 +232,7 @@ function standBeside(
     return answer;
   };
   const owner = floatingPlacement({ floating: holder, update: () => void place() });
-  const watch = () =>
-    owner.watch(subject, subject, ui.autoUpdate, ui.getOverflowAncestors);
+  const watch = () => owner.watch(subject, subject, ui.autoUpdate);
   return { holder, subject, owner, place, watch };
 }
 

@@ -3,8 +3,7 @@
    drive arrival delivery; only rendering frames are advanced explicitly. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
+import { gc } from "bun";
 
 const frames = new Map();
 let nextFrame = 0;
@@ -55,22 +54,28 @@ async function renderFrame() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-// First in the file, so its owner is the first the shared watch serves.
+// Bun's collector keeps whatever a stale word on the stack happens to point at, so one
+// owner says nothing. Each copy of the module has a first owner of its own, and a watch
+// that held it would hold them all.
 test("the first owner the shared watch serves is collected once it leaves", async () => {
-  setFlagsFromString("--expose-gc");
-  const collect = runInNewContext("gc");
-  const ref = (() => {
+  const refs = [];
+  for (let copy = 0; copy < 8; copy++) {
+    const fresh = await import(`/runtime/dom/arrivals.js?copy=${copy}`);
     const owner = document.createElement("section");
     document.body.append(owner);
-    whileConnected(owner, () => {});
+    fresh.whileConnected(owner, () => {});
     owner.remove();
-    return new WeakRef(owner);
-  })();
-  for (let turn = 0; turn < 12 && ref.deref(); turn++) {
-    await new Promise((resolve) => setTimeout(resolve));
-    collect();
+    refs.push(new WeakRef(owner));
   }
-  assert.equal(ref.deref(), undefined);
+  const collected = () => refs.filter((ref) => !ref.deref()).length;
+  for (let turn = 0; turn < 12 && collected() < refs.length / 2; turn++) {
+    await new Promise((resolve) => setTimeout(resolve));
+    gc(true);
+  }
+  assert.ok(
+    collected() >= refs.length / 2,
+    `${collected()} of ${refs.length} collected`,
+  );
 });
 
 test("resources survive a move, release on departure, and restart with a fresh signal", async () => {

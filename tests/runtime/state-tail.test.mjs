@@ -63,7 +63,13 @@ for (const { name, held, tail, whole } of servedTails())
       "the request names the reading the tab holds",
     );
     const done = completeState(tail, holding);
-    assert.deepEqual(done, whole);
+    // Each answer names its own reading, so the two agree on all but that name.
+    const { basis } = done.browser;
+    assert.notEqual(basis.key, held.browser.basis.key, "the reading has a new name");
+    assert.deepEqual(done, {
+      ...whole,
+      browser: { ...whole.browser, basis: { ...whole.browser.basis, key: basis.key } },
+    });
     // The log keeps its own mechanism.
     const { events: _events, ...rest } = done;
     assertKept(held, rest, "the answer");

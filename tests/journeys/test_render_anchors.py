@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 from in_page import focus, page_words, render_anchors, thread_reading
-from interact_support import append_carried_log_record, record_claim
-from leaf_support import read_events, run_leaf, set_data
+from interact_support import append_carried_log_record
+from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -47,12 +47,6 @@ from render_harness import (
 )
 
 from journeys import detached_threads, listed_threads
-from leaf.agents import delivery as delivery_model
-from leaf.records import transaction as transaction_model
-from leaf.source import anchor_capture as anchor_capture_model
-from leaf.source import passages as passages_model
-from leaf.source import structure as structure_model
-from leaf.source.vocabulary import read_page_registry
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import layout_passes, threads_in_panel
@@ -197,7 +191,7 @@ def selected_comment_marks_chosen_start(page, chosen):
 
 
 @pytest.mark.parametrize("source", PASSAGE_SOURCES, ids=lambda source: source.stem)
-def test_real_page_passages_can_be_quoted(browser, serve, source):
+def test_real_page_passages_can_be_quoted(browser, serve, source, _bun_leaf_host):
     """Passages in four unlike authored pages are quotable.
 
     A passage's shape is what has made selection and search come apart: its block,
@@ -230,18 +224,25 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     result = render_anchors.drag_each_join(page)
     # Refusing a highlight needs evidence independent of browser resolution. A
     # regression that detaches prose the file's reading says once must fail this sweep.
-    passages = passages_model.page_passages(
-        structure_model.SourceDocument((serve.page_dir / "index.html").read_text()),
-        read_page_registry(serve.page_dir).registry,
-    )
+    page.close()
     for passage in result["nonexact"]:
         assert passage["quote"], passage
-        found = anchor_capture_model.copies(
-            passages, passage["quote"], passage["element"]
+        opened = json.loads(
+            _bun_leaf_host.run(
+                "thread",
+                "create",
+                serve.page_dir,
+                "--title",
+                "Quoted",
+                "--text",
+                "Quoted.",
+                f"--quote={passage['quote']}",
+                *([f"--element={passage['element']}"] if passage["element"] else []),
+            )
         )
-        assert len(found) != 1, (
-            f"{source.stem}: browser detached a passage the file says once: {passage}"
-        )
+        assert "unplaced-quote" in {
+            finding["code"] for finding in opened.get("findings", ())
+        }, f"{source.stem}: browser detached a passage the file says once: {passage}"
     assert result["attempted"] > 0, f"{source.stem}: the passage sweep found nothing"
     assert result["missed"] == [], (
         f"{len(result['missed'])} passages in {source.stem} quote text the page "
@@ -666,7 +667,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     expect(presses.first).to_have_attribute(
         "aria-label", re.compile(r"\bCompare with v9\b")
     )
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     compare_with(page)
     expect(page.locator(".lf-fp-row")).to_contain_text("since v9")
     # Nothing is newer than v10, so nothing offers one.
@@ -949,6 +950,10 @@ diff --git a/README.md b/README.md
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
+            "shown": {
+                "label": "app.py · new line 2",
+                "says": 'return f"tok:{request.token.id}"',
+            },
         },
         {
             "element": "patch",
@@ -957,6 +962,7 @@ diff --git a/README.md b/README.md
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
+            "shown": {"label": "app.py · new line 2"},
         },
     ]
     second = open_panel_thread(page, comments[1]["id"])
@@ -990,7 +996,9 @@ diff --git a/README.md b/README.md
         )
 
 
-def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serve):
+def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(
+    browser, serve, _bun_leaf_host
+):
     """The diff owns only the row. Core's shared Thread view keeps replies,
     reactions, settlement, and resolved-thread rendering working inside it.
 
@@ -1027,7 +1035,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             },
         },
     )
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url)
     resized(page, 1920, 900)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root["id"]}"]')
@@ -1047,8 +1055,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     expect(panel_status).to_have_text(re.compile(r"^Queued for "))
     inline_status.evaluate("node => { node.dataset.identityProbe = 'inline'; }")
     panel_status.evaluate("node => { node.dataset.identityProbe = 'panel'; }")
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(transaction, [root])
+    _bun_leaf_host.pick_up(serve.page_dir, root["id"])
     told(page)
     expect(inline_status).to_have_text("Delivered")
     expect(panel_status).to_have_text("Delivered")
@@ -1186,7 +1193,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     """`diff_patch_cases.json` states what lf-diff can present, which it alone
     judges. The widget draws each accepted patch, under the row's paths, as inline
     text and as the manifest `patch_manifest.ts` builds from it (whose paths
-    `test_interact_document.py` checks), and refuses each row with a `widget` message
+    `server/pages/diff-manifest.test.ts` checks), and refuses each row with a `widget` message
     without hiding evidence: inline, quoting the patch it could not draw, and in a
     stored manifest, in the file it cannot draw. Every refusal reaches the author.
     The same page draws the samples above, which the table's rows do not reach."""
@@ -1695,7 +1702,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
         versions.locator(".lf-fp-version[data-lf-current] .lf-fp-item")
     ).to_contain_text("v2")
     expect(versions.locator(".lf-fp-version")).to_have_count(2)
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
 
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
@@ -1712,7 +1719,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
     # A Change margin entry's press says what it did, in the notice slot, and its card names
     # the change (the next test's).
     page.locator(
-        '.lf-margin-entry:has(svg[data-lf-icon="change"]):visible'
+        '.lf-margin-entry:has(svg[data-lf-symbol="change"]):visible'
     ).first.click()
     expect_panel_says(page, "Change shown")
 
@@ -1748,7 +1755,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
             ".lf-fp-version[data-lf-current] .lf-fp-item"
         )
     ).to_contain_text("v1")
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     expect(page.locator("#ret-cost-keep")).to_have_count(0)
 
 

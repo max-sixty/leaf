@@ -1,10 +1,21 @@
 /** A framed Leaf document reads as visible while its frame shows on screen, whatever
  *  its own styles do, and places focus only once the user enters it. */
 import type * as FrameVisibility from "../../in_page/frame_visibility.ts";
+import { openThreads } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { contentFrameOf, openPage } from "../harness/waits.ts";
+import { contentFrameOf, openPage, panelSettled } from "../harness/waits.ts";
+import {
+  expectNews,
+  expectReadBySample,
+  expectStillUnread,
+  leafIcon,
+  messageBody,
+  openFirstUnread,
+  openSampleReadingPage,
+  scrollToMessage,
+} from "./sample-reading-helpers.ts";
 
 const frameVisibility = inPage<typeof FrameVisibility>(
   "tests/in_page/frame_visibility.js",
@@ -191,4 +202,166 @@ test("a framed page moves nobody until the user enters it", async ({ page, serve
   await expect(
     embedded.locator(".lf-anchored-comment-box-draft leaf-text"),
   ).toBeFocused();
+});
+
+test.describe("layout-changing clip resize", () => {
+  test.use({ watchShifts: false });
+
+  test("narrowing a partially clipped sample does not acknowledge hidden words", async ({
+    page,
+    serve,
+  }) => {
+    const { child } = await openSampleReadingPage(
+      page,
+      serve,
+      (sample) => `<h1>Current clipping</h1><div id="clip">${sample}</div>`,
+      "#clip { width: 950px; height: 500px; overflow: hidden; }" +
+        "#clip iframe { min-width: 900px; }",
+    );
+
+    await page.locator("#clip").evaluate((clip: HTMLElement) => {
+      clip.style.width = "250px";
+    });
+    await leafIcon(child).evaluate((mark: HTMLElement) =>
+      mark.focus({ preventScroll: true }),
+    );
+    await openFirstUnread(page, child);
+    await scrollToMessage(page, child, "#clip");
+    await expectStillUnread(page, child);
+
+    await page.locator("#clip").evaluate((clip: HTMLElement) => {
+      clip.style.width = "950px";
+    });
+    await expectReadBySample(page, child);
+  });
+});
+
+test("sample admission follows parent inertness and native modal", async ({
+  page,
+  serve,
+}) => {
+  const { child } = await openSampleReadingPage(
+    page,
+    serve,
+    (sample) =>
+      `<h1>Parent admission</h1><section id="owner">${sample}</section>` +
+      '<dialog id="modal"><button>Modal action</button></dialog>',
+    "",
+  );
+  await frameVisibility.waitFor("visibleIs", child, [true]);
+
+  const owner = page.locator("#owner");
+  await owner.evaluate((el: HTMLElement) => {
+    el.inert = true;
+  });
+  await frameVisibility.waitFor("visibleIs", child, [false]);
+  await owner.evaluate((el: HTMLElement) => {
+    el.inert = false;
+  });
+  await frameVisibility.waitFor("visibleIs", child, [true]);
+
+  await owner.evaluate((el: HTMLElement) => {
+    el.style.visibility = "hidden";
+  });
+  expect((await frameVisibility.call("sampleReading", child)).visible).toBe(false);
+  await owner.evaluate((el: HTMLElement) => {
+    el.style.visibility = "";
+  });
+  expect((await frameVisibility.call("sampleReading", child)).visible).toBe(true);
+
+  await owner.evaluate((el) => el.setAttribute("aria-hidden", "true"));
+  expect((await frameVisibility.call("sampleReading", child)).visible).toBe(false);
+  await owner.evaluate((el) => el.removeAttribute("aria-hidden"));
+  expect((await frameVisibility.call("sampleReading", child)).visible).toBe(true);
+
+  const modal = page.locator("#modal");
+  await modal.evaluate((el: HTMLDialogElement) => el.showModal());
+  await frameVisibility.waitFor("visibleIs", child, [false]);
+  await modal.evaluate((el: HTMLDialogElement) => el.close());
+  await frameVisibility.waitFor("visibleIs", child, [true]);
+  await expectNews(child, true);
+});
+
+test("sample exposure preserves parent declared occlusion", async ({ page, serve }) => {
+  const { child } = await openSampleReadingPage(
+    page,
+    serve,
+    (sample) => `<h1>Containing chrome</h1>${sample}`,
+    "#read-practice { min-width: 950px; }",
+  );
+  await openThreads(page);
+  await leafIcon(child).evaluate((mark: HTMLElement) =>
+    mark.focus({ preventScroll: true }),
+  );
+  await openFirstUnread(page, child);
+
+  const bottom = await messageBody(child).evaluate(
+    (body) => body.getBoundingClientRect().bottom,
+  );
+  await page.evaluate((messageBottom: number) => {
+    const frameTop = document
+      .querySelector("#read-practice iframe")!
+      .getBoundingClientRect().top;
+    const cardTop = document.querySelector(".lf-fp-card")!.getBoundingClientRect().top;
+    scrollBy(0, frameTop + messageBottom - cardTop - 20);
+  }, bottom);
+
+  const messageBox = (await messageBody(child).boundingBox())!;
+  const panelBox = (await page.locator(".lf-fp-card").boundingBox())!;
+  expect(messageBox.y + messageBox.height).toBeGreaterThan(panelBox.y);
+  await expectStillUnread(page, child);
+
+  await page.locator(".lf-fp-close").click();
+  await panelSettled(page, false);
+  await child
+    .locator(".lf-fp-close")
+    .evaluate((close: HTMLElement) => close.focus({ preventScroll: true }));
+  await expectReadBySample(page, child);
+});
+
+test("a turned sample reads the part of its window the user sees", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Turned sample",
+      `<h1>Turned sample</h1>
+<div id="turn"><lf-sample id="turned" label="practice" window>
+  <template id="turned-page" data-sample><h1>Practice</h1></template>
+</lf-sample></div>
+<div style="height: 2000px"></div>`,
+      { head: "<style>#turn { rotate: 90deg; margin-block: 150px; }</style>" },
+    ),
+  );
+  await openPage(page, served.url);
+  await expect(page.locator("#turned")).toHaveAttribute("data-lf-load-state", "ready");
+  const frame = page.locator("#turned iframe");
+  const child = await contentFrameOf(frame);
+  await expect(child.locator("body")).toHaveAttribute("data-lf-presented", "1");
+
+  const box = await frame.evaluate((el: HTMLIFrameElement) => {
+    const shown = el.getBoundingClientRect();
+    scrollTo({ top: scrollY + shown.top + shown.height / 2, behavior: "instant" });
+    return {
+      cut: -el.getBoundingClientRect().top,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      left: el.clientLeft,
+      top: el.clientTop,
+    };
+  });
+  const reading = await frameVisibility.call("sampleReading", child);
+  expect(reading.visible).toBe(true);
+  if (!reading.visible) return;
+  const expected = [
+    box.cut - box.left,
+    -box.top,
+    box.width - box.left,
+    box.height - box.top,
+  ];
+  const actual = [reading.left, reading.top, reading.right, reading.bottom];
+  for (let i = 0; i < expected.length; i += 1) {
+    expect(Math.abs(actual[i]! - expected[i]!)).toBeLessThanOrEqual(1);
+  }
 });

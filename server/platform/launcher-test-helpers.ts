@@ -46,7 +46,7 @@ export const writeStub = Effect.fn(function* (filePath: string, body: string) {
   return filePath;
 });
 
-export const writeBunStub = (filePath: string, body: string, version = "1.4.5") =>
+export const writeBunStub = (filePath: string, body: string, version = "1.5.0") =>
   writeStub(
     filePath,
     `case "$*" in --version | *"--print Bun.version") echo "${version}"; exit 0 ;; esac\n${body}`,

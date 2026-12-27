@@ -1,6 +1,6 @@
-/* Compiled from render_send_placement.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_send_placement.py and its journeys namesake read and
-   run inside the page: where comment surfaces stand (comment-placement.ts), and the
-   placement of a floating box beside words (floating.ts, `floatingPlacement`). */
+/* Compiled from render_send_placement.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/send-placement/ and tests/journeys/test_render_send_placement.py
+   read and run inside the page: where comment surfaces stand (comment-placement.ts), and
+   the placement of a floating box beside words (floating.ts, `floatingPlacement`). */
 import {
   COMMENT_GAP,
   cardMinimum,

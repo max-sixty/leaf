@@ -2,12 +2,21 @@
  * Codex harness: ancestor process discovery, desktop chat transcript
  * ownership, 1s-TTL session index thread naming, and dialog live-turn reading.
  */
-import { DateTime, Effect, type FileSystem, Option, Path, Schema } from "effect";
+import {
+  DateTime,
+  Effect,
+  type FileSystem,
+  Option,
+  Path,
+  type PlatformError,
+  Schema,
+} from "effect";
 import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
@@ -197,12 +206,19 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
     }): Effect.Effect<string | null> =>
       threadNamesCache.pipe(Effect.map((names) => names.get(claim.id) ?? null));
 
-    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (
+      harness: HarnessInstance,
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const [state, record, adapterLive] = yield* Effect.all([
+          // Match `Presence.liveFacts`: a damaged wake/dialog state file falls back
+          // to null so `/api/state` stays up on Codex pages too.
           sessions.readState(sessionId).pipe(Effect.orElseSucceed(() => null)),
-          sessions.readLifecycle(sessionId).pipe(Effect.orElseSucceed(() => null)),
+          sessions.readLifecycle(sessionId),
           fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
         ]);
         const dialogSince = state?.dialogSince;
@@ -223,11 +239,14 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return { state: "terminal", since };
       });
 
-    const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
+    const transcriptPath = (
+      sessionId: string,
+    ): Effect.Effect<
+      string | undefined,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
-        const record = yield* sessions
-          .readLifecycle(sessionId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const record = yield* sessions.readLifecycle(sessionId);
         if (
           record?.transcriptPath !== undefined &&
           (yield* isRegularFile(fs, record.transcriptPath))
@@ -241,15 +260,10 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       harness: HarnessInstance,
       payload: HookPayload,
       expected: SessionLifecycle | null,
-    ): Effect.Effect<SessionLifecycle | null> => {
-      const pathArg =
-        typeof payload["transcript_path"] === "string"
-          ? payload["transcript_path"]
-          : undefined;
-      return sessions
-        .syncTranscriptTurn(harness.session, pathArg)
+    ): Effect.Effect<SessionLifecycle | null> =>
+      sessions
+        .syncTranscriptTurn(harness.session, payload.transcript_path ?? undefined)
         .pipe(Effect.orElseSucceed(() => expected));
-    };
 
     const parseCodexEnteredLines = (
       lines: ReadonlyArray<string>,
@@ -298,8 +312,8 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       marker: string,
     ): Effect.Effect<ReadonlyArray<string>> =>
       Effect.gen(function* () {
-        const rawPath = payload["transcript_path"];
-        if (typeof rawPath !== "string" || rawPath.length === 0) return [];
+        const rawPath = payload.transcript_path;
+        if (rawPath == null || rawPath.length === 0) return [];
         const lines = yield* linesHolding(rawPath, marker);
         return parseCodexEnteredLines(lines);
       });

@@ -175,7 +175,7 @@ def test_on_a_touchscreen_the_news_offers_no_press(browser, serve):
     expect(page.locator(".lf-live")).to_have_text("2 changes since v1")
     expect_panel_says(page, "2 changes since v1")
     expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
-    page.locator(".lf-fp-leaf").tap()
+    page.locator(".lf-fp-icon").tap()
     panel_tab(page, "Menu").tap()
     page.locator('.lf-fp-item[data-lf-row="versions"]').tap()
     page.get_by_role("button", name="Compare with v1 (last seen)").tap()

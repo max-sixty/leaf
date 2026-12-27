@@ -9,14 +9,14 @@ import { transform as transformCss } from "lightningcss";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
 import { cmdInit } from "../pages/vendoring";
+import { ResultWriter } from "../platform/command-result";
 import { activateSource } from "../records/activation";
-import {
-  composeDefaultLayer,
-  makeServingTestLayer,
-} from "../records/contract-test-helpers";
+import { SESSIONLESS_ENV, composeDefaultLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { startPageServer } from "../serving/page-server";
+import { ServingRuntime } from "../serving/runtime";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { readPageCandidate } from "../source/layer";
 import {
   ElementDeclarationSchema,
@@ -40,9 +40,8 @@ import {
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import { eventClauses } from "./page-ops";
-import { Reconnect } from "./reconnect";
-import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
+import { makeAgentTestLayer } from "./test-helpers";
 import { cmdWait, watchBetweenTurns } from "./watch";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
@@ -51,22 +50,17 @@ const UTF8 = new TextEncoder();
 const makeRouteLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
-) => {
-  const base = Layer.merge(
-    makeServingTestLayer(stateHome, env),
-    Layer.succeed(
-      ServerControl,
-      ServerControl.of({
-        revive: () => Effect.undefined,
-        moveServer: () => Effect.void,
+) =>
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+    Layer.provideMerge(
+      makeAgentTestLayer({
+        ...SESSIONLESS_ENV,
+        XDG_STATE_HOME: stateHome,
+        XDG_CONFIG_HOME: `${stateHome}/config`,
+        ...env,
       }),
     ),
   );
-  return Hooks.layer.pipe(
-    Layer.provideMerge(Reconnect.layer),
-    Layer.provideMerge(base),
-  );
-};
 
 const WALKTHROUGH_PAGE =
   '<!doctype html><html lang="en"><head><title>Backfill</title></head><body><main>' +
@@ -497,6 +491,15 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
       },
       "pick before Done": { kind: "action", meaning: onPage },
       "Done pressed with rows left": { kind: "action", meaning: onPage, command: true },
+      "save that left out a change made meanwhile": {
+        kind: "action",
+        verb: "edit",
+        meaning: onPage,
+        detail: {
+          value: "Pay by 13 January.",
+          unmerged: [{ was: "Pay by 8 January.", now: "Pay by card." }],
+        },
+      },
       "pick a thread's open question is about": {
         kind: "action",
         meaning: onPage,
@@ -580,7 +583,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
               WALKTHROUGH_PAGE,
             );
             expect((yield* activateSource(canonPage)).error).toBeNull();
-            const server = yield* startPageServer({ mode: "live", pageDir: canonPage });
+            const server = yield* startPageServer({ pageDir: canonPage });
             const res = yield* Effect.promise(() =>
               fetch(`${server.origin}${server.pageRoot}/api/event`, {
                 method: "POST",
@@ -599,10 +602,9 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             );
             expect(res.status).toBe(200);
             const record = (yield* readEvents(canonPage)).at(-1)!;
-            const waitRes = yield* cmdWait(canonPage, {
-              emit: () => Effect.void,
-              maxPasses: 1,
-            });
+            const waitRes = yield* cmdWait(canonPage, { maxPasses: 1 }).pipe(
+              Effect.provideService(ResultWriter, () => Effect.void),
+            );
             expect(waitRes.exitCode).toBe(0);
             return { canonPage, record, waitedDelivery: waitRes.delivery! };
           }).pipe(Effect.provide(makeRouteLayer(stateHome)));

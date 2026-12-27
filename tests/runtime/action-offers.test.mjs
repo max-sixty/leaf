@@ -35,7 +35,7 @@ function press(...args) {
   return button;
 }
 const symbolOf = (control) =>
-  [...control.querySelectorAll(":scope > svg")].map((svg) => svg.dataset.lfIcon);
+  [...control.querySelectorAll(":scope > svg")].map((svg) => svg.dataset.lfSymbol);
 
 test("a symbol shows its action's symbol and says its name unless its label says more", () => {
   const retry = press("symbol", "", undefined, { action: "retry" });

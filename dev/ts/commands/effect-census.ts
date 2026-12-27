@@ -45,16 +45,15 @@
  * others fall by as much, the maintainer's choice: moving state from variables into atoms
  * turns `module-state` and `module-read` sites into fewer `atom-read` ones.
  */
-import { execFileSync } from "node:child_process";
-import { globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import parser from "@babel/eslint-parser";
-import { Config, Console, Effect } from "effect";
+import { Config, Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { Scope } from "eslint";
-import { userError } from "../lib/cli.ts";
-import { mergeBase, REPO_ROOT } from "../lib/repo.ts";
+import { asUserError, userError } from "../lib/cli.ts";
+import { mergeBase, runChecked, runCheckedBytes } from "../lib/process.ts";
+import { REPO_ROOT } from "../lib/repo.ts";
 
 const options = {
   requireConfigFile: false,
@@ -480,18 +479,22 @@ export const census = (root: string): ReadonlyMap<string, number> => {
 };
 
 /** The census of `revision`'s modules, by this tree's scanner. */
-const censusAt = (root: string, revision: string): ReadonlyMap<string, number> => {
-  const tree = mkdtempSync(path.join(os.tmpdir(), "leaf-effect-census-"));
-  try {
-    const input = execFileSync("git", ["-C", root, "archive", revision, "--", "*.ts"], {
-      maxBuffer: 2 ** 30,
-    });
-    execFileSync("tar", ["-x", "-C", tree], { input });
-    return census(tree);
-  } finally {
-    rmSync(tree, { recursive: true, force: true });
-  }
-};
+const censusAt = (root: string, revision: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const tree = yield* files
+        .makeTempDirectoryScoped({ prefix: "leaf-effect-census-" })
+        .pipe(Effect.mapError(asUserError));
+      const archive = yield* runCheckedBytes(
+        "git",
+        ["-C", root, "archive", revision, "--", "*.ts"],
+        { cwd: root },
+      );
+      yield* runChecked("tar", ["-x", "-C", tree], { cwd: root, stdin: archive });
+      return census(tree);
+    }),
+  );
 
 const signed = (n: number): string => (n < 0 ? `${n}` : `+${n}`);
 const total = (counts: ReadonlyMap<string, number>): number =>
@@ -521,14 +524,14 @@ const changes = (
 export const checkEffectCensus = (root: string, revision: string) =>
   Effect.gen(function* () {
     const current = census(root);
-    const baseline = yield* Effect.try({
-      try: () => censusAt(root, revision),
-      catch: (cause) =>
+    const baseline = yield* censusAt(root, revision).pipe(
+      Effect.mapError((cause) =>
         userError(
-          `No modules at EFFECT_CENSUS_BASE ${revision}: ${String(cause)}`,
+          `No modules at EFFECT_CENSUS_BASE ${revision}: ${cause.message}`,
           cause,
         ),
-    });
+      ),
+    );
     const changed = changes(baseline, current);
     const more = total(current) - total(baseline);
     if (more > 0)
@@ -564,7 +567,7 @@ export default Command.make(
     const base = yield* Config.String("EFFECT_CENSUS_BASE").pipe(
       Config.withDefault(""),
     );
-    const report = yield* checkEffectCensus(REPO_ROOT, base || mergeBase());
+    const report = yield* checkEffectCensus(REPO_ROOT, base || (yield* mergeBase()));
     if (report) yield* Console.log(report);
   }),
 ).pipe(

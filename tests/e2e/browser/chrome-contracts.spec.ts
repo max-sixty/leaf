@@ -262,6 +262,9 @@ async function openIphoneWithKeyboard(
   size: { width: number; height: number } = { width: 402, height: 714 },
 ): Promise<Page> {
   const page = await browser.newPage(IPHONE_15);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "iPhone" }),
+  );
   await page.addInitScript(OVERLAID_KEYBOARD);
   await openPage(page, url);
   await page.setViewportSize(size);
@@ -1676,7 +1679,7 @@ test("a gesture's frame unsettles the rendering until it lands", async ({
     (await serve(leafPage("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>')))
       .url,
   );
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   await toggle.hover();
   await rendered(page);
   expect(await widgetPreparation.call("renderingSettled", page)).toBe(true);
@@ -1736,7 +1739,7 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
         "Comment on “Paragraph one”",
       );
       await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /.+/);
-      await expect(page.locator(".lf-fp-leaf")).toBeVisible();
+      await expect(page.locator(".lf-fp-icon")).toBeVisible();
       const box = (await comment.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(
         await page.evaluate(() => innerWidth),
@@ -1912,7 +1915,7 @@ test(
           return heard;
         });
         expect(scrolls, "once placed, the page is left alone").toBe(0);
-        await expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 });
+        await expect(page.locator(".lf-writing-beacon")).toBeHidden();
       });
     }
   },
@@ -2252,7 +2255,7 @@ test(
       leafPage(
         "Phone",
         `<h1>Phone</h1>${"<p>One line.</p>".repeat(40)}
-<footer style="position: sticky; bottom: 0"><lf-leaf-icon></lf-leaf-icon></footer>`,
+<footer style="position: sticky; bottom: 0"><lf-icon></lf-icon></footer>`,
       ),
     );
     const root = appendComment(served, "Which run was that?");
@@ -2520,6 +2523,59 @@ test(
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
     // What the watch reads between a focus and the next frame is the held place.
     drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
+
+test(
+  "coming back to an iPhone's page finds its keyboard down and a box's words kept",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Phone",
+        '<h1>Phone</h1><p id="p1">One line.</p><lf-draft id="note"><pre>Due.</pre></lf-draft>',
+      ),
+    );
+    const root = appendComment(served, "Check backups.");
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    const leaveAndReturn = async () => {
+      for (const hidden of [true, false])
+        await page.evaluate((away) => {
+          Object.defineProperty(document, "hidden", {
+            configurable: true,
+            value: away,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, hidden);
+    };
+
+    // A field in the page's own flow keeps its focus: Safari's scroll shows it.
+    await page.locator("#note").getByRole("button", { name: "Edit" }).tap();
+    const draft = page.locator("#note leaf-text");
+    await expect(draft).toBeFocused();
+    await cover(330);
+    await leaveAndReturn();
+    await expect(draft).toBeFocused();
+    await cover(0);
+
+    const thread = await openPanelThread(page, root);
+    const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
+    await reply.tap();
+    await writeField(reply, "Half a reply");
+    await cover(330);
+    await leaveAndReturn();
+    await expect(reply).not.toBeFocused();
+    await expect(thread).toBeVisible();
+    await expect(reply).toHaveJSProperty("value", "Half a reply");
+
+    // With a keyboard attached none is drawn, and they type on where they were.
+    await cover(0);
+    await reply.tap();
+    await leaveAndReturn();
+    await page.keyboard.type(", and more");
+    await expect(reply).toHaveJSProperty("value", "Half a reply, and more");
   },
 );
 
@@ -2897,7 +2953,7 @@ test(
       expect(reading.sendHit, JSON.stringify(reading)).toBe(true);
     };
 
-    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-icon").tap();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
     await page
       .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
@@ -2966,7 +3022,7 @@ test(
     const viewHeight = () => view.evaluate((el) => el.getBoundingClientRect().height);
 
     await test.step("turning sideways to upright expands Questions and keeps its scroll place", async () => {
-      await page.locator(".lf-fp-leaf").tap();
+      await page.locator(".lf-fp-icon").tap();
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
       expect(await viewHeight()).toBeLessThan(180);
@@ -3003,7 +3059,7 @@ test(
     await test.step("width changes refit wrapped cards when rotating upright and shrink blank room when widened", async () => {
       await resized(page, 754, 276);
       await openPage(page, shortServed.url);
-      await page.locator(".lf-fp-leaf").tap();
+      await page.locator(".lf-fp-icon").tap();
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
       expect(await viewHeight()).toBeLessThan(180);

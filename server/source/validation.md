@@ -191,7 +191,8 @@ elements that `owners` lists with `content: markup`. The server and the browser 
 take the rules for whitespace from `$passages` in the kernel registry.
 
 A visual part that an agent names is checked twice: against what its widget declares,
-and then against what the page drew, where Leaf has drawn the page as it stands.
+and then against what the page drew, where Leaf has drawn the page as it stands. An item
+of a widget's data is known only from that drawing, which gives the thread its anchor.
 
 ## Parsed source
 

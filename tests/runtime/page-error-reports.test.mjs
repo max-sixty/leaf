@@ -24,7 +24,7 @@ import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
-const { failSoft } = await import("/runtime/lib/failure.js");
+const { reportFailure } = await import("/runtime/lib/failure.js");
 
 let flushReports;
 let serverClient;
@@ -233,8 +233,8 @@ test("a widget's failure reaches the agent named for its widget, in the page or 
   const cached = widget("cached");
   assert.deepEqual(
     reported(() => {
-      failSoft(shown, new Error("drew nothing"));
-      failSoft(cached, new Error("plot failed to load"));
+      reportFailure(shown, new Error("drew nothing"));
+      reportFailure(cached, new Error("plot failed to load"));
     }),
     [
       'leaf: <lf-probe id="shown"> failed: drew nothing',
@@ -252,7 +252,7 @@ test("a failure with no Error gives every listener one and reports the reason as
   window.addEventListener("error", hear);
   try {
     assert.deepEqual(
-      reported(() => failSoft(widget, undefined)),
+      reported(() => reportFailure(widget, undefined)),
       ['leaf: <lf-probe id="bare"> failed: undefined'],
     );
   } finally {

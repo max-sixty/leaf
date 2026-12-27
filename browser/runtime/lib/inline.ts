@@ -164,14 +164,6 @@ export function inlineText(value: Inline | null | undefined): string {
   return out;
 }
 
-const equalInline = Schema.toEquivalence(InlineSchema);
-
-/** Structural equality for two `Inline` values. */
-export const sameInline = (
-  a: Inline | null | undefined,
-  b: Inline | null | undefined,
-): boolean => (a === b ? true : Boolean(a && b && equalInline(a, b)));
-
 const pushText = (into: InlineNode[], text: string) => {
   if (!text) return;
   const prev = into.at(-1);

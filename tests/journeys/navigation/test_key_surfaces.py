@@ -28,7 +28,7 @@ def test_user_news_interrupts_and_then_restores_background_news(browser, serve):
     comes back after it without being announced twice; the live region is retained
     through every change, and the user stays where they stood."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.locator(".lf-fp-leaf").focus()
+    page.locator(".lf-fp-icon").focus()
     page.evaluate(
         """() => {
           window.__lfStatusNodes = {'.lf-live': document.querySelector('.lf-live')};
@@ -150,11 +150,11 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
 
     # Blurring into the left pane removes key badges (`[q]` and card `[c]`) with zero
     # shift while keeping the clickable Next question button visible, and dims the
-    # floating panel's Leaf icon at rest (full again when open).
+    # floating panel's icon at rest (full again when open).
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     panel = frame.locator(".lf-floating-panel")
-    mark = panel.locator(".lf-fp-leaf > svg")
+    mark = panel.locator(".lf-fp-icon > svg")
     expect(panel).to_have_attribute("data-lf-unfocused", "")
     expect(mark).to_have_css("opacity", "0.7")
     expect(
@@ -246,14 +246,14 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     # Hovering a control while blurred shows its preview without key chips.
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
-    leaf_btn = frame.locator(".lf-fp-leaf")
-    leaf_btn.hover()
+    icon_btn = frame.locator(".lf-fp-icon")
+    icon_btn.hover()
     preview = frame.locator(".lf-preview:popover-open")
     expect(preview).to_be_visible()
     expect(preview.locator("kbd.lf-key-badge")).to_have_count(0)
 
     # Menu shortcuts hide on blur without reshuffling rows between groups.
-    leaf_btn.click()
+    icon_btn.click()
     frame.locator(".lf-fp-tab").first.click()
     menu = frame.locator(".lf-fp-view")
     expect(menu.locator("kbd.lf-key-badge").first).to_be_visible()

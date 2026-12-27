@@ -56,7 +56,7 @@ journey, or one state across widths and colour schemes), default to a `<table>` 
 capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on each
 `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent cells
 so shifts show directly. For where option captures and current-vs-proposed pairs sit in a
-decision, see `authoring-questions.md`.
+decision, see `authoring-comparisons.md`.
 
 Use a recording for a fixed demo and a live widget when the user should operate it. Import
 Playwright browser journeys as traces rather than videos so the user can step and comment

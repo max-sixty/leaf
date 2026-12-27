@@ -2,8 +2,8 @@
 
    The kernel registry beside this module holds the facts no layer changes. The server
    imports it, and so does the
-   browser: a page runs the serving Leaf's runtime (`runtime_selection`), and no layer
-   can replace one of its files. A page's own `/registry.json` is its composed
+   browser: a page runs the serving Leaf's runtime (server/serving/runtime.ts), and no
+   layer can replace one of its files. A page's own `/registry.json` is its composed
    vocabulary (`registry.js`), and the runtime reads these facts here rather than
    there.
 
@@ -70,6 +70,10 @@ export const PAGE_PROTOCOL = kernel.$events.protocol;
 // The schema admission holds a comment's drawing to, which bounds a draft
 // (`annotations/composing/drawing-record.js`).
 export const drawingSchema = kernel.$events.kinds.comment.record.properties.drawing;
+// How long the words are that a comment keeps of what the user saw (`anchor.shown`).
+export const SHOWN_WORDS =
+  kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties.says
+    .maxLength;
 
 // The anchored comment box draft's format, numbering its shape as `state.Record` numbers a
 // record's.

@@ -197,7 +197,7 @@ The repository root is the plugin root harnesses install: `bin/leaf` is its laun
 sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
-it: `src/`, `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
+it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 
@@ -211,7 +211,7 @@ design's note is deleted once the design lands. Open work, parked designs includ
 lives in GitHub issues. Keep tool config under `.config/` unless a tool requires a root
 file. Commit no binary or large file apart from generated `vendor/` bundles; publish
 images to `max-sixty/leaf-assets` as part of the change, without separate approval
-(`dev/leaf_dev/leaf_assets.py`).
+(`dev/ts/lib/leaf-assets.ts`).
 
 ### Where instructions live
 
@@ -355,8 +355,9 @@ adds another branch or flag, ask first whether the approach is wrong.
 ## Working on the repository
 
 - Before writing user-visible text, or naming a concept, control, field, flag, event
-  kind or identifier, search `.claude/skills/developing-leaf/references/glossary.md` for
-  the words you have in mind: each matching line is a whole entry, with the name to use.
+  kind or identifier, look for its entry in
+  `.claude/skills/developing-leaf/references/glossary.md`. Each is one line, with the
+  name to use.
 - When you add a core feature or materially change one, update the feature gallery
   (`examples/AGENTS.md`). When a change affects what an agent can do, or how it does it,
   update `skills/leaf/SKILL.md` or the owning reference. Score an instruction change

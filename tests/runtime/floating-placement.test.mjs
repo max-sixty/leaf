@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { floatingPlacement, floatingUi } =
+const { floatingPlacement } =
   await import("/runtime/annotations/annotation-overlay/floating.js");
 
 test("a superseded answer leaves the newer placement's plane and spot", async () => {
@@ -62,7 +62,6 @@ test("a superseded answer leaves the newer placement's plane and spot", async ()
 });
 
 test("each scroll around what a box is watched against or stood beside solves it again, once", async () => {
-  const { getOverflowAncestors } = floatingUi;
   const scroller = document.createElement("div");
   scroller.style.overflowY = "auto";
   const row = document.createElement("p");
@@ -73,15 +72,10 @@ test("each scroll around what a box is watched against or stood beside solves it
   const placement = floatingPlacement({ floating, update: () => updates++ });
   /** @type {unknown} */
   let asked = null;
-  placement.watch(
-    row,
-    { contextElement: row },
-    (reference, box, update, options) => {
-      asked = options;
-      return () => {};
-    },
-    getOverflowAncestors,
-  );
+  placement.watch(row, { contextElement: row }, (reference, box, update, options) => {
+    asked = options;
+    return () => {};
+  });
   assert.deepEqual(asked, { ancestorScroll: false });
   const answer = {
     x: 0,

@@ -239,7 +239,7 @@ export const walkPublication = Layer.effectDiscard(
 );
 
 // A step's walk takes the panel's seat for a notice's moment (transport/notifications.js,
-// `answerStep`), and the Leaf icon answers the step, one landing where the last did
+// `answerStep`), and the icon answers the step, one landing where the last did
 // included. The walk's reading moving as its list or the user's place moves does
 // neither again. A step within a list standing whole in view (`ends`, its first and
 // last stops) is declined: the ring shows its place among stops the user sees, so the

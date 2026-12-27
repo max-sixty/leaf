@@ -3,7 +3,7 @@
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
-   `modeClose`), the selected words a press on the page's field comments on, the page's
+   `modeClose`), the selected words a press on the field comments on, the page's
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
@@ -18,6 +18,7 @@ import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import {
   commentOnWords,
   offeredWords,
+  offersToFinger,
 } from "../annotations/composing/page-selection.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
@@ -52,7 +53,7 @@ import {
   showLatest,
 } from "../features/version.js";
 
-import { actionName } from "../lib/icon-paths.js";
+import { actionName } from "../lib/symbols.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 
@@ -144,8 +145,12 @@ const REOPEN_THREAD             = {
 // The keys that would make the press's command from current focus, read through `get`
 // from the keyboard's reading (page-keys/touch-controls.ts, `pressesOf`). Keycap
 // visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
-const pressKeys = (press            , get          ) =>
-  press.command === null ? [] : pressesOf(get, press.command);
+const commandOf = ({ command }            , get          ) =>
+  typeof command === "function" ? command(get) : command;
+const pressKeys = (press            , get          ) => {
+  const command = commandOf(press, get);
+  return command === null ? [] : pressesOf(get, command);
+};
 // Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
 // before its landing moves the user on, so the press acts only while the thread walk
 // would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
@@ -153,12 +158,12 @@ const pressKeys = (press            , get          ) =>
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
 const noticeActs = (press            , get          ) =>
-  press.command !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
+  commandOf(press, get) !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
 const noticeRuns = (press            , get          ) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
-const pressCommand = (id        , binding                = null) => {
-  const at = addressOf(readAtom, id);
+const pressCommand = (id               , binding                = null) => {
+  const at = id && addressOf(readAtom, id);
   if (at) askKey(at, binding);
 };
 
@@ -185,7 +190,7 @@ export const pressReading = (
 )                                    => ({
   word: actionName(press.action),
   keys: pressKeys(press, get),
-  run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
+  run: press.run ?? (() => pressCommand(commandOf(press, readAtom))),
   ...(press.anywhere ? { anywhere: true } : {}),
   ...(press.tone ? { tone: press.tone } : {}),
 });
@@ -193,11 +198,11 @@ export const pressReading = (
 const isPress = (end                     )                  =>
   end !== null && typeof end !== "string";
 const NO_STANDING                      = new Set();
-// The facts the user watches happen on the page beside the folded Leaf icon, which its peek
+// The facts the user watches happen on the page beside the folded icon, which its peek
 // would cover the page to repeat (transport/notifications.js, `about`): a thread closes
 // or opens again where they pressed it, an edit goes, or stays marked on its message,
 // and what a control's own Undo took back changes beside it. A page update flashes the
-// blocks it changed while the Leaf icon sways. Where those blocks are out of view the
+// blocks it changed while the icon sways. Where those blocks are out of view the
 // sway is the only sign, and "Page updated" would add neither where the change is nor
 // anything to press.
 const SHOWN_FOLDED                      = new Set([
@@ -225,9 +230,9 @@ export const fieldWalk = (get          , read = shownWalk) =>
 // A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
-// the folded Leaf icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
+// the folded icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows. The Leaf icon's peek draws no press (`pressless`),
+// as on desktop, so the notice then shows. The icon's peek draws no press (`pressless`),
 // so nothing there keeps a notice past its time (`held`). A walk over its list says its
 // place alone.
 function passingFacts(
@@ -301,7 +306,7 @@ export function createField({
   // field, can say none. The editor is the one this paint stands in the field, whether
   // or not it stands there yet: the paint that closes a thread's view reads before it
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
-  // that paint, and the Leaf icon's dot would be set and cleared in one task.
+  // that paint, and the icon's dot would be set and cleared in one task.
   function sayable(get           = readAtom) {
     if (panelRow(get).folded) return [];
     if (hasFieldDraft(get) || panelSearch(get) || standingDraft(get) === null)
@@ -544,7 +549,10 @@ export function createField({
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked = page ? get(offeredWords) : null;
+    const picked =
+      page || (offersToFinger(get) && !holdsDraft(get, replyContext(key)))
+        ? get(offeredWords)
+        : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -583,7 +591,7 @@ export function createField({
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
-  // Leaf icon (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
+  // icon (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
   // Walk pips stand in `slot="start"` via `fieldReading`'s `pips`, including while a
   // notice or error passes. The agent's own line, an own task's title or a start's, stays
   // in the thread, where the working message says it. A notice or the Go-to word, which
@@ -675,11 +683,12 @@ export function createField({
       thread: key,
       threadId: panelThread(get)?.id ?? null,
       says: {
-        label: key
-          ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
-          : now.says === "selection"
+        label:
+          now.says === "selection"
             ? "Comment on the selection"
-            : PAGE_FIELD_NAME,
+            : key
+              ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
+              : PAGE_FIELD_NAME,
         hint: wordsText(now.words),
         hintParts: fieldHint(now),
         enters: now.end,
@@ -744,8 +753,9 @@ export function createField({
       return;
     }
     if (loadDraft(PAGE_DRAFT)?.text.trim()) {
-      if (!parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) return;
-      noticeDraftKept();
+      const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
+      if (!parked) return;
+      noticeDraftKept(parked);
       const host = panelNodes()?.host;
       if (host) letGo(host);
       return;
@@ -796,11 +806,11 @@ export function createField({
     const { signal } = off;
     const takeWords = (event              ) => {
       taken = null;
-      if (!pressedEditor(event, PAGE_BOX)) return;
+      if (!pressedEditor(event)) return;
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
-      else if (says === "notice") taken = opens;
+      else if (says === "notice" && pressedEditor(event, PAGE_BOX)) taken = opens;
     };
     const holdWords = (event            ) => {
       if (!taken) return;
@@ -812,8 +822,7 @@ export function createField({
     const enterPressed = (event            ) => {
       const act = taken;
       taken = null;
-      if (act && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
-        act();
+      if (act && !pressIsKeyboardActivation(event) && pressedEditor(event)) act();
       else if (readAtom(goToAtom)) {
         const editor = pressedEditor(event);
         if (editor) focusDestination(editor, "press");
@@ -869,7 +878,7 @@ export function createField({
   // Whether the draw about to write leaves the user in a thread's reply for no view, as
   // the state it draws stands no thread and no search where the field's reply holds
   // them, and no act of theirs went on to the page's field: the panel puts them on the
-  // Leaf icon then (panel.js, `bind`). Read before the draw writes, while the reply stands.
+  // icon then (panel.js, `bind`). Read before the draw writes, while the reply stands.
   function leavesReply() {
     const seat = panelNodes()?.editorSeat;
     return Boolean(
@@ -903,7 +912,8 @@ export function createField({
   const askAgent = (words        ) =>
     putAwayThen(() => {
       if (loadDraft(PAGE_DRAFT)?.text !== words) {
-        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
+        if (parked) noticeDraftKept(parked);
         saveDraft(PAGE_DRAFT, words);
       }
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });

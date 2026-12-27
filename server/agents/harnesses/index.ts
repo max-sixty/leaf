@@ -8,13 +8,23 @@
  * payload normalization & context formatting, transcript confirmation, live
  * turn readings, and nudges.
  */
-import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  type PlatformError,
+  Schema,
+} from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { Sessions } from "../sessions";
@@ -123,7 +133,9 @@ export interface HarnessesService {
     claim: Pick<PageClaim, "harness" | "id" | "generation">,
     session: SessionLifecycle | null,
   ) => Effect.Effect<string | null>;
-  readonly liveTurn: (harness: HarnessInstance) => Effect.Effect<LiveTurn | null>;
+  readonly liveTurn: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
@@ -131,7 +143,9 @@ export interface HarnessesService {
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl: (harness: HarnessInstance) => Effect.Effect<string | null>;
   readonly watchesBetweenTurns: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly movedFrom: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly movedFrom: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
@@ -139,7 +153,7 @@ export interface HarnessesService {
   readonly normalizeHookPayload: (
     name: EnvironmentHarnessName,
     payload: HookPayload,
-  ) => Effect.Effect<HookPayload>;
+  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
   readonly formatHookContext: (
     name: HarnessName,
     event: string,
@@ -157,7 +171,10 @@ export interface HarnessesService {
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly transcriptPath: (
     harness: HarnessInstance,
-  ) => Effect.Effect<string | undefined>;
+  ) => Effect.Effect<
+    string | undefined,
+    RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -445,4 +462,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 }
 
 export { questionsTitle, uncountedName } from "./claude-code";
-export { type HarnessInstance, type HarnessName, SCRUBBED_IDENTITY_OVERLAY };
+export {
+  ENVIRONMENT_SPECS,
+  type HarnessInstance,
+  type HarnessName,
+  SCRUBBED_IDENTITY_OVERLAY,
+};

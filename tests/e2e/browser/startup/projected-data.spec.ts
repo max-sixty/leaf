@@ -27,6 +27,7 @@ import {
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
+  fetchWholeState,
   openPage,
   panelView,
   readTraffic,
@@ -45,7 +46,11 @@ import {
 } from "../../harness/watches.ts";
 import {
   collectErrorTexts,
+  DATA_PROJECTION_FILES,
+  DATA_PROJECTION_HTML,
+  feedEntry,
   readFirstNews,
+  serveDataProjection,
   setVisibility,
   widgetFixture,
 } from "./helpers.ts";
@@ -73,68 +78,6 @@ const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading
 
 const valueDigest = (v: unknown) =>
   crypto.createHash("md5").update(JSON.stringify(v)).digest("hex").slice(0, 16);
-
-const feedEntry = (
-  tag: string,
-  contract: string,
-  required: string[],
-  inputName = "rows",
-  property?: string,
-) => ({
-  description: `Test widget ${tag}.`,
-  attributes: { properties: { source: { type: "string" } }, required },
-  content: "empty",
-  inputs: {
-    [inputName]: { contract, source: "source", ...(property ? { property } : {}) },
-  },
-  example: `<${tag} id="example-${tag}"${required.includes("source") ? ' source="shared"' : ""}></${tag}>`,
-});
-
-const DATA_PROJECTION_HTML = leafPage(
-  "data projection",
-  '<h1 id="title">Deployments</h1><p id="lede">Live status follows.</p><lf-feed id="deployments" source="deployments"></lf-feed>',
-);
-const DATA_PROJECTION_FILES = {
-  "page/registry.json": JSON.stringify({
-    "lf-feed": feedEntry(
-      "lf-feed",
-      "deployment-rows",
-      ["id", "source"],
-      "rows",
-      "value",
-    ),
-    $data: {
-      contracts: {
-        "deployment-rows": {
-          description: "Current deployment status rows.",
-          schema: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                key: { type: "string", minLength: 1 },
-                value: { type: "string" },
-              },
-              required: ["key", "value"],
-              additionalProperties: false,
-            },
-          },
-        },
-      },
-    },
-  }),
-  "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
-};
-
-async function serveDataProjection(serve: ServeFixture) {
-  const served = await serve(DATA_PROJECTION_HTML, { files: DATA_PROJECTION_FILES });
-  const set = (rows: unknown) => served.setData("deployments", rows);
-  await set([
-    { key: "api", value: "Ready" },
-    { key: "worker", value: "Ready" },
-  ]);
-  return { served, set };
-}
 
 async function commentOnDatum(page: Page, selector: string, text: string) {
   await page.locator(selector).click({ clickCount: 3 });
@@ -193,12 +136,10 @@ test("a comment on external data outdates on change, and stale event responses s
 
   let crossed = false;
   await page.route("**/api/state*", async (route) => {
-    const headers = { ...route.request().headers() };
-    delete headers["leaf-held-basis"];
-    const response = await route.fetch({ headers });
-    const state = (await response.json()) as Parameters<
-      typeof StartupProjectedData.crossWithNoted
-    >[0];
+    const { response, body: state } =
+      await fetchWholeState<Parameters<typeof StartupProjectedData.crossWithNoted>[0]>(
+        route,
+      );
     const overtaken = await startupProjectedData.call("crossWithNoted", page, state);
     if (overtaken) crossed = true;
     await route.fulfill({ status: response.status(), json: overtaken ?? state });
@@ -437,6 +378,10 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   expect(
     await page.evaluate(async () => {
       const settle = () => new Promise<void>((r) => setTimeout(r));
+      const frames = async () => {
+        for (let i = 0; i < 3; i += 1)
+          await new Promise((r) => requestAnimationFrame(r));
+      };
       const owner = document.getElementById("held-probe") as HTMLElement & {
         value: string;
       };
@@ -446,13 +391,14 @@ test("derived comments follow keys, held readings survive moves, and failing pai
       document.body.append(owner);
       await settle();
       const afterMove = owner.querySelector(".probe-region")!.textContent;
+      // Away long enough for the page to be drawn without it.
       owner.remove();
-      await settle();
+      await frames();
       document.body.prepend(owner);
-      await settle();
+      await frames();
       const afterReconnect = owner.querySelector(".probe-region")!.textContent;
       (owner.querySelector(".probe-region") as HTMLElement).hidden = true;
-      for (let i = 0; i < 3; i += 1) await new Promise((r) => requestAnimationFrame(r));
+      await frames();
       await settle();
       return {
         waiting,

@@ -17,12 +17,13 @@
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
- * an iPhone's keyboard is a press away too. All save only
- * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
- * which the agent may have written since, stay in the open editor at a press away, for
- * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
- * the draft shows. Saving changed
- * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
+ * an iPhone's keyboard is a press away too. Both save words the user typed on this visit
+ * (`wrote`). A press away also saves words kept from an earlier one while the open editor
+ * is in the window and the agent hasn't changed the draft since they were typed. Otherwise
+ * they stay in the open editor, for Save to send, as the words of a refused save do, so
+ * that a press on the refusal doesn't send them again. Words an undo took back wait for
+ * Resume writing, and Edit opens on what the draft shows. Saving changed
+ * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
@@ -100,7 +101,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -111,8 +112,8 @@ import {
 import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
+import { sentenceUnits } from "/runtime/lib/text-alignment.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
-import { sentenceUnits, textUnits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -132,7 +133,7 @@ const Tool = Schema.Literals(["edit", "save", "cancel"]);
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
-// How long the corner Save icon shows after a changed edit exits, in ms.
+// How long the corner Save symbol shows after a changed edit exits, in ms.
 const SAVED_MS = 1200;
 const EDIT_MOD_HINT = MAC ? "Or ⌘-click text" : "Or Ctrl-click text";
 const hasEditModifier = (event
@@ -207,7 +208,8 @@ const DraftMessage = UiSchema.TaggedEnum({
     focused: Schema.Boolean,
     fold: Schema.NullOr(Schema.Number),
   },
-  // The draft store's edit went, as another tab's save or an undo takes it.
+  // The draft store's edit went, as another tab's save or an undo takes it, while the
+  // user wasn't in the editor.
   ClearedEdit: { focused: Schema.Boolean },
   // Another tab's words for the open editor.
   ChangedElsewhere: { text: Schema.String },
@@ -230,6 +232,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   // (`attempt`); whether the user was in the draft.
   StartedSave: {
     text: Schema.String,
+    // What the agent changed that the save leaves out, which it tells the agent.
+    unmerged: Schema.Array(Schema.Struct({ was: Schema.String, now: Schema.String })),
     attempt: Schema.optional(Schema.String),
     focused: Schema.Boolean,
   },
@@ -529,11 +533,12 @@ const HostDraft = Mount.makeStream(
                   // another tab's go into the editor, which the Model then follows.
                   if (text === input.value || withdrawn(text)) return;
                   if (text === null) {
-                    send(
-                      DraftMessage.ClearedEdit({
-                        focused: document.activeElement === input,
-                      }),
-                    );
+                    const focused = document.activeElement === input;
+                    if (!focused || !document.hasFocus())
+                      send(DraftMessage.ClearedEdit({ focused }));
+                    // The user may be typing here yet. Where these words were saved, not
+                    // discarded, their next ones are an edit of these.
+                    else if (args.saved !== over) over = input.value;
                     return;
                   }
                   input.value = text;
@@ -645,14 +650,15 @@ const HostDraft = Mount.makeStream(
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
-// Clears the post-save corner icon after `SAVED_MS`; a newer save restarts the timer.
+// Clears the post-save corner symbol after `SAVED_MS`; a newer save restarts the timer.
 export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, () =>
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
 // The unsent edit the draft store holds, with the words it began from (`over`), which an
 // undo names too. Words an undo took back aren't one until the user asks for them by
-// Resume writing (`takeUpEdit`): only then, or once typed, are they `typed`.
+// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
+// device typed, are they `typed`.
 const unsentEdit = (id        ) => {
   const kept = draft(id, "edit").read();
   const beside = kept?.payload                                               ;
@@ -678,10 +684,15 @@ const keptEdit = (id        , saved        ) => {
   return null;
 };
 
-/** `own`, which began as `was`, with what `now` changed in it, except where `own` changed
- *  the same words. Where `now` holds each paragraph `own` changed word for word, they
- *  stand where `now` moved them. */
-export function mergeEdits(was        , own        , now        ) {
+
+
+
+/** `own`, which began as `was`, with what `now` changed in it. Where both changed a
+ *  paragraph, changes to different sentences both stand. Where they meet in a sentence,
+ *  or `now` joins two or takes one out there, the paragraph stays whole as `own` has it,
+ *  and `unmerged` lists what `now` changed that the `text` leaves out. Where `now` holds
+ *  each paragraph `own` changed word for word, they stand where `now` moved them. */
+export function mergeEdits(was        , own        , now        )         {
   const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
   const keptOnce = (paragraph        ) =>
     [base, current].every(
@@ -691,8 +702,22 @@ export function mergeEdits(was        , own        , now        ) {
     edited.length === base.length &&
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
-    return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
-  return mergeBy([paragraphs, sentences, words], was, own, now);
+    return {
+      text: current.map((part) => edited[base.indexOf(part)] ?? part).join(""),
+      unmerged: [],
+    };
+  const unmerged           = [];
+  const text = mergeBy([paragraphs, sentences], was, own, now, unmerged) ;
+  // The user's text stands whole where a sentence both hold would go, or one would stand
+  // more often than they have it.
+  const times = (all        , part        ) => all.split(part).length;
+  const astray = [...sentences(was), ...sentences(own)].some(
+    (part) =>
+      part.trim() &&
+      (times(text, part) > times(own, part) ||
+        (own.includes(part) && now.includes(part) && !text.includes(part))),
+  );
+  return astray ? { text: own, unmerged: [changed(was, now)] } : { text, unmerged };
 }
 
 
@@ -703,61 +728,69 @@ const sentences        = (text) =>
   [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
     segment.split(/(\s+)$/).filter(Boolean),
   );
-const words        = (text) =>
-  [...textUnits.segment(text)].map(({ segment }) => segment);
+const written = (parts          ) => parts.filter((part) => part.trim());
 
-// The two edits of `was` together, part by part. A part both changed merges by its own
-// parts, down to the words of a sentence. Two rewrites of a sentence make no sense
-// interleaved, so one where both changed the same words, or words side by side, stays
-// the user's.
+// The sentences from the first that differs between `was` and `now` to the last, with the
+// space between them, since a paragraph break moved may be all that changed.
+function changed(was        , now        )         {
+  const [old, fresh] = [sentences(was), sentences(now)];
+  while (old.length && old[0] === fresh[0]) [old, fresh].forEach((all) => all.shift());
+  while (old.length && old.at(-1) === fresh.at(-1))
+    [old, fresh].forEach((all) => all.pop());
+  return { was: old.join(""), now: fresh.join("") };
+}
+
+// What a text puts in the place of the parts of `base` from `from` to `to`.
+
+function editsOf(base          , text          ) {
+  const edits         = [];
+  let at = 0;
+  for (const { added, removed, value } of diffArrays(base, text)) {
+    if (added || removed) {
+      if (edits.at(-1)?.to !== at) edits.push({ from: at, to: at, put: [] });
+      const edit = edits.at(-1) ;
+      if (added) edit.put.push(...value);
+      else edit.to += value.length;
+    }
+    if (!added) at += value.length;
+  }
+  return edits;
+}
+
+// The two edits of `was` together, part by part. A paragraph both changed merges by its
+// sentences, and is null where those can't stand together.
 function mergeBy(
-  [split, ...finer]         ,
+  [split, finer]                 ,
   was        ,
   own        ,
   now        ,
-)         {
-  const base = split (was);
-  const editsIn = (text          ) => {
-    const edits                                                = [];
-    let at = 0;
-    for (const { added, removed, value } of diffArrays(base, text)) {
-      let edit = edits.at(-1);
-      if ((added || removed) && edit?.to !== at)
-        edits.push((edit = { from: at, to: at, put: [] }));
-      if (added) edit .put = value;
-      else at += value.length;
-      if (removed) edit .to = at;
-    }
-    return edits;
-  };
-  const mine = editsIn(split (own));
+  unmerged           = [],
+)                {
+  const base = split(was);
+  const mine = editsOf(base, split(own));
   const edits = [...mine];
-  for (const edit of editsIn(split (now))) {
-    const { from, to, put } = edit;
+  for (const edit of editsOf(base, split(now))) {
+    const { from, to } = edit;
+    const [old, put] = [base.slice(from, to), edit.put.join("")];
     const same = mine.find((at) => at.from === from && at.to === to);
-    const apart = (end        , start        ) =>
-      finer.length ? end <= start : end < start;
-    if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
+    const typed = same?.put.join("") ?? "";
+    if (same && from === to) {
+      // Both added here, so each stands, and one the user wrote on from stands once.
+      if (!typed.startsWith(put)) same.put.push(...edit.put);
+    } else if (
+      mine.every((at) => at.to <= from || to <= at.from) &&
+      (finer || written(edit.put).length >= written(old).length)
+    )
       edits.push(edit);
-    else if (same?.put.join() === put.join()) continue;
-    else if (!finer.length) return own;
-    else if (same)
-      same.put =
-        from === to
-          ? // Each part goes with the space beside it, and one both added stands once.
-            same.put.concat(
-              put.filter(
-                (part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1] ),
-              ),
-            )
-          : [
-              mergeBy(
-                finer,
-                base.slice(from, to).join(""),
-                same.put.join(""),
-                put.join(""),
-              ),
-            ];
+    else if (!finer) return null;
+    else if (!same || typed !== put) {
+      // With none of its old sentences left, what the user has there is another paragraph.
+      const both = written(finer(old.join(""))).some((part) => typed.includes(part))
+        ? mergeBy([finer], old.join(""), typed, put)
+        : null;
+      if (both === null) unmerged.push(changed(old.join(""), put));
+      else same .put = [both];
+    }
   }
   for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);
@@ -766,9 +799,11 @@ function mergeBy(
 
 // The words the open editor saves: those the user typed, with what changed in the saved
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
-const wordsToSave = (id        , saved        ) => {
+const wordsToSave = (id        , saved        )         => {
   const kept = unsentEdit(id);
-  return kept ? mergeEdits(kept.over ?? saved, kept.text, saved) : saved;
+  return kept
+    ? mergeEdits(kept.over ?? saved, kept.text, saved)
+    : { text: saved, unmerged: [] };
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -777,7 +812,7 @@ const SaveEdit = Command.make(
   { args: { id: Schema.String, saved: Schema.String } },
   ({ id, saved }) =>
     Effect.gen(function* () {
-      const text = wordsToSave(id, saved);
+      const { text, unmerged } = wordsToSave(id, saved);
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
@@ -788,23 +823,33 @@ const SaveEdit = Command.make(
       const attempt = draft(id, "edit").read()?.attempt;
       return DraftMessage.StartedSave({
         text,
+        unmerged,
         focused,
         ...(attempt && { attempt }),
       });
     }),
 );
 
+const inWindow = (node         ) => {
+  const { top, right, bottom, left } = node.getBoundingClientRect();
+  const across = right > 0 && left < innerWidth;
+  return node.checkVisibility() && across && bottom > 0 && top < innerHeight;
+};
+
 // Closes the editor the user typed nothing in, keeping any unsent words it opened on for
-// Edit. A press away (`away`) leaves it open on such words.
+// Edit. A press away (`away`) saves such words or leaves it open on them (the header).
 const LeaveEdit = Command.make(
   "LeaveDraftEdit",
   { args: { id: Schema.String, saved: Schema.String, away: Schema.Boolean } },
   ({ id, saved, away }) =>
     Effect.gen(function* () {
       const kept = keptEdit(id, saved);
-      if (away && kept !== null) return Component.noop;
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      if (away && kept !== null)
+        return host && inWindow(host) && unsentEdit(id)?.over === saved
+          ? DraftMessage.PressedTool({ tool: "save" })
+          : Component.noop;
       const focused = Boolean(host?.contains(document.activeElement));
       return DraftMessage.ClosedEditor({ focused, fold: null });
     }),
@@ -827,7 +872,7 @@ const DiscardEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
-      if (wordsToSave(id, saved) === saved) clearEdit(id);
+      if (wordsToSave(id, saved).text === saved) clearEdit(id);
       else draft(id, "edit").discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
       return DraftMessage.ClosedEditor({ focused, fold });
@@ -1163,7 +1208,7 @@ export const Draft = Html.component({
       $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
     PressedAway: ($) => {
-      if (!$.model.editing) return $;
+      if (!$.model.editing || $.model.failed) return $;
       const { saved } = readingOf($.props.state);
       const id = $.props.id ?? "";
       return $.run(
@@ -1207,7 +1252,7 @@ export const Draft = Html.component({
       const armed = $.model.hovering && held;
       return $.model.armed === armed ? $ : $.evolve({ armed });
     },
-    StartedSave: ($, { text, attempt, focused }) =>
+    StartedSave: ($, { text, unmerged, attempt, focused }) =>
       closeEditor(
         $.evolve({ submitted: text, wrote: null, failed: false, confirming: true }),
         focused,
@@ -1216,7 +1261,7 @@ export const Draft = Html.component({
         ClearSaved.make(),
         RecordAction.make({
           verb: "edit",
-          detail: { value: text },
+          detail: { value: text, ...(unmerged.length && { unmerged }) },
           says: `Edited ${$.reads.name}`,
           ...(attempt && { attempt }),
         }).pipe(
@@ -1286,7 +1331,7 @@ export const Draft = Html.component({
                       within ? undefined : DraftMessage.LeftEditor(),
                     )
                 : null,
-              // A refused save's status (and brief saved icon while the toolbar shows)
+              // A refused save's status (and brief saved symbol while the toolbar shows)
               // stands in the toolbar, before its marks, so saying it moves no words.
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
@@ -1299,7 +1344,7 @@ export const Draft = Html.component({
                   confirming
                     ? h.span
                         .attrs(offerAttributes("span", "lf-draft-saved"))
-                        .children(iconSvg(h, "save", "lf-action-icon"))
+                        .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
                     .attrs(offerAttributes("span", "lf-draft-status"))
@@ -1358,7 +1403,7 @@ export const Draft = Html.component({
                 .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-shown", confirming ? "" : undefined)
-                .children(iconSvg(h, "save", "lf-action-icon")),
+                .children(symbolSvg(h, "save", "lf-action-symbol")),
             ),
         ),
       ),

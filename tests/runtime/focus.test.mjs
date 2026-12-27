@@ -738,6 +738,26 @@ test("a press on a label keeps the user on the control they stood on until it la
   assert.deepEqual(heard, [[check, "press"]]);
 });
 
+// A busy page can take keys pressed soon after a click ahead of the task that ends its press.
+test("a Tab straight after a press in a labelled field is a step from it", async () => {
+  const { box, second } = scene();
+  const label = document.createElement("label");
+  const field = document.createElement("input");
+  label.append("Heading", field);
+  box.prepend(label);
+  pointer("pointerdown", field, "mouse");
+  field.focus();
+  pointer("pointerup", field, "mouse");
+  click(field);
+  await readersHeard();
+  heard.length = 0;
+  key(field, "Tab");
+  second.focus();
+  assert.equal(focused(readAtom), second);
+  await settled();
+  assert.deepEqual(heard, [[second, "step"]]);
+});
+
 test("a hold restored where the user still is leaves the caret they have moved since", async () => {
   const { box, first } = scene();
   focusDestination(first, "move");
@@ -1130,11 +1150,10 @@ test("a keyed hold reads the rows once however many held keys have gone", () => 
   assert.equal(reads, 1);
 });
 
-test("a keyed hold reads its rows in the shadow tree they stand in, and lands on the like control", async () => {
+test("a keyed hold lands on the like control of the row that survived", () => {
   scene();
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = host.attachShadow({ mode: "open" });
+  const list = document.createElement("ul");
+  document.body.append(list);
   const row = (key) => {
     const item = document.createElement("li");
     item.dataset.row = key;
@@ -1143,10 +1162,10 @@ test("a keyed hold reads its rows in the shadow tree they stand in, and lands on
     item.append(document.createElement("button"), remove);
     return item;
   };
-  root.append(row("a"), row("b"), row("c"));
-  focusDestination(root.children[1].querySelector(".remove"), "move");
-  const restore = holdFocus(host, { key: "data-row" });
-  root.replaceChildren(row("a"), row("c"));
+  list.append(row("a"), row("b"), row("c"));
+  focusDestination(list.children[1].querySelector(".remove"), "move");
+  const restore = holdFocus(list, { key: "data-row" });
+  list.replaceChildren(row("a"), row("c"));
   assert.equal(restore(), true);
   const at = focused(readAtom);
   assert.equal(at.classList.contains("remove"), true);

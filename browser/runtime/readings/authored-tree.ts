@@ -76,7 +76,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { LeafIconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -651,12 +651,12 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `LeafIconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
   | SeatFeature
-  | LeafIconFeature
+  | IconFeature
   | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
   | MountRequirements<
       | typeof CodeBlock
@@ -731,8 +731,8 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
-  if (!node.opaque && node.tag === "lf-leaf-icon")
-    return LeafIconFeature.render(h, {
+  if (!node.opaque && node.tag === "lf-icon")
+    return IconFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
@@ -813,9 +813,9 @@ const drawPlainElement = (
 /** Leaf's icon on an exported page, which has no panel for it to open: the authored
  *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
  *  of the panel's icon (panel/panel.js, `features`). */
-const HiddenLeafIcon = Html.component({
-  name: "leaf/HiddenLeafIcon",
-  props: LeafIconFeature.props,
+const HiddenIcon = Html.component({
+  name: "leaf/HiddenIcon",
+  props: IconFeature.props,
   model: Schema.Null,
   message: Schema.Never,
 }).make({
@@ -830,8 +830,8 @@ const HiddenLeafIcon = Html.component({
   },
 });
 
-/** Leaf's icon as an exported page draws it (`HiddenLeafIcon`). */
-export const hiddenLeafIconLayer = LeafIconFeature.toLayer(HiddenLeafIcon);
+/** Leaf's icon as an exported page draws it (`HiddenIcon`). */
+export const hiddenIconLayer = IconFeature.toLayer(HiddenIcon);
 
 const drawAttributed = (
   h: Html.H<never>,

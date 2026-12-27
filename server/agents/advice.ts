@@ -18,7 +18,7 @@ import {
 } from "../records/events";
 import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
-import { pageReading } from "../records/projection";
+import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import { buildThreads, threadNames } from "../records/threads";
 import { PageServices } from "../serving/service-record";
@@ -69,7 +69,7 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
     checked.reading,
     checked.revision,
   );
-  const threads = buildThreads(events, new Map());
+  const threads = buildThreads(events, checked.reading);
   const combined = new Map<string, ServedAnchor | null>();
   for (const [tid, { event, anchor }] of placed) {
     const rev = event.revision ?? 0;
@@ -103,11 +103,13 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
 const droppedQuotes = Effect.fnUntraced(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-  { reading: { document }, registry }: SourceCheck,
+  checked: SourceCheck,
 ) {
+  const { document } = checked.reading;
+  const { registry } = checked;
   if (registry === null) return [];
   const found: Array<StructuredFinding> = [];
-  for (const thread of buildThreads(events, new Map()).values()) {
+  for (const thread of buildThreads(events, checked.reading).values()) {
     const { quote, element, source, datum, detached, identity, source_revision } =
       thread.anchor ?? {};
     if (
@@ -189,6 +191,20 @@ const coveredRewrites = Effect.fnUntraced(function* (
   }
   return found;
 });
+
+/** What the user did that a changed declaration stopped, by widget and verb. */
+export const stoppedActions = (page: PageReading): Array<StructuredFinding> =>
+  [
+    ...Map.groupBy(page.projection.stopped, ({ widget, verb }) =>
+      JSON.stringify([widget, verb]),
+    ).values(),
+  ].map((actions) =>
+    makeCheckFinding("stopped-actions", "", {
+      element: actions[0]!.widget,
+      verb: actions[0]!.verb,
+      count: actions.length,
+    }),
+  );
 
 const droppedCss = Effect.fnUntraced(function* (
   pageDir: string,

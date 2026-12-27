@@ -8,9 +8,13 @@ import { openDevtools, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { exampleMediaDir, SERVED_TIMEOUT_MS } from "../harness/session.ts";
+import { exampleMediaDir } from "../harness/session.ts";
 import { allowClipboard, openPage } from "../harness/waits.ts";
-import { consumeBrowserErrors, takeBrowserErrors } from "../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  judgeWatches,
+  takeBrowserErrors,
+} from "../harness/watches.ts";
 
 const renderWordsWatch = inPage<typeof RenderWordsWatch>(
   "tests/in_page/render_words_watch.js",
@@ -31,10 +35,6 @@ declare const TextUpdateEvent: new (
 ) => Event;
 declare global {
   interface Window {
-    lfWatchJudgement?: { complete: boolean; error: unknown };
-    lfShiftsJudged?: () => Promise<void>;
-    lfWordsJudged?: () => Promise<void>;
-    lfSwapsJudged?: () => Promise<void>;
     clipboardBackup?: ClipboardItems;
     pastedPicture?: number | undefined;
     nativeCommandEvents?: { type: string; trusted: boolean }[];
@@ -55,40 +55,6 @@ const escapeAttr = (s: string) =>
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!,
   );
-
-async function judgeWatches(page: Page) {
-  for (const frame of page.frames()) {
-    try {
-      await frame.waitForFunction(
-        () => {
-          let j = window.lfWatchJudgement;
-          if (!j) {
-            j = window.lfWatchJudgement = { complete: false, error: null };
-            (async () => {
-              await window.lfShiftsJudged?.();
-              await window.lfWordsJudged?.();
-              await window.lfSwapsJudged?.();
-            })().then(
-              () => (j!.complete = true),
-              (err) => (j!.error = err),
-            );
-          }
-          if (j.error) {
-            delete window.lfWatchJudgement;
-            throw j.error;
-          }
-          if (!j.complete) return false;
-          delete window.lfWatchJudgement;
-          return true;
-        },
-        undefined,
-        { polling: 10, timeout: SERVED_TIMEOUT_MS },
-      );
-    } catch (err) {
-      if (!frame.isDetached() && !page.isClosed()) throw err;
-    }
-  }
-}
 
 async function expectClean(page: Page) {
   await judgeWatches(page);
@@ -464,6 +430,48 @@ test("an input method begun over lines replaces them", async ({ page, serve }) =
   await expect(field).toHaveJSProperty("value", "にほ");
   await expectClean(page);
 });
+
+test(
+  "words composed over a selection are one edit, and still fail when they go",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(
+      page,
+      (await serve(leafPage("Composed", "<h1>Edit a reply</h1>"))).url,
+    );
+    for (const taken of ["handler", "timer"] as const) {
+      await page.evaluate(() => {
+        document.getElementById("field")?.remove();
+        const field = document.createElement("leaf-text");
+        field.id = "field";
+        document.querySelector("main")!.append(field);
+      });
+      const field = page.locator("#field");
+      await writeField(field, "Fit the bracket.");
+      await field.evaluate((el) => (el as HTMLInputElement).setSelectionRange(8, 15));
+      // Firefox takes this as a composition, whose first step takes the selection away.
+      if (taken === "timer") {
+        await page.keyboard.insertText("shelf");
+        await expect(field).toHaveJSProperty("value", "Fit the shelf.");
+        await expectClean(page);
+        await field.evaluate(async (el) => {
+          setTimeout(() => ((el as HTMLInputElement).value = ""));
+          await new Promise((resolve) => setTimeout(resolve));
+        });
+      } else {
+        await field.evaluate((el) => {
+          const input = el as HTMLInputElement;
+          input.addEventListener("input", () => {
+            if (input.value.includes("shelf")) input.value = "";
+          });
+        });
+        await page.keyboard.insertText("shelf");
+      }
+      await expect(field).toHaveJSProperty("value", "");
+      await expectWordsLeft(page, { words: "Fit the shelf." });
+    }
+  },
+);
 
 test("EditContext tracks the exact native field and committed words", async ({
   browser,

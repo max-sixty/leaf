@@ -78,11 +78,8 @@ import { onMenuPressAway } from "../dom/press.js";
 import { registerContribution } from "../features/contributions.js";
 import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
 import { kindWord } from "../readings/addressable-names.js";
-import {
-  anchoringIsReady,
-  resolveAnchor,
-  visualPartLabel,
-} from "../readings/anchor-resolution.js";
+import { anchoringIsReady, resolveAnchor } from "../readings/anchor-resolution.js";
+import { visualPartLabel } from "../state/visual-parts.js";
 import { elementById } from "../readings/passages.js";
 import { spellingOf } from "../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../readings/resolved-target.js";
@@ -390,7 +387,7 @@ export async function reactHere(
           kind: "comment",
           revision,
           emoji,
-          anchor: structuredClone(anchor),
+          anchor: structuredClone(comment.shown(anchor)),
           ...(pageModeStands(readAtom, "design") && { about: "design"          }),
         },
         anchorWord(anchor),

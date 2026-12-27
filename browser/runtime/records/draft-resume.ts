@@ -3,7 +3,8 @@
 
    Resume writing is a row of the page's, reached through Go-to (`through`,
    dom/keyboard/key-reading.ts) and by a finger from the menu, which runs while a writing
-   place stands.
+   place stands. It goes to the newest place holding unsent words, so a comment sent since
+   doesn't draw it to the empty box under that comment (`resumeWritingPlace`, drafts.ts).
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
@@ -22,7 +23,6 @@ import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
   atEnd,
-  currentWritingPlace,
   draftHoldsWork,
   dropWritingPlace,
   hasWritingPlaceAtom,
@@ -32,6 +32,7 @@ import {
   moveDraft,
   noticeDraftKept,
   pageDraftContext,
+  resumeWritingPlace,
   saveDraft,
   savedWritingSelection,
 } from "./drafts.js";
@@ -43,10 +44,9 @@ import {
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
-import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
+import { Layer } from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
 import type { SemanticRoot } from "../state/semantic-application.js";
@@ -89,7 +89,7 @@ export function keepOnPage(root: SemanticRoot, records: readonly TypedWords[]) {
     .join("\n\n");
   if (!words) return;
   saveDraft(PAGE_DRAFT, onPage(words));
-  noticeDraftKept();
+  noticeDraftKept(PAGE_DRAFT);
 }
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the
@@ -121,7 +121,7 @@ function promoteSavedPageDraft(ctx: string, selection: Caret | null): boolean {
     generation: randomId(),
   });
   dropWritingPlace(ctx);
-  if (parked) noticeDraftKept();
+  if (parked) noticeDraftKept(parked);
   return true;
 }
 
@@ -171,7 +171,7 @@ export function createWritingResume({
     getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
-    const place = currentWritingPlace();
+    const place = resumeWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
   };
   // A route that names the caret, as a return to an entry the user left writing does
@@ -229,7 +229,7 @@ export function createWritingResume({
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
       getService(Notifications).notice("Draft moved to the page's comment box");
-      return resume();
+      return resumeDraft(PAGE_DRAFT);
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
@@ -259,28 +259,17 @@ export function createWritingResume({
   // Resume writing's row, for as long as the document's root stands.
   const layer = Layer.effectDiscard(
     registered(() =>
-      declareKeys(
-        Atom.make((get): readonly KeyScope[] => [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "writing.resume",
-                title: "Resume writing",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "i" },
-                does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
-                travels: true,
-                touch: { words: "Resume writing", group: "navigate" },
-              },
-            ],
-          },
-        ]).pipe(Atom.withEquality(Equal.equals)),
-        (row, _scope, binding) => {
-          if (row.does !== "runs") return;
-          sayRan(row, binding);
+      declarePageCommand(
+        (get) => ({
+          command: "writing.resume",
+          title: "Resume writing",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "i" },
+          does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+          travels: true,
+          touch: { words: "Resume writing", group: "navigate" },
+        }),
+        () => {
           modes.leaveAll();
           void resume();
         },

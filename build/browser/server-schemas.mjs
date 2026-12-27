@@ -1,7 +1,8 @@
 /**
- * Print the server-owned JSON Schemas that `contract-types.mjs` and `protocol.mjs` read:
- * the kernel's `leaf:` references, a verb, a widget declaration, the layer record, and
- * every record `defineRecord` declares in a module of `server/`. Runs under Bun.
+ * Print or export the server-owned JSON Schemas that `contract-types.mjs`,
+ * `protocol.mjs`, and `dev/ts/lib/docs.ts` read: the kernel's `leaf:` references,
+ * a verb, a widget declaration, the layer record, and every record `defineRecord`
+ * declares in a module of `server/`. Runs under Bun.
  */
 import { glob, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -15,14 +16,6 @@ import {
 import { LEAF_RESOURCES } from "../../server/source/schema.ts";
 import { declaredRecords } from "../../server/storage/records.ts";
 
-const server = fileURLToPath(new URL("../../server/", import.meta.url));
-for await (const file of glob("**/*.ts", { cwd: server }))
-  if (
-    !/^vendor\/|\.test\.ts$/.test(file) &&
-    (await readFile(server + file, "utf8")).includes("defineRecord")
-  )
-    await import(server + file);
-
 const toJsonSchema = (schema) => {
   const { schema: json, definitions } = Schema.toJsonSchemaDocument(schema, {
     onExcessProperty: "error",
@@ -30,13 +23,21 @@ const toJsonSchema = (schema) => {
   return Object.keys(definitions).length ? { ...json, $defs: definitions } : json;
 };
 
-const records = [
-  ...declaredRecords().values(),
-  { kind: "layer", since: KERNEL_PROTOCOL, schema: LAYER_RECORD_SCHEMA },
-].sort((a, b) => (a.kind < b.kind ? -1 : 1));
+export const readServerSchemas = async () => {
+  const server = fileURLToPath(new URL("../../server/", import.meta.url));
+  for await (const file of glob("**/*.ts", { cwd: server }))
+    if (
+      !/^vendor\/|\.test\.ts$/.test(file) &&
+      (await readFile(server + file, "utf8")).includes("defineRecord")
+    )
+      await import(server + file);
 
-console.log(
-  JSON.stringify({
+  const records = [
+    ...declaredRecords().values(),
+    { kind: "layer", since: KERNEL_PROTOCOL, schema: LAYER_RECORD_SCHEMA },
+  ].sort((a, b) => (a.kind < b.kind ? -1 : 1));
+
+  return {
     references: LEAF_RESOURCES,
     verb: toJsonSchema(VerbSpecSchema),
     widget: toJsonSchema(ElementDeclarationSchema),
@@ -46,5 +47,9 @@ console.log(
         { since, schema: toJsonSchema(schema) },
       ]),
     ),
-  }),
-);
+  };
+};
+
+if (import.meta.main) {
+  console.log(JSON.stringify(await readServerSchemas()));
+}

@@ -1,6 +1,6 @@
 /* The in-page halves of the inputs that bring a tab to one of `leaf-dev stills`' states
-   (states.py, `State.drive`). */
-import { failSoft } from "/runtime/lib/failure.js";
+   (`dev/ts/lib/states/`, `State.drive`). */
+import { failureBox, reportFailure } from "/runtime/lib/failure.js";
 import { draft } from "/runtime/widget-api.js";
 import { layoutChanged } from "./layout_passes.js";
 import { quoteRange } from "./quotes.js";
@@ -14,11 +14,11 @@ export function failExhibit(): void {
   const main = document.querySelector("main");
   if (!main) throw new Error("the page has no main");
   main.prepend(host);
-  failSoft(
-    host,
-    new Error("The exhibit could not render its source."),
-    "source row: " + "unbroken_source_value_".repeat(12),
+  const error = new Error("The exhibit could not render its source.");
+  host.append(
+    failureBox("div", error, "source row: " + "unbroken_source_value_".repeat(12)),
   );
+  reportFailure(host, error);
 }
 
 /** The user's unsent edit of `#ed-opening`: a long paragraph and a short line. */

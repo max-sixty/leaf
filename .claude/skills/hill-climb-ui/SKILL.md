@@ -9,7 +9,7 @@ Find why real Leaf pages fall behind plain HTML, trace each gap to its owning la
 Leaf (core runtime and CSS, bundled packages and themes, checks, or authoring
 instructions), fix the cause, and confirm that fresh Leaf authors produce better pages.
 Load `/developing-leaf` for repository work. [`evals/README.md`](../../../evals/README.md)
-owns `leaf-dev eval` commands and options, `dev/leaf_dev/arms.py` owns default author and
+owns `leaf-dev eval` commands and options, `dev/arms.json` owns default author and
 judge model pins, and
 [`notes/agent-usability-evals.md`](../../../notes/agent-usability-evals.md) lists what
 earlier campaigns tried and dropped.
@@ -51,7 +51,7 @@ Split work across two evaluation tiers (`evals/README.md`, "Compare saved sample
   against plain HTML in minutes. Add new variants there when a real task shape is missing.
 - **Agent-backed multi-turn tasks.** Use `arrangement_eval` (default `--condition leaf`;
   `--condition both` and `--judge pair` remain available) when changes touch Leaf's
-  floating panel, `<lf-leaf-icon>`, margin pins, or full-chrome workflows, and
+  floating panel, `<lf-icon>`, margin pins, or full-chrome workflows, and
   `usability_eval` / `delivery_eval` (Leaf-only) for comment, revision, and delivery
   handoffs.
 
@@ -89,7 +89,7 @@ Within `evals/prompts/case.yaml`:
    picked a worse structure.
 
 2. **Fix the owning layer — subtractive first.** Classify each gap by owner:
-   - **Core runtime, CSS, and checks** (`browser/`, `src/`)
+   - **Core runtime, CSS, and checks** (`browser/`, `server/`)
    - **Bundled packages, widgets, and themes** (`packages/`)
    - **Authoring instructions and registry metadata** (`skills/leaf/`,
      `browser/registry.json`, `packages/*/registry.json`)

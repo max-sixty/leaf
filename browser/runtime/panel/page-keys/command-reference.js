@@ -61,7 +61,7 @@
    `?` opens it from anywhere a key reaches, and the page's controls carry the same
    door as their Keyboard shortcuts row (base/page-controls.js), for a pointer. That row
    and the menu's search for a command open it from where the user was before stepping
-   into the panel (`openCommandReference`), and Escape returns to the Leaf icon. */
+   into the panel (`openCommandReference`), and Escape returns to the icon. */
 import {
   Atom,
   AtomRegistry,
@@ -119,9 +119,8 @@ import {
   KeyPresses,
   KeyPressesMessage,
   KeyScopeRows,
-  sayRan,
 } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
@@ -1261,18 +1260,15 @@ export const commandReferenceDoors = Layer.effectDiscard(
       listed: "keys",
     };
     yield* registered(() =>
-      declareKeys(
-        Atom.make(()                      => [
-          { scope: "page", stands: "page", title: null, rows: [open] },
-        ]),
-        (row, _scope, binding) => {
-          sayRan(row, binding);
+      declarePageCommand(
+        () => open,
+        () => {
           beforeOpening();
           openCommandReference();
         },
       ),
     );
-    // The row's press stands where the user pressed it, such as the Leaf icon,
+    // The row's press stands where the user pressed it, such as the icon,
     // and is handed the location they had before stepping in. The reference opens from
     // that place, so its commands act there, as `?` pressed there would; closing it
     // unrun returns to the control that opened it.

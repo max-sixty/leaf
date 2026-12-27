@@ -24,10 +24,6 @@ const TOO_DEEP = `request body nests deeper than ${MAX_POSTED_DEPTH} levels`;
 const NOT_JSON = "request body must be sent as application/json";
 const TOO_LARGE = `exceeds the ${MAX_POSTED_BYTES / (1024 * 1024)} MiB limit`;
 
-export const SAMPLE_POLICY =
-  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +
-  "allow-modals allow-downloads allow-pointer-lock";
-
 /**
  * Drain the request body stream while keeping at most `limit` bytes.
  * Returns `null` when the peer exceeded `limit` (draining the remainder so
@@ -228,12 +224,11 @@ export interface EffectiveRequestOrigin {
  */
 export const resolveEffectiveOrigin = (
   request: HttpServerRequest.HttpServerRequest,
-  fallbackHost: string,
 ): EffectiveRequestOrigin => {
   const peerIp = Option.getOrElse(request.remoteAddress, () => "");
   const peerIsLoopback = peerIp.length > 0 && isLoopbackIp(peerIp);
   let scheme = request.originalUrl.startsWith("https:") ? "https" : "http";
-  let host = request.headers["host"] ?? fallbackHost;
+  let host = request.headers["host"] ?? "127.0.0.1";
   let forwardedPrefix = "";
 
   if (peerIsLoopback) {
@@ -265,17 +260,6 @@ export const shouldCarryDeliveryHeaders = (pathName: string): boolean =>
   pathName.startsWith("/versions/") ||
   pathName.startsWith("/revisions/");
 
-export const sampleCorsHeaders = (
-  requestHeaders: Headers.Headers,
-): Readonly<Record<string, string>> => ({
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    requestHeaders["access-control-request-headers"] ?? "*",
-  "Access-Control-Expose-Headers": "*",
-  "Referrer-Policy": "no-referrer",
-});
-
 const COPY_STYLE =
   "pre{position:relative}" +
   "pre button{position:absolute;top:4px;right:4px;box-sizing:border-box;width:24px;" +
@@ -292,7 +276,7 @@ const COPY_SCRIPT = `
 const button = document.querySelector("pre button");
 const icon = button.firstElementChild;
 const say = (symbol, words) => {
-  setIcon(icon, symbol);
+  setSymbol(icon, symbol);
   button.title = words;
 };
 let reset;
@@ -310,15 +294,15 @@ say("copy", "Copy code");
 
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
-  readonly iconPathsScript?: string | undefined;
+  readonly symbolsScript?: string | undefined;
 }): string => {
   const ask =
-    options?.linkCommand !== undefined && options.iconPathsScript !== undefined
+    options?.linkCommand !== undefined && options.symbolsScript !== undefined
       ? "Ask your agent, or run this on the machine Leaf runs on to print one:</p>" +
         `<pre><code>${escapeHtml(options.linkCommand, false)}</code>` +
         "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg>" +
         "</button></pre>" +
-        `<script type=module>${options.iconPathsScript}${COPY_SCRIPT}</script>`
+        `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
   return (
     "<!doctype html><html lang=en><meta charset=utf-8>" +

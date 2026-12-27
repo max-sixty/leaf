@@ -63,16 +63,15 @@
  * height the Source tab keeps (`previewBlock`), and how long a line of the listing is
  * (`lineLength`). Leaf requires
  * the words a widget shows and the marks naming their value to change together
- * (records/projection/data.js), and a new value's rows are ready only once the readings
- * have loaded its grammar. So the caption, the count, the marks and the origin they
- * name, the rows, the Markdown preview and the frame's text are the drawn reading's:
- * once its grammar is ready, the readings say the reading (`Drew`), whose update lists
- * its rows against the rows drawn (`relist`) and builds its Markdown preview
- * (`previewMarkdown`), and the view draws them in the draw that names it, before the
- * browser paints. Three Mounts do what the renderer can't draw:
+ * (records/projection/data.js), and a new value's rows are ready only once its grammar
+ * has loaded (`Grammar`). So the caption, the count, the marks and the origin they name,
+ * the rows, the Markdown preview and the frame's text are the drawn reading's: once its
+ * grammar is ready, `Revised` lists its rows against the rows drawn (`relist`) and
+ * builds its Markdown preview (`previewMarkdown`), and the view draws them in the draw
+ * that names it, before the browser paints. Three Mounts do what the renderer can't draw:
  *
- * - On the host (`Readings`), grammar loading, off-screen draw deferral (`drawLater`),
- *   and box measurements (`holdSource`, `measureMore`).
+ * - On the host (`Readings`), off-screen draw deferral (`drawLater`) and box
+ *   measurements (`holdSource`, `measureMore`).
  * - On the Markdown preview when `for` names an editor (`PreviewEditMount`), double-click
  *   to jump to a source line.
  * - On the listing's `code` (`ListingDrawing`), the browser's work on the rows the
@@ -94,6 +93,7 @@
  *   should not shift content below the document or flicker the "Show all" control. Revisit
  *   only if Preview/Source tabs stop sharing flow with surrounding prose. */
 import {
+  AsyncResult,
   Atom,
   Command,
   Component,
@@ -101,6 +101,7 @@ import {
   Html,
   Mount,
   Option,
+  Query,
   Queue,
   Renderer,
   Schema,
@@ -371,69 +372,17 @@ function previewMarkdown(
 // that grows past twice that splits (`relist`).
 const RUN = 128;
 
-// A text as the listing draws it, a row a line: each line without its ending (`text`),
-// and the ending after it, empty after a last line that has none (`endings`). A row
-// holds both, exactly as the source has them, so the listing's text is the source, a
-// final newline (or its absence) included.
-
-const lines = (source        )        => {
-  const text = source.split(/\r\n|\r|\n/);
-  // A final newline belongs to the last row. It starts no further numbered row.
-  if (/[\r\n]$/.test(source)) text.pop();
-  const endings = source.match(/\r\n|\r|\n/g) ?? [];
-  return { text, endings: text.map((_, at) => endings[at] ?? "") };
-};
-
-// What a new text changes in the rows of `before`, each change `{at, removed, to,
-// added}`: the `removed` rows from row `at` give way to the `added` rows of `after` from
-// row `to`, in order, from a walk over whole rows capped as the runtime's text alignment
-// is; null where a rewrite runs past the cap (`relist`). Two rows are the same where
-// their lines and endings are. Exported for its test.
-
-export function changes(
-  before       ,
-  after       ,
-  maxEditLength         = MAX_EDIT_LENGTH,
-)                  {
-  const walked = diffArrays([...before.text.keys()], [...after.text.keys()], {
-    comparator: (old        , now        ) =>
-      before.text[old] === after.text[now] &&
-      before.endings[old] === after.endings[now],
-    maxEditLength,
-  });
-  if (!walked) return null;
-  const found           = [];
-  let at = 0;
-  let to = 0;
-  for (const { count = 0, added, removed } of walked) {
-    if (!added && !removed) {
-      at += count;
-      to += count;
-      continue;
-    }
-    // jsdiff puts a removed run before the added run that replaces it.
-    let change = found.at(-1);
-    if (!change || change.at + change.removed !== at || change.to + change.added !== to)
-      found.push((change = { at, removed: 0, to, added: 0 }));
-    if (removed) {
-      change.removed += count;
-      at += count;
-    } else {
-      change.added += count;
-      to += count;
-    }
-  }
-  return found;
-}
-
 // The listing's rows, a line each, in runs of rows the browser draws only in view
-// (`RunView`). A row's key is its line's identity across texts (`relist`), so a line a
-// new text leaves keeps its row; `made` counts the keys handed out, so a new row or run
-// takes one nothing else has held. Each run and row is never changed, and a new listing
-// holds the very run or row a new text leaves, so the view describes again only the
-// runs whose rows changed or whose first line moved (`h.lazy`): a line added above a run
-// moves its first line, and every later run's rows are described again, linearly as the
-// walk over the lines already is, though their nodes all stay.
+// (`RunView`). A row holds its line and the ending after it exactly as the source
+// has them (empty after a last line that has none), so the listing's text is the
+// source, a final newline (or its absence) included. A row's key is its line's
+// identity across texts (`relist`), so a line a new text leaves keeps its row;
+// `made` counts the keys handed out, so a new row or run takes one nothing else has
+// held. Each run and row is never changed, and a new listing holds the very run or
+// row a new text leaves, so the view describes again only the runs whose rows
+// changed or whose first line moved (`h.lazy`): a line added above a run moves its
+// first line, and every later run's rows are described again, linearly as the walk
+// over the lines already is, though their nodes all stay.
 
 
 
@@ -447,11 +396,11 @@ const NO_LISTING          = Object.freeze({ runs: [], made: 0 });
 // selection and colour on it, as they were. A line the new text rewrites keeps its
 // row's key with the new words, so its node stays and takes only the words that changed
 // (Leaf's text write, build/vendor.mjs): a selection outside those words stays, and one
-// inside them collapses to where they start. Lines pair as the walk over whole rows
-// pairs them (`changes`), a removed row rewritten by the added row that takes its place;
-// past the walk's cap, the whole text is one such change, so each row takes the line
-// at its place. A line added stands in the run of the row before it, or in the first
-// run where none comes before.
+// inside them collapses to where they start. Lines pair as a walk over whole rows pairs
+// them, each with its ending, a removed row rewritten by the added row that takes its
+// place; past the walk's cap, which is the runtime's text alignment's, the whole text is
+// one such change, so each row takes the line at its place. A line added stands in the
+// run of the row before it, or in the first run where none comes before.
 //
 // A row stays in its run for its life: Effect UI matches keyed children within one
 // parent, and a row moved to another run would be drawn anew. A run grown past twice
@@ -463,84 +412,81 @@ const NO_LISTING          = Object.freeze({ runs: [], made: 0 });
 // any of it shows. A run a new text empties goes, and runs never join, so a session's
 // runs number no more than its text's rows.
 export function relist(before         , source        )          {
-  const after = lines(source);
+  // A final newline ends the last row. It starts no further numbered row.
+  const lines = source.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [""];
   let { made } = before;
   const key = () => `${made++}`;
-  // Line `at` of the new text, in `held`'s row where it takes its place.
-  const row = (at        , held      )      => {
-    const text = after.text[at] ?? "";
-    const end = after.endings[at] ?? "";
-    return held?.text === text && held.end === end
-      ? held
-      : { key: held?.key ?? key(), text, end };
+  const held = before.runs.flatMap((run) => run.rows);
+  const walked = held.length
+    ? diffArrays(
+        held.map((row) => row.text + row.end),
+        lines,
+        { maxEditLength: MAX_EDIT_LENGTH },
+      )
+    : null;
+  const rows        = [];
+  // The rows held before `at` are placed or gone. The next `removed` of them give way to
+  // the next `added` lines, in order.
+  let at = 0;
+  let removed = walked ? 0 : held.length;
+  let added = walked ? 0 : lines.length;
+  const change = () => {
+    for (const line of lines.slice(rows.length, rows.length + added)) {
+      const was = removed > 0 ? held[at++] : undefined;
+      removed--;
+      const text = line.replace(/[\r\n]+$/, "");
+      const end = line.slice(text.length);
+      rows.push(
+        was?.text === text && was.end === end
+          ? was
+          : { key: was?.key ?? key(), text, end },
+      );
+    }
+    at += Math.max(removed, 0);
+    removed = added = 0;
   };
+  for (const run of walked ?? []) {
+    if (run.removed) removed += run.count;
+    else if (run.added) added += run.count;
+    else {
+      change();
+      for (const kept of held.slice(at, (at += run.count))) rows.push(kept);
+    }
+  }
+  change();
   const runsOf = (rows                ) => {
     const runs        = [];
     for (let first = 0; first < rows.length; first += RUN)
       runs.push({ key: key(), rows: rows.slice(first, first + RUN) });
     return runs;
   };
-  const held = before.runs.flatMap((run) => run.rows);
-  if (!held.length) {
-    const runs = runsOf(after.text.map((_, at) => row(at)));
-    return { runs, made };
-  }
-  // Each run's rows in the new text, and whether the text added each.
-  const owner = before.runs.flatMap((run, place) => run.rows.map(() => place));
-  const placed = before.runs.map(() => ({ rows: []         , added: []              }));
-  let last                    ;
-  const put = (place        , row     , added         ) => {
-    placed[place] .rows.push(row);
-    placed[place] .added.push(added);
-    last = place;
-  };
-  const found = changes(
-    { text: held.map((row) => row.text), endings: held.map((row) => row.end) },
-    after,
-  ) ?? [{ at: 0, removed: held.length, to: 0, added: after.text.length }];
-  let at = 0;
-  let to = 0;
-  const keep = (until        ) => {
-    for (; at < until; at++, to++) put(owner[at] , held[at] , false);
-  };
-  for (const change of found) {
-    keep(change.at);
-    const rewritten = Math.min(change.removed, change.added);
-    for (let line = 0; line < rewritten; line++, at++, to++)
-      put(owner[at] , row(to, held[at]), false);
-    at += change.removed - rewritten;
-    const place = last ?? 0;
-    for (let line = rewritten; line < change.added; line++, to++)
-      put(place, row(to), true);
-  }
-  keep(held.length);
+  if (!held.length) return { runs: runsOf(rows), made };
+  // Each run's rows in the new text, by the run that held each.
+  const owner = new Map(
+    before.runs.flatMap((run, place) => run.rows.map((row) => [row.key, place])),
+  );
+  const placed = before.runs.map(()        => []);
+  let place = 0;
+  for (const row of rows) placed[(place = owner.get(row.key) ?? place)] .push(row);
   // The run `run` with `rows`, itself where it holds them already.
   const holding = (run     , rows                )      =>
     rows.length === run.rows.length && rows.every((row, at) => row === run.rows[at])
       ? run
       : { key: run.key, rows };
-  const runs        = [];
-  for (const [place, run] of before.runs.entries()) {
-    const { rows, added } = placed[place] ;
-    if (rows.length <= 2 * RUN) {
-      if (rows.length) runs.push(holding(run, rows));
-      continue;
-    }
+  const runs = before.runs.flatMap((run, place) => {
+    const rows = placed[place] ;
+    if (rows.length <= 2 * RUN) return rows.length ? [holding(run, rows)] : [];
     // The longest stretch of rows the run held keeps it.
-    let from = 0;
-    let to = 0;
-    for (let start = 0; start < rows.length;) {
-      let end = start;
-      while (end < rows.length && added[end] === added[start]) end++;
-      if (!added[start] && end - start > to - from) [from, to] = [start, end];
-      start = end;
-    }
-    runs.push(
+    let [from, to, start] = [0, 0, 0];
+    for (const [at, { key }] of rows.entries())
+      if (!owner.has(key)) start = at + 1;
+      else if (at + 1 - start > to - from) [from, to] = [start, at + 1];
+    return [
       ...runsOf(rows.slice(0, from)),
       holding(run, rows.slice(from, to)),
       ...runsOf(rows.slice(to)),
-    );
-  }
+    ];
+  });
   return { runs, made };
 }
 
@@ -885,36 +831,46 @@ class RunColours {
 }
 
 // First draws the page doesn't show, as in a closed tab, made once it has presented, one
-// a task in the order their documents asked (`show`). A comment on a document's data
-// stands on the document until the page presents its draw (records/projection/data.js).
-const drawingLater                                                                 = [];
+// a task in the order their documents asked. A comment on a document's data stands on
+// the document until the page presents its draw (records/projection/data.js).
+const drawingLater                 = [];
 let drawingAfterPresentation                       = null;
-function drawLater(readings          , args             , rendering        ) {
-  drawingLater.push({ readings, args, rendering });
+function drawLater(draw            ) {
+  drawingLater.push(draw);
   drawingAfterPresentation ??= afterPresentation(async () => {
     for (let next; (next = drawingLater.shift());) {
       await new Promise((resolve) => setTimeout(resolve));
-      if (next.rendering !== next.readings.rendering) continue;
-      await next.readings.show(next.args, true);
+      next();
     }
     drawingAfterPresentation = null;
   });
 }
 
-// What the drawing reads: the input's reading to draw, its value and where the value
-// came from, compared as itself; the reading the view names now, which the Model holds,
-// undefined until the first draw (`Drew`); and the language the source is coloured in.
+// The input's reading to draw, its value and where the value came from, compared as
+// itself; and the reading the view names now, undefined until the first draw.
 const Value = InputReading               ();
 
 // The reading of a document no source supplies.
 const NO_VALUE        = Object.freeze({ value: null, origin: null });
 const Drawn = Schema.UndefinedOr(Value);
-const ReadingArgs = Schema.Struct({
-  value: Value,
-  drawn: Drawn,
-  language: Schema.NullOr(Schema.String),
-});
 
+// Whether the page lets a document make its first draw now, or `later`, once the page
+// has presented (`drawLater`); null until the readings have looked.
+const Turn = Schema.NullOr(Schema.Literals(["now", "later"]));
+
+/** Whether the grammar that colours a document's source has loaded. */
+class Grammar extends Query.Service         ()("lf-text-document/Grammar", {
+  args: { language: Schema.String },
+  success: Schema.Boolean,
+  error: Schema.Defect(),
+  staleTime: "Infinity",
+}) {}
+const loadGrammar = Grammar.toLayer(({ language }) =>
+  Effect.tryPromise({
+    try: async () => Boolean(await ensureSyntaxLanguage(language)),
+    catch: (error) => error,
+  }),
+);
 
 // What the listing's drawing follows: the listing the view draws, the line length that
 // sizes its runs, 0 columns until measured, and the language its rows are coloured in.
@@ -927,11 +883,7 @@ const ListingArgs = Schema.Struct({
 
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
-  Drew: { value: Value },
-  Settled: { value: Value },
   LoadedFrame: { source: Schema.String },
-  // Drawing `value` threw `reason`.
-  Failed: { value: Value, reason: Schema.Defect() },
   PressedMore: {},
   PressedCopy: {},
   HeldSource: { block: Schema.String },
@@ -939,7 +891,9 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   MeasuredLines: { columns: Schema.Number, tab: Schema.Number },
   Overflowed: { overflows: Schema.Boolean },
   EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
-  Revised: {},
+  // The input's value may draw `now`, or first draws `later`; or, with no `turn`, what the
+  // Markdown preview is built from besides the value has changed.
+  Revised: { turn: Schema.optional(Turn) },
 });
 
 
@@ -1146,11 +1100,11 @@ class ListingDrawing {
   }
 }
 
-// The drawing of one root, on the figure its view drew: grammar loading and off-screen
-// deferral (`show`), and the box measurements of each reading (`holdSource`,
-// `measureMore`). It stands for the Mount's lifetime, and `close` releases what it holds.
+// The browser's work on one root, on the figure its view drew: whether the page shows
+// the document as it comes to draw first (`follow`), and the box measurements of each
+// reading (`holdSource`, `measureMore`). It stands for the Mount's lifetime, and `close`
+// releases what it holds.
 class Readings {
-  rendering = 0;
            host             ;
            code             ;
            pre             ;
@@ -1158,13 +1112,12 @@ class Readings {
            panels                                                      ;
            signal             ;
   #controller = new AbortController();
-  // Whether the first value has drawn: a document the page doesn't show draws it later
-  // (`drawLater`).
-  built = false;
+  // Whether the document may draw, once it has come to draw first (`follow`).
+  turn                   = null;
   // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
   previewShown = false;
-  // The value the view names, from the Model (`Drew`).
-  named             = undefined;
+  // The value the view names, from the Model.
+  named        = undefined;
   // The box the page first painted, which the first drawing's measure reads
   // (`holdSource`).
   firstBox                = null;
@@ -1178,7 +1131,6 @@ class Readings {
     }),
   );
            send                        ;
-  seen                     = null;
 
   constructor(
     parts
@@ -1201,15 +1153,12 @@ class Readings {
   }
 
   close() {
-    this.rendering++;
     this.#controller.abort();
     this.sizes.disconnect();
   }
 
   // Starts observing the readings' boxes once the first value has drawn.
   observe() {
-    if (this.built) return;
-    this.built = true;
     this.sizes.observe(this.listing);
     this.sizes.observe(this.code);
     if (this.panels) {
@@ -1264,21 +1213,32 @@ class Readings {
       );
   }
 
-  // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
-  // A new value the view names (`Drew`) starts size observation and measures the drawn
-  // boxes in the task that committed its marks and rows.
-  follow(args             ) {
-    const first = this.seen === null;
-    const { value, drawn } = args;
-    if (first || drawn !== this.named) {
-      this.named = drawn;
-      if (drawn !== undefined && !this.signal.aborted) {
-        this.observe();
-        this.measure();
+  // Each draw of the root hands the Mount its args. A value that is `ready` and isn't
+  // drawn draws now, by a message sent here because `update` hears of new props before
+  // it can read the grammar and folder they ask for. A document the page doesn't show, as
+  // in a closed tab, first draws once the page has presented (`drawLater`), and the page
+  // counts the draw as an arrival. Drawn in page order, a reload on the last of many tabs
+  // would show its document only after all the documents before it. Drawn before
+  // presentation, they would hold it back, and Firefox, which styles a closed tab's rows
+  // too, would restyle every one of them as the page presented. A new value the view
+  // names is measured in the task that committed its marks and rows.
+  follow({ value, drawn, ready }                                                ) {
+    if (ready && value !== drawn && this.turn !== "later") {
+      if (this.turn || this.host.checkVisibility()) this.draw("now");
+      else {
+        this.draw("later");
+        drawLater(() => this.draw("now"));
       }
     }
-    if (first || value !== this.seen?.value) void this.show(args);
-    this.seen = args;
+    if (drawn === this.named) return;
+    if (this.named === undefined) this.observe();
+    this.named = drawn;
+    this.measure();
+  }
+
+  draw(turn                 ) {
+    this.turn = turn;
+    if (!this.signal.aborted) this.send(TextDocumentMessage.Revised({ turn }));
   }
 
   // Measured once drawn, since until then the host wears the source face
@@ -1289,36 +1249,6 @@ class Readings {
     this.firstBox = null;
     this.measureMore();
   }
-
-  // Prepares `args` (loading its syntax grammar and deferring off-screen first draws)
-  // and tells `update` when its rows and preview may commit (`Drew`). `presented` says
-  // this draw waited for the page to present.
-  async show(args             , presented = false)                {
-    const rendering = this.rendering + 1;
-    this.rendering = rendering;
-    const { value: shown, language } = args;
-    try {
-      if (language) await ensureSyntaxLanguage(language);
-      // A document the page shows draws at once; one it doesn't, as in a closed tab,
-      // first draws once the page has presented (`drawLater`), and this draw completes
-      // without it: the page counts the draws as an arrival. Drawn in page order, a
-      // reload on the last of many tabs would show its document only after all the
-      // documents before it. Drawn before presentation, they would hold it back, and
-      // Firefox, which styles a closed tab's rows too, would restyle every one of them
-      // as the page presented.
-      if (!this.built && !presented && !this.host.checkVisibility())
-        return drawLater(this, args, rendering);
-      if (rendering !== this.rendering) return;
-      if (shown === this.named) this.measure();
-      else this.send(TextDocumentMessage.Drew({ value: shown }));
-    } catch (error) {
-      if (rendering !== this.rendering) return;
-      this.send(TextDocumentMessage.Failed({ value: shown, reason: error }));
-    } finally {
-      if (rendering === this.rendering)
-        this.send(TextDocumentMessage.Settled({ value: shown }));
-    }
-  }
 }
 
 // The drawn elements ReadingsMount and ShowWhole reach directly via Effect UI refs.
@@ -1328,11 +1258,11 @@ const ListingCodeRef = Html.ref("TextDocument.code", "code");
 const PreviewTab = Renderer.ref         ("TextDocument.preview");
 const SourceTab = Renderer.ref         ("TextDocument.source");
 
-// The drawing on the host (`Readings`), which prepares each change of its args and
-// tells `update` what it measured while a `Busy` holds readiness until that draw stands.
+// The browser's work on the host (`Readings`), which says when the document may first
+// draw and tells `update` what it measured.
 export const ReadingsMount = Mount.makeStream(
   "Readings",
-  { args: ReadingArgs.fields },
+  { args: { value: Value, drawn: Drawn, ready: Schema.Boolean } },
   (host             , _initial, changes) =>
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
@@ -1483,48 +1413,24 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
   }),
 );
 
-const previewOf = (
-  preview               ,
-  drawn            ,
-  id        ,
-  besideBase               ,
-  model
-
-
-   ,
-) => {
-  if (preview !== "markdown" || drawn === undefined)
-    return { previewFile: null, previewNodes: null };
-  const file = fileOf(drawn.value);
-  const from =
-    model.previewNodes !== null && model.previewFile === file
-      ? model.previewNodes
-      : `md:${id || "doc"}:${file ?? ""}`;
-  return {
-    previewFile: file,
-    previewNodes: previewMarkdown(
-      textOf(drawn.value),
-      file,
-      drawn.origin,
-      id,
-      besideBase,
-      from,
-    ),
-  };
+const Props = Schema.Struct({ ...widgetProps, value: Schema.optional(Value) });
+const languageOf = ({ attrs, children }                   ) => {
+  const named = sourceCodeLanguage(attrs, children);
+  return named === undefined ? (attrs?.preview ?? null) : named;
 };
+// Whether a value can draw, its rows with their colour: its language's grammar has loaded.
+const loaded = (props                   , grammar                              ) =>
+  !languageOf(props) || (AsyncResult.isSuccess(grammar) && !grammar.waiting);
 
 export const TextDocument = Html.component({
   name: "TextDocument",
-  props: Schema.Struct({
-    ...widgetProps,
-    value: Schema.optional(Value),
-  }),
+  props: Props,
   model: Schema.Struct({
+    turn: Turn,
     drawn: Drawn,
     // The rows the view draws, of the value it names (`relist`).
     listing: ListingValue,
-    // The Markdown preview's Source nodes (`previewMarkdown`), and the file they belong to.
-    previewFile: Schema.NullOr(Schema.String),
+    // The Markdown preview's Source nodes (`previewMarkdown`).
     previewNodes: Schema.NullOr(SourceNodes),
     // The HTML preview's `srcdoc` text last reported loaded by its iframe.
     loadedFrame: Schema.NullOr(Schema.String),
@@ -1532,67 +1438,50 @@ export const TextDocument = Html.component({
     lineLength: Schema.NullOr(
       Schema.Struct({ columns: Schema.Number, tab: Schema.Number }),
     ),
-    settled: Drawn,
-    failed: Schema.NullOr(TextDocumentMessage.cases.Failed),
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
   }),
   message: TextDocumentMessage,
+  queries: {
+    grammar: {
+      query: Grammar,
+      args: ({ props }) => {
+        const language = languageOf(props);
+        return language ? { language } : undefined;
+      },
+    },
+  },
   reads: {
     besideBase: {
       provider: BoundFileBase,
       select: (_model, props) => bindingOf(props.value?.value ?? null),
-      onChange: () => TextDocumentMessage.Revised(),
+      onChange: () => TextDocumentMessage.Revised({}),
     },
   },
 }).make({
   init: () => ({
+    turn: null,
     drawn: undefined,
     listing: NO_LISTING,
-    previewFile: null,
     previewNodes: null,
     loadedFrame: null,
     lineLength: null,
-    settled: undefined,
-    failed: null,
     all: false,
     overflows: false,
     previewBlock: null,
   }),
-  // A revision that changes the preview kind or id redraws the preview.
   onPropsChange: (props, previous) =>
     props.attrs?.preview !== previous.attrs?.preview || props.id !== previous.id
-      ? TextDocumentMessage.Revised()
+      ? TextDocumentMessage.Revised({})
       : undefined,
   update: {
-    Drew: ($, { value }) => {
-      if (value === $.model.drawn) return $;
-      const source = textOf(value.value);
-      const preview = $.props.attrs?.preview ?? null;
-      const besideBase =
-        bindingOf(value.value) === bindingOf($.props.value?.value ?? null)
-          ? $.reads.besideBase
-          : null;
-      return $.evolve({
-        drawn: value,
-        listing: relist($.model.listing, source),
-        ...previewOf(preview, value, $.props.id ?? "", besideBase, $.model),
-        loadedFrame:
-          $.model.drawn !== undefined && source === textOf($.model.drawn.value)
-            ? $.model.loadedFrame
-            : null,
-      });
-    },
     LoadedFrame: ($, { source }) =>
       source === $.model.loadedFrame ? $ : $.evolve({ loadedFrame: source }),
     MeasuredLines: ($, { columns, tab }) =>
       $.model.lineLength?.columns === columns && $.model.lineLength.tab === tab
         ? $
         : $.evolve({ lineLength: { columns, tab } }),
-    Settled: ($, { value }) =>
-      value === $.model.settled ? $ : $.evolve({ settled: value }),
-    Failed: ($, failed) => $.evolve({ failed: () => failed }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
     PressedCopy: ($) => $.run(pressCopy()),
     HeldSource: ($, { block }) =>
@@ -1611,28 +1500,42 @@ export const TextDocument = Html.component({
           },
         }).pipe(Command.asNoop),
       ),
-    // A changed preview kind, id, or bound-file base rebuilds the Markdown preview once
-    // the drawn value matches the active binding.
-    Revised: ($) => {
-      const preview = $.props.attrs?.preview ?? null;
-      const sameBinding =
-        $.model.drawn !== undefined &&
-        bindingOf($.model.drawn.value) === bindingOf($.props.value?.value ?? null);
-      const next = sameBinding
-        ? previewOf(
-            preview,
-            $.model.drawn,
-            $.props.id ?? "",
-            $.reads.besideBase,
-            $.model,
-          )
-        : preview !== "markdown"
-          ? { previewFile: null, previewNodes: null }
-          : { previewFile: $.model.previewFile, previewNodes: $.model.previewNodes };
-      return next.previewFile === $.model.previewFile &&
-        next.previewNodes === $.model.previewNodes
-        ? $
-        : $.evolve(next);
+    // Draws the value the input names now, where the readings say so and its grammar has
+    // loaded, and otherwise leaves what is drawn. The Markdown preview is built again
+    // for a new value, preview kind, id or folder, unless the folder is already that of
+    // a file still to draw.
+    Revised: ($, { turn }) => {
+      const { model, props } = $;
+      const value = props.value ?? NO_VALUE;
+      const drawn =
+        turn === "now" && loaded(props, $.queries.grammar) ? value : model.drawn;
+      if (drawn === undefined) return $.evolve({ turn: turn ?? $.model.turn });
+      const source = textOf(drawn.value);
+      const file = fileOf(drawn.value);
+      const before = model.drawn?.value ?? null;
+      const id = props.id ?? "";
+      const previewNodes =
+        props.attrs?.preview !== "markdown"
+          ? null
+          : bindingOf(drawn.value) !== bindingOf(value.value)
+            ? model.previewNodes
+            : previewMarkdown(
+                source,
+                file,
+                drawn.origin,
+                id,
+                $.reads.besideBase,
+                model.previewNodes && fileOf(before) === file
+                  ? model.previewNodes
+                  : `md:${id || "doc"}:${file ?? ""}`,
+              );
+      return $.evolve({
+        turn: turn ?? model.turn,
+        drawn,
+        listing: drawn === model.drawn ? model.listing : relist(model.listing, source),
+        previewNodes,
+        loadedFrame: source === textOf(before) ? model.loadedFrame : null,
+      });
     },
   },
   // What the view says of the text, its caption, count, marks and frame, is of the
@@ -1641,13 +1544,12 @@ export const TextDocument = Html.component({
   view: (
     h,
     {
+      turn,
       drawn,
       listing,
       previewNodes,
       loadedFrame,
       lineLength,
-      settled,
-      failed,
       all,
       overflows,
       previewBlock,
@@ -1659,8 +1561,7 @@ export const TextDocument = Html.component({
     const sourceAttr = attrs.source ?? null;
     const reference = attrs.for ?? null;
     const preview = attrs.preview ?? null;
-    const namedLang = sourceCodeLanguage(attrs, h.props.children);
-    const language = namedLang === undefined ? preview : namedLang;
+    const language = languageOf(h.props);
     const bound = attrs["data-lf-bound"] ?? attrs["data-bound"] ?? "start";
     const value = h.props.value ?? NO_VALUE;
     const shownValue = drawn?.value ?? null;
@@ -1805,25 +1706,23 @@ export const TextDocument = Html.component({
         readings,
         more,
       );
+    const failure = Option.getOrNull(AsyncResult.error(h.queries.grammar));
     const busy =
-      settled !== value ||
+      (turn !== "later" && drawn !== value && failure === null) ||
       (preview === "html" && drawn !== undefined && loadedFrame !== source);
     return drawRoot(h, (root) =>
       root
         .onMount(
-          ReadingsMount({
-            value,
-            drawn,
-            language,
-          }),
+          ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
         )
         .children(
           busy && Busy(h, { key: "busy" }),
-          // A drawing that failed shows why until there is another value to draw.
-          failed?.value === value &&
+          // A document whose words are drawn already stands without its new colours.
+          failure !== null &&
+            drawn !== value &&
             ShowFailure(h, {
               key: "failure",
-              props: { reason: failed.reason, source: textOf(value.value) },
+              props: { reason: failure, source: textOf(value.value) },
             }),
           figure,
           // Until the first value draws, the written children stand in its place, which the
@@ -1836,4 +1735,7 @@ export const TextDocument = Html.component({
   },
 });
 
-export default defineWidget("lf-text-document", TextDocument);
+export default defineWidget(
+  "lf-text-document",
+  Component.provide(TextDocument, loadGrammar),
+);

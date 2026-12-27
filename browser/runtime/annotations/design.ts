@@ -15,7 +15,7 @@ import { movesOnlyLeaf } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName } from "../base/design-readings.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
 import {
@@ -30,7 +30,6 @@ import {
   Schema,
   Stream,
   UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents } from "../lib/effect-helpers.js";
@@ -53,7 +52,8 @@ const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" })
 // opened, then the mode. The way in is the page's; the mode's own scope takes the
 // letter back out, nearer than the page.
 const DESIGN_EXIT = { scope: "design-mode", command: "design.mode.exit" } as const;
-const designScopes = (on: boolean): readonly KeyScope[] => {
+const designScopes = Atom.make((get): readonly KeyScope[] => {
+  const on = designStands(get);
   const door: KeyScope = {
     scope: "page",
     stands: "page",
@@ -94,7 +94,7 @@ const designScopes = (on: boolean): readonly KeyScope[] => {
       ],
     },
   ];
-};
+}).pipe(Atom.withEquality(Equal.equals));
 
 // A press of Design mode's way in or out: the mode set `on`, and said.
 class SetDesignMode extends Command.Service<SetDesignMode>()("leaf/SetDesignMode", {
@@ -119,31 +119,10 @@ export const designModeLayer = SetDesignMode.toLayer(
       });
   }),
 );
-const DesignKeysMessage = UiSchema.TaggedEnum({ Pressed: { on: Schema.Boolean } });
 /** Design mode's keys, reported while the chrome draws them (document-root.js). */
-export const DesignKeys = Html.component({
-  name: "DesignKeys",
-  model: Schema.Null,
-  message: DesignKeysMessage,
-  reads: { on: DesignMode },
-}).make({
-  init: () => null,
-  update: { Pressed: ($, { on }) => $.run(SetDesignMode.make({ on })) },
-  view: (h) =>
-    contents(
-      h,
-      designScopes(h.reads.on).map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.scope,
-          props: { scope },
-          onEmit: {
-            Pressed: ({ command }) =>
-              DesignKeysMessage.Pressed({ on: command === "design.mode.enter" }),
-          },
-        }),
-      ),
-    ),
-});
+export const DesignKeys = reportedKeys("DesignKeys", designScopes, ({ command }) =>
+  SetDesignMode.make({ on: command === "design.mode.enter" }),
+);
 
 // The legend: what is on the page, shown while the mode stands rather than found by
 // hovering. One box per addressable element in the chrome's layer (the stylesheet's
@@ -481,8 +460,8 @@ const PlaceLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
 // The design name under the pointer, at the aim's top-left corner, in a paint set of its
 // own (readings/target-paint-geometry.js, `paintHomes`), which `AimLabel` draws while
 // Design mode stands and the aim marks something. Paint about the page, like the
-// legend. The view draws the label in the home its last placement stood it in, bound
-// once so it keeps its node from stand to stand, or else unseen at the window's corner
+// legend. The view draws the label in the home its last placement stood it in,
+// or else unseen at the window's corner
 // (`.lf-paint-unplaced`), where a label the aim has just brought waits to be measured.
 // The layer's one Mount places it from each placement of the aim the view draws, once
 // that draw has committed, measured where the view drew it, writing only its styles.
@@ -565,31 +544,22 @@ const Aimed = UiAtom.share(
   }),
   { name: "Design.aimed" },
 );
-const AimLabelBox = Html.component({
-  name: "Design.aimLabelBox",
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { aimed: Aimed },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.div
-      .class("lf-ui lf-inspect")
-      .onMount(aimLabel.Stand({ key: LABEL }))
-      .children(h.reads.aimed.name),
-});
 const AimLabel = Html.component({
   name: "Design.aimLabel",
   model: Schema.Null,
   message: Schema.Never,
   reads: { homes: AimLabelHomes, aimed: Aimed },
-  children: () => ({ label: Component.child(AimLabelBox, {}) }),
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
-    const { placed } = h.reads.aimed;
+    const { name, placed } = h.reads.aimed;
+    const label = () =>
+      h.div
+        .key(LABEL)
+        .class("lf-ui lf-inspect")
+        .onMount(aimLabel.Stand({ key: LABEL }))
+        .children(name);
     return h.div
       .class("lf-ui")
       .attr("aria-hidden", "true")
@@ -598,11 +568,8 @@ const AimLabel = Html.component({
         placed === null
           ? null
           : h.reads.homes.length
-            ? drawStands(h, h.reads.homes, () => h.children.label(), aimLabel.Stand)
-            : h.div
-                .key("unplaced")
-                .class("lf-paint-unplaced")
-                .children(h.children.label()),
+            ? drawStands(h, h.reads.homes, label, aimLabel.Stand)
+            : h.div.key("unplaced").class("lf-paint-unplaced").children(label()),
       );
   },
 });
@@ -610,57 +577,44 @@ const Choosing = UiAtom.share(
   Atom.make((get) => choosingTarget(get)),
   { name: "ChoosingTarget" },
 );
-// A box of the legend, with its element's name where it has one.
-const LegendBox = Html.component({
-  name: "Design.legendBox",
-  props: LegendFace,
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.div
-      .attrs({ class: "lf-legend-box lf-page-paint", "data-lf-for": h.props.for })
-      .onMount(legend.Stand({ key: h.props.key }))
-      .children(
-        h.props.name === null
-          ? null
-          : h.span
-              .class("lf-legend-tag")
-              .onMount(StandTag({ key: h.props.key }))
-              .children(h.props.name),
-      ),
-});
-// The legend's layer: each stand the last pass placed, its boxes bound once and placed
-// in it.
+// The legend's layer: each stand the last pass placed, its boxes in it, each with its
+// element's name where it has one.
 const LegendLayer = Html.component({
   name: "Design.legendLayer",
   props: Schema.Struct({ faces: Schema.Array(LegendFace), picking: Schema.Boolean }),
   model: Schema.Null,
   message: Schema.Never,
   reads: { homes: LegendHomes },
-  children: ($) => {
-    const faces = new Map($.props.faces.map((face) => [face.key, face]));
-    return {
-      boxes: Component.childMany(LegendBox, {
-        keys: [...faces.keys()],
-        props: (key) => faces.get(key)!,
-      }),
-    };
-  },
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    h.div
+  view: (h) => {
+    const faces = new Map(h.props.faces.map((face) => [face.key, face]));
+    const box = (key: string) => {
+      const face = faces.get(key);
+      return (
+        face &&
+        h.div
+          .key(key)
+          .attrs({ class: "lf-legend-box lf-page-paint", "data-lf-for": face.for })
+          .onMount(legend.Stand({ key }))
+          .children(
+            face.name === null
+              ? null
+              : h.span
+                  .class("lf-legend-tag")
+                  .onMount(StandTag({ key }))
+                  .children(face.name),
+          )
+      );
+    };
+    return h.div
       .class("lf-ui lf-legend")
       .class(h.props.picking && "lf-picking")
       .attr("aria-hidden", "true")
       .onMount(PlaceLegend({}))
-      .children(
-        drawStands(h, h.reads.homes, (key) => h.children.boxes(key), legend.Stand),
-      ),
+      .children(drawStands(h, h.reads.homes, (key) => box(key) ?? null, legend.Stand));
+  },
 });
 /** Design mode's legend: a box for every addressable element near the window while the
  *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a

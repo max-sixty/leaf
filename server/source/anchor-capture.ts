@@ -155,10 +155,10 @@ export const captureAnchor = (
   const el =
     element !== undefined && element !== null && element.length > 0 ? element : null;
   if (part !== null && part.length > 0 && el === null) {
-    return captureError("--part needs --element to name its visual");
+    return captureError("--part needs --element to name its widget");
   }
   if (part !== null && part.length > 0 && quote.length > 0) {
-    return captureError("--part names a visual box; use it without --quote");
+    return captureError("--part names what a widget draws; use it without --quote");
   }
   const passages = pagePassages(document, registry, {
     decided: options?.decided,

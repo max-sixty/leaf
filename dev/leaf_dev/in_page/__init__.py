@@ -12,9 +12,7 @@ until the next navigation, and the module's `/runtime/…` imports reach the pag
 runtime (`layer_import_map`). A page that runs such code has a route for the modules,
 and Playwright keeps no HTTP cache for a page with routes. A module that imports the
 runtime runs only in a page Leaf serves; one that imports none also runs in a document
-`set_content` writes (`IN_PAGE_PATH`). A page whose own code imports a module as it
-loads, as a widget's module can, routes the modules before it navigates
-(`route_modules`) and calls the module through `InPage.on_load`.
+`set_content` writes (`IN_PAGE_PATH`).
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
@@ -183,9 +181,7 @@ def _fulfill(route: Route) -> None:
 
 def route_modules(page: Page) -> None:
     """Answer `page`'s imports of the in-page modules, once until its routes are removed
-    (`unserved`). A call does this itself; a page whose own code imports a module as it
-    loads, as a widget's does, has it done before it navigates (`primed`,
-    tests/render_harness.py)."""
+    (`unserved`)."""
     if page in _ROUTED:
         return
     page.route(_ROUTE, _fulfill)
@@ -231,16 +227,6 @@ class InPage:
         route_modules(target.page)
         return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
-        )
-
-    def on_load(self) -> str:
-        """A JavaScript expression with which a page's own code, such as an init script
-        or a widget's module, calls the function with no arguments as the page loads,
-        for a promise of what it returns. The page routes the modules before it
-        navigates (`route_modules`)."""
-        return (
-            f"import(new URL({IN_PAGE_PATH + self.module!r}, location.href))"
-            f".then((module) => module[{self.name!r}]())"
         )
 
     def wait(self, target: Page | Frame, *args: Any, **options: Any) -> JSHandle:

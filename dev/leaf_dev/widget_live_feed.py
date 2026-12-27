@@ -14,8 +14,8 @@ from pathlib import Path
 
 from playwright.sync_api import Page
 
-from leaf.source.render_probes import rendered
 from leaf_dev.page_io import local_package_roots, package_declarations
+from leaf_dev.render_probes import rendered
 from leaf_dev.serving import ServedPage
 from leaf_dev.widget_operate import Verdict, grade_widget
 

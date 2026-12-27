@@ -183,15 +183,9 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
 
   if (outcome._tag === "Failure") {
     const err = outcome.failure;
-    if (err._tag === "EventRefusedError") {
-      return eventRejection(
-        event,
-        { reason: err.message, findings: [err.finding] },
-        err.finding.code === "attempt-conflict" ? 409 : 400,
-      );
-    }
     if (err._tag === "RefusedError") {
-      return eventRejection(event, err, 400);
+      const conflicts = err.findings?.[0]?.code === "attempt-conflict";
+      return eventRejection(event, err, conflicts ? 409 : 400);
     }
     return yield* Effect.die(err);
   }

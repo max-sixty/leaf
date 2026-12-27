@@ -12,6 +12,11 @@ import type {
   ServedWorkReason,
 } from "../../browser/types/contract";
 
+/** `Omit` of each member of a union, rather than of what the members share. */
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 export type Actor = "user" | "agent" | null;
 export type StandingState = ServedRecordState;
 

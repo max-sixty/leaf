@@ -15,7 +15,7 @@ import {
 } from "../platform/file-lock";
 import { systemErrorMessage } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
-import { asciiJsonString, suppliedSources } from "../source/data";
+import { suppliedSources } from "../source/data";
 import { packageStamp, readLayerRecord } from "../source/layer";
 import type { SourceReading } from "../source/reading";
 import {
@@ -37,12 +37,10 @@ import {
 } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { type AgentVoice, admitEvents, loadPageSnapshotView } from "./admission";
-import { type EventRecord, readEvents } from "./events";
-import type { EventRefusedError } from "./findings";
+import { type EventRecord, knownInput, readEvents } from "./events";
 import { pageReading, replaced } from "./projection";
 import { type SourceCheck, checkSource, revisionMoves } from "./source-checks";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   type PageTransactionOptions,
   withPageTransaction,
@@ -147,7 +145,7 @@ export const authoredDigest = (files: ReadonlyMap<string, Uint8Array>): string =
   for (const name of [...files.keys()].sort()) {
     manifest[name] = sha256Hex(files.get(name)!);
   }
-  return sha256Hex(asciiJsonString(manifest));
+  return sha256Hex(JSON.stringify(manifest));
 };
 
 // ============================================================================
@@ -186,12 +184,27 @@ const replacementFields = Effect.fnUntraced(function* (
   }
   const prevLoaded = yield* loadRevision(pageDir, active, events);
   const previous = pageReading(prevLoaded.reading, events, active);
+  const waits = events.findLast((event) => event.activation !== undefined)?.kept ?? {};
   const restated = [...checked.reading.document.restated]
-    .filter((id) => !previous.document.restated.has(id))
+    .filter((id) => !previous.document.restated.has(id) || id in waits)
     .sort();
+  // The words the user saved in a draft stand over a rewrite of it by an agent that
+  // hasn't been told of them.
+  const told = knownInput(events);
+  const words = ({ document }: Pick<SourceReading, "document">, id: string) =>
+    document.byId.get(id)?.body?.trim();
+  const kept: Record<string, string> = {};
+  for (const { event } of previous.projection.actions.values()) {
+    const { id, widget, detail, meaning } = event;
+    if (meaning.state?.record?.kind !== "body" || told.has(id)) continue;
+    const put = words(checked.reading, widget);
+    if (put === String(detail["value"]).trim()) continue;
+    if (restated.includes(widget) || put !== words(previous, widget)) kept[widget] = id;
+  }
   const fields: Record<string, unknown> = {
     replaced: replaced(previous, checked.reading),
     ...(restated.length > 0 ? { restated } : {}),
+    ...(Object.keys(kept).length > 0 ? { kept } : {}),
   };
   return { fields, previousReading: prevLoaded.reading };
 });
@@ -245,10 +258,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
   voice?: AgentVoice,
 ): Effect.fn.Return<
   { readonly activation: Activation; readonly event: EventRecord | null },
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const activation = plannedActivation(tx.events, checked);
@@ -272,27 +282,26 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
 });
 
 /** Activate a checked saved source under `tx`. */
-const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(function* (
-  tx: PageTransactionHandle,
-  checked: SourceCheck,
-  nowEffect?: Effect.Effect<string>,
-): Effect.fn.Return<
-  Activation,
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const { activation } = yield* activateWithEvent(
-    tx,
-    checked,
-    READ_ACTIVATION_EVENT,
-    [],
-    nowEffect,
-  );
-  return activation;
-});
+export const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(
+  function* (
+    tx: PageTransactionHandle,
+    checked: SourceCheck,
+    nowEffect?: Effect.Effect<string>,
+  ): Effect.fn.Return<
+    Activation,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | RevisionCache
+  > {
+    const { activation } = yield* activateWithEvent(
+      tx,
+      checked,
+      READ_ACTIVATION_EVENT,
+      [],
+      nowEffect,
+    );
+    return activation;
+  },
+);
 
 /**
  * Build the hypothetical activation event putting `checked` live would append,
@@ -305,7 +314,7 @@ export const prospectiveActivation = Effect.fn("activation.prospectiveActivation
     checked: SourceCheck,
   ): Effect.fn.Return<
     EventRecord | null,
-    EventRefusedError | RefusedError | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     if (checked.artifact === null || checked.errors.length > 0) return null;
@@ -340,10 +349,7 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
     voice?: AgentVoice,
   ): Effect.fn.Return<
     EventRecord,
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RefusedError
-    | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const { activation, event: accepted } = yield* activateWithEvent(
@@ -391,7 +397,6 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
       {
         prefix: "page",
         path: pathService.join(pageDir, "page"),
-        regularFilesOnly: true,
       },
       {
         prefix: "media",
@@ -502,13 +507,7 @@ export const withActivatedPage = <A, E, R>(
   options: ActivatedPageOptions = {},
 ): Effect.Effect<
   A,
-  | E
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError,
+  E | RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   R | FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
 > =>
   Effect.gen(function* () {
@@ -598,12 +597,7 @@ export const activateSource = Effect.fn("activation.activateSource")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   Activation,
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError,
+  RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   return yield* withActivatedPage(pageDir, (ctx) => Effect.succeed(ctx.activation));

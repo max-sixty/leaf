@@ -15,6 +15,7 @@
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { KERNEL_PROTOCOL } from "../platform/leases";
 import {
   RefusedError,
   type SourceFinding,
@@ -131,7 +132,7 @@ export interface PageRegistry {
 
 // --- Kernel facts & shared vocabulary constants ---
 
-export const KERNEL_PROTOCOL: number = defaultKernelRegistry.$events.protocol;
+export { KERNEL_PROTOCOL };
 export const HTML_NAME: string = defaultKernelRegistry.$names.html;
 export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
 export const ELEMENT_ID = "[A-Za-z0-9][A-Za-z0-9_-]*";
@@ -184,7 +185,7 @@ export const EMPTY_COMPOSED_REGISTRY: ComposedRegistry = {
   ...(structuredClone(defaultKernelRegistry) as RegistryObject),
   $events: {
     ...(structuredClone(defaultKernelRegistry.$events) as RegistryObject),
-    protocol: defaultKernelRegistry.$events.protocol,
+    protocol: KERNEL_PROTOCOL,
     kinds: defaultKernelRegistry.$events.kinds as Readonly<
       Record<string, KernelEventKindSpec>
     >,
@@ -1050,7 +1051,7 @@ const requiresElementId = (entry: RegistryObject): boolean =>
  * Write omitted declaration defaults into a merged vocabulary in place so every
  * reader sees complete entries before validation and stamping.
  */
-const completeDeclarations = (registry: RegistryObject): RegistryObject => {
+export const completeDeclarations = (registry: RegistryObject): RegistryObject => {
   for (const entry of Object.values(elementDeclarations(registry))) {
     if (!Predicate.isObject(entry)) continue;
     if (!Object.hasOwn(entry, "attributes")) entry["attributes"] = {};
@@ -1127,9 +1128,6 @@ export const stateSpecs = (
     : Object.entries(entry.verbs).filter(
         ([, spec]) => writer === undefined || verbWriter(spec) === writer,
       );
-
-export const recorded = (spec: Pick<VerbSpec, "record">): RecordSpec | null =>
-  spec.record ?? null;
 
 export const decides = (spec: Pick<VerbSpec, "decides">): boolean =>
   spec.decides === true;
@@ -1312,6 +1310,20 @@ export const detailSchema = (
     properties["text"] = { type: "string", minLength: 1 };
   }
   const required = Object.keys(properties);
+  // What the agent changed in the words that the user's save leaves out.
+  if (record.kind === "body") {
+    const text = { type: "string" };
+    properties["unmerged"] = {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        properties: { was: text, now: text },
+        required: ["was", "now"],
+        additionalProperties: false,
+      },
+    };
+  }
   if (spec.words === true) {
     properties["words"] = {
       type: "array",

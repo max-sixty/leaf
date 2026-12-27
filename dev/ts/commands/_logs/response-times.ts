@@ -17,8 +17,8 @@ import {
   type PageTimingReport,
   pageTimings,
   spread,
-} from "./page-timings.ts";
-import { instantUs, localIso, timeFlag, WAIT_CAUSES } from "./reply-phases.ts";
+} from "../../lib/page-timings.ts";
+import { instantUs, localIso, timeFlag, WAIT_CAUSES } from "../../lib/reply-phases.ts";
 
 const MILESTONES = [
   "queued",
@@ -193,7 +193,7 @@ export const responseTimesCommand = Command.make(
         "delivered runs from opened to the session's start or answer; forked is first_reply over the inputs whose line fork posted its progress message.",
         `Line forks: ${Object.keys(forkCounts).length > 0 ? fmtCounts(forkCounts) : "none"}`,
         "leaf_commands reads each command's own record on any harness; whole_* and leaf_share_* read Claude Code transcripts, so their missing includes every other input.",
-        "opened_* sorts each opened pickup a Claude Code transcript on this machine covers by what ended its wait (reply_phases.pickup_wait), over those inputs alone.",
+        "opened_* sorts each opened pickup a Claude Code transcript on this machine covers by what ended its wait (`pickupWait` in dev/ts/lib/reply-phases.ts), over those inputs alone.",
         "milestone           observed  missing  clock errors      p50      p90      p95      max     total",
         ...Object.entries(summary).map(([name, s]) => {
           const vals = [

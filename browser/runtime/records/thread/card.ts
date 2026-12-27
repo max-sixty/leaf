@@ -45,6 +45,7 @@ import {
   Component,
   Context,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -107,16 +108,17 @@ import {
   transcriptFoot,
   transcriptMessage,
   transcriptNewsMoves,
+  watchHeldParts,
   type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
-import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
 import { changeResolution, landResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
+  inUse,
   landAnswer,
   landSend,
   pinnedReply,
@@ -145,14 +147,13 @@ import {
 // The thread as the registry reads it, one member for each thread
 // ---------------------------------------------------------------------------
 
-const sameQuote = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // The words the thread is about, which follow the page and where placement puts them
 // as well as the thread.
 const quoteAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return record ? quoteReading(get, record) : null;
-  }).pipe(Atom.withEquality(sameQuote)),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 // What a card draws its thread from: its reading and quote.
 const sourceAtom = Atom.family((key: string) =>
@@ -514,6 +515,7 @@ const CardWork = Mount.makeStream(
               end = followEnd(
                 scroller,
                 (before) => !stood || answers.placesEnd(before),
+                () => inUse(scroller),
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.
@@ -620,16 +622,16 @@ const CardWork = Mount.makeStream(
                   landed = sent.n;
                   if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
                 }
-                if (!boxed(next)) {
+                if (panel) {
+                  panel.drawn(key);
+                  settle();
+                }
+                if (panel || !boxed(next)) {
                   const said = model.messages.filter(({ progress }) => !progress);
                   const last = said.findLastIndex(({ author }) => author === "user");
                   const answer = said[last + 1];
                   if (answer)
                     landAnswer(node, transcriptMessage(transcript()!, answer.key));
-                }
-                if (panel) {
-                  panel.drawn(key);
-                  settle();
                 }
               }
               follow();

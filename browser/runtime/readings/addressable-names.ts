@@ -45,11 +45,7 @@ import {
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
 import { excerptInline, inlineText, joinInline, type Inline } from "../lib/inline.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  sourceLabelsOf,
-  sourceParentsOf,
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
 import { builtIn, upFrom } from "../lib/shadow-tree.js";
@@ -111,8 +107,8 @@ export const kindWord = (node: Nameable | null | undefined) =>
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names a question's
-// element by the same rule off the document (`passages.element_name`), and
-// `tests/name_cases.json` holds both to the same cases.
+// element by the same rule off the document (server/source/passages.ts, `elementName`),
+// and `tests/name_cases.json` holds both to the same cases.
 //
 // Rejected: naming any element by a leading heading, looked for inside a <header> or
 // past an eyebrow, which names a `div` by where a heading happens to stand; and titling
@@ -273,10 +269,9 @@ function accessibleNaming(get: AtomRead, node: Nameable): Naming<Nameable> | nul
 function labelOf(get: AtomRead, node: Nameable): Nameable | null {
   if (drawn(node)) return (node as Partial<HTMLInputElement>).labels?.[0] ?? null;
   if (!labelable(node)) return null;
-  const index = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
-  const forIt = node.attrs.id ? sourceLabelsOf(index).get(node.attrs.id) : undefined;
+  const { labels, parents } = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
+  const forIt = node.attrs.id ? labels.get(node.attrs.id) : undefined;
   if (forIt) return forIt;
-  const parents = sourceParentsOf(index);
   for (let at = parents.get(node); at; at = parents.get(at))
     if (at.tag === "label")
       return !Object.hasOwn(at.attrs, "for") && firstControlIn(at) === node ? at : null;
@@ -394,9 +389,7 @@ function* holdersOf(get: AtomRead, node: Nameable): Generator<Nameable> {
       yield at;
     return;
   }
-  const parents = sourceParentsOf(
-    readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE),
-  );
+  const { parents } = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
   for (
     let at = parents.get(node);
     at && !(at.tag === "main" && !parents.has(at));

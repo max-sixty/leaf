@@ -157,11 +157,11 @@ test("the reference keeps its complete keyboard layer", async ({ page, serve }) 
   );
 
   await (await panelControl(page, "keyboard")).click();
-  const opener = page.locator(".lf-fp-leaf");
+  const opener = page.locator(".lf-fp-icon");
   const helpEl = page.locator(".lf-command-reference");
   const close = page.getByRole("button", { name: "Close Keyboard shortcuts" });
   await expect(close).toBeVisible();
-  await expect(close.locator('svg[data-lf-icon="cross"]')).toHaveCount(1);
+  await expect(close.locator('svg[data-lf-symbol="cross"]')).toHaveCount(1);
   const search = page.getByRole("combobox", { name: "Search commands" });
   await expect(search).toBeFocused();
 
@@ -266,10 +266,10 @@ test("the reference enters named go-to destinations and versions from the leaf",
   };
 
   await test.step("versions press enters the menu from the leaf", async () => {
-    const leaf = page.locator(".lf-fp-leaf");
+    const icon = page.locator(".lf-fp-icon");
     await panelMenu(page);
     await page.keyboard.press("Escape");
-    await expect(leaf).toBeFocused();
+    await expect(icon).toBeFocused();
     await page.keyboard.press("?");
     const reference = page.locator(".lf-command-reference");
     await page.getByRole("combobox", { name: "Search commands" }).fill("version.open");

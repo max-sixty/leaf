@@ -1,9 +1,8 @@
-/* What tests/browser/test_render_application_boundary.py and its journeys namesake do
-   inside the page. */
+/* What tests/e2e/browser/application-boundary/ and
+   tests/journeys/test_render_application_boundary.py do inside the page. */
 import {
   dispatchWidget,
   getService,
-  holdFocus,
   readAtom,
   readingRegionFor,
   readWidget,
@@ -112,48 +111,6 @@ export function replyFocused(): boolean {
   let active = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   return active !== null && active === destination;
-}
-
-/** Open the thread `id` at its message `message`, both by id, as a widget's link to
- *  the message does (`threadActions.open`): whether it arrived anywhere. */
-export async function openMessage(id: string, message: string): Promise<boolean> {
-  const thread = readThreads(readAtom).threads.find((one) => one.id === id);
-  const key = thread?.msgs.find((one) => one.id === message)?.key;
-  if (!thread || !key) throw new Error(`the page holds no message ${message} in ${id}`);
-  return (
-    (await getService(ThreadActions).threadActions.open(thread.key, {
-      message: key,
-    })) !== null
-  );
-}
-
-/** Whether Leaf holds the focus within `scope` across a change to it (`holdFocus`),
- *  handing back the call that restores it. */
-export function holdsFocusIn(scope: Element): boolean {
-  return typeof holdFocus(scope) === "function";
-}
-
-/** Replace the keyed row of `list`'s shadow tree and the editor slotted into it with
- *  copies, as a widget redrawing both does, holding the focus across them by the rows'
- *  `data-row` key (`holdFocus`). Returns whether the hold put the focus back. */
-export function replaceSlottedEditor(list: Element): boolean | PromiseLike<boolean> {
-  const scope = list.shadowRoot?.querySelector("section");
-  const row = scope?.querySelector("[data-row]");
-  const editor = list.querySelector("input[slot=editor]");
-  if (!scope || !(row instanceof HTMLElement) || !(editor instanceof HTMLInputElement))
-    throw new Error(`${list.id} holds no keyed row with a slotted editor`);
-  const restore = holdFocus(scope, { key: "data-row" });
-  if (!restore) throw new Error(`nothing in ${list.id} holds the focus`);
-  const nextRow = row.cloneNode(true);
-  const nextEditor = editor.cloneNode(true);
-  if (!(nextEditor instanceof HTMLInputElement))
-    throw new Error("an input copies as one");
-  nextRow.dataset.revision = "2";
-  nextEditor.placeholder = "Updated draft";
-  nextEditor.value = editor.value;
-  row.replaceWith(nextRow);
-  editor.replaceWith(nextEditor);
-  return restore();
 }
 
 /** Open the comment box on `widget`, as its own control does (`composeThread`). */

@@ -9,7 +9,9 @@ import {
   dispatchTouch,
   openDevtools,
   openQuestions,
+  panelField,
   postUserEvent,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -33,6 +35,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { waitUntilPresented } from "../navigation/helpers.ts";
+import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   LIVE_READING,
   LIVE_V1,
@@ -343,6 +346,58 @@ test(
   },
 );
 
+// WebKit's scroll anchoring stands still as a page holding a box CSS anchors to another
+// grows, so there only Leaf's own place holds the reader. A section's top is no place for
+// a reader whose line below it changed.
+const berths = (n: number) => `<p>Berth ${n} is ready.</p>`;
+const harbour = "The harbour master opens it at the turn of the tide. ".repeat(12);
+for (const [change, line, revised, held, left] of [
+  ["removes", berths(20), "", "Berth 21 ", "Berth 21 "],
+  ["rewrites", berths(20), `<p>${harbour}</p>`, "Berth 20 ", "The harbour"],
+  [
+    "makes a list of",
+    '<p id="line">Berth 20 is ready.</p>',
+    `<ul id="line"><li>${harbour}</li><li>Shut</li></ul>`,
+    "Berth 20 ",
+    "The harbour",
+  ],
+] as const)
+  for (const [where, open, close] of [
+    [
+      "beside a box CSS anchors",
+      "<style>#held { anchor-name: --held; } #rider { position: absolute; position-anchor: --held; top: anchor(top); }</style>" +
+        '<h1 id="held">Berths</h1><span id="rider">Open</span>',
+      "",
+    ],
+    ["in a section", '<h1>Berths</h1><section id="log">', "</section>"],
+  ] as const)
+    test(
+      `a revision that ${change} the paragraph at the edge leaves the reader there (${where})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const source = (title: string, at20: string, above = "") => {
+          const lines = Array.from({ length: 60 }, (_, n) =>
+            n === 20 ? at20 : berths(n),
+          );
+          return leafPage(title, open + above + lines.join("") + close);
+        };
+        const top = (words: string) =>
+          page.getByText(words).evaluate((node) => node.getBoundingClientRect().top);
+        const served = await serve(source("Berths", line));
+        await openPage(page, served.baseUrl);
+        await page.getByText("Berth 20 ").evaluate((node) => {
+          node.scrollIntoView({ block: "start", behavior: "instant" });
+        });
+        await scrollSettled(page);
+        const before = await top(held);
+        const above = "<p>A berth opened above.</p>".repeat(3);
+        await saveSource(served, page, source("Revised", revised, above));
+        await expect(page).toHaveTitle("Revised");
+        await rendered(page);
+        expect(Math.abs((await top(left)) - before)).toBeLessThanOrEqual(1);
+      },
+    );
+
 for (const [label, head, carded] of [
   ["script-head", "written-by-a-script", false],
   ["script-head-with-card", "written-by-a-script", true],
@@ -500,14 +555,11 @@ test(
     const links = page.locator('link[href$="/page/style.css"]');
     const waiting = page.locator('link[media="not all"]');
 
+    const colored = (red: number) => `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`;
     const writeColor = async (red: number) => {
       const before =
         (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
-      fs.writeFileSync(
-        stylePath,
-        `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`,
-        "utf8",
-      );
+      fs.writeFileSync(stylePath, colored(red), "utf8");
       await expect(waiting).not.toHaveAttribute("href", before);
       await expect(links).toHaveCount(2);
     };
@@ -532,22 +584,22 @@ test(
       await told(page);
       await expect(links).toHaveCount(1);
       expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
-
-      await writeColor(4);
-      await writeColor(5);
     } finally {
-      // WebKit answers a restyled link from the cache that any route turns off.
       await page.unrouteAll();
       for (const route of heldRoutes.splice(0)) {
         await route.continue().catch(() => {});
       }
     }
 
+    // WebKit asks again for a sheet as its `media` changes, and its cache answers. A route
+    // turns the cache off, and `unrouteAll` lets the held sheets load before the cache is
+    // back, so one drawn then would flash. The sheet drawn here is written after.
+    fs.writeFileSync(stylePath, colored(4), "utf8");
     await told(page);
-    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(5, 0, 0)");
+    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(4, 0, 0)");
     await expect(links).toHaveCount(1);
     expect(await links.getAttribute("media")).toBeNull();
-    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(5, 0, 0)"]);
+    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(4, 0, 0)"]);
   },
 );
 
@@ -1573,6 +1625,15 @@ test(
     await page.mouse.down();
     await sending(page, "the pick", () => page.mouse.up());
     await expectPicked(served, "approve");
+
+    await approve.hover();
+    await served.publish(3, review("approve", "change"), "swap them back");
+    await waitForRevision(page, 3);
+    await approve.hover();
+    await change.hover();
+    await page.mouse.down();
+    await sending(page, "a pick gone back to", () => page.mouse.up());
+    await expect(change.locator(".lf-pick")).toHaveAttribute("aria-checked", "true");
   },
 );
 
@@ -1597,3 +1658,141 @@ test(
     expect(Math.abs((await answer.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
   },
 );
+
+test.describe("watched shifts", () => {
+  test.use({ watchShifts: true });
+
+  test("live news keeps the reading draft in the thread being written in", async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const source = SEATED_QUESTION_PAGE.replace(
+      "</main>",
+      '<p id="reading">The next passage remains where I am reading.</p>' +
+        `<p>Further context. ${"Context. ".repeat(300)}</p></main>`,
+    );
+    const served = await serve(source);
+    const root = served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      anchor: { element: "jobs" },
+      text: "Which job comes first?",
+    });
+    await openPage(page, served.baseUrl);
+    await resized(page, 390, 900);
+
+    const thread = page.locator("#jobs .lf-page-thread");
+    const editor = thread.locator("leaf-text");
+    const words = "  Keep the middle of this unsent thought.  ";
+    await writeField(editor, words);
+    await editor.evaluate((box) => {
+      (
+        box as HTMLElement & {
+          setSelectionRange(start: number, end: number, dir: string): void;
+        }
+      ).setSelectionRange(7, 17, "backward");
+    });
+    // Read past the page's start: a page still at zero deliberately stays at its
+    // start across revisions, showing any new context inserted before its title.
+    await page.evaluate(() => scrollTo({ top: 20, behavior: "instant" }));
+    const resolve = thread.getByRole("button", { name: "Resolve thread", exact: true });
+    const reading = page.locator("#reading");
+    await expect(reading).toBeInViewport();
+    await rendered(page);
+    const place = (await reading.boundingBox())!;
+    const box = (await editor.boundingBox())!;
+
+    const expectBoxClose = (
+      actual: { x: number; y: number; width: number; height: number },
+      expected: { x: number; y: number; width: number; height: number },
+    ) => {
+      expect(Math.abs(actual.x - expected.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(actual.y - expected.y)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(actual.width - expected.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(actual.height - expected.height)).toBeLessThanOrEqual(0.5);
+    };
+
+    const kept = async () => {
+      await expect(editor).toBeFocused();
+      expect(
+        await editor.evaluate((el) => {
+          const input = el as unknown as HTMLInputElement;
+          return [
+            input.value,
+            input.selectionStart,
+            input.selectionEnd,
+            input.selectionDirection,
+          ];
+        }),
+      ).toEqual([words, 7, 17, "backward"]);
+      expectBoxClose((await reading.boundingBox())!, place);
+      expectBoxClose((await editor.boundingBox())!, box);
+    };
+
+    const aboveTheEditor = async () => (await resolve.boundingBox())!.y;
+
+    await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+    await runLeaf(
+      [
+        "task",
+        "status",
+        served.pageDir,
+        root.id,
+        "running",
+        "--text",
+        "Checking the order of these jobs",
+      ],
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(panelField(page)).toHaveAttribute("placeholder", /Checking the order/);
+    await expect(thread.locator(".lf-thread-working")).toHaveCount(1);
+    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+    await rendered(page);
+    await kept();
+    const working = await aboveTheEditor();
+
+    const reply = Array.from(
+      { length: 12 },
+      () => "The first job needs a careful explanation.",
+    ).join("\n\n");
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      parent: root.id,
+      revision: 1,
+      text: reply,
+    });
+    await told(page);
+    await expect(thread.locator(".lf-msg")).toHaveCount(2);
+    await expect(thread.locator(".lf-msg").last()).toContainText(
+      "The first job needs a careful explanation.",
+    );
+    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+    await rendered(page);
+    await kept();
+    const answered = await aboveTheEditor();
+    expect(answered).toBeLessThan(working - 100);
+
+    // Keep the inserted block an integer height so scroll anchoring aligns to whole pixels
+    // and leaves nodes below within the 0.5px tolerance.
+    fs.writeFileSync(
+      path.join(served.pageDir, "index.html"),
+      source
+        .replace("<title>seated question</title>", "<title>Jobs updated</title>")
+        .replace(
+          '<h1 id="h">',
+          '<p id="new-context" style="height: 40px; margin: 0">New context.</p><h1 id="h">',
+        ),
+      "utf8",
+    );
+    await told(page);
+    await expect(page).toHaveTitle("Jobs updated");
+    await expect(page.locator("#new-context")).toHaveCount(1);
+    await rendered(page);
+    await kept();
+    expect(Math.abs((await aboveTheEditor()) - answered)).toBeLessThanOrEqual(0.5);
+  });
+});

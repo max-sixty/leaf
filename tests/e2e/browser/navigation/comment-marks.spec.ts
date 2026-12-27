@@ -351,13 +351,9 @@ test("anchored comment box marks the passage instead of quoting it", async ({
   expect(await painted(page, "lf-pending")).toBe(passage);
   await expect(page.locator("#lf-anchored-comment-box-quote")).toBeHidden();
   expect(await quote()).toBe(`“${passage}”`);
-  expect(
-    await page.evaluate(() =>
-      document
-        .querySelector(".lf-anchored-comment-box-draft leaf-text")!
-        .getAttribute("aria-describedby"),
-    ),
-  ).toBe("lf-anchored-comment-box-quote");
+  await expect(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+  ).toHaveAccessibleDescription(`“${passage}” Enter to comment`);
   expect(
     await page.evaluate(
       () =>

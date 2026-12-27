@@ -5,18 +5,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  authoredSources,
   bindingsFile,
   boundFiles,
   dataFile,
   fileBindings,
-  fileStem,
   isDir,
   isFile,
   pageFiles,
-  SOURCE_DIRS,
+  resolveNamedSource,
 } from "../../lib/page-fixtures.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
 
 // The steps each of `sideDocuments`' sources holds, two lines a step: a few percent of
 // a 4 MB document, long enough that a walk of every document's rows on each tab
@@ -42,17 +39,6 @@ const range = (count: number): Array<number> =>
 
 const rangeFrom1 = (count: number): Array<number> =>
   Array.from({ length: count }, (_, i) => i + 1);
-
-const namedAuthoredSource = (name: string, root: string = REPO_ROOT): string => {
-  const stem = name.endsWith(".html") ? name.slice(0, -5) : name;
-  const found = authoredSources(root, SOURCE_DIRS).filter((p) => fileStem(p) === stem);
-  if (found.length !== 1) {
-    throw new Error(
-      `expected one authored source named ${stem} under ${root}, found ${found.length}`,
-    );
-  }
-  return found[0]!;
-};
 
 const page = (title: string, body: string, layout = ""): string => {
   const main = layout ? `<main class="${layout}">` : "<main>";
@@ -384,7 +370,7 @@ interface TraceJourneyRecord {
 }
 
 const traceJourney = (): TraceJourneyRecord => {
-  const source = dataFile(namedAuthoredSource("playwright-trace-gallery"));
+  const source = dataFile(resolveNamedSource("playwright-trace-gallery"));
   const parsed = JSON.parse(fs.readFileSync(source, "utf8")) as {
     readonly "release-journey": TraceJourneyRecord;
   };
@@ -701,7 +687,7 @@ const atlasSections = (n: number): string =>
 const atlasData = (n: number): Record<string, unknown> => {
   if (n === 0) return {};
   const data = JSON.parse(
-    fs.readFileSync(dataFile(namedAuthoredSource("command-hub")), "utf8"),
+    fs.readFileSync(dataFile(resolveNamedSource("command-hub")), "utf8"),
   ) as { readonly "atlas-worktrees": Record<string, unknown> };
   const record = data["atlas-worktrees"]["tree-w-1"];
   return {
@@ -710,7 +696,7 @@ const atlasData = (n: number): Record<string, unknown> => {
 };
 
 const atlasFiles = (source: string, _n: number, arm: string): void => {
-  const original = namedAuthoredSource("command-hub", arm);
+  const original = resolveNamedSource("command-hub", arm);
   const pairs: ReadonlyArray<readonly [string, string]> = [
     [pageFiles(original), pageFiles(source)],
     [boundFiles(original), boundFiles(source)],
@@ -737,7 +723,7 @@ const fileEditorSections = (n: number): string =>
   );
 
 const fileEditorFiles = (source: string, n: number, arm: string): void => {
-  const example = namedAuthoredSource("file-editor", arm);
+  const example = resolveNamedSource("file-editor", arm);
   const sample = path.join(
     boundFiles(example),
     fileBindings(example)["research-notes"]!,

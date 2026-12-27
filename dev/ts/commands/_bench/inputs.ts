@@ -7,8 +7,7 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Path } from "effect";
 import type * as Playwright from "playwright-core";
-import { DATA_SOURCE_RECORD } from "../../../../server/source/data.ts";
-import { DATA_DIR } from "../../../../server/storage/files.ts";
+import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/data.ts";
 import { blurActive } from "../../../leaf_dev/in_page/browser_probes.ts";
 import type * as LayoutPassesMod from "../../../leaf_dev/in_page/layout_passes.ts";
 import type * as RaisedErrorsMod from "../../../leaf_dev/in_page/raised_errors.ts";
@@ -90,7 +89,7 @@ const raisedErrors = inPage<typeof RaisedErrorsMod>(
 const effectPath = Effect.runSync(Path.Path.pipe(Effect.provide(BunServices.layer)));
 
 const dataPublicationPath = (pageDir: string, source: string): string =>
-  DATA_SOURCE_RECORD.file(path.join(pageDir, DATA_DIR, `${source}.json`), effectPath);
+  DATA_SOURCE_RECORD.file(sourceFilePath(pageDir, source, effectPath), effectPath);
 
 /** Structural view of `window.__leafBench` injected by `dev/leaf_dev/in_page/painted.js`. */
 interface LeafBenchGlobal {

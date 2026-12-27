@@ -168,10 +168,10 @@ Leaf-specific choices and verified platform details are listed here.
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
     and `$events.protocol`; never drop unrecognized event kinds or fields when reading
     `events.jsonl`.
-  - Keep `server/serving/state.schema.json` and its generated type until its last
-    Python consumer (`tests/interact_support.py:_served_state_validator`) retires, or
-    replace it with one Effect `Schema` that yields both the TypeScript type and the
-    JSON Schema.
+  - `server/serving/served-state.ts` is the canonical Effect `Schema` for the served
+    state (replacing `state.schema.json`), feeding `browser/types/contract.ts` via
+    `build/browser/server-schemas.mjs`, `docs/data-structures.html` via
+    `dev/ts/lib/docs.ts`, and server contract tests with `{ onExcessProperty: "error" }`.
   - Persisted `Record` shapes (`@<since>` files) use Effect `Schema` with explicit
     excess-property handling; dynamic Draft 2020-12 validation uses
     `@cfworker/json-schema@4.2.0`.

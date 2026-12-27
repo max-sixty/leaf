@@ -12,6 +12,7 @@ import {
   Layer,
   Option,
   Queue,
+  Schema,
   type Scope,
   Stream,
 } from "effect";
@@ -41,6 +42,12 @@ export const NoopWakeLayer = Layer.succeed(WakeNotifier, noopWake);
 
 export const noopWakeLayer = (overrides: Partial<WakeNotifierService>) =>
   Layer.succeed(WakeNotifier, { ...noopWake, ...overrides });
+
+/** Decode `value` against `schema`, refusing any excess properties. */
+export const decodeStrict = <S extends Schema.Codec<unknown, unknown, never, never>>(
+  schema: S,
+  value: unknown,
+): S["Type"] => Schema.decodeUnknownSync(schema, { onExcessProperty: "error" })(value);
 
 export type { TestEnv };
 

@@ -95,7 +95,7 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,
  * and each resolution. */
 export type ThreadGesture = LocalMessage | LocalEdit | Resolution;
-/** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
+/** A message as a served thread holds it (`ServedMessage` in `served-state.ts`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
  * this tab has not sent yet, which has no `seq`, and `withdrawing` marks one this tab
  * is taking back, until the log answers. */

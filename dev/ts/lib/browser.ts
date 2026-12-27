@@ -15,6 +15,7 @@ import { Effect, type FileSystem, type Path, type Scope } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import * as probes from "../../../server/render/probes.ts";
+import { blurActive, hoverCaughtUp } from "../../leaf_dev/in_page/browser_probes.ts";
 import type * as BrowserProbesMod from "../../leaf_dev/in_page/browser_probes.ts";
 import type * as ClockMod from "../../leaf_dev/in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
@@ -302,8 +303,8 @@ export async function settle(page: Playwright.Page): Promise<void> {
   await waitForProbe(page, "pageSettled");
   await oneFrame(page);
   await waitUntilReady(page);
-  if (!(await browserProbes.call("hoverCaughtUp", page))) {
-    await browserProbes.waitFor("hoverCaughtUp", page);
+  if (!(await page.evaluate(hoverCaughtUp))) {
+    await page.waitForFunction(hoverCaughtUp);
     await settle(page);
   }
 }
@@ -450,7 +451,7 @@ export async function goToThreads(
   if (frame) {
     await frame.locator("body").click({ position: { x: 2, y: 2 } });
   } else {
-    await browserProbes.call("blurActive", page);
+    await page.evaluate(blurActive);
   }
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+t");

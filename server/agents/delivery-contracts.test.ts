@@ -3,8 +3,7 @@
  * `server/records/events.ts`, `server/records/admission.ts`, `server/records/activity.ts`,
  * `server/agents/wake.ts`, `server/commands/page-state.ts`).
  *
- * Covers the uncovered behavioral contracts retired from `tests/model/test_delivery.py`
- * without overlapping `server/agents/delivery.test.ts`.
+ * Covers what `server/agents/delivery.test.ts` leaves out.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

@@ -1,7 +1,6 @@
 /**
  * Product page, schema contract, example excerpt, captured event-log, CLI
- * documentation, and harness-matrix invariants
- * (ported from `tests/model/test_product_page.py`).
+ * documentation, and harness-matrix invariants.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

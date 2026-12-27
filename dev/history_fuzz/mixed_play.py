@@ -1058,6 +1058,14 @@ class Play(Troubles):
         if files and len({x["device"] for _, x in files}) == 1:
             # Words typed with nothing broken are saved by themselves, whatever failed before.
             w, entry = files[-1]
+            if any("Leaf changed while" in x for d in self.devices for x in d.js("mx.said")):
+                # After an update the file is saved once the page has loaded the new Leaf.
+                self.count_as("a file's words saved only by the page of an updated Leaf")
+                for _ in range(30):
+                    if "file" in self.places().get(w, []):
+                        break
+                    self.pump(1000)
+                found = self.places()
             if entry.get("calm") == self.hurts and entry["state"] != "forgiven" and "file" not in found.get(w, []):
                 raise Stop("words typed in a file that are never saved", w, entry, found.get(w), [d.js("mx.said.slice(-6)") for d in self.devices])
         for w, entry in self.typed.items():

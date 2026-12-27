@@ -257,16 +257,24 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
   `page events` instead of round-tripping through `JSON.parse`.
 - **Post-cutover Effect-idiom cleanup backlog:**
-  - Stop silently swallowing typed errors across the remaining `Effect.ignore` /
-    `orElseSucceed` sites outside `server/agents/hooks.ts`.
+  - Fix the two remaining damaged-session-record paths that still read as "no session"
+    (`server/agents/harnesses/claude-code.ts:622` and
+    `server/agents/harnesses/codex.ts:204-205,230`); keep the deliberate `Effect.ignore`
+    sites on wake and transaction paths.
   - Replace repeated inner `provide(...)` / `withFsPath(...)` wrappers (~200 sites)
     with `Effect.fn` trailing combinators.
   - Remove Python bit-exact JSON hashing in `server/source/data.ts` once historical
     stored-page verification clears.
   - Fold `hooks/scripts/background-watch.ts` into `leaf hook --watch`.
   - Consolidate repeated page reads behind a `PageStore` service, tighten `endServer`
-    PID `SIGTERM` handling, evaluate replacing `server/serving/tail.ts` with
-    `JsonPatch`, and simplify `bigint` microsecond timestamps where `DateTime` suffices.
+    PID `SIGTERM` handling, and simplify `bigint` microsecond timestamps where
+    `DateTime` suffices.
+  - Consolidate `dev/ts/` onto one plain-promise Playwright helper library, deleting the
+    ~105 string-compiled `asBrowserFn(...)` calls (`dev/tsconfig.json` already has DOM
+    types), the Effect-wrapped copy of `inPage` (`dev/ts/lib/browser.ts`), duplicate
+    focus-ring readers (`dev/ts/lib/rings.ts`, `tests/e2e/harness/rings.ts`,
+    `dev/leaf_dev/rings.py`), and the two `as unknown as new (...)` constructors in
+    `dev/ts/commands/_journey/shared.ts`.
 
 ## Current state and remaining work
 
@@ -285,7 +293,10 @@ one-time verification rather than a standing CI test in `test:server`.
   `test_playwright_trace_import.py`), and non-browser `tests/journeys/` run on Node /
   Bun Vitest; `tests/smoke/` runs on Playwright (`--project=smoke`, unconditionally on
   pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
-  `tests/browser/` (`#10097`) is retired except for the final in-flight Playwright PRs.
+  `tests/browser/` (`#10097`) is retired except for `#11950`; Journeys Batches A, B, C,
+  and I (`#12083`, `#12095`, `#12090`, `#12098`) are landed, removing all `leaf_dev.docs`
+  imports and `.venv` calls from `tests/e2e/`; `leaf-dev suite profile` reads Playwright
+  JSON timing/budget reports alongside pytest JUnit reports.
 - `dev/ts/` replaces Python for `leaf-dev` `lint`, `effect-census`, `phone`, `suite`,
   `journey`, `preview`, `placement`, `stills`, `probe`, `words`, `generate`, `site`
   (`build`, `carry`, `demo`, `distribution`, `media`, `previews`, `verify`), and
@@ -301,15 +312,10 @@ one-time verification rather than a standing CI test in `test:server`.
 No new TypeScript -> Python calls are added. The temporary calls still in the tree are
 tracked for removal:
 
-- `dev/ts/commands/_site/verify.ts` + `dev/ts/commands/_journey/website.ts`
-  (`worker.python`), `tests/e2e/browser/widgets/contents.spec.ts`,
-  `tests/e2e/browser/playwright-trace-import.spec.ts`, and two axe loaders
-  (`tests/e2e/browser/margin/helpers.ts`, `tests/e2e/browser/threads/media.spec.ts`) —
-  being removed in the parallel `.venv`-leak cleanup PR.
 - Inline Pillow scripts in `dev/ts/commands/_site/demo.ts` and
   `dev/ts/commands/_site/previews.ts`.
 - `#11950`'s `PREPARE_AUTHORED_SCRIPT` once `#11950` lands (scheduled for immediate
-  replacement in Step 2 below).
+  replacement via typed `tests/e2e/leaf-host/` operations in Step 2 below).
 
 ### Temporary Python -> Bun `dev/ts/server-bridge.ts` sunset
 
@@ -332,26 +338,46 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### Remaining Wave 3 and `#10097` order
 
-1. Land `#11950`, `.venv` leak removal ([#12052](https://github.com/max-sixty/leaf/pull/12052),
-   covering `verify.ts`, `website.ts`, `contents.spec.ts`,
-   `playwright-trace-import.spec.ts`, and axe loaders), and the server agent
-   error-propagation fix. Once `#12052` lands, migrate `dev/ts/commands/_journey/website.ts`
-   off `execCommand`, `new PageClient`, and `new User` and delete those three
-   `website.ts`-only leftovers in `dev/ts/commands/_journey/shared.ts`.
-2. Replace `#11950`'s `PREPARE_AUTHORED_SCRIPT` and delete the remaining Python copies
-   of `dev/leaf_dev/docs.py`, `dev/leaf_dev/prompts.py`, `dev/leaf_dev/corpus.py`, and
-   `dev/leaf_dev/commands/site/verify.py`.
-3. Land `#11728` / Playwright sharding, then triage and port `tests/journeys/`
-   (Batches B–N), retiring `tests/model/test_chrome_contracts.py`,
+1. **CI sharding and `#11950` first (freeze shared helpers until `#11950` lands):**
+   Land sharded Playwright CI (`test-e2e`, `test-macos-e2e`, `test-firefox-e2e` with
+   `--global-timeout`, Linux `eatmydata`, and Playwright timing/budget reporting in
+   `leaf-dev suite profile`), and hold edits to shared test helpers
+   (`tests/e2e/harness/`, `tests/e2e/browser/startup/helpers.ts`,
+   `tests/render_harness.py`) until `#11950` merges.
+2. **Eliminate inline `bun -e` bridges, non-browser Playwright sweeps, and dead Python
+   copies:**
+   Once `#11950` lands, replace all inline `bun -e` scripts (`PREPARE_AUTHORED_SCRIPT`,
+   `tests/e2e/journeys/fixtures-helper.ts`, `takeWaitLease`, `contents.spec.ts`) with
+   typed operations on the per-worker Bun `tests/e2e/leaf-host/` process; move the
+   non-browser CLI sweeps (`interact-product.spec.ts`, 18 package checks in
+   `widget-quality.spec.ts`) into a daily `dev/ts` Vitest suite (not `test:server`,
+   which runs on every PR); stop `tests/e2e/browser/widgets/helpers.ts` from
+   re-exporting `widgetFixture` through `startup/helpers.ts` (cutting its 82-spec
+   fan-out); and delete the remaining Python copies of `dev/leaf_dev/docs.py`,
+   `prompts.py`, `corpus.py`, `commands/site/verify.py`, and dead site-verification
+   code (`dev/leaf_dev/website.py` / `dev/tests/{process,browser}/test_website_server.py`
+   once verified covered by `dev/ts/commands/site.test.ts`).
+3. **Unify `dev/ts/` onto one plain-promise Playwright library before more `dev/`
+   ports:**
+   Replace the ~105 string-compiled `asBrowserFn(...)` calls, the Effect-wrapped copy
+   of `inPage`, the three duplicate ring readers, and the two `as unknown as new (...)`
+   constructors in `dev/ts/commands/_journey/shared.ts` (plus its two `website.ts`
+   callers) before porting `marks`, `margin_entries`, and `bench`.
+4. **Resume remaining `tests/journeys/` batches under the merge-into-sibling rule:**
+   Instead of creating twin `journeys/` files beside existing `browser/` specs, each
+   batch's Triage Ledger assigns every Python test one measured outcome: already
+   covered, moved to `tests/runtime/`, merged into its existing `browser/` sibling spec
+   (measured `< 8 s`), or placed in `journeys/` only when measured `>= 8 s` or needing
+   network. Drop internal shape assertions (literal z-indexes, DOM node identity) and
+   never add inline `bun -e` scripts. Retire `tests/model/test_chrome_contracts.py`,
    `tests/model/test_suite_source.py`, `tests/conftest.py`'s `LEAF_COMMAND` wiring,
    `tests/render_harness.py`, `tests/interact_support.py`, and in-page Python caller
-   codegen (keeping `tests/js_facts.mjs` only where browser AST checks still have
-   callers) to take `pytest` off pull requests and `main-suite`.
-4. Port `marks` + `margin_entries` as two data tables over one gallery runner, then
-   `bench` (using the unified plain-promise Playwright helper library), then prune
-   unused `eval` cases and port what remains, retiring `dev/ts/server-bridge.ts` and
-   keeping `dev/leaf_dev/commands/setup.py` only while fresh clones and worktree setup
-   need Python to bootstrap Bun.
+   codegen to take `pytest` off pull requests and `main-suite`.
+5. **Finish `dev/leaf_dev/` ports:**
+   Port `marks` + `margin_entries` as two data tables over one gallery runner, then
+   `bench`, then prune unused `eval` cases and port what remains, retiring
+   `dev/ts/server-bridge.ts` and keeping `dev/leaf_dev/commands/setup.py` only while
+   fresh clones and worktree setup need Python to bootstrap Bun.
 
 ## Waiting on maintainer
 

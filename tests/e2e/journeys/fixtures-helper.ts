@@ -55,34 +55,20 @@ const leaf = (args: ReadonlyArray<string>, stdin?: string) =>
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    let totalVersions = 0;
-    let stampedCount = 0;
-    const runLeaf: LeafRunner = (args, inputText) =>
-      Effect.gen(function* () {
-        const out = yield* leaf(args, inputText);
-        if (req.checkEachVersion && args[0] === "page" && args[1] === "stamp") {
-          stampedCount += 1;
-          if (stampedCount < totalVersions) {
-            yield* leaf(["page", "check", req.pageDir]);
-          }
-        }
-        return out;
-      });
-
+    const runLeaf: LeafRunner = (args, inputText) => leaf(args, inputText);
     const resolved =
       req.source === "corpus"
         ? yield* namedSource("corpus", req.repoRoot)
         : path.resolve(req.source);
     const fixture = yield* readFixture(resolved, { runLeaf, runtime: req.repoRoot });
-    totalVersions = fixture.versions.length;
     yield* preparePage(
       req.pageDir,
       req.seedLog ? fixture : { ...fixture, seed: null },
       runLeaf,
+      req.checkEachVersion
+        ? { eachVersion: () => leaf(["page", "check", req.pageDir]).pipe(Effect.asVoid) }
+        : undefined,
     );
-    if (req.checkEachVersion) {
-      yield* leaf(["page", "check", req.pageDir]);
-    }
   }).pipe(Effect.provide(appLayer)),
 );
 `;

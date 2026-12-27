@@ -242,8 +242,9 @@ type Images = [HTMLImageElement, HTMLImageElement];
 const imageUrl = (source: string) =>
   source.startsWith("/media/") ? scopedMediaUrl(source) : source;
 /* A capture's own copy of its image, which the page never draws. Safari 27 can give every
- * image at a URL the size the page last drew one of them (webkit.org/b/325301). The
- * address names the image's bytes, so the request names no page, as an `<img>`'s doesn't. */
+ * image at a URL the size the page last drew one of them (webkit.org/b/325301).
+ * It needs no `pageFetch`, which says the page so that another page's server refuses: the
+ * address is made from the image's bytes, so any server that has it has the same image. */
 function loadImage(source: string) {
   const load = (async () => {
     if (!source) throw new Error("Missing capture");

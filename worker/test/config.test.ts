@@ -94,7 +94,7 @@ describe("deployment configuration", () => {
       {
         name: "SOURCE_AGENT_RATE_LIMITER",
         namespace_id: "34302",
-        simple: { limit: 20, period: 60 },
+        simple: { limit: 60, period: 60 },
       },
       {
         name: "MODEL_RATE_LIMITER",

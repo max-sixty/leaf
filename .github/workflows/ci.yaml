@@ -1,9 +1,9 @@
 name: ci
 
-# Every event runs the runtime, browser-framework and bundle gates; the Python suite's
-# selection follows the test tiers, the directories under `tests/`
-# (`tests/conftest.py`, `TIERS`):
-# - a pull request runs `model`, `process` and `smoke`, plus the `browser` and
+# Every event runs the runtime, browser-framework and bundle gates, the Effect/Bun server
+# tests, and Playwright's `smoke` project; the Python suite's selection follows the test
+# tiers, the directories under `tests/` (`tests/conftest.py`, `TIERS`):
+# - a pull request runs `model` and `process`, plus the `browser` and
 #   `journeys` tests it edits;
 # - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
@@ -105,12 +105,20 @@ jobs:
         if: &goes-on success() || (failure() && github.event_name != 'pull_request')
         run: pnpm run test:server
 
+      # Smoke runs unconditionally without `--only-changed` on pull requests so
+      # runtime-only changes still hit the real-browser gate. Non-PR runs include
+      # `--project=smoke` in the single E2E step below so a smoke failure's traces
+      # are not cleared by a second Playwright run.
+      - name: Run Playwright smoke tests
+        if: github.event_name == 'pull_request'
+        run: pnpm run test:e2e --workers=3 --project=smoke
+
       - name: Run Playwright E2E tests
         if: *goes-on
         run: >-
           pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main
           ${{ !inputs.main && '--project=journeys' || '' }}
-          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
+          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '--project=smoke' }}
 
       - uses: actions/cache@v6
         with:
@@ -418,7 +426,7 @@ jobs:
 
       - name: Run Playwright E2E tests
         if: ${{ !cancelled() && !inputs.flake }}
-        run: pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main --project=journeys
+        run: pnpm run test:e2e --workers=3 --project=smoke --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
       # At `SUITE_ENDS`, pytest stops at one interrupt and still writes results.xml for
       # every test that ran, but a second one, arriving while it stops its workers, ends
@@ -492,7 +500,7 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
 
       - name: Run Playwright E2E tests in Firefox
-        run: pnpm run test:e2e --project=browser-firefox --project=journeys-firefox
+        run: pnpm run test:e2e --project=smoke-firefox --project=browser-firefox --project=journeys-firefox
 
       # The run writes to a file rather than a pipe: Playwright's driver shares the
       # stream and can leave it non-blocking, and a long failure report then fails

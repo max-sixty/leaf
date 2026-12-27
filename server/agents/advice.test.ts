@@ -459,7 +459,10 @@ describe("agents/advice", () => {
                   verbs: {
                     [verb]: {
                       detail: {
-                        properties: { day: { type: "string" }, [field]: { type: "string" } },
+                        properties: {
+                          day: { type: "string" },
+                          [field]: { type: "string" },
+                        },
                         required: ["day", field],
                       },
                       unit: "day",

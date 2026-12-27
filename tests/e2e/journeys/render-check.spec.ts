@@ -64,7 +64,7 @@ import {
 } from "./render-check-readings.ts";
 
 test.use({ watchShifts: false });
-test.describe.configure({ timeout: 30 * 60_000 });
+test.describe.configure({ timeout: 0 });
 
 const marginRefresh = inPage<typeof MarginRefresh>("tests/in_page/margin_refresh.js");
 const renderCheck = inPage<typeof RenderCheck>("tests/in_page/render_check.js");

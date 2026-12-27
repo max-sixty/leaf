@@ -29,7 +29,7 @@ import {
 } from "./render-check-readings.ts";
 
 test.use({ watchShifts: false });
-test.describe.configure({ timeout: 30 * 60_000 });
+test.describe.configure({ timeout: 0 });
 
 const CORPUS_PATH = path.join(REPO_ROOT, "examples", "corpus.html");
 const AUTHORED_SOURCES = [

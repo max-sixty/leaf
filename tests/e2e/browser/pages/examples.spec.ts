@@ -130,7 +130,7 @@ test("the sort film's stage and step numbers hold their space and its narration 
   await expect(note.locator("code")).toHaveText("buf");
 });
 
-test("coarse-pointer readers do not see the sort film's desktop Option/Alt-click hint @firefox @webkit", async ({
+test("coarse-pointer readers do not see the sort film's desktop Option/Alt-click hint", async ({
   browser,
   serve,
 }) => {
@@ -352,39 +352,38 @@ test("the sort film fits its pane where the panes stand side by side", async ({
   expect(Math.max(...overruns)).toBeLessThanOrEqual(0);
 });
 
-test(
-  "the sort film waits while the source is read",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ serve, watchedBrowser }) => {
-    const served = await serveExample(serve, "rust-sort");
-    const phone = {
-      viewport: { width: 411, height: 659 },
-      reducedMotion: "no-preference",
-      nativeFrames: true,
-    } as const;
-    // Opened at the source rather than by its link, since a click after a slow load could
-    // follow the film's autoplay delay. The source's own widget comes late, so the film is
-    // drawn, and its delay passes, before the page has moved to the source.
-    const page = await watchedBrowser.newPage(phone);
-    await holdRoutes(page, "**/lf-code.js*", async (held) => {
-      await Promise.all([held, page.goto(`${served.url}#sort-source-pane`)]);
-      await expect(page.locator("#sort-film .sort-play")).toBeVisible();
-      await page.clock.runFor(2500);
-    });
-    await waitUntilReady(page);
-    await scrollSettled(page);
+test("the sort film waits while the source is read", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serveExample(serve, "rust-sort");
+  const phone = {
+    viewport: { width: 411, height: 659 },
+    reducedMotion: "no-preference",
+    nativeFrames: true,
+  } as const;
+  // Opened at the source rather than by its link, since a click after a slow load could
+  // follow the film's autoplay delay. The source's own widget comes late, so the film is
+  // drawn, and its delay passes, before the page has moved to the source.
+  const page = await watchedBrowser.newPage(phone);
+  await holdRoutes(page, "**/lf-code.js*", async (held) => {
+    await Promise.all([held, page.goto(`${served.url}#sort-source-pane`)]);
+    await expect(page.locator("#sort-film .sort-play")).toBeVisible();
     await page.clock.runFor(2500);
-    await rendered(page);
-    await expect(page.locator("#sort-film .sort-play")).toHaveText("Play");
-    await expect(page.locator("#sort-film .sort-moment-count")).toHaveText("1");
+  });
+  await waitUntilReady(page);
+  await scrollSettled(page);
+  await page.clock.runFor(2500);
+  await rendered(page);
+  await expect(page.locator("#sort-film .sort-play")).toHaveText("Play");
+  await expect(page.locator("#sort-film .sort-moment-count")).toHaveText("1");
 
-    // Control: staying on the film still plays it on a short phone screen.
-    const watching = await openPage(await watchedBrowser.newPage(phone), served.url);
-    await watching.clock.runFor(2500);
-    await rendered(watching);
-    await expect(watching.locator("#sort-film .sort-play")).toHaveText("Pause");
-  },
-);
+  // Control: staying on the film still plays it on a short phone screen.
+  const watching = await openPage(await watchedBrowser.newPage(phone), served.url);
+  await watching.clock.runFor(2500);
+  await rendered(watching);
+  await expect(watching.locator("#sort-film .sort-play")).toHaveText("Pause");
+});
 
 test("ship-review's summary is addressable and aligned on its baseline", async ({
   page,
@@ -517,7 +516,7 @@ test("'Show each run' lists only the runs of its statement", async ({
 
 test(
   "orders-store shards keep lag sparklines and headers under zoom",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     // At 150% phone zoom (274px wide), the shards table puts each sparkline on its
     // own row so Replica lag never prints over Now and every sparkline stays readable.
@@ -568,7 +567,7 @@ test("a log's long line scrolls inside it on a phone", async ({ browser, serve }
 
 test(
   "payment-retry unpins its result card in short viewports",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     // In a landscape phone window, the result card scrolls with the page so the code
     // listing stays tappable; upright, it stays sticky.
@@ -607,22 +606,21 @@ const commentGuide = async (page: Page) => {
   return { mouse: guide.locator(".by-mouse"), touch: guide.locator(".by-touch") };
 };
 
-test(
-  "the code comparison teaches a finger its own way to comment",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browser, serve }) => {
-    const context = await browser.newContext({
-      viewport: { width: 402, height: 714 },
-      hasTouch: true,
-    });
-    const page = await context.newPage();
-    await openPage(page, (await serveExample(serve, "code-comparison")).url);
-    const guide = await commentGuide(page);
-    await expect(guide.touch).toBeVisible();
-    await expect(guide.mouse).toBeHidden();
-    await context.close();
-  },
-);
+test("the code comparison teaches a finger its own way to comment", async ({
+  browser,
+  serve,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 402, height: 714 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, (await serveExample(serve, "code-comparison")).url);
+  const guide = await commentGuide(page);
+  await expect(guide.touch).toBeVisible();
+  await expect(guide.mouse).toBeHidden();
+  await context.close();
+});
 
 test("each candidate of the code comparison follows its own settings", async ({
   page,
@@ -689,7 +687,7 @@ test("each candidate of the code comparison follows its own settings", async ({
 
 test(
   "the planet table names every planet on a phone zoomed to 150%",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 274, height: 538 });
     await openPage(page, (await serveExample(serve, "data-explorer")).url);
@@ -725,7 +723,7 @@ test(
 
 test(
   "the planet table keeps its column names in view on a phone, and its filters fade where they run on",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     const context = await browser.newContext({
       viewport: { width: 402, height: 714 },

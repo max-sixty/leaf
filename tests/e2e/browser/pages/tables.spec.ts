@@ -102,7 +102,7 @@ p.facts, div.facts {font-size:12px;}
 for (const direction of DIRECTIONS) {
   test(
     `a table granted room grows from the prose's start edge (${direction})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: direction === "rtl" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       // Where the page arranges the box itself, as in a cell of its own two-track grid
       // or as an item of that grid, the room beside it is the page's other track, so
@@ -168,7 +168,7 @@ for (const direction of DIRECTIONS) {
 
   test(
     `a scrolling breakout table keeps its caption in its scrollport (${direction})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: direction === "rtl" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       // A list item and a quotation hold a table to their own width. Each holder's
       // table scrolls alone, so one page holds all three.

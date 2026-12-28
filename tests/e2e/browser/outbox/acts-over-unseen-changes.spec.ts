@@ -155,7 +155,7 @@ test("quick presses refused for one change on another device are told once", asy
     Object.assign(window, { heard });
     new MutationObserver(() => {
       for (const live of document.querySelectorAll("[aria-live]"))
-        if (/^Not saved/.test(live.textContent)) heard.add(live.textContent);
+        if (/^Not saved/.test(live.textContent)) heard.add(live.textContent.trim());
     }).observe(document, { childList: true, characterData: true, subtree: true });
   });
   await phone.context().setOffline(false);

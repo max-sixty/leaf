@@ -434,7 +434,7 @@
       ],
       "reply": [
         {
-          "text": "The batch's `threads` holds the thread's context; `leaf page state <page> <message>` reads its full history."
+          "text": "The batch's `threads` holds the thread's context; `leaf page state <page> <message>` reads its history, 50 messages at a time."
         },
         {
           "when": {

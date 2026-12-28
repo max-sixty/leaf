@@ -36,7 +36,8 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { painted, widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { painted } from "../projection/helpers.ts";
 import { commentNote, INLINE_PAGE, markPoint, PANEL, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });

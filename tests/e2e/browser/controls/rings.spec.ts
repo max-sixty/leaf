@@ -34,7 +34,8 @@ import {
   resized,
   scrollSettled,
 } from "../../harness/waits.ts";
-import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1076,7 +1077,7 @@ test("controls show keyboard focus without ringing pointer activation", async ({
             shadow: true,
           },
         },
-        { "lf-shadow-focus.js": widgetFixture("shadow-ring-select.js") },
+        { "lf-shadow-focus.js": widgetFixture("shadow-ring-select") },
       ),
     },
   );

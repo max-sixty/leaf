@@ -34,6 +34,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { waitUntilPresented } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
@@ -42,7 +43,6 @@ import {
   LIVE_V2,
   openVersionsMenu,
   saveSource,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });

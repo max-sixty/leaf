@@ -21,12 +21,9 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { claimPage, recordPickup } from "../margin/helpers.ts";
-import {
-  pageWidgets,
-  SHADOW_VISUAL_REGISTRY,
-  widgetFixture,
-} from "../widgets/helpers.ts";
+import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 import { loggedActions, loggedValues } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -431,7 +428,7 @@ test("work in a declared shadow tree keeps its button and leaves with its task",
     ),
     {
       files: pageWidgets(SHADOW_VISUAL_REGISTRY, {
-        "lf-test-shadow-visual.js": widgetFixture("shadow-visual.js"),
+        "lf-test-shadow-visual.js": widgetFixture("shadow-visual"),
       }),
     },
   );

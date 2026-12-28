@@ -376,7 +376,10 @@ test("paper keeps the file's words and drops the editor's controls", async ({
     title: "Printed files",
     body: `<h1>Printed files</h1>${NOTES_BODY}<lf-file-editor id="missing-file" source="missing"></lf-file-editor>`,
     files: {
-      notes: ["work/notes.md", `Words worth printing.\n${"line\n".repeat(80)}The end.\n`],
+      notes: [
+        "work/notes.md",
+        `Words worth printing.\n${"line\n".repeat(80)}The end.\n`,
+      ],
     },
   });
   await openPage(page, served.baseUrl);

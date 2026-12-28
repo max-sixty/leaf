@@ -2280,7 +2280,9 @@ test("a deeply indented line keeps room for its words in a narrow frame", async 
   await openPage(page, served.url);
   const line = page.locator("#deep .lf-code-line").first();
   expect(
-    await line.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+    await line.evaluate(
+      (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+    ),
   ).toBeLessThan(12);
 });
 

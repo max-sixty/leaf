@@ -96,8 +96,8 @@
       "schema": {"type":"object","properties":{"page":{"type":"string"},"digest":{"type":"string"},"data":{"anyOf":[{"type":"string"},{"type":"null"}]},"findings":{"type":"array","items":{"type":"object"}},"visuals":{"type":"object","additionalProperties":{"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"],"additionalProperties":false}},"whole":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"anchor":{"type":"object"}},"required":["id","label","anchor"],"additionalProperties":false}}},"required":["parts","whole"],"additionalProperties":false}}},"required":["page","digest","data","findings","visuals"],"additionalProperties":false}
     },
     "service": {
-      "since": 15,
-      "schema": {"type":"object","properties":{"host":{"type":"string","minLength":1},"bind":{"type":"string","minLength":1},"port":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"enabled":{"type":"boolean"},"lifetime":{"type":"string","enum":["session","persistent"]},"runtime":{"type":"object"},"server_id":{"type":"string"}},"required":["host","bind","port","enabled","lifetime","runtime","server_id"],"additionalProperties":false}
+      "since": 16,
+      "schema": {"type":"object","properties":{"page":{"type":"string","minLength":1},"host":{"type":"string","minLength":1},"bind":{"type":"string","minLength":1},"port":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"enabled":{"type":"boolean"},"lifetime":{"type":"string","enum":["session","persistent"]},"runtime":{"type":"object"},"server_id":{"type":"string"}},"required":["page","host","bind","port","enabled","lifetime","runtime","server_id"],"additionalProperties":false}
     },
     "session": {
       "since": 70,

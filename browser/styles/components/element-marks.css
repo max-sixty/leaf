@@ -311,16 +311,6 @@
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
 }
-/* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from
-   Tier 2 (open 1.5px brackets) by both shape and stroke width. */
-@media (forced-colors: active) {
-  :where([data-lf-aimed]),
-  :where([data-lf-traced]),
-  :where([data-lf-proxied]),
-  :where([data-lf-mark]) {
-    --lf-band-ink: Highlight;
-  }
-}
 /* The aim's veil fills the box and the gap round it in the wash a comment's words wear
    at rest (tokens.css, `--lf-mark`), so it and its brackets read as one aimed box, in the
    colour the comment will have. It is the one mark about a box that fills it, and only

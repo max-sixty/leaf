@@ -872,14 +872,6 @@
     light-dark(oklch(0.95 0.207 101), oklch(0.51 0.122 94))
   );
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
-  /* A forced palette replaces the ring's colour with its own ink for every outline, so the
-     ring would read as one more edge. Naming the platform's Highlight here gives every
-     rule that draws with the token the system's focus colour, inside the chrome and
-     out. A forced palette drops box shadows outright, so --lf-focus-shadow has no such
-     answer: the browsed key hint that wears it is told apart there only by its bold face. */
-  @media (forced-colors: active) {
-    --lf-focus-ring: var(--lf-focus-ring-w) solid Highlight;
-  }
   /* The same band cast as a shadow, for the boxes that cannot spend an outline on it:
      the anchored comment box, whose focused states already write `outline: none` so
      the field and its choices keep one silhouette, and an item hint, a chip in a layer
@@ -1021,4 +1013,25 @@ html:not([data-lf-live]) {
 :root {
   --lf-text-scroll-clearance: 8px;
   --lf-text-scroll-track: 15px;
+}
+/* A forced palette drops every fill, line and ring but one in a system colour, so there
+   each name Leaf draws a mark in stands for one. The focus ring's and the marks' hold on
+   the whole page, over a theme's. The rest hold on Leaf's own elements: on `:root` they
+   would take the words off a page's button, written in the paper on a fill of ink or
+   accent. A shadow, a colour mixed from these and words on a fill still need a rule of
+   their own, since Chromium paints the canvas behind words (`forced-color-adjust: none`). */
+@media (forced-colors: active) {
+  :root {
+    --lf-ok: Highlight !important;
+    --lf-mark-ink: Highlight;
+    --lf-target-trace-ink: Highlight;
+  }
+  :where([class^="lf-"], [class*=" lf-"]) {
+    --lf-ground: Canvas;
+    --lf-card: Canvas;
+    --lf-ink: CanvasText;
+    --lf-muted: CanvasText;
+    --lf-border: CanvasText;
+    --lf-accent: LinkText;
+  }
 }

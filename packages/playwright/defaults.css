@@ -304,6 +304,7 @@ lf-trace-bookmark {
 .lf-trace-label > span[data-lf-current] {
   background: var(--lf-accent);
   color: var(--lf-ground);
+  forced-color-adjust: none;
 }
 .lf-trace-lane-moments .lf-trace-label > span[data-lf-current] {
   border-color: var(--lf-accent);

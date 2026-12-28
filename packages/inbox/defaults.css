@@ -108,6 +108,7 @@ lf-inbox {
     font-variant-numeric: tabular-nums;
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
+    forced-color-adjust: none;
   }
 
   .lf-inbox-badge[data-lf-zero="1"] {

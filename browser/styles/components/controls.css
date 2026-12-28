@@ -492,6 +492,7 @@ input[data-lf-voice="leaf"]::placeholder {
   place-items: center;
   background: var(--lf-ink);
   color: var(--lf-paper);
+  forced-color-adjust: none;
   font: var(--lf-font-count);
 }
 .lf-badges > .lf-unread-dot {
@@ -915,6 +916,7 @@ input[data-lf-voice="leaf"]::placeholder {
     color: light-dark(var(--lf-card), var(--lf-paper));
     background-color: var(--lf-accent);
     border-color: var(--lf-accent);
+    forced-color-adjust: none;
   }
   &:where(:checked, :indeterminate)::after {
     content: "";
@@ -962,9 +964,6 @@ input[data-lf-voice="leaf"]::placeholder {
   line-height: inherit;
   &:disabled {
     opacity: 1;
-  }
-  @media (forced-colors: active) {
-    appearance: auto;
   }
 }
 .lf-choice input:where([type="checkbox"], [type="radio"]):focus-visible {
@@ -2391,9 +2390,10 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 /* Forced colours paint a transparent border in the text colour, which would
-   mark every row as current. Keep the unused stripe on the canvas. */
+   mark every row as current. Keep the unused stripe on the canvas, and let the open
+   tab's show. */
 @media (forced-colors: active) {
-  .lf-row {
+  .lf-row:where(:not([role="tab"][aria-selected="true"])) {
     border-inline-start-color: Canvas;
   }
 }
@@ -2430,9 +2430,6 @@ input[data-lf-voice="leaf"]::placeholder {
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
     --lf-muted: var(--lf-ink-2);
-    @media (forced-colors: active) {
-      border-inline-start-color: CanvasText;
-    }
   }
 }
 .lf-row[aria-current]:not([aria-current="false"]) {

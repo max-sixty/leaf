@@ -302,8 +302,11 @@ test("ask puts a question to Codex in a disposable home that reads only its imag
   const { parse } = await import("smol-toml");
   const config = parse(seen.toml);
   assert.equal(config.developer_instructions, 'Say "PASS" or\nFAIL.');
+  const permissions = /** @type {Record<string, Record<string, unknown>>} */ (
+    config.permissions
+  );
   assert.deepEqual(
-    { ...config.permissions.judge.filesystem },
+    { .../** @type {Record<string, unknown>} */ (permissions.judge.filesystem) },
     {
       ":minimal": "read",
       [`${join(seen.image, "..")}/**`]: "read",

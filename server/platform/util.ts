@@ -1,8 +1,8 @@
 /**
- * Pure platform-agnostic utilities and Effect/Bun helpers (zero `node:*` imports):
- * environment lookups (`Config`), Web Crypto random tokens (`Hex`, `Base64Url`),
- * IP/loopback classifiers (`effect/net`), constant-time string equality, POSIX
- * shell quoting, exponential backoff (capped at 30 s), `Bun.which`, and
+ * Pure platform-agnostic utilities and Effect helpers (zero `node:*` or `Bun`
+ * references): environment lookups (`Config`), Web Crypto random tokens (`Hex`,
+ * `Base64Url`), IP/loopback classifiers (`effect/net`), constant-time string
+ * equality, POSIX shell quoting, exponential backoff (capped at 30 s), and
  * `Stdio`-backed stdin readers.
  */
 import {
@@ -80,20 +80,6 @@ export const shellQuote = (value: string): string => {
 /** Exponential backoff ladder: 1s, 2s, 4s, 8s, 16s, capped at 30s. */
 export const retryDelaySeconds = (attempt: number): number =>
   Math.min(30, 2 ** Math.max(0, attempt - 1));
-
-/** Locate an executable on `pathEnv` using `Bun.which`. */
-export const findOnPath = (
-  command: string,
-  pathEnv: string | undefined,
-): Effect.Effect<string | undefined> =>
-  Effect.sync(() => {
-    if (!pathEnv) return undefined;
-    return Bun.which(command, { PATH: pathEnv }) ?? undefined;
-  });
-
-/** Locate an executable on the ambient `PATH` using `Bun.which`. */
-export const findExecutable = (command: string): Effect.Effect<string | undefined> =>
-  readEnv("PATH").pipe(Effect.flatMap((pathEnv) => findOnPath(command, pathEnv)));
 
 /** Read every byte of Effect's `Stdio.stdin`. */
 export const readStdinBytes: Effect.Effect<

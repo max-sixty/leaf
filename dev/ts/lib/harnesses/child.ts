@@ -24,8 +24,26 @@ import {
   localNowIso,
 } from "../../../../server/platform/refusals.ts";
 import { asUserError, userError } from "../errors.ts";
-import type { PhaseRecord } from "../reply-phases.ts";
 import type { TraceRecord } from "./traces.ts";
+
+export interface ContentPart {
+  readonly type: string;
+  readonly id?: string | undefined;
+  readonly name?: string | undefined;
+  readonly input?: Readonly<Record<string, unknown>> | undefined;
+  readonly tool_use_id?: string | undefined;
+  readonly text?: string | undefined;
+}
+
+export interface PhaseRecord {
+  readonly type: string;
+  readonly received_at: string;
+  readonly origin?: string | undefined;
+  readonly outputTokens?: number | undefined;
+  readonly event?: string | undefined;
+  readonly ms?: number | undefined;
+  readonly message?: { readonly content: ReadonlyArray<ContentPart> } | undefined;
+}
 
 export type JsonRecord = Readonly<Record<string, unknown>>;
 

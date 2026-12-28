@@ -536,6 +536,28 @@ def rows_tasks(p: Person) -> None:
 
 
 @check
+def rows_search(p: Person) -> None:
+    """Threads' rows while its search holds words, which are then a listbox's options."""
+    rows(p)
+    p.passed("o")
+    p.wait()
+    p.browse()
+    p.to("Find a thread", "b")
+    p.press("Enter")
+    p.wait()
+    for words, matches in (("the", 3), ("band", 1)):
+        p.press("Ctrl+a")
+        p.type(words)
+        p.wait()
+        print(f"--- arrows through what {words!r} finds")
+        for _ in range(matches):
+            p.press("Down")
+        through(p, "Threads")
+        p.to("Search threads", most=30)
+        p.press("Enter", note="back in the search")
+
+
+@check
 def twice(p: Person) -> None:
     """Two comments and then a reply, whose announcements are the same words."""
     comment(p)

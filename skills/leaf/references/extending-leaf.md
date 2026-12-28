@@ -33,7 +33,6 @@ widget module or vendored bundle, can change or go in any Leaf update, and
 
 - **Hold still under the pointer.** Redraws, new data and tooltips move nothing the user
   is about to press.
-- **Never lose typed words**, and show what a press did at once.
 - **Few, quiet controls**, built by role from `/runtime/lib/controls.js`. Draw none that
   nobody asked for.
 - **Nothing essential in a tooltip**, since a touch screen has none. An element with a
@@ -149,7 +148,7 @@ rest in the tab.
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
-| Which of the author's views is showing   | `views`, with `viewsOf`, so that links to it work, and `data-lf-page-views` for Back |
+| Which of the author's views is showing   | `views` with `viewsOf` for links; `data-lf-page-views` and `show`'s `from`, for Back |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
 
@@ -171,8 +170,9 @@ For words that time changes, such as "12m ago", read `Clock` under `reads`.
 **What a verb records.** `record: { attr: "choice" }` keeps one value in an attribute,
 and `record: { kind: "attribute", attr }` a list of the members that carry it. Words and
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
-`h.props.state.<verb>` gives `available`, and `value`, `detail` and `undoable`, which a
-verb with a `unit` gives for each unit in `units[id]`.
+`h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
+verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
+`units[id]`.
 
 **What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
 options, or the lists say only "Answered".
@@ -272,11 +272,12 @@ comes from the input's reading, or is `null` for data the page didn't bind. Then
   on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
-Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
-page binds nothing. Leaf shows the user why a source fails. Values are frozen, so copy
-before you sort. A widget that draws a value late, as after parsing it, draws it with
-the `origin` it came with. A widget that shows one part of a large value names it in
-`defineWidget`'s `select`, so that other parts changing doesn't redraw it.
+Have the view say so, since Leaf shows the user only why a source fails. Declare its
+prop as `Schema.optional(InputReading())`, since it is `undefined` where the page binds
+nothing. Values are frozen, so copy before you sort. A widget that draws a value late,
+as after parsing it, draws it with the `origin` it came with. A widget that shows one
+part of a large value names it in `defineWidget`'s `select`, so that other parts
+changing doesn't redraw it.
 
 **Places drawn on demand.** Where a row or page is drawn only once opened, a link to
 `#<widget id>:<key>` or a thread can't reach it until the widget answers Leaf's request
@@ -357,8 +358,9 @@ resolves clashes. Each row has an `id` such as `signoff.next`, `title`, `keys` i
 `KeyboardEvent.key`'s names (`"ArrowLeft"`, `" "`), the `message` the matching button
 sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
 on the part where they work, or `at: "host"` beside `rows` for the whole widget, and
-`keys.control(button, id)` on the button. A text field keeps Enter and editing keys from
-the scopes around it, so for such a key put the scope on the field.
+`keys.control(button, id)` on the button. A text field keeps Enter, editing keys and
+every character, `Mod+s` included, from the scopes around it, so for such a key put the
+scope on the field.
 `keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
@@ -388,8 +390,9 @@ the current one, with `step` raised at each landing.
 
 ## Scrolling, sizing, and motion
 
-- **A log or feed** declares `"bound": "end"` and takes its height from `--lf-bound`. To
-  keep a heading outside the part that scrolls, put `data-lf-bound-box` on that part.
+- **A log or feed** declares `"bound": "end"`. Leaf caps its height at `--lf-bound`, or
+  `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
+  part that scrolls, put `data-lf-bound-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
   rules ask about its own box, which may be a narrow column of a wide window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
@@ -454,11 +457,10 @@ From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a 
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
-id of a drawing that declares its parts in `visual`. From `effect-widget.js`,
-`.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
-take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
-resolved threads under one line, which you style by `.lf-resolved-threads` and
-`.lf-resolved-summary`.
+id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
+`effect-widget.js`, `.onMount(Contribute({ margin }))` puts an entry in the margin.
+`ThreadCards` folds resolved threads under one line, which you style by
+`.lf-resolved-threads` and `.lf-resolved-summary`.
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
@@ -537,10 +539,6 @@ and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.
-
-For what a page's own rules reach here, see [page-authoring.md](page-authoring.md),
-"Style the page", and [page-margins-and-layers.md](page-margins-and-layers.md), "Page CSS
-and Leaf's controls".
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 

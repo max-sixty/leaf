@@ -1194,10 +1194,11 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   );
   const unnamed = pageWidgets.filter((p) => !moduleValues.has(p)).sort();
   if (unnamed.length > 0) {
-    const origin =
-      Object.keys(composed.declarations).length > 0 ? pageRegistryPath : layerPath;
     return yield* findingsToRefusedError([
-      registryFinding("unnamed-module", { registry: origin, modules: unnamed }),
+      registryFinding("unnamed-module", {
+        registry: pageRegistryPath,
+        modules: unnamed,
+      }),
     ]);
   }
 

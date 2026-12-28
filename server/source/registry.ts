@@ -717,7 +717,7 @@ const FINDING_TEMPLATES = {
   "unnamed-module": declared(
     (v: { readonly modules: ReadonlyArray<string> }) =>
       `no declared tag has the name of ${v.modules.join(", ")};` +
-      " a page widget's module is page/widgets/<tag>.js, and a helper module stands elsewhere under page/",
+      " declare the page widget there, or move a helper module elsewhere under page/",
     GUARANTEES.shows,
   ),
   "needs-module": declared(

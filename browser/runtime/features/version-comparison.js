@@ -288,14 +288,10 @@ export class VersionLoadError extends Schema.TaggedError
 
 /** What a comparison folds of one revision, as `/api/view` answers it: its document
  * projection. */
-function baseReading({
-  revision,
-  through,
-}                )
-
-
-
-  {
+function baseReading(
+  base                ,
+)                                                                                   {
+  const { revision, through } = base;
   const failed = (cause          ) =>
     new VersionLoadError({
       message: `revision r${revision} not projected`,

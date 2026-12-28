@@ -288,14 +288,10 @@ export class VersionLoadError extends Schema.TaggedError<
 
 /** What a comparison folds of one revision, as `/api/view` answers it: its document
  * projection. */
-function baseReading({
-  revision,
-  through,
-}: ComparisonBase): Effect.Effect<
-  ServedViewResponse,
-  VersionLoadError | LayerRefused,
-  ServerClient
-> {
+function baseReading(
+  base: ComparisonBase,
+): Effect.Effect<ServedViewResponse, VersionLoadError | LayerRefused, ServerClient> {
+  const { revision, through } = base;
   const failed = (cause?: unknown) =>
     new VersionLoadError({
       message: `revision r${revision} not projected`,

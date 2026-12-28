@@ -3247,6 +3247,26 @@ test("letters taken back stand over what the save they were begun from replaced"
   expect((await leftOut(served)).at(-1)).toEqual([]);
 });
 
+for (const [label, resume] of [
+  ["its keys", (page: Page) => press(page, "g", "i")],
+  ["the notice's button", (page: Page) => fieldPress(page).click()],
+] as const)
+  test(`typing after Resume writing by ${label} adds to the letter taken back`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(emailPage("Open Monday."));
+    await openPage(page, served.baseUrl);
+    const editor = page.locator("#email leaf-text");
+    await writeField(await openEdit(page, "email"), "Dear all.\n\nOpen Tuesday.");
+    await saveLetter(page);
+    await undo(page);
+    await resume(page);
+    await expect(editor).toBeFocused();
+    await page.keyboard.type(" Ask Mel.");
+    await expectVal(editor, "Dear all.\n\nOpen Tuesday. Ask Mel.");
+  });
+
 for (const devices of ["one device", "two devices"] as const)
   test(`Resume writing never joins a letter taken back to an unsent one (${devices})`, async ({
     browser,

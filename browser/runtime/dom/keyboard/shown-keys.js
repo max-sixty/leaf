@@ -1,6 +1,5 @@
 /* Compiled from shown-keys.ts by build/typescript.mjs; edit that file. */ /* What the keys do now: the one reading (`Keyboard`), folded from the scopes their
-owners
-   file (key-scopes.ts) and where the user is (key-location.ts), for the listener
+   owners file (key-scopes.ts) and where the user is (key-location.ts), for the listener
    (keyboard.ts) and for whatever shows the keys: `?`, a tooltip, a badge, the
    `aria-keyshortcuts` of a control, and the words an announcement says (`sayKeys`).
 

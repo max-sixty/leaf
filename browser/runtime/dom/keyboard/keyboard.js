@@ -307,8 +307,7 @@ const clickedCommands                                                           
   );
 
 /** Hears the page's keys, and draws nothing. A component's `subscriptions` see its
-props
- *  and not what it reads, so the reading reaches the listener as a prop. Effect UI
+ *  props and not what it reads, so the reading reaches the listener as a prop. Effect UI
  *  draws the components above a listener before it hands the listener a key, so a
  *  key reads the scopes and the user's place as they stand when it is heard: one the
  *  let-go hands over reads from where it left the user

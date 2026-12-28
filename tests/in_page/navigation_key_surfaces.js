@@ -41,7 +41,7 @@ export function hearLiveRegion()       {
   live = { region, focus: document.activeElement, heard };
   new MutationObserver(() => {
     if (region.textContent) heard.push(region.textContent);
-  }).observe(region, { childList: true, subtree: true });
+  }).observe(region, { childList: true, characterData: true, subtree: true });
 }
 
 /** Say `words` in the page's live region `times` times in one task, as a page's own
@@ -61,9 +61,10 @@ const heard = () => {
 };
 
 /** Whether `words` have arrived in the live region `times` times since
- *  `hearLiveRegion`. */
+ *  `hearLiveRegion`, each differing from the one before it, as a listener needs. */
 export function arrived(words        , times        )          {
-  return heard().heard.filter((said) => said === words).length === times;
+  const said = heard().heard.filter((text) => text.trim() === words);
+  return said.length === times && said.every((text, at) => text !== said[at - 1]);
 }
 
 /** Whether the live region is still the element `hearLiveRegion` noted, and the focus

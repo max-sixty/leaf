@@ -56,9 +56,10 @@ The reader compares drawings, so draw each option where they pick it. Where the 
 small enough to repeat, such as a button, a line of text, a small chart or a Leaf widget
 in an inline `<lf-sample>`, put it in the option's own `<label>`, after its words. Leaf
 gives CSS there the values that option would set, with the other settings as the reader
-has them, and does the same in a preset's button. Each drawing then has its name beside
-it, and the list of choices is the whole comparison. Draw a control there as a `<span>`,
-since a real button or link takes the press that would pick the option.
+has them, and does the same in the button of a preset inside the playground. Each drawing
+then has its name beside it, and the list of choices is the whole comparison. Draw a
+control there as a `<span>`, since a real button or link takes the press that would pick
+the option.
 
 For that, leave out `controls` and set the options out in a layout of your own, with
 Proposed in view beside or above them. Draw only as much of the thing as the choices

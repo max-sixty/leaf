@@ -631,7 +631,10 @@ export const Chart = Html.component({
       root
         .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.
-        .attr("tabindex", info?.lengths.length ? "0" : undefined)
+        .attr(
+          "tabindex",
+          root.elementAttrs.tabindex ?? (info?.lengths.length ? "0" : undefined),
+        )
         .children(
           withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
             hold,

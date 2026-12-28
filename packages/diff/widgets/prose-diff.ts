@@ -27,6 +27,7 @@ import {
   type SourceNode,
 } from "/runtime/effect-widget.js";
 import { phrasing } from "/runtime/widget-api.js";
+import { hasFormulaClass, isFormula } from "/runtime/lib/formulas.js";
 import { escapeMarkup } from "/runtime/lib/markdown.js";
 import {
   MAX_EDIT_LENGTH,
@@ -34,6 +35,7 @@ import {
   alignText,
   textUnits,
 } from "/runtime/lib/text-alignment.js";
+import { labelWords } from "/runtime/lib/words.js";
 
 export type ProseDiffBlock = {
   readonly changed: boolean;
@@ -96,20 +98,10 @@ const element = (
   children: readonly SourceNode[],
 ): SourceElement => ({ tag, key, attrs, children });
 
-const hasClass = (node: SourceElement, name: string) =>
-  (node.attrs.class ?? "").split(/\s+/).includes(name);
+const normText = (node: SourceNode) => labelWords(sourceText(node));
 
-function normalizeSpaces(text: string): string {
-  return spaced(text).trim();
-}
-
-function normText(node: SourceNode): string {
-  return normalizeSpaces(sourceText(node));
-}
-
-function isMathCode(node: SourceElement): boolean {
-  return node.tag === "code" && hasClass(node, "language-math");
-}
+const isMathCode = ({ tag, attrs }: SourceElement) =>
+  tag === "code" && hasFormulaClass(attrs.class);
 
 /** Whether a code block is a display formula, its `<code>` one of `language-math`. A
  * code block's Source holds its markup whole, as the page draws code, so this reads the
@@ -118,9 +110,7 @@ function isMathPre(pre: SourceElement): boolean {
   if (pre.markup === undefined) return elementsOf(pre).some(isMathCode);
   const parsed = document.createElement("template");
   parsed.innerHTML = pre.markup;
-  return [...parsed.content.children].some(
-    (code) => code.localName === "code" && code.classList.contains("language-math"),
-  );
+  return [...parsed.content.children].some(isFormula);
 }
 
 function sameMathSource(before: string, after: string): boolean {
@@ -128,7 +118,7 @@ function sameMathSource(before: string, after: string): boolean {
   if (/(?<!\\)(?:\\\\)*%/.test(before) || /(?<!\\)(?:\\\\)*%/.test(after)) {
     return false;
   }
-  return normalizeSpaces(before) === normalizeSpaces(after);
+  return labelWords(before) === labelWords(after);
 }
 
 /** The element without the ids a second copy of it would repeat, the page's own

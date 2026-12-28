@@ -33,6 +33,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -164,28 +165,24 @@ export function widthToDraw(
 // drawing lays out in the frame after a change, never in the size delivery the drawing
 // would resize.
 const rooms = (node: HTMLElement) =>
-  Stream.callback<number>((queue) =>
-    Effect.gen(function* () {
-      let room: number | undefined;
-      let frame = 0;
-      const sizes = sizeObserver((entries) => {
-        const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
-        if (room === next) return;
-        room = next;
-        frame ||= nextRender(() => {
-          frame = 0;
-          if (room !== undefined) Queue.offerUnsafe(queue, room);
-        });
+  listenEvents<number>((send) => {
+    let room: number | undefined;
+    let frame = 0;
+    const sizes = sizeObserver((entries) => {
+      const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
+      if (room === next) return;
+      room = next;
+      frame ||= nextRender(() => {
+        frame = 0;
+        if (room !== undefined) send(room);
       });
-      sizes.observe(node);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          sizes.disconnect();
-          cancelRender(frame);
-        }),
-      );
-    }),
-  );
+    });
+    sizes.observe(node);
+    return () => {
+      sizes.disconnect();
+      cancelRender(frame);
+    };
+  });
 
 function installDrawing(
   node: HTMLElement,
@@ -264,10 +261,7 @@ const Paint = Mount.makeStream(
           const id = hit && node.contains(hit) ? hit.getAttribute("data-id") : null;
           if (id) Queue.offerUnsafe(queue, DiagramMessage.ClickedNode({ id }));
         };
-        node.addEventListener("click", onClick);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => node.removeEventListener("click", onClick)),
-        );
+        node.addEventListener("click", onClick, { signal: yield* Effect.abortSignal });
         const [pele] = yield* Effect.promise(() =>
           Promise.all([loadRenderer(), node.ownerDocument.fonts.ready]),
         );

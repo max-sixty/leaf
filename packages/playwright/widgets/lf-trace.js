@@ -740,7 +740,7 @@ function MomentList(
     .filter(({ point }) => point && !quoted)
     .map((one) => ({
       id: command(one),
-      title: one.label ? `${one.label} (moment ${one.number})` : `moment ${one.number}`,
+      title: `${one.label} (moment ${one.number})`,
       when: here.includes(one),
       message: pressed(one),
       travels: true,
@@ -768,7 +768,7 @@ function MomentList(
                   h.span.class("lf-trace-moment-number").children(String(one.number)),
                 ),
               " ",
-              h.span.class("lf-row-main").children(one.label ?? ""),
+              h.span.class("lf-row-main").children(one.label),
               " ",
               h.span.class("lf-trace-moment-time lf-row-end").children(at),
             );

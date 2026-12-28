@@ -100,7 +100,7 @@ const Criteria = Schema.Struct({
 
 const searchMarks = searchFieldMarks("lf-filter-search", {
   name: "search",
-  label: "Search",
+  label: "Find",
   placeholder: "Find…",
 });
 

@@ -1414,7 +1414,10 @@ const LABELS = leafPage(
   "Labels",
   '<h1 id="t">Labels</h1>\n<lf-draft id="one"><pre>First label reads one way.</pre></lf-draft>\n<p id="between">Between the two.</p>\n<lf-draft id="two"><pre>Second label reads one way.</pre></lf-draft>\n',
 );
-const SECOND = ["Second label reads one way.", "Second label reads another way."] as const;
+const SECOND = [
+  "Second label reads one way.",
+  "Second label reads another way.",
+] as const;
 async function rewrite(page: Page, id: string, words: string) {
   await draftControl(page, "edit", id).click();
   await expect(page.locator(`#${id} leaf-text`)).toBeFocused();

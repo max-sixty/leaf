@@ -2586,7 +2586,12 @@ describe("what a live page's server answers", () => {
             };
           }>(yield* ask("/api/state"));
           expect(stateBody.versions).toEqual([
-            { version: 1, revision: 1, url: "/versions/v1.html", seq: expect.any(Number) },
+            {
+              version: 1,
+              revision: 1,
+              url: "/versions/v1.html",
+              seq: expect.any(Number),
+            },
           ]);
           expect(stateBody.cursor).toBe(0);
           expect(

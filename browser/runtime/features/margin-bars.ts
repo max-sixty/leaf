@@ -103,7 +103,13 @@ import {
   comparisonChangesAtom,
   toggleChangeCard,
 } from "./version.js";
-import { changeKey, elementKey, gapHolder, ownRange, removedAnchor } from "./version-comparison.js";
+import {
+  changeKey,
+  elementKey,
+  gapHolder,
+  ownRange,
+  removedAnchor,
+} from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";

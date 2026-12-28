@@ -544,6 +544,34 @@ test(
   },
 );
 
+test("a message corrected on a phone stays in sight as it is saved", async ({
+  browser,
+  serve,
+}) => {
+  const { served, roots } = await serveThreads(serve, ["p20"]);
+  const root = roots["p20"]!;
+  const { id: mine } = appendUserReply(served, root, "And the south one? ".repeat(12));
+  const page = await openPhone(browser, served.url);
+  const about = page.locator("#p20");
+  await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 480));
+  await rendered(page);
+  await page.touchscreen.tap(60, 492);
+  await threadOpens(page, root);
+  const message = byEvent(panelThread(page, root), mine);
+  await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+  await page.keyboard.type("Please say. ");
+  await rendered(page);
+  await sending(page, "the edit", () =>
+    message.getByRole("button", { name: "Save" }).tap(),
+  );
+  await expect(message.locator(".lf-msg-text")).toContainText("Please say.");
+  await rendered(page);
+  const words = (await message.locator(".lf-msg-text").boundingBox())!;
+  const reply = (await page.locator(REPLY).boundingBox())!;
+  expect(words.y + words.height).toBeLessThanOrEqual(reply.y);
+});
+
 for (const keyboard of KEYBOARD_WAYS)
   test(
     `a phone's thread shows an edit's Save where its words leave it little room, as the keyboard ${keyboard}`,

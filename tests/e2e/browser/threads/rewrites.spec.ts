@@ -957,6 +957,29 @@ test("a rewrite opened on held words starts from the words as they stand", async
   ]);
 });
 
+test("the last message of a long card stays in sight as its correction is saved", async ({
+  page,
+  serve,
+}) => {
+  const { transcript } = await openLongThread(page, serve);
+  const message = transcript.locator(".lf-msg[data-lf-author=user]").last();
+  await message.getByRole("button", { name: "Edit message", exact: true }).click();
+  const editor = message.locator(".lf-msg-editor leaf-text");
+  await expect(editor).toBeFocused();
+  await writeField(editor, "Start with the first two, then the rest. ".repeat(12));
+  await transcript.evaluate((list) => (list.scrollTop = list.scrollHeight));
+  await rendered(page);
+  await sending(page, "the edit", () =>
+    message.getByRole("button", { name: "Save" }).click(),
+  );
+  const words = message.locator(".lf-msg-text");
+  await expect(words).toContainText("then the rest");
+  await rendered(page);
+  const said = (await words.boundingBox())!;
+  const shown = (await transcript.boundingBox())!;
+  expect(said.y + said.height).toBeLessThanOrEqual(shown.y + shown.height + 1);
+});
+
 test("one unchanged rewrite stands open in a thread across its readers", async ({
   browser,
   serve,

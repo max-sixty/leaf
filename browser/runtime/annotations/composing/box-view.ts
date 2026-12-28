@@ -53,7 +53,7 @@ import { focusDestination } from "../../dom/focus.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../lib/symbols.js";
@@ -702,7 +702,7 @@ export const AnchoredCommentBox = Html.component({
                             .on("click", BoxMessage.PressedReaction({ emoji })),
                         ),
                         reactions.chips.map(({ emoji }) =>
-                          KeyScopeHere(h, {
+                          KeyScopeRows(h, {
                             key: `keys:${emoji}`,
                             props: { scope: reactionScope(emoji, reactions.does) },
                             onEmit: {

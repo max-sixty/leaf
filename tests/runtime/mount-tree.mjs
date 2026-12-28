@@ -18,7 +18,6 @@ import { drawNodes } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { afterDraw, withKeyboard } from "./chrome-root.mjs";
 import { documentContextFor } from "/runtime/base/document-context.js";
-import { keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { settled } from "./keyboard-host.mjs";
 
@@ -61,7 +60,7 @@ export function mountTree(container, nodes, keys = false) {
         keys
           ? withKeyboard(Component.provide(AuthoredTree, seatLayer))
           : Component.provide(AuthoredTree, seatLayer),
-        [...keyboardProviders, TooltipDismissal],
+        [TooltipDismissal],
       ),
       {},
       container,

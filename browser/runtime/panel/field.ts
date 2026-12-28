@@ -44,7 +44,7 @@ import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { sameAddress } from "../dom/keyboard/key-reading.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
 import { latestOffered, versionsAtom } from "../features/version-picker.js";
 import {
@@ -218,7 +218,7 @@ const SHOWN_FOLDED: ReadonlySet<string> = new Set([
 function activeWalk(get: AtomRead, read = shownWalk) {
   const walk = read(get);
   if (!walk) return null;
-  const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
+  const mode = keyReading(get).reading.mode?.exit.command ?? null;
   return !mode || walk.mode === mode ? walk : null;
 }
 
@@ -427,12 +427,12 @@ export function createField({
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
   function modeClose(get: AtomRead): BoxPress | null {
-    const held = keyReading(get)?.reading.mode;
+    const held = keyReading(get).reading.mode;
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
     if (!held || !exit) return null;
-    const reading = keyReading(get)?.reading;
+    const reading = keyReading(get).reading;
     const ends =
       reading?.closes && reading.mode
         ? sameAddress(reading.closes, reading.mode.exit)

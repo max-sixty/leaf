@@ -176,8 +176,7 @@ import {
 
 } from "../dom/keyboard/key-reading.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";

@@ -114,9 +114,9 @@ export { spell } from "./dom/keyboard/bindings.js";
 // What each drawing of a question offers as its answers.
 export { offered } from "./records/questions/offered.js";
 // A press of the command at an address, as a finger asks for it from the page's controls.
-export { askKey } from "./dom/keyboard/outside-keys.js";
+export { askKey } from "./dom/keyboard/key-scopes.js";
 // What a test gives an element of its own its keys with.
-export { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+export { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 export { mountRoot } from "./readings/effect-root.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.

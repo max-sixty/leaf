@@ -156,7 +156,7 @@ import {
   threadRows,
 
 } from "./thread-keys.js";
-import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 import {
@@ -894,7 +894,7 @@ function rewriteControls(
 ) {
   const field = rewriteField(message.id, message.body.text, message.base, words, false);
   return [
-    KeyScopeHere(h, {
+    KeyScopeRows(h, {
       key: "keys:edit",
       props: {
         scope: {
@@ -1066,7 +1066,7 @@ const reactKeys = (
 ) =>
   contents(h, [
     reactions?.latest && copying
-      ? KeyScopeHere(h, {
+      ? KeyScopeRows(h, {
           key: "reacts",
           props: {
             scope: {

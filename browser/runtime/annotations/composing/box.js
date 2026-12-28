@@ -473,7 +473,7 @@ export const responseOffer = (get          ) => ({
  *  `get`: none where the page shows no keys, as on a touchscreen. */
 export const commentKeys = (get          ) => {
   if (!advertisesKeys(get)) return [];
-  return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
+  return keyReading(get).reading.bindings.flatMap(({ binding, to }) =>
     to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
   );
 };

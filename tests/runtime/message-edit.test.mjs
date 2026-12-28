@@ -26,7 +26,7 @@ import "/runtime/records/thread/landing.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
-import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import "./first-answer.mjs";
 
@@ -241,7 +241,7 @@ test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box 
       control,
       around: [],
     };
-    const scopes = keyReading(readAtom)?.input.scopes ?? [];
+    const scopes = scopesNamed(readAtom, location.on);
     return readKeys({ location, scopes }, true).bindings.some(
       ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
     );

@@ -116,13 +116,8 @@ import {
   strictRef,
 } from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { Keyboard } from "../../dom/keyboard/keyboard.js";
-import {
-  KeyPresses,
-  KeyPressesMessage,
-  KeyScopeRows,
-  pageCommand,
-} from "../../dom/keyboard/key-scopes.js";
+import { Keyboard } from "../../dom/keyboard/shown-keys.js";
+import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
@@ -848,8 +843,7 @@ const handedBack = UiCommand.map((picked                   ) =>
 // Ask the pick's owner to run it once it offers it, where the user now stands.
 const offered = (reading            , picked            ) =>
   reading.commands.some(({ at, runs }) => runs && sameAddress(at, picked));
-const ask = (picked            ) =>
-  KeyPressesMessage.Pressed({ to: picked, binding: null });
+const ask = (picked            ) => AskKey.make({ to: picked, binding: null });
 
 const unmodified = (key                 ) =>
   !key.shift && !key.ctrl && !key.alt && !key.meta && !key.composing;
@@ -1059,12 +1053,12 @@ export const CommandReference = Html.component({
     // is offered no longer.
     HandedBack: ($, { picked }) =>
       offered($.reads.keyboard.reading, picked)
-        ? $.send(KeyPresses, ask(picked))
+        ? $.run(ask(picked))
         : $.evolve({ picked }),
     ReadKeys: ($) => {
       const { picked } = $.model;
       return picked && offered($.reads.keyboard.reading, picked)
-        ? $.evolve({ picked: null }).send(KeyPresses, ask(picked))
+        ? $.evolve({ picked: null }).run(ask(picked))
         : $.model;
     },
     // The other catalog the opening read shows at once. The choice stands where it still

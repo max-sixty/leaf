@@ -52,7 +52,7 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
   // The outbox sends the same gesture again rather than dropping it.
   await refused();
 
-  const lost = "This tab lost access — open its link in a new tab";
+  const lost = "Lost access — open the agent's link in a new tab";
   const icon = page.locator(".lf-fp-icon");
   await expect(icon).toHaveAttribute("aria-label", new RegExp(` · ${lost}$`));
   await expect(page.locator(PANEL_THREAD)).toContainText(words);
@@ -74,7 +74,7 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
     { value: ["opt-a"] },
   ]);
   await expect(pick).toHaveAttribute("aria-checked", "true");
-  await expect(icon).not.toHaveAttribute("aria-label", /This tab lost access/);
+  await expect(icon).not.toHaveAttribute("aria-label", /Lost access/);
   await consumeBrowserErrors(
     page,
     httpErrorConsole(401),

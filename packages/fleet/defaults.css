@@ -386,10 +386,10 @@ lf-fleet {
 
   /* The page's unread threads, marked as its own icon marks them: a dot in the
    * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
-   * waits on the user so the two don't read as one mark. Where no count shows, the dot
-   * keeps the place it has beside a one-digit count, so one-pill and zero-pill rows
-   * align in one column; a row showing both `>_` and a Questions count shifts the dot one
-   * pill left. */
+   * waits on the user so the two don't read as one mark. Where no count shows, the dot,
+   * or the words after a title, keep the place they have beside a one-digit count, so
+   * one-pill and zero-pill rows align in one column and the ··· covers neither; a row
+   * showing both `>_` and a Questions count shifts the dot one pill left. */
   .lf-fleet-unread {
     flex: none;
     inline-size: 6px;
@@ -399,7 +399,7 @@ lf-fleet {
     background: var(--lf-accent);
   }
 
-  .lf-fleet-unread:last-child {
+  .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
     margin-inline-end: calc(2 * var(--lf-sp-1) + var(--lf-fleet-count-size));
   }
 
@@ -455,6 +455,12 @@ lf-fleet {
     white-space: nowrap;
     font: var(--lf-font-small);
     color: var(--lf-muted);
+  }
+
+  /* What the user asked of a page beneath its session, on its one line after its title. */
+  .lf-fleet-row-main > .lf-fleet-sub-text {
+    flex: 0 1 auto;
+    max-inline-size: 50%;
   }
 
   .lf-fleet-sub-text[data-lf-voice="agent"] {
@@ -574,6 +580,11 @@ lf-fleet {
   @media (pointer: coarse) {
     .lf-fleet-row {
       padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+    }
+
+    /* So the words after a title keep no place clear of it. */
+    .lf-fleet-row-main > .lf-fleet-sub-text:last-child {
+      margin-inline-end: 0;
     }
 
     /* A request has no ··· to keep clear of. */

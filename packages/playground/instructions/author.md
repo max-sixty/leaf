@@ -50,12 +50,52 @@ back. Where one press decides, make each answer a button with the same `name` an
 `fetch`, and hold a form back with the browser's validation, such as `required` or
 `setCustomValidity`; a handler's `preventDefault()` doesn't.
 
-## Previews
+## Drawing the choices
 
-CSS can draw a preview from `--lf-playground-field-NAME` and
-`data-lf-playground-field-NAME` on `lf-playground`; a name may have hyphens. A script
-draws once as it starts and again on the form's `input` event, which Leaf also sends
-when it fills a field in. Draw at once: Leaf compares the pictures of a setting's
+The reader compares drawings, so draw each option where they pick it. Where the drawing is
+small enough to repeat, such as a button, a line of text, a small chart or a Leaf widget
+in an inline `<lf-sample>`, put it in the option's own `<label>`, after its words. Leaf
+gives CSS there the values that option would set, with the other settings as the reader
+has them, and does the same in the button of a preset inside the playground. Each drawing
+then has its name beside it, and the list of choices is the whole comparison. Draw a
+control there as a `<span>`, since a real button or link takes the press that would pick
+the option.
+
+For that, leave out `controls` and set the options out in a layout of your own, with
+Proposed in view beside or above them. Draw only as much of the thing as the choices
+change, so that a setting's options can be seen together.
+
+A drawing too big to repeat, such as a screen or a page in a frame, stands once, after the
+form, and `controls` gives the choices a place beside it.
+
+CSS reads a setting from `--lf-playground-field-NAME` with a style query, which takes the
+value set nearest the drawing, so one set of rules draws every option. A name may have
+hyphens. A part of the page that isn't a choice, such as Existing or a column that shows
+one state, can set the property for what is in it.
+
+```html
+<style>
+  .talk {
+    border: 1px solid var(--lf-rule);
+  }
+  @container style(--lf-playground-field-surface: plain) {
+    .talk {
+      border-color: transparent;
+    }
+  }
+</style>
+<label id="surface-card">
+  <input type="radio" name="surface" value="card" checked /> Card
+  <span class="talk">10:30 Screenprinting</span>
+</label>
+<label id="surface-plain">
+  <input type="radio" name="surface" value="plain" /> Plain
+  <span class="talk">10:30 Screenprinting</span>
+</label>
+```
+
+A script draws once as it starts and again on the form's `input` event, which Leaf also
+sends when it fills a field in. Draw at once: Leaf compares the pictures of a setting's
 options as soon as each is set. Fill a field as the script starts, before any `await`,
 `fetch` or timer, for example from JSON in the page. A value a script sets later counts
 as the reader's edit, and replaces theirs after a reload.
@@ -69,9 +109,9 @@ preset included. Call the one that follows the choices “Proposed”. Offer who
 Picking one enlarges that same preview in place, which keeps what was typed in it. A
 “Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
-Where the page has no layout, `controls="rail"` stands the choices beside the preview,
-for one that is narrow or tall, such as a phone's screen or a card, and `controls="top"`
-above it, for one that wants the full width, such as a table or a whole page.
+`controls="rail"` stands the choices beside the preview, for one that is narrow or tall,
+such as a phone's screen or a card, and `controls="top"` above it, for one that wants the
+full width, such as a table or a whole page.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
 dispatch a bubbling `input` event from that field on each change.

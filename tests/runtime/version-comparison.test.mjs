@@ -21,7 +21,7 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 // mode, asks to give way.
 await import("./boot.mjs");
 
-const { Effect, Layer } = await import("/vendor/effect-ui.js");
+const { Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
@@ -32,7 +32,6 @@ const { getService, provideDocumentLayer } =
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Errors, errorsAtom } = await import("/runtime/transport/errors.js");
 const {
-  RevisionHost,
   Versions,
   captureInitialDocument,
   changesSince,
@@ -46,14 +45,10 @@ document.body.innerHTML = '<template id="lf-source"></template>';
 pageSourceDrawn.set([]);
 const closeVersions = provideDocumentLayer(
   document,
-  Versions.layer(captureInitialDocument()).pipe(
-    Layer.provide(
-      Layer.succeed(RevisionHost, {
-        midComposition: () => false,
-        refreshLayout: () => {},
-      }),
-    ),
-  ),
+  Versions.layer(captureInitialDocument(), {
+    midComposition: () => false,
+    refreshLayout: () => {},
+  }),
 );
 
 const clearErrors = () => {

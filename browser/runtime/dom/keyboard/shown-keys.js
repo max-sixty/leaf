@@ -1,12 +1,15 @@
-/* Compiled from shown-keys.ts by build/typescript.mjs; edit that file. */ /* What the keys do now, for whatever shows them: `?`, a tooltip, a badge, the
+/* Compiled from shown-keys.ts by build/typescript.mjs; edit that file. */ /* What the keys do now: the one reading (`Keyboard`), folded from the scopes their
+   owners file (key-scopes.ts) and where the user is (key-location.ts), for the listener
+   (keyboard.ts) and for whatever shows the keys: `?`, a tooltip, a badge, the
    `aria-keyshortcuts` of a control, and the words an announcement says (`sayKeys`).
 
-   Each shows the reading the listener runs (keyboard.ts), so a control names only a key
-   that would run it, and names it by the command's address: where two commands on a page
-   declare one key, the one it runs shows it and the other doesn't. The reading follows
-   the user, so a control shows its keys while the user is where they work. */
+   Each shows the reading the listener runs, so a control names only a key that would
+   run it, and names it by the command's address: where two commands on a page
+   declare one key, the one it runs shows it and the other doesn't. The reading
+   follows the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 
+import { offlineInteractive } from "../../state/context.js";
 import {
   advertisesKeys,
   ariaKeys,
@@ -19,28 +22,52 @@ import {
 import { KEY_SCOPE, keyLocation } from "./key-location.js";
 import {
   KeyScopeAddress,
+  PLACES,
   readKeys,
   sameAddress,
 
 
-
 } from "./key-reading.js";
+import { scopesNamed } from "./key-scopes.js";
 
-const keyboardWritable = Atom.make                                                 (
-  null,
-).pipe(Atom.keepAlive);
-/** The keyboard's reading, as `Keys` keeps it (keyboard.ts), for a reader that follows
- *  only part of it or that the document's root doesn't draw. */
-export const KeyboardMirror = UiAtom.share(keyboardWritable, {
-  name: "KeyboardMirror",
+// The scopes that say what a key does where the user is: those of the elements around
+// them, and those standing at a place (key-reading.ts, `PLACES`). An exported page
+// keeps the keys of what it shows, a widget's or an element's, and none of the page's
+// or the chrome's, whose commands need the live page.
+const keyInput = Atom.make((get)           => {
+  const location = get(keyLocation);
+  const scopes = scopesNamed(get, [
+    ...PLACES,
+    ...location.on,
+    ...location.around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
+  ]);
+  return {
+    location,
+    scopes: offlineInteractive
+      ? scopes.filter(({ stands }) => stands === "around")
+      : scopes,
+  };
+}).pipe(Atom.withEquality(Equal.equals));
+const keyboard = Atom.make((get) => {
+  const input = get(keyInput);
+  return { input, reading: readKeys(input, get(quickShortcutsAtom)) };
 });
-/** The keyboard's reading, or null before the document's root stands. */
-export const keyReading = (get          ) => get(keyboardWritable);
+/** What each key does now, with what it was read from. */
+export const Keyboard = UiAtom.share(keyboard, { name: "Keyboard" });
+// A script can end a mode and move the user twice, and Effect UI draws what is pending
+// before a view hears each move, so what shows the keys follows the reading a script
+// leaves and none of the ones between.
+const shown = Atom.make((get) => {
+  get.subscribe(keyboard, () => queueMicrotask(() => get.setSelf(get.once(keyboard))));
+  return get.once(keyboard);
+});
+/** The keyboard's reading as the last script left it, for what shows the keys. */
+export const keyReading = (get          ) => get(shown);
 /** The words of the mode the user is in ("Draw"), the innermost the reading names in
  *  the one order of its places (key-reading.ts, `mode`), or null where none stands: the
  *  panel's field takes no words while one stands, and its row names the mode beside the
  *  mode's ✕. */
-export const modeSays = (get          ) => keyReading(get)?.reading.mode?.says ?? null;
+export const modeSays = (get          ) => keyReading(get).reading.mode?.says ?? null;
 
 /** What a listener hears of the keys that run the commands `said` names, where the user is
  *  now, read through `get`, which an announcement is given as it is said
@@ -54,12 +81,8 @@ export function sayKeys(
   get          ,
   said                                                       ,
 ) {
-  const mirrored = keyReading(get);
-  if (!mirrored || !advertisesKeys(get)) return "";
-  // Read again from where the user is as it is said, since what a gesture says follows
-  // the move it made: the root's reading of that move may not have drawn yet.
-  const input = { location: get(keyLocation), scopes: mirrored.input.scopes };
-  const current = { input, reading: readKeys(input, get(quickShortcutsAtom)) };
+  if (!advertisesKeys(get)) return "";
+  const current = get(keyboard);
   const wanted = Array.isArray(said)
     ? (to            ) => said.some((at) => sameAddress(at, to))
     : (said                               );
@@ -104,14 +127,9 @@ const ScopeAt = Schema.Struct({
 // reading that changes only what `?` says of a command, as its title, moves no member
 // below: each key Leaf runs, with its command, and the keys of each command `?` lists for
 // its keys alone, as one the browser or the focused control answers.
-const keyBindings = Atom.map(keyboardWritable, (mirrored) => [
-  ...(mirrored?.reading.bindings ?? []).map(({ binding, to }) => ({
-    at: to,
-    keys: [binding],
-  })),
-  ...(mirrored?.reading.commands ?? []).flatMap(({ at, keys, runs }) =>
-    runs ? [] : [{ at, keys }],
-  ),
+const keyBindings = Atom.map(shown, ({ reading }) => [
+  ...reading.bindings.map(({ binding, to }) => ({ at: to, keys: [binding] })),
+  ...reading.commands.flatMap(({ at, keys, runs }) => (runs ? [] : [{ at, keys }])),
 ]).pipe(Atom.withEquality(Equal.equals));
 const scopeBindings = Atom.family(({ scope, of, answers }         ) =>
   Atom.make((get)                => {

@@ -198,9 +198,10 @@ OUTSTANDING = f"""asked => {{
   return standing === 'ready' ? standing : standing[0];
 }}"""
 UNREADY = {
-    "answering": "the page stopped answering",
+    "answering": "the page stopped answering, as when a script of its own never stops"
+    " running",
     "started": "the runtime never started",
-    "upgraded": "the widget layer never finished upgrading",
+    "upgraded": "the page's widgets and scripts never finished starting",
     "state": "the runtime never applied the state the server held (reading {reading})",
     "presented": "the runtime never presented the page after applying its current state",
     "arrived": "work the page deferred past presentation never landed",
@@ -306,7 +307,10 @@ def wait_until_ready(
         if waiting := presenting["pending"]:
             message += f", and its presentation still waited on {', '.join(waiting)}"
         else:
-            message += ", with its presentation complete"
+            message += (
+                ", though its widgets are drawn, as when a script file it loads"
+                " never arrives"
+            )
     raise PageNotReady(stage, message)
 
 

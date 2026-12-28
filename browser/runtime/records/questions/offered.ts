@@ -33,7 +33,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import { InlineSchema, inlineText } from "../../lib/inline.js";
 import { questionScope } from "../../state/work/source.js";
-import { KeyScopeHere, SayRan } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import type { Question, Task } from "../../state/semantic-application.js";
 
 /** One answer as the widget offers it now: the press that gives it (`command`), its words,
@@ -208,7 +208,7 @@ export const OfferAnswers = Html.component({
       const digit = digits.indexOf(answer.command) + 1;
       return rowOf(answer, digit <= 9 ? [String(digit)] : []);
     });
-    return KeyScopeHere(h, {
+    return KeyScopeRows(h, {
       props: { scope: { scope: question, of, title, stands: "around", rows } },
       onEmit: { Pressed: OfferMessage.Keyed },
     });

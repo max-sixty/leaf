@@ -18,7 +18,7 @@ export function stageLinkBeforeHost(href        , words        )       {
  *  here or not, which no generated hint may take: a user who lets go of Shift early on
  *  the way to Questions types `g q`, which must not answer a question. */
 export function namedLetters()           {
-  const scope = keyReading(readAtom)?.input.scopes.find(
+  const scope = keyReading(readAtom).input.scopes.find(
     ({ scope }) => scope === "go-to",
   );
   if (!scope) throw new Error("Go-to declares no scope where the user is");

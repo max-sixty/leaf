@@ -21,7 +21,9 @@
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
  * and on live samples), fills `<output for>`, marks what a preset would change, undoes a
- * reset, and records. */
+ * reset, and records. A radio button's label and a preset hold the properties of what they
+ * set, so that a style query, which takes the nearest value, draws what is in them as it
+ * would stand once picked. */
 import {
   Atom,
   AtomRegistry,
@@ -1005,6 +1007,8 @@ type Parts = Readonly<{
   resets: ReadonlyMap<SourceElement, number>;
   /** The words sent with the answer that stand among the buttons. */
   said: readonly SourceElement[];
+  /** Each radio button's labels, with the button. */
+  picks: ReadonlyMap<SourceElement, SourceElement>;
   /** Each node the view draws itself, and those that hold one. */
   drawn: ReadonlySet<SourceElement>;
 }>;
@@ -1074,14 +1078,31 @@ function partsOf({ children = [] }: Props): Parts {
       ? [node]
       : [],
   );
+  const picks = new Map<SourceElement, SourceElement>();
+  const byId = new Map<string | undefined, SourceElement>();
+  for (const { node, around } of all) {
+    if (!isControl(node) || attrOf(node, "type") !== "radio" || !node.attrs.name)
+      continue;
+    byId.set(node.attrs.id, node);
+    const label = around.find(({ tag }) => tag === "label");
+    if (label) picks.set(label, node);
+  }
+  for (const { node } of all) {
+    const radio = node.tag === "label" && node.attrs.for && byId.get(node.attrs.for);
+    if (radio) picks.set(node, radio);
+  }
   return {
     submits: submits.map(({ node }) => node),
+    picks,
     sent: submits[0]?.form,
     resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
     said,
     drawn: new Set(
       all.flatMap(({ node, around }) =>
-        ["button", "form"].includes(node.tag) || isControl(node) || said.includes(node)
+        ["button", "form"].includes(node.tag) ||
+        isControl(node) ||
+        said.includes(node) ||
+        picks.has(node)
           ? [...around, node]
           : [],
       ),
@@ -1730,7 +1751,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, sent: sending, resets, said, drawn } = partsOf(props);
+    const { submits, sent: sending, resets, said, picks, drawn } = partsOf(props);
     const children = props.children ?? [];
     const named = Object.hasOwn(props.attrs ?? {}, "controls")
       ? headed(children, sending)
@@ -1877,14 +1898,30 @@ export const Playground = Html.component({
             ),
         );
     };
+    // The style of an option or a preset: what it sets, under the author's own.
+    const asPicked = (node: SourceElement, settings: Values) => {
+      const { properties } = appearanceOf(
+        model.fields.flatMap((field) =>
+          Object.hasOwn(settings, field.name)
+            ? [{ ...field, value: settings[field.name]! }]
+            : [],
+        ),
+      );
+      const own = Object.entries(properties).map(
+        ([name, value]) => `${name}: ${value}; `,
+      );
+      return own.join("") + (node.attrs.style ?? "") || undefined;
+    };
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
-      const settings = Object.entries(settingsOf(query, model.fields));
+      const sets = settingsOf(query, model.fields);
+      const settings = Object.entries(sets);
       const button = asButton(
         drawSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
+            style: asPicked(node, sets),
             ...(laidOut && { class: actionClass("word", node.attrs.class) }),
             "aria-pressed": String(
               settings.length > 0 &&
@@ -1967,7 +2004,11 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node: SourceNode): ReturnType<typeof drawSource<Msg>> => {
       if (typeof node === "string") return drawSource(h, node);
+      const radio = picks.get(node)?.attrs;
       const attrs = {
+        ...(radio && {
+          style: asPicked(node, { [radio.name!]: radio.value ?? "on" }),
+        }),
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
         ...(named.has(node) && { "aria-label": named.get(node) }),

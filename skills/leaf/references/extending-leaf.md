@@ -241,12 +241,12 @@ the third argument of each `draft`, or every row shows the same words. Omit it o
 where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
-only where the verb declares `record: { kind: "body" }`, or `words: true` for words
-beside what it records.
+answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
+for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
+didn't send them only if it declares `words: true` for words beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from
+`watch(callback, { input: field })`, so Resume writing finds it. Set it from
 `draft(id, verb).read()?.text` as it mounts, or the next key there replaces the words
 kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
 which Undo reverses, unlike `clear()`.
@@ -325,26 +325,23 @@ before the widget's `reads` are bound.
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
   `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
-  waits on the user: a row for each answer, which lists the questions it settles.
-  `answered` holds the questions that ended, the dropped ones too. `tasks` holds open
-  tasks and `finished` those that ended, each as `{ record, question, status, detail }`:
-  the task, the question it answers or `null`, where it stands in Leaf's words
-  (`status.text`), and its current step or result. `plan` holds the agent's goals, the
-  tasks that other questions and tasks were opened under. Each has its `record`, its
-  `steps` in order, nested alike, and how many of them are `done` of `total`.
+  waits on the user, a row for each answer, and `answered` the questions that ended, the
+  dropped ones too. `tasks` holds open tasks and `finished` those that ended. `plan`
+  holds the agent's goals, the tasks that other questions and tasks were opened under.
+  `listsAtom` in `browser/runtime/records/work/place.ts` shows what each row holds, and
+  `PlanStep` in `browser/runtime/state/work-list-api.ts` a goal.
   `Navigate.make({ to: { work: id } })` goes to one.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
-  `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
-  lists.
+  `readWork` then returns other fields, which `place.ts` lists too.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
   component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
   page.
 
-`sourceInline` and `detail` give words that can hold markup, such as `<code>`. Draw them
-with `drawInline` from `/runtime/lib/inline.js`.
+`sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
+Draw them with `drawInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
 `data-lf-said`.

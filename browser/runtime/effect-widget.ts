@@ -54,7 +54,7 @@ import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { OfferAnswers } from "./records/questions/offered.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
@@ -363,7 +363,7 @@ export function withKeys<
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>
       contents(h, [
-        KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed }),
+        KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
           OfferAnswers(h, {

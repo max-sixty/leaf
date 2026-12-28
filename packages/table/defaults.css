@@ -328,12 +328,9 @@ tr[data-lf-row="changed"] > .lf-table-answer {
 
 /* Printing drops the presses, so each row's answer stands in their place. */
 @media print {
-  lf-table > table > tbody > tr {
-    break-inside: avoid;
-    /* A group's heading stays with its rows. */
-    &:not([data-lf-row]) {
-      break-after: avoid;
-    }
+  /* A group's heading stays with its rows. */
+  lf-table > table > tbody > tr:not([data-lf-row]) {
+    break-after: avoid;
   }
   .lf-table-answer:has(> [aria-checked="true"])::after {
     content: "✓ " attr(data-lf-answer);

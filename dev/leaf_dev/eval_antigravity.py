@@ -1,7 +1,6 @@
 """Isolated, resumable Antigravity (`agy`) sessions for the shared eval harness.
 
-Single-turn runs (`run_antigravity_turn`) and Promptfoo rubric judges
-(`antigravity_judge`) share `run_antigravity_stream`, which drives `agy
+Single-turn runs (`run_antigravity_turn`) use `run_antigravity_stream`, which drives `agy
 --input-format stream-json --output-format stream-json` with `--json-schema` and
 `--add-dir`, keeping prompts on stdin so large evidence payloads never hit
 `ARG_MAX`. Live multi-turn sessions (`AntigravityChild`) drive `agy acp`, which

@@ -49,6 +49,9 @@ import {
   parseAwareInstant,
 } from "../../../server/records/observations.ts";
 import { userError } from "./cli.ts";
+import type { ContentPart, PhaseRecord } from "./harnesses/child.ts";
+
+export type { ContentPart, PhaseRecord };
 
 const CD_PREFIX = /^cd \S+ && /;
 const SHOWN = 200;
@@ -75,25 +78,6 @@ const ORIGIN_CAUSES: Readonly<Record<string, (typeof WAIT_CAUSES)[number]>> = {
   leaf_nudge: "nudged",
   human: "prompted",
 };
-
-export interface ContentPart {
-  readonly type: string;
-  readonly id?: string | undefined;
-  readonly name?: string | undefined;
-  readonly input?: Readonly<Record<string, unknown>> | undefined;
-  readonly tool_use_id?: string | undefined;
-  readonly text?: string | undefined;
-}
-
-export interface PhaseRecord {
-  readonly type: string;
-  readonly received_at: string;
-  readonly origin?: string | undefined;
-  readonly outputTokens?: number | undefined;
-  readonly event?: string | undefined;
-  readonly ms?: number | undefined;
-  readonly message?: { readonly content: ReadonlyArray<ContentPart> } | undefined;
-}
 
 type Span = readonly [since: number, until: number];
 type RawPhase = readonly [string, number, number, ReadonlyArray<string>];

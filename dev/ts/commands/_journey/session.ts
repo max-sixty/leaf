@@ -6,18 +6,13 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
-import { asUserError } from "../../lib/cli.ts";
+import { MODELS } from "../../lib/arms.ts";
+import { asUserError, requireValue } from "../../lib/errors.ts";
+import { stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
 import { runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { claudeCodeEnvironment, makeClaudeCode } from "./claude-code.ts";
-import {
-  makeIsolationPaths,
-  makeLeafState,
-  MODELS,
-  prepareReviewPage,
-  requireValue,
-  stopLeftRunning,
-} from "./shared.ts";
+import { makeIsolationPaths, makeLeafState, prepareReviewPage } from "./shared.ts";
 
 const RECORD = path.join(REPO_ROOT, ".tmp", "journey-session.json");
 

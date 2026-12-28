@@ -122,7 +122,9 @@ const serveFleetListing = async (
     counts.set(row.claim_session, (counts.get(row.claim_session) ?? 0) + 1);
   }
   const multiSessions = [...counts.values()].filter((c) => c > 1).length;
-  const rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)");
+  const rows = page.locator(
+    ".lf-fleet-band .lf-fleet-row-shell:not(.lf-fleet-request)",
+  );
   await ctx.expect(rows).toHaveCount(pages.length + multiSessions);
   await openFleetSidebar(page);
 };
@@ -268,6 +270,30 @@ export async function fleetAgentOrder(
     }),
   ];
   await serveFleetListing(page, ctx, pages);
+}
+
+export async function fleetSummary(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const served = ctx.requireServed();
+  const ask = (attempt: string, text: string) =>
+    served.client.post({ kind: "comment", attempt, text });
+  await ask("stills-asked-merge", "did anything get merged without a review?");
+  const asked = await ask("stills-asked-slow", "why is the count so slow?");
+  await asAgent(ctx, "thread", "reply", [
+    String(asked["id"]),
+    "--text",
+    "It counts every photo twice. The camera started saving a thumbnail beside each " +
+      "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
+      "halve what's left, to about an hour.",
+  ]);
+  await fleetAgentOrder(page, ctx);
+  await page.getByRole("button", { name: "Summary" }).click();
+  await ctx
+    .expect(page.getByRole("listitem").filter({ hasText: "so slow?" }))
+    .toContainText("counts every photo twice");
+  await settle(page);
 }
 
 export async function fleetRowTooltip(

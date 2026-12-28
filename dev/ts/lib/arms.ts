@@ -5,22 +5,41 @@
  * `journey`).
  */
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { Duration, Effect, FileSystem, Option, type Scope, Stream } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { ServerRunLineSchema } from "../../../server/commands/server.ts";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../../server/platform/env.ts";
-import { accountHomeDir } from "../../../server/platform/fs-ops.ts";
-import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
+import distributionPayload from "../../distribution-payload.json" with { type: "json" };
 import { asUserError, decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
+import { armEnvironment, scrubApiKeys } from "./harnesses/environment.ts";
+import {
+  HARNESSES,
+  JUDGE_MODELS,
+  MODEL_PRICES,
+  MODELS,
+  priceUsage,
+} from "./harnesses/models.ts";
 import { refreshComposition, safeRealPath } from "./page-fixtures.ts";
 import { mergeBase, runChecked, runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
+
+export {
+  armEnvironment,
+  HARNESSES,
+  JUDGE_MODELS,
+  MODEL_PRICES,
+  MODELS,
+  priceUsage,
+  scrubApiKeys,
+};
+
+/** The plugin payload's paths. An eval's arm holds these alone, so that a child agent
+ *  can't read its way to the other arm. */
+export const PAYLOAD: ReadonlyArray<string> = distributionPayload;
 
 export interface Arm {
   readonly directory: string;
@@ -69,106 +88,6 @@ export const describeArms = (arms: Readonly<Record<string, string>>): string =>
   Object.entries(arms)
     .map(([name, commit]) => `${name} ${commit.slice(0, 10)}`)
     .join(" vs ");
-
-const IDENTITY_SET = new Set<string>([
-  ...HARNESS_IDENTITY_ENV_VARS,
-  "LEAF",
-  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-]);
-
-const requireFromHere = createRequire(import.meta.url);
-let cachedHeadlessShell: string | null | undefined;
-
-const headlessShellExecutable = (): string | undefined => {
-  if (cachedHeadlessShell !== undefined) return cachedHeadlessShell ?? undefined;
-  try {
-    const coreDir = path.dirname(
-      requireFromHere.resolve("playwright-core/package.json"),
-    );
-    const { registry } = requireFromHere(path.join(coreDir, "lib/coreBundle.js")) as {
-      readonly registry: {
-        readonly registry: {
-          findExecutable(name: string): { executablePath(): string } | undefined;
-        };
-      };
-    };
-    const exe = registry.registry
-      .findExecutable("chromium-headless-shell")
-      ?.executablePath();
-    cachedHeadlessShell = exe && fs.existsSync(exe) ? exe : null;
-  } catch {
-    cachedHeadlessShell = null;
-  }
-  return cachedHeadlessShell ?? undefined;
-};
-
-const isUnderRoot = (entry: string): boolean => {
-  if (!entry) return false;
-  const rel = path.relative(REPO_ROOT, path.resolve(entry));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-};
-
-const isLeafBinDir = (entry: string): boolean => {
-  if (!entry) return false;
-  try {
-    return fs.statSync(path.join(path.dirname(entry), "skills", "leaf")).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
-/** Subprocess environment scrubbed of parent agent session identity and checkout paths. */
-export const armEnvironment = (
-  extra: Readonly<Record<string, string | undefined>> = {},
-  options?: {
-    readonly payload?: string | undefined;
-    readonly base?: Readonly<Record<string, string | undefined>>;
-  },
-): Record<string, string> => {
-  const source = options?.base ?? Bun.env;
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(source)) {
-    if (value === undefined) continue;
-    if (IDENTITY_SET.has(key)) continue;
-    if (
-      (key.startsWith("CLAUDE") ||
-        key.startsWith("CODEX_COMPANION") ||
-        key.startsWith("ANTIGRAVITY")) &&
-      key !== "CLAUDE_CONFIG_DIR" &&
-      key !== "CLAUDE_CODE_OAUTH_TOKEN"
-    ) {
-      continue;
-    }
-    if (key !== "PATH" && value.includes(REPO_ROOT)) continue;
-    env[key] = value;
-  }
-  if (!(BROWSER_EXECUTABLE_VAR in env)) {
-    const exe = headlessShellExecutable();
-    if (exe !== undefined) env[BROWSER_EXECUTABLE_VAR] = exe;
-  }
-  env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
-  env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
-  const venv = source["VIRTUAL_ENV"];
-  const venvBin = venv ? path.join(venv, "bin") : undefined;
-  const cleanPath = (env["PATH"] ?? "")
-    .split(path.delimiter)
-    .filter(
-      (entry) =>
-        entry.length > 0 &&
-        entry !== venvBin &&
-        !isUnderRoot(entry) &&
-        !isLeafBinDir(entry),
-    );
-  if (options?.payload !== undefined) {
-    cleanPath.unshift(path.join(options.payload, "bin"));
-  }
-  env["PATH"] = cleanPath.join(path.delimiter);
-  for (const [key, value] of Object.entries(extra)) {
-    if (value === undefined) delete env[key];
-    else env[key] = value;
-  }
-  return env;
-};
 
 /** Run `<armDir>/bin/leaf` under an isolated state home and clean environment. */
 export const runArmLeaf = Effect.fn("arms.runArmLeaf")(function* (
@@ -328,11 +247,12 @@ export const copyWorkingTree = Effect.fn("arms.copyWorkingTree")(function* (
   });
 });
 
-/** Extract `ref` (committed tree) into a fresh arm directory under `scratch/arms/`,
+/** Extract those of `paths` that `ref` holds into a fresh arm directory under `scratch/arms/`,
  *  including files `.gitattributes`'s `export-ignore` omits from installs. */
 export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(function* (
   ref: string,
   scratch: string,
+  { paths = ["."] }: { readonly paths?: ReadonlyArray<string> } = {},
 ): Effect.fn.Return<
   string,
   CliError.UserError,
@@ -348,6 +268,17 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
     ["-C", REPO_ROOT, "rev-parse", "--absolute-git-dir"],
     { cwd: REPO_ROOT },
   )).trim();
+  const present = (yield* runChecked("git", [
+    "-C",
+    REPO_ROOT,
+    "ls-tree",
+    "-z",
+    "--name-only",
+    ref,
+    ...paths,
+  ]))
+    .split("\0")
+    .filter(Boolean);
   const fileSystem = yield* FileSystem.FileSystem;
   // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
   // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
@@ -365,6 +296,7 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
           "--worktree-attributes",
           `--output=${archive}`,
           ref,
+          ...present,
         ],
         { cwd: dest },
       );
@@ -375,10 +307,12 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
 });
 
 /** Build `head` (snapshot of this working tree with fresh compiled TS) and optional `base`
- *  under `scratch/arms/`, fixing both commits up front and verifying each arm's launcher. */
+ *  under `scratch/arms/`, fixing both commits up front and verifying each arm's launcher.
+ *  Each arm is a whole tree, or `paths` alone, as `PAYLOAD` for an eval's child agents. */
 export const chooseArms = Effect.fn("arms.chooseArms")(function* (
   base: string | undefined,
   scratch: string,
+  { paths = ["."] }: { readonly paths?: ReadonlyArray<string> } = {},
 ): Effect.fn.Return<
   Arms,
   CliError.UserError,
@@ -393,13 +327,13 @@ export const chooseArms = Effect.fn("arms.chooseArms")(function* (
     fs.mkdirSync(armsDir, { recursive: true });
     return fs.mkdtempSync(path.join(armsDir, "arm-"));
   });
-  yield* copyWorkingTree(headDir);
+  yield* copyWorkingTree(headDir, paths);
   yield* tryAsync(() => ensureTypescriptOutputs(headDir));
   yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
   const head: Arm = { directory: headDir, commit: headCommit };
   if (baseCommit === undefined) return { head };
 
-  const baseDir = yield* extractCommittedArm(baseCommit, scratch);
+  const baseDir = yield* extractCommittedArm(baseCommit, scratch, { paths });
   yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
   return { base: { directory: baseDir, commit: baseCommit }, head };
 });

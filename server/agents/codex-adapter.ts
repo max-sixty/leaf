@@ -24,7 +24,8 @@ import {
   type StartLock,
 } from "../platform/file-lock";
 import { isDarwin, writeFdLine } from "../platform/fs-ops";
-import { findExecutable, readEnv, retryDelaySeconds } from "../platform/util";
+import { readEnv, retryDelaySeconds } from "../platform/util";
+import { findExecutable } from "../platform/which";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";

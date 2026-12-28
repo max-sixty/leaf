@@ -46,6 +46,12 @@ export function sealedAxes(style) {
 // whole point is to be read and not seen. A control a widget draws in its shadow root
 // is offered the same way, and the climb to what clips it goes as the box is drawn:
 // a slotted node through its slot, a root's top through its host.
+/** Whether `el` is inert, so offered to no one, as in a preview that a press opens.
+ *  @param {Element | null} el */
+function inert(el) {
+  for (let a = el; a; a = renderedParent(a)) if (a.hasAttribute("inert")) return true;
+  return false;
+}
 export function clippedControls() {
   const out = [];
   const offers = openRoots(document).flatMap((root) => [
@@ -57,7 +63,8 @@ export function clippedControls() {
     // control in a closed box (`closedOver`) is drawn nowhere the user can reach until
     // the box opens, even where a package lays the box out unseen, as a fold may be; one
     // in a closed disclosure's summary, such as a widget there draws, is drawn and asked.
-    if (!el.checkVisibility({ checkOpacity: true }) || closedOver(el)) continue;
+    if (!el.checkVisibility({ checkOpacity: true }) || closedOver(el) || inert(el))
+      continue;
     const b = el.getBoundingClientRect();
     if (b.width < 1 && b.height < 1) continue;
     // Where the clip is escaped rather than suffered. An absolutely-positioned

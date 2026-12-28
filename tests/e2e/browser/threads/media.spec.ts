@@ -1659,45 +1659,46 @@ test("standalone media images zoom by click and keyboard", async ({ page, serve 
   expect(await seriousAxeViolations(page)).toEqual([]);
 });
 
-test("going back under the viewer lands where going back does", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Image",
-      `<h1>Image</h1><figure id="diagram"><a href="/media/${DIAGRAM}"><img src="/media/${DIAGRAM}" alt="Release flow"></a></figure>`,
-    ),
-    { files: { [`media/${DIAGRAM}`]: DIAGRAM_SVG } },
-  );
-  await openPage(page, served.url);
-  const viewer = viewerOf(page);
-  const link = page.locator("#diagram a");
-  const back = async (viewing: boolean) => {
-    await page.evaluate(() => {
-      location.hash = "first";
-      location.hash = "second";
-    });
-    await page.waitForURL(/#second$/);
-    await link.focus();
-    if (viewing) {
-      await page.keyboard.press("Enter");
-      await expect(viewer.locator("img.pswp__img")).toBeVisible();
-    }
-    await page.goBack();
-    await page.waitForURL(/#first$/);
-    await expect(viewer).toBeHidden();
-    await rendered(page);
-    return page.evaluate(() => [
-      location.hash,
-      scrollY,
-      document.activeElement?.tagName ?? null,
-      document.activeElement?.className ?? null,
-    ]);
-  };
-  const plain = await back(false);
-  expect(await back(true)).toEqual(plain);
-});
+test(
+  "going back under the viewer lands where going back does",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Image",
+        `<h1>Image</h1><figure id="diagram"><a href="/media/${DIAGRAM}"><img src="/media/${DIAGRAM}" alt="Release flow"></a></figure>`,
+      ),
+      { files: { [`media/${DIAGRAM}`]: DIAGRAM_SVG } },
+    );
+    await openPage(page, served.url);
+    const viewer = viewerOf(page);
+    const link = page.locator("#diagram a");
+    const back = async (viewing: boolean) => {
+      await page.evaluate(() => {
+        location.hash = "first";
+        location.hash = "second";
+      });
+      await page.waitForURL(/#second$/);
+      await link.focus();
+      if (viewing) {
+        await page.keyboard.press("Enter");
+        await expect(viewer.locator("img.pswp__img")).toBeVisible();
+      }
+      await page.goBack();
+      await page.waitForURL(/#first$/);
+      await expect(viewer).toBeHidden();
+      await rendered(page);
+      return page.evaluate(() => [
+        location.hash,
+        scrollY,
+        document.activeElement?.tagName ?? null,
+        document.activeElement?.className ?? null,
+      ]);
+    };
+    const plain = await back(false);
+    expect(await back(true)).toEqual(plain);
+  },
+);
 
 /** Pick a capture's corner a pixel or more inside `target`, on a whole pixel. */
 async function cornerIn(target: Locator, inset: number) {

@@ -1266,33 +1266,34 @@ test("Page Map keys stand at its own scope", async ({ page, serve }) => {
   await expect(dialog).toBeHidden();
 });
 
-test("going back under the Page Map lands where going back does", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(NOTED_PAGE);
-  await openPage(page, served.url);
-  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+test(
+  "going back under the Page Map lands where going back does",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(NOTED_PAGE);
+    await openPage(page, served.url);
+    const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
 
-  const back = async (mapping: boolean) => {
-    await pushHashes(page);
-    await focusInPage.call("releaseFocus", page);
-    if (mapping) await openMapDialog(page);
-    await page.goBack();
-    await page.waitForURL(/#first$/);
-    await expect(dialog).toBeHidden();
-    await rendered(page);
-    return page.evaluate(() => [
-      location.hash,
-      scrollY,
-      document.activeElement?.tagName ?? null,
-      document.activeElement?.className ?? null,
-    ]);
-  };
+    const back = async (mapping: boolean) => {
+      await pushHashes(page);
+      await focusInPage.call("releaseFocus", page);
+      if (mapping) await openMapDialog(page);
+      await page.goBack();
+      await page.waitForURL(/#first$/);
+      await expect(dialog).toBeHidden();
+      await rendered(page);
+      return page.evaluate(() => [
+        location.hash,
+        scrollY,
+        document.activeElement?.tagName ?? null,
+        document.activeElement?.className ?? null,
+      ]);
+    };
 
-  const plain = await back(false);
-  expect(await back(true)).toEqual(plain);
-});
+    const plain = await back(false);
+    expect(await back(true)).toEqual(plain);
+  },
+);
 
 test("navigation preserves search words for plain reopen while overflow opens clear", async ({
   page,

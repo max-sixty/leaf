@@ -148,6 +148,46 @@ test("undo brings back the card an answer moved on from where it stood", async (
   expect(await readPlace("store-choice")).toEqual(before);
 });
 
+test("a dot says where its card stands as the summary says it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck",
+      '<h1>Before the release</h1><lf-deck id="deck">' +
+        card("store", "Keep Redis?") +
+        card("beta", "Ship the beta?") +
+        card("notes", "Post the notes?") +
+        '<section id="last"><p>Thanks.</p></section></lf-deck>',
+    ),
+    {
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Why Redis?",
+          anchor: { element: "store-choice" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  await pip(page, 1);
+  await openCard(page, "beta-ask");
+  await answer(page, "beta-yes");
+  const dots = page.getByRole("group", { name: "Cards", exact: true });
+  await expect(dots.getByRole("button")).toHaveCount(4);
+  await expect(dots).toMatchAriaSnapshot(`
+    - group "Cards":
+      - 'button "Card 1 of 4: Keep Redis? (Waiting on Claude)"'
+      - 'button "Card 2 of 4: Ship the beta? (Answered)"'
+      - 'button "Card 3 of 4: Post the notes? (Waiting on me)"'
+      - button "Card 4 of 4"
+  `);
+});
+
 test("the end of the pass lists each answer, focuses review by keyboard, and a row opens its card", async ({
   page,
   serve,

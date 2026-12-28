@@ -46,6 +46,7 @@ test("filter combines fields and search without closing rows", async ({
   await expect(branches).toBeVisible();
 
   const search = page.getByRole("searchbox", { name: "Search" });
+  await expect(search).toHaveAttribute("placeholder", "Find…");
   await search.fill("reviews");
   await expect(page.getByText("1 of 4")).toBeVisible();
   await expect(page.getByText("Keep comments in view")).toBeVisible();

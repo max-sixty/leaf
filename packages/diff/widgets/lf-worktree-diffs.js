@@ -65,9 +65,7 @@ export const WorktreeDiffs = Html.component({
                 .children(
                   h.strong
                     .class("lf-worktree-total")
-                    .children(
-                      members ? counted(members, "worktree") : "No worktrees supplied",
-                    ),
+                    .children(members ? counted(members, "worktree") : "No worktrees"),
                   known.length
                     ? drawCounts(h, {
                         files: total(known, "files"),

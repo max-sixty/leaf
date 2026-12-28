@@ -433,7 +433,7 @@ export function createEditor(
     original = null,
     readOnly = false,
     label = "File contents",
-    description = "Saves automatically",
+    description = "",
     keys = {},
     onChange,
   }: {
@@ -480,6 +480,7 @@ export function createEditor(
     EditorView.editable.of(!readonly),
     EditorView.contentAttributes.of({
       "aria-readonly": String(readonly),
+      "aria-description": readonly ? description : "Auto-saves",
       ...(readonly ? { tabindex: "0" } : {}),
     }),
   ];
@@ -514,7 +515,6 @@ export function createEditor(
           "data-lf-focus-face": "control",
           role: "textbox",
           "aria-label": label,
-          "aria-description": description,
           "aria-multiline": "true",
           spellcheck: "false",
           autocapitalize: "off",

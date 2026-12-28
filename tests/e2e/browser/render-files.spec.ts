@@ -839,6 +839,7 @@ test("file editor takes in an outside write to other lines", async ({
   await expect(widget.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
     useInnerText: true,
   });
+  await expect(editor).toHaveAccessibleDescription("Auto-saves");
   const written = editor.locator(".cm-line.lf-written");
   await expect(written).toHaveText(["  minReplicas: 4"]);
   // Replace atomically so the page does not read a truncated file and mark every line as written elsewhere.
@@ -1267,6 +1268,7 @@ test("an exported file editor stays unavailable without starting a read", async 
   const editor = page.locator("lf-file-editor");
   await expect(editor.locator(".lf-file-editor-status")).toContainText("Unavailable");
   await expect(editorBox(editor)).toHaveAttribute("aria-readonly", "true");
+  await expect(editorBox(editor)).toHaveAccessibleDescription("");
   await expect(editor.getByRole("button", { name: "Retry" })).toBeHidden();
 });
 

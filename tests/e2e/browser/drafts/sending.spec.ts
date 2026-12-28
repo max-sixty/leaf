@@ -3,7 +3,7 @@
  *  acknowledgement. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page, Route } from "playwright/test";
+import type { Locator, Page, Route } from "playwright/test";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
@@ -827,6 +827,54 @@ for (const [label, select] of [
     await consumeBrowserErrors(page, httpErrorConsole(400));
   });
 }
+
+for (const [subject, send] of [
+  ["rewrite", "Enter"],
+  ["answer", "Enter"],
+  ["letter", "ControlOrMeta+Enter"],
+] as const)
+  test(
+    `a refused ${subject} takes the user back to where they were writing`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(subject === "answer" ? QUESTION_PAGE : JOURNEY_V1);
+      const said =
+        subject === "rewrite"
+          ? appendComment(served, "Fit the bracket.", { id: "said" })
+          : null;
+      const held = await openWithHeldEvents(page, served.url);
+      let box: Locator;
+      if (said) {
+        const message = (await openPanelThread(page, said)).locator(
+          `.lf-msg[data-lf-event="${said}"]`,
+        );
+        await message.locator(".lf-msg-text").dblclick();
+        box = message.locator("leaf-text");
+      } else if (subject === "answer") {
+        box = textField(page.locator("#bracket .lf-options-write"), {
+          name: "Something else",
+          exact: true,
+        });
+        await box.click();
+      } else {
+        await draftControl(page, "edit", "draft-ops").click();
+        box = page.locator("#draft-ops leaf-text");
+      }
+      await expect(box).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("Fit the cables");
+      for (let i = 0; i < "cables".length; i++) await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press(send);
+
+      await refuseRoute(page, await held.next());
+      await held.release();
+      await roundTrip(page);
+      await expect(box).toBeFocused();
+      await page.keyboard.type("2 cut ");
+      await expect(box).toHaveJSProperty("value", "Fit the 2 cut cables");
+      await consumeBrowserErrors(page, httpErrorConsole(400));
+    },
+  );
 
 test("a reply held by a twice-refused comment is the one last written", async ({
   page,

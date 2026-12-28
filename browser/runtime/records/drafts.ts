@@ -182,7 +182,12 @@ const setCopy = (ctx: string, copy: DraftCopy) =>
 // message's box, which the send empties, or on another device that never had them
 // (`adopt`), rather than written over them, as a rewrite of a message is. `back` takes
 // the user to the box the words come back to.
-type Sending = { ctx: string; words: ActiveDraft; apart: boolean; back?: () => void };
+type Sending = {
+  ctx: string;
+  words: ActiveDraft;
+  apart: boolean;
+  back?: () => boolean;
+};
 const sending = Atom.make<ReadonlyMap<string, Sending>>(new Map()).pipe(Atom.keepAlive);
 const setSending = (sent: Iterable<readonly [string, Sending]>) =>
   documentRuntime.registry.set(sending, new Map(sent));
@@ -1371,3 +1376,7 @@ export const atEnd = (ctx: string): Caret => {
   const end = (activeDraftRecord(ctx)?.text ?? "").length;
   return [end, end];
 };
+/** Where the caret goes back to in a draft's words: where the user left it, else their
+ *  end. */
+export const writingCaret = (ctx: string): Caret =>
+  savedWritingSelection(ctx) ?? atEnd(ctx);

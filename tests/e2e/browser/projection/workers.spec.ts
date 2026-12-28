@@ -97,7 +97,7 @@ function reportState(
   );
 }
 
-test("worker report paints live, supersedes, ends at the overruling version, and diffs against the reported base", async ({
+test("worker report paints live, supersedes, ends at the overruling version, and stands in a version stamped under it", async ({
   isolatedSession,
   page,
   serve,
@@ -140,25 +140,27 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   expect(said).not.toContain("review");
   await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
-  const v2 = REPORT_PAGE.replace(
+  const v2 = REPORT_PAGE.replace("</main>", '<p id="new-copy">New prose.</p></main>');
+  await served.publish(2, v2, "added prose");
+  const v3 = v2.replace(
     '<lf-test-task id="t-parser" status="active">',
     '<lf-test-task id="t-parser" status="active" overruled>',
   );
-  await served.publish(2, v2, "not done yet");
+  await served.publish(3, v3, "not done yet");
   const lastEvent = (await served.readEvents()).at(-1);
   expect(
     Array.isArray(lastEvent?.["settles"]) ? lastEvent["settles"] : [],
   ).toHaveLength(2);
-  await waitForRevision(page, 2);
+  await waitForRevision(page, 3);
   await expect(task).toHaveAttribute("status", "active");
   await expect(task).not.toHaveAttribute("data-lf-reported", "1");
 
-  await compareWith(page);
+  await compareWith(page, 2);
   await expect(changeBar(page, "t-parser")).toHaveCount(1);
   await expect(changeBars(page)).toHaveCount(1);
 });
 
-test("comparison retries a stale base view when the live projection advances", async ({
+test("a pick made while a comparison loads is a change since its version", async ({
   page,
   serve,
 }) => {
@@ -177,26 +179,17 @@ test("comparison retries a stale base view when the live projection advances", a
   await openPage(page, served.versionUrl(2));
 
   const firstView = Promise.withResolvers<Route>();
-  let viewRequests = 0;
   let pending: Route | null = null;
 
-  await page.route("**/api/view?*", async (route) => {
-    viewRequests += 1;
-    if (viewRequests === 1) {
-      pending = route;
-      firstView.resolve(route);
-      return;
-    }
-    await route.continue();
+  await page.route("**/api/view?*", (route) => {
+    pending = route;
+    firstView.resolve(route);
   });
 
   try {
     await compareWith(page, 1);
     const route = await firstView.promise;
-    const staleResponse = await route.fetch();
 
-    // Admit a revision-1 user action while v2 is open so both v1 and v2 carry it once
-    // the comparison retries at the new sequence.
     await postUserEvent(served.baseUrl, {
       kind: "action",
       revision: 1,
@@ -208,14 +201,11 @@ test("comparison retries a stale base view when the live projection advances", a
     await told(page);
     await expect(page.locator("#route-a")).toHaveAttribute("selected", "");
 
-    const retryRequest = page.waitForRequest((req) => req.url().includes("/api/view?"));
     pending = null;
-    await route.fulfill({ response: staleResponse });
-    await retryRequest;
+    await route.continue();
 
     await expect(changeBar(page, "new-copy")).toHaveCount(1);
-    await expect(changeBar(page, "route-a")).toHaveCount(0);
-    expect(viewRequests).toBeGreaterThanOrEqual(2);
+    await expect(changeBar(page, "route-a")).toHaveCount(1);
 
     const versions = await goToVersions(page);
     await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(

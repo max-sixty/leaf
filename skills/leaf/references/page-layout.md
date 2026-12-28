@@ -22,7 +22,8 @@ diagrams) break out automatically, and any block can set or override its room wi
 A workspace fills the window and ignores `data-width`. Blocks that read as lines of text
 (prose, callouts, stacked lists) keep to `--lf-measure`, while tables, visuals and
 multi-column widgets fill their region. Where a whole region should stay narrower, narrow
-its grid track; to widen or remove prose capping, set `--lf-measure` in page CSS.
+its grid track; to widen or remove prose capping, set `--lf-measure` on the Layout's
+own box, not on `:root`.
 
 The page's CSS comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
@@ -168,14 +169,14 @@ end, for a log or live stream. Set its height with `max-block-size` or `--lf-bou
 comments on.
 
 `data-width` widens a block on a column page, overriding its widget default; put it on
-the block itself (`table`, playground). Leaf widens the block through its own width and
+the block itself (`table`, `lf-options`). Leaf widens the block through its own width and
 inline margins, so set neither in page CSS (even `inline-size: 100%` holds it to the
 column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
   `--lf-wide` (good for 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
-  boards, large drawings, or playgrounds).
+  boards, large drawings, or playgrounds with `controls`).
 
 Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<details>`
 around an `available`-width child, because `data-width="wide"` on the wrapper stops
@@ -184,9 +185,7 @@ breakout pass-through and caps the child at `wide`.
 Without a `data-width`, a `table` in the column or a flow widens to what its columns
 need, and a `pre` or `lf-code` to its longest line, up to `wide`, so none needs
 `data-width="wide"`. `data-width="available"` lets a table keep the prose's start edge
-and widen toward the end edge past `wide`, up to the full available margin. Breakout
-follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
-scrolling.
+and widen toward the end edge past `wide`, up to the full available margin.
 
 ## The rail and the margin
 

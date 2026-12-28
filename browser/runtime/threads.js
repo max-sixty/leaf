@@ -578,7 +578,10 @@ const PrimaryReaderMount = Mount.makeStream(
         yield* measuringParts(
           owner,
           Stream.map(Atom.toStream(readerPartsAtom(widget)), ({ parted }) =>
-            [...parted].map(([thread, messages]) => ({ thread, messages })),
+            [...parted].map(([thread, drawn]) => ({
+              thread,
+              messages: [...drawn.keys()],
+            })),
           ),
           { shows: false },
         ).pipe(Effect.forkScoped({ startImmediately: true }));

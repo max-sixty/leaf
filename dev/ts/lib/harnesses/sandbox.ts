@@ -27,14 +27,14 @@ import { armEnvironment } from "./environment.ts";
 // ============================================================================
 
 /** `variable`'s value, or "" where it isn't set. */
-const readVariable = (variable: string): Effect.Effect<string> =>
+export const readVariable = (variable: string): Effect.Effect<string> =>
   Config.String(variable).pipe(
     Config.withDefault(""),
     Effect.orElseSucceed(() => ""),
   );
 
 /** The program `name` names on `PATH`, links resolved. Node has no `Bun.which`. */
-const which = (name: string): Effect.Effect<string | undefined> =>
+export const which = (name: string): Effect.Effect<string | undefined> =>
   Effect.gen(function* () {
     const found = yield* readVariable("PATH");
     for (const directory of found.split(path.delimiter).filter(Boolean)) {
@@ -52,6 +52,10 @@ const requireProgram = (name: string, harness: string) =>
   );
 export const codexProgram = requireProgram("codex", "Codex");
 export const antigravityProgram = requireProgram("agy", "Antigravity");
+
+/** The Bun this runs on, which is the one `eval run` starts it with: the Bun that
+ *  `bin/leaf` picks. An older one can come first on `PATH`. */
+export const bunExecutable = (): string => process.execPath;
 
 /** `target` with the links of whatever part of it exists resolved. */
 export const resolvePath = (target: string): string => {
@@ -72,7 +76,7 @@ const isUnder = (target: string, root: string): boolean =>
 // ============================================================================
 
 /** The user's own home for a harness: `variable`'s, or `directory` in their account. */
-const hostHome = (variable: string, directory: string): Effect.Effect<string> =>
+export const hostHome = (variable: string, directory: string): Effect.Effect<string> =>
   readVariable(variable).pipe(
     Effect.map((configured) => configured || path.join(accountHomeDir(), directory)),
   );
@@ -194,7 +198,8 @@ const runLogged = Effect.fnUntraced(function* (
 });
 
 /** Install `payload` through Codex's marketplace commands, and return its directory. Its
- *  launcher runs once here, so its environment is built before a hook's deadline is. */
+ *  launcher runs once here, before any hook's deadline starts, on this machine's Bun
+ *  where the task has none. */
 export const installCodexPlugin = Effect.fn("sandbox.installCodexPlugin")(function* (
   codexExe: string,
   payload: string,
@@ -212,7 +217,12 @@ export const installCodexPlugin = Effect.fn("sandbox.installCodexPlugin")(functi
     ...([codexExe, "plugin", "add", "leaf@leaf", "--json"] as const),
   );
   const { installedPath } = JSON.parse(added) as { readonly installedPath: string };
-  yield* runLogged(install, path.join(installedPath, "bin", "leaf"), "--root");
+  const PATH = [env["PATH"], path.dirname(bunExecutable())].join(path.delimiter);
+  yield* runLogged(
+    { ...install, env: { ...env, PATH } },
+    path.join(installedPath, "bin", "leaf"),
+    "--root",
+  );
   return installedPath;
 });
 
@@ -366,14 +376,15 @@ const hostPlugins = Effect.gen(function* () {
  * the harnesses' own files there: Claude Code's per-user directory, each shell's cwd
  * file and socket, zsh's here-documents, and Codex's sockets and locks. Metadata stays
  * readable, since runtimes walk directories. The host's `plugins` can't be read or
- * written. A signal reaches only processes in the same sandbox, so an author closing its
- * browser can't close another sample's. A child with no keychain can't ask the user to
- * make one.
+ * written, and nothing in `hidden` can be read, written or run. A signal reaches only
+ * processes in the same sandbox, so an author closing its browser can't close another
+ * sample's. A child with no keychain can't ask the user to make one.
  */
 export const authoringSandbox = (
   owned: ReadonlyArray<string>,
   plugins: ReadonlyArray<string>,
   uid: number,
+  hidden: ReadonlyArray<string> = [],
 ): string => {
   const names =
     `claude-${uid}(/|$)|claude-[0-9a-f]+-cwd$|cc-socks(/|$)|zsh[^/]+$` +
@@ -391,17 +402,33 @@ export const authoringSandbox = (
     rule("deny", '(subpath "/private/tmp")'),
     rule("allow", `(regex #"^/private/tmp/(${names})")`),
     ...plugins.map((directory) => rule("deny", subpath(directory))),
+    ...hidden.map(
+      (directory) =>
+        `(deny file-read* file-write* process-exec* ${subpath(directory)})`,
+    ),
+    // Spotlight would still name what is there.
+    ...(hidden.length > 0
+      ? ['(deny mach-lookup (global-name "com.apple.metadata.mds"))']
+      : []),
     ...owned.map((directory) => rule("allow", subpath(directory))),
     "",
   ].join("\n");
 };
 
-/** The command prefix that runs a child owning `owned` under `authoringSandbox`, or
- *  `null` where the host has no Seatbelt. */
-export const seatbelt = Effect.fnUntraced(function* (owned: ReadonlyArray<string>) {
+/** The command prefix that runs a child owning `owned`, and kept from `hidden`, under
+ *  `authoringSandbox`, or `null` where the host has no Seatbelt. */
+export const seatbelt = Effect.fnUntraced(function* (
+  owned: ReadonlyArray<string>,
+  hidden: ReadonlyArray<string> = [],
+) {
   const executable = yield* which("sandbox-exec");
   if (executable === undefined) return null;
-  const profile = authoringSandbox(owned, yield* hostPlugins, process.getuid!());
+  const profile = authoringSandbox(
+    owned,
+    yield* hostPlugins,
+    process.getuid!(),
+    hidden,
+  );
   return [executable, "-p", profile];
 });
 
@@ -416,8 +443,9 @@ export const privateProgram = Effect.fnUntraced(function* (
   executable: string,
   home: string,
   owned: ReadonlyArray<string>,
+  hidden: ReadonlyArray<string> = [],
 ) {
-  const prefix = yield* seatbelt([home, ...owned]);
+  const prefix = yield* seatbelt([home, ...owned], hidden);
   if (prefix === null) return executable;
   const launcher = path.join(home, `${path.basename(executable)}-private-tmp`);
   const command = [...prefix, executable].map(shellQuote).join(" ");

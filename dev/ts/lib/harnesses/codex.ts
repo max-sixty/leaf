@@ -540,10 +540,12 @@ export const codexChild = Effect.fn("codex.child")(function* (options: ChildOpti
   fsSync.writeFileSync(native, "");
 
   const executable = yield* codexProgram;
-  const isolated = yield* privateProgram(executable, home, [
-    cwd,
-    ...(options.dirs ?? []),
-  ]);
+  const isolated = yield* privateProgram(
+    executable,
+    home,
+    [cwd, ...(options.dirs ?? [])],
+    options.hidden,
+  );
   const program = queueToServer(home, isolated);
   const env = armEnvironment({
     HOME: home,

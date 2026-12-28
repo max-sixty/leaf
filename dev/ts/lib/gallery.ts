@@ -328,7 +328,7 @@ export const makeGalleryCommand = (spec: GallerySpec) =>
           fs.mkdirSync(path.join(outDir, arm), { recursive: true });
         }
       });
-      const browser = yield* launchHeadlessShell(fontEnv);
+      const browser = yield* launchHeadlessShell({ env: fontEnv });
       const visitSpecs = yield* tryUser(() => spec.visits(outDir, scratch));
       const { results, visitErrors } = yield* captureGalleryVisits(
         browser,

@@ -79,6 +79,7 @@ import {
   motion,
   draft,
   focusDestination,
+  scrollerFor,
   scrollIntoView,
   onPress,
   onPressAway,
@@ -205,11 +206,13 @@ const DraftMessage = UiSchema.TaggedEnum({
   // Words the draft store gave back while a save was in flight, which the editor opens
   // on again.
   ReturnedEdit: { ...Words, arrive: Schema.Boolean },
-  // The editor closed: whether the user was in the draft and the height its room folds
-  // back from, where a press of Discard asked for the fold.
+  // The editor closed: whether the user was in the draft, the height its room folds
+  // back from, where a press of Discard asked for the fold, and where its top stood, where
+  // the draft keeps the words it shows (`KeepStill`).
   ClosedEditor: {
     focused: Schema.Boolean,
     fold: Schema.NullOr(Schema.Number),
+    top: Schema.NullOr(Schema.Number),
   },
   // The draft store's edit went, as another tab's save or an undo takes it, while the
   // user wasn't in the editor.
@@ -232,13 +235,14 @@ const DraftMessage = UiSchema.TaggedEnum({
   PressedAway: {},
   PressedEscape: {},
   // The words the save sends and the generation of the draft they come from
-  // (`attempt`); whether the user was in the draft.
+  // (`attempt`); whether the user was in the draft; where its top stood, as above.
   StartedSave: {
     text: Schema.String,
     // What the agent changed that the save leaves out, which it tells the agent.
     unmerged: Unmerged,
     attempt: Schema.String,
     focused: Schema.Boolean,
+    top: Schema.NullOr(Schema.Number),
   },
   CompletedSave: {},
   ClearedSaved: {},
@@ -685,6 +689,7 @@ const readBox = (fresh       , began       ) =>
       own,
       saved,
       focused: Boolean(host?.contains(document.activeElement)),
+      top: host && save.text === own ? host.getBoundingClientRect().top : null,
       text: save.text,
       unmerged: [...new Map(left.map((one) => [JSON.stringify(one), one])).values()],
     };
@@ -708,7 +713,8 @@ const SaveEdit = Command.make(
       const edit = draft(id, "edit");
       if (text === saved) {
         edit.clear();
-        return DraftMessage.ClosedEditor({ focused: box.focused, fold: null });
+        const { focused, top } = box;
+        return DraftMessage.ClosedEditor({ focused, fold: null, top });
       }
       if (kept && !(host && inWindow(host) && began.over === saved))
         return Component.noop;
@@ -730,7 +736,7 @@ const DiscardEdit = Command.make(
       if (text === saved) draft(id, "edit").clear();
       else draft(id, "edit").discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
-      return DraftMessage.ClosedEditor({ focused, fold });
+      return DraftMessage.ClosedEditor({ focused, fold, top: null });
     }),
 );
 
@@ -918,6 +924,23 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
   }),
 );
 
+// Keeps the draft where it stood as its editor closes on the same words. While the body
+// takes the editor's place, Safari on an iPhone lays the page out shorter for a moment, and
+// where the page ends soon after the draft it scrolls up by as much (seen on iOS 27.3).
+const KeepStill = Command.make(
+  "KeepDraftStill",
+  { args: { top: Schema.Number } },
+  ({ top }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const draft = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      const moved = draft ? draft.getBoundingClientRect().top - top : 0;
+      if (Math.abs(moved) >= 1)
+        scrollerFor(draft).scrollBy({ top: moved, behavior: "instant" });
+      return Component.noop;
+    }),
+);
+
 
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
@@ -925,7 +948,8 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
 function closeEditor(
   $           ,
   focused         ,
-  fold                                  ,
+  fold                                   = null,
+  top                = null,
 ) {
   const closed = $.evolve({
     editing: false,
@@ -936,7 +960,8 @@ function closeEditor(
     typing: false,
     fold,
   });
-  return focused ? closed.run(FocusDraft.make()) : closed;
+  const kept = top === null ? closed : closed.run(KeepStill.make({ top }));
+  return focused ? kept.run(FocusDraft.make()) : kept;
 }
 // The editor opens on `text`, with the user brought into it where the opening asks.
 // `HostDraft` adopts any matching closed-editor undo history locally as the editor mounts.
@@ -1030,9 +1055,8 @@ export const Draft = Html.component({
     },
     ReturnedEdit: ($, words) =>
       $.model.editing ? $ : openEditor($, { ...words, at: null }),
-    ClosedEditor: ($, { focused, fold }) => closeEditor($, focused, fold),
-    ClearedEdit: ($, { focused }) =>
-      $.model.editing ? closeEditor($, focused, null) : $,
+    ClosedEditor: ($, { focused, fold, top }) => closeEditor($, focused, fold, top),
+    ClearedEdit: ($, { focused }) => ($.model.editing ? closeEditor($, focused) : $),
     ChangedElsewhere: ($, { text, began }) =>
       $.model.editing ? $.evolve({ text, began, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
@@ -1044,7 +1068,7 @@ export const Draft = Html.component({
       return $.run(SaveEdit.make({ id, fresh, began, kept: text !== wrote }));
     },
     // The user is in the draft, whose key this is. Its unsent words stay for Edit.
-    PressedEscape: ($) => ($.model.editing ? closeEditor($, true, null) : $),
+    PressedEscape: ($) => ($.model.editing ? closeEditor($, true) : $),
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
         ? $.evolve({
@@ -1075,11 +1099,12 @@ export const Draft = Html.component({
       const armed = $.model.hovering && held;
       return $.model.armed === armed ? $ : $.evolve({ armed });
     },
-    StartedSave: ($, { text, unmerged, attempt, focused }) =>
+    StartedSave: ($, { text, unmerged, attempt, focused, top }) =>
       closeEditor(
         $.evolve({ submitted: text, wrote: null, failed: false, confirming: true }),
         focused,
         null,
+        top,
       ).run(
         ClearSaved.make(),
         RecordAction.make({

@@ -2009,6 +2009,8 @@ cases:
         text: "The method section now gives the three-minute run: 61% of queries hit, against 74% at five minutes."
       - kind: summary
         author: agent
+        agent: Claude
+        session: "{session}"
         thread: w1
         id: s1
         from: m2

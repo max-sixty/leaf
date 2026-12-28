@@ -11,6 +11,8 @@ session on the repository shares GitHub's runners.
 
 ## What a builder meets there
 
+- **Bun.** The machine's is older than Leaf needs, and the network refuses `bun.sh`. Before
+  setup, run `npm install -g bun@latest`.
 - **Browsers.** The network refuses Playwright's download host, so `leaf-dev setup` takes
   Chromium, Firefox and WebKit from Playwright's container image on `mcr.microsoft.com`,
   after printing Playwright's failed downloads.

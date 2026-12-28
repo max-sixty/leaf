@@ -49,9 +49,11 @@
 import {
   Atom,
   AtomRegistry,
+  Cause,
   Context,
   Effect,
   Equal,
+  Exit,
   FiberMap,
   FiberSet,
   Layer,
@@ -596,21 +598,25 @@ export class EditorSessions extends Context.Service
                   publish(session);
                 }),
               );
-              const uploaded = Effect.promise(() =>
-                Promise.allSettled(images.map((image) => uploadMedia(image))),
+              const uploaded = Effect.forEach(
+                images,
+                (image) => Effect.exit(uploadMedia(image)),
+                { concurrency: "unbounded" },
               );
               const [outcomes] = yield* Effect.all([uploaded, show], {
                 concurrency: "unbounded",
               });
               const paths = outcomes.flatMap((outcome) =>
-                outcome.status === "fulfilled" ? [outcome.value] : [],
+                Exit.isSuccess(outcome) ? [outcome.value] : [],
               );
               const refusals = outcomes.flatMap((outcome, index) => {
-                if (outcome.status === "fulfilled") return [];
+                if (Exit.isSuccess(outcome)) return [];
                 const image = images[index];
                 const name =
                   images.length > 1 && image instanceof File ? image.name : "Image";
-                return [`${name} not added — ${describeFailure(outcome.reason)}`];
+                return [
+                  `${name} not added — ${describeFailure(Cause.squash(outcome.cause))}`,
+                ];
               });
               yield* decoded(paths.map(scopedMediaUrl));
               const held = drafted(session);

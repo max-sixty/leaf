@@ -41,6 +41,7 @@ import {
 import { fieldPress } from "../drafts/helpers.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
+import { nextControl } from "../widgets/helpers.ts";
 import {
   DISCLOSED_PAGE,
   holdSelection,
@@ -1957,7 +1958,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(card).toHaveCount(0);
     await expect(page.locator("body")).toBeFocused();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(nextControl(browserName));
     // WebKit's Tab starts at the top of the page after any `blur()`.
     await expect(page.locator(browserName === "webkit" ? "#b1" : "#b2")).toBeFocused();
 

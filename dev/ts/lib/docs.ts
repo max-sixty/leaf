@@ -56,12 +56,10 @@ export const WORKED_EXAMPLES = "examples";
 
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
 const KERNEL_REGISTRY_PATH = path.join(ASSETS_DIR, "runtime", "kernel-registry.json");
-const SERVED_SCHEMA_SOURCE = path.join(
-  REPO_ROOT,
-  "server",
-  "serving",
-  "served-state.ts",
-);
+const SERVED_SCHEMA_SOURCES = [
+  path.join(REPO_ROOT, "server", "serving", "served-state.ts"),
+  path.join(REPO_ROOT, "server", "records", "served-readings.ts"),
+];
 const INTERACTION_SCHEMA_PATH = path.join(
   REPO_ROOT,
   "server",
@@ -889,7 +887,7 @@ export const productDocInputs = (source: string): Array<string> => {
     ...examples,
     ...(hasComposed || hasPackaged ? registries() : []),
     ...(hasSchemas
-      ? [SERVED_SCHEMA_SOURCE, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
+      ? [...SERVED_SCHEMA_SOURCES, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
       : []),
     ...(hasQuoted ? promptReferences() : []),
   ];

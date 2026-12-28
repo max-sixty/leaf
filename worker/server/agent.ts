@@ -430,7 +430,7 @@ type AppServerRpcError =
   | WebSocketError
   | WebSocketTimeoutError;
 
-type HostedAgentError =
+export type HostedAgentError =
   | ThreadFailureError
   | ServerChangingError
   | AppServerRpcError

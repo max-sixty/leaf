@@ -27,12 +27,13 @@
  * published through `WidgetOutput` (`filesOf`, `textOf`). A reveal of a
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
- * no log; a reload opens the one its address names, else the first. Each file keeps
- * its own text, selection, history and scroll while another is open, and leaving a
- * file, or the words, saves what it holds at once, since a version that waited for the
- * reader to leave may take the editor out. A file the reader has left settles its
- * requests as the open one does; a failure or conflict there is announced by the file's
- * name and stands in the status when it is opened.
+ * no log; a reload opens the one its address names, else the first, and puts the reader
+ * back at their caret and scroll where it was open as the page went away (`Place`).
+ * Each file keeps its own text, selection, history and scroll while another is open,
+ * and leaving a file, or the words, saves what it holds at once, since a version that
+ * waited for the reader to leave may take the editor out. A file the reader has left
+ * settles its requests as the open one does; a failure or conflict there is announced by
+ * the file's name and stands in the status when it is opened.
  *
  * Autosave serializes snapshots, retaining later typing while each receipt adopts
  * exactly the submitted snapshot. A clean editor follows external revisions through
@@ -41,11 +42,12 @@
  * while the reader types in another meets no conflict however the two requests
  * interleave. A line both changed keeps the draft's words and stands as a conflict, which
  * is that line's alone: every other goes on saving, and a choice settles only the lines
- * in conflict. Either way the version taken in starts the file's undo history
- * afresh, open or kept (editor.js, `writeFromElsewhere`), and the lines it changed stay
- * marked until the next such version or the reader's edit of them (editor.js,
- * `written`), so a reader whose file an agent edited sees where; a file's first reading
- * marks nothing. The editor reads the open file when it connects, when the tab is shown
+ * in conflict. Either way Undo goes on taking back the reader's own typing, and where
+ * the version changed a line of it, brings that line back first (editor.js,
+ * `writeFromElsewhere`). The lines the version changed stay marked until the next such
+ * version or the reader's edit of them (editor.js, `written`), so a reader whose file
+ * an agent edited sees where; a file's first reading marks nothing.
+ * The editor reads the open file when it connects, when the tab is shown
  * again, when the reader opens it and when the page's state stamps its binding anew
  * (`boundFile().run`). A read asked for while another request on that file is in flight
  * stays owed until a later read or save covers it. A file whose last request failed
@@ -83,6 +85,7 @@
  */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -107,6 +110,7 @@ import {
   defineWidget,
   type DrawnKeys,
   drawRoot,
+  Kept as KeptInTab,
   ReadFile,
   SaveFile,
   WidgetOutput,
@@ -124,7 +128,13 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
+import {
+  createEditor,
+  followKept,
+  mergeFileText,
+  type KeptFile,
+  type Place,
+} from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -958,11 +968,14 @@ const BindEditor = Mount.makeStream(
       jump: Schema.NullOr(Jump),
       ready: Schema.Boolean,
       returned: Model.fields.returned,
+      id: Props.fields.id,
+      scope: Props.fields.scope,
     },
   },
   (node: HTMLElement, args, changes) =>
-    Stream.callback<Msg>((queue) =>
+    Stream.callback<Msg, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
         const view = node.closest("[data-lf-address]");
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const kept = new Map<string, KeptFile>();
@@ -975,6 +988,24 @@ const BindEditor = Mount.makeStream(
           readOnly: args.readOnly,
           onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
         });
+        // Where the reader was in the file open as the page went away, for the next page to
+        // put them back once it has read that file.
+        const { id = "", scope } = args;
+        const placeAtom = KeptInTab.family({ id, name: "place", scope });
+        let place = registry.get(placeAtom) as
+          | (Place & { binding: string })
+          | undefined;
+        const arrive = ({ binding, ready }: typeof args) => {
+          if (!ready || place?.binding !== binding) return;
+          editor.place = place;
+          place = undefined;
+        };
+        const leave = () => {
+          const { binding, ready } = current;
+          if (ready) registry.set(placeAtom, { binding, ...editor.place });
+        };
+        window.addEventListener("pagehide", leave);
+        arrive(args);
         for (const [binding, recovery] of Object.entries(args.adoptions)) {
           if (binding !== args.binding) kept.set(binding, editor.keep(recovery.text));
         }
@@ -992,6 +1023,7 @@ const BindEditor = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            window.removeEventListener("pagehide", leave);
             stopLanding();
             editor.destroy();
           }),
@@ -1003,8 +1035,7 @@ const BindEditor = Mount.makeStream(
             if (current.binding !== shown) {
               kept.set(current.binding, editor.suspend());
               editor.resume(
-                kept.get(shown) ?? null,
-                next.adoptions[shown]?.text ?? "",
+                kept.get(shown) ?? editor.keep(next.adoptions[shown]?.text ?? ""),
                 next.name,
               );
               kept.delete(shown);
@@ -1022,6 +1053,7 @@ const BindEditor = Mount.makeStream(
                 }
               }
             }
+            arrive(next);
             editor.keys = next.keys;
             editor.readOnly = next.readOnly;
             editor.placeholder = next.placeholder;
@@ -1253,7 +1285,10 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .on("focusout", Msg.Rested({ binding: open.binding, generation }))
           .onMount(
             BindEditor({
-              keys: keys.field,
+              // Named, so a reload puts the reader back in the same file's text.
+              keys: { ...keys.field, "data-lf-carry": open.binding },
+              id: props.id,
+              scope: props.scope,
               binding: open.binding,
               name,
               adoptions: model.adoptions,

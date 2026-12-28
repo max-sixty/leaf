@@ -229,14 +229,19 @@ export const writeFileDurable = Effect.fnUntraced(function* (
  * place in order and `fsync(2)` the target directories, so a reader sees a whole
  * file and a failed write changes none. A symlink is replaced itself, never what it
  * leads to: a caller that means the other file resolves the path. Newly created files
- * receive mode `0o600`, and an existing file keeps its mode.
+ * receive mode `0o600`, and an existing file keeps its mode. `check` runs between the
+ * two, so a caller can refuse on what the targets hold as they are about to go.
  */
-export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
+export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* <
+  E = never,
+  R = never,
+>(
   writes: ReadonlyArray<FileWrite>,
+  check: Effect.Effect<void, E, R> = Effect.void,
 ): Effect.fn.Return<
   void,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | Scope.Scope
+  PlatformError.PlatformError | E,
+  FileSystem.FileSystem | Path.Path | Scope.Scope | R
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -258,6 +263,7 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
       return { tmp, target: path };
     }),
   );
+  yield* check;
   yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {
     discard: true,
   });

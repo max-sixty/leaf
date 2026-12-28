@@ -5,17 +5,18 @@
    the next: `unfold`, until it finds no fold left, then `refold`, then `document`,
    which writes the file.
 
-   A fold is a closed <details> or an element `hidden="until-found"`, and the file's
-   reader can still open one: a <details> by its summary, the other by the browser's
-   find-in-page. So the file holds what each fold draws once open, such as a collapsed
-   diff file's lines. Unfolding sets the fold's own state and fires no `beforematch`, so
-   no widget moves its selection.
+   A fold is a closed <details>, which the file's reader can still open by its summary.
+   So the file holds what each fold draws once open, such as a collapsed diff file's
+   lines.
    Refolding puts each fold back as it was, gives the page the file's layout, and lets the
    page answer, so a control that shows whether folds are open, such as a diff's
    expand-all, says what it said.
 
    A view an author wrote that isn't shown, such as an unopened tab or a deck's later
-   card, is plain `hidden`, and only a script opens it. So the file shows every view, and
+   card, is plain `hidden`, and only a script opens it. What a widget folds until it is
+   found, such as the files a diff leaves to its navigator, opens to the browser's
+   find-in-page, but nothing in the file says it is there. So `unfold` finds each of
+   those in turn, and the file shows both, and
    reads as a page the runtime can't run in does (`fault`, prepaint.ts): the root isn't
    marked interactive, and each sheet lays its widget out as it does there, the views one
    after another under their names and a gloss's explanation beside its phrase. What
@@ -81,11 +82,11 @@
   // once, so a widget that closes one again doesn't send `unfold` round for ever, and
   // the state put back is the page's, wherever opening one fold closed another, as a
   // named <details> group does.
-  /** @type {Map<Element, {open: boolean, hidden: string | null}>} */
+  /** @type {Map<HTMLDetailsElement, boolean>} */
   const folds = new Map();
-  // Every view an author wrote, which `unfold` opens so that it draws what it holds. It is
-  // seen once, as a fold is. The page's scripts run until the file is written, so
-  // `serialize` opens each again, whatever shut it.
+  // Every view an author wrote and every box folded until found, which `unfold` opens so
+  // that it draws what it holds. Each is seen once, as a fold is. The page's scripts run
+  // until the file is written, so `serialize` opens each again, whatever shut it.
   /** @type {Set<Element>} */
   const views = new Set();
   /** @param {Element} view */
@@ -103,18 +104,18 @@
         if (view.hasAttribute("hidden")) opened++;
         openView(view);
       }
-      for (const fold of tree.querySelectorAll('details, [hidden="until-found"]')) {
+      for (const fold of tree.querySelectorAll("details")) {
         if (folds.has(fold)) continue;
-        const open = fold instanceof HTMLDetailsElement && fold.open;
-        folds.set(fold, { open, hidden: fold.getAttribute("hidden") });
-        if (fold instanceof HTMLDetailsElement && !open) {
-          fold.open = true;
-          opened++;
-        }
-        if (fold.getAttribute("hidden") === "until-found") {
-          fold.removeAttribute("hidden");
-          opened++;
-        }
+        folds.set(fold, fold.open);
+        if (!fold.open) opened++;
+        fold.open = true;
+      }
+      for (const found of tree.querySelectorAll('[hidden="until-found"]')) {
+        if (views.has(found) || opened) continue;
+        views.add(found);
+        found.dispatchEvent(new Event("beforematch", { bubbles: true }));
+        openView(found);
+        opened++;
       }
     }
     await nextRendering();
@@ -124,11 +125,7 @@
   // view holder draws to open one of its views.
   const IDLE = "lf-icon, [data-lf-views] > [data-lf-offer]";
   async function refold() {
-    for (const [fold, { open, hidden }] of folds) {
-      if (fold instanceof HTMLDetailsElement) fold.open = open;
-      if (hidden === null) fold.removeAttribute("hidden");
-      else fold.setAttribute("hidden", hidden);
-    }
+    for (const [fold, open] of folds) fold.open = open;
     // The page takes the file's layout here, so what measures itself, such as a chart or a
     // contents map, settles in it before `document` reads the page. A page that started
     // after reporting an error keeps `data-lf-startup-error`, which without the mark would

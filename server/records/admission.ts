@@ -16,6 +16,7 @@ import {
   Predicate,
   Result,
 } from "effect";
+import { matchesWhen } from "../../browser/runtime/lib/declared-fact";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
   DATA_SOURCE_RECORD,
@@ -47,7 +48,6 @@ import {
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
-  matchesWhen,
   stateDefinition,
   stateSpecs,
   verbWriter,

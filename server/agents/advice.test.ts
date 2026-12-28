@@ -41,11 +41,16 @@ const makePage = (main: string, packages: ReadonlyArray<string> = []) =>
           XDG_STATE_HOME: pathService.join(dir, "state"),
           CLAUDE_CODE_SESSION_ID: "advice-1",
           CLAUDE_PID: String(process.pid),
+          // What a check says of the source takes no drawing, so none waits for a browser.
+          LEAF_BROWSER_EXECUTABLE: pathService.join(dir, "no-browser"),
         },
       }).pipe(
         Effect.map(({ exitCode, stdout, stderr }): Told => {
           assert.strictEqual(exitCode, 0, stderr || stdout);
-          return JSON.parse(stdout);
+          const told: Told = JSON.parse(stdout);
+          if (told.findings === undefined) return told;
+          const findings = told.findings.filter(({ code }) => code !== "no-browser");
+          return { ...told, findings };
         }),
         Effect.scoped,
       );

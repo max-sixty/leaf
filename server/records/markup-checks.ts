@@ -14,17 +14,17 @@ import {
   Result,
 } from "effect";
 import type * as parse5 from "parse5";
+import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
   type AuthoringNode,
   GLOBAL_ATTRIBUTES_RE,
-  HEADINGS,
   type HtmlElement,
   type HtmlNode,
   type LfElementRecord,
-  SECTION_TAGS,
   type SourceDocument,
   elementAttrs,
   isHtmlElement,
@@ -44,7 +44,6 @@ import {
   bodyIsData,
   composedElements,
   elementDeclaration,
-  holdsFor,
   isElementName,
   parseRegistryDeclarations,
   retirementSlots,
@@ -255,7 +254,11 @@ const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
 ]);
 // Naming one of these names most of the page.
 const SECTIONING_TAGS: ReadonlySet<string> = new Set([...SECTION_TAGS, "main", "body"]);
-const NAMING_TAGS: ReadonlySet<string> = new Set([...HEADINGS, "hgroup", "figcaption"]);
+const NAMING_TAGS: ReadonlySet<string> = new Set([
+  ...HEADING_TAGS,
+  "hgroup",
+  "figcaption",
+]);
 const UNDRAWN_TAGS: ReadonlySet<string> = new Set([
   "script",
   "source",
@@ -304,7 +307,7 @@ export const unpointableBlocks = (document: SourceDocument): Array<CheckFinding>
     let lone = !(
       section &&
       opens !== undefined &&
-      (HEADINGS.has(opens.tagName) || opens.tagName === "hgroup") &&
+      (HEADING_TAGS.has(opens.tagName) || opens.tagName === "hgroup") &&
       !idOf(opens)
     );
     let inside = element;

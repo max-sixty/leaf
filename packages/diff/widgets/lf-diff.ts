@@ -775,6 +775,9 @@ type Gap = {
 const hunkBoundary = (start: number, count: number) =>
   count === 0 ? start : start - 1;
 
+// An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
+const hiddenLines = (count: number) => `${count} more line${count === 1 ? "" : "s"}`;
+
 function fileGaps({ isPartial, hunks, deletionLines }: FileDiffMetadata): Gap[] {
   const tail = hunks.at(-1);
   if (isPartial || !tail) return [];
@@ -1127,6 +1130,17 @@ function drawRows(
           down: hunk.expandable.down,
           chunked: hunk.expandable.chunked && hunk.lines > EXPAND_CHUNK,
           attrs,
+        });
+        continue;
+      }
+      if (hunk) {
+        rows.push({
+          kind: "chrome",
+          attrs,
+          html: hastToHtml(node.children).replace(
+            hastText(node.children),
+            hiddenLines(hunk.lines),
+          ),
         });
         continue;
       }
@@ -2304,8 +2318,7 @@ const listed = (text: string) => (text ? text.split("\n") : []);
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
 function separatorRow(h: H, row: SeparatorRow, path: string) {
-  // An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
-  const count = `${row.lines} more line${row.lines === 1 ? "" : "s"}`;
+  const count = hiddenLines(row.lines);
   const expand = (
     direction: ExpansionDirections,
     start: number,

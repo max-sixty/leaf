@@ -58,7 +58,6 @@ import {
   startHolds,
   takesInput,
   turnOpen,
-  unreadOpenThreads,
   viewThreadLeading,
   workLists,
   workState,
@@ -1078,9 +1077,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
         ...on("user"),
       }),
     ).toBe("questions");
-    expect(unreadOpenThreads([{ resolved: null, unread: { m1: "v1" } }])).toHaveLength(
-      1,
-    );
   });
 
   test("reconciled main behaviors: unsent tracks only changes since last whole-widget send (#11299), and eventFacts carries withdrawn + empty picked (#11309)", () => {

@@ -16,12 +16,13 @@ import {
   reactionsAt,
   readThreadRecords,
 } from "../../browser/runtime/state/thread/model.js";
-import { isTurnEvent, turnMessage } from "../../browser/runtime/state/pending/model.js";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings.js";
+import { isTurnEvent } from "../../browser/runtime/state/pending/model.js";
 import { threadReading } from "../../browser/runtime/records/thread/thread-card.js";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 
-// The user's turns, which `exchange` and `turnMessage` (server/records/threads.ts) read
-// off the log by the same cases (`tests/turn_cases.json`).
+// The user's turns, which `exchange` (server/records/threads.ts) reads off the log by
+// the same cases (`tests/turn_cases.json`).
 const TURN_CASES = JSON.parse(
   readFileSync(new URL("../turn_cases.json", import.meta.url), "utf8"),
 );

@@ -519,7 +519,8 @@ function settleActionWords(
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over)) giveBackWords(ctx, text, { over });
+    else if (!moveEditOver(ctx, { id: text }, over))
+      giveBackWords(ctx, text, { over, undone: text });
     return;
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
@@ -988,10 +989,11 @@ const unsentLayer = (show                                             , post    
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {
-                line: true,
+                stays: true,
                 press: {
                   action: "show",
                   command: null,
+                  anywhere: true,
                   stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
                   // The error then waits in the menu, as one the user has come to.
                   run: () => {

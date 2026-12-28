@@ -25,7 +25,7 @@ import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, type Obj, withDir } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdWait, watchBetweenTurns } from "../agents/watch";
-import { runProcess } from "../commands/cli-test-helpers";
+import { runMainCli } from "../commands/cli-test-helpers";
 import {
   cmdPageState,
   type WholePageState,
@@ -54,7 +54,6 @@ import { formatRenderFinding } from "../render/format-finding";
 import { readData } from "../source/data";
 import { LAYER_FILE, readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
-import { launcher } from "../storage/files";
 import { readAndTell, type RenderPass, startHandoverPass, untold } from "./handover";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
@@ -866,10 +865,8 @@ describe("serving/handover-pass contracts", () => {
 
         return Effect.gen(function* () {
           const sessions = yield* Sessions;
-          const leafBin = yield* launcher();
           const pg = yield* setupClaimed(p.join(dir, "pg"));
-          const runLeafCmd = (args: ReadonlyArray<string>) =>
-            runProcess(leafBin, args, { env });
+          const runLeafCmd = (args: ReadonlyArray<string>) => runMainCli(args, { env });
 
           yield* sessions.promptTurn("s1");
           yield* fs.writeFileString(p.join(pg, "index.html"), unmarkable);

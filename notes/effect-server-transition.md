@@ -260,10 +260,9 @@ one-time verification rather than a standing CI test in `test:server`.
   `test_playwright_trace_import.py`), and non-browser `tests/journeys/` run on Node /
   Bun Vitest; `tests/smoke/` runs on Playwright (`--project=smoke`, unconditionally on
   pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
-  `tests/browser/` is retired, and `tests/journeys/` is down to the files under step 1
-  below; non-browser CLI fixture and package-quality sweeps run in
-  `dev/ts/lib/product-sweeps.test.ts` (`pnpm run test:dev`, daily `dev-tests`);
-  `leaf-dev suite profile` reads Playwright JSON timing/budget reports alongside pytest
+  `tests/browser/` and `tests/journeys/` are retired; non-browser CLI fixture and
+  package-quality sweeps run in `dev/ts/lib/product-sweeps.test.ts`
+  (`pnpm run test:dev`, daily `dev-tests`); `leaf-dev suite profile` reads Playwright JSON timing/budget reports alongside pytest
   JUnit reports.
 - `dev/ts/` replaces Python for every `leaf-dev` command except `setup` and `eval`,
   driving Playwright through plain-promise functions that `tryAsync`
@@ -295,25 +294,18 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### Remaining order
 
-1. **Land the last `tests/journeys/` batches:** Controls, Chrome and Rings (`#12247`),
-   and `test_render_commands.py`. Before writing any TypeScript, classify every Python test in
-   a PR **Triage Ledger** as drop, already covered by a named test, lower tier
-   (`tests/runtime/`), merged into its existing `browser/` sibling (measured `< 8 s`), or
-   `journeys/` only when measured `>= 8 s` or needing network; a batch that drops nothing
-   must say why. Never add inline `bun -e` scripts or literal short timeouts. When the
-   Python tests end, retire `tests/model/test_chrome_contracts.py`,
-   `tests/model/test_suite_source.py`, `tests/conftest.py`'s `LEAF_COMMAND` wiring,
-   `tests/render_harness.py`, `tests/interact_support.py`, and the generated
-   `tests/in_page/*.py` stubs together.
+1. **Retire the Python test stack:** no Python journeys remain. Retire
+   `tests/model/test_chrome_contracts.py`, `tests/model/test_suite_source.py`,
+   `tests/conftest.py`'s `LEAF_COMMAND` wiring, `tests/render_harness.py`,
+   `tests/interact_support.py`, and the generated `tests/in_page/*.py` stubs together.
 2. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
    six-hour cap. Linux `test` stays unsharded (`#10576`).
 3. **Unify the readiness driver:** extract one plain-promise driver from
    `server/render/probes.ts`, wrapped once at the render-check boundary, so
    `dev/ts/lib/browser.ts` and `tests/e2e/harness/waits.ts` share it. Keep the "still
    asking for a paint" diagnostic and the five-minute stall limit. In the same harness
-   work, consolidate the duplicate focus-ring readers (`dev/ts/lib/rings.ts`,
-   `tests/e2e/harness/rings.ts`), and stop `tests/e2e/browser/widgets/helpers.ts` from
-   re-exporting `widgetFixture` through `startup/helpers.ts`.
+   work, stop `tests/e2e/browser/widgets/helpers.ts` from re-exporting `widgetFixture`
+   through `startup/helpers.ts`.
 4. **Move the four inline `bun -e` scripts onto typed `tests/e2e/leaf-host/`
    operations:** `PREPARE_AUTHORED_SCRIPT` (`harness/serve.ts`), `takeWaitLease`
    (`browser/startup/helpers.ts`), `COMPOSE_DOCS_TS` (`browser/widgets/contents.spec.ts`),

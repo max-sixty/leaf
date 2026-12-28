@@ -1,4 +1,5 @@
-/* Compiled from focus_rings.ts by build/typescript.mjs; edit that file. */ /* Browser focus evidence, which rings.py and the ring tests read. The exports share one
+/* Compiled from focus_rings.ts by build/typescript.mjs; edit that file. */ /* Browser focus evidence, which the ring reader
+   (`tests/e2e/harness/ring-reader.ts`) and the ring tests read. The exports share one
    reading of focus, resolved ink, and ring paint. */
 // `ringsDrawn` measures with shownBand, rather than another reading of what a box clips
 // to. Its own comment carries why: page check --render imports it so the band a
@@ -175,12 +176,9 @@ function ringSwatch() {
   return { ringInk, mixed, markInk };
 }
 
-// Which rule drew a ring is the browser's answer, not the page's: the readings below
-// decide from the paint that a box wears the band, and leave the boxes here for
-// `ring_rules` (rings.py), which asks the DevTools protocol which matched
-// rule won the outline or shadow. A page script cannot hand an element to the protocol
-// by value, so each reading leaves its boxes on this one global, in the order of the
-// answers it returns, and the Python side takes them off again.
+// A page script can't measure a pseudo-element's box or hand an element to the DevTools
+// protocol, which can, so the boxes wait on this one global, in the order of the answers
+// `ringCandidates` returns, until the reader has measured them.
 function stash(boxes           ) {
   Object.assign(window, { __lfRingBoxes: boxes });
 }
@@ -245,12 +243,8 @@ export function ringCandidates()                                         {
       cs.outlineColor === ringInk) ||
     hereShadow(cs) > 0;
   // Every box painting the ring, read off the composed page. Whether a ring is there is
-  // what the paint says, so this asks the paint; which rule drew it is the protocol's
-  // answer, taken after (`ring_rules`).
-  //
-  // An annotated source can also carry an authored contour in the same ink.
-  // The rule reading keeps that contour out unless a ring rule or actual focus
-  // claims it. A subordinate 1.5px bracketed reference mark is excluded below (`isReferenceMark`).
+  // what the paint says, so this asks the paint. An authored contour in the same ink and
+  // width counts as one. A subordinate 1.5px bracketed reference mark is excluded below (`isReferenceMark`).
   //
   // The focused element joins them whatever paints its outline, since a visible ring
   // cut in half is a fault whoever drew it.
@@ -1060,7 +1054,7 @@ export function newStop()                           {
 // `color-mix` resolves into a different space than a plain token does, so the ring's
 // `rgb(...)` and the shadow's `color(srgb ...)` are the same colour written two ways and
 // each needs the browser to say so.
-export function seenStop()                                                         {
+export function seenStop()                {
   const e = deepFocus();
   if (!e) return null;
   const { ringInk, mixed } = ringSwatch();
@@ -1073,16 +1067,11 @@ export function seenStop()                                                      
   // pinned reply row, a code block's host over its sticky notes. It answers under the
   // same rule as an ancestor's outline.
   //
-  // Off the stop itself, a ring answers only where the rule that drew it draws with
-  // the ring's token. Every ancestor on this chain contains the focus by construction,
-  // so containing it says nothing; what separates a ring drawn because the user is here
-  // from an authored contour is that the layer's focus rules draw the token.
-  // Which rule drew a box's ring is the protocol's answer (`seen_stop`), so the boxes that
-  // need it are left for it and returned beside what to say if none of them does.
-  const carriers                                = [];
+  // Off the stop itself, only the layer's own band answers, since an ancestor contains
+  // the focus whatever contour it draws.
   const overlaid = (el         ) => {
     const cs = getComputedStyle(el, "::after");
-    if (cs.content !== "none" && ringed(cs)) carriers.push([el, "after"]);
+    return cs.content !== "none" && ringed(cs);
   };
   // The stop's own outline shows where the keyboard is in any visible ink: an
   // author's outline replaces Leaf's ring as it replaces the browser's
@@ -1094,8 +1083,7 @@ export function seenStop()                                                      
     !clear(cs.outlineColor)
   )
     return null;
-  if (shadowBand(cs, ringInk, mixed) > 0) return null;
-  overlaid(e);
+  if (shadowBand(cs, ringInk, mixed) > 0 || overlaid(e)) return null;
   // The target painter's focus state names the current keyboard carrier even
   // when its source has no id, and so does a focused stop's proxy ring round what it
   // stands for (`carriesFocus`). Each box draws it as its own outline. The painter's
@@ -1108,28 +1096,24 @@ export function seenStop()                                                      
       box.checkVisibility({ visibilityProperty: true }) &&
       ringed(getComputedStyle(box))
     )
-      carriers.push([box, null]);
+      return null;
   // Tabs draw focus on their label inside the larger hit target, and a drawing's part on
   // the contour of a shape in it.
   for (const child of e.querySelectorAll("*"))
     if (child.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
       const style = getComputedStyle(child);
-      if (ringed(style)) carriers.push([child, null]);
-      else if (child instanceof SVGGeometryElement && style.stroke === ringInk)
-        carriers.push([child, null, "stroke"]);
-      overlaid(child);
+      if (ringed(style) || overlaid(child)) return null;
+      if (child instanceof SVGGeometryElement && style.stroke === ringInk) return null;
     }
   for (let el = renderedParent(e); el; el = renderedParent(el)) {
     const up = getComputedStyle(el);
-    if (up.outlineStyle === "auto") return null;
-    if (ringed(up)) carriers.push([el, null]);
-    overlaid(el);
+    if (up.outlineStyle === "auto" || ringed(up) || overlaid(el)) return null;
   }
   const cls =
     typeof e.className === "string" && e.className.trim()
       ? "." + e.className.trim().split(/\s+/).join(".")
       : "";
-  const lost =
+  return (
     e.tagName.toLowerCase() +
     (e.id ? "#" + e.id : "") +
     cls +
@@ -1137,10 +1121,6 @@ export function seenStop()                                                      
     cs.outlineStyle +
     ", shadow " +
     cs.boxShadow +
-    "]";
-  stash(carriers.map(([el]) => el));
-  return {
-    lost,
-    carriers: carriers.map(([, pseudo, carrier = "outline"]) => [pseudo, carrier]),
-  };
+    "]"
+  );
 }

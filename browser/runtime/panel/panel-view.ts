@@ -115,7 +115,7 @@ import {
 } from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { panelNodes, standIcon, standView } from "./panel-nodes.js";
+import { PANEL_SCOPE, panelNodes, standIcon, standView } from "./panel-nodes.js";
 import { standsFor } from "../dom/press.js";
 import { declareView } from "./thread.js";
 import { StandPageBox } from "./field.js";
@@ -452,47 +452,46 @@ const fieldBox = (
             : null,
         );
 };
-// The newer page that waits for the user while the field can't say it (field.ts,
-// `covered`), in the field's own words and with its press beside them: among an open
-// thread's facts on its head line, and with no view open on a line over the words, away
-// from Send. Neither moves a word the user reads or writes. Rejected: the line over the
-// words with a view open too, whose room came out of the view, so the messages being
-// read jumped by its height as the news came. A list has no room for it in its lines, and
-// says nothing until it closes.
-const readyLine = (h: H, ready: string) =>
-  h.span
-    .key("ready")
-    .class("lf-fp-ready")
-    .children(
-      h.span.attr("data-lf-voice", "leaf").children(ready),
-      linePress(h, "open-latest", FloatingPanelMessage.PressedReady()),
-    );
-// An error the panel says over the field's words (transport/errors.js, `lineError`),
-// whose words go where its press does.
-const errorLine = (
-  h: H,
-  { id, words, action }: { id: number; words: string; action: string | null },
-) =>
-  h.span
-    .key("error")
-    .class("lf-fp-ready lf-fp-error-line")
-    .children(
-      h.span
-        .attr("data-lf-voice", "leaf")
-        .on("click", FloatingPanelMessage.PressedError({ id }))
-        .children(words),
-      action && linePress(h, action, FloatingPanelMessage.PressedError({ id })),
-    );
-const linePress = (h: H, action: string, pressed: FloatingPanelMessage) =>
-  actionPress(h, "inline", "lf-compose-press", undefined, { key: action }, (press) =>
-    press
-      .attr("data-lf-control", "")
-      .attr("tabindex", "-1")
-      .on("mousedown", () => undefined, keepsFocus)
+const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
+  if (peek === null) return [];
+  if (peek.kind === "notice")
+    return peek.opens
+      ? h.button
+          .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+          .attr("data-lf-bare", "")
+          .on("click", FloatingPanelMessage.PressedNotice())
+          .children(statusNodes(h, peek.words))
+      : statusNodes(h, peek.words);
+  const pressed =
+    peek.kind === "ready"
+      ? FloatingPanelMessage.PressedReady()
+      : FloatingPanelMessage.PressedError({ id: peek.id });
+  const action = peek.kind === "ready" ? "open-latest" : peek.action;
+  return [
+    h.span
+      .key("words")
+      .attr("data-lf-voice", "leaf")
       .on("click", pressed)
-      .onMount(StandsWhereTheUserIs({}))
-      .children(actionName(action)),
-  );
+      .children(peek.words),
+    action
+      ? actionPress(
+          h,
+          "inline",
+          "lf-compose-press",
+          undefined,
+          { key: action },
+          (press) =>
+            press
+              .attr("data-lf-control", "")
+              .attr("tabindex", "-1")
+              .on("mousedown", () => undefined, keepsFocus)
+              .on("click", pressed)
+              .onMount(StandsWhereTheUserIs({}))
+              .children(actionName(action)),
+        )
+      : null,
+  ];
+};
 const SayResolved = Command.make(
   "FloatingPanel.sayResolved",
   { args: { thread: Schema.String } },
@@ -507,7 +506,6 @@ const WALK_ROWS: readonly KeyRow[] = walkKeys({
   id: "panel.floating.rows",
   noun: "Row",
 });
-const PANEL_SCOPE = "panel";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live: boolean): KeyRow["does"] => (live ? "runs" : "unavailable");
 // Versions' rows the digits show, 1 to 9, in their order.
@@ -869,7 +867,6 @@ const headView = (
   thread: OpenThread,
   expanded: boolean,
   closes: boolean,
-  ready: string | null,
 ) => {
   const { onPage = null, controls = null } = thread ?? {};
   return [
@@ -901,7 +898,6 @@ const headView = (
                       key: `news:${thread.key}`,
                     })
                   : null,
-                ready ? readyLine(h, ready) : null,
               )
           : null,
       ),
@@ -2067,7 +2063,6 @@ export const FloatingPanelView = (
                                   props.thread,
                                   expanded,
                                   controls === null,
-                                  boxes?.ready ?? null,
                                 )
                               : [],
                             props.joinedNotice
@@ -2095,8 +2090,6 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
-                      boxes?.error ? errorLine(h, boxes.error) : null,
-                      boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")
                         .class("lf-fp-field")
@@ -2199,17 +2192,8 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .children(
-              peek === null
-                ? []
-                : peek.opens
-                  ? h.button
-                      .attrs(pressAttributes("inline", "lf-fp-peek-press"))
-                      .attr("data-lf-bare", "")
-                      .on("click", FloatingPanelMessage.PressedNotice())
-                      .children(statusNodes(h, peek.words))
-                  : statusNodes(h, peek.words),
-            ),
+            .attr("data-lf-kind", peek?.kind ?? undefined)
+            .children(peekContent(h, peek)),
           actionPress(
             h,
             "mark",

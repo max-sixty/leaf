@@ -419,9 +419,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* Where nothing is unread, the icon and a thread's margin entry wear it in a faint grey
-   for an unsent draft (panel/icon-press.js, `marks`;
-   features/annotation-inventory.js; tokens.css, `--lf-faint`). */
+/* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
+   a standalone margin-rail draft, or a widget's Thread button) wear it in a faint grey
+   (panel/icon-press.js, `marks`; features/margin-model.js, `hasDrafts`; tokens.css,
+   `--lf-faint`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-faint);
 }
@@ -1715,24 +1716,18 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-border);
   }
 }
-/* A draft's entry, words the user wrote here and hasn't sent (the `draft` kind,
-   base/contribution-model.js), draws its symbol in the muted grey, in the rail and as a
-   pin, so it reads apart from a thread's entry in the thread's colour. The user chose
-   the grey over a dashed contour. It stands a step further from the ground than the
-   Questions mark's dot for a draft (`--lf-faint`), since a press's symbol needs the muted
-   ink to read as one. */
-.lf-margin-face[data-lf-kinds="draft"] {
-  --lf-entry-ink: var(--lf-muted);
-}
-/* A press that starts a thread wears the same bubble as a thread's or a draft's mark, so
-   it draws it in the faint grey, and takes its face's own ink under the pointer. A
-   widget's Thread button (`ThreadMark`, threads.ts) has a kind once a thread or a draft
-   is there, and its shared hover and focus rules above outrank this one. The user chose
-   the faint bubble over the muted grey, which looks the same as a draft's, and over a
+/* A press that starts a thread draws its bubble in the faint grey, taking stronger ink
+   under a pointer or focus. While its empty comment box stands open
+   (`aria-expanded="true"`), `--lf-entry-ink` keeps the bubble faint even under the
+   pointer that opened it until a draft (`data-lf-kinds="draft"`) lets the disclosure
+   rule's standing ink apply. The user chose the faint bubble over muted grey and over a
    plus in the bubble. */
 .lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds]),
 .lf-symbol-action:has(> [data-lf-symbol="comment"]) {
   color: var(--lf-faint);
+}
+.lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds])[aria-expanded="true"] {
+  --lf-entry-ink: var(--lf-faint);
 }
 @media (hover: hover) {
   .lf-symbol-action:has(> [data-lf-symbol="comment"]):hover {

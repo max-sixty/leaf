@@ -87,9 +87,6 @@ const conversationTurns = (thread: FoldedThread): Array<FoldedMessage> =>
 export const exchange = (thread: FoldedThread): Array<FoldedMessage | FoldedEdit> =>
   [...conversationTurns(thread), ...thread.edits].sort((a, b) => a.seq - b.seq);
 
-export const turnMessage = (turn: EventRecord): string =>
-  turn.kind === "edit" ? turn.message : turn.id;
-
 /** Current content-version id of a folded message: its latest edit id, else its own. */
 export const contentVersion = (message: FoldedMessage): string =>
   message.edited?.id ?? message.id;

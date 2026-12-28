@@ -38,7 +38,8 @@ Checks: `tests/write_watch.js` fails a write that changes nothing, and
 
 ### The library of shared web code
 
-`lib/` holds the web code that packages share with one another or with the runtime:
+`lib/` holds the web code that packages share with one another or with the runtime, and
+the rules the server shares with the browser ("Facts both runtimes know"):
 code that keeps none of the page's state and calls nothing of Leaf's. A function that
 reads the page's state, the registry or anything else Leaf composes is not library
 code; it stays in its owner behind `widget-api.js`, which gains a name only as
@@ -101,9 +102,15 @@ change that creates an owner adds its row.
 A fact the server and the browser both use has one home. One runtime owns it and sends
 it to the other as data, as the server sends its state in `/api/state`, whose type the
 build generates from `../../server/serving/served-state.ts`; or the kernel
-registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`). An
-algorithm both runtimes run shares a case file (`tests/*_cases.json`). A parity fixture,
-or a test that scans one language's source for the other's names, is the last resort.
+registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`).
+
+A rule both runtimes apply is one pure module in `lib/` that each imports, as
+`lib/rank.ts` and `lib/markdown-dialect.ts` are, with no DOM, `/vendor/`, Node, Bun or
+Effect import. Where the two hold the same material in different forms, the module takes
+a small reader of the form, as `lib/element-title.ts` does. Share a case file
+(`tests/*_cases.json`) only for what a module can't hold: a reading that depends on the
+live DOM, such as quote search, or one the browser makes of an unsent gesture and the
+server of its log.
 
 ## Startup and presentation
 

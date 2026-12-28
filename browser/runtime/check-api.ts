@@ -177,7 +177,6 @@ export { registerReadingRegion } from "./readings/reading-regions.js";
 export { heldQuestion, placeOf } from "./records/current-target.js";
 export { walkOrigin } from "./records/walks.js";
 export { walkPosition, widgetPlace } from "./records/walk-position.js";
-export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
 // conversations about a place.
 export { conversationsAbout, partOver } from "./records/thread/placement.js";

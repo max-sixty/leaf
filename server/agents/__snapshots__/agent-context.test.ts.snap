@@ -439,6 +439,20 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
                 ],
               },
             },
+            {
+              "not": {
+                "properties": {
+                  "detail": {
+                    "required": [
+                      "unmerged",
+                    ],
+                  },
+                },
+                "required": [
+                  "detail",
+                ],
+              },
+            },
           ],
         },
       ],

@@ -195,7 +195,6 @@ exports[`Layer contract, docs parity, handling clauses & delivery routes > snaps
     "save that left out a change made meanwhile": [
       "handling:action#0",
       "handling:action#1",
-      "handling:action#2",
       "handling:action#4",
       "handling:action#6",
     ],

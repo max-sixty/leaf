@@ -569,6 +569,12 @@
                     }
                   }
                 }
+              },
+              {
+                "not": {
+                  "required": ["detail"],
+                  "properties": { "detail": { "required": ["unmerged"] } }
+                }
               }
             ]
           },

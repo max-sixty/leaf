@@ -180,7 +180,7 @@ export interface HarnessRuntime {
   readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;
-  readonly inputUnpicked?: (pageDir: string, listening: boolean) => string;
+  readonly inputUnpicked: (pageDir: string, listening: boolean) => string;
   readonly nothingListening?: (pageDir: string, listening: boolean) => string;
   readonly retitle?: (
     sessionId: string,

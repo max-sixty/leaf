@@ -224,7 +224,7 @@ export class Delivery extends Context.Service                           ()(
             if (outcome) {
               // Words from a draft return to their box, which shows what was refused.
               const one = applicationState.entry(event.attempt);
-              if (one && applicationState.peek().effective.undone.has(one.localId))
+              if (one && read(applicationState.atom).effective.undone.has(one.localId))
                 return { accepted: null, state: answered.state };
               const act = one && !fromDraft(event.attempt) && notSent(read, one);
               return {

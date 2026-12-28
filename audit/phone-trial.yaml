@@ -1,0 +1,55 @@
+name: phone-trial
+
+# Writing on a simulated iPhone with Safari's wrong height staged
+# (`tests/e2e/phones/wrong-height.spec.ts`), on both iOS versions a change to how Leaf reads
+# the window's height has to work on. Copied to `.github/workflows/` on a trial branch, it
+# runs at each push there. An iPhone that never starts, or a job left out, fails.
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ["27.2", "27.3"]
+    name: iOS ${{ matrix.ios }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: pnpm install --frozen-lockfile
+
+      - uses: ./.github/actions/iphone
+        timeout-minutes: 60
+        with:
+          ios: ${{ matrix.ios }}
+
+      - name: Do the jobs
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/.tmp/test-results/playwright/results.json
+        run: pnpm run test:e2e --project=phones --reporter=list,github,json tests/e2e/phones/wrong-height.spec.ts
+      # A job the phone's driver spoiled twice skips itself, which Playwright counts as no
+      # failure.
+      - name: Check that all four jobs were done
+        run: |
+          node -e '
+            const { stats } = require("./.tmp/test-results/playwright/results.json");
+            console.log(stats);
+            process.exit(stats.expected + stats.flaky === 4 ? 0 : 1);
+          '
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: iOS ${{ matrix.ios }}
+          path: .tmp/test-results/playwright
+          retention-days: 14
+          if-no-files-found: ignore

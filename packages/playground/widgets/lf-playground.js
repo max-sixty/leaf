@@ -114,17 +114,21 @@ const DOUBLE_MS = 600;
 // On each button that sends the form: whether what it sent stands (`chosen`) or has been
 // changed since (`edited`).
 const STANDING = "data-lf-playground-submit";
-// The user's acts in which a page may set a field.
-const ACTS = [
-  "pointerdown",
-  "mousedown",
-  "keydown",
-  "pointerup",
-  "drop",
-  "click",
-  "input",
-  "change",
-]         ;
+// The user's acts, in which a page may set a field, and whether a script may still be
+// answering one once it is over, as typing and scrolling ask nothing of it.
+const ACTS = {
+  pointerdown: false,
+  pointercancel: false,
+  touchend: false,
+  keydown: false,
+  input: false,
+  pointerup: true,
+  mouseup: true,
+  dragstart: true,
+  drop: true,
+  click: true,
+  change: true,
+};
 
 const isRecord = (value         )                  =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -545,8 +549,8 @@ const reading = (
         telling = false;
         answered(before);
       };
-      // Whether a script's late writes answer what Leaf filled in, as the user has pressed
-      // and picked nothing since that could have asked for them. Typing doesn't count.
+      // Whether a script's late writes answer what Leaf filled in, as the user has done
+      // nothing since that could have asked for them (`ACTS`).
       let answering = false;
       /** Put back what the user set by hand where a script has written over it, but for
        *  `but`: each in turn, as one may bring the next its options. */
@@ -614,9 +618,12 @@ const reading = (
             ? control.name
             : "";
         };
-        // The last of the user's acts, while the page answers it.
+        // The last of the user's acts, and that act while it lasts: a press until its end,
+        // as a tool of the page's own sets a field while a pointer drags it.
         let act               = null;
-        for (const type of ACTS)
+        const acting = () =>
+          act && (act.eventPhase || act.type === "pointerdown") ? act : null;
+        for (const [type, asks] of Object.entries(ACTS))
           window.addEventListener(
             type,
             (event) => {
@@ -624,8 +631,8 @@ const reading = (
               act = event;
               // What a script wrote before this, without an event, is no answer to it.
               if (answering && args.seen === count) giveBack(setBy(event));
-              const typed = (event.target           ).matches(":read-write");
-              if ((type === "click" || type === "change") && !typed) answering = false;
+              if (asks && !(event.target           ).matches(":read-write"))
+                answering = false;
             },
             { capture: true, signal },
           );
@@ -635,7 +642,7 @@ const reading = (
             type,
             (event) => {
               if (telling || !ours(event)) return;
-              const by = act?.eventPhase ? act : null;
+              const by = acting();
               if (answering && !by && args.seen === count) giveBack();
               if (!same(values(), last)) {
                 // Of what a page sets as it answers an act on a field, that field alone is

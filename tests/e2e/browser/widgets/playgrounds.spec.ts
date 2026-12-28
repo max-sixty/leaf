@@ -1763,9 +1763,11 @@ test("what the user set by hand outlasts what a script makes of the rest", async
 <label>City <select name="city"><option>London</option><option>Leeds</option></select></label>
 <label>Note <input name="note" value="Dear London,"></label>
 <input type="hidden" name="fare" value=""><input type="hidden" name="stops" value="[]">
+<input type="hidden" name="days" value="1"><p id="days" style="inline-size: 100px; user-select: none">Days</p>
 <button type="button" id="stop">Stop in Dijon</button><button>Go</button></form></lf-playground>
 <script>
-  const { country, city, note, fare, stops } = document.getElementById("trip-form").elements;
+  const { country, city, note, fare, stops, days } =
+    document.getElementById("trip-form").elements;
   const cities = { UK: ["London", "Leeds"], France: ["Paris", "Lyon"] };
   const put = (field, value) => {
     field.value = value;
@@ -1778,6 +1780,9 @@ test("what the user set by hand outlasts what a script makes of the rest", async
     put(stops, "[]");
   });
   document.getElementById("stop").addEventListener("click", () => put(stops, '["Dijon"]'));
+  document.getElementById("days").addEventListener("pointermove", (event) => {
+    if (event.buttons) put(days, String(Math.round(event.offsetX / 10)));
+  });
 </script>`,
   );
   const trip = {
@@ -1787,12 +1792,21 @@ test("what the user set by hand outlasts what a script makes of the rest", async
     note: "Dear London,",
     fare: "£90",
     stops: '["Dijon"]',
+    days: "4",
   };
   // As a person picks from a list, by an option's first letter.
   const choose = async (list: string, letter: string) => {
     await page.getByLabel(list).focus();
     await page.keyboard.press(letter);
   };
+  const drag = async (to: number) => {
+    const { x, y } = (await page.locator("#days").boundingBox())!;
+    await page.mouse.move(x + 10, y + 5);
+    await page.mouse.down();
+    await page.mouse.move(x + to, y + 5);
+    await page.mouse.up();
+  };
+  await drag(40);
   await choose("Country", "f");
   await choose("City", "l");
   await btn(page, "Stop in Dijon").click();
@@ -1828,8 +1842,9 @@ test("what the user set by hand outlasts what a script makes of the rest", async
     await arrives(true);
     await shows(page);
     await arrives(false);
+    await drag(70);
     await sending(page, "the trip", () => btn(page, "Go").click());
-    expect((await lastAction(served)).detail.values).toEqual(trip);
+    expect((await lastAction(served)).detail.values).toEqual({ ...trip, days: "7" });
   });
 });
 

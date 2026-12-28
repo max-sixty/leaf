@@ -50,20 +50,22 @@ then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch 
 
 ### Codex Cloud
 
-In a Codex Cloud task, your commands run on a machine that can't start a turn for you, and
-the user opens a page there through one of the task's HTTP previews.
+In a Codex Cloud task, your commands run on a machine that the user's browser can't reach
+and that can't start a turn for you.
 
-- **Address:** the environment's status lists each preview with its port and `url`. If
-  none has a free port, ask the user to add port 3000 under **Edit Environment → HTTP
-  Previews** and choose **Apply to this chat**. Then run
-  `leaf server start <page> --port <port> --host <the preview's host name>`. The link for
-  the user is the `url` it prints, with `https://<the preview's host name>` in place of
-  its `http://…:<port>`.
-- **Input:** send the user the link in a message, then run `leaf wait` in that same turn,
-  as "Without the adapter" says. Keep waiting while you expect an answer from the page.
-  When you end the turn, say that what they do on the page reaches you with their next
-  message in the task, and begin that turn with `leaf wait`, which prints at once what
-  came in between.
+- **Address:** the user opens the page through one of the task's HTTP previews, in
+  ChatGPT's side pane. The environment's status lists each preview with its port and
+  `url`. If it lists none that is free, ask the user to add port 3000 under **Edit
+  Environment → HTTP Previews** and choose **Apply to this chat**. Then run
+  `leaf server start <page> --port <port> --host <the preview's host name>`. The link to
+  give the user is the `url` it prints, with `https://<the preview's host name>` in place
+  of its `http://…:<port>`.
+- **Input:** send the user the link in a message, then run `leaf wait` in that same turn
+  and poll it with `write_stdin`, up to five minutes a poll. Handle each batch as "Without
+  the adapter" says, and wait again. Once the user is done, or has been silent for long,
+  end the turn and say that what they do on the page now reaches you with their next
+  message in the task. Begin that turn with `leaf wait`, which prints at once what came in
+  between.
 - **Sandbox:** the sandbox stops `leaf` from writing its state, and there is no `leaf` MCP
   server, so ask to run `leaf` commands outside it.
 

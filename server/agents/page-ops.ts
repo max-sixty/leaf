@@ -422,7 +422,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "turn-not-opened",
       "advice",
-      "nothing on this machine can start a turn in this Codex task, so the user's updates reach you only while you run `leaf wait`: send the user the page's URL, then run it in this same turn and poll it with `write_stdin`",
+      "nothing on this machine can start a turn in this Codex task, so the user's updates reach you only while you run `leaf wait`: send the user the page's URL in a message, then run it in this same turn and keep polling it with `write_stdin`, up to five minutes a poll, until they answer. On Codex Cloud the user can't open the URL printed here; `references/harnesses.md` in Leaf's skill, \"Codex Cloud\", says which one they can",
       {},
     ),
   pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>

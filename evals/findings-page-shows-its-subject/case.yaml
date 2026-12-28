@@ -93,20 +93,6 @@ assert:
       alone do not show the result. Preserve the distinction between observed current
       behavior and an illustrative, unimplemented proposal.
 variants:
-  next-opportunities:
-    description: Diagnostics report continuation
-    # The source agent appended prose-only proposals to an existing diagnostics
-    # report after reading guidance. This seeded continuation preserves that report
-    # and synthesizes its research notes; it is not a full trace replay of the
-    # source's code investigation.
-    metadata:
-      authoring: false
-      executor: leaf_dev.usability_eval
-      scenario: next-opportunities-existing-report
-      conditions: [leaf]
-      purpose:
-        "A continuation of a prose research report makes proposed visible behavior
-        inspectable while preserving what is measured, proposed and still untested."
   registry-key-readers:
     description: Registry key inventory
     # A session surveyed Leaf's 32 x- registry keys for the user and drew its finding

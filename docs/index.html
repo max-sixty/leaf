@@ -213,7 +213,8 @@
         <h2>Bring Leaf to your agent.</h2>
         <p id="requirements">
           Leaf needs macOS, Linux, or WSL 2 on Windows, with
-          <a href="https://bun.sh/docs/installation">Bun</a> 1.5.0 or later.
+          <a href="https://bun.sh/docs/installation">Bun</a> 1.5.0 or later, which your
+          agent can install.
         </p>
         <div class="harnesses">
           <div>
@@ -221,6 +222,15 @@
             <pre
               id="claude-install"
             ><code class="language-bash">/plugin install leaf --marketplace max-sixty/leaf</code></pre>
+            <p id="claude-vscode">
+              For the VS Code extension,
+              <a
+                href="vscode://anthropic.claude-code/install-plugin?plugin=leaf&amp;marketplace=max-sixty/leaf"
+                >open its install dialog</a
+              >, or run
+              <code>claude plugin install leaf --marketplace max-sixty/leaf</code> in a
+              shell.
+            </p>
           </div>
           <div>
             <h3 id="codex">Codex</h3>
@@ -245,14 +255,9 @@ codex plugin add leaf@leaf</code></pre>
           Then ask your agent: “Use Leaf to suggest three improvements to this project,
           and do the one I pick.” It writes a page and gives you the link, served from
           your machine. See
+          <a href="/using/#opening">when an agent opens a page unasked</a> and
           <a href="/how-it-works/#harnesses"
             >how Claude Code, Codex and Antigravity differ</a
-          >.
-        </p>
-        <p id="before">
-          Before you install, see
-          <a href="/how-it-works/#before"
-            >when your agent opens a page, what a page costs and who can see it</a
           >.
         </p>
       </section>

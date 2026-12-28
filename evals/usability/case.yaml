@@ -1,0 +1,76 @@
+# Sessions of one or more turns, most on a page seeded from `fixtures/`, each judged on
+# the saved page, its events and the native trace.
+description: Usability session
+metadata:
+  tags:
+    - workflow
+  executor: leaf_dev.usability_eval
+variants:
+  clarification:
+    metadata:
+      scenario: clarification
+      purpose: Open a thread for missing information and settle its question when answered in chat.
+  clarification-reply:
+    metadata:
+      scenario: clarification-reply
+      purpose: Ask back in a live thread, clear the question when the user replies there, and leave the user's 👍 on the result unanswered.
+  resume:
+    metadata:
+      scenario: resume
+      purpose: Resume a document with decisions in force.
+  decision:
+    metadata:
+      scenario: cold-decision
+      purpose: Offer one evidence-backed decision.
+  handoff:
+    metadata:
+      scenario: handoff
+      purpose: Hand off and answer successive user rounds.
+  render-after-handover:
+    metadata:
+      scenario: render-after-handover
+      purpose: Fix a render failure delivered after a quick handover.
+  render-after-handover-quick:
+    metadata:
+      scenario: render-after-handover-quick
+      purpose: Fix a render failure delivered after a quick handover, unprompted to inspect.
+  render-advice-with-comment:
+    metadata:
+      scenario: render-advice-with-comment
+      purpose: Weigh render advice that arrives with the user's next message.
+  elided:
+    metadata:
+      scenario: elided
+      purpose: Recover the premise of an elided thread, and leave the user's 👍 on the answer unanswered.
+  work-lifecycle:
+    metadata:
+      scenario: work-lifecycle
+      purpose: Track items that wait on others across turns, then stamp and close the finished page.
+  constructs:
+    metadata:
+      scenario: constructs
+      purpose: Read and revise authored constructs and chart data.
+  shared-source:
+    metadata:
+      scenario: shared-source
+      purpose: Update shared data without rewriting unaffected records.
+  board:
+    metadata:
+      scenario: board
+      purpose: Read moves and undo before revising a board.
+  mixed:
+    metadata:
+      scenario: mixed
+      purpose: Answer mixed comments, choices, moves, undo and errors.
+  next-opportunities:
+    description: Diagnostics report continuation
+    # The source agent appended prose-only proposals to an existing diagnostics
+    # report after reading guidance. This seeded continuation preserves that report
+    # and synthesizes its research notes; it is not a full trace replay of the
+    # source's code investigation.
+    metadata:
+      scenario: next-opportunities-existing-report
+      tags: [drawing]
+      purpose:
+        "A continuation of a prose research report makes proposed visible behavior
+        inspectable while preserving what is measured, proposed and still untested."

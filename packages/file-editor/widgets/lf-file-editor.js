@@ -1335,7 +1335,11 @@ function draw(h             , model       , props       ) {
   );
 }
 
-const FileEditorHostProps = Schema.Struct(widgetProps);
+const KeptPlace = Schema.Struct({ binding: Schema.String });
+const FileEditorHostProps = Schema.Struct({
+  ...widgetProps,
+  kept: Schema.optional(Schema.Struct({ place: Schema.optional(KeptPlace) })),
+});
 
 
 
@@ -1381,7 +1385,6 @@ const FileEditorHost = Html.component({
   update: {},
   view: (h) => {
     const bound = h.reads.bound;
-    const place = h.props.kept?.["place"]                                   ;
     return drawRoot(h, (root) =>
       root.children(
         FileEditor(h, {
@@ -1390,7 +1393,7 @@ const FileEditorHost = Html.component({
             ...(h.props.id !== undefined && { id: h.props.id }),
             ...(h.props.scope !== undefined && { scope: h.props.scope }),
             bindings: bound.bindings,
-            left: place?.binding,
+            left: h.props.kept?.place?.binding,
             labels: bound.labels,
             writable: bound.writable,
           },

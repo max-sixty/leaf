@@ -203,6 +203,10 @@ lf-option > .lf-recommended:empty {
   float: inline-end;
   font: var(--lf-font-chip);
   margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+  &::after {
+    display: block;
+    padding-block: 0;
+  }
 }
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */

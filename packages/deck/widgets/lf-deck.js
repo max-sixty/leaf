@@ -106,12 +106,6 @@ const RAPID_MS = 220;
 const SETTLE_MS = 340;
 const EMPTY_CHILDREN                        = Object.freeze([]);
 
-const PIP_STATES                           = {
-  "": "",
-  done: "answered",
-  agent: "waiting on agent",
-  waiting: "waiting on me",
-};
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
@@ -1127,11 +1121,12 @@ export const Deck = Html.component({
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
     const pipLabel = (index        , mark          ) => {
-      const title = inlineText(reading?.cards[index]?.recap?.name);
+      const recap = reading?.cards[index]?.recap;
+      const title = inlineText(recap?.name);
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
-      const state = PIP_STATES[mark];
+      const state = mark === "done" ? "Answered" : mark && inlineText(recap?.words);
       return state ? `${named} (${state})` : named;
     };
     const summaryPress = actionPress(

@@ -118,7 +118,7 @@ import { prepareNavigationStep } from "../records/history.js";
 import { openingPart, threadIn } from "../records/thread/focus.js";
 import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
 import { showHeld } from "../records/thread/held-news.js";
-import { openMessageEditIn } from "../records/thread/message-edit.js";
+import { openRewriteAt } from "../records/thread/message-edit.js";
 import { seatedThreadsAtom,                } from "../records/thread/outlets.js";
 import {
   replyControlDestination,
@@ -1056,8 +1056,7 @@ export function createThreadRoutes(
       travel,
       reader: "standing",
     });
-    const card = landed && closestAcross(landed, THREAD);
-    return card ? await openMessageEditIn(card, name) : null;
+    return landed && openRewriteAt(landed, name, thread.key);
   }
   // The thread a thread-held draft is written under: the thread a reply is keyed by, or
   // the one holding the message a rewrite is of; none once it has left the log's

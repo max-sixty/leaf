@@ -794,12 +794,9 @@ export class ServingRuntime extends Context.Service<
         return yield* provideFs(
           Effect.gen(function* () {
             const canonicalDir = yield* canonicalPath(pageDir);
-            const packages = yield* readLayerPackages(
-              { packages: packageNames },
-              canonicalDir,
-            );
-            const id = yield* computeLayerIdentity(packages);
-            return { packages: [...packageNames], identity: id };
+            const pkgStamp = yield* packageStamp(packageNames, canonicalDir);
+            const { identity } = yield* heldLayer(packageNames, canonicalDir, pkgStamp);
+            return { packages: [...packageNames], identity };
           }),
         );
       });

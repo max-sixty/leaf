@@ -93,8 +93,8 @@ import {
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
 import { declarationFor } from "../state/registry.js";
-import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { hasSource, isTask } from "../state/work/source.js";
+import { questionPlace, workAtom } from "../records/work/place.js";
+import { isTask } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   changeAccount,
@@ -120,7 +120,6 @@ import {
 import type { Segment } from "../readings/passages.js";
 import type { Change } from "./version.js";
 import type { OpenThread } from "../records/thread/destination.js";
-import type { Question } from "../state/work/source.js";
 import type { Said, Words } from "../base/voice.js";
 import type { ListedDraft } from "../records/drafts.js";
 export type { AnnotationItem };
@@ -1124,12 +1123,12 @@ export const annotationInventory = createAnnotationInventory();
 export function createItemActs({
   modes,
   openThread,
-  goToQuestion,
+  goTo,
   resumeDraft,
 }: {
   modes: PageModesService;
   openThread: OpenThread;
-  goToQuestion: (record: Question) => Promise<boolean>;
+  goTo: (id: string) => Promise<boolean>;
   resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;
 }) {
   function reveal(entry: InventoryRow, account: string) {
@@ -1157,10 +1156,8 @@ export function createItemActs({
         modes.leaveAll();
         return resumeDraft(context, route);
       }
-      case "question": {
-        const next = readWork(readAtom).byId.get(act.id);
-        return hasSource(next, "widget") ? goToQuestion(next) : undefined;
-      }
+      case "question":
+        return goTo(act.id);
       case "reading":
         return entry.offers
           .find((offered) => offered.key === item.owner)

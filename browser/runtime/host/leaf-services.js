@@ -17,6 +17,9 @@ import { documentContextFor } from "../base/document-context.js";
 import { fileRequestError } from "./file-api.js";
 import { Notifications } from "../transport/notifications.js";
 import { RequestError, ServerClient } from "../transport/server-client.js";
+import { elementNamed } from "../readings/anchor-resolution.js";
+import { drawingOf } from "../readings/references.js";
+import { readAtom } from "../base/state-atom.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
@@ -495,7 +498,7 @@ export const leafServicesLayer = (
             // Sent only while the draft still holds the generation. Words beside a record
             // are composed apart from the next ones, as a message's are (`sendDraft`).
             const holds = () => holding(ctx, sent);
-            return sendDraft(ctx, holds, send, Boolean(verb?.words));
+            return sendDraft(ctx, holds, send, { apart: Boolean(verb?.words) });
           });
         };
       }),
@@ -520,10 +523,13 @@ export const leafServicesLayer = (
         const navigation = yield* PageNavigation;
         return ({ to }) =>
           Effect.sync(() => {
-            if ("work" in to) void navigation.openWork(to.work, identity);
-            else if ("nextQuestionIn" in to)
-              void navigation.nextQuestion(to.nextQuestionIn, identity);
-            else
+            if ("work" in to) void navigation.goTo(to.work, identity);
+            else if ("nextQuestionIn" in to) {
+              const drawing = drawingOf(identity.scope);
+              const region =
+                drawing && elementNamed(readAtom, to.nextQuestionIn, drawing);
+              if (region) void navigation.nextWithin(region);
+            } else
               void navigation.navigateToDatum(identity, to.reference, to.datum, {
                 focus: to.focus ?? false,
                 success: to.success,

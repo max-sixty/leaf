@@ -14,7 +14,7 @@
  * doesn't name, such as a `<details>` or a tab inside a tab, adds no entry as it opens,
  * whoever opens it. A return, an arrival, a revision or news never adds one,
  * nor does a widget's move to a question inside itself, as a deck's to its next card
- * (records/questions/view.js), nor a view opened, put away or handed to another reader
+ * (features/question-view.js), nor a view opened, put away or handed to another reader
  * where the user stands, which renames the entry at most (thread views,
  * thread/address.js): each opens its thread with `travel: false` or `history: false`
  * (thread/destination.js), and so takes no departure. Browsers keep that rule too:
@@ -776,7 +776,7 @@ function prepareEntry() {
 // as on the stop the user is on, is a step only where it moves the page. A route that
 // opens or puts away a view where the user stands doesn't travel (`travel: false`,
 // records/thread/destination.js) and takes no departure, and neither does a widget's move
-// to a question inside itself (records/questions/view.js). Capture where the user is
+// to a question inside itself (features/question-view.js). Capture where the user is
 // before any reveal; plan answers whether the arrival moves the page, which a caller
 // may use to decide its scroll, and arrive commits only its successful handoff, after
 // it has placed focus. A step commits once, by the last plan made before it, so a route
@@ -842,7 +842,7 @@ let draftReturn
 // ---------- returning to an entry ----------
 // One restoration at a time returns the user to the record of an entry they arrive at:
 // the document's own arrival, by a reload or by Back or Forward from another document
-// (`beginArrival`, `arrive`), or a traversal within the document (`mountHistory`). Each
+// (`beginArrival`), or a traversal within the document (`mountHistory`). Each
 // is one ordered operation under one intent, which its every step and every route it
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
@@ -948,23 +948,14 @@ export const arrivedControls = (navigation                ) =>
     ? ((window.lfCheckpoint.arrived                      )?.controls ?? null)
     : null;
 
-// The document's arrival run as one operation: `land`, the arrival's own landing
-// (features/version-continuity.js, `installArrival`), returning to the record where it
-// calls for it (`returnToRecord`), then settled.
-export const arrive = (
-  restoration             ,
-  land                                                                                ,
-) => restoration.run(() => land((restore) => returnToRecord(restoration, restore)));
-
 // Return to an arrival's record once the page has presented, as a traversal within the
 // document returns to its destination's: the page and its reading regions placed by its
 // record (features/version-continuity.js, `restoreView`), the thread or
 // list the entry shows opened by the URL's claim (thread/address.js), then where the user
 // was in it (`returnTo`).
-
-async function returnToRecord(
+export async function returnToRecord(
   { record, intent }             ,
-  restoreView             ,
+  restoreView                                                  ,
 ) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;

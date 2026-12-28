@@ -30,7 +30,9 @@ import {
   appendAgentReply,
   appendComment,
   byEvent,
+  cardAtRest,
   marginCard,
+  openMarginCard,
   PANEL_NEWS,
 } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
@@ -68,6 +70,12 @@ function messageIn(scope: Page | Locator, id: string) {
     shown: strip.locator(".lf-react:visible"),
   };
 }
+
+const LONG_ANSWER = Array.from(
+  { length: 6 },
+  (_, i) =>
+    `Paragraph ${i + 1} goes on about the slowest device, what it holds and why.`,
+).join("\n\n");
 
 const heightOf = (node: Locator) =>
   node.evaluate((el) => el.getBoundingClientRect().height);
@@ -583,6 +591,61 @@ test("a reply's reactions keep their keys in a covering thread view", async ({
   await expect(palette).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
+
+test(
+  "a reaction aimed at in a card is the one sent as a long answer arrives",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const { root, reply } = questionThread(served);
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    const card = await openMarginCard(page, root, "how-cap");
+    await cardAtRest(page);
+    const { trigger, palette } = messageIn(card, reply);
+    await trigger.click();
+    const aimed = button(palette, "🔎");
+    const { x, y, width, height } = await boxOf(aimed);
+    await page.mouse.move(x + width / 2 - 4, y + height / 2);
+
+    const answer = appendAgentReply(served, root, LONG_ANSWER).id;
+    await told(page);
+    await rendered(page);
+    await sending(page, "the reaction", async () => {
+      await page.mouse.down();
+      await page.mouse.up();
+    });
+    expect((await withoutReads(served)).at(-1)?.emoji).toBe("🔎");
+    await expect(byEvent(card, answer)).toBeVisible();
+  },
+);
+
+test(
+  "a control pressed in a card takes the press as a long answer arrives",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const { root, reply } = questionThread(served);
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    const card = await openMarginCard(page, root, "how-cap");
+    await cardAtRest(page);
+    const { message, trigger, palette } = messageIn(card, reply);
+    await message.hover();
+    const { x, y, width, height } = await boxOf(trigger);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    const answer = appendAgentReply(served, root, LONG_ANSWER).id;
+    await told(page);
+    await rendered(page);
+    await page.mouse.up();
+    await expect(palette).toHaveCount(1);
+
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await expect(byEvent(card, answer)).toBeVisible();
+  },
+);
 
 test("a reaction in a remotely resolved thread lands and shows the resolve", async ({
   isolatedSession,

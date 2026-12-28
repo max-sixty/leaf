@@ -28,8 +28,8 @@ you have already done, so check before you repeat an edit or an outside action.
 - `picked` lists the options a Done on a multiple choice confirmed, and is empty where
   the user wanted none of them. An undo of that Done repeats it.
 - `elided` counts the messages left out of a long thread.
-  `leaf page state <page> <message>`, with the id of any message in it, reads the thread
-  whole.
+  `leaf page state <page> <message>`, with any message's id, reads the first 50, and
+  `--after <history.next_after>` the next.
 
 When no delivery is at hand, such as after a compaction, `activity.answers` in
 `leaf page state` lists each answer you owe, with the `ref` to reply to or the user's
@@ -91,7 +91,7 @@ subagents', or in branches on `origin` with no worktree here, name them all with
 `leaf session set`, so that the user can see what the session has changed.
 
 A status line stays on the page across turns, with its age beside it, until you answer
-the update or end the task it belongs to. So before you end a turn, mark as `running`
+the update, end its task or run `leaf wait`. So before you end a turn, mark as `running`
 each item that you or your workers are still carrying.
 
 When an update asks for work that will outlast the turn, reply with `--task` rather than

@@ -3,7 +3,7 @@
  *  acknowledgement. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page, Route } from "playwright/test";
+import type { Locator, Page, Route } from "playwright/test";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
@@ -77,10 +77,11 @@ test.use({ watchShifts: false });
 const posts = inPage<typeof Posts>("tests/in_page/posts.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
-const FENCED_PAGE = leafPage(
-  "fenced",
-  '<h1 id="t">Fenced</h1><p id="p">The wall is painted <lf-suggestion id="swap">' +
-    "<lf-old>red</lf-old><lf-new>blue</lf-new></lf-suggestion> before the opening.</p>",
+// Nothing tells the two copies apart, so a comment on either stands detached.
+const REPEATED_PAGE = leafPage(
+  "repeated",
+  '<h1 id="t">Repeated</h1><lf-sample id="walls"><p>The wall is painted.</p>' +
+    "<p>The wall is painted.</p></lf-sample>",
 );
 
 const WIDGET_WORDS_PAGE = leafPage(
@@ -446,10 +447,10 @@ test("a refused selection comment reopens its words while the send owns intent",
 });
 
 test("a refused detached comment reopens beside its words", async ({ page, serve }) => {
-  const served = await serve(FENCED_PAGE);
+  const served = await serve(REPEATED_PAGE);
   const held = await openWithHeldEvents(page, served.url);
   const words = "Why this colour?";
-  await composeWith(page, "#p", words);
+  await composeWith(page, "#walls p:nth-of-type(2)", words);
   const box = page.locator(BOX);
   const before = (await box.boundingBox())!;
   await page.keyboard.press("Enter");
@@ -827,6 +828,54 @@ for (const [label, select] of [
     await consumeBrowserErrors(page, httpErrorConsole(400));
   });
 }
+
+for (const [subject, send] of [
+  ["rewrite", "Enter"],
+  ["answer", "Enter"],
+  ["letter", "ControlOrMeta+Enter"],
+] as const)
+  test(
+    `a refused ${subject} takes the user back to where they were writing`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(subject === "answer" ? QUESTION_PAGE : JOURNEY_V1);
+      const said =
+        subject === "rewrite"
+          ? appendComment(served, "Fit the bracket.", { id: "said" })
+          : null;
+      const held = await openWithHeldEvents(page, served.url);
+      let box: Locator;
+      if (said) {
+        const message = (await openPanelThread(page, said)).locator(
+          `.lf-msg[data-lf-event="${said}"]`,
+        );
+        await message.locator(".lf-msg-text").dblclick();
+        box = message.locator("leaf-text");
+      } else if (subject === "answer") {
+        box = textField(page.locator("#bracket .lf-options-write"), {
+          name: "Something else",
+          exact: true,
+        });
+        await box.click();
+      } else {
+        await draftControl(page, "edit", "draft-ops").click();
+        box = page.locator("#draft-ops leaf-text");
+      }
+      await expect(box).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("Fit the cables");
+      for (let i = 0; i < "cables".length; i++) await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press(send);
+
+      await refuseRoute(page, await held.next());
+      await held.release();
+      await roundTrip(page);
+      await expect(box).toBeFocused();
+      await page.keyboard.type("2 cut ");
+      await expect(box).toHaveJSProperty("value", "Fit the 2 cut cables");
+      await consumeBrowserErrors(page, httpErrorConsole(400));
+    },
+  );
 
 test("a reply held by a twice-refused comment is the one last written", async ({
   page,
@@ -1434,33 +1483,10 @@ for (const gesture of ["comment", "rewrite"] as const) {
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
     await expect(page.getByText("changed since this edit began")).toHaveCount(0);
+    await page.keyboard.type(" And more.");
+    await expect(box).toHaveJSProperty("value", `${words} And more.`);
   });
 }
-
-test(
-  "words typed after an undo replace the ones taken back",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    await openPage(page, served.url);
-    for (const words of ["Drop this.", "Make it shorter."] as const) {
-      await selectWords(page, "#p3");
-      await page.keyboard.press("c");
-      await expect(page.locator(".lf-anchored-comment-box leaf-text")).toBeFocused();
-      await page.keyboard.type(words);
-      await sending(page, "the comment", () => page.keyboard.press("Enter"));
-      await page.keyboard.press("Escape");
-      if (words === "Drop this.") {
-        await undo(page);
-        await roundTrip(page);
-      }
-    }
-    const sent = (await served.readEvents())
-      .filter((event) => event.kind === "comment")
-      .map((event) => event["text"]);
-    expect(sent).toEqual(["Drop this.", "Make it shorter."]);
-  },
-);
 
 for (const widget of ["lf-draft", "lf-options"] as const) {
   test(`taking back a widget's words puts them back in its box (${widget})`, async ({

@@ -294,8 +294,9 @@ the port, and the page's observations and the next prompt say why it was. A page
 **lost** if it was never served or, to a `leaf wait`, if its revival is refused, so that
 the agent hears of it. A `leaf wait` that names one page ends when that page is lost.
 One that covers all the session's pages ends once none of them is left to watch, as does
-a watch between turns, which wakes nobody. A stopped server isn't lost: stopping is the
-agent's choice, so a wait goes on watching the page.
+a watch between turns, which wakes nobody. A page that watch can't read isn't lost,
+since it may be readable again while the agent is idle. Nor is a stopped server:
+stopping is the agent's choice, so a wait goes on watching the page.
 
 ### Which Leaf runs a session
 

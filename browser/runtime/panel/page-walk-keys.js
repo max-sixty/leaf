@@ -29,6 +29,7 @@ import {
   THREADS_OFFLINE,
   threadCollectionAtom,
 } from "../records/thread/state.js";
+import { PageNavigation } from "../host/app-services.js";
 import { Walks,           } from "../records/walks.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { emptyWorkList } from "../state/work-lists.js";
@@ -116,11 +117,12 @@ export const QuestionKeys = walkKeys("QuestionKeys", Atom.make([questionKeys]));
 export const ChangesKeys = walkKeys("ChangesKeys", changesScopes);
 
 /** What the keys do, with the change walk at rest in the panel's field. */
-export const walkKeysLayer = (threads      , questions      , changes      ) =>
+export const walkKeysLayer = (threads      , changes      ) =>
   PressWalkKey.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
       const walks = yield* Walks;
+      const { questions } = yield* PageNavigation;
       const { notice } = yield* Notifications;
       yield* registered(() => walks.rest(changes));
       // A walk with no stops says so.

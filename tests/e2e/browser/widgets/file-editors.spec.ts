@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page, Route } from "playwright/test";
+import { storedDrafts } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import type { IsolatedSession } from "../../harness/session.ts";
@@ -301,6 +302,58 @@ test("words typed with no signal are there when the page is opened again", async
   await context.close();
 });
 
+test("words two tabs kept and saved don't return once the file changes back", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Plan.\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  const context = await browser.newContext();
+  const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
+  const one = await openPage(await context.newPage(), served.baseUrl);
+  await one.route("**/api/files/*", failPost);
+  await one.locator("#notes .cm-line", { hasText: "Plan." }).click();
+  await one.keyboard.press("End");
+  await one.keyboard.type(" Old");
+  await expect(status(one)).toContainText("Not saved");
+  await storedDrafts(one);
+
+  // The second tab puts the words away only once the first has heard they're in the file.
+  const two = await context.newPage();
+  const settled = Promise.withResolvers<void>();
+  await two.route("**/api/draft", async (route) => {
+    if (fs.readFileSync(file, "utf8") !== "Plan.\n") await settled.promise;
+    await route.continue();
+  });
+  await openPage(two, served.baseUrl);
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Plan. Old\n");
+  await one.unroute("**/api/files/*", failPost);
+  await one.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(status(one)).toContainText("Auto-saves");
+  await storedDrafts(one);
+  settled.resolve();
+  await storedDrafts(two);
+  await two.close();
+
+  fs.writeFileSync(file, "Plan.\n", "utf8");
+  await one.close();
+  const later = await openPage(await context.newPage(), served.baseUrl);
+  await expect(status(later)).toContainText("Auto-saves");
+  await expect(later.locator("#notes .cm-line").first()).toHaveText("Plan.");
+  expect(fs.readFileSync(file, "utf8")).toBe("Plan.\n");
+  await consumeBrowserErrors(one, NO_ANSWER);
+  await context.close();
+});
+
 for (const where of ["where it arose", "on another device that opens the page"])
   test(`a line in conflict holds back no other, and a choice settles it alone, ${where}`, async ({
     browser,
@@ -519,6 +572,91 @@ test("a reload puts the reader back in the file's text, where they type on", asy
   expect(Math.abs((await top()) - before)).toBeLessThan(2);
   await page.keyboard.type("sons.");
   await onDisk(...LONG.with(69, "Line 70. Four persons."));
+});
+
+test("a reload puts the reader back in a file that is slow to load", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line } = await openLines(page, serve, isolatedSession, LONG);
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  const mine = line("Line 70.");
+  await mine.click();
+  const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/files/*", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.reload();
+  await waitUntilReady(page);
+  const text = page.locator("#notes .cm-content");
+  await expect(text).toContainText("Loading file…");
+  await expect(text).toBeFocused();
+  answered.resolve();
+  await expect(mine).toBeVisible();
+  await rendered(page);
+  await expect(text).toBeFocused();
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
+});
+
+test("a reload reopens the file the reader had open, unless the address names another", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><h2 id="other">Other</h2><p><a id="go-a" href="#notes:a">One</a> <a id="go-b" href="#notes:b">Two</a> <a id="go-other" href="#other">Other</a></p>` +
+        `<lf-file-editor id="notes" source="a b"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  for (const name of ["a", "b"]) {
+    const file = path.join(isolatedSession.dir, `${name}.md`);
+    fs.writeFileSync(file, `${LONG.join("\n")}\n`, "utf8");
+    await runLeaf(["file", "bind", served.pageDir, name, file], isolatedSession.env);
+  }
+  await openPage(page, served.baseUrl);
+  page.on("dialog", (dialog) => dialog.accept());
+  const open = page.locator("#notes .lf-file-editor-name");
+  await page.locator("#go-a").click();
+  await page.locator("#go-b").click();
+  await expect(open).toHaveText("b.md");
+  await page.locator("#go-other").click();
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  await page.locator("#notes .cm-line", { hasText: "Line 70." }).click();
+  await page.keyboard.press("End");
+  await page.route("**/api/files/*", failPost);
+  await page.keyboard.type(" Four per");
+  await expect(page.locator("#notes .lf-file-editor-status")).toContainText(
+    "Not saved",
+  );
+  const mine = page.locator("#notes .cm-line", { hasText: "Line 70. Four per" });
+  const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(open).toHaveText("b.md");
+  await expect(page.locator("#notes .cm-content")).toBeFocused();
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
+  await page.keyboard.type("sons.");
+  await expect(mine).toHaveText("Line 70. Four persons.");
+
+  // Back, from another page, to the entry whose address names the first file.
+  await page.goto("about:blank");
+  await page.evaluate(() => history.go(-3));
+  await page.waitForURL(/#notes:a$/);
+  await waitUntilReady(page);
+  await expect(open).toHaveText("a.md");
+  await consumeBrowserErrors(page, NO_ANSWER);
 });
 
 test("a version with a changed script leaves the reader at the lines they were reading", async ({

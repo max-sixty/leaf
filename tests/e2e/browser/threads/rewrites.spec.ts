@@ -2044,8 +2044,11 @@ test("a second rewrite over a refused first goes with it", async ({ page, serve 
     await roundTrip(page);
     expect(later.filter((e) => e["kind"] === "edit")).toEqual([]);
     expect((await served.readEvents()).filter((e) => e.kind === "edit")).toEqual([]);
-    await expect(message.locator(".lf-msg-text")).toHaveText("Fit the north bracket.");
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveJSProperty("value", "Third.");
     expect(await storedDraftText(page, `rewrite:${mine}`)).toBe("Third.");
+    await page.keyboard.press("Escape");
+    await expect(message.locator(".lf-msg-text")).toHaveText("Fit the north bracket.");
     await consumeBrowserErrors(page, httpErrorConsole(400));
   } finally {
     await held.release();
@@ -2299,10 +2302,18 @@ test.describe("resolved thread rewrites without layout shifts", () => {
         json: { ok: false, final: true, error: "Please retry." },
       });
       await roundTrip(page);
+      const box = message.locator(".lf-msg-editor");
+      await expect(box.locator("leaf-text")).toBeFocused();
+      await expect(box).toContainText("Edit not saved — Please retry.");
+      // An open rewrite takes the resolution from the view's head, and Expand its place
+      // (response.css), as the user's own opening does.
+      await consumeBrowserErrors(page, (problem) =>
+        JSON.stringify(problem).includes("lf-fp-head-expand"),
+      );
+      await page.keyboard.press("Escape");
+      await expect(message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
       await expect(settle).toHaveAccessibleName("Reopen");
       await expect(thread).toBeVisible();
-      await expect(message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
-      await expectPanelSays(page, "Edit not saved — Please retry.");
     } finally {
       await held.release();
     }
@@ -2671,7 +2682,7 @@ test("a rewrite reads a message's pictures with its words", async ({
   });
 });
 
-test("a rewrite opened on words another tab has since changed is refused and kept", async ({
+test("a rewrite of words another tab has since changed is refused, and goes over them once the user has heard", async ({
   browser,
   serve,
 }) => {
@@ -2694,10 +2705,12 @@ test("a rewrite opened on words another tab has since changed is refused and kep
   await a.page.keyboard.press("ControlOrMeta+a");
   await a.page.keyboard.type("Saved in A.");
   // The tabs share the rewrite's draft, which A's save clears. B writes once it has heard
-  // both, so no late word of the draft lands between its keys.
+  // both, so no late word of the draft lands between its keys. Its box keeps the words
+  // it showed under the user, which the message now says.
   await expect(b.editor).toHaveJSProperty("value", "Saved in A.");
   await sending(a.page, "A's rewrite", () => a.page.keyboard.press("Enter"));
-  await expect(b.editor).toHaveJSProperty("value", "Fit the north bracket.");
+  await told(b.page);
+  await expect(b.editor).toHaveJSProperty("value", "Saved in A.");
 
   await b.page.bringToFront();
   await b.editor.focus();
@@ -2705,15 +2718,16 @@ test("a rewrite opened on words another tab has since changed is refused and kep
   await b.page.keyboard.type("Saved in B.");
   await sending(b.page, "B's rewrite", () => b.page.keyboard.press("Enter"));
   await consumeBrowserErrors(b.page, httpErrorConsole(400));
-  await expect(b.editor).toHaveCount(0);
-  await expect(b.message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
+  await expect(b.editor).toBeFocused();
+  await expect(b.editor).toHaveJSProperty("value", "Saved in B.");
   const edits = async () =>
     (await served.readEvents()).filter((e) => e.kind === "edit");
   expect((await edits()).map((e) => e["text"])).toEqual(["Saved in A."]);
 
-  // Opened again, it stands on A's words and is written over them.
-  await b.message.locator(".lf-msg-text").dblclick();
-  await expect(b.editor).toHaveJSProperty("value", "Saved in B.");
+  // The user is back in it over A's words, and told of them: Enter lifts the refusal, and
+  // the next writes over A's.
+  await expectPanelSays(b.page, "It now says: “Saved in A.”");
+  await b.page.keyboard.press("Enter");
   await expect(b.message.locator(".lf-edited")).toHaveAttribute(
     "title",
     /Before, it said: “Fit the north bracket\.”/,

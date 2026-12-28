@@ -285,12 +285,8 @@ const withLayoutRest = (t, layout) => {
 const floatingPanel = () =>
   createPanel({
     threadActions: {},
-    workListActions: { open: () => Promise.resolve(false) },
+    goTo: () => Promise.resolve(false),
     withdraw: () => Promise.resolve(false),
-    read: {
-      firstUnread: () => Promise.resolve(false),
-      observeFeedback: () => () => {},
-    },
     questions: {
       arrivesAtWith: () => false,
       leads: () => false,

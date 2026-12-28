@@ -413,8 +413,8 @@ export const CallDiff = Html.component({
           to: {
             reference: "for",
             datum: key,
-            success: `Opened ${text} in the exact patch`,
-            missing: `${text} is not present in the exact patch`,
+            success: `Opened ${text}.`,
+            missing: `${text} is not in the patch.`,
             focus: true,
           },
         }),
@@ -427,9 +427,7 @@ export const CallDiff = Html.component({
         root.children(
           h.div
             .class("lf-call-line lf-call-missing")
-            .attrs(
-              datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
-            )
+            .attrs(datumMarks("unavailable", null, { label: "No data yet" }))
             .children("No data yet."),
         ),
       );

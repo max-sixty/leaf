@@ -35,19 +35,14 @@ seat is judged before the box moves there.
 In order. `leaf-dev effect-census --check` guards the count of old forms. It isn't a list
 to work through, since most sites it counts are one read as the user acts.
 
-1. **Opening a rewrite of a message** is state, not a DOM event
-   (`records/thread/message-edit.ts`).
-2. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
+1. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
    still worth its size.
-3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
-   for going to a question or task; then sending, read marks, undo and Resume writing as
-   Layers.
-4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
-   window is one fiber.
-5. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
+2. **Owners that make themselves**, in place of `application.ts`'s factories: sending,
+   undo and Resume writing as Layers.
+3. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
    fiber, tooltips' order.
-6. **Back and Forward** on Effect UI's Router, tried on one real page first.
-7. **A last look.** For each boundary still standing, name what a user or a package relies
+4. **Back and Forward** on Effect UI's Router, tried on one real page first.
+5. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

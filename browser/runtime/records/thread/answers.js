@@ -3,14 +3,14 @@
 
    - New reply stands at the box's foot while the box holds a reply that arrived there
      and the user hasn't got to: it is unread, and its first line has not come into sight
-     (`look`). Read tracking says what is unread (read.ts), so New reply also goes once
-     the user reads the reply on another surface or in another tab. A press brings the
-     start of the first such reply into sight (`showAnswer`). New reply never stands for
-     work under way, since progress is no news (held-news.ts); for a reply whose first
-     line is in sight, however far it runs on, since the jump to the thread's end stands
-     there (thread-view.ts, `jump`); or for a reply that was there as the box opened,
-     which Next unread leads to (thread-card.ts). It gives way to a rewrite it would
-     cover (`giveWay`).
+     (`look`). Read tracking says what is unread (host/read-tracking.js), so New reply
+     also goes once the user reads the reply on another surface or in another tab. A
+     press brings the start of the first such reply into sight (`showAnswer`). New reply
+     never stands for work under way, since progress is no news (held-news.ts); for a
+     reply whose first line is in sight, however far it runs on, since the jump to the
+     thread's end stands there (thread-view.ts, `jump`); or for a reply that was there
+     as the box opened, which Next unread leads to (thread-card.ts). It gives way to a
+     rewrite it would cover (`giveWay`).
    - A box at its end follows its end as replies and work arrive and grow, but never past
      a start the user has yet to read from. It keeps the start of the message above what
      arrived in sight. Where that start is already out of sight above, as when the user

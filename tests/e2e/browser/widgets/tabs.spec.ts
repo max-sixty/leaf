@@ -1105,6 +1105,47 @@ test("a queue of fourteen shows every row in a laptop's window", async ({
   await expect(items.last()).toContainText("1 of 1 was real");
 });
 
+test("a phone held sideways shows the open row of a side list", async ({
+  browser,
+  serve,
+}) => {
+  const { url } = await serve.authored("alert-review");
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+  });
+  const list = page.locator("#ar-queue > .lf-tabstrip");
+  // How far the row runs past the list's foot, which a clipped row still states.
+  const past = async () => {
+    const [row, box] = [
+      await boxOf(page.locator("#lf-tab-ar-disputes")),
+      await boxOf(list),
+    ];
+    return row.y + row.height - (box.y + box.height);
+  };
+
+  await test.step("as a link opens its last item", async () => {
+    await openPage(page, `${url}#ar-disputes`);
+    await rendered(page);
+    expect(await past()).toBeLessThanOrEqual(0);
+  });
+
+  await test.step("as the phone turns from upright", async () => {
+    await resized(page, 390, 844);
+    await expect(list).toBeHidden();
+    await resized(page, 844, 390);
+    await rendered(page);
+    expect(await past()).toBeLessThanOrEqual(0);
+  });
+
+  await test.step("but not over the reader's own scroll", async () => {
+    await list.evaluate((list) => (list.scrollTop = 300));
+    await resized(page, 844, 340);
+    await rendered(page);
+    expect(await list.evaluate((list) => list.scrollTop)).toBe(300);
+  });
+});
+
 test("a side list keeps its open row in view in its column and drawer", async ({
   page,
   serve,

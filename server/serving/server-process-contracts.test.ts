@@ -1697,11 +1697,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(validateSubschema(root, { ...served, bogus: 1 })).not.toBeNull();
         expect(validateSubschema(EventResponse!, evAns)).toBeNull();
 
-        const seq = (served["browser"] as { basis: { through_seq: number } }).basis
-          .through_seq;
-        const [vSt, viewed] = yield* c.getJson(
-          `/api/view?revision=1&through_seq=${seq}`,
-        );
+        const [vSt, viewed] = yield* c.getJson("/api/view?revision=1");
         expect(vSt).toBe(200);
         decodeStrict(ServedViewResponse, viewed);
 
@@ -2265,7 +2261,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         }
 
         // 5. Own words action + retry + forged meaning; Leaf-Held-Basis tail on POST /api/event;
-        //    undo head action summary vs prior winner omitting action; comparison view at pick1.seq.
+        //    undo head action summary vs prior winner omitting action; comparison view at the stamp.
         const ownWordsCmd = {
           kind: "action",
           revision: 1,
@@ -2320,7 +2316,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(
           p1State.patch.some((p) => p.at.join(".") === "browser.views.1.undo"),
         ).toBe(true);
-        const pick1 = p1State.events[0]!;
 
         const [, p2Body] = yield* postEv({
           kind: "action",
@@ -2346,11 +2341,9 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         const compView = yield* c.json<{
           document: { projection: { desired: string[] } };
-        }>(`/api/view?revision=1&through_seq=${pick1.seq}`);
-        expect(compView.document.projection.desired).toContain(pick1.id);
-        expect(compView.document.projection.desired).not.toContain(
-          (p2Body["event"] as { id: string }).id,
-        );
+        }>("/api/view?revision=1");
+        // Both picks came after the stamp.
+        expect(compView.document.projection.desired).toEqual([]);
 
         // 6. Line separators stay on one JSONL line; kind:"error" stamps author:"page" with user_unacknowledged=0.
         const sepText = "one\u2028two\u2029three\u0085four";
@@ -2564,9 +2557,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const { pageDir: emptyDir } = yield* initPage({ activate: false });
         yield* fs.remove(pathService.join(emptyDir, "index.html"));
         const ec = makeClient(yield* startPageServer({ pageDir: emptyDir }));
-        const [unpubSt, unpubBody] = yield* ec.getJson(
-          "/api/view?revision=1&through_seq=0",
-        );
+        const [unpubSt, unpubBody] = yield* ec.getJson("/api/view?revision=1");
         expect([
           unpubSt,
           String(unpubBody["error"]).includes("no active revision"),
@@ -2959,7 +2950,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         expect(
           snap.state.browser!.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
-        const compBefore = yield* snap.source.viewComparison(2, picked.seq);
+        const compBefore = yield* snap.source.viewComparison(2);
 
         // Mutate media, data, events, and stamp v3 AFTER capture.
         yield* fs.writeFileString(
@@ -3003,7 +2994,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         expect(
           previewState.browser.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
-        expect(yield* snap.source.viewComparison(2, picked.seq)).toEqual(compBefore);
+        expect(yield* snap.source.viewComparison(2)).toEqual(compBefore);
         for (const path of [
           "/",
           "/versions/v1.html",

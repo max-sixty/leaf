@@ -51,11 +51,6 @@ const surfaceView = {
     outlet: () => null,
     open: () => {},
   },
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-  },
   reply: {},
   reaction: {},
   placedAt: () => null,

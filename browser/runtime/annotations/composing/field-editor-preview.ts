@@ -639,9 +639,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         const cellFrom = column === 0 ? row.from : (pipe ?? a);
         const cellTo = last ? row.to : (cells[column + 1]?.[0] ?? b + 1) - 1;
         if (cellFrom < cellTo)
-          runs.push(
-            cellFaces[alignment(aligns[column])].range(cellFrom, cellTo),
-          );
+          runs.push(cellFaces[alignment(aligns[column])].range(cellFrom, cellTo));
         // White space the parser trims from the row's ends that the spaces the field
         // hides (`leads`) leave, such as a non-breaking space.
         if (column === 0) {

@@ -220,6 +220,9 @@ for (const annotations of ["overlay", "page"] as const) {
     const bar = page.locator(BAR);
     await expect(bar.locator(".lf-response-options")).toBeVisible();
     await expect(bar.locator(".lf-react:visible")).toHaveCount(6);
+    // Digits are the reactions' keys once focus is on them, which the kit's Popover
+    // moves there in the frame after the options draw.
+    await expect(bar.locator(".lf-react-palette")).toBeFocused();
     await sending(page, "the reaction 2 chose", () => page.keyboard.press("2"));
     expect(await lastEvent(served)).toMatchObject({
       kind: "comment",

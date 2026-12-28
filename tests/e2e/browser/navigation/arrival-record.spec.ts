@@ -1443,7 +1443,11 @@ test("a reload that startup's recovery asks for again returns the words selected
   await recovery.promise;
   await waitUntilReady(page);
   await page.waitForFunction(() => getSelection()?.toString() === "Paragraph 20.");
-  await consumeBrowserErrors(page, "net::ERR_INTERNET_DISCONNECTED");
+  await consumeBrowserErrors(
+    page,
+    "net::ERR_INTERNET_DISCONNECTED",
+    "Loading failed for the module",
+  );
 });
 
 for (const when of ["before Leaf starts", "as the arrival waits"] as const) {

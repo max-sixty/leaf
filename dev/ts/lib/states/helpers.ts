@@ -353,20 +353,21 @@ export async function errorAbout(
   await ctx.expect(page.locator(`${box} .lf-compose-error`)).toBeVisible();
 }
 
-/** Put the agent at work on a user comment on `#plan-result`. */
+/** Put the agent at work on a user comment at `anchor`, on `#plan-result` if none is given. */
 export async function agentAtWork(
   page: Playwright.Page,
   ctx: DriveContext,
+  anchor: Readonly<Record<string, string>> = {
+    element: "plan-result",
+    quote: "the other services we use",
+  },
 ): Promise<void> {
   const client = await watched(ctx);
   const asked = await client.post({
     kind: "comment",
     attempt: "stills-marks-at-work",
     text: "Can this say which services?",
-    anchor: {
-      element: "plan-result",
-      quote: "the other services we use",
-    },
+    anchor,
   });
   await asAgent(ctx, "task", "status", [
     String(asked["id"]),

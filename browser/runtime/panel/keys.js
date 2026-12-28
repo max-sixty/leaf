@@ -12,7 +12,6 @@
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row. */
 import {
-  doneWriting,
   panelAtom,
   panelRow,
   panelSearch,
@@ -20,6 +19,7 @@ import {
   panelThread,
   panelTop,
   panelTrail,
+  putRowAway,
 } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
 import {
@@ -33,7 +33,7 @@ import {
   setPanelRest,
   viewTitle,
 } from "./panel-nav.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal,             } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import {                readAtom } from "../base/state-atom.js";
 import {               landingNode } from "../dom/arrival-plan.js";
@@ -75,7 +75,7 @@ const announce = (words        ) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
   icon                               ,
-  workLists                                    ,
+  workLists                                        ,
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel
@@ -98,7 +98,7 @@ export function createPanelKeys(
     const top = panelTop(get);
     if (!top)
       return panelRow(get).overFold
-        ? step("panel.popover.close", "close comment field", leaving(doneWriting))
+        ? step("panel.popover.close", "close comment field", leaving(putRowAway))
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns

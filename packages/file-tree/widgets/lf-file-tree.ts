@@ -223,6 +223,7 @@ const DrawTrees = Mount.makeStream(
                 return file ? changeOf(file) : null;
               },
               itemHeight: ROW,
+              overscan: 200,
             });
             unfolded = made.getVisibleCount();
             for (const folder of args.closed) directory(made, folder)?.collapse();
@@ -299,7 +300,7 @@ const DrawTrees = Mount.makeStream(
           keeps(
             search,
             "aria-label",
-            next.label ? `Search ${next.label}` : "Search files",
+            next.label ? `Find in ${next.label}` : "Find a file",
           );
           keeps(search, "name", "files");
           keeps(search, "placeholder", "Find…");
@@ -392,9 +393,9 @@ const DrawTrees = Mount.makeStream(
         node.addEventListener(
           "keydown",
           (event) => {
-            if (
+            if (composingKey(event)) event.stopPropagation();
+            else if (
               !event.defaultPrevented &&
-              !composingKey(event) &&
               !event.repeat &&
               event.key === "Enter" &&
               !event.altKey &&

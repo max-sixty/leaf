@@ -209,6 +209,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
     hasText: "Snoozed",
   });
   await expect(snoozedToggle).toBeVisible();
+  await expect(snoozedToggle).toHaveAccessibleName("Snoozed 1");
   await snoozedToggle.click();
   await rows.filter({ hasText: "Enable zstd block compression?" }).click();
   await page.getByRole("button", { name: "Unsnooze" }).click();
@@ -229,7 +230,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   await page.getByRole("button", { name: "Show full page" }).click();
   await expect(frameLoc.locator("#page-banner")).toBeVisible();
   await expect(frameLoc.locator("#dec-timeout")).toBeVisible();
-  await page.getByRole("button", { name: "Show focused slice" }).click();
+  await page.getByRole("button", { name: "Show question" }).click();
   await expect(frameLoc.locator("#page-banner")).toBeHidden();
   await expect(frameHandle).toHaveCount(1);
 
@@ -240,7 +241,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   await expect(badge).toHaveText("2");
   await expect(provenance).toContainText("Left queue");
 
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(frameLoc.locator("#dec-timeout")).toBeVisible();
   await expect(frameLoc.locator("#dec-timeout")).toBeFocused();
 
@@ -311,6 +312,40 @@ test("an inbox with nothing to show says so once", async ({ browser, serve }) =>
   }
 });
 
+test("the badge counts what waits, whatever the search shows", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
+  await open(MULTI_PAGE_HTML);
+  await open(SECTION_PAGE_HTML);
+  const split = await open(INBOX_SPLIT_HTML, "inbox");
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await openPage(page, split.baseUrl);
+  const rows = page.locator("lf-inbox .lf-inbox-row");
+  const badge = page.locator("lf-inbox .lf-inbox-badge");
+  const find = page.getByRole("searchbox");
+  await expect(rows).toHaveCount(3);
+
+  for (const [words, shown] of [
+    ["timeout", 1],
+    ["nothing like it", 0],
+  ] as const) {
+    await find.fill(words);
+    await expect(rows).toHaveCount(shown);
+    await expect(badge).toHaveText("3");
+    await expect(badge).not.toHaveAttribute("data-lf-zero");
+  }
+  // A question put aside no longer waits, and the search hides that one too.
+  await find.fill("");
+  await page.getByRole("button", { name: "Snooze" }).click();
+  await expect(badge).toHaveText("2");
+  await find.fill("nothing like it");
+  await expect(rows).toHaveCount(0);
+  await expect(badge).toHaveText("2");
+});
+
 test("a row says whether it takes a reply or the message sent again", async ({
   browser,
   serve,
@@ -364,7 +399,7 @@ test("a double tap that opens a question answers nothing in it", async ({
       return options !== null && options.y < y && y < options.y + options.height;
     })
     .toBe(true);
-  await page.getByRole("button", { name: "← Queue" }).tap();
+  await page.getByRole("button", { name: "Queue", exact: true }).tap();
 
   await page.touchscreen.tap(spot.x + 60, y);
   await page.touchscreen.tap(spot.x + 60, y);

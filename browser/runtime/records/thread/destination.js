@@ -88,6 +88,7 @@ import { Atom, Layer, Option, Schema,             } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
+import { ThreadDestinations } from "../app-services.js";
 import { draftsAtom } from "../drafts.js";
 import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
@@ -525,7 +526,7 @@ export const returnThreadNow = () =>
 
 /** The readings of the opening that need where placement puts a thread (`placedAt`,
  *  `placeFirst`, which a test replaces) and the threads at a page node (`threadIdsAt`,
- *  the inventory's), which the application makes before its owners. */
+ *  the inventory's). */
 export function createThreadDestinations({
   placedAt = placedThread,
   placeFirst = placeUnread,
@@ -622,3 +623,10 @@ export function createThreadDestinations({
     standingReader,
   };
 }
+
+export const threadDestinationsLayer = (
+  options                                                ,
+) => {
+  const { layer, ...destinations } = createThreadDestinations(options);
+  return Layer.merge(Layer.succeed(ThreadDestinations, destinations), layer);
+};

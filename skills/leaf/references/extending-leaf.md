@@ -141,16 +141,16 @@ there that would stand above the thread's own reply box.
 Record what Undo should reverse, or what the agent or another tab should see. Keep the
 rest in the tab.
 
-| State                                    | Keep it in                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
-| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
-| Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
-| An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
-| Which of the author's views is showing   | `views` with `viewsOf` for links; `data-lf-page-views` and `show`'s `from`, for Back |
-| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
-| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
+| State                                    | Keep it in                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
+| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                 |
+| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
+| Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
+| An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
+| Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-page-views` for Back                 |
+| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                        |
+| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
 closes first, the page's next opening sends it where its verb is `unsent`, and otherwise

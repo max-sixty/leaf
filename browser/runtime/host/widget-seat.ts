@@ -925,7 +925,7 @@ const drawLoadingAuthored = <Msg>(
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {
-      attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
+      attrs: { hidden: isOpen ? undefined : "" },
     });
   });
   return SeatLoading(h, { props: { root: viewRoot(root) }, slots: { children } });

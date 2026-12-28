@@ -153,7 +153,6 @@ const StageMount = makeInboxStageMount<InboxMessage>(() => InboxMessage.FrameRet
 const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   name: "inbox-filter",
   label: "Find a question",
-  placeholder: "Find…",
 });
 
 /** The listed decisions, in the open and snoozed lists the filter leaves, and `walk`, the
@@ -371,6 +370,7 @@ const Inbox = Html.component({
     );
     const hasSeat = iconNodes.length > 0;
     const openCount = open.length;
+    const waiting = all.filter((d) => !isSnoozed(d, snoozed)).length;
 
     const inboxKeys: DrawnKeys<InboxMessage> = {
       title: "In Decision Inbox",
@@ -418,6 +418,7 @@ const Inbox = Html.component({
       return h.button
         .key(decision.key)
         .attrs(pressAttributes("row", "lf-inbox-row"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
         .attr("tabindex", decision === stop ? "0" : "-1")
@@ -483,8 +484,8 @@ const Inbox = Html.component({
                   h.span.class("lf-inbox-title").children("Decision Inbox"),
                   h.span
                     .class("lf-inbox-badge")
-                    .attr("data-lf-zero", openCount === 0 ? "1" : undefined)
-                    .children(String(openCount)),
+                    .attr("data-lf-zero", waiting === 0 ? "1" : undefined)
+                    .children(String(waiting)),
                 ),
                 h.div.class("lf-inbox-controls").children(
                   radioGroup(h, {
@@ -553,6 +554,7 @@ const Inbox = Html.component({
                               .children(
                                 h.span
                                   .class("lf-inbox-group-caret")
+                                  .attr("aria-hidden", "true")
                                   .children(model.snoozedOpen ? "▾" : "▸"),
                                 h.span
                                   .class("lf-inbox-group-label")
@@ -583,7 +585,10 @@ const Inbox = Html.component({
                             h.button
                               .attrs(pressAttributes("word", "lf-inbox-back-btn"))
                               .on("click", InboxMessage.BackToQueue())
-                              .children("← Queue"),
+                              .children(
+                                h.span.attr("aria-hidden", "true").children("← "),
+                                "Queue",
+                              ),
                             h.div
                               .class("lf-inbox-prov-meta")
                               .children(
@@ -599,15 +604,16 @@ const Inbox = Html.component({
                                 ? h.button
                                     .attrs(pressAttributes("commit"))
                                     .on("click", InboxMessage.OpenNext())
-                                    .children("Next →")
+                                    .children(
+                                      "Next",
+                                      h.span.attr("aria-hidden", "true").children(" →"),
+                                    )
                                 : null,
                               h.button
                                 .attrs(pressAttributes("word"))
                                 .on("click", InboxMessage.ToggleExpanded())
                                 .children(
-                                  model.expanded
-                                    ? "Show focused slice"
-                                    : "Show full page",
+                                  model.expanded ? "Show question" : "Show full page",
                                 ),
                               openPageUrl
                                 ? h.a

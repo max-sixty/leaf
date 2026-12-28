@@ -366,6 +366,12 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
       mounted.element().querySelector("[data-lf-meta] .lf-call-body")?.textContent,
       "No call changes.",
     );
+
+    await setCallData("sha-source", null);
+    await drawSettled();
+    const missing = mounted.element().querySelector(".lf-call-missing");
+    assert.equal(missing?.textContent, "No data yet.");
+    assert.equal(missing?.getAttribute("data-lf-datum-label"), "No data yet");
   } finally {
     mounted.tree.close();
     mounted.host.remove();

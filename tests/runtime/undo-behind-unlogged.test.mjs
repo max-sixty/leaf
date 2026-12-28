@@ -8,7 +8,8 @@ import test from "node:test";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { createUndo } from "/runtime/records/undo.js";
+import { makeUndo } from "/runtime/records/undo.js";
+import { answering } from "./acts.mjs";
 import { servedState } from "../served.mjs";
 
 const spec = { unit: "widget" };
@@ -81,7 +82,7 @@ applicationState.captureDocument({
 });
 applicationState.adopt(reading([earlier]));
 const posted = [];
-const { withdraw, offerUndo } = createUndo({
+const { withdraw, offerUndo } = answering(makeUndo, {
   post: (event) => {
     posted.push(event.undoes);
     return Promise.resolve(null);

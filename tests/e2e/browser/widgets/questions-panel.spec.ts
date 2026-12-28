@@ -1437,6 +1437,10 @@ test("work views follow the same answer and its delivery", async ({
   await expect(agent).toContainText("Checking access");
   await expect(shared).toContainText("Checking access");
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
+  await page.emulateMedia({ media: "print" });
+  await expect(mine.getByText("Who goes first?")).toBeVisible();
+  await expect(shared.getByText("Who goes first?")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
 
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
   await card.getByRole("button", { name: "Staff only" }).click();
@@ -1569,7 +1573,11 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await expect(
     note!.getByRole("button", { name: /contact after hours/ }),
   ).toBeVisible();
-  await expect(plan).toContainText("Blocked by “Check access after a member leaves”");
+  const waiting = checks!.locator(".lf-plan-line", { hasText: "Start the pilot?" });
+  await expect(waiting).toContainText(
+    "Waiting on “Check access after a member leaves”",
+  );
+  await expect(waiting.locator(".lf-plan-status")).toHaveCount(0);
   const launch = plan.getByRole("button", { name: /Start the pilot/ });
   await expect(launch).toHaveCount(0);
 
@@ -1579,7 +1587,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   );
   await expect(checks!).toContainText("2 of 6 done");
   await expect(plan).toContainText("Access revoked");
-  await expect(plan).not.toContainText("Blocked by");
+  await expect(plan).not.toContainText("Waiting on “");
   await expect(launch).toContainText("Done · Check access after a member leaves");
   await launch.click();
   await expect(page.locator("#wr-ship")).toBeVisible();

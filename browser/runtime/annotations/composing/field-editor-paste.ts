@@ -1,4 +1,6 @@
-/* A formatted passage pasted into a field, as the Markdown that draws it the same way. */
+/* A formatted passage pasted into a field, as the Markdown that draws it the same way. The
+   clipboard's HTML says what is a link, emphasis, a list or code. Its plain text says
+   where lines end and what stands between words, which HTML leaves to styles. */
 import { TurndownService } from "/vendor/turndown.esm.js";
 import { EditorView } from "/vendor/codemirror.esm.js";
 import { codeAt, item, lineParts, reading } from "./field-editor-reading.js";
@@ -10,7 +12,12 @@ const markdown = new TurndownService({
   hr: "---",
   codeBlockStyle: "fenced",
   emDelimiter: "*",
-  br: "",
+  blankReplacement: () => "",
+  defaultReplacement: (content) => content,
+});
+markdown.addRule("line", {
+  filter: ["p", "br"],
+  replacement: (content, node) => content || (node as HTMLElement).title,
 });
 // The passage's own characters stand as they do in a plain paste, so `a_name` gains no
 // backslash.
@@ -21,7 +28,7 @@ markdown.addRule("item", {
     const list = node.parentElement;
     const marker =
       list?.localName === "ol"
-        ? `${(list as HTMLOListElement).start + [...list.children].indexOf(node)}. `
+        ? `${(list as HTMLOListElement).start + [...list.querySelectorAll(":scope > li")].indexOf(node)}. `
         : "- ";
     const words = content.trim().replaceAll("\n", `\n${" ".repeat(marker.length)}`);
     return `${marker}${words}${node.nextSibling ? "\n" : ""}`;
@@ -36,13 +43,44 @@ const INLINE = "a[href], strong, em";
 // Docs wraps all it copies in a `<b>`.
 const WRAPPER = "h1, h2, h3, h4, h5, h6, div, ul, ol, li, pre, b";
 
-/** The Markdown for `html`, or null where its plain text says as much. A passage of
+/** Puts between the words of `passage` what stands between them in `plain`: a `<br>` that
+ *  holds the line ends, for turndown in its title and for code in its text, or the
+ *  spaces. False where `plain` lacks a word. */
+function spaced(passage: Element, plain: string) {
+  const texts = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT);
+  let at = 0;
+  let last: Text | null = null;
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text;
+    for (const word of text.data.match(/\S+/g) ?? []) {
+      const from = plain.indexOf(word, at);
+      if (from < 0) return false;
+      const lines = plain.slice(at, from).split("\n");
+      const end = document.createElement("br");
+      end.title = end.textContent = "\n".repeat(lines.length - 1);
+      let start: ChildNode = text;
+      while (start.parentNode !== passage && !start.parentNode!.contains(last))
+        start = start.parentNode as Element;
+      if (end.title) start.before(end);
+      last = new Text(lines.at(-1)!.match(/\s*$/)![0] + word);
+      text.before(last);
+      at = from + word.length;
+    }
+    text.data = "";
+  }
+  return true;
+}
+
+/** The Markdown for `html`, or null where `plain` says as much. A passage of
  *  blocks needs its lines to itself (`alone`). A list pasted into an item the user has
  *  just begun (`begun`) starts with that item. */
-function markdownOf(html: string, alone: boolean, begun: boolean) {
+function markdownOf(html: string, plain: string, alone: boolean, begun: boolean) {
   const { body } = new DOMParser().parseFromString(html, "text/html");
   for (const undrawn of body.querySelectorAll("img, svg, style, script"))
     undrawn.remove();
+  // Turndown fences only a block that holds a `<code>`, which GitHub's and Slack's don't.
+  for (const block of body.querySelectorAll("pre:not(:has(code))"))
+    block.innerHTML = `<code>${block.innerHTML}</code>`;
   let passage: Element = body;
   for (
     let only = passage.firstElementChild;
@@ -54,7 +92,8 @@ function markdownOf(html: string, alone: boolean, begun: boolean) {
   if (
     passage.matches("pre") ||
     passage.querySelector("table") ||
-    (blocks ? !alone : !passage.querySelector(INLINE))
+    (blocks ? !alone : !passage.querySelector(INLINE)) ||
+    !spaced(passage, plain)
   )
     return null;
   // A link within this page keeps the part it names and leaves out the page's address,
@@ -75,8 +114,8 @@ function markdownOf(html: string, alone: boolean, begun: boolean) {
     : text;
 }
 
-/** What a paste of `html` writes at the selection, or null to paste its plain text. */
-export function pastedMarkdown(state: EditorState, html: string) {
+/** What a paste of `html` writes at the selection, or null to paste `plain`. */
+export function pastedMarkdown(state: EditorState, html: string, plain: string) {
   const { from, to } = state.selection.main;
   const inCode = ({ token, from: start, to: end }: Placement) =>
     token.type === "code_inline" && start < from && from < end;
@@ -86,13 +125,14 @@ export function pastedMarkdown(state: EditorState, html: string) {
   const alone =
     !state.sliceDoc(markers, from).trim() &&
     !state.sliceDoc(to, state.doc.lineAt(to).to).trim();
-  return markdownOf(html, alone, from >= markers && item(containers.at(-1)));
+  return markdownOf(html, plain, alone, from >= markers && item(containers.at(-1)));
 }
 
 export const pastes = EditorView.domEventHandlers({
   paste(event, view) {
     const html = event.clipboardData?.getData("text/html");
-    const text = html ? pastedMarkdown(view.state, html) : null;
+    const plain = event.clipboardData?.getData("text/plain") ?? "";
+    const text = html ? pastedMarkdown(view.state, html, plain) : null;
     if (text === null) return false;
     view.dispatch(view.state.replaceSelection(text), {
       scrollIntoView: true,

@@ -27,8 +27,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { cutOff, heardDraft, heardDraftSettled } from "../drafts/helpers.ts";
-import { suggestionControl, widgetFixture } from "../projection/helpers.ts";
+import { suggestionControl } from "../projection/helpers.ts";
 import { focus } from "../reactions/helpers.ts";
 import {
   appendAgentReply,

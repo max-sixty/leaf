@@ -8,7 +8,7 @@
 import { Layer } from "/vendor/effect-ui.js";
 import { getService } from "/runtime/base/document-context.js";
 import { AgeElement } from "/runtime/age.js";
-import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { ReadTracking } from "/runtime/records/thread/read.js";
 import { PageModes } from "/runtime/dom/page-modes.js";

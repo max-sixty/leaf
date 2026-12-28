@@ -453,7 +453,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                 alongside: true,
               }).pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
-              assert.include(err.reason, "no longer has a live session");
+              assert.include(err.reason, "this session has ended");
               assert.isNull(yield* (yield* Claims).read(pg));
               assert.strictEqual(
                 (yield* Effect.promise(() => fetch(up.url))).status,

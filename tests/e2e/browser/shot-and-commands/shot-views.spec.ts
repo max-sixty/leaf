@@ -526,6 +526,9 @@ test("a shot's divider stands between its labels' captures and lands where it is
   await page.emulateMedia({ media: "print" });
   const [first, second] = await boxesOf(shot.locator(".lf-shotframe"));
   expect(first!.y + first!.height).toBeLessThanOrEqual(second!.y);
+  await page.setViewportSize({ width: 717, height: 200 });
+  for (const frame of await boxesOf(shot.locator(".lf-shotframe")))
+    expect(frame.height).toBeLessThanOrEqual(220);
 });
 
 test("a key after a press on a shot's divider rings it", async ({ browser, serve }) => {

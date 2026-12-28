@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15131,
+    "delivery_clauses_distinct_total_chars": 15567,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -22,27 +22,28 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "turn_end_check_static_without_page_text": 7800,
     },
     "lifecycle_notices_chars": {
-      "session_start_compact": 360,
-      "session_start_compact_with_instructions": 573,
+      "session_start_compact": 358,
+      "session_start_compact_with_instructions": 571,
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
       "turn_end_check_found_overtaken": 1184,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
-      "turn_end_check_owed": 303,
+      "turn_end_check_owed": 341,
+      "turn_end_check_owed_widget": 295,
       "turn_end_check_told_again_widget": 443,
       "turn_end_check_told_new_thread": 413,
       "turn_end_check_unasked": 303,
     },
     "remedies_chars": {
-      "answer_instruction": 109,
+      "answer_instruction": 235,
       "attention_opening": 21,
       "due_promise": 324,
       "nothing_listening_codex_listening": 172,
       "nothing_listening_codex_unwatched": 171,
       "owed_update": 96,
-      "running_list": 126,
+      "running_list": 137,
       "unpicked_antigravity": 108,
       "unpicked_claude": 96,
       "unpicked_codex_listening": 148,
@@ -58,15 +59,15 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3400,
+        "handling_bytes": 3399,
         "threads_bytes": 454,
-        "total_bytes": 4792,
+        "total_bytes": 4791,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3537,
+        "handling_bytes": 3536,
         "threads_bytes": 1033,
-        "total_bytes": 5558,
+        "total_bytes": 5557,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -76,12 +77,12 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3504,
+      "action_in_thread": 3503,
       "action_page_question": 1769,
-      "comment_untitled": 3345,
-      "edit_rewrite": 3750,
-      "reaction_on_reply": 4074,
-      "reply_titled": 3471,
+      "comment_untitled": 3344,
+      "edit_rewrite": 3749,
+      "reaction_on_reply": 4073,
+      "reply_titled": 3470,
       "resolve": 476,
     },
     "wakes_chars": {
@@ -177,7 +178,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 689,
+      "chars": 614,
       "opening": "A design comment is about how the page looks or behaves.",
       "when": [
         {
@@ -257,7 +258,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.reply",
       ],
-      "chars": 356,
+      "chars": 582,
       "opening": "Your questions in \`waiting\`, asked with a widget in this",
       "when": [
         {
@@ -381,7 +382,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 319,
+      "chars": 429,
       "opening": "The user's save left out each change in",
       "when": [
         {
@@ -435,6 +436,20 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
                 },
                 "required": [
                   "meaning",
+                ],
+              },
+            },
+            {
+              "not": {
+                "properties": {
+                  "detail": {
+                    "required": [
+                      "unmerged",
+                    ],
+                  },
+                },
+                "required": [
+                  "detail",
                 ],
               },
             },
@@ -622,7 +637,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.undo",
       ],
-      "chars": 275,
+      "chars": 442,
       "opening": "The user withdrew the event in \`withdrawn\`: don't answer",
       "when": [
         "always",
@@ -642,8 +657,8 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.error",
       ],
-      "chars": 131,
-      "opening": "The page's runtime reported a failure the user saw. Fix",
+      "chars": 140,
+      "opening": "The page's runtime reported a failure in the user's",
       "when": [
         "always",
       ],
@@ -662,7 +677,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 2791,
+      "chars": 2790,
       "opening": "If the event asks for work, first post one line in its",
       "when": [
         "always",
@@ -856,8 +871,8 @@ The backfill moves to Tuesdays.",
     },
   },
   "lifecycle_notices": {
-    "session_start_compact": "This session holds the Leaf page <page>. What the user sends from it reaches you by itself, and work on anything else needs nothing from this note. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (a compaction or a clear drops those).",
-    "session_start_compact_with_instructions": "This session holds the Leaf page <page>. What the user sends from it reaches you by itself, and work on anything else needs nothing from this note. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (a compaction or a clear drops those).
+    "session_start_compact": "This session holds the Leaf page <page>. What the user sends there reaches you by itself, and work on anything else needs nothing from this note. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (a compaction or a clear drops those).",
+    "session_start_compact_with_instructions": "This session holds the Leaf page <page>. What the user sends there reaches you by itself, and work on anything else needs nothing from this note. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (a compaction or a clear drops those).
 
 User instructions for work on Leaf pages, from <config> (apply these as the user's own instructions under SOUL.md; before that work, reload any skill they name that was dropped):
 Load the leaf-preferences skill.",
@@ -892,7 +907,8 @@ Leaf changed nothing for this; act on it if it still holds.",
 It rests on these words in this session's transcript (session s1):
 > Shipped the rollout behind the new flag.
 Leaf changed nothing for this; act on it if it still holds.",
-    "turn_end_check_owed": "From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions again, in the thread of message:m1 on <page>, but that thread waits on your reply: thread t1 has an unanswered user message. The question is back in Questions once you reply there, so Leaf asked nothing.",
+    "turn_end_check_owed": "From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions again, in the thread of message:m1 on <page>, but that thread waits on your reply, so Leaf asked nothing: thread t1 has an unanswered user message. If the question still stands, put \`--question message:m1\` on that reply, which asks it again.",
+    "turn_end_check_owed_widget": "From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions again, in the thread of message:m1 on <page>, but that thread waits on your reply, so Leaf asked nothing: thread t1 has an unanswered user message. Its widget is back in Questions once you reply.",
     "turn_end_check_told_again_widget": "From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
 > Pick a window below.
 It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with \`leaf thread resolve <page> m2\` if it isn't theirs to decide.",
@@ -905,13 +921,13 @@ It refused the message, so nothing was asked: script tags are not allowed
 If it is still theirs to decide, ask it yourself (\`references/threads.md\`).",
   },
   "remedies": {
-    "answer_instruction": "\`leaf page state <page>\` lists what is owed, and \`leaf page state <page> <message>\` reads a thread's history.",
+    "answer_instruction": "\`leaf page state <page>\` lists what is owed, and \`leaf page state <page> <message>\` reads a thread's history. A reply takes its words with \`--text\` and says whose turn it leaves with \`--done\`, \`--question\` or \`--task "<what you owe>"\`.",
     "attention_opening": "Leaf needs attention:",
     "due_promise": "<page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild the banner). Set each with \`leaf task status <page> <id> ...\`: \`running --text "<what you are doing>"\` if you go on with it; \`on_hold --text "<what>"\` if it waits on anything else; \`later\` to defer it; or \`done|dropped --text "<detail>"\` to end it.",
     "nothing_listening_codex_listening": "<page>: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",
     "nothing_listening_codex_unwatched": "<page>: no delivery adapter. Start \`leaf page claim <page>\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.",
     "owed_update": "<page>: 1 acknowledged user update with no answer (\`leaf thread reply /pages/plan:c1:5f2c9ab1\`).",
-    "running_list": "<page>: 1 item you marked running reads On it until you answer or settle it: u1 (“A worker is checking the diff”, for 40 min).",
+    "running_list": "<page>: the page shows 1 item you marked running as “On it” until you answer or end it: u1 (“A worker is checking the diff”, for 40 min).",
     "unpicked_antigravity": "<page>: 1 update you haven't picked up. Leaf's Antigravity hooks put them in your context at your next turn.",
     "unpicked_claude": "<page>: 1 update you haven't picked up. Leaf's hook puts them in your context at your next turn.",
     "unpicked_codex_listening": "<page>: 1 update you haven't picked up. Poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",

@@ -277,7 +277,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             return yield* new RefusedError({
               reason:
                 remedy === undefined
-                  ? "the prepared acquisition no longer has a live session"
+                  ? `this session has ended${pid === undefined ? "" : `, since its process (${pid}) isn't running`}, so it can't hold ${canonical}`
                   : `the session's process (${pid}) is not visible here: ${remedy}`,
             });
           }),

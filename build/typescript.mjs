@@ -53,7 +53,7 @@ export const sourceRoots = async (directory) => [
 ];
 
 /** The in-page code `leaf_dev` runs, which its Python calls by name through a `.py`
- * written beside each module (dev/leaf_dev/in_page/__init__.py). */
+ * written beside each module it calls (build/in-page-callers.mjs). */
 const PYTHON_IN_PAGE = "dev/leaf_dev/in_page";
 /** The code the suite and `leaf-dev` run in a page under test. A copy of the tree
  * without them, such as a harness's plugin payload, has none. */

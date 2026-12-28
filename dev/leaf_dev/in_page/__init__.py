@@ -6,7 +6,8 @@ in TypeScript and checked with the runtime it imports (`browser/types/tsconfig.j
 too. `build/typescript.mjs` compiles each to the JavaScript the page imports. The suite
 and `dev/ts/` call a module through `inPage<typeof Mod>`
 (`tests/e2e/harness/in-page.ts`), and `leaf_dev`'s Python calls a module of this package
-through a Python module binding each export (`build/in-page-callers.mjs`), so `ty`
+through a Python module binding each export, written for each module that
+`build/in-page-callers.mjs` lists, so `ty`
 refuses `key_routes.routes_at_rest(page)` once the module no longer exports it. The page
 imports each module once a document, so its module-level state lasts until the next
 navigation, and the module's `/runtime/…` imports reach the page's own runtime
@@ -17,7 +18,7 @@ runs only in a page Leaf serves; one that imports none also runs in a document
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
-export, so it gets no Python module and its caller installs its `.js` itself (`painted`;
+export, and its caller installs its `.js` itself (`painted`;
 `website`). `watch_runtime`, which hands the health watches what they read of the
 runtime, also imports the watches and the runtime's own rules they apply, so the harness
 bundles them into its script (`tests/e2e/harness/watches.ts`). Such code reaches a
@@ -70,7 +71,7 @@ module's side of the call. A module follows them, though the checks don't all ho
   field the runtime types loosely, such as a record of unknown values, `satisfies` its
   declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
-  below its tier without `test_` (`margin_status` for
+  below its tier (`margin_status` for
   `tests/e2e/browser/margin/status.spec.ts`, `render_aim` for
   `tests/e2e/browser/aim/`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,

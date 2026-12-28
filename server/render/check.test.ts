@@ -675,11 +675,12 @@ describe("render/check end-to-end (real browsers)", () => {
 
           yield* Effect.gen(function* () {
             const { browser } = yield* launchBrowser();
+            // No case here waits out the served deadline, so each keeps its default: a
+            // short one ends a slow machine's check early and leaves it incomplete.
 
             // 1. `rendering` aborts (`complete: false`, only `not-ready`).
             const renderingAbort = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitUntilReady: (target, state, opts) =>
                   opts?.through === "upgraded"
@@ -701,7 +702,6 @@ describe("render/check end-to-end (real browsers)", () => {
             // 2. `arrived` continues AND keeps `relative-render`.
             const arrivedCont = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitUntilReady: (target, state, opts) =>
                   opts?.through === "upgraded"
@@ -722,7 +722,6 @@ describe("render/check end-to-end (real browsers)", () => {
             // 3. `presented` continues WITHOUT `relative-render`.
             const presentedCont = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitUntilReady: (target, state, opts) =>
                   opts?.through === "upgraded"
@@ -743,7 +742,6 @@ describe("render/check end-to-end (real browsers)", () => {
             // 4. `pageSettled` timeout continues AND keeps `relative-render`.
             const settledCont = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitForProbe: (target, name, args, opts) =>
                   name === "pageSettled"
@@ -966,7 +964,6 @@ describe("render/check end-to-end (real browsers)", () => {
           for (const ending of ["removed", "navigated"] as const) {
             const sampleCheck = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1280, height: 1800 },
-              servedTimeoutMs: 5_000,
               then: (page) =>
                 tryPlaywright(async () => {
                   assert.strictEqual(page.frames().length, 4);

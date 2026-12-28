@@ -291,48 +291,27 @@ function reading(model               , history                ) {
   return { rows, news, label };
 }
 
-// The fragment links the rows of a history can have, as one space-separated string,
-// the key `Standing` reads them by.
-const fragmentsOf = (rows                        ) =>
-  [
-    ...new Set(
-      rows.flatMap(({ widget }) => (widget ? [`#${encodeURIComponent(widget)}`] : [])),
-    ),
-  ].join(" ");
-
-const fragmentExists = (get                 , fragment        )          => {
-  if (!fragment) return false;
-  try {
-    const id = decodeURIComponent(fragment.slice(1));
-    if (id && sourceById(get, id) !== undefined) return true;
-  } catch {
-    // An address no id spells may still name what the page draws.
-  }
+const stands = (get                 , id        )          => {
+  if (sourceById(get, id) !== undefined) return true;
   // The Source answers for what it drew: an element drawn from a Source that no longer
   // holds the id is leaving with the draw a revision brings, which this reading may run
   // ahead of, and nothing tells the reading when the draw removes it.
-  const element = elementById(get, fragment);
+  const element = elementById(get, id);
   return element !== null && drawnFrom(element) === null;
 };
 
-// Which of those fragments name an element standing in the document as it is now, read
-// reactively so the reading follows each revision and covers both held rows and live
-// history from the first frame.
+const widgetsIn = (
+  rows                                                            ,
+) => [...new Set(rows.flatMap(({ widget }) => widget ?? []))];
+
+// The widgets named by the history, or by the rows the tab kept until it is ready, that
+// stand in the document as it is now, read reactively so the reading follows each
+// revision and covers both held rows and live history from the first frame.
 export const Standing = UiAtom.family(
-  Atom.family((heldFragments        ) =>
+  Atom.family((kept                   ) =>
     Atom.make((get) => {
-      const history = readHistory(get);
-      const candidates = new Set        ();
-      if (history.phase === "ready") {
-        for (const served of history.events) {
-          if ((served.kind === "action" || served.kind === "report") && served.widget)
-            candidates.add(`#${encodeURIComponent(served.widget)}`);
-        }
-      } else {
-        for (const fragment of heldFragments.split(" "))
-          if (fragment) candidates.add(fragment);
-      }
-      return [...candidates].filter((fragment) => fragmentExists(get, fragment));
+      const { ready, current } = get(ActivityHistory.atom);
+      return (ready ? widgetsIn(current) : kept).filter((id) => stands(get, id));
     }).pipe(Atom.withEquality(Equal.equals)),
   ),
   { name: "ActivityStanding" },
@@ -363,11 +342,7 @@ export const Activity = Html.component({
     history: ActivityHistory,
     standing: {
       provider: Standing,
-      select: (model, props) => {
-        const kept = keptPresentation(props);
-        const rows = model.shown ?? kept?.shown ?? [];
-        return fragmentsOf(rows);
-      },
+      select: (model) => widgetsIn(model.shown ?? []),
     },
   },
 }).make({
@@ -437,8 +412,9 @@ export const Activity = Html.component({
       if (!row.widget && !row.label) return null;
       if (!row.widget)
         return h.span.class("lf-activity-target").children(drawInline(h, row.label));
-      const fragment = `#${encodeURIComponent(row.widget)}`;
-      const href = live.has(fragment) ? fragment : undefined;
+      const href = live.has(row.widget)
+        ? `#${encodeURIComponent(row.widget)}`
+        : undefined;
       // Works around Effect: Effect UI removes dropped attributes before setting others.
       // A focused row keeps focus as its widget goes or returns, and a link without
       // `href` takes focus only through `tabindex`. Effect UI's `patchAttrs` removes

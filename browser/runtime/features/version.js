@@ -23,8 +23,8 @@
  * owner)` selects the changes inside `owner` from the same reading. The base asked for
  * has two writers: the user's ask (`showComparison`, `endComparison`) and a load that
  * fails, which ends the comparison. A revision leaves the comparison standing: it is read
- * again once the root has drawn the revision, and its bars stand until the new reading
- * replaces them.
+ * again once the root has drawn the revision, or once a widget's state moves, and its
+ * bars stand until the new reading replaces them.
  *
  * Executable identity (`executableIdentity` in server/source/revisions.ts) selects the
  * install. An unchanged package selection, page declarations, module graph and script
@@ -97,6 +97,7 @@ import {
 
 } from "../state/page-source.js";
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
+import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
@@ -156,7 +157,10 @@ import {
   paintedSource,
 } from "./version-comparison.js";
 
-import { createVersionContinuity } from "./version-continuity.js";
+import {
+  createVersionContinuity,
+
+} from "./version-continuity.js";
 
 
 
@@ -405,9 +409,10 @@ export const lastSeenAtom = lastSeen.atom;
 export const sawLast = (base                     ) => {
   lastSeen.set(base);
 };
-// A row of Versions older than the one shown, by its revision.
+// A row of Versions older than the one shown, by its revision: the one last seen as the
+// user's arrival found it.
 const listed = (revision        ) =>
-  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
+  [lastSeen.peek(), ...runtime.versions].find((entry) => entry?.revision === revision);
 
 /** The one token that names a revision shown: its version, or Draft where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */
@@ -438,9 +443,18 @@ const comparedWith = createStateAtom                       (null);
 // The change whose card stands open, by its key, which a revision that keeps the change
 // keeps.
 const openedKey = createStateAtom               (null);
+// A base asked for, loaded once however often the page moves on under it.
+const loadedBase = Atom.family((base                ) =>
+  Atom.make(
+    loadBase(base, authoredDocumentEffect).pipe(
+      Effect.provideService(ServerClient, getService(ServerClient)),
+    ),
+  ),
+);
 const loadedAtom = Atom.make((get) => {
   const base = get(comparedWith.atom);
   const drawn = get(pageSourceDrawn.atom);
+  const widgets = get(foldedWidgetsAtom);
   if (!base || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
     yield* Effect.acquireRelease(
@@ -448,13 +462,10 @@ const loadedAtom = Atom.make((get) => {
       (hold, exit) =>
         Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
     );
-    const { doc, baseAuthored, baseDocument } = yield* loadBase(
-      base,
-      authoredDocumentEffect,
-    );
-    const diff = diffWith(doc, baseAuthored, baseDocument, drawn);
+    const { doc, baseAuthored, baseDocument } = yield* get.result(loadedBase(base));
+    const diff = diffWith(doc, baseAuthored, baseDocument, drawn, widgets);
     return Object.freeze            ({ base, ...diff });
-  }).pipe(Effect.scoped, Effect.provideService(ServerClient, getService(ServerClient)));
+  }).pipe(Effect.scoped);
 });
 /** The comparison standing, or null: the last one read with the base asked for, which
  *  stands while a revision has it read again. Bases compare by identity, since each ask
@@ -501,6 +512,15 @@ const tellComparison = ({
  ) =>
   Atom.toStream(loadedAtom).pipe(
     Stream.filter((result) => !result.waiting),
+    // What the user does while comparing reads the comparison again, which is news only
+    // where it changes the count.
+    Stream.changesWith(
+      (a, b) =>
+        AsyncResult.isSuccess(a) &&
+        AsyncResult.isSuccess(b) &&
+        a.value?.base === b.value?.base &&
+        a.value?.changes.length === b.value?.changes.length,
+    ),
     Stream.runForEach((result) =>
       Effect.gen(function* () {
         if (AsyncResult.isFailure(result)) {
@@ -630,6 +650,7 @@ export function changesSince(base                ) {
           loaded.baseAuthored,
           loaded.baseDocument,
           yield* Atom.get(pageSourceAtom),
+          yield* Atom.get(foldedWidgetsAtom),
         ).changes.length;
     }
   });
@@ -809,8 +830,6 @@ export const revisionWaits = Atom.make((get) => {
 
 
 
-
-
 /** Version travel and live revisions for as long as the document's root stands: each
  *  state's admission of a newer revision (`prepareActivation`), which state application
  *  commits (host/state-application.js); the reads a revision kept out asks for as its
@@ -829,9 +848,10 @@ export class Versions extends Context.Service                           ()(
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;
-        const continuity = createVersionContinuity({
+        const continuity = yield* createVersionContinuity({
           serverClient,
           edited,
+          get: (atom) => registry.get(atom),
           signal: yield* Effect.abortSignal,
         });
         yield* tellComparison({

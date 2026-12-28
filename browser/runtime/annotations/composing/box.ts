@@ -486,6 +486,7 @@ type Draft = NonNullable<ReturnType<typeof draftNow>>;
 type Threads = Context.Service.Shape<typeof ThreadActions>["threadActions"];
 type Target = {
   anchor: Anchor;
+  revision?: number;
   element?: Element | null;
   point?: Element | null;
 };
@@ -699,11 +700,11 @@ const make = Effect.gen(function* () {
    *  the user in its field. Any visible part of the subject is enough, since the box owns
    *  its attachment; one wholly out of view, as from a stale location, is travelled to
    *  first. */
-  const commentOn = ({ anchor, element = null, point = null }: Target) => {
+  const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
     const selection = getSelection();
     if (selection?.rangeCount) selection.removeAllRanges();
-    open(anchor, { point });
+    open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */
   const enter = () => {
@@ -824,13 +825,19 @@ const make = Effect.gen(function* () {
   const openOptions = (opening: OptionsOpen) => {
     if (get(offers)) options.set(opening);
   };
-  const closeOptions = () => options.set(null);
+  /** Closes Other responses for an act of the user's on them, and puts the user in the
+   *  field. */
+  const closeOptions = () => {
+    options.set(null);
+    const field = get(boxField);
+    if (field) focusDestination(field, "return");
+  };
   const toggleOptions = (method: OptionsOpen["method"] = "keyboard") =>
     get(options.atom) ? closeOptions() : openOptions({ focus: "first", method });
-  /** Focus went outside Other responses: they stay open while the user is in the box, and
-   *  close as focus leaves it, leaving the user where focus went. */
-  const leaveOptions = () => {
-    if (!heldAt()) closeOptions();
+  /** The user went outside Other responses, by a press or by focus alone (`byFocus`),
+   *  which leaves them open while it is in the box. */
+  const leaveOptions = (byFocus: boolean) => {
+    if (!byFocus || !heldAt()) options.set(null);
   };
 
   // ---------- Send ----------

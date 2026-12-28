@@ -37,7 +37,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { randomId } from "../../base/ids.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
 import {
@@ -60,10 +59,12 @@ import type { ThreadRecord } from "./workflow.js";
 
 const TITLE = "In a thread";
 
-/** The two scope names a new drawing of a thread gives the element standing for it: the
- *  thread's own, then its messages'. */
-export const threadScopes = () => {
-  const thread = `thread.${randomId()}`;
+/** The two scope names a drawing of a thread, `name` its own, gives the element
+ *  standing
+ *  for it: the thread's own, then its messages', which names the drawing to a rewrite
+ *  (message-edit.ts, `openRewrite`). */
+export const threadScopes = (name: string) => {
+  const thread = `thread.${name}`;
   return { thread, messages: `${thread}.messages` };
 };
 
@@ -315,7 +316,8 @@ export const nameMessage = (element: Element, id: string, scope: string) => {
   drawnMessages.set(element, { id, scope });
   return () => void drawnMessages.delete(element);
 };
-const messageAround = (node: Node | null) => {
+/** The message `node` stands in, and the drawing of it (`nameMessage`), else null. */
+export const messageAround = (node: Node | null) => {
   for (let at: Node | null = node; at; at = renderedParent(at)) {
     const drawn = at instanceof Element ? drawnMessages.get(at) : undefined;
     if (drawn !== undefined) return drawn;

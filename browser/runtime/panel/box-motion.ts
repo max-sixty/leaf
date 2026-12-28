@@ -545,7 +545,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
   // to rest as its motion starts, and comes again as the motion ends, since a reading
   // of where the box is drawn now, such as what a message under the closing panel
-  // shows (records/thread/read.js), changes then too.
+  // shows (host/read-tracking.js), changes then too.
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
     // A leaving view rests where it will, though it is drawn until it goes.

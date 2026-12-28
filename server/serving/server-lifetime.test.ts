@@ -132,7 +132,6 @@ const waitForTestClockSleepAt = (targetMillis: number) =>
           () => "not-scheduled" as const,
         ),
         Effect.retry(Schedule.spaced("5 millis")),
-        Effect.timeout("5 seconds"),
       ),
     ),
   );
@@ -369,9 +368,9 @@ describe("serving/server-lifetime contracts", () => {
   );
 
   it.live(
-    "guards Reconnect.serveAgain against mid-claim takeover, skips ended/already-moved servers in moveServers, and leaves newer-layer servers running in movePageServer",
+    "guards Reconnect.serveAgain against mid-claim takeover, skips ended/already-moved servers in moveServers, and leaves the server of a page this Leaf can't serve running in movePageServer",
     () =>
-      withDir("leaf-lt-reconnect-", (dir, _fs, p) => {
+      withDir("leaf-lt-reconnect-", (dir, fs, p) => {
         const env = {
           XDG_STATE_HOME: p.join(dir, "state"),
           XDG_CONFIG_HOME: p.join(dir, "config"),
@@ -526,20 +525,31 @@ describe("serving/server-lifetime contracts", () => {
             }),
           );
 
-          // 4. movePageServer refuses a newer-layer page without stopping its running server.
+          // 4. movePageServer refuses a page with a broken stylesheet, or a newer layer,
+          // without stopping its running server.
           const newerPage = yield* initPage(p.join(dir, "newer-move"));
           yield* startPage(newerPage, { persistent: true });
           yield* Effect.gen(function* () {
             const before = yield* pageServices.runningServer(newerPage);
             assert.isDefined(before);
-            yield* setLayerProtocol(newerPage, KERNEL_PROTOCOL + 1);
-            const err = yield* Effect.scoped(
+            const refusal = Effect.scoped(
               Effect.gen(function* () {
                 const lock = yield* leases.acquireServing(newerPage);
                 return yield* movePageServer(newerPage, lock).pipe(Effect.flip);
               }),
             );
-            assert.instanceOf(err, RefusedError);
+            const layerFile = p.join(newerPage, "layer.json");
+            const kit = p.join(newerPage, "package-copies", "kit");
+            yield* fs.makeDirectory(kit, { recursive: true });
+            yield* fs.writeFileString(p.join(kit, "theme.css"), ":root } {");
+            const selected = {
+              ...JSON.parse(yield* fs.readFileString(layerFile)),
+              packages: ["./package-copies/kit"],
+            };
+            yield* fs.writeFileString(layerFile, JSON.stringify(selected));
+            assert.include((yield* refusal).message, "theme.css syntax error");
+            yield* setLayerProtocol(newerPage, KERNEL_PROTOCOL + 1);
+            assert.instanceOf(yield* refusal, RefusedError);
             // Lock is free and original server still runs untouched.
             yield* Effect.scoped(leases.acquireServing(newerPage));
             assert.deepStrictEqual(

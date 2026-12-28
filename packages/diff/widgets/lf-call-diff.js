@@ -413,8 +413,8 @@ export const CallDiff = Html.component({
           to: {
             reference: "for",
             datum: key,
-            success: `Opened ${text} in the exact patch`,
-            missing: `${text} is not present in the exact patch`,
+            success: `Opened ${text}.`,
+            missing: `${text} is not in the patch.`,
             focus: true,
           },
         }),

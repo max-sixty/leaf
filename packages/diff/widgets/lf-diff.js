@@ -1679,7 +1679,7 @@ const SearchRef = Html.ref("Diff.search", "input");
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
   label: "Filter diff files",
-  placeholder: "Filter files…",
+  placeholder: "Find…",
 });
 
 // The file node's header: its disclosure's summary, or its metadata row.
@@ -2566,7 +2566,7 @@ function fileEntry(h   , props           ) {
                 .class("lf-callout lf-error")
                 .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
-                .children(`That file's diff cannot be shown: ${error}`)
+                .children(`Couldn't be shown: ${error}`)
             : rendering
               ? fileRows(
                   h,

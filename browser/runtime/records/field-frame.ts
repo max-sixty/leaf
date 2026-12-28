@@ -42,6 +42,7 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { spell } from "../dom/keyboard/bindings.js";
 import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
+import type { ReadTracking } from "./thread/read.js";
 
 const SendProps = Schema.Struct({
   // The word Send says and the symbol it shows, as `actionPress` names them.
@@ -443,7 +444,10 @@ export const CompositionFrame = Html.component({
 /** How a box's owner draws words of its own in the placeholder, as the panel's field
  *  draws a held key's chip, from the words' data: one function for the owner's life,
  *  which draws no handler. */
-export type HintView<D> = (h: Html.H<never>, data: D) => View.Input<never>;
+export type HintView<D> = (
+  h: Html.H<never>,
+  data: D,
+) => View.Input<never, ReadTracking>;
 /** Words of the owner's own, which the placeholder draws with `view` and compares as
  *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
  *  together. */

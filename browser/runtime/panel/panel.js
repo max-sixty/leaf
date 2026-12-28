@@ -362,7 +362,6 @@ import { wordsText } from "../base/voice.js";
 
 
 
-
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {
   noticeReadingAtom,
@@ -383,7 +382,6 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
 
 
 
@@ -448,7 +446,6 @@ function panelCore({
   comment,
   modes,
   threadActions,
-  read: { firstUnread },
   goTo,
   withdraw,
   threadOpening,
@@ -466,7 +463,6 @@ function panelCore({
     threadOpening,
     showElement,
     moveThread,
-    firstUnread,
   });
   const workLists = createWorkLists({
     commentOn: comment.commentOn,

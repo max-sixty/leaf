@@ -14,7 +14,6 @@ export const PANEL_EVENTS = {
   // Enter on the open thread.
   EnteredReply: {},
   PressedStepThread: { delta: Schema.Literals([-1, 1]) },
-  PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },
   // This opening of the open thread offers Next unread on the head line.
@@ -81,7 +80,7 @@ export const PANEL_EVENTS = {
   PressedReady: {},
   PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
-  ReplyEditLast: { id: Schema.String },
+  ReplyEditLast: { thread: Schema.String, id: Schema.String },
 } as const;
 export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
 export type PanelEvents = (typeof PanelEvents)["Type"];

@@ -15,7 +15,7 @@ const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { mountChrome } = await import("./chrome-root.mjs");
 const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
-const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+const { openRewriteAt } = await import("/runtime/records/thread/message-edit.js");
 const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
 
 const NO_DOCUMENT = {
@@ -54,12 +54,6 @@ test("a reply read twice before its first draw still arrives in its tint", async
   const answer = said("answer", { seq: 2, parent: "question" });
   const [thread] = serveThreads("tinted", [{ messages: [question] }]);
   const card = mountCard(thread.key, {
-    read: {
-      observeMessage: () => () => {},
-      observeFeedback: () => () => {},
-      observeSummary: () => () => {},
-      afterPass() {},
-    },
     reply: { actions: {} },
     reaction: { actions: {} },
     resolution: {},
@@ -83,13 +77,12 @@ test("Resume writing answers none where the message can no longer be rewritten",
   const box = document.createElement("div");
   document.body.replaceChildren(box);
   const commands = {
-    read: { observeMessage: () => () => {} },
     reply: { actions: {} },
     edit: {
       land: () => {},
       saved: () => {},
-      previous: () => null,
-      opening: () => {},
+      previous: () => {},
+      walk: () => {},
       reveal: () => {},
     },
     showTask: () => {},
@@ -101,13 +94,13 @@ test("Resume writing answers none where the message can no longer be rewritten",
     folded: false,
     arrived: false,
     news: null,
-    asked: null,
+    copying: { scope: "alone", of: "mine", at: "", latest: true },
     keys: null,
     commands,
   });
   const alone = mountChrome(ThreadMessage, box, props);
   await drawn();
-  const opening = openMessageEditIn(box, "mine");
+  const opening = openRewriteAt(box.querySelector(".lf-msg"), "mine", "t1");
   // A reading that arrives before the request reaches the message's drawing takes the
   // rewrite away.
   documentRuntime.registry.set(props, {
@@ -116,7 +109,7 @@ test("Resume writing answers none where the message can no longer be rewritten",
     folded: false,
     arrived: false,
     news: null,
-    asked: null,
+    copying: { scope: "alone", of: "mine", at: "", latest: true },
     keys: null,
     commands,
   });

@@ -13,18 +13,19 @@
 
    The words are the draft's: the field shows its reading (`draftAtom`), nothing while
    this document sends it, and the owner's words where it holds none (`blank`), as a
-   rewrite shows its message's. Its editor (`leaf-text`) holds the user's caret, undo
-   history and an input method's unfinished words, which no draw rebuilds: the field
-   draws the element and its one Mount (`AttachEditor`) writes a reading's words into it
-   only where they differ from the editor's own, so the echo of the user's typing writes
+   rewrite shows its message's, unless another device settled the draft under the user
+   in it (`follow`). Its editor (`leaf-text`) holds the user's caret, undo history and
+   an input method's unfinished words, which no draw rebuilds: the field draws the
+   element and its one Mount (`AttachEditor`) writes a reading's words into it only
+   where they differ from the editor's own, so the echo of the user's typing writes
    nothing, and words a refusal gives back ahead of the box's own go in ahead of them,
    so the caret and the history stay with what the user began since (`putAhead`). The
-   Mount presents the box's editing session while the box stands (records/
-   editor-sessions.js), so a box drawn afresh for the same draft, as a thread's reply on
-   the next surface is, takes up the caret, history, upload and dictation the last held.
-   A box drawn where no session holds them, as a reply's once the user has pressed away
-   from its closed card, starts its caret where the user left it in the words when the
-   Mount stands the box as the draft's editor (records/draft-editors.js,
+   Mount presents the box's editing session while the box stands
+   (records/editor-sessions.js), so a box drawn afresh for the same draft, as a thread's
+   reply on the next surface is, takes up the caret, history, upload and dictation the
+   last held. A box drawn where no session holds them, as a reply's once the user has
+   pressed away from its closed card, starts its caret where the user left it in the
+   words when the Mount stands the box as the draft's editor (records/draft-editors.js,
    `registerDraftEditor`), so Resume writing, history and revisions find it too.
 
    Return sends from a fine pointer's keyboard, where Shift+Return makes a line, which the
@@ -816,17 +817,23 @@ const AttachEditor = Mount.makeStream(
             // them, and the history starts there. Words that differ from those in the field
             // presenting the session came from elsewhere, as another tab or a refusal
             // giving words back, and stop a dictation there, which would write its words
-            // over them; a second box on the draft only follows them.
-            const follow = (now                     ) => {
+            // over them; a second box on the draft only follows them. Where a box
+            // writes over words of its owner's (`blank`), a draft settled elsewhere
+            // leaves its words to the user in the editor, who may be typing.
+            const follow = (now                     , blank = current.blank.text) => {
               const { text, ahead } = shownDraft(current, now);
               if (text === editor.value) return;
+              const changed = blank && editor.value.trim() && editor.value !== blank;
+              const at = focused((atom) => registry.get(atom));
+              const writing = at === editor && document.hasFocus();
+              if (!now && changed && writing) return;
               if (sessions.field(current.draft) === editor)
                 sessions.cancelDictation(current.draft);
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
               else editor.value = text;
             };
             yield* Effect.acquireRelease(
-              Effect.sync(() => registry.subscribe(reading, follow)),
+              Effect.sync(() => registry.subscribe(reading, (now) => follow(now))),
               (stop) => Effect.sync(stop),
             );
             // The box stood holding what its draft held, which were the user's words.
@@ -843,7 +850,8 @@ const AttachEditor = Mount.makeStream(
               Effect.sync(() => {
                 const was = current;
                 current = next;
-                if (next.blank.text !== was.blank.text) follow(registry.get(reading));
+                if (next.blank.text !== was.blank.text)
+                  follow(registry.get(reading), was.blank.text);
               }),
             ).pipe(Effect.forkScoped);
           }),

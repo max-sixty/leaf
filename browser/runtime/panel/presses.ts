@@ -8,8 +8,8 @@ import type { AtomRead } from "../base/state-atom.js";
 import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
-import { openWalkedRewrite } from "../records/thread/message-edit.js";
-import { messageWithId } from "../records/thread/selectors.js";
+import { PANEL_MESSAGES_SCOPE } from "../records/thread/landing.js";
+import { openRewrite } from "../records/thread/message-edit.js";
 import { walkPosition } from "../records/walk-position.js";
 import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
@@ -32,7 +32,7 @@ import {
   putAwayThen,
   turnPanelTab,
 } from "./panel-nav.js";
-import { drawnPanelIcon, panelNodes, threadView } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes } from "./panel-nodes.js";
 import { FOLD, GROUPS, type PanelTabId } from "./panel-routes.js";
 import {
   clearFieldExpanded,
@@ -88,7 +88,6 @@ const actsOf = (
     PressedShowOnPage: thread.showOpenOnPage,
     EnteredReply: thread.enterReply,
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
-    PressedNextUnread: ({ thread: key }) => thread.nextUnread(key),
     PressedNews: ({ thread: id }) => thread.showNews(id),
     OfferedUnread: offerUnread,
     // Expand widens a thread's view, or More room the page's box.
@@ -177,8 +176,8 @@ const actsOf = (
     PressedDraft: ({ context }) => threads.resume(context),
     ReplySent: thread.replySent,
     // ↑ in the reply rewrites the user's last message in the view.
-    ReplyEditLast: ({ id }) =>
-      openWalkedRewrite(threadView()?.querySelector(messageWithId(id)) ?? null),
+    ReplyEditLast: ({ thread: key, id }) =>
+      openRewrite(id, PANEL_MESSAGES_SCOPE, key, { walked: true }),
 
     // ---------- the work lists ----------
     ToggledGroup: ({ key }) => workLists.toggleGroup(key),

@@ -105,13 +105,15 @@ export const changeResolution = Effect.fnUntraced(function* ({
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
   undo.retainGesture(attempt, { resolution: true });
+  const all = !resolved && !anyOpenThread(readAtom);
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
-    : anyOpenThread(readAtom)
-      ? inlineWords(joinInline(["Resolved ", named], ""))
-      : "All threads resolved";
+    : all
+      ? "All threads resolved"
+      : inlineWords(joinInline(["Resolved ", named], ""));
   getService(Notifications).notice(said, {
     about: "resolution",
+    stands: all ? (get) => !anyOpenThread(get) : null,
     press: nextStep(!resolved, undo.offerUndo(attempt)),
   });
   const pending = () =>

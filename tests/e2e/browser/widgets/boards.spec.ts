@@ -1778,3 +1778,23 @@ test("a column's dot leads its name on a right-to-left page", async ({
   const { pixels } = await samplePng(page, shot, points);
   expect(pixels.some(([r, g]) => g > r + 40)).toBe(true);
 });
+
+test("a printed board keeps every column on the paper", async ({ page, serve }) => {
+  const columns = Array.from(
+    { length: 6 },
+    (_, i) =>
+      `<lf-column id="col-${i}" label="Stage ${i}"><lf-card id="card-${i}" label="Perch ${i}"><strong>Perch ${i}</strong> The warden documented every reading.</lf-card></lf-column>`,
+  ).join("");
+  const served = await serve(
+    leafPage("Board", `<lf-board id="b">${columns}</lf-board>`),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  await resized(page, 680, 900);
+  const board = await boxOf(page.locator("#b"));
+  const last = await boxOf(page.locator("#card-5"));
+  expect(last.x + last.width).toBeLessThanOrEqual(board.x + board.width + 1);
+  expect(await page.locator("#b").evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(
+    0,
+  );
+});

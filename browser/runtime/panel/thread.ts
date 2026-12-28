@@ -29,7 +29,6 @@ import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
 import { landInThread, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
-import type { createReadTracking } from "../records/thread/read.js";
 import {
   setQuery,
   hasFieldDraft,
@@ -139,7 +138,6 @@ export function createPanelThread({
   threadOpening,
   showElement,
   moveThread,
-  firstUnread,
 }: {
   modes: PageModesService;
   threadActions: ReturnType<typeof createThreadActions>;
@@ -150,7 +148,6 @@ export function createPanelThread({
   // (features/thread-routes.js, `showElement`, `moveThread`).
   showElement: ShowElement;
   moveThread: (id: string, to: "panel" | "page") => void;
-  firstUnread: ReturnType<typeof createReadTracking>["firstUnread"];
 }) {
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
@@ -564,7 +561,6 @@ export function createPanelThread({
     head,
     openRow,
     enterReply,
-    nextUnread: firstUnread,
     showNews,
     replySent,
     stepThread,

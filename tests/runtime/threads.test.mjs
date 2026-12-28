@@ -474,11 +474,6 @@ const readerView = (seen, { holds = false } = {}) =>
   });
 // The acts the reader's thread cards take, standing still.
 const cardCommands = {
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-  },
   reply: {},
   reaction: {},
   placedAt: () => null,

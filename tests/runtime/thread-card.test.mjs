@@ -16,13 +16,6 @@ const drawn = () => new Promise((committed) => setTimeout(committed));
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-    firstUnread: () => Promise.resolve(),
-    afterPass() {},
-  },
   reply: { actions: {} },
   reaction: { actions: {} },
   resolution: {},
@@ -228,13 +221,6 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
 
 const previewCommands = {
   reply: { actions: {} },
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-    firstUnread: () => Promise.resolve(),
-    afterPass: () => {},
-  },
   reaction: { actions: {} },
   resolution: {},
   openThread() {},
@@ -663,7 +649,6 @@ test("the page presents a thread message once its code is dressed, and again aft
   const host = document.createElement("div");
   document.body.append(host);
   const commands = {
-    read: { observeMessage: () => () => {} },
     reply: {},
     reaction: { actions: { setReaction: () => {} } },
     edit: {

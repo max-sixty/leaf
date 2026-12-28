@@ -54,11 +54,6 @@ const surfaceCommands = (composition = {}) => ({
     open: () => {},
     ...composition,
   },
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-  },
   reply: {},
   reaction: {},
   placedAt: () => null,

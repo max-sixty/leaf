@@ -130,6 +130,7 @@ import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
 import { newsNoticeView, ShowHeld } from "./held-news.js";
+import { Exposure } from "./read.js";
 import {
   DELETED,
   arrivalTint,
@@ -157,7 +158,7 @@ import {
   type KeyedMessage,
 } from "./thread-keys.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import type { ThreadCommands, ThreadReading, WorkingMessage } from "./thread-card.js";
+import type { ThreadReading, WorkingMessage } from "./thread-card.js";
 import type { MessageCommands, MessageReading } from "./messages.js";
 import {
   MissingLinks,
@@ -232,11 +233,6 @@ export type TranscriptRow =
   | FaceRow
   | SummaryRow;
 
-export type TranscriptCommands = Omit<MessageCommands, "read"> & {
-  read: Pick<ThreadCommands["read"], "observeMessage"> &
-    Partial<Pick<ThreadCommands["read"], "observeFeedback" | "observeSummary">>;
-};
-
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 
@@ -246,9 +242,6 @@ const MessageReadingSchema = Schema.declare((value): value is MessageReading =>
 const PlaceSchema = Schema.declare((value): value is Place => isObject(value));
 export const MessageCommandsSchema = strictRef<MessageCommands>(
   (value): value is MessageCommands => isObject(value),
-);
-const TranscriptCommandsSchema = strictRef<TranscriptCommands>(
-  (value): value is TranscriptCommands => isObject(value),
 );
 const SummaryListSchema = Schema.declare(
   (value): value is readonly ThreadReading["summaries"][number][] =>
@@ -260,13 +253,6 @@ const MessageListSchema = Schema.declare((value): value is readonly MessageReadi
 const WorkingSchema = Schema.declare((value): value is WorkingMessage =>
   isObject(value),
 );
-// What read tracking observes (read.js), whose reading each Mount passes as it got it.
-type Observe = (body: Element, reading: never) => () => void;
-const ObserveSchema = callbackRef<Observe>();
-const exposureMount = <R extends object>(
-  observe: (body: Element, reading: R) => () => void,
-  reading: R,
-) => Exposure({ observe: observe as Observe, reading });
 
 // The face of a step the work in hand does not speak through: the step, still.
 const stepOf = (message: MessageReading) =>
@@ -453,26 +439,6 @@ const FaceArrival = Mount.make(
           unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
-);
-
-// What read tracking reads of a message's body, a face's words, or a fold seen whole
-// (read.js).
-const Exposure = Mount.make(
-  "ThreadMessages.exposure",
-  {
-    args: {
-      observe: ObserveSchema,
-      reading: strictRef(isObject),
-    },
-  },
-  (node: HTMLElement, _args, changes) => {
-    let stop = () => {};
-    return Stream.runForEach(changes, ({ observe, reading }) =>
-      Effect.sync(() => {
-        stop = observe(node, reading as never);
-      }),
-    ).pipe(Effect.ensuring(Effect.sync(() => stop())), Effect.as(Component.noop));
-  },
 );
 
 // ---------------------------------------------------------------------------
@@ -1390,11 +1356,17 @@ const ThreadMessageNoDeps = Html.component({
       .key(editing ? "editing" : "body")
       .class("lf-msg-body", message.body.kind === "suggestion" && "lf-suggest-body")
       .onMount(
-        exposureMount(commands.read.observeMessage, {
-          id: message.id,
-          version: message.version,
-          author: message.author,
-          failure: message.failure,
+        Exposure({
+          items: [{ message: message.id, version: message.version }],
+          feedback:
+            message.author === "agent"
+              ? {
+                  reply_id: message.id,
+                  presentation_kind: "message_words",
+                  reply_kind: message.failure ? "failure" : "answer",
+                  surface: "margin",
+                }
+              : null,
         }),
       )
       .children(
@@ -1547,7 +1519,7 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   keys: Schema.NullOr(
     Schema.Struct({ scope: Schema.String, of: Schema.String, at: Schema.String }),
   ),
-  commands: TranscriptCommandsSchema,
+  commands: MessageCommandsSchema,
   // As a message's.
   leaving: Schema.optional(Schema.Boolean),
 });
@@ -1589,14 +1561,7 @@ const LandOnFoldToggle = Command.make(
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the
 // work runs, as a title being generated is.
-function faceView(
-  h: TranscriptH,
-  face: FaceRow,
-  arrived: boolean,
-  commands: TranscriptCommands,
-  surface: string,
-) {
-  const { observeFeedback } = commands.read;
+function faceView(h: TranscriptH, face: FaceRow, arrived: boolean, surface: string) {
   const words = h.div.class("lf-thread-working-words");
   return h.div
     .key(`face:${face.id}`)
@@ -1623,11 +1588,11 @@ function faceView(
                 )
             : null,
         ),
-      (face.feedback && observeFeedback
+      (face.feedback
         ? words.onMount(
             Exposure({
-              observe: observeFeedback as Observe,
-              reading: {
+              items: [],
+              feedback: {
                 ...face.feedback,
                 presentation_kind: "working_words",
                 surface,
@@ -1647,11 +1612,8 @@ function summaryView(
   expanded: boolean,
   anchor: string,
   covered: readonly string[],
-  commands: TranscriptCommands,
 ) {
-  const { observeSummary } = commands.read;
   const html = row.summary.text || row.summary.label ? summaryWords(row.summary) : null;
-  const checkpoint = h.div.class("lf-summary-checkpoint");
   return h.div
     .key(`summary:${row.id}`)
     .class("lf-thread-checkpoint")
@@ -1660,44 +1622,42 @@ function summaryView(
     .attr("aria-owns", covered.join(" "))
     .attr("style", `--lf-fold-head: ${anchor}; --lf-fold-foot: ${anchor}-foot;`)
     .children(
-      (observeSummary
-        ? checkpoint.onMount(
-            Exposure({ observe: observeSummary as Observe, reading: row.items }),
-          )
-        : checkpoint
-      ).children(
-        h.div.class("lf-summary-header").children(
-          actionPress(
-            h,
-            "inline",
-            "lf-thread-disclosure lf-disclosure-marker lf-summary-expand",
-            undefined,
-            { key: `summary:${row.id}` },
-            (press) =>
-              press
-                .ref(ToggleRef.at(row.id))
-                .attr("data-lf-hint", "")
-                .attr("data-lf-summary-toggle", row.id)
-                .attr("aria-expanded", `${expanded}`)
-                .attr("aria-controls", covered.join(" "))
-                .on(
-                  "click",
-                  ThreadMessagesMessage.ClickedFoldToggle({
-                    id: row.id,
-                    open: !expanded,
-                  }),
-                )
-                .children(
-                  h.span
-                    .attr("data-lf-room", row.subject)
-                    .children(h.span.children(row.subject)),
-                ),
+      h.div
+        .class("lf-summary-checkpoint")
+        .onMount(Exposure({ items: row.items, feedback: null }))
+        .children(
+          h.div.class("lf-summary-header").children(
+            actionPress(
+              h,
+              "inline",
+              "lf-thread-disclosure lf-disclosure-marker lf-summary-expand",
+              undefined,
+              { key: `summary:${row.id}` },
+              (press) =>
+                press
+                  .ref(ToggleRef.at(row.id))
+                  .attr("data-lf-hint", "")
+                  .attr("data-lf-summary-toggle", row.id)
+                  .attr("aria-expanded", `${expanded}`)
+                  .attr("aria-controls", covered.join(" "))
+                  .on(
+                    "click",
+                    ThreadMessagesMessage.ClickedFoldToggle({
+                      id: row.id,
+                      open: !expanded,
+                    }),
+                  )
+                  .children(
+                    h.span
+                      .attr("data-lf-room", row.subject)
+                      .children(h.span.children(row.subject)),
+                  ),
+            ),
           ),
+          html !== null
+            ? h.div.class("lf-summary-text").attr("dir", "auto").prop("innerHTML", html)
+            : null,
         ),
-        html !== null
-          ? h.div.class("lf-summary-text").attr("dir", "auto").prop("innerHTML", html)
-          : null,
-      ),
     );
 }
 
@@ -1763,7 +1723,7 @@ export const ThreadMessages = Html.component({
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(
       rows.map((row) => {
-        if (row.kind === "face") return faceView(h, row, arrived, commands, surface);
+        if (row.kind === "face") return faceView(h, row, arrived, surface);
         if (row.kind === "summary")
           return summaryView(
             h,
@@ -1771,7 +1731,6 @@ export const ThreadMessages = Html.component({
             expanded.has(row.id),
             foldAnchor(row.id),
             row.keys.map(coveredId),
-            commands,
           );
         const place: Place = row.summary
           ? {

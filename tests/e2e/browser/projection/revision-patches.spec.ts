@@ -1927,7 +1927,7 @@ test("revision taking a question out waits for a user in its empty answer, but n
   await wall.click();
   await page.keyboard.type("Lime");
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
-  await expect(wall).toBeFocused();
+  await expect(page.locator("#wall")).toBeFocused();
   await saveSource(served, page, version("Third.", ask("roof")));
   await expect(page.locator("#after")).toHaveText("Third.");
 
@@ -1936,6 +1936,8 @@ test("revision taking a question out waits for a user in its empty answer, but n
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
   await page.keyboard.press("ControlOrMeta+z");
   await expect(roof).toHaveJSProperty("value", "Tin");
+  await page.keyboard.press("2");
+  await expect(roof).toBeFocused();
   await saveSource(served, page, version("Fourth."));
   await expect(latestPress(page)).toBeVisible();
   await page.keyboard.type(", and cedar");

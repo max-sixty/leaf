@@ -1519,7 +1519,7 @@ const readsIn = (scope         )                                  => {
 const movesWalk = (record                ) =>
   record.type !== "attributes" || namesDecided(record) || markerMoves(record);
 // Whether a record changes only what no reading reads, as a key badge's digit written
-// into a widget's chrome is (key-badges/command-hints.js), or the words a box's
+// into a widget's chrome is (key-badges/hints.ts), or the words a box's
 // placeholder fills its chrome with as the box takes focus and empties as it leaves
 // (records/field-frame.js, `BoxHint`): the text it writes, each node it puts in or
 // takes out and the element whose slot it assigns stand where no reading reads them,

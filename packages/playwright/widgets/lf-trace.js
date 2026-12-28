@@ -1441,7 +1441,10 @@ export const Trace = Html.component({
               rows: quoted ? [] : steps,
               at: "host",
             },
-            () => [stand?.pending && model.width !== 0 && Busy(h, {}), body],
+            () => [
+              stand?.pending && !model.playing && model.width !== 0 && Busy(h, {}),
+              body,
+            ],
           ),
         ),
     );

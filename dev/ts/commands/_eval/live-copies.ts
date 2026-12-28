@@ -15,14 +15,15 @@ import { recordRunContext, walkFiles } from "../../lib/fixtures.ts";
 import { prepareArmSource } from "../../lib/visits.ts";
 import { servePlainHtml } from "./plain-html.ts";
 
-/** Initialized page directories under the private workspace or state homes `roots`. */
+/** Initialized page directories under the private workspace or state homes `roots`, each
+ *  once: a session's claim, which its state home holds, is a link to its page. */
 export const pages = (...roots: ReadonlyArray<string>): ReadonlyArray<string> =>
   [
     ...new Set(
       roots
         .flatMap(walkFiles)
         .filter((file) => path.basename(file) === EVENTS_FILE)
-        .map((file) => path.dirname(file)),
+        .map((file) => fs.realpathSync(path.dirname(file))),
     ),
   ].sort();
 

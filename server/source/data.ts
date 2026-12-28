@@ -159,7 +159,7 @@ export const resourceUrls = (
       if (!isValidResourceUrl(url)) {
         return Result.fail(
           new DataContractError({
-            message: `resource expression ${formatQuoted(expression)}: ${formatQuoted(url)} must be a canonical /media/ URL or an HTTP(S) URL`,
+            message: `resource expression ${formatQuoted(expression)}: ${formatQuoted(url)} must be a path \`leaf page media\` printed or an HTTP(S) URL`,
           }),
         );
       }

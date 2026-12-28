@@ -66,7 +66,7 @@ test("A row, a mark or a comment's event moves the step without a word", () => {
       .resolve(keepLast, Component.noop);
     assert.equal(s.model.time, 4200);
     const keepFirst = keepTime(0);
-    s.send(TimelineMessage.RevealedEvent({ step: 0 }))
+    s.send(TimelineMessage.PickedStep({ step: 0 }))
       .expectExact(keepFirst)
       .resolve(keepFirst, Component.noop);
     assert.equal(s.model.time, 0);

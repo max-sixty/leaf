@@ -72,6 +72,7 @@ import {
   AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 
 type TimelineRun = {
   readonly label: string;
@@ -110,16 +111,8 @@ type TimelineReading = {
   readonly problems: readonly string[];
 };
 
-const time = (value: string | null) =>
-  value == null || value === "" ? null : Number(value);
-
 const elements = (nodes: readonly SourceNode[] | undefined): SourceElement[] =>
   (nodes ?? []).filter((child): child is SourceElement => typeof child !== "string");
-
-const attrOf = (
-  attrs: Readonly<Record<string, string>> | undefined,
-  name: string,
-): string | null => (attrs && Object.hasOwn(attrs, name) ? attrs[name]! : null);
 
 const lengthOf = (ms: number) => elapsed(ms < 60_000 ? Number(ms.toPrecision(3)) : ms);
 
@@ -140,14 +133,13 @@ export function readTimeline(source: {
   let row = 1;
   const readLane = (lane: SourceElement, run: number | null) => {
     const index = lanes.length;
-    const label = attrOf(lane.attrs, "label") ?? "";
+    const { label = "", abbr = null } = lane.attrs;
     const first = events.length;
-    for (const event of elements(lane.children)) {
-      if (event.tag !== "lf-event") continue;
-      const id = event.attrs.id ?? "";
-      const label = attrOf(event.attrs, "label") ?? "";
-      const at = time(attrOf(event.attrs, "at")) ?? 0;
-      let end = time(attrOf(event.attrs, "end"));
+    for (const { tag, attrs } of elements(lane.children)) {
+      if (tag !== "lf-event") continue;
+      const { id = "", label = "" } = attrs;
+      const at = Number(attrs.at);
+      let end = attrs.end === undefined ? null : Number(attrs.end);
       if (end !== null && end < at) {
         problems.push(`lf-event #${id} ends (${end}) before it starts (${at})`);
         end = null;
@@ -174,7 +166,7 @@ export function readTimeline(source: {
     );
     lanes.push({
       label,
-      abbr: attrOf(lane.attrs, "abbr"),
+      abbr,
       run,
       name: run === null ? label : `${runs[run]?.label} · ${label}`,
       row: ++row,
@@ -189,20 +181,17 @@ export function readTimeline(source: {
     }
     if (child.tag !== "lf-run") continue;
     const run = runs.length;
-    runs.push({
-      label: attrOf(child.attrs, "label") ?? "",
-      abbr: attrOf(child.attrs, "abbr"),
-      row: ++row,
-    });
+    const { label = "", abbr = null } = child.attrs;
+    runs.push({ label, abbr, row: ++row });
     for (const lane of elements(child.children))
       if (lane.tag === "lf-lane") readLane(lane, run);
   }
   if (runs.length && bare)
     problems.push(
-      `lf-lane "${attrOf(bare.attrs, "label")}" stands beside lf-run elements; put it in a run`,
+      `lf-lane "${bare.attrs.label}" stands beside lf-run elements; put it in a run`,
     );
   // A start off the calendar is reported, and the timeline reads elapsed time.
-  let start = attrOf(source.attrs, "start");
+  let start = source.attrs?.start ?? null;
   if (start !== null && !onCalendar(start)) {
     problems.push(
       `lf-timeline start "${start}" is not a date and time on the calendar`,
@@ -310,7 +299,6 @@ const StepReach = Html.ref("Timeline.step-reach", "span");
 export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
-  RevealedEvent: { step: Schema.Number },
   FocusedStep: { step: Schema.Number },
   BlurredStep: { step: Schema.Number },
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
@@ -405,17 +393,19 @@ const DeclareTimeline = Mount.makeStream(
   (node: HTMLElement, initial, changes) =>
     Stream.callback<TimelineMessage>((queue) =>
       Effect.gen(function* () {
-        const readFrom = (children: readonly SourceNode[], start: string | undefined) =>
-          readTimeline({
-            attrs: start === undefined ? undefined : { start },
+        let shown = initial;
+        let current: TimelineReading;
+        const read = () => {
+          const { children, start } = shown;
+          current = readTimeline({
+            attrs: start === undefined ? {} : { start },
             children,
           });
-        let current = readFrom(initial.children, initial.start);
-        let byId = new Map(current.events.map((event) => [event.id, event]));
-        const eventOf = (id: string) => byId.get(id.slice("event:".length));
-        const report = (problems: readonly string[]) => {
-          for (const problem of problems) reportFailure(node, new Error(problem));
+          for (const problem of current.problems)
+            reportFailure(node, new Error(problem));
         };
+        const eventOf = (id: string) =>
+          current.events.find((event) => `event:${event.id}` === id);
         const lfParts: NonNullable<Element["lfParts"]> = {
           read: () =>
             current.events.flatMap((event) => {
@@ -444,24 +434,18 @@ const DeclareTimeline = Mount.makeStream(
             if (event)
               Queue.offerUnsafe(
                 queue,
-                TimelineMessage.RevealedEvent({ step: event.step }),
+                TimelineMessage.PickedStep({ step: event.step }),
               );
           },
         };
-        report(current.problems);
+        read();
         const undeclare = declare(node, { lfParts });
         yield* Effect.addFinalizer(() => Effect.sync(undeclare));
-        let lastChildren = initial.children;
-        let lastStart = initial.start;
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ children, start }) =>
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
-            if (children !== lastChildren || start !== lastStart) {
-              lastChildren = children;
-              lastStart = start;
-              current = readFrom(children, start);
-              byId = new Map(current.events.map((event) => [event.id, event]));
-              report(current.problems);
-            }
+            const { children, start } = shown;
+            shown = next;
+            if (next.children !== children || next.start !== start) read();
             layoutChanged(node);
           }),
         ).pipe(Effect.forkScoped);
@@ -476,8 +460,6 @@ type TimelineUpdate = Component.Update<
   TimelineProps
 >;
 
-const stepCount = (count: number) => (count === 1 ? "1 step" : `${count} steps`);
-
 function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   const reading = readTimeline($.props);
   const selected = reading.steps[target];
@@ -489,7 +471,9 @@ function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   if (!announce) return step;
   const count = reading.steps.length;
   if (!selected)
-    return step.run(Announce.make({ words: `Whole timeline. ${stepCount(count)}` }));
+    return step.run(
+      Announce.make({ words: `Whole timeline. ${counted(count, "step")}` }),
+    );
   const events = selected.events
     .map((index) => describe(reading, reading.events[index]!))
     .join("; ");
@@ -530,7 +514,6 @@ export const Timeline = Html.component({
       $.model.focusedStep === step ? $.evolve({ focusedStep: null }) : $.model,
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
-    RevealedEvent: ($, { step }) => selectStep($, step, false),
   },
   view: (h, model) => {
     const reading = readTimeline(h.props);
@@ -549,7 +532,7 @@ export const Timeline = Html.component({
     const position = step
       ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(step.time, reading.start)}`
       : reading.steps.length
-        ? stepCount(reading.steps.length)
+        ? counted(reading.steps.length, "step")
         : "No events";
     const stepButton = (keys: WidgetKeys, action: "previous" | "next", row: StepRow) =>
       actionPress(

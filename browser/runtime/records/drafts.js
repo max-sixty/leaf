@@ -942,8 +942,8 @@ export const undoneDraft = (ctx        , act                                  ) 
 /** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
 export const undoneFrom = (ctx        ) =>
   UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
-export const undoneDrafts = (ctx        ) =>
-  readAtom(contexts).filter((each) => undoneFrom(each) === ctx);
+export const undoneDrafts = (get          , ctx        ) =>
+  get(contexts).filter((each) => undoneFrom(each) === ctx);
 const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0] ;
 
 

@@ -942,8 +942,6 @@ export const undoneDraft = (ctx        , act                                  ) 
 /** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
 export const undoneFrom = (ctx        ) =>
   UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
-export const undoneDrafts = (get          , ctx        ) =>
-  get(contexts).filter((each) => undoneFrom(each) === ctx);
 const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0] ;
 
 
@@ -1285,6 +1283,11 @@ export const hasWritingPlaceAtom = Atom.make(
   (get) => get(writingPlaces.atom).length > 0,
 );
 export const currentWritingPlace = () => writingPlaces.peek()[0] ?? null;
+/** The drafts whose words this browser took back from what `ctx` writes. */
+export const undoneDrafts = (ctx        ) =>
+  writingPlaces.peek().flatMap(({ context }) =>
+    undoneFrom(context) === ctx ? [context] : [],
+  );
 const findWritingPlace = (found                          ) =>
   writingPlaces.peek().find(({ context }) => found(context)) ?? null;
 /** Where Resume writing goes. Words being sent count as none (`activeDraftRecord`). */

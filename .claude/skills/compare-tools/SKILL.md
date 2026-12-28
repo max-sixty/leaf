@@ -42,11 +42,12 @@ Before the first run, use the other tool yourself for ten minutes, to learn how 
 points at a passage in it and how their words reach the agent. A player who isn't told
 that reports the tool as unable to do it.
 
-One agent does the work in a fresh `claude` session. Another plays the person, by pointer
-and keyboard only, in a browser opened as `/play-users` says (`references/common.md`, "Open
-a window"). Leaf takes any other scripted browser for an agent's and keeps every message
-marked unread, which skews its runs. A cloud machine runs a pair well
-([`notes/cloud-machine.md`](../../../notes/cloud-machine.md)).
+One agent does the work in a fresh `claude` session, on the model people mostly run Leaf
+on. A smaller model makes mistakes that theirs doesn't, and each would look like a fault in
+Leaf. Another agent plays the person, by pointer and keyboard only, in a browser opened as
+`/play-users` says (`references/common.md`, "Open a window"). Leaf takes any other scripted
+browser for an agent's and keeps every message marked unread, which skews its runs. A cloud
+machine runs a pair well ([`notes/cloud-machine.md`](../../../notes/cloud-machine.md)).
 
 The two sides should differ in the tool and nothing else:
 

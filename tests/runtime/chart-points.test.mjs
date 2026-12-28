@@ -770,8 +770,14 @@ test("a point goes by where it stands while its number changes, and by all its v
   /** @param {any[]} rows @param {string} stroke */
   const line = (rows, stroke) => Plot.lineY(rows, { x: "day", y: "n", stroke });
   const [red, blue] = [line([mon], "red"), line([mon], "blue")];
-  assert.equal(moved([blue, line([mon, wed], "red")], [line([mon, wed], "blue"), red]), null);
-  assert.equal(moved([line([mon, wed], "red")], [red, line([mon, more], "blue")]), null);
+  assert.equal(
+    moved([blue, line([mon, wed], "red")], [line([mon, wed], "blue"), red]),
+    null,
+  );
+  assert.equal(
+    moved([line([mon, wed], "red")], [red, line([mon, more], "blue")]),
+    null,
+  );
 });
 
 test("a bar, a bin and a cell are the shape Plot drew for them, and a dot or vertex none", () => {

@@ -328,7 +328,11 @@ export const actionSummary = (event: EventMap["action"]): ServedActionWords => {
       chosen: [...chosen(event.facts.picked), ...ownWords(event)],
     };
   }
-  return { form: "verb", verb: event.verb };
+  return {
+    form: "verb",
+    verb: event.verb,
+    ...(event.says !== undefined && { says: event.says }),
+  };
 };
 
 // --- Anchor context ---

@@ -220,7 +220,10 @@ const SHOWN_FOLDED                      = new Set([
 // The walk the panel shows (records/walk-position.js, `shownWalk`) where it applies in
 // the current mode, or null where a mode other than the one the walk began in holds the
 // page.
-function activeWalk(get          , read = shownWalk) {
+function activeWalk(
+  get          ,
+  read                                                                = shownWalk,
+) {
   const walk = read(get);
   if (!walk) return null;
   const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
@@ -229,7 +232,7 @@ function activeWalk(get          , read = shownWalk) {
 
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
-export const fieldWalk = (get          , read = shownWalk) =>
+export const fieldWalk = (get          , read                                   ) =>
   activeWalk(get, read) ?? restingWalk(get);
 
 // A notice or the Go-to filter while its sequence waits for a key.

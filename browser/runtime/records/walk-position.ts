@@ -190,7 +190,8 @@ export function restWalk(
 export const restingWalk = (get: AtomRead) => walkPosition(get, get(resting.atom));
 
 /** `Onward` in the walk standing. */
-export const onward: Onward = () => walking.peek()?.onward?.() ?? (() => null);
+export const onward = (get: AtomRead): ReturnType<Onward> =>
+  get(walking.atom)?.onward?.() ?? (() => null);
 
 /** Retire whichever walk currently stands, if any. */
 export function retireWalk() {
@@ -244,7 +245,7 @@ const liveWalk = Atom.make((get) => walkPosition(get));
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const run = yield* FiberHandle.makeRuntime();
+    const run = yield* FiberHandle.makeRuntime<never>();
     let frame = 0;
     const dropped = () => {
       const walk = registry.get(shown.atom);

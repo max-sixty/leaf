@@ -18,7 +18,7 @@
    user on to another thread, and offers the press that matters most next.
    Folded, the panel's icon leaves that unsaid, since the user saw the thread close where
    they resolved it (panel/field.ts, `SHOWN_FOLDED`). After a Resolve that goes on in a
-   walk, the press is that walk's own, as Next question. After any other it is the next
+   walk with a press, it is that walk's own, as Next question. After any other it is the next
    open thread, `t`'s press, while one stands open. The field shows either only while its
    key would take the user somewhere (panel/field.ts, `noticeActs`), so not once a Resolve
    has moved them on to the last. After a Reopen, or a Resolve outside a walk that left
@@ -47,7 +47,7 @@ import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import type { createThreadActions } from "./actions.js";
 import type { createUndo } from "../undo.js";
 
@@ -64,8 +64,8 @@ export const NEXT_THREAD = Object.freeze({
 
 // The press a resolution's notice offers outside a walk (the header): `t`'s next open
 // thread after a Resolve while one stands open, else the resolution's undo.
-const nextStep = (resolving: boolean, undo: NoticePress): NoticePress =>
-  resolving && anyOpenThread(readAtom)
+const nextStep = (get: AtomRead, resolving: boolean, undo: NoticePress): NoticePress =>
+  resolving && anyOpenThread(get)
     ? {
         ...NEXT_THREAD,
         stands: anyOpenThread,
@@ -93,6 +93,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
   actions,
   undo,
   scope,
+  read,
 }: {
   parent: () => string;
   key: string;
@@ -105,12 +106,13 @@ export const changeResolution = Effect.fnUntraced(function* ({
     "offerUndo" | "retainGesture" | "returnToThread"
   >;
   scope: Scope.Scope;
+  read: AtomRead;
 }) {
   const ownLanding = prepareLanding?.();
-  const goesOn = resolved ? null : onward();
+  const goesOn = resolved ? null : onward(read);
   const since = inputCount();
   const attempt = randomId();
-  const thread = threadNamed(key, readAtom(threadStateAtom));
+  const thread = threadNamed(key, read(threadStateAtom));
   const named = thread ? quotedInline(threadName(thread), NAMED) : "the thread";
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
@@ -119,19 +121,19 @@ export const changeResolution = Effect.fnUntraced(function* ({
   undo.retainGesture(attempt, { resolution: true });
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
-    : anyOpenThread(readAtom)
+    : anyOpenThread(read)
       ? inlineWords(joinInline(["Resolved ", named], ""))
       : "All threads resolved";
   const back = undo.offerUndo(attempt);
   getService(Notifications).notice(said, {
     about: "resolution",
     stands: back.stands,
-    press: next
-      ? next.press && { ...next.press, stands: back.stands }
-      : nextStep(!resolved, back),
+    press: next?.press
+      ? { ...next.press, stands: back.stands }
+      : nextStep(read, !resolved, back),
   });
   const pending = () =>
-    pendingEntries(readAtom).some((entry) => entry.event.attempt === attempt);
+    pendingEntries(read).some((entry) => entry.event.attempt === attempt);
   // The landing has moved focus, so the return is the user's while no input has come
   // since the gesture, wherever focus now stands.
   const refused = () => undo.returnToThread(parent(), retainUserIntent({ since }));

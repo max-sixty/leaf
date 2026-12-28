@@ -57,7 +57,12 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
@@ -786,6 +791,7 @@ function pressResolution(
   }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
   commands: ThreadCommands["resolution"],
+  read: AtomRead,
 ) {
   showHeld(key);
   const floats = surface === FLOATING;
@@ -822,6 +828,7 @@ function pressResolution(
     key,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
+    read,
     ...commands,
   });
 }
@@ -851,6 +858,7 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
 export const threadResolution = ResolutionPress.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
+    const registry = yield* AtomRegistry.AtomRegistry;
     return (press) =>
       Effect.gen(function* () {
         const panel =
@@ -864,6 +872,7 @@ export const threadResolution = ResolutionPress.toLayer(
             landing: null,
           },
           commands.resolution,
+          (atom) => registry.get(atom),
         );
       });
   }),

@@ -363,7 +363,7 @@ test("an act that takes the user's stop out of the walk goes on to the next, and
   const walked = await walking(t, ["a", "b", "c"]);
   const { arrivals, keep, said } = walked;
   await walkedOnto(walked, "a");
-  const goesOn = onward();
+  const goesOn = onward(readAtom);
   keep(["a", "c"]);
   getService(Notifications).notice("Put b away");
   const going = goesOn()?.go();
@@ -375,7 +375,7 @@ test("an act that takes the user's stop out of the walk goes on to the next, and
   assert.equal(said.at(-1), "Stop 2 of 2, The c");
   assert.equal(readAtom(noticeReadingAtom).message, "Put b away");
   // Past the last stop it comes round.
-  const round = onward();
+  const round = onward(readAtom);
   keep(["a"]);
   round()?.go();
   assert.equal(arrivals.at(-1)?.key, "a");
@@ -385,13 +385,13 @@ test("an act goes nowhere from off the walk, from a stop it left as it was, or f
   const walked = await walking(t, ["a", "b"]);
   const { keep, stand } = walked;
   stand("a");
-  const unwalked = onward();
+  const unwalked = onward(readAtom);
   keep(["b"]);
   assert.equal(unwalked(), null);
   keep(["a", "b"]);
   await walkedOnto(walked, "a");
-  assert.equal(onward()(), null);
-  const last = onward();
+  assert.equal(onward(readAtom)(), null);
+  const last = onward(readAtom);
   keep([]);
   assert.equal(last(), null);
 });
@@ -399,7 +399,7 @@ test("an act goes nowhere from off the walk, from a stop it left as it was, or f
 test("a newer input than the act keeps the walk from going on", async (t) => {
   const walked = await walking(t, ["a", "b", "c"]);
   await walkedOnto(walked, "a");
-  const goesOn = onward();
+  const goesOn = onward(readAtom);
   walked.keep(["a", "c"]);
   const next = goesOn();
   press("x");

@@ -34,7 +34,18 @@ import { hasArea, intersect } from "../lib/rect.js";
 import { objectIds } from "../base/ids.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { layoutPx } from "../lib/keeps.js";
-import { Effect, Equal, Mount, Schema, type Html } from "/vendor/effect-ui.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
+import {
+  Atom,
+  AtomRegistry,
+  Component,
+  Effect,
+  Equal,
+  Mount,
+  Schema,
+  Stream,
+  type Html,
+} from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import type { Box } from "../base/box.js";
 import type { ClipCache } from "../dom/geometry.js";
@@ -73,6 +84,12 @@ type PaintItem = {
   | { target?: null; rect: StandRect }
   | { target: Element; rect?: StandRect | ((placed: Placement) => StandRect) }
 );
+/** What `Place` keeps placed: the set's boxes, which `items` measures as each pass
+ *  begins, and the elements whose size moves them. */
+export type SetPaint = Readonly<{
+  items: () => readonly PaintItem[];
+  watches: readonly Element[];
+}>;
 type ReadPaint = { node: string; target: Element | null } & (
   | { placed: null }
   | {
@@ -369,6 +386,8 @@ type PaintHome = Readonly<{
   boxes: readonly string[];
 }>;
 
+const PaintAtom = Schema.declare((u): u is Atom.Atom<SetPaint> => Atom.isAtom(u));
+
 /** A set of paint boxes, each over a target and standing in the frames that cut it
  *  (`placement`), anchored to it where the anchor reaches (`anchoredBy`), the boxes the
  *  same frames cut sharing a stand, so no scroll writes any of them. A view draws the
@@ -383,6 +402,12 @@ type PaintHome = Readonly<{
  *  pass measures it (`standStore`), and never inserts, moves or removes a node. `node`
  *  answers the node the view drew for a key, for a pass that measures a box the view
  *  drew before it places it, as the key chips' passes do.
+ *
+ *  `Place`, a Mount on the element the view draws the stands in, keeps the set where the
+ *  atom it is handed (`SetPaint`) says: it places every box in the next rendering pass
+ *  each time the atom publishes, and refreshes the atom as an element it watches changes
+ *  size. So the atom follows through `get` whatever else moves its boxes. A set placed
+ *  by more than that, as the key chips and the aim's label are, calls `place` itself.
  *
  *  `place(root, items)` takes every box of the set, in paint order, `root` being the
  *  element the view draws the stands in, each `{ node, target, rect }`, named by its key
@@ -484,7 +509,46 @@ export function paintHomes(name: string) {
     return read.map(({ placed }) => placed);
   }
 
-  return { atom: homes.atom, place, node, Stand };
+  const Place = Mount.make(
+    `${name}.place`,
+    { args: { paint: PaintAtom } },
+    (root: HTMLElement, { paint: first }, changes) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        let followed = first;
+        let paint: SetPaint = { items: () => [], watches: [] };
+        let frame = 0;
+        const pass = () => {
+          frame = 0;
+          place(root, paint.items());
+        };
+        const sizes = sizeObserver(() => registry.refresh(followed));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            cancelRender(frame);
+            sizes.disconnect();
+            place(root, []);
+          }),
+        );
+        yield* changes.pipe(
+          Stream.switchMap((next) => Atom.toStream((followed = next.paint))),
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              const watched = new Set(paint.watches);
+              const watches = new Set(next.watches);
+              for (const gone of watched.difference(watches)) sizes.unobserve(gone);
+              for (const come of watches.difference(watched)) sizes.observe(come);
+              paint = next;
+              frame ||= nextRender(pass);
+            }),
+          ),
+          Effect.forkScoped,
+        );
+        return Component.noop;
+      }),
+  );
+
+  return { atom: homes.atom, place, node, Stand, Place };
 }
 
 /** The one writer through which host code puts what it measures onto the nodes a view

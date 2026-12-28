@@ -21,8 +21,8 @@
  * page supply what they do as an arrival lands (`supplyClearance`, `supplyFocus`). One
  * navigation stands at a time (`navigations`): it keeps the user's original intent while
  * data loads, the target opens and the page paints; a newer navigation interrupts its
- * route where it waits, and newer input or a newer navigation ends its landing, but not
- * the loading. Each navigation step
+ * route where it waits, and newer input ends the route once that wait is over
+ * (dom/user-intent.js, `endUnless`). Each navigation step
  * records where the user is before it moves anything. Every arrival that succeeds and
  * moves the page or lands the user on a stop they weren't on adds that departure to
  * history (records/history.js, `prepareNavigationStep`), so Back returns the user to the item they were on,
@@ -98,7 +98,12 @@ import { browserRevealed, openedThisInput, reveal } from "../dom/widget-elements
 import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
-import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import {
+  endedAs,
+  endUnless,
+  restrictUserIntent,
+  retainUserIntent,
+} from "../dom/user-intent.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { returnThread, returnThreadNow } from "../records/thread/destination.js";
@@ -349,16 +354,16 @@ const arrive = Effect.fnUntraced(function* (
     present?: Effect.Effect<unknown> | null;
   },
 ) {
-  if (!intent()) return false;
+  yield* Effect.void.pipe(endUnless(intent));
   const initial = resolve();
   if (!initial) return false;
   // Take over any native scroll before placing the destination. Read
   // geometry only after the stopped scroll's last compositor update has passed;
   // another gesture during that wait retains the place it chose.
-  if (initial.scroll.length) yield* Effect.promise(async () => stopReadingScrolls());
-  if (!intent()) return false;
+  if (initial.scroll.length)
+    yield* Effect.promise(async () => stopReadingScrolls()).pipe(endUnless(intent));
   const first = resolve();
-  if (!first || !intent()) return false;
+  if (!first) return false;
   const holder = placeHolder(landingNode(first.where));
   if (!holder) return false;
   // What takes focus is shown too, as a message a closed fold holds in a thread
@@ -370,15 +375,14 @@ const arrive = Effect.fnUntraced(function* (
   ];
   yield* Effect.promise(() =>
     Promise.all(targets.map((target) => reveal(target, intent).ready)),
-  );
-  if (!intent()) return false;
+  ).pipe(endUnless(intent));
   if (present) {
-    if ((yield* present) === false) return false;
+    if ((yield* present.pipe(endUnless(intent))) === false) return false;
     // A card drawn since holds the message that takes focus in a fold it draws closed.
     const focus = resolve()?.focus;
-    if (focus) yield* Effect.promise(() => reveal(focusElement(focus), intent).ready);
+    const shown = focus && reveal(focusElement(focus), intent).ready;
+    if (shown) yield* Effect.promise(() => shown).pipe(endUnless(intent));
   }
-  if (!intent()) return false;
   // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
   // destination's focus stands in one, the arrival asks for the whole widget and puts
   // the user there once its trip ends, while the gesture is still theirs.
@@ -463,20 +467,16 @@ export const navigations = Effect.gen(function* () {
     latest = own;
     return {
       intent,
-      // A navigation a newer one has started since runs nothing, so it never ends the
-      // newer one's route.
       run: (route, superseded) =>
-        latest !== own
-          ? Promise.resolve(superseded)
-          : new Promise((resolve, reject) => {
-              reportTravel(intent);
-              fork(route).addObserver((exit) => {
-                if (latest === own) reportTravel(returning);
-                if (Exit.isSuccess(exit)) resolve(exit.value);
-                else if (Cause.hasInterruptsOnly(exit.cause)) resolve(superseded);
-                else reject(Cause.squash(exit.cause));
-              });
-            }),
+        new Promise((resolve, reject) => {
+          reportTravel(intent);
+          fork(route).addObserver((exit) => {
+            if (latest === own) reportTravel(returning);
+            if (Exit.isSuccess(exit)) resolve(exit.value);
+            else if (Cause.hasInterruptsOnly(exit.cause)) resolve(superseded);
+            else reject(Cause.squash(exit.cause));
+          });
+        }),
     };
   };
   // A step Back or Forward (records/history.js, `beginRestoration`), whose own routes are
@@ -524,7 +524,10 @@ function createAnchorTravel({
   ) => {
     const { intent, run } = navigate(retained, null);
     return run(
-      Effect.tap(work(intent), () => Effect.sync(() => leaveCard(readAtom))),
+      work(intent).pipe(
+        endedAs(superseded),
+        Effect.tap(() => Effect.sync(() => leaveCard(readAtom))),
+      ),
       superseded,
     );
   };
@@ -571,8 +574,8 @@ function createAnchorTravel({
         });
         if (source && datum) {
           const drawn = revealAnchor(source, anchor, mayArrive);
-          if (drawn) yield* Effect.promise(() => drawn);
-          if (!mayArrive() || elementOf(anchor) !== source) return false;
+          if (drawn) yield* Effect.promise(() => drawn).pipe(endUnless(mayArrive));
+          if (elementOf(anchor) !== source) return false;
         }
         return yield* arrive(resolve, { intent: mayArrive, departure });
       }),
@@ -656,7 +659,6 @@ function createAnchorTravel({
             }),
           },
         );
-        if (!mayArrive()) return undefined;
         const arrived = resolve();
         return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;
       }),
@@ -727,8 +729,7 @@ function createAnchorTravel({
               named.key,
               mayArrive,
             );
-      if (trip) yield* Effect.promise(() => trip);
-      if (!mayArrive()) return false;
+      if (trip) yield* Effect.promise(() => trip).pipe(endUnless(mayArrive));
       const destination = () => fragmentAddress(url.hash);
       const landed = yield* arrive(
         () => {
@@ -798,8 +799,7 @@ function createAnchorTravel({
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
         const trip = revealAddressed(source, widget, key, mayArrive);
-        if (trip) yield* Effect.promise(() => trip);
-        if (!mayArrive()) return false;
+        if (trip) yield* Effect.promise(() => trip).pipe(endUnless(mayArrive));
         source = referencedElement(caller, attribute);
         if (!source) {
           if (missing) notifications.notice(missing);
@@ -834,10 +834,8 @@ function createAnchorTravel({
           },
           { intent: mayArrive, departure },
         );
-        if (mayArrive()) {
-          if (arrived && success) notifications.announce(success);
-          else if (!arrived && missing) notifications.notice(missing);
-        }
+        if (arrived && success) notifications.announce(success);
+        else if (!arrived && missing) notifications.notice(missing);
         return arrived;
       }),
       false,
@@ -845,7 +843,7 @@ function createAnchorTravel({
   }
 
   // Has the widget holding a thread's target draw the part its anchor names, and
-  // resolves whether the travel may still land once placement has placed the thread
+  // resolves whether that widget still holds it, once placement has placed the thread
   // again where the widget drew it (records/thread/anchor-placement.js, `placeAgain`). A visual settles on its part, including cancelling a pending
   // replacement of an already visible destination; a lazy datum may load. A thread on
   // earlier data asks its widget too. The thread stays on the place the widget's data
@@ -853,13 +851,13 @@ function createAnchorTravel({
   // diff opens the file an earlier line was in.
   const drawThread = Effect.fnUntraced(function* (id: string, mayArrive: UserIntent) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
-    if (!anchor?.part && !anchor?.datum) return mayArrive();
+    if (!anchor?.part && !anchor?.datum) return true;
     const source = elementOf(anchor);
     const drawn = source && revealAnchor(source, anchor, mayArrive);
-    if (drawn) yield* Effect.promise(() => drawn);
-    if (!mayArrive() || elementOf(anchor) !== source) return false;
-    placeAgain();
-    return mayArrive();
+    if (drawn) yield* Effect.promise(() => drawn).pipe(endUnless(mayArrive));
+    if (elementOf(anchor) !== source) return false;
+    yield* Effect.sync(placeAgain).pipe(endUnless(mayArrive));
+    return true;
   });
 
   // A route's travel to a thread's place, inside the route's navigation
@@ -888,7 +886,7 @@ function createAnchorTravel({
     if (drawn) {
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
-      if (!landing || !mayArrive()) return false;
+      if (!landing) return false;
       for (const place of landing.scroll) placeScroll(place);
       return true;
     }
@@ -926,10 +924,10 @@ function createAnchorTravel({
         intent: mayArrive,
         departure,
         present: Effect.gen(function* () {
-          if (present && !(yield* present)) return false;
+          if (present && !(yield* present.pipe(endUnless(mayArrive)))) return false;
           // What the card's opening showed, as a tab or disclosure it opened, can hold
           // the place the arrival lands on.
-          if (mayArrive()) placeAgain();
+          placeAgain();
         }),
       },
     );

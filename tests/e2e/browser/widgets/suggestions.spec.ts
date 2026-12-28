@@ -1,13 +1,18 @@
 /** Suggestions: margin controls and labels, accepting/rejecting/undoing a change,
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
 import type { Page, Route } from "playwright/test";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { inPage } from "../../harness/in-page.ts";
+import {
+  NESTED_PROPOSAL_PAGE,
+  PROPOSED_PAGE,
+  SUGGESTION_PAGE,
+} from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   compose,
-  evaluateProbe,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
@@ -19,28 +24,24 @@ import {
   rootOverflow,
   roundTrip,
   sending,
+  tabOnto,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
+import { appendComment, openMarginCard } from "../threads/support.ts";
 import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 interface SugWindow extends Window {
   __lfHeld?: Animation[];
   __lfSugStates?: Array<string | null>;
 }
-
-const PROPOSED_PAGE = leafPage(
-  "proposed",
-  `<h1 id="h">Feeder notes</h1>
-<p id="replace">The camera survey found two dead zones. <lf-suggestion id="sug-replace"><lf-old>Refill every feeder each morning.</lf-old><lf-new>Refill a feeder when its camera shows it half-empty.</lf-new></lf-suggestion></p>
-<p id="insert">Seed mix stays through the migration. <lf-suggestion id="sug-insert"><lf-new>Switch the north feeder to thistle in autumn.</lf-new></lf-suggestion></p>
-<p id="delete">The heater runs from the porch circuit. <lf-suggestion id="sug-delete"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion></p>`,
-);
 
 const COLLAPSED_PAGE = leafPage(
   "collapsed",
@@ -81,6 +82,65 @@ async function readDecisions(served: ServedPage) {
       return [e["widget"], detail?.["outcome"] ?? e["verb"]];
     });
 }
+
+const wrapped = (id: string, was: string, now: string) =>
+  `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+
+test(
+  "a digit still answers a question as a version wraps it in the page's first suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ask = (id: string, last: string) =>
+      `<lf-group id="${id}-ask" label="When do we leave?"><h2>When do we leave?</h2><lf-options id="${id}">` +
+      `<lf-option id="${id}-fri">Friday</lf-option><lf-option id="${id}-sat">${last}</lf-option></lf-options></lf-group>`;
+    const served = await serve(leafPage("Leaving", ask("when", "Saturday")));
+    await openPage(page, served.baseUrl);
+    await tabOnto(page.locator("#when-fri .lf-pick"));
+
+    const proposed = wrapped("later", ask("when", "Saturday"), ask("then", "Sunday"));
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Leaving", proposed), "Proposed Sunday");
+      await asked;
+    });
+    await expect(page.locator("#later #when-ask")).toBeVisible();
+    await told(page);
+
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+    expect(actions.map((e) => [e["widget"], e["detail"]])).toEqual([
+      ["when", { value: ["when-sat"] }],
+    ]);
+  },
+);
+
+test(
+  "a reply stays in its card as a version wraps its paragraph in the page's first suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
+    const served = await serve(leafPage("Plan", plan));
+    const thread = appendComment(served, "How long is it?", {
+      anchor: { element: "plan" },
+    });
+    await openPage(page, served.baseUrl);
+    const card = await openMarginCard(page, thread, "plan");
+    const reply = card.locator(".lf-thread-reply leaf-text");
+    await reply.click();
+    await page.keyboard.type("Two");
+
+    const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+      await asked;
+    });
+    await expect(page.locator("#later #plan")).toBeVisible();
+    await told(page);
+
+    await page.keyboard.type(" days");
+    await expect(reply).toBeFocused();
+    await expect(reply).toHaveJSProperty("value", "Two days");
+  },
+);
 
 test("suggestions sharing a block keep source and keyboard order", async ({
   page,
@@ -161,11 +221,7 @@ test("suggestion controls stay out of the column", async ({ page, serve }) => {
   expect(first!.bottom).toBeLessThanOrEqual(second!.top);
 
   const standsBy = async (widgetId: string) => {
-    const words = await evaluateProbe<PaintedWord[]>(
-      page,
-      "paintedWords",
-      `#${widgetId}`,
-    );
+    const words = await renderedWords.call("paintedWords", page, `#${widgetId}`);
     return rowFor(page, widgetId).evaluate((row, painted) => {
       const change = document.getElementById(
         (row as HTMLElement).dataset["lfMarginFor"]!,
@@ -1057,7 +1113,10 @@ test("a refused decision returns to pending", async ({ page, serve }) => {
   await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
   await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
   await expectAcceptAll(page, 3);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Not saved —/);
+  await expect(panelField(page)).toHaveAttribute(
+    "placeholder",
+    /Not saved: Accepted .+ —/,
+  );
   expect(await readDecisions(served)).toEqual([]);
 
   await marginBtn(page, "sug-refill", "accept").click();

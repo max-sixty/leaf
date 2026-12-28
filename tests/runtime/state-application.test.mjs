@@ -82,7 +82,7 @@ test("a reading arriving while a gesture's frame is owed is adopted after that f
     "now",
   );
   nextRender(() => {});
-  void application.receiveState(reading());
+  void Effect.runPromise(application.receiveState(reading()));
   await settle();
   assert.equal(adopted(), false);
   await frame();
@@ -97,7 +97,7 @@ test("a reading arriving while a gesture's frame is owed is adopted after that f
 test("a reading with no gesture in flight is adopted without waiting for a frame", async () => {
   assert.deepEqual(applicationState.peek().unresolved, []);
   nextRender(() => {});
-  void application.receiveState(reading());
+  void Effect.runPromise(application.receiveState(reading()));
   await settle();
   assert.equal(adopted(), true);
   while (asked.length) await frame();
@@ -135,15 +135,15 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
   const view = elsewhere.browser.views[1];
   elsewhere.active = { ...elsewhere.active, revision: 2 };
   elsewhere.browser.views = { 2: { ...view, basis: { ...view.basis, revision: 2 } } };
-  await application.receiveState(holdingMessage(elsewhere));
+  await Effect.runPromise(application.receiveState(holdingMessage(elsewhere)));
   assert.equal(adopted(), false);
   assert.equal(widgetDescriptorFor(replacement), null);
   assert.equal(addressableAt("refused-widget"), null);
 
   let shown = false;
-  const showing = application
-    .receiveState(holdingMessage(reading()))
-    .then(() => (shown = true));
+  const showing = Effect.runPromise(
+    application.receiveState(holdingMessage(reading())),
+  ).then(() => (shown = true));
   await settle();
   assert.equal(adopted(), true);
   assert.equal(widgetDescriptorFor(replacement)?.document.message, "refused-message");
@@ -163,21 +163,21 @@ test("concurrent state admissions serialize and release the permit on failure", 
     const id = ++calls;
     return Effect.succeed(() => ({
       revision: state.active.revision,
-      install: async () => {
+      install: Effect.gen(function* () {
         events.push(`start:${id}`);
         if (id === 1) {
-          await gate.promise;
+          yield* Effect.promise(() => gate.promise);
           events.push(`fail:${id}`);
-          throw new Error("install failed");
+          return yield* Effect.fail(new Error("install failed"));
         }
         events.push(`done:${id}`);
         return null;
-      },
+      }),
     }));
   });
 
-  const first = serialized.receiveState(reading());
-  const second = serialized.receiveState(reading());
+  const first = Effect.runPromise(serialized.receiveState(reading()));
+  const second = Effect.runPromise(serialized.receiveState(reading()));
   await settle();
   assert.deepEqual(events, ["start:1"]);
 

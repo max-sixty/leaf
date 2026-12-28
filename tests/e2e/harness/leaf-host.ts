@@ -6,6 +6,7 @@ import path from "node:path";
 import type {
   HostAnswer,
   HostOperation,
+  HostOutputReading,
   HostReplyAddress,
   HostReplyOptions,
 } from "../leaf-host/messages.ts";
@@ -26,6 +27,17 @@ export interface LeafHost {
     pageDir: string,
     env: NodeJS.ProcessEnv,
   ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }>;
+  /** Validate widget outputs against the served page's composed registry. */
+  outputFindings(
+    outputs: readonly HostOutputReading[],
+    registry: Readonly<Record<string, unknown>>,
+  ): Promise<
+    readonly {
+      readonly code: string;
+      readonly at?: string;
+      readonly values?: Readonly<Record<string, unknown>>;
+    }[]
+  >;
   /** Post an agent reply directly through `Thread.postReply`. */
   postReply(
     pageDir: string,
@@ -111,6 +123,19 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
           await ask(`stopping ${url}`, { op: "stop", url });
         },
       };
+    },
+    async outputFindings(outputs, registry) {
+      return JSON.parse(
+        await ask("checking widget outputs", {
+          op: "outputFindings",
+          outputs,
+          registry,
+        }),
+      ) as {
+        readonly code: string;
+        readonly at?: string;
+        readonly values?: Readonly<Record<string, unknown>>;
+      }[];
     },
     async postReply(pageDir, address, text, env, options) {
       const raw = await ask(`posting reply on ${pageDir}`, {

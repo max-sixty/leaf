@@ -78,16 +78,12 @@ import {
 import { walkSource } from "../../readings/authored-tree.js";
 import { markdownBody } from "../leaf-root.js";
 import {
-  indexSourceById,
+  indexSource,
   type MessageOutputScope,
-  type SourceElement,
+  type SourceIndex,
   type SourceNode,
 } from "../../state/page-source.js";
-import {
-  dropSourceIndex,
-  setSourceIndex,
-  sourceNodeById,
-} from "../../state/widget-output.js";
+import { setMessageIndexes, sourceNodeById } from "../../state/widget-output.js";
 import { ago } from "../../state/clock.js";
 import { clockTime } from "../../lib/clock-time.js";
 import {
@@ -108,7 +104,8 @@ import {
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { tagWord } from "../../lib/element-word.js";
-import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
+import { datumLabel } from "../../readings/anchor-resolution.js";
+import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
 import { draftAtom } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
@@ -725,8 +722,7 @@ type PreparedAuthoredMessage = {
   sourceNodes: readonly SourceNode[];
   // The places on the page its links name, raw HTML's among them (message-links.js).
   links: readonly string[];
-  sourceIndex: ReadonlyMap<string, unknown>;
-  indexToken: symbol | null;
+  sourceIndex: SourceIndex;
 };
 /** Each message → its prepared wordings by the Markdown each was prepared from. */
 const authoredMessages = new Map<string, Map<string, PreparedAuthoredMessage>>();
@@ -759,23 +755,22 @@ export function authoredChange(entries: readonly MessagePreparation[]) {
   return {
     retired,
     commit() {
+      setMessageIndexes(
+        changed.map(([, prior, prepared]) => [
+          (prepared ?? prior)!.scope,
+          prepared?.sourceIndex ?? null,
+        ]),
+      );
       for (const [key, prior, prepared] of changed) {
-        if (prior) {
-          for (const id of prior.sourceIndex.keys())
+        if (prior)
+          for (const id of prior.sourceIndex.byId.keys())
             dropMessageElement(id, prior.sourceBox);
-          if (prior.indexToken) {
-            dropSourceIndex(prior.scope, prior.indexToken);
-            prior.indexToken = null;
-          }
-        }
         if (!prepared) {
           adoptedMessages.delete(key);
           continue;
         }
         adoptedMessages.set(key, prepared);
-        if (!prepared.indexToken)
-          prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
-        for (const id of prepared.sourceIndex.keys())
+        for (const id of prepared.sourceIndex.byId.keys())
           keepMessageElement(id, prepared.sourceBox, prepared.body.document);
       }
     },
@@ -864,8 +859,7 @@ export function prepareAuthoredMessage(
         const href = link.getAttribute("href");
         return pageLink(href) ? [href] : [];
       }),
-      sourceIndex: indexSourceById(sourceNodes),
-      indexToken: null,
+      sourceIndex: indexSource(sourceNodes),
     };
     wordings.set(source, prepared);
   }
@@ -1059,7 +1053,7 @@ function coordinatePlace(
   if (anchor?.quote || !anchor?.element) return "";
   // The section's word and name are what its Source says, in the page or the message
   // that holds it; a section only the page draws is read as the page draws it.
-  const source = sourceNodeById(get, anchor.element) as SourceElement | undefined;
+  const source = sourceNodeById(get, anchor.element);
   const absent = gone || anchor.element;
   if (anchor.part) {
     // A picture's part is named as its drawing registers it. Once the picture has gone,
@@ -1091,8 +1085,8 @@ type Standing = {
 // The words or part a thread is about, as its head quotes them: those its opening
 // comment named, placed as the thread's anchor places them while it stands on them,
 // and as the opening anchor did once a revision or a reply has moved it off them
-// (`build_threads`). A comment on a whole element is about where the thread stands
-// now, or, while it is detached, the element it opened on.
+// (server/records/threads.ts, `buildThreads`). A comment on a whole element is about
+// where the thread stands now, or, while it is detached, the element it opened on.
 export const threadPassage = (thread: Standing) => {
   const opened = thread.root.anchor ?? null;
   const now = thread.anchor;

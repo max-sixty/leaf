@@ -45,8 +45,10 @@
    window stands, as a card landing the user on a message it shows or a seat bringing a
    folded thread's summary into view does: a hold keeps nothing once a scroll was chosen
    since, nor a focus that moved.
-   A reader who focused nothing is anchoring's to keep, by the first block in view.
-   Rejected: holding the reading line for every reader, which kept a diff's line still
+   A reader who focused nothing is anchoring's to keep, by the first block in view. A
+   browser without anchoring, as Safari before 27, has no other keeper, so there the hold
+   takes the page's reading line for every reader. Rejected where the browser anchors:
+   holding that line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words
    above the line went out of view where anchoring kept them in it, and a drag
    selecting them ran on through the rows that joined; a pointer resting over a second
@@ -127,7 +129,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { PRESS_FACE } from "../dom/focus-box.js";
+import { focusBox, PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
@@ -520,14 +522,17 @@ const caretPlace = (node         )               => {
 // `placeOf`'s to answer. On Leaf's own surfaces the pointer also names the box a click
 // there would focus, so a card read with the pointer resting on its words is kept as
 // the card focus is on would be. On the page it names a control, by the whole box that takes
-// its press, as an option of a question does, and nothing else: a block under the pointer in
-// a second column would otherwise hold that column and move the words read in the first.
+// its press, as an option of a question does for its mark, and nothing else: a block under
+// the pointer in a second column would otherwise hold that column and move the words read
+// in the first.
 export const underPointer = () => {
   const { x, y } = pointerRestsAt();
   const hit = document.elementFromPoint(x, y);
   const boxes = [PRESSES, PRESS_FACE];
   if (inChrome(hit)) boxes.push("[tabindex]");
-  return hit?.closest(boxes.join()) ?? null;
+  const control = hit?.closest(boxes.join()) ?? null;
+  const face = control && focusBox(control);
+  return face?.matches(PRESS_FACE) ? face : control;
 };
 /** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
  *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
@@ -562,10 +567,12 @@ export function holdUserPlace(holds                                      = () =>
     if (place && holds(place) && !places.some((each) => each.place === place))
       places.push({ place, focus: candidate === node });
   }
-  if (node && !places.some(({ focus }) => focus)) {
-    const reading = readingAt(node);
+  const readIn = (column         ) => {
+    const reading = readingAt(column);
     if (reading && holds(reading)) places.push({ place: reading, focus: false });
-  }
+  };
+  if (node && !places.some(({ focus }) => focus)) readIn(node);
+  if (!CSS.supports("overflow-anchor: auto")) readIn(document.body);
   if (!places.length) return () => {};
   const choices = scrollChoices();
   let acted = false;
@@ -609,7 +616,17 @@ export const ReadingPlace = flushSubscription(
     let keep                      = null;
     const open = (which                        ) => {
       if (which || frame === null) holds = which;
-      frame ??= nextRender(() => {
+      if (frame !== null) return;
+      // Safari holds the reader's words still from a place it notes before a layout,
+      // except a layout it runs inside a style update, as an answer's can be. Changing the
+      // live region's width, which nobody sees, gives Safari a layout of its own to note
+      // the place in, so an answer above the reader doesn't move the page.
+      const said = document.querySelector             ("body > .lf-chrome > .lf-live");
+      if (said) {
+        said.style.width = said.style.width ? "" : "2px";
+        void said.offsetWidth;
+      }
+      frame = nextRender(() => {
         frame = null;
       });
     };

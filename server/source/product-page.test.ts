@@ -1,7 +1,6 @@
 /**
  * Product page, schema contract, example excerpt, captured event-log, CLI
- * documentation, and harness-matrix invariants
- * (ported from `tests/model/test_product_page.py`).
+ * documentation, and harness-matrix invariants.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
@@ -689,7 +688,7 @@ describe("source/product-page contracts", () => {
         for (const rel of [
           "browser/registry.json",
           "browser/runtime/kernel-registry.json",
-          "server/serving/state.schema.json",
+          "server/serving/served-state.ts",
         ]) {
           for (const match of (yield* readRepoText(rel)).matchAll(/`leaf +([^`]+)`/g)) {
             shown.push([rel, match[1]!]);

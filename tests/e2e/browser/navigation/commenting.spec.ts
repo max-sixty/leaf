@@ -1615,7 +1615,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   const served = await serve(html);
   await served.publish(2, html, "two");
   appendComment(served, "A thread on the page.");
-  await openPage(page, served.url);
+  await openPage(page, served.baseUrl);
 
   const panel = page.locator(".lf-floating-panel");
   const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');
@@ -1891,5 +1891,87 @@ test(
     await expect(reply).toBeFocused();
     await page.keyboard.type("The second.");
     await expect(reply).toHaveJSProperty("value", "The second.");
+  },
+);
+
+test("c comments on a card its board still shows, and not on one it has carried away", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(SQUEEZED_BOARD_PAGE)).url);
+  const board = page.locator("#crowd");
+  const card = page.locator("#sq-card-0");
+  const draft = page.locator(".lf-anchored-comment-box-draft");
+  await card.evaluate((node: HTMLElement) => {
+    node.tabIndex = -1;
+    node.focus();
+  });
+
+  await test.step("a sliver of the card is enough", async () => {
+    await board.evaluate((node) => {
+      const width = document.querySelector("#sq-card-0")!.getBoundingClientRect().width;
+      node.scrollLeft = width - 7;
+    });
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(draft).toBeVisible();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+    await page.keyboard.press("Escape");
+    await expect(draft).toBeHidden();
+  });
+
+  await test.step("a card carried off takes the page's own field", async () => {
+    await card.focus();
+    await board.hover();
+    await page.mouse.wheel(5000, 0);
+    await expect(card).not.toBeInViewport();
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(panelField(page)).toBeFocused();
+    await expect(draft).toBeHidden();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+  });
+});
+
+test(
+  "a field that lands the user on the page is a dialog of its own, not the page's text",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Hall",
+        `<p id="before"><button id="b1" type="button">Before</button></p>
+<p id="said">The hall is booked for the third.</p>
+<p id="after"><button id="b2" type="button">After</button></p>`,
+      ),
+    );
+    await openPage(page, served.url);
+
+    await compose(page, "#said");
+    const box = page.getByRole("dialog", { name: /^Respond to “The hall/ });
+    await expect(box.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Confirmed?");
+    await page.keyboard.press("Enter");
+    const card = page.getByRole("dialog");
+    await expect(card.locator(".lf-page-thread")).toBeFocused();
+    await expect(box).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("body")).toBeFocused();
+    await page.keyboard.press("Tab");
+    // WebKit's Tab starts at the top of the page after any `blur()`.
+    await expect(page.locator(browserName === "webkit" ? "#b1" : "#b2")).toBeFocused();
+
+    await page.keyboard.press("/");
+    const search = page.getByRole("dialog", { name: "Search page" });
+    await expect(search.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.type("booked");
+    // A listener reading on from the field finds the rest of the search in the dialog.
+    await expect(search.getByRole("button", { name: "Next match" })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toBeFocused();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("booked");
   },
 );

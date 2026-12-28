@@ -4,12 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { openPanelThread, PANEL_THREAD, undo } from "../../harness/actions.ts";
+import {
+  expectOpenThreads,
+  openPanelThread,
+  PANEL_THREAD,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdMatching,
   openPage,
@@ -57,8 +62,6 @@ const panelSettle = (p: Page) =>
   p.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)");
 const commentMarker = (p: Page) =>
   p.locator('.lf-margin-marker[data-lf-kinds="comment"]');
-const expectOpenThreads = (p: Page, count: number) =>
-  threadReading.waitFor("holdsOpenThreads", p, [count], { polling: PROBE_POLL_MS });
 
 async function letGoWithNothingInCardPlace(page: Page): Promise<void> {
   await page.waitForFunction(() => document.activeElement === document.body);
@@ -369,6 +372,56 @@ test("inline settlement retains focus when its controls are replaced", async ({
     await held.release();
   }
 });
+
+test(
+  "a thread resolved among others folds into the closed Resolved section at once",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(SEATED_QUESTION_PAGE);
+    const comment = (text: string) =>
+      appendComment(served, text, { anchor: { element: "jobs" } });
+    comment("Check the earlier job's timing.");
+    const root = comment("These jobs can share one visit.");
+    comment("Check the later job's timing.");
+    served.appendEvent({
+      kind: "resolve",
+      author: "user",
+      thread: comment("The access arrangements are settled."),
+    });
+    await openPage(page, served.url);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const thread = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
+    const fold = page.locator("#jobs details.lf-resolved-threads");
+    const summary = fold.locator("> .lf-resolved-summary");
+    const resolve = async () => {
+      await btn(thread, "Resolve thread").focus();
+      await page.keyboard.press("Enter");
+      await expect(
+        fold.locator(`> .lf-page-thread[data-lf-thread="${root}"][data-lf-resolved]`),
+      ).toHaveCount(1);
+      await expect(thread).toBeHidden();
+      await expect(summary).toBeFocused();
+      await expect(summary).toContainText("Resolved · 2 · ");
+      await expect(summary).toContainText("These jobs can share one visit");
+    };
+
+    const held = await holdMatching(page, () => true);
+    try {
+      await resolve();
+      await (await held.next()).fulfill({ json: REFUSE_JSON });
+      await expectFocusIn(thread);
+      await expect(btn(thread, "Resolve thread")).toBeEnabled();
+    } finally {
+      await held.release();
+    }
+
+    await sending(page, "the resolution", resolve);
+    await expectOpenThreads(page, 2);
+    await undo(page);
+    await expect(btn(thread, "Resolve thread")).toBeVisible();
+    await expectFocusIn(thread);
+  },
+);
 
 test("a thread resolved while the user writes folds onto its summary", async ({
   page,

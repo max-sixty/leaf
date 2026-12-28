@@ -22,7 +22,7 @@ import { asReadingRegion } from "../readings/reading-regions.js";
 
 import { menuRow } from "./menu-row.js";
 import { PanelEvents } from "./panel-events.js";
-import { PanelRowRef } from "./panel-helpers.js";
+import { PanelRowRef, walkRow } from "./panel-helpers.js";
 
 
 // Each row is named by the revision it is (`versionKey`), so the row the user stood on comes
@@ -38,6 +38,8 @@ const VersionView =      (
   entry       ,
   at         ,
   comparing         ,
+  isStop         ,
+  compareIsStop         ,
 ) => {
   const { name, note, current, comparable } = entry;
   const key = versionKey(entry);
@@ -51,7 +53,7 @@ const VersionView =      (
         h,
         menuRow(h, note ? [name, " ", h.span.class("lf-fp-note").children(note)] : name)
           .ref(PanelRowRef.at(key))
-          .attr("data-lf-walk-key", key)
+          .attrs(walkRow(key, isStop))
           .attr("data-lf-key", key)
           .attr("aria-current", current ? "location" : undefined)
           .on("click", pressedVersion(entry)),
@@ -66,13 +68,13 @@ const VersionView =      (
             "word",
             "lf-fp-compare",
             undefined,
-            { key: `compare:${key}` },
+            { key: compareKey(key) },
             (press) =>
               press
-                .ref(PanelRowRef.at(`compare:${key}`))
-                .attr("data-lf-walk-key", `compare:${key}`)
+                .ref(PanelRowRef.at(compareKey(key)))
+                .attrs(walkRow(compareKey(key), compareIsStop))
                 .attr("data-lf-walk-column", "")
-                .attr("data-lf-key", `compare:${key}`)
+                .attr("data-lf-key", compareKey(key))
                 .attr("aria-pressed", comparing ? "true" : "false")
                 .attr(
                   "aria-label",
@@ -96,30 +98,27 @@ export const opensAt = ({ selection }                 , entry       ) =>
     ? entry.current
     : entry.comparable && entry.revision === selection.offered;
 
+/** The version whose row, or whose Compare, the walk key `key` names. */
+export const versionOf = (key        ) => key.replace(/^compare:/, "");
+/** The walk key of the Compare beside the version `key`. */
+export const compareKey = (key        ) => `compare:${key}`;
+
 export const versionsWalkModel = (reading                 ) => {
-  const stops           = [];
-  const rovingKeys           = [];
-  const compareFor = new Map                ();
-  const versionFor = new Map                ();
-  let defaultAtKey                = null;
-  for (const row of reading.rows) {
-    const key = versionKey(row);
-    stops.push(key);
-    rovingKeys.push(key);
-    if (opensAt(reading, row)) defaultAtKey ??= key;
-    if (row.comparable) {
-      const compareKey = `compare:${key}`;
-      rovingKeys.push(compareKey);
-      compareFor.set(key, compareKey);
-      versionFor.set(compareKey, key);
-    }
-  }
-  return { stops, rovingKeys, defaultAtKey, compareFor, versionFor };
+  const at = reading.rows.find((row) => opensAt(reading, row));
+  return {
+    stops: reading.rows.map(versionKey),
+    rovingKeys: reading.rows.flatMap((row) => {
+      const key = versionKey(row);
+      return row.comparable ? [key, compareKey(key)] : [key];
+    }),
+    defaultAtKey: at ? versionKey(at) : null,
+  };
 };
 
 export const versionsListView =      (
   h                           ,
   reading                 ,
+  stop                = null,
 ) => {
   const { rows, picker, selection, latest } = reading;
   return h.div.children(
@@ -145,6 +144,8 @@ export const versionsListView =      (
             row,
             opensAt(reading, row),
             selection.on && selection.base === row.revision,
+            stop === versionKey(row),
+            stop === compareKey(versionKey(row)),
           ),
         ),
       ),

@@ -74,7 +74,7 @@
    lanes (margin-rail.js, `StandLanes`), whose going takes down every observer and
    listener. While no rail stands, a row registers nowhere, nothing is withheld, there is
    no spot and nothing to flush. */
-import { createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom, invalidate } from "../../base/state-atom.js";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
@@ -112,6 +112,7 @@ import {
 } from "../../readings/reading-regions.js";
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
+import { marginLaidOut } from "../page-geometry.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
 import {
@@ -128,6 +129,7 @@ import {
   rangeContext,
   targetRange,
   targetSegments,
+  sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { layoutPx, inlineStyle } from "../../lib/keeps.js";
@@ -485,16 +487,6 @@ function samePassage(passage                       , words              ) {
     range.endOffset === words.endOffset
   );
 }
-function samePassages(a                       , b                       ) {
-  const [one, other] = [targetSegments(a), targetSegments(b)];
-  return (
-    one.length === other.length &&
-    one.every(
-      ({ node, start, end }, i) =>
-        other[i]?.node === node && other[i].start === start && other[i].end === end,
-    )
-  );
-}
 
 // How far right the figure a target belongs to reaches: the furthest of its own box and
 // the boxes holding it inside `main`, so a card in a board grown past the rail stands its
@@ -573,9 +565,6 @@ export const foldedRowsAtom = Atom.make((get) => {
   const layout = get(marginLayout);
   return layout ? get(layout.folded) : noFolds;
 });
-/** The event with which the margin says it has laid out its rows. */
-export const MARGIN_LAYOUT = "lf-margin-layout"                                 ;
-const laidOut = () => document.dispatchEvent(new CustomEvent(MARGIN_LAYOUT));
 
 
 const supplied = createStateAtom                     (null);
@@ -791,32 +780,18 @@ function standLayout(
     return { left, right: left + restingRail(root, projection, railRows()).row };
   }
 
-  // A row's face redrawn. The rail draws a row whenever what it shows changes, and a
-  // seat reads a face only through its size and the controls it holds, so controls put
-  // in or taken out bring a pass, and a changed attribute or text brings one only where
-  // the face no longer measures the size the last pass seated it at (`seatedFaces`).
-  // Either is a change to that row alone, which drops its record (`seatings`). A face
-  // can be redrawn and laid out in one task, as a contribution's hand-off lays out a row
-  // its draw just made before it places focus there (margin-projection.js, `place`),
-  // before these records are delivered, so a pass first hears the ones still waiting
-  // (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
-  // end, so they bring no pass of their own.
+  // A row's face as the rail drew it anew. A seat reads a face only through its size and
+  // the controls it holds, so other controls bring a pass, and any other draw brings one
+  // only where the face no longer measures the size the last pass seated it at
+  // (`seatedFaces`). Either is a change to that row alone, which drops its record
+  // (`seatings`).
   const seatedFaces = new WeakMap                                            ();
   const restyled = new Set             ();
   let faceCheck = 0;
-  function heardFaces(records                  ) {
-    for (const record of records) {
-      let row              = record.target;
-      while (row && !live(row)) row = row.parentNode;
-      if (!(row instanceof HTMLElement)) continue;
-      const controls = [...record.addedNodes, ...record.removedNodes].some(
-        (node) => node instanceof Element,
-      );
-      if (controls) {
-        seatings.delete(row);
-        scheduleRowLayout();
-      } else checkFace(row);
-    }
+  function redrawn(row             , controls         ) {
+    if (!controls) return checkFace(row);
+    seatings.delete(row);
+    scheduleRowLayout();
   }
   function checkFace(row             ) {
     restyled.add(row);
@@ -826,7 +801,6 @@ function standLayout(
       if (!signal.aborted && resizedFaces()) layoutMarginRows();
     });
   }
-  const faces = new MutationObserver(heardFaces);
   // Whether a restyled face measures another size than its row was seated at, or
   // belongs to a row the last pass held that is held no longer, dropping the record of
   // each.
@@ -855,11 +829,6 @@ function standLayout(
   // user isn't acting on.
   const letGo = (row             ) =>
     heldAtPass.has(row) && !row.matches(HOLDS_ROW) && !live(row)?.options.held;
-  // Takes in the face records a pass would otherwise drop with its own (`heardFaces`).
-  function takeFaceRecords() {
-    heardFaces(faces.takeRecords());
-    resizedFaces();
-  }
 
   // What changed in the page, on the document or a shadow tree holding a target. A
   // change on Leaf's own surfaces moves no seat. The marks the runtime draws on page
@@ -1113,7 +1082,7 @@ function standLayout(
       before.row.target === record.target &&
       before.named.point === named.point &&
       before.options.railOnly === options.railOnly &&
-      samePassages(before.named.passage, named.passage)
+      sameSegments(targetSegments(before.named.passage), targetSegments(named.passage))
     ) {
       // A new place in the order moves the row among its lane's children, not its seat.
       if (before.options.order !== options.order) scheduleRowLayout();
@@ -1163,13 +1132,10 @@ function standLayout(
 
   function layoutMarginRows() {
     if (signal.aborted) return;
-    // Face changes this pass would otherwise take back with its own writes.
-    takeFaceRecords();
+    resizedFaces();
     cancelRender(pending);
     pending = 0;
     layoutMountedRows();
-    // The pass's own writes to its rows, which need no pass of their own.
-    faces.takeRecords();
   }
 
   function flush() {
@@ -1703,7 +1669,7 @@ function standLayout(
     ended();
   }
   function ended() {
-    laidOut();
+    invalidate(marginLaidOut);
     rowsChanged();
   }
 
@@ -1717,12 +1683,6 @@ function standLayout(
     },
     { signal },
   );
-  faces.observe(projection, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    characterData: true,
-  });
   const stopFollowing = onCurrentLocation((node) => {
     const row = node && closestAcross(node, ROW);
     if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
@@ -1752,6 +1712,7 @@ function standLayout(
   const self = {
     register,
     unregister,
+    redrawn,
     near: near                            ,
     rowsChanged,
     row: (key        ) => rows.get(key)?.row,
@@ -1774,7 +1735,6 @@ function standLayout(
     // Its listeners go with the scope's `signal`, which its passes and the frames left
     // pending check too.
     close() {
-      faces.disconnect();
       pageChanges.disconnect();
       sizes.disconnect();
       watchNear.disconnect();

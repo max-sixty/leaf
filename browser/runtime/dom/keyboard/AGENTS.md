@@ -16,8 +16,8 @@ a revision or a closed layer moves focus.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
-`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` the one door for
-an owner outside Effect UI, `keyboard.ts` when Leaf hears a key.
+`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` how code outside
+the root's views asks for a command, `keyboard.ts` when Leaf hears a key.
 
 ## Ownership
 
@@ -31,9 +31,9 @@ control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner
 checks that it still offers the command and does what the control's click does. A view
-reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; a
-widget with `withKeys` (`../../effect-widget.ts`); an owner still outside Effect UI with
-`declareKeys`, which carries its report in and a press back out and decides nothing.
+reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; an
+owner that draws nothing with `reportedKeys` or `pageCommand`; and a widget with `withKeys`
+(`../../effect-widget.ts`).
 Availability comes from state read through `get`, never from the document read as a
 scope is computed.
 
@@ -110,7 +110,7 @@ press there is no last step, so back leaves the page.
 - The document is the base. One more Escape returns focus to the containing page in a live
   sample, or notifies a connected embedding host (`base/embed-host.js`).
 - A preview standing over the page is the first step: Escape puts it away and does
-  nothing else (`annotations/previews.ts`).
+  nothing else (`annotations/previews.ts`). A user in a field leaves the field first.
 - Page modes and targeting modes share one slot (`dom/page-modes.ts`). Opening a
   reading or writing surface leaves them, keeping drafts and ink, except a thread the
   panel opens as a send's last resort, which keeps the mode; it and the surfaces opened

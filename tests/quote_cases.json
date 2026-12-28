@@ -96,6 +96,24 @@
       "before": null
     },
     {
+      "id": "a quote's line breaks are the page's spaces",
+      "markup": "<p id=\"s\">See <strong>bold text</strong> and <em>emphasis</em> inside it.</p>",
+      "anchor": {
+        "element": "s",
+        "quote": "bold text\n\nand\nemphasis   inside it"
+      },
+      "before": 3
+    },
+    {
+      "id": "two words pass by an earlier word that runs them together",
+      "markup": "<p id=\"s\">The setup is done when we set up the job.</p>",
+      "anchor": {
+        "element": "s",
+        "quote": "set up"
+      },
+      "before": 20
+    },
+    {
       "id": "a quote runs from one block into the next",
       "markup": "<div id=\"s\"><p>one</p><p>two</p></div>",
       "anchor": {

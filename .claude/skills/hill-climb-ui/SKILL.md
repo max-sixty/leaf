@@ -9,7 +9,7 @@ Find why real Leaf pages fall behind plain HTML, trace each gap to its owning la
 Leaf (core runtime and CSS, bundled packages and themes, checks, or authoring
 instructions), fix the cause, and confirm that fresh Leaf authors produce better pages.
 Load `/developing-leaf` for repository work. [`evals/README.md`](../../../evals/README.md)
-owns `leaf-dev eval` commands and options, `dev/leaf_dev/arms.py` owns default author and
+owns `leaf-dev eval` commands and options, `dev/arms.json` owns default author and
 judge model pins, and
 [`notes/agent-usability-evals.md`](../../../notes/agent-usability-evals.md) lists what
 earlier campaigns tried and dropped.
@@ -22,8 +22,8 @@ Size each wave to the token budget, machine load, and goal:
   one fix PR at a time, cross-checking only close verdicts.
 - **Wide** (when tokens are plentiful for broad discovery): 6–8 diverse active tasks
   (`-j 4–6` authors; follow `evals/README.md`, "Isolation and models", for live-judge
-  concurrency to bound browser load), fanning out 2–4 disjoint fix PRs in isolated
-  worktrees.
+  concurrency to bound browser load), with a fix PR in its own worktree for each
+  disjoint gap.
 
 With no run limit, finish one cycle and put the live triage report in front of the user
 so their taste steers the next cycle before spending more tokens. On longer runs, check

@@ -3,7 +3,13 @@
  * drafts, playgrounds, traces, motion, timelines, charts, options, board, and contents.
  */
 import type * as Playwright from "playwright-core";
-import { asBrowserFn, panelView } from "../browser.ts";
+import {
+  goToThreads,
+  panelView,
+  scrollSettled,
+  settle,
+  waitUntilReady,
+} from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   assertPresent,
@@ -23,7 +29,7 @@ export async function failedWidget(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.run(stateDrivesInPage.call("failExhibit", page));
+  await stateDrivesInPage.call("failExhibit", page);
   await ctx.expect(page.locator("#failed-exhibit > .lf-error")).toBeVisible();
 }
 
@@ -31,30 +37,23 @@ export async function failedWidgetDraft(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.run(stateDrivesInPage.call("saveOpeningEdit", page));
+  await stateDrivesInPage.call("saveOpeningEdit", page);
   await page.route("**/widgets/lf-draft.js*", (route) => route.abort());
   await page.reload();
-  await ctx.waitUntilReady(await ctx.requireServed().client.state());
+  await waitUntilReady(page, await ctx.requireServed().client.state());
   const failure = page.locator("#ed-opening .lf-error");
   await ctx.expect(failure).toBeVisible();
-  await failure.evaluate(
-    asBrowserFn("box => box.scrollIntoView({block: 'center', behavior: 'instant'})"),
-  );
-  await ctx.scrollSettled();
+  await failure.evaluate((box) => {
+    box.scrollIntoView({ block: "center", behavior: "instant" });
+  });
+  await scrollSettled(page);
 }
 
-export async function planErase(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await page
-    .locator("#plan-erase > h3")
-    .evaluate(
-      asBrowserFn(
-        "element => element.scrollIntoView({block: 'start', behavior: 'instant'})",
-      ),
-    );
-  await ctx.scrollSettled();
+export async function planErase(page: Playwright.Page): Promise<void> {
+  await page.locator("#plan-erase > h3").evaluate((element) => {
+    element.scrollIntoView({ block: "start", behavior: "instant" });
+  });
+  await scrollSettled(page);
 }
 
 export async function recordedVideo(page: Playwright.Page): Promise<void> {
@@ -100,7 +99,7 @@ export async function queueStepByKeyboard(
   await ctx
     .expect(page.locator('#ar-queue [role="tab"]:focus'))
     .toHaveAttribute("aria-selected", "true");
-  await ctx.scrollSettled();
+  await scrollSettled(page);
 }
 
 export async function sideTabDrawer(
@@ -111,7 +110,7 @@ export async function sideTabDrawer(
   await ctx.expect(toggle).toBeVisible();
   await toggle.click();
   await ctx.expect(page.locator("#ar-queue > .lf-tabstrip")).toBeVisible();
-  await ctx.scrollSettled();
+  await scrollSettled(page);
 }
 
 export async function partsThinDrawer(
@@ -122,21 +121,19 @@ export async function partsThinDrawer(
   await ctx.expect(toggle).toBeVisible();
   await toggle.click();
   await ctx.expect(page.locator("#parts-cases > .lf-tabstrip")).toBeVisible();
-  await ctx.scrollSettled();
+  await scrollSettled(page);
 }
 
-export async function boxedTabPressedWhilePinned(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await page.evaluate(
-    asBrowserFn(
-      "() => scrollBy(0, document.getElementById('pr-impact-views').getBoundingClientRect().top + 240)",
-    ),
-  );
-  await ctx.scrollSettled();
+export async function boxedTabPressedWhilePinned(page: Playwright.Page): Promise<void> {
+  await page.evaluate(() => {
+    scrollBy(
+      0,
+      document.getElementById("pr-impact-views")!.getBoundingClientRect().top + 240,
+    );
+  });
+  await scrollSettled(page);
   await page.locator("#pr-impact-views").getByRole("tab", { name: "CallDiff" }).click();
-  await ctx.scrollSettled();
+  await scrollSettled(page);
 }
 
 export async function boxedTabPanelByKeyboard(
@@ -148,13 +145,10 @@ export async function boxedTabPanelByKeyboard(
   await ctx.expect(page.locator("#bg-tabs > lf-tab:not([hidden])")).toBeFocused();
 }
 
-export async function drawingComment(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function drawingComment(page: Playwright.Page): Promise<void> {
   const guide = page.locator("#bg-drawing-comments-guide");
   await guide.scrollIntoViewIfNeeded();
-  await ctx.settle();
+  await settle(page);
   const box = assertPresent(await guide.boundingBox());
   await page.keyboard.press("w");
   await page.mouse.move(box.x + 25, box.y + 15);
@@ -163,25 +157,19 @@ export async function drawingComment(
   await page.mouse.move(box.x + 80, box.y + 48, { steps: 12 });
   await page.mouse.up();
   await page.locator(".lf-compose-drawing").waitFor({ state: "visible" });
-  await ctx.settle();
+  await settle(page);
   await page
     .locator('.lf-compose-drawing canvas[data-lf-drawing-context="ready"]')
     .waitFor({ state: "visible" });
 }
 
-export async function drawingCommentHover(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await drawingComment(page, ctx);
+export async function drawingCommentHover(page: Playwright.Page): Promise<void> {
+  await drawingComment(page);
   await page.locator(".lf-compose-drawing .lf-media-open").hover();
 }
 
-export async function drawingCommentKeyboard(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await drawingComment(page, ctx);
+export async function drawingCommentKeyboard(page: Playwright.Page): Promise<void> {
+  await drawingComment(page);
   await page.getByRole("button", { name: "Undo last stroke" }).focus();
 }
 
@@ -189,7 +177,7 @@ export async function drawingPhotoComment(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await drawingComment(page, ctx);
+  await drawingComment(page);
   const field = page.locator(".lf-response-control");
   await field.focus();
   await pasteScreenshot(page, ctx, field);
@@ -311,7 +299,7 @@ export async function retainedQuote(
   await sample.scrollIntoViewIfNeeded();
   await ctx.expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   const child = sample.frameLocator("iframe");
-  await ctx.goToThreads(child);
+  await goToThreads(page, child);
   await child.locator('.lf-fp-thread[data-lf-key="bg-retained-quote-thread"]').click();
   await ctx
     .expect(child.locator(`${panelView("thread")} .lf-msg`).first())
@@ -339,9 +327,9 @@ export async function screenshotPair(page: Playwright.Page): Promise<void> {
   await screenshotComparison(page);
   const shot = page.locator("#bg-shot");
   await shot.locator(".lf-shot-views").getByText("Pair", { exact: true }).click();
-  await shot
-    .locator(".lf-shot-toolbar")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'start'})"));
+  await shot.locator(".lf-shot-toolbar").evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function screenshotSliderBefore(page: Playwright.Page): Promise<void> {
@@ -369,14 +357,16 @@ export async function screenshotViewsKeyboard(page: Playwright.Page): Promise<vo
   await page
     .locator("#bg-shot .lf-shot-views")
     .getByText("Pair", { exact: true })
-    .evaluate(asBrowserFn("node => node.focus({focusVisible: true})"));
+    .evaluate((node) => {
+      node.focus({ focusVisible: true });
+    });
   await page.keyboard.press("Shift");
 }
 
 export async function dialKeyboard(page: Playwright.Page): Promise<void> {
-  await dialDepth(page, "Read").evaluate(
-    asBrowserFn("node => node.focus({focusVisible: true})"),
-  );
+  await dialDepth(page, "Read").evaluate((node) => {
+    node.focus({ focusVisible: true });
+  });
   await page.keyboard.press("Shift");
 }
 
@@ -400,22 +390,22 @@ export async function screenshotOptions(page: Playwright.Page): Promise<void> {
   await screenshotComparison(page);
   const shot = page.locator("#bg-shot");
   await shot.locator(".lf-shot-scale").click();
-  await shot
-    .locator(".lf-shot-toolbar")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'start'})"));
+  await shot.locator(".lf-shot-toolbar").evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+  });
   await shot.scrollIntoViewIfNeeded();
 }
 
 export async function screenshotStartup(page: Playwright.Page): Promise<void> {
-  await page
-    .locator("#rn-console-section")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'start'})"));
+  await page.locator("#rn-console-section").evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function optionsStartup(page: Playwright.Page): Promise<void> {
-  await page
-    .locator("#rn-publication-decision")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'start'})"));
+  await page.locator("#rn-publication-decision").evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function imageInPage(page: Playwright.Page): Promise<void> {
@@ -429,7 +419,7 @@ export async function threadPicture(
 ): Promise<void> {
   await openThread(page, ctx, "2be2443f0bb6cc49fc86b52f340e6073");
   const picture = page.locator(`${panelView("thread")} .lf-message-media img`).first();
-  await picture.evaluate(asBrowserFn("image => image.decode()"));
+  await picture.evaluate((image: HTMLImageElement) => image.decode());
   await picture.scrollIntoViewIfNeeded();
 }
 
@@ -474,18 +464,15 @@ export async function optionOwnWords(
   await ctx
     .expect(page.locator("#ar-canary-choice lf-option[data-lf-gen]"))
     .toHaveCount(1);
-  await ctx.settle();
+  await settle(page);
 }
 
-export async function optionSendHover(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function optionSendHover(page: Playwright.Page): Promise<void> {
   const cell = page.locator("#bg-choice .lf-options-write");
   await cell.locator("leaf-text").click();
   await page.keyboard.insertText("Keep the current behavior");
   await cell.locator(".lf-compose-submit").hover();
-  await restPastDwell(page, ctx);
+  await restPastDwell(page);
 }
 
 export async function optionsInPane(page: Playwright.Page): Promise<void> {
@@ -505,7 +492,7 @@ export async function tallyAfterAnAnswer(
     .toBeVisible();
   await nextQuestion.click();
   await ctx.expect(page.locator("#ar-latency-decision")).toBeFocused();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function cardGrabbed(page: Playwright.Page): Promise<void> {
@@ -574,37 +561,33 @@ export async function settledOption(page: Playwright.Page): Promise<void> {
   await page.locator("#bg-outcome").scrollIntoViewIfNeeded();
 }
 
-export async function settledOptionHover(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function settledOptionHover(page: Playwright.Page): Promise<void> {
   await page.locator("#bg-outcome .lf-settled").click();
   await page.locator("#bg-outcome-door").hover();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function intoTheBody(page: Playwright.Page): Promise<void> {
-  await page.evaluate(asBrowserFn("() => scrollTo(0, 2 * innerHeight)"));
+  await page.evaluate(() => {
+    scrollTo(0, 2 * innerHeight);
+  });
 }
 
 export async function planCaveat(page: Playwright.Page): Promise<void> {
-  await page
-    .locator("#plan-invoices")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'center'})"));
+  await page.locator("#plan-invoices").evaluate((node) => {
+    node.scrollIntoView({ block: "center" });
+  });
 }
 
-export async function frameEdges(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function frameEdges(page: Playwright.Page): Promise<void> {
   await page
     .locator('#bg-gallery-tabs [role="tab"]')
     .getByText("Page & layout", { exact: true })
     .click();
-  await ctx.settle();
-  await page
-    .locator("#bg-frame-edges")
-    .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'start'})"));
+  await settle(page);
+  await page.locator("#bg-frame-edges").evaluate((el) => {
+    el.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function galleryMetrics(page: Playwright.Page): Promise<void> {
@@ -612,13 +595,12 @@ export async function galleryMetrics(page: Playwright.Page): Promise<void> {
   await page.locator("#bg-metrics-and-chart").scrollIntoViewIfNeeded();
 }
 
-export async function chartPreview(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function chartPreview(page: Playwright.Page): Promise<void> {
   await galleryMetrics(page);
   const chart = page.locator("#bg-chart");
-  await chart.evaluate(asBrowserFn("el => el.scrollIntoView({block: 'center'})"));
+  await chart.evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+  });
   const run = chart
     .locator('[data-lf-plot="x-axis tick label"] text')
     .getByText("2", { exact: true });
@@ -631,16 +613,13 @@ export async function chartPreview(
   const atY = y.y + y.height / 2;
   await page.mouse.move(atX - 8, atY);
   await page.mouse.move(atX, atY);
-  await restPastDwell(page, ctx);
+  await restPastDwell(page);
 }
 
-export async function chartPointAim(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await chartPreview(page, ctx);
+export async function chartPointAim(page: Playwright.Page): Promise<void> {
+  await chartPreview(page);
   await page.keyboard.down("Alt");
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function galleryPlans(page: Playwright.Page): Promise<void> {
@@ -663,66 +642,57 @@ export async function drawingPartAim(
   await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.93);
   await page.keyboard.down("Alt");
   await ctx.expect(page.locator("#bg-drawing-figure [data-lf-aimed]")).toHaveCount(1);
-  await ctx.settle();
+  await settle(page);
 }
 
-export async function galleryAskFigure(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function galleryAskFigure(page: Playwright.Page): Promise<void> {
   await page.getByRole("tab", { name: "Page & layout", exact: true }).click();
-  await ctx.settle();
-  await page
-    .locator("#bg-across-ask")
-    .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'start'})"));
+  await settle(page);
+  await page.locator("#bg-across-ask").evaluate((el) => {
+    el.scrollIntoView({ block: "start" });
+  });
 }
 
-export async function themeHierarchy(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function themeHierarchy(page: Playwright.Page): Promise<void> {
   await page
     .locator('#bg-gallery-tabs [role="tab"]')
     .getByText("Page & layout", { exact: true })
     .click();
-  await ctx.settle();
+  await settle(page);
   const summary = page.locator("#bg-theme-support summary");
   let focused = false;
   for (let i = 0; i < 12; i += 1) {
     await page.keyboard.press("Tab");
-    if (await summary.evaluate(asBrowserFn("el => el.matches(':focus')"))) {
+    if (await summary.evaluate((el) => el.matches(":focus"))) {
       focused = true;
       break;
     }
   }
   if (!focused) throw new Error("Tab did not reach the supporting disclosure");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(
-    asBrowserFn("() => document.querySelector('#bg-theme-support').open"),
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector<HTMLDetailsElement>("#bg-theme-support")?.open),
   );
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    asBrowserFn("() => !document.querySelector('#bg-theme-support').open"),
+    () => !document.querySelector<HTMLDetailsElement>("#bg-theme-support")?.open,
   );
   // The disclosure's closing queues a pass of the margin's layout, which writes the
   // scroll offset into each carrier's place. A pass that lands after the scroll below
   // writes the same places with the new offset, which the styles read as moved rows.
-  await ctx.settle();
-  await page
-    .locator("#bg-theme-hierarchy")
-    .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'start'})"));
+  await settle(page);
+  await page.locator("#bg-theme-hierarchy").evaluate((el) => {
+    el.scrollIntoView({ block: "start" });
+  });
 }
 
-export async function wideSchedule(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function wideSchedule(page: Playwright.Page): Promise<void> {
   await page
     .locator('#bg-gallery-tabs [role="tab"]')
     .getByText("Page & layout", { exact: true })
     .click();
   await page.locator("#bg-margin-layer-figure").scrollIntoViewIfNeeded();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function widePassage(page: Playwright.Page): Promise<void> {
@@ -730,9 +700,9 @@ export async function widePassage(page: Playwright.Page): Promise<void> {
     .locator('#bg-gallery-tabs [role="tab"]')
     .getByText("Threads", { exact: true })
     .click();
-  await page
-    .locator("#bg-wide-passage")
-    .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'center'})"));
+  await page.locator("#bg-wide-passage").evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+  });
   await page.keyboard.press("/");
   await page.keyboard.insertText('"keep the active card"');
   await page.keyboard.press("Enter");
@@ -744,25 +714,32 @@ export async function multilinePassage(page: Playwright.Page): Promise<void> {
     .locator('#bg-gallery-tabs [role="tab"]')
     .getByText("Threads", { exact: true })
     .click();
-  await page
-    .locator("#bg-wide-passage")
-    .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'center'})"));
-  const [first, last] = (await page.evaluate(
-    asBrowserFn(`() => {
+  await page.locator("#bg-wide-passage").evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+  });
+  const [first, last] = await page.evaluate(() => {
     const walker = document.createTreeWalker(
-      document.querySelector('#bg-wide-passage code'), NodeFilter.SHOW_TEXT);
+      document.querySelector("#bg-wide-passage code")!,
+      NodeFilter.SHOW_TEXT,
+    );
     const range = document.createRange();
-    for (let node; (node = walker.nextNode());) {
-      if (node.data.includes('Keep')) range.setStart(node, node.data.indexOf('Keep'));
-      if (node.data.includes('card')) range.setEnd(node, node.data.indexOf('card') + 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node as Text;
+      if (text.data.includes("Keep")) {
+        range.setStart(text, text.data.indexOf("Keep"));
+      }
+      if (text.data.includes("card")) {
+        range.setEnd(text, text.data.indexOf("card") + 4);
+      }
     }
-    const fragments = [...range.getClientRects()].filter(r => r.width && r.height);
-    return [fragments[0].toJSON(), fragments.at(-1).toJSON()];
-  }`),
-  )) as [
-    { readonly left: number; readonly top: number; readonly height: number },
-    { readonly right: number; readonly top: number; readonly height: number },
-  ];
+    const fragments = [...range.getClientRects()].filter((r) => r.width && r.height);
+    const a = fragments[0]!;
+    const b = fragments.at(-1)!;
+    return [
+      { left: a.left, top: a.top, height: a.height },
+      { right: b.right, top: b.top, height: b.height },
+    ] as const;
+  });
   await page.mouse.move(first.left + 1, first.top + first.height / 2);
   await page.mouse.down();
   await page.mouse.move(last.right - 1, last.top + last.height / 2, { steps: 8 });
@@ -784,7 +761,7 @@ export async function contentsMarks(
     await toggle.click();
     await ctx.expect(page.locator("lf-toc details")).toHaveAttribute("open", "");
   }
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function contentsMarksChanges(
@@ -795,8 +772,8 @@ export async function contentsMarksChanges(
   for (const key of ["g", "Shift+V", "v"]) {
     await page.keyboard.press(key);
   }
-  await ctx.expect(page.locator("[data-lf-ins-block]").first()).toBeAttached();
-  await ctx.settle();
+  await ctx.expect(page.locator(".lf-change-bar").first()).toBeAttached();
+  await settle(page);
 }
 
 export async function topicContents(page: Playwright.Page): Promise<void> {
@@ -807,13 +784,17 @@ export async function topicContents(page: Playwright.Page): Promise<void> {
   await page.locator("#bg-view-holder").scrollIntoViewIfNeeded();
   const sample = page.locator("#bg-topic-contents");
   await sample.scrollIntoViewIfNeeded();
-  await page.evaluate("document.getElementById('bg-topic-contents').ready");
+  await page.evaluate(
+    () =>
+      (
+        document.getElementById("bg-topic-contents") as unknown as {
+          readonly ready?: Promise<unknown>;
+        }
+      ).ready,
+  );
 }
 
-export async function wrappedTabs(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function wrappedTabs(page: Playwright.Page): Promise<void> {
   await page
     .locator("#bg-gallery-tabs")
     .getByRole("tab", { name: "Page & layout", exact: true })
@@ -822,7 +803,7 @@ export async function wrappedTabs(
     .locator("#bg-rollout-tabs [role=tablist]")
     .first()
     .scrollIntoViewIfNeeded();
-  await ctx.scrollSettled();
+  await scrollSettled(page);
 }
 
 export async function widgetInlineHints(page: Playwright.Page): Promise<void> {
@@ -861,16 +842,14 @@ export async function draftLongEdit(
   await ctx.expect(page.locator("#rn-cli .lf-draft-edit")).toHaveCount(0);
   const body = page.locator("#rn-cli .lf-draft-body");
   await ctx.expect(body).toContainText("Line 59:");
-  const point = await ctx.run(
-    stateDrivesInPage.call("charMiddle", body, "Line 30:", 3),
-  );
-  await page.evaluate(asBrowserFn("y => window.scrollBy(0, y - 350)"), point[1]);
-  await ctx.scrollSettled();
+  const point = await stateDrivesInPage.call("charMiddle", body, "Line 30:", 3);
+  await page.evaluate((y: number) => {
+    window.scrollBy(0, y - 350);
+  }, point[1]);
+  await scrollSettled(page);
   await page.keyboard.down("ControlOrMeta");
   try {
-    const [mx, my] = await ctx.run(
-      stateDrivesInPage.call("charMiddle", body, "Line 30:", 3),
-    );
+    const [mx, my] = await stateDrivesInPage.call("charMiddle", body, "Line 30:", 3);
     await page.mouse.click(mx, my);
   } finally {
     await page.keyboard.up("ControlOrMeta");
@@ -878,14 +857,11 @@ export async function draftLongEdit(
   await ctx.expect(page.locator("#rn-cli .lf-draft-edit")).toBeFocused();
 }
 
-export async function draftTyping(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function draftTyping(page: Playwright.Page): Promise<void> {
   await page.locator('#ledger-cargo [data-lf-draft-action="edit"]').click();
   await page.keyboard.press("End");
   await page.keyboard.type(" Pasted.");
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function draftHover(
@@ -903,7 +879,7 @@ export async function draftAim(
   await draftHover(page, ctx);
   await page.keyboard.down("Alt");
   await ctx.expect(page.locator("#rn-cli[data-lf-aimed]")).toHaveCount(1);
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function playgroundControls(page: Playwright.Page): Promise<void> {
@@ -922,15 +898,12 @@ export async function playgroundExplanation(
   await page.locator("#tone legend").getByRole("button").focus();
   await page.keyboard.press("Enter");
   await ctx.expect(page.locator("#tone :popover-open")).toBeVisible();
-  await ctx.settle();
+  await settle(page);
 }
 
-export async function playgroundOptionTip(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function playgroundOptionTip(page: Playwright.Page): Promise<void> {
   await page.locator("#focus-model-brackets, #priority-high").first().hover();
-  await restPastDwell(page, ctx);
+  await restPastDwell(page);
 }
 
 /** A playground's form sent, its button and instruction in the look of a choice,
@@ -959,34 +932,31 @@ export async function playgroundTallStage(page: Playwright.Page): Promise<void> 
 }
 
 export async function pageEnd(page: Playwright.Page): Promise<void> {
-  await page.evaluate(
-    asBrowserFn("() => scrollTo(0, document.scrollingElement.scrollHeight)"),
-  );
+  await page.evaluate(() => {
+    scrollTo(0, document.scrollingElement!.scrollHeight);
+  });
 }
 
-export async function marginGallery(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function marginGallery(page: Playwright.Page): Promise<void> {
   await page
     .locator('#bg-gallery-tabs [role="tab"]')
     .getByText("Page & layout", { exact: true })
     .click();
-  await ctx.settle();
+  await settle(page);
   await page
     .locator("#bg-margin-controls-samples .margin-entry-gallery-projection")
-    .evaluate(asBrowserFn("projection => projection.scrollIntoView({block: 'start'})"));
+    .evaluate((projection) => {
+      projection.scrollIntoView({ block: "start" });
+    });
 }
 
 export async function traceControls(page: Playwright.Page): Promise<void> {
-  await page.waitForFunction(
-    asBrowserFn(
-      "() => !!document.querySelector('#release-trace .lf-trace-action')?.textContent",
-    ),
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector("#release-trace .lf-trace-action")?.textContent),
   );
-  await page
-    .locator("#release-trace .lf-trace-bookmark-list")
-    .evaluate(asBrowserFn("moments => moments.scrollIntoView({block: 'start'})"));
+  await page.locator("#release-trace .lf-trace-bookmark-list").evaluate((moments) => {
+    moments.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function traceComparison(page: Playwright.Page): Promise<void> {
@@ -995,14 +965,12 @@ export async function traceComparison(page: Playwright.Page): Promise<void> {
     .locator("#fix-before")
     .getByRole("button", { name: "Screenshot attached", exact: false })
     .click();
-  await page.waitForFunction(
-    asBrowserFn(
-      "() => !!document.querySelector('#fix-before .lf-trace-action')?.textContent",
-    ),
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector("#fix-before .lf-trace-action")?.textContent),
   );
-  await page
-    .locator("#fix-compare")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'start'})"));
+  await page.locator("#fix-compare").evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+  });
 }
 
 export async function filmInspector(
@@ -1012,9 +980,9 @@ export async function filmInspector(
   await page.getByRole("button", { name: "Inspect next element", exact: true }).click();
   await ctx.expect(page.locator("#merge-film .film-inspect")).toBeVisible();
   await page.mouse.move(0, 0);
-  await page
-    .locator("#merge-film .film-stage")
-    .evaluate(asBrowserFn("node => node.scrollIntoView({block: 'center'})"));
+  await page.locator("#merge-film .film-stage").evaluate((node) => {
+    node.scrollIntoView({ block: "center" });
+  });
 }
 
 export async function liveSampleEmbedded(
@@ -1025,11 +993,9 @@ export async function liveSampleEmbedded(
   const sample = page.locator("#bg-live-sample");
   // As a reader scrolling toward it brings it, half a window below the window, where
   // its page starts and takes its height before they reach it.
-  await sample.evaluate(
-    asBrowserFn(
-      "sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)",
-    ),
-  );
+  await sample.evaluate((el) => {
+    scrollBy(0, el.getBoundingClientRect().top - 1.5 * innerHeight);
+  });
   await ctx.expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   await sample.scrollIntoViewIfNeeded();
   await ctx
@@ -1074,10 +1040,8 @@ export async function traceTimelineByKeyboard(page: Playwright.Page): Promise<vo
   await trace.getByRole("group", { name: "Recording timeline", exact: true }).focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
-  await page.waitForFunction(
-    asBrowserFn(
-      "() => document.activeElement?.matches('#release-trace .lf-trace-timeline')",
-    ),
+  await page.waitForFunction(() =>
+    Boolean(document.activeElement?.matches("#release-trace .lf-trace-timeline")),
   );
 }
 
@@ -1087,11 +1051,8 @@ export async function authoredTimelineStep(page: Playwright.Page): Promise<void>
   await page.keyboard.press("Space");
 }
 
-export async function deckCardByKeyboard(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function deckCardByKeyboard(page: Playwright.Page): Promise<void> {
   await keyboardModality(page);
   await page.keyboard.press("q");
-  await ctx.settle();
+  await settle(page);
 }

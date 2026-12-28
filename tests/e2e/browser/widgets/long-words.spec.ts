@@ -109,3 +109,24 @@ test("words a person can type stay in their box on an author's own layout", asyn
     expect(past, box).toBeLessThanOrEqual(0);
   }
 });
+
+test("text at twice its size fits a phone in a dial and a side list", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Large text",
+      `<style>:root { font-size: 200% }</style><h1>Large text</h1>
+<lf-dial id="depth"><p class="gist">The short of it.</p><p>The rest.</p></lf-dial>
+<lf-tabs id="queue" list="side"><lf-tab id="one" label="One"><p>One.</p></lf-tab>
+<lf-tab id="two" label="Two"><p>Two.</p></lf-tab></lf-tabs>`,
+    ),
+  );
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await openPage(page, served.url);
+  await expect(page.getByRole("radio", { name: "Everything" })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.locator("#queue .lf-tabbar")).toBeInViewport({ ratio: 1 });
+});

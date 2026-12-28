@@ -1680,9 +1680,12 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
           );
-          const shown = server.source
-            .stateFor(undefined)
-            .pipe(Effect.map((state) => state.data.sources?.["feed"]?.value));
+          const shown = server.source.stateFor(undefined).pipe(
+            Effect.map((state) => {
+              const feed = state.data.sources?.["feed"];
+              return feed !== undefined && "value" in feed ? feed.value : undefined;
+            }),
+          );
           expect(yield* shown).toBe("as set");
           const first = (yield* tab.nextEvent("news")).data;
 
@@ -2032,7 +2035,7 @@ describe("what a live page's server answers", () => {
           kind: "reply",
           parent: comment.event.id,
           revision: 1,
-          text: "Yes",
+          emoji: "👍",
         };
         expect((yield* say(reply)).error).toBe("The message this answers was deleted");
 

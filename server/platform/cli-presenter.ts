@@ -1,12 +1,13 @@
 /**
- * Leaf CLI runner wrapping Effect 4.2.1 `effect/cli` under Leaf's JSON stdout
+ * Leaf CLI runner wrapping Effect 4.2.2 `effect/cli` under Leaf's JSON stdout
  * and refusal contract.
  *
  * - Trims `CliConfig.builtIns` to `--help` (excluding `--version`, `--wizard`,
  *   `--completions`, `--log-level`).
  * - Captures implicit `HelpDoc` via `CliOutput.Presenter` without printing so
  *   invalid invocations emit one JSON refusal on stdout (never raw help text),
- *   while explicit `--help` and bare command groups emit plain text.
+ *   while explicit `--help` and bare command groups emit plain text, colored where a
+ *   person reads it at a terminal (`forPerson`).
  * - Routes `printsItself` refusals to stderr from one declaration on the command
  *   (`printsItself`): `Command.annotate` flows into `HelpDoc.annotations` for
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
@@ -37,6 +38,7 @@ import {
   Flag,
   GlobalFlag,
   type HelpDoc,
+  TerminalCapabilities,
 } from "effect/cli";
 import {
   CommandFlush,
@@ -83,8 +85,11 @@ export interface CommandObservationSummary {
 export interface RunLeafCommandOptions {
   /** When true, refusals also print a human line to stderr. */
   readonly stderrApart?: boolean | undefined;
-  /** When true, `resultCommand` indents its JSON object by two spaces for a person at a terminal. */
-  readonly prettyJson?: boolean | undefined;
+  /**
+   * Whether a person reads the output at a terminal, rather than an agent or a program:
+   * help is colored, a result's JSON indented, and a refusal in words alone.
+   */
+  readonly forPerson?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
   /** Optional observer called with the completed command summary (`leaf_command`). */
@@ -346,14 +351,17 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const rawWriteStdout = options.writeStdout ?? ((line: string) => Console.log(line));
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
     const sayApart = options.stderrApart ?? false;
-    const formatter = CliOutput.defaultFormatter({ colors: false });
+    const forPerson = options.forPerson ?? false;
+    const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+    const colors = forPerson && canColor;
+    const formatter = CliOutput.defaultFormatter({ colors, globalFlags: "none" });
     const formatHelp = (doc: HelpDoc.HelpDoc) =>
       formatter
         .formatHelpDoc({
           ...doc,
           description: doc.description.replaceAll("\n", "\n  "),
         })
-        .trimEnd() + resultHelp(doc.annotations);
+        .trimEnd() + resultHelp(doc.annotations, colors);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
@@ -396,16 +404,18 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       refusal: RefusalJson,
       toStderr: boolean,
     ) {
+      const usageLine = refusal.usage !== undefined ? `\nusage: ${refusal.usage}` : "";
+      const words = `leaf: ${refusal.error}${usageLine}`;
+      if (forPerson) {
+        yield* writeStderr(words);
+        return;
+      }
       const jsonLine = jsonlLine(refusal);
       if (toStderr) {
         yield* writeStderr(jsonLine);
         return;
       }
-      if (sayApart) {
-        const usageLine =
-          refusal.usage !== undefined ? `\nusage: ${refusal.usage}` : "";
-        yield* writeStderr(`leaf: ${refusal.error}${usageLine}`);
-      }
+      if (sayApart) yield* writeStderr(words);
       yield* writeStdout(jsonLine);
     });
 
@@ -456,9 +466,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       ),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
       Layer.succeed(ResultWriter, (value) =>
-        writeStdout(
-          options.prettyJson ? JSON.stringify(value, null, 2) : jsonlLine(value),
-        ),
+        writeStdout(forPerson ? JSON.stringify(value, null, 2) : jsonlLine(value)),
       ),
     );
 
@@ -569,7 +577,7 @@ export const runLeafCliMain = <
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
   options: {
-    readonly prettyJson?: Effect.Effect<boolean> | undefined;
+    readonly forPerson?: Effect.Effect<boolean> | undefined;
     readonly onFinish?:
       | ((summary: CommandObservationSummary) => Effect.Effect<void>)
       | undefined;
@@ -577,10 +585,10 @@ export const runLeafCliMain = <
 ): void => {
   const program = Effect.gen(function* () {
     const stderrApart = yield* detectStderrApart;
-    const prettyJson = yield* options.prettyJson ?? stdoutIsTty;
+    const forPerson = yield* options.forPerson ?? stdoutIsTty;
     const result = yield* runLeafCommand(command, args, {
       stderrApart,
-      prettyJson,
+      forPerson,
       onFinish: options.onFinish,
       writeStdout: (line) =>
         writeFdLine(1, line).pipe(

@@ -1,5 +1,5 @@
-/* What a document does while nobody touches it, armed and read by `at_rest`
-   (tests/render_harness.py): its writes, the frames it asks for, counted where they are
+/* What a document does while nobody touches it, armed and read by `atRest`
+   (tests/e2e/journeys/render-check-readings.ts): its writes, the frames it asks for, counted where they are
    asked for, each time the focus lands in it, and each animation it runs without end. */
 
 /** A write the document made, as the write watcher (tests/write_watch.js) or this

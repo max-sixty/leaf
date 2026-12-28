@@ -274,4 +274,125 @@ process 20:"/usr/bin/python3 -m leaf serve /tmp/page";serve (src/leaf/serve.py:5
     expect(report).toContain("By file\n");
     expect(report).toContain("tests/model/test_a.py::test_one");
   });
+
+  it("summarizes playwright-results.json files and browser/journeys budgets", async () => {
+    write(
+      "playwright-results.json",
+      JSON.stringify({
+        suites: [
+          {
+            title: "browser/aim.spec.ts",
+            file: "browser/aim.spec.ts",
+            specs: [
+              {
+                title: "slow browser test",
+                file: "browser/aim.spec.ts",
+                tests: [
+                  {
+                    projectName: "browser",
+                    status: "expected",
+                    results: [{ duration: 9400 }],
+                  },
+                ],
+              },
+              {
+                title: "failed slow browser test",
+                file: "browser/aim.spec.ts",
+                tests: [
+                  {
+                    projectName: "browser",
+                    status: "unexpected",
+                    results: [{ duration: 15000 }],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            title: "journeys/fast.spec.ts",
+            file: "journeys/fast.spec.ts",
+            suites: [
+              {
+                title: "group",
+                specs: [
+                  {
+                    title: "fast journey",
+                    file: "journeys/fast.spec.ts",
+                    tests: [
+                      {
+                        projectName: "journeys",
+                        status: "expected",
+                        results: [{ duration: 2400 }],
+                      },
+                    ],
+                  },
+                  {
+                    title: "skipped journey",
+                    file: "journeys/fast.spec.ts",
+                    tests: [
+                      {
+                        projectName: "journeys",
+                        status: "skipped",
+                        results: [{ duration: 0 }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const report = await run(formatProfileReport(dir, { top: 5 }));
+    expect(report).toContain("3 Playwright tests, 0.4 worker-minutes");
+    expect(report).toContain("Playwright by file");
+    expect(report).toContain("browser/aim.spec.ts");
+    expect(report).toContain("Playwright over browser/ budget");
+    expect(report).toContain(
+      "9.4       8  browser/aim.spec.ts::slow browser test [browser]",
+    );
+    expect(report).not.toContain("failed slow browser test [browser]\n");
+    expect(report).toContain("Playwright journeys under 8 s browser/ budget (1 total)");
+    expect(report).toContain(
+      "2.4       8  journeys/fast.spec.ts::group › fast journey [journeys]",
+    );
+    expect(report).not.toContain("skipped journey");
+  });
+
+  it("lists server tests over budget unless they are tagged integration", async () => {
+    const server = (
+      fullName: string,
+      duration: number,
+      tags: ReadonlyArray<string>,
+    ) => ({
+      fullName,
+      status: "passed",
+      duration,
+      tags,
+    });
+    write(
+      "server-results.json",
+      JSON.stringify({
+        testResults: [
+          {
+            name: "/home/runner/work/leaf/leaf/worker/server/storage.test.ts",
+            assertionResults: [
+              server("slow", 6400, []),
+              server("starts a server", 12_000, ["integration"]),
+              server("quick", 200, []),
+            ],
+          },
+        ],
+      }),
+    );
+    const report = await run(formatProfileReport(dir, { top: 5 }));
+    expect(report).toContain(
+      "3 server tests, 0.3 worker-minutes, 1 of them `integration` with 0.2",
+    );
+    expect(report).toContain("6.4       3  worker/server/storage.test.ts::slow");
+    expect(report).not.toContain("::starts a server");
+    expect(report).not.toContain("::quick");
+  });
 });

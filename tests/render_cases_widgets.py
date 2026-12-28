@@ -51,13 +51,6 @@ graph LR
 </pre></lf-diagram>
 """,
 )
-GENERIC_VISUAL_PAGE = leaf_page(
-    "registered visual parts",
-    """
-<h1 id="title">Registered visual parts</h1>
-<lf-test-visual id="visual"></lf-test-visual>
-""",
-)
 GENERIC_VISUAL_LAYER: dict[str, dict] = {
     "lf-test-visual": {
         "description": "A generic rendered visual used to exercise Leaf's package contract.",
@@ -73,20 +66,6 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
         "example": '<lf-test-visual id="visual"></lf-test-visual>',
     }
 }
-
-
-def visual_widgets(tag="lf-test-visual"):
-    """Serve the visual fixture as `tag`, so several tags can stand on one page."""
-    return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
-
-
-GENERIC_VISUAL_WIDGETS = visual_widgets()
-
-
-def prefixed_visual_layer(*prefixes):
-    """The generic visual, its parts bounded by `prefixes` instead."""
-    entry = GENERIC_VISUAL_LAYER["lf-test-visual"]
-    return {"lf-test-visual": {**entry, "visual": {"prefixes": list(prefixes)}}}
 
 
 # Every supported structural diagram whose authored ids reach a drawn box. State
@@ -198,40 +177,6 @@ def chart_markup(chart_id: str, body: str) -> str:
     return f'<lf-chart id="{chart_id}"><pre>\n{html.escape(body, quote=False)}\n</pre></lf-chart>'
 
 
-# Widgets that declare each width beside one that declares none, so what the assertions
-# turn on is the declaration and not the tag: the board takes all the room, the diff the
-# capped width from the prose's edge, and the code block keeps the column.
-WIDE_AND_NARROW_PAGE = leaf_page(
-    "room",
-    """
-<h1 id="t">Release</h1>
-<p id="prose">The board is as wide as its columns are; this sentence is not.</p>
-<lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong> Wire the south feeder.</lf-card>
-  </lf-column>
-  <lf-column id="col-doing" label="Doing">
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column>
-  <lf-column id="col-review" label="Review"></lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-<lf-diff id="wide-patch"><pre>
-diff --git a/feeders/mount.py b/feeders/mount.py
---- a/feeders/mount.py
-+++ b/feeders/mount.py
-@@ -1,2 +1,2 @@
- def bracket():
--    return "plastic"
-+    return "steel"
-</pre></lf-diff>
-<lf-code id="patch"><pre><code class="language-python">
-def bracket():
-    return "steel"
-</code></pre></lf-code>
-""",
-)
-
 # A patch with the two things the shipped review has and a one-hunk fixture cannot: more
 # than one hunk in a file, and a line far longer than the box it renders in. Every hunk is
 # the same six lines — one leading context, the change, three trailing — so the `@@` counts
@@ -291,43 +236,4 @@ LONG_LINE_DIFF_PAGE = leaf_page(
     + _filler("lead", 30)
     + '<lf-diff id="patch" source="review-patch"></lf-diff>'
     + _filler("tail", 30),
-)
-
-
-# Where the two things in the right margin stand, and how much of the board is over the
-# controls. The controls stand in the rail, and they hang off the column rather than out
-# of the rail's strip, so the strip's own edge says nothing about where they are.
-RAIL_BAND_PAGE = leaf_page(
-    "rail band",
-    """
-<h1 id="t">Release</h1>
-<lf-suggestion id="sug-copy">
-  <lf-old><p id="old-line">Refill every feeder each morning.</p></lf-old>
-  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>
-</lf-suggestion>
-<lf-board id="plan">
-  <lf-column id="r1" label="Todo"><lf-card id="rk1" label="One">    <strong>One</strong> <lf-suggestion id="sug-card">
-      <lf-old><p>By hand.</p></lf-old>
-      <lf-new><p>On the timer.</p></lf-new>
-    </lf-suggestion></lf-card></lf-column>
-  <lf-column id="r2" label="Doing"></lf-column>
-  <lf-column id="r3" label="Done"></lf-column>
-</lf-board>
-<p id="gap" style="margin-block: 600px">Prose far enough below the changes that no row
-reaches this part of the page.</p>
-<lf-board id="later">
-  <lf-column id="l1" label="Todo"><lf-card id="lk1" label="Two"><strong>Two</strong></lf-card></lf-column>
-  <lf-column id="l2" label="Done"></lf-column>
-</lf-board>
-""",
-)
-
-
-# A page hanging apparatus of its own in the margin, level with a wide widget. The theme
-# has no rule for a project's own furniture and cannot — this is the case the two claims
-# in it are declarations of, seen from the side where nobody has declared anything.
-OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
-    '<main class="layout-column">',
-    "<main class=\"layout-column\">\n<div id='own-rail' style='position: absolute; left: 100%;"
-    " margin-left: 22px; top: 0; width: 160px; height: 600px'>Mine.</div>",
 )

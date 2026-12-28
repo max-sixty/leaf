@@ -1,7 +1,5 @@
 import type { ServedState } from "../../browser/types/contract.js";
-import { readFileSync } from "node:fs";
 import { ReadableStream } from "node:stream/web";
-import { URL as FileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unpackTar } from "modern-tar";
 import { sqliteStorage } from "./sqlite";
@@ -3479,19 +3477,6 @@ describe("website page agent", () => {
   });
 
   it("forwards only the hosted model's requests, at its standard rate", async () => {
-    // The model the container runs, for turns and for titles.
-    const inferenceSource = readFileSync(
-      new FileURL("../../server/agents/inference/types.ts", import.meta.url),
-      "utf8",
-    );
-    expect(inferenceSource).toContain(
-      `\nexport const CODEX_MODEL = "${HOSTED_MODEL}";\n`,
-    );
-    const agentSource = readFileSync(
-      new FileURL("../server/agent.ts", import.meta.url),
-      "utf8",
-    );
-    expect(agentSource).toContain("\nexport const HOSTED_MODEL = CODEX_MODEL;\n");
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     try {

@@ -109,7 +109,8 @@ height when the surface claims to fit the viewport.
 
 ## Observe
 
-Serve pages with `serve` and `open_page` from `tests/render_harness.py`, or a plain
+Serve pages with the `serve` fixture (`tests/e2e/harness/fixtures.ts`) and `openPage`
+(`tests/e2e/harness/waits.ts`), or a plain
 `uv run leaf-dev preview <example>` in the background. Both exercise the real HTTP and
 event-log loop without delivering feedback to the task. Give independent runs separate
 page state, drive with real input, and confirm each intended transition occurred.
@@ -146,8 +147,8 @@ reproduced and fixed, disproved with evidence, or unresolved with the missing ev
 named. Fix a reproduced defect at its owning boundary, then repeat the failing
 experiment and a sibling derived from the same relationship.
 
-Pin a measurable page defect in `render_revision` and a gesture defect in the owning
-`test_render_*.py` module, and put the bug back once to watch the new check fail.
+Pin a measurable page defect with `renderRevision` (`tests/e2e/browser/check/helpers.ts`)
+and a gesture defect in the owning `tests/e2e/**/*.spec.ts`, and put the bug back once to watch the new check fail.
 Report established behavior, unresolved findings, and untested relationships, counting
 an uncompleted transition as untested. Report functional and visual coverage
 separately, naming the regions and states judged in the browser; passing interaction

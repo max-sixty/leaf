@@ -11,11 +11,12 @@ import {
   Stream,
   Terminal,
 } from "effect";
-import { Argument, Command, Flag } from "effect/cli";
+import { Argument, Command, Flag, TerminalCapabilities } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import * as childProcess from "node:child_process";
+import { stripVTControlCharacters } from "node:util";
 import { printsItself, runLeafCommand } from "./cli-presenter";
-import { jsonlLine, linesCommand, resultCommand } from "./command-result";
+import { jsonlLine, linesCommand, noteFindings, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -93,7 +94,7 @@ const makeTestCli = (stdoutLines: Array<string>) => {
 
 const runCli = (
   args: ReadonlyArray<string>,
-  options?: { readonly stderrApart?: boolean },
+  options?: { readonly stderrApart?: boolean; readonly forPerson?: boolean },
 ) =>
   Effect.gen(function* () {
     const stdout: Array<string> = [];
@@ -101,7 +102,7 @@ const runCli = (
     const cli = makeTestCli(stdout);
 
     const result = yield* runLeafCommand(cli, args, {
-      stderrApart: options?.stderrApart ?? false,
+      ...options,
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
     });
@@ -151,6 +152,92 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         assert.include(stderr[0]!, "leaf: ");
         assert.include(stderr[0]!, "usage: ");
       }),
+  );
+
+  it.effect("refuses in words alone for a person at a terminal", () =>
+    Effect.gen(function* () {
+      for (const command of ["state", "events"]) {
+        const { stderr, stdout } = yield* runCli(["page", command, "broken"], {
+          forPerson: true,
+        });
+        assert.deepStrictEqual(
+          [stdout, stderr],
+          [[], ["leaf: page is not initialized"]],
+        );
+      }
+    }),
+  );
+
+  it.effect("says in a refusal's words what the command noted before it failed", () =>
+    Effect.gen(function* () {
+      const leaf = Command.make("leaf").pipe(
+        Command.withSubcommands([
+          resultCommand("send", {}, Schema.Struct({}), () =>
+            noteFindings({
+              code: "old-server",
+              severity: "advice",
+              refuses: false,
+              values: {},
+              said: "the server is old",
+              text: "the server is old",
+            }).pipe(
+              Effect.andThen(Effect.fail(new RefusedError({ reason: "no page" }))),
+            ),
+          ),
+        ]),
+      );
+      const lines: Array<string> = [];
+      yield* runLeafCommand(leaf, ["send"], {
+        writeStdout: (line) => Effect.sync(() => void lines.push(line)),
+      });
+      assert.deepStrictEqual(
+        lines.map((line) => JSON.parse(line)),
+        [
+          {
+            error: "no page\nthe server is old",
+            findings: [{ code: "old-server", severity: "advice" }],
+          },
+        ],
+      );
+    }).pipe(Effect.provide(CliEnvLayer)),
+  );
+
+  it.effect(
+    "colors help for a person whose terminal takes color, and nobody else",
+    () =>
+      Effect.gen(function* () {
+        const show = resultCommand(
+          "show",
+          {},
+          Schema.Struct({ ref: Schema.String }),
+          () => Effect.succeed({ ref: "a" }),
+        );
+        const leaf = Command.make("leaf").pipe(Command.withSubcommands([show]));
+        const help = Effect.fnUntraced(function* (
+          forPerson: boolean,
+          canColor: boolean,
+        ) {
+          const lines: Array<string> = [];
+          yield* runLeafCommand(leaf, ["show", "--help"], {
+            forPerson,
+            writeStdout: (line) => Effect.sync(() => void lines.push(line)),
+          }).pipe(
+            Effect.provideService(TerminalCapabilities.TerminalCapabilities, {
+              canColor,
+              canAnimate: false,
+              canPrompt: false,
+            }),
+          );
+          return lines.join("\n");
+        });
+        const plain = yield* help(false, true);
+        assert.notInclude(plain, "\u001b[");
+        assert.strictEqual(yield* help(true, false), plain);
+        const colored = yield* help(true, true);
+        assert.include(colored, "\u001b[1mUSAGE");
+        assert.include(colored, "\u001b[1mRESULT");
+        assert.strictEqual(stripVTControlCharacters(colored), plain);
+      }).pipe(Effect.provide(CliEnvLayer)),
   );
 
   it.effect(
@@ -348,15 +435,21 @@ TYPES
   rows: object[]
     answer: Reply | Status | null — null once it ends
     ids?: (string | null)[]
-    counts: {[key]: integer}${types}`,
+    counts: {[key]: integer}
+  findings?: object[] — what Leaf noted, each with its \`severity\` and \`text\`${types}`,
       );
-      assert.strictEqual(yield* helpOf("either"), `RESULT\n  Reply | Status${types}`);
+      const noted =
+        "\n    findings?: object[] — what Leaf noted, each with its `severity` and `text`";
+      assert.strictEqual(
+        yield* helpOf("either"),
+        `RESULT\n  Reply | Status${types.replace("\n  Status", `${noted}\n  Status`)}${noted}`,
+      );
       assert.strictEqual(
         yield* helpOf("tail"),
         "EACH LINE\n  seq: integer\n  [key]: any",
       );
 
-      // resultCommand routes output through writeStdout and indents only when prettyJson is true.
+      // resultCommand routes output through writeStdout and indents only for a person.
       const compact: Array<string> = [];
       yield* runLeafCommand(leaf, ["either"], {
         writeStdout: (line) => Effect.sync(() => void compact.push(line)),
@@ -365,7 +458,7 @@ TYPES
 
       const pretty: Array<string> = [];
       yield* runLeafCommand(leaf, ["either"], {
-        prettyJson: true,
+        forPerson: true,
         writeStdout: (line) => Effect.sync(() => void pretty.push(line)),
       });
       assert.deepStrictEqual(pretty, ['{\n  "ref": "a"\n}']);

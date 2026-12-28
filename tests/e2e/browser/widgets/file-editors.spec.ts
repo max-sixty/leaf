@@ -5,7 +5,7 @@ import type { Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { openPage, waitForRevision } from "../../harness/waits.ts";
+import { openPage, told, waitForRevision } from "../../harness/waits.ts";
 
 const NO_ANSWER = {
   chromiumOnly: true,
@@ -137,6 +137,37 @@ test("a version adds a file to an open editor, and takes one with unsaved words 
   );
 });
 
+test("a version that takes an editor out keeps the words typed just before", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const version = (editor: string) => leafPage("Notes", `<h1>Notes</h1>${editor}`);
+  const served = await serve(
+    version(`<lf-file-editor id="notes" source="a"></lf-file-editor>`),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Notes.\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" It");
+  // The version waits while they type, and goes in as they leave.
+  await served.publish(2, version("<p>Done.</p>"), "take the editor out");
+  await told(page);
+  await page.keyboard.type(" says");
+  await page.keyboard.press("Escape");
+  await waitForRevision(page, 2);
+  await expect(page.locator("#notes")).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Notes. It says\n");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "Notes. It says",
+  } as const);
+});
+
 test("Save draft keeps the reader's words on the line both changed, and the file's on every other", async ({
   isolatedSession,
   page,
@@ -262,3 +293,59 @@ test("words typed with no signal are there when the page is opened again", async
   await expect(lines(later, "Two")).toHaveCount(0);
   await context.close();
 });
+
+for (const where of ["where it arose", "on another device that opens the page"])
+  test(`a line in conflict holds back no other, and a choice settles it alone, ${where}`, async ({
+    browser,
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Checklist",
+        `<h1>Checklist</h1><lf-file-editor id="list" source="list"></lf-file-editor>`,
+      ),
+      { packages: ["file-editor"] },
+    );
+    const file = path.join(isolatedSession.dir, "checklist.md");
+    const read = () => fs.readFileSync(file, "utf8");
+    fs.writeFileSync(file, "Gate\nSigns\nPump\n", "utf8");
+    await runLeaf(["file", "bind", served.pageDir, "list", file], isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    const line = (on: Page, text: string) =>
+      on.locator("#list .lf-file-editor-edit .cm-line", { hasText: text });
+    const conflict = (on: Page) => on.getByRole("button", { name: "Changed on disk" });
+    const type = async (on: Page, at: string, words: string) => {
+      await line(on, at).click();
+      await on.keyboard.press("End");
+      await on.keyboard.type(words);
+    };
+    await page.route("**/api/files/*", failPost);
+    await type(page, "Gate", " mine");
+    await expect(page.locator("#list .lf-file-editor-status")).toContainText(
+      "Not saved",
+    );
+    fs.writeFileSync(`${file}.next`, "Gate theirs\nSigns\nPump\n", "utf8");
+    fs.renameSync(`${file}.next`, file);
+    await expect(conflict(page)).toBeVisible();
+    await page.unroute("**/api/files/*", failPost);
+    await told(page);
+
+    const here =
+      where === "where it arose"
+        ? page
+        : await openPage(await (await browser.newContext()).newPage(), served.baseUrl);
+    await expect(conflict(here)).toBeVisible();
+    await type(here, "Pump", " checked");
+    await expect.poll(read).toBe("Gate theirs\nSigns\nPump checked\n");
+    await expect(conflict(here)).toBeVisible();
+    await conflict(here).click();
+    await here.getByRole("menuitem", { name: "Use file version" }).click();
+    await expect(conflict(here)).toBeHidden();
+    await expect(line(here, "Gate")).toHaveText("Gate theirs");
+    await expect(line(here, "Pump")).toHaveText("Pump checked");
+    await told(here);
+    expect(read()).toBe("Gate theirs\nSigns\nPump checked\n");
+    await consumeBrowserErrors(page, NO_ANSWER);
+  });

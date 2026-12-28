@@ -38,7 +38,9 @@ import { describeFailure } from "./lib/exception.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { createHeldReading } from "./records/thread/held-news.js";
+import { growthMovesReading } from "./records/thread/held-news.js";
+import { growthIsSeen, whenChanges } from "./dom/geometry.js";
+import { runtime } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -635,6 +637,8 @@ let nextHoldReading = 0;
 
 export type HeldReadingOptions<Args, T> = {
   readonly current: (args: Args) => T;
+  /** What the widget draws, where it keeps that itself, null for nothing yet; else Leaf
+   *  keeps what it last let the widget draw. */
   readonly shown?: (args: Args) => T | null;
   /** Release token read from the Mount's args: each change since the Mount's last args
    *  admits the current reading once, equal values count as one request, and the value
@@ -649,6 +653,10 @@ export type HeldReadingState<T> = {
   readonly pending: boolean;
 };
 
+/** Holds a changed reading back while drawing it would move what the reader sees
+ *  (`growthMovesReading`) of the nodes `regions` gives, the Mount's own where it gives
+ *  none: `shown` stays as drawn and `pending` says so, until the reading breaks, that
+ *  growth would move nothing they see, or `release` moves. */
 export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   args: In,
   options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
@@ -659,74 +667,75 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   AtomRegistry.AtomRegistry
 > {
   type Args = UiCommand.ArgsOf<In>;
-  const { current, shown: readShown, release: readRelease, regions, moves } = options;
-  const hasShown = readShown !== undefined;
-  const rememberedBy = new WeakMap<Element, { readonly value: T }>();
+  const {
+    current,
+    shown,
+    release,
+    regions,
+    moves = (was, now) => was !== now,
+  } = options;
+  // The reading each widget last drew where its args don't say (`shown`), which a Mount
+  // drawn anew for the widget starts from. A null one is a reading too.
+  const drew = new WeakMap<Element, { readonly value: T }>();
   return Mount.makeStream(
     `HoldReading:${++nextHoldReading}`,
     { args },
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>, never, AtomRegistry.AtomRegistry>((queue) =>
         Effect.gen(function* () {
-          let latest = initial;
-          let lastRelease = readRelease?.(initial);
           const owner = drawerOf(node) ?? node;
-          let hasLast = false;
-          let lastShown: T | undefined;
-          let lastCurrent: T | undefined;
-          let lastPending = false;
-          const handle = yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              createHeldReading<T>(
-                owner,
-                () => (regions ? regions(node, latest) : [node]),
-                () => {
-                  evaluate(latest, true);
-                },
-                hasShown ? undefined : rememberedBy.get(owner),
-              ),
-            ),
-            (held) =>
-              Effect.sync(() => {
-                if (!hasShown) {
-                  const accepted = held.baseline();
-                  if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
-                }
-                held.dispose();
-              }),
-          );
-          function evaluate(next: Args, released: boolean) {
+          let latest = initial;
+          let told: (HeldReadingState<T> & { readonly value: T }) | null = null;
+          let unwatch = () => {};
+          yield* Effect.addFinalizer(() => Effect.sync(() => unwatch()));
+          let last = drew.get(owner);
+          const drawn = (next: Args) => {
+            if (!shown) return last;
+            const value = shown(next);
+            return value === null ? undefined : { value };
+          };
+          const evaluate = (next: Args, released: boolean) => {
             latest = next;
+            unwatch();
+            unwatch = () => {};
             const value = current(next);
-            const decision = handle.hold(value, {
-              hasShown,
-              released,
-              ...(hasShown && { shown: readShown(next) }),
-              ...(moves && {
-                moves: (shownValue, currentValue) =>
-                  moves(shownValue, currentValue, next),
-              }),
-            });
-            if (!hasShown) {
-              const accepted = handle.baseline();
-              if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+            const was = drawn(next);
+            // A page that holds no reading yet draws its first one whole.
+            const ready = runtime.statePhase === "ready";
+            let pending = false;
+            if (ready && was && !released && moves(was.value, value, next)) {
+              const nodes = regions ? regions(node, next) : [node];
+              pending = growthMovesReading(nodes);
+              // A widget off the page isn't out of the reader's view: put back, it goes on
+              // showing what they left.
+              if (pending)
+                unwatch = whenChanges(
+                  (clips) =>
+                    !owner.isConnected ||
+                    nodes.some((each) => growthIsSeen(each, clips)),
+                  (seen) => {
+                    if (!seen) evaluate(latest, true);
+                  },
+                  nodes,
+                );
             }
+            const draws = pending && was ? was.value : value;
+            last = ready ? { value: draws } : undefined;
+            if (last) drew.set(owner, last);
             if (
-              hasLast &&
-              Object.is(decision.shown, lastShown) &&
-              Object.is(value, lastCurrent) &&
-              decision.pending === lastPending
+              told &&
+              Object.is(draws, told.shown) &&
+              Object.is(value, told.value) &&
+              pending === told.pending
             )
               return;
-            hasLast = true;
-            lastShown = decision.shown;
-            lastCurrent = value;
-            lastPending = decision.pending;
-            Queue.offerUnsafe(queue, decision);
-          }
+            told = { shown: draws, value, pending };
+            Queue.offerUnsafe(queue, { shown: draws, pending });
+          };
+          let lastRelease = release?.(initial);
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
-              const nextRelease = readRelease?.(next);
+              const nextRelease = release?.(next);
               const released = nextRelease !== lastRelease;
               lastRelease = nextRelease;
               evaluate(next, released);
@@ -791,12 +800,29 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
  *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry, and returns `component` (export the return value as `default`). */
+ *  composed registry and that Leaf fills every prop `component` names, and returns
+ *  `component` (export the return value as `default`). */
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
   registerWidgetMeta(tag, saying(tag, options));
-  if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
+  const declared = registry[tag];
+  const filled = [
+    ...Object.keys(widgetProps),
+    ...(declared?.content === "data" ? ["value"] : []),
+    ...Object.values<{ property: string }>(declared?.inputs ?? {}).map(
+      ({ property }) => property,
+    ),
+  ];
+  const { props } = component;
+  const unfilled = Object.keys("fields" in props ? (props.fields as object) : {}).find(
+    (name) => !filled.includes(name),
+  );
+  if (declared && unfilled !== undefined)
+    throw new Error(
+      `leaf: nothing fills <${tag}>'s prop "${unfilled}"; h.props.attrs holds the attributes, by the names the tag declares, and bound data arrives under its input's property`,
+    );
+  if (Object.keys(registry).length > 0 && !declared) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
     );

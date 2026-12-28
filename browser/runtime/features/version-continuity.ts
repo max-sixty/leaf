@@ -19,8 +19,8 @@
  * it: an open popover, the comparison, the pointer's place and a resolved thread's
  * reply session (the maintainer's pick).
  *
- * An in-place patch is no navigation, so it restores the page's place, focus, and the
- * selected question by id itself; it gives an unnamed replaced control no guessed focus.
+ * An in-place patch is no navigation, so it restores the page's place, focus by the
+ * control's name (readings/control-name.js), and the selected question by id itself.
  * The open thread, and the user's place and reply in it, are the thread opening's,
  * which outlives the patch (records/thread/destination.js; features/thread-routes.js,
  * passive moves).
@@ -37,7 +37,7 @@
  * traversal returns to its entry's record instead. An in-place patch restores the
  * reading position even so, because content above it may have changed height, and leaves
  * the comparison standing: it reads the revision again as the root draws it
- * (features/version.js, `comparisonLoad`).
+ * (features/version.js, `comparisonAtom`).
  */
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {
@@ -183,8 +183,9 @@ export function createVersionContinuity({
     return {
       inputInView: input && seenRect(input, new Map()) ? input : null,
       draftEditing: draftEditing?.mirrored ? null : draftEditing,
-      // Question location is the fallback for unnamed controls. An exact editor already
-      // has a replacement identity, so its parent question does not also own focus.
+      // Question location is the fallback for a control the version has no other of. An
+      // exact editor already has a replacement identity, so its parent question does not
+      // also own focus.
       questionCurrentLocation: draftEditing ? null : captureQuestionCurrentLocation(),
     };
   }
@@ -1261,8 +1262,10 @@ export function createVersionContinuity({
           ![first.get(record), control(record)].some((node) => node && edited(node)),
       );
     const restoreArrived = (tell = false) => {
-      if (initialCarry)
-        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff, tell);
+      if (!initialCarry) return;
+      restoreCarry(unchanged(initialCarry), new Map(), tell);
+      // A widget may have taken focus as it was drawn, which the arrival keeps.
+      currentIntent.handoff(() => {});
     };
     restoreArrived();
     // What the arrival still owes the page of what it carried: the words until they have

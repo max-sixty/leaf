@@ -4,7 +4,7 @@ Do Leaf's real controls and UI idioms read as what they do to someone seeing the
 the first time? Leaf shows a symbol wherever a standard one exists (`browser/AGENTS.md`,
 "Controls are few and quiet") and uses compact idioms like margin marks, inline choices,
 and a floating panel ending in the icon. This experiment captures real rendered
-Leaf views (`VIEWS` in `views.py`) and runs two checks on every view against a cold
+Leaf views (`VIEWS` in `views.ts`) and runs two checks on every view against a cold
 vision reader with zero Leaf documentation:
 
 1. **Numbered-control reading (`reading`).** Shows the magenta-numbered capture and asks
@@ -25,14 +25,14 @@ pnpm run eval:view
 ```
 
 Running `eval:legibility` captures the views from this working tree into
-`.tmp/control-legibility/` via `views.py`, then runs Promptfoo on the host's signed-in
-login (`MODELS` and `JUDGE_MODELS` in `dev/leaf_dev/arms.py`) and writes `results.json`
+`.tmp/control-legibility/` via `views.ts`, then runs Promptfoo on the host's signed-in
+login (`models` and `judge_models` in `dev/arms.json`) and writes `results.json`
 there. Set `EVAL_HARNESS` and `EVAL_JUDGE_HARNESS` to select the reader and judge
 harnesses (`dev/leaf_dev/ask.mjs`). To capture screenshots and `tests.json` without
 calling any model:
 
 ```sh
-uv run python evals/control-legibility/views.py
+bun evals/control-legibility/views.ts
 ```
 
 ## Reading the results

@@ -9,7 +9,14 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
-import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
+import {
+  fetchWholeState,
+  openPage,
+  readTraffic,
+  refuse,
+  sending,
+  told,
+} from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
   drainBrowserErrors,
@@ -299,18 +306,15 @@ test("a presence read crossing freshness returns to the current lease", async ({
     await page.route("**/api/state*", async (route) => {
       if (pagePath(route.request().url()) !== "/api/state" || crossed.length)
         return route.continue();
-      const headers = { ...route.request().headers() };
-      delete headers["leaf-held-basis"];
       const releaseTemp = await takeWaitLease(served.pageDir);
       let response;
       try {
-        response = await route.fetch({ headers });
-        const body = (await response.json()) as {
-          listening?: boolean;
-          reading: string;
-        };
-        expect(body.listening).toBe(true);
-        crossed.push(body.reading);
+        const whole = await fetchWholeState<{ listening?: boolean; reading: string }>(
+          route,
+        );
+        response = whole.response;
+        expect(whole.body.listening).toBe(true);
+        crossed.push(whole.body.reading);
       } finally {
         await releaseTemp();
       }
@@ -438,6 +442,41 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
   await consumeBrowserErrors(recoveryPage, httpErrorConsole(503));
 });
 
+test("a page whose state read failed asks again on its own tick, once a round", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await page.addInitScript(COUNT_ASKS);
+  await openPage(page, served.url);
+  await openThreads(page);
+  const unreachable = await page.route("**/api/state*", refuse);
+  const failed = page.waitForEvent("requestfailed", (req) =>
+    req.url().includes("/api/state"),
+  );
+  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Missed." });
+  await failed;
+  await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
+  const reading = () =>
+    page.evaluate(() => ({
+      asked: (window as FreshnessWindow).__lfAsked!.state,
+      at: performance.now(),
+    }));
+  const before = await reading();
+  for (let round = 0; round < 2; round += 1) await ranItsClock(page);
+  const after = await reading();
+  expect(after.asked - before.asked).toBeLessThanOrEqual(
+    Math.floor((after.at - before.at) / TICK_MS) + 1,
+  );
+  await unreachable.dispose();
+  await told(page);
+  await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
+  const notice = page.locator(".lf-fp-joined .lf-thread-news");
+  await expectPreviewWords(notice, "1 new thread");
+  await notice.click();
+  await expect(page.locator(".lf-fp-thread", { hasText: "Missed." })).toHaveCount(1);
+});
+
 test("a page asks its source before reloading, and retries a failed startup module once", async ({
   browser,
   page,
@@ -513,8 +552,8 @@ test("a page asks its source before reloading, and retries a failed startup modu
 
   // 2. A failed startup module or stylesheet asks its server once more, then stops asking if still broken.
   for (const { lost, fails } of [
-    { lost: "runtime/base/rendering.js", fails: "once" as const },
-    { lost: "runtime/base/rendering.js", fails: "every time" as const },
+    { lost: "vendor/effect-ui.js", fails: "once" as const },
+    { lost: "vendor/effect-ui.js", fails: "every time" as const },
     { lost: "theme.css", fails: "once" as const },
   ]) {
     const retryPage = await browser.newPage(
@@ -622,23 +661,23 @@ test("a failing clock selector on calibration does not abort state application",
   await page.evaluate(() => {
     (window as FreshnessWindow).__clockFail = true;
   });
-  await page.route("**/api/state*", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Record<string, unknown>;
-    body["now"] = "2030-01-01T00:00:00Z";
-    await route.fulfill({ response, json: body });
-  });
-  try {
-    const before = await page.locator("body").getAttribute("data-lf-reading");
-    served.nudge();
-    await page.waitForFunction(
-      (prev) => document.body.getAttribute("data-lf-reading") !== prev,
-      before,
-    );
-    await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
-    await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
-  } finally {
-    await page.unroute("**/api/state*");
-  }
+  await page.route(
+    "**/api/state*",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      body["now"] = "2030-01-01T00:00:00Z";
+      await route.fulfill({ response, json: body });
+    },
+    { times: 1 },
+  );
+  const before = await page.locator("body").getAttribute("data-lf-reading");
+  served.nudge();
+  await page.waitForFunction(
+    (prev) => document.body.getAttribute("data-lf-reading") !== prev,
+    before,
+  );
+  await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
+  await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
   await consumeBrowserErrors(page, "clock selector threw on calibration");
 });

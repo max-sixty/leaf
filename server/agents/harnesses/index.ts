@@ -8,16 +8,26 @@
  * payload normalization & context formatting, transcript confirmation, live
  * turn readings, and nudges.
  */
-import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  type PlatformError,
+  Schema,
+} from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
-import { Sessions } from "../sessions";
+import { isSessionLive, Sessions } from "../sessions";
 import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
 import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
@@ -123,7 +133,9 @@ export interface HarnessesService {
     claim: Pick<PageClaim, "harness" | "id" | "generation">,
     session: SessionLifecycle | null,
   ) => Effect.Effect<string | null>;
-  readonly liveTurn: (harness: HarnessInstance) => Effect.Effect<LiveTurn | null>;
+  readonly liveTurn: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
@@ -141,7 +153,7 @@ export interface HarnessesService {
   readonly normalizeHookPayload: (
     name: EnvironmentHarnessName,
     payload: HookPayload,
-  ) => Effect.Effect<HookPayload>;
+  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
   readonly formatHookContext: (
     name: HarnessName,
     event: string,
@@ -159,7 +171,10 @@ export interface HarnessesService {
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly transcriptPath: (
     harness: HarnessInstance,
-  ) => Effect.Effect<string | undefined>;
+  ) => Effect.Effect<
+    string | undefined,
+    RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -293,11 +308,27 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         }
 
         const customAgent = yield* readEnv(AGENT_VARIABLE);
-        return {
-          name: chosen.name,
+        const instance = {
           session: chosen.session,
           agent: customAgent ?? chosen.spec.defaultAgent ?? chosen.name,
         };
+        // A host that drives App Server starts the session's turns itself, so a page its
+        // agent claims stays the host's. A session resumed elsewhere keeps the host's
+        // record, but that App Server isn't above it.
+        const record = yield* sessions
+          .readLifecycle(chosen.session)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (isSessionLive(record) && record.owner.kind === "app-server") {
+          const { pid } = record.owner;
+          if ((yield* proc.ancestry()).some((above) => above.pid === pid)) {
+            return {
+              ...instance,
+              name: "embedded",
+              appServerPid: pid,
+            } satisfies HarnessInstance;
+          }
+        }
+        return { ...instance, name: chosen.name };
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (

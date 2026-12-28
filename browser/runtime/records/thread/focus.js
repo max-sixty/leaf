@@ -88,15 +88,15 @@ export const heldThread = (get          ) => threadIn(focused(get));
 
 /** The replies a resolved thread stands on the page for (replies.js, `standsOnPage`):
  *  each one the user is writing, and that of the thread whose card they are in as the
- *  agent resolves it. So that card stays under their hands until they leave it, and
- *  what they type next goes into its reply box rather than running as keys. Their own
- *  Resolve, from any window, takes the card on. */
+ *  agent or another window resolves it. So that card stays under their hands until they
+ *  leave it. A Resolve they press here takes the card on at once, before the log
+ *  numbers it. */
 export const standingRepliesAtom = Atom.make((get) => {
   const writing = get(engagedAtom);
   const held = heldThread(get);
   const id = held?.closest(`#${THREAD_CARD}`) ? drawnThreadId(held) : null;
   const thread = id === null ? null : threadNamed(id, get(threadStateAtom));
-  return thread?.resolved?.author === "agent"
+  return thread?.resolved?.seq !== undefined
     ? new Set([...writing, replyContext(thread.key)])
     : writing;
 }).pipe(Atom.withEquality                     (Equal.equals));

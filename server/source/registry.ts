@@ -317,6 +317,10 @@ export const VerbSpecSchema = Schema.Struct({
   text: OptTrue,
   words: OptTrue,
 }).pipe(
+  Schema.annotate({
+    description:
+      "One verb a widget declares under `verbs`. Extending Leaf says what its fields mean.",
+  }),
   Schema.check(
     Schema.makeFilter((v) => {
       if (v.attention && v.unsent) {
@@ -1310,6 +1314,20 @@ export const detailSchema = (
     properties["text"] = { type: "string", minLength: 1 };
   }
   const required = Object.keys(properties);
+  // What the agent changed in the words that the user's save leaves out.
+  if (record.kind === "body") {
+    const text = { type: "string" };
+    properties["unmerged"] = {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        properties: { was: text, now: text },
+        required: ["was", "now"],
+        additionalProperties: false,
+      },
+    };
+  }
   if (spec.words === true) {
     properties["words"] = {
       type: "array",

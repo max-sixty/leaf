@@ -1,7 +1,7 @@
 """Building, serving, and talking to Leaf pages from a versioned arm.
 
 `serving` runs a temporary server for a page directory under an isolated state home;
-`serving_source` and `live_copies` build or copy authored pages on top of it.
+`live_copies` serves disposable copies of saved pages on top of it.
 `PageClient` posts events and reads state over HTTP as a browser tab does, and
 `read_page_state` reads canonical page state through the arm's CLI.
 """
@@ -16,7 +16,6 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterable
 from contextlib import ExitStack, contextmanager
-from contextvars import ContextVar
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -27,12 +26,9 @@ import click
 from leaf_dev import plain_html
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.page_fixtures import (
-    admit_events,
     prepare_page,
-    read_event_lines,
     read_fixture,
     record_run_context,
-    refresh_composition,
 )
 from leaf_dev.page_io import kernel_event_kinds
 
@@ -74,11 +70,9 @@ def build_source(
     arm: Path, state: Path, source: Path, page: Path, *packages: str
 ) -> None:
     """Build the authored `source` into the page directory `page` with the arm's own
-    launcher under the state home `state`, to serve or check from that arm. A
-    generated source, such as the corpus, is generated first (`refresh_composition`).
-    The page selects `packages` after the source's own.
+    launcher under the state home `state`, to serve or check from that arm. The page
+    selects `packages` after the source's own.
     """
-    refresh_composition(source)
     fixture = read_fixture(
         source, runtime=arm, env=environment(XDG_STATE_HOME=str(state))
     )
@@ -91,57 +85,13 @@ def build_source(
 
 
 class ServedPage(NamedTuple):
-    """A page `serving_source` or `live_copies` serves: its directory, its address,
-    and the arm that serves it under the state home `state`."""
+    """A page `live_copies` serves: its directory, its address, and the arm that serves it
+    under the state home `state`."""
 
     directory: Path
     address: str
     arm: Path
     state: Path
-
-    def leaf(
-        self, *args: str, timeout: float | None = None, session: str | None = None
-    ) -> subprocess.CompletedProcess:
-        """Run the arm's launcher under the state home, refusing a failed command.
-        With `session`, the command runs as that agent session, for an event that
-        must carry the agent's voice, as a summary or a thread's title does."""
-        voice = {"LEAF_SESSION_ID": session} if session is not None else {}
-        return run_leaf(
-            self.arm,
-            self.state,
-            *args,
-            env=environment(**voice),
-            check=True,
-            timeout=timeout,
-        )
-
-
-# The page `serving_source` serves while it does, for an input that writes to it from
-# outside the tab, as the agent or another tab does (states.py, `watched`).
-served_page: ContextVar[ServedPage] = ContextVar("served_page")
-
-
-@contextmanager
-def serving_source(arm: Path, source: Path, scratch: Path, log: Path | None = None):
-    """Build `source` into a page under `scratch` (`build_source`), admit `log`'s
-    events after its own history, unacknowledged as a writer's would be
-    (`admit_events`), serve it (`serving`), and yield the address, all from `arm`."""
-    state, page = scratch / "state", scratch / "page"
-    build_source(arm, state, source, page)
-    if log is not None:
-        admit_events(
-            arm,
-            page,
-            read_event_lines(log),
-            log=log,
-            env=environment(XDG_STATE_HOME=str(state)),
-        )
-    with serving(arm, state, page) as address:
-        bound = served_page.set(ServedPage(page, address, arm, state))
-        try:
-            yield address
-        finally:
-            served_page.reset(bound)
 
 
 @contextmanager

@@ -6,9 +6,8 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { getService } from "/runtime/base/document-context.js";
 import { spell } from "/runtime/dom/keyboard/bindings.js";
-import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { TooltipReading } from "/runtime/lib/tooltip.js";
-import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, scopeOn, settled } from "./keyboard-host.mjs";
 
 test("a control's tooltip shows the keys that reach it: its own drawing's and the page's", async (t) => {
   await hostKeyboard(t);
@@ -35,7 +34,7 @@ test("a control's tooltip shows the keys that reach it: its own drawing's and th
     return { resolve, fold };
   };
   t.after(
-    declareKeys(
+    offerKeys(
       Atom.make(() => [
         {
           scope: "page",

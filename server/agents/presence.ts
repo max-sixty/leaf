@@ -27,6 +27,7 @@ import {
 import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
 import {
+  ActivityCounts,
   type PresenceReading,
   type Turn,
   claimantTurn,
@@ -80,13 +81,6 @@ const ThreadsCountSchema = Schema.Struct({
   unread: NonNegativeInt,
 });
 
-const ActivityCountsSchema = Schema.Struct({
-  running: Schema.Int,
-  waiting: Schema.Int,
-  stalled: Schema.Int,
-  undelivered: Schema.Int,
-});
-
 const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
 
 const StallReasonSchema = Schema.Literals(["stopped", "quiet", "undelivered"]);
@@ -94,7 +88,7 @@ const WorkKindSchema = Schema.Literals(["working", "terminal"]);
 
 const CompactActivityBaseFields = {
   detail: defaultKey(Schema.String, ""),
-  counts: defaultKey(ActivityCountsSchema, EMPTY_ACTIVITY_COUNTS),
+  counts: defaultKey(ActivityCounts, EMPTY_ACTIVITY_COUNTS),
   ts: defaultKey(Schema.NullOr(Schema.String), null),
   next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
 };
@@ -350,7 +344,7 @@ export interface PresenceService {
     pageDir: string,
     resolved: ResolvedClaim | null,
     options?: { readonly process?: boolean | undefined },
-  ) => Effect.Effect<LiveFacts>;
+  ) => Effect.Effect<LiveFacts, RecordCorruptError | PlatformError.PlatformError>;
   readonly presence: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
@@ -457,7 +451,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         pageDir: string,
         resolved: ResolvedClaim | null,
         options?: { readonly process?: boolean | undefined },
-      ): Effect.fn.Return<LiveFacts> {
+      ): Effect.fn.Return<LiveFacts, RecordCorruptError | PlatformError.PlatformError> {
         const withProcess = options?.process ?? true;
         const active =
           resolved !== null && (yield* claims.isActive(resolved)) ? resolved : null;

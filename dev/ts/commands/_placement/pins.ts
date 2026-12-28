@@ -17,21 +17,19 @@ import {
   openTab,
   takeScreenshot,
 } from "../../lib/browser.ts";
-import { runDirectory } from "../../lib/cli.ts";
+import { runDirectory, tryAsync } from "../../lib/cli.ts";
 import type * as PinReadingMod from "../../../leaf_dev/in_page/pin_reading.ts";
+import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type Arm,
   baseFlag,
   chooseArms,
   frame,
-  galleryPage,
-  media,
   openPngEditor,
   type PngEditor,
   type Rect,
   serveArmPage,
-  shot,
 } from "./harness.ts";
 import {
   accepted,
@@ -189,22 +187,27 @@ const captureArm = Effect.fn(function* (
         const page = yield* openTab(browser, PIN_VIEWPORTS[vp], {
           scale: SCALE,
         });
-        yield* loadPage(page, served.url);
-        for (const item of CASES) {
-          const reading: PinReading = yield* pinReading.call(
-            "read",
-            page,
-            anchors(item),
-          );
-          const shotBytes = yield* takeScreenshot(page);
-          fs.writeFileSync(path.join(armOut, `${item.name}-${vp}-full.png`), shotBytes);
-          cases[item.name]![vp] = {
-            faults: faults(reading),
-            unaccepted: unaccepted(item, reading, vp),
-            reading,
-            shotBytes,
-          };
-        }
+        yield* tryAsync(async () => {
+          await loadPage(page, served.url);
+          for (const item of CASES) {
+            const reading: PinReading = await pinReading.call(
+              "read",
+              page,
+              anchors(item),
+            );
+            const shotBytes = await takeScreenshot(page);
+            fs.writeFileSync(
+              path.join(armOut, `${item.name}-${vp}-full.png`),
+              shotBytes,
+            );
+            cases[item.name]![vp] = {
+              faults: faults(reading),
+              unaccepted: unaccepted(item, reading, vp),
+              reading,
+              shotBytes,
+            };
+          }
+        });
       }),
     );
   }

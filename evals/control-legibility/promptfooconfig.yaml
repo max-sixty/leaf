@@ -1,6 +1,6 @@
 # Do first-time users read Leaf's real controls in place as what they do, and can they
 # locate the right control on an unannotated screen? README.md says how to capture the
-# views (`views.py`) and run it.
+# views (`views.ts`) and run it.
 description: Control legibility
 prompts:
   - "{{mode}}: {{context}}"

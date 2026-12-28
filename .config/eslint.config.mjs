@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssLanguageOptions, cssPlugin } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
-import { publicRuntimeEntries } from "../build/runtime-bundle.mjs";
+import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
 import { compiledModules } from "../build/typescript.mjs";
 import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.js";
 
@@ -1323,6 +1323,7 @@ export default [
       "worker/**/*.ts",
       "server/**/*.ts",
       "dev/ts/**/*.ts",
+      "evals/**/*.ts",
       "oxfmt.config.ts",
       ".config/playwright.config.ts",
       ".config/vitest.dev.config.ts",

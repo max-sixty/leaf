@@ -80,7 +80,7 @@
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
 export function watchSwaps({ followReading, builtIn }) {
-  const { frame, listen, onDocument } = window.lfWatchPlatform;
+  const { frame, listen, onDocument, IntersectionObserver } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
   const appeared = new WeakMap();

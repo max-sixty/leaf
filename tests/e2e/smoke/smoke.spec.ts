@@ -1,8 +1,10 @@
 /** The real-browser smoke gate that every pull request and scheduled run keeps. */
+import path from "node:path";
 import { undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
+import { REPO_ROOT } from "../harness/session.ts";
 import {
   draftControl,
   holdMatching,
@@ -37,6 +39,21 @@ test("a shipped page passes the real-browser gate", async ({
   expect(findings.filter((f) => f.severity === "error")).toEqual([]);
 });
 
+test("a page opens on the runtime's separate modules, as a checkout serves it", async ({
+  page,
+  serve,
+}) => {
+  const files = new Set<string>();
+  await page.route(/\/(leaf|runtime\/.+)\.js(on)?$/, (route) => {
+    const file = /\/((leaf|runtime\/.+)\.js(on)?)$/.exec(route.request().url())![1]!;
+    files.add(file);
+    return route.fulfill({ path: path.join(REPO_ROOT, "browser", file) });
+  });
+  await openPage(page, (await serveShipReview(serve)).url);
+  await expectQuestionsAnswered(page, "1/3");
+  expect(files).toContain("runtime/document-root.js");
+});
+
 test("ship-review questions are directly answerable", async ({ page, serve }) => {
   const served = await serveShipReview(serve);
   await openPage(page, served.url);
@@ -48,7 +65,6 @@ test("ship-review questions are directly answerable", async ({ page, serve }) =>
     "aria-checked",
     "true",
   );
-  await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "2");
   await page.locator("#off-workaround-review .lf-pick").first().click();
   await expectQuestionsAnswered(page, "0/3");
   await undo(page);

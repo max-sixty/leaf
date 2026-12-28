@@ -33,7 +33,7 @@ import {
   type Scope,
   Stream,
 } from "effect";
-import type { CliError } from "effect/cli";
+import { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
 import { parse as parseToml } from "smol-toml";
@@ -43,12 +43,19 @@ import { errorMessage, localNowIso } from "../../../../server/platform/refusals.
 import type { EventRecord } from "../../../../server/records/events.ts";
 import { collectPageErrors } from "../../../../server/render/console.ts";
 import {
+  formatConsoleFinding,
+  type RenderFinding,
+} from "../../../../server/render/findings.ts";
+import {
   scopedRenderContext,
   scopedRenderPage,
-  waitUntilReady,
+  SERVED_TIMEOUT_MS,
 } from "../../../../server/render/probes.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
-import { evidenceDirectory, userError } from "../../lib/cli.ts";
+import { unfoldRow, waitUntilReady } from "../../lib/browser.ts";
+import { evidenceDirectory, tryAsync, userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
+import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -70,22 +77,21 @@ import {
   cleanEnv,
   clockS,
   COMMENTS,
-  execCommand,
   extractPayload,
   inputRows,
   type Isolation,
   type JourneyServices,
   type JsonRecord,
   makeHttpEnd,
+  makeUser,
   namesRelease,
   noRecord,
-  PageClient,
   recordRunContext,
   releaseAsk,
   requireValue,
   type Terminal,
   toUserError,
-  User,
+  type User,
   type UserEnd,
   VISIBLE_MESSAGE_PATIENCE,
   VISIBLE_REPLY_PATIENCE,
@@ -104,41 +110,23 @@ const MACBOOK_VIEWPORT = { width: 1440, height: 900 } as const;
 // Playwright browser & startup helpers
 // ============================================================================
 
-export const tryPw = <A>(
-  fn: () => Promise<A>,
-  label = "Playwright error",
-): Effect.Effect<A, CliError.UserError> =>
-  Effect.tryPromise({
-    try: fn,
-    catch: (e) => userError(`${label}: ${errorMessage(e)}`, e),
-  });
-
-const standForPerson = (
-  target: Playwright.Page | Playwright.BrowserContext,
-): Effect.Effect<void, CliError.UserError> =>
-  tryPw(() => target.addInitScript({ path: PERSON_SCRIPT }), "standForPerson");
-
-const observeStartup = (
+async function attachStartupObservers(
   page: Playwright.Page,
-): Effect.Effect<Array<unknown>, CliError.UserError> =>
-  Effect.gen(function* () {
-    yield* tryPw(() => page.addInitScript({ path: STARTUP_SCRIPT }), "startup script");
-    yield* tryPw(() => page.addInitScript({ path: WEBSITE_SCRIPT }), "website script");
-    const failures: Array<unknown> = [];
-    collectPageErrors(page, failures as never);
-    return failures;
-  });
+): Promise<Array<RenderFinding>> {
+  await page.addInitScript({ path: STARTUP_SCRIPT });
+  await page.addInitScript({ path: WEBSITE_SCRIPT });
+  const failures: Array<RenderFinding> = [];
+  collectPageErrors(page, failures);
+  return failures;
+}
 
-export const saidErrors = (failures: ReadonlyArray<unknown>): string =>
-  failures.length > 0 ? failures.map((f) => String(f)).join("; ") : "none";
+export const saidErrors = (failures: ReadonlyArray<RenderFinding>): string =>
+  failures.length > 0 ? failures.map(formatConsoleFinding).join("; ") : "none";
 
 export const startupReading = (
   page: Playwright.Page,
-): Effect.Effect<Record<string, unknown>, CliError.UserError> =>
-  tryPw(
-    () => page.evaluate<Record<string, unknown>>("window.__leafStartup.reading()"),
-    "reading startup metrics",
-  );
+): Promise<Record<string, unknown>> =>
+  page.evaluate<Record<string, unknown>>("window.__leafStartup.reading()");
 
 export const startupProfile = (
   startup: Readonly<Record<string, unknown>>,
@@ -163,38 +151,34 @@ export const startupProfile = (
   };
 };
 
-const awaitPresentation = (
+async function awaitPresentation(
   page: Playwright.Page,
   url: string,
-  failures: ReadonlyArray<unknown>,
-  timeoutMs?: number,
-): Effect.Effect<void, CliError.UserError> =>
-  waitUntilReady(page, null, { through: "presented", timeoutMs }).pipe(
-    Effect.mapError((error) =>
-      userError(
-        `${url} never presented: ${errorMessage(error)}; browser errors: ${saidErrors(failures)}`,
-        error,
-      ),
-    ),
-  );
+  failures: ReadonlyArray<RenderFinding>,
+): Promise<void> {
+  try {
+    await waitUntilReady(page, null, { through: "presented" });
+  } catch (error) {
+    throw userError(
+      `${url} never presented: ${errorMessage(error)}; browser errors: ${saidErrors(failures)}`,
+      error,
+    );
+  }
+}
 
-export const loadPresented = Effect.fn("journey.loadPresented")(function* (
+export async function loadPresented(
   page: Playwright.Page,
   url: string,
   unloaded?: string,
-) {
-  const failures = yield* observeStartup(page);
-  const response = yield* tryPw(
-    () => page.goto(url, { waitUntil: "load" }),
-    `navigating to ${url}`,
-  );
-  yield* checkFlag(
-    response !== null && response.ok(),
-    unloaded ?? `${url} did not load`,
-  );
-  yield* awaitPresentation(page, url, failures);
-  return [failures, response!] as const;
-});
+): Promise<readonly [Array<RenderFinding>, Playwright.Response]> {
+  const failures = await attachStartupObservers(page);
+  const response = await page.goto(url, { waitUntil: "load" });
+  if (response === null || !response.ok()) {
+    throw userError(unloaded ?? `${url} did not load`);
+  }
+  await awaitPresentation(page, url, failures);
+  return [failures, response];
+}
 
 interface SimpleApiResponse {
   ok(): boolean;
@@ -204,31 +188,28 @@ interface SimpleApiResponse {
   json(): Promise<unknown>;
 }
 
-export const answered = <R extends SimpleApiResponse>(
+export async function answered<R extends SimpleApiResponse>(
   response: R,
   url: string,
-): Effect.Effect<R, CliError.UserError> =>
-  Effect.gen(function* () {
-    if (!response.ok()) {
-      const body = (yield* tryPw(() => response.text(), url)).trim().slice(0, 400);
-      return yield* userError(`${url} returned ${response.status()}: ${body}`);
-    }
-    return response;
-  });
+): Promise<R> {
+  if (!response.ok()) {
+    const body = (await response.text()).trim().slice(0, 400);
+    throw userError(`${url} returned ${response.status()}: ${body}`);
+  }
+  return response;
+}
 
-export const readState = (
+export async function readState(
   request: Playwright.APIRequestContext,
   url: string,
   headers?: Readonly<Record<string, string>>,
-): Effect.Effect<Playwright.APIResponse, CliError.UserError> =>
-  tryPw(
-    () =>
-      request.get(url, {
-        ...(headers ? { headers: { ...headers } } : {}),
-        maxRetries: STATE_RESET_RETRIES,
-      }),
-    `GET ${url}`,
-  ).pipe(Effect.flatMap((res) => answered(res, url)));
+): Promise<Playwright.APIResponse> {
+  const res = await request.get(url, {
+    ...(headers ? { headers: { ...headers } } : {}),
+    maxRetries: STATE_RESET_RETRIES,
+  });
+  return answered(res, url);
+}
 
 const DELIVERY_HEADERS = new Set([
   "content-type",
@@ -316,100 +297,62 @@ const withScriptResponseCapture = <A, E, R>(
 // BrowserEnd interactions (typing comments, opening news, reload verification)
 // ============================================================================
 
-const unfoldRow = (page: Playwright.Page): Effect.Effect<void, CliError.UserError> =>
-  tryPw(async () => {
-    const host = page.locator(".lf-floating-panel");
-    if ((await host.getAttribute("data-lf-open")) !== null) {
-      await page.locator(".lf-fp-close").click();
-      await page.waitForFunction(
-        '!document.querySelector(".lf-floating-panel")?.hasAttribute("data-lf-open")',
-      );
-    }
-    if ((await host.getAttribute("data-lf-rest")) === "mark") {
-      await page.locator("body").press(".");
-      await page.waitForFunction(
-        'document.querySelector(".lf-floating-panel")?.getAttribute("data-lf-rest") === "row"',
-      );
-    }
-  }, "unfolding floating panel row");
-
-const uncoveredWord = (
+async function findUncoveredWord(
   page: Playwright.Page,
   passage: string,
-): Effect.Effect<readonly [number, number] | null, CliError.UserError> =>
-  tryPw(
-    () =>
-      page.locator(passage).evaluate((element) => {
-        const range = element.ownerDocument.createRange();
-        range.selectNodeContents(element);
-        for (const line of range.getClientRects()) {
-          const y = line.top + line.height / 2;
-          for (let x = line.left + 4; x < line.right; x += 8) {
-            const hit = element.ownerDocument.elementFromPoint(x, y);
-            if (hit && element.contains(hit)) return [x, y] as const;
-          }
-        }
-        return null;
-      }),
-    `finding uncovered word in ${passage}`,
-  );
+): Promise<readonly [number, number] | null> {
+  return page.locator(passage).evaluate((element) => {
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    for (const line of range.getClientRects()) {
+      const y = line.top + line.height / 2;
+      for (let x = line.left + 4; x < line.right; x += 8) {
+        const hit = element.ownerDocument.elementFromPoint(x, y);
+        if (hit && element.contains(hit)) return [x, y] as const;
+      }
+    }
+    return null;
+  });
+}
 
-const selectPassage = Effect.fn("journey.selectPassage")(function* (
+async function draftComment(
   page: Playwright.Page,
-  passage: string,
-) {
-  yield* tryPw(
-    () => page.locator(passage).scrollIntoViewIfNeeded(),
-    `scroll ${passage}`,
-  );
-  const point = yield* requireValue(
-    yield* uncoveredWord(page, passage),
-    `no word of ${passage} is uncovered to select`,
-  );
-  yield* tryPw(
-    () => page.mouse.click(point[0], point[1], { clickCount: 3 }),
-    `selecting ${passage}`,
-  );
-});
-
-const writeComment = Effect.fn("journey.writeComment")(function* (
-  session: BrowserSession,
   text: string,
   passage?: string,
-) {
-  const { page } = session;
+): Promise<Playwright.Locator> {
   let box: Playwright.Locator;
   if (passage === undefined) {
-    yield* unfoldRow(page);
+    await unfoldRow(page);
     box = page.locator(".lf-fp-field leaf-text");
-    yield* tryPw(() => box.click(), "clicking page comment field");
+    await box.click();
   } else {
-    yield* selectPassage(page, `#${passage}`);
-    yield* tryPw(
-      () => page.locator(".lf-response-control").click(),
-      "clicking response control",
-    );
+    const selector = `#${passage}`;
+    await page.locator(selector).scrollIntoViewIfNeeded();
+    const point = await findUncoveredWord(page, selector);
+    if (point === null) {
+      throw userError(`no word of ${selector} is uncovered to select`);
+    }
+    await page.mouse.click(point[0], point[1], { clickCount: 3 });
+    await page.locator(".lf-response-control").click();
     box = page.locator(".lf-anchored-comment-box-draft leaf-text");
   }
-  yield* tryPw(() => box.focus(), "focusing comment box");
-  yield* tryPw(() => page.keyboard.insertText(text), "typing comment text");
+  await box.focus();
+  await page.keyboard.insertText(text);
   return box;
-});
+}
 
-const sentGesture = Effect.fn("journey.sentGesture")(function* (
-  page: Playwright.Page,
-  stateUrl: string,
-  send: () => Effect.Effect<void, CliError.UserError>,
-  headers?: Readonly<Record<string, string>>,
-): Effect.fn.Return<
-  readonly [Record<string, unknown>, Playwright.APIResponse],
-  CliError.UserError
-> {
+const sendWritten = Effect.fn("journey.sendWritten")(function* (
+  session: BrowserSession,
+  box: Playwright.Locator,
+  profile: AgentProfile,
+  clockExpr: string | null,
+) {
+  const { page, stateUrl, headers } = session;
   const settled = new Set<Playwright.Request>();
   const onSettle = (req: Playwright.Request) => {
     settled.add(req);
   };
-  return yield* Effect.scoped(
+  const [comment, responseHeaders, stateJson] = yield* Effect.scoped(
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -422,43 +365,54 @@ const sentGesture = Effect.fn("journey.sentGesture")(function* (
             page.off("requestfailed", onSettle);
           }),
       );
-      const reqPromise = page.waitForRequest((req) => {
-        if (req.method() !== "POST") return false;
-        const urlPath = req.url().split("?")[0] ?? "";
-        if (!urlPath.endsWith("/api/event")) return false;
-        const body = req.postDataJSON() as Record<string, unknown> | null;
-        return body !== null && typeof body === "object" && "attempt" in body;
+      if (clockExpr !== null) {
+        profile.started = yield* clockS;
+      }
+      const { request, startedMs } = yield* tryAsync(async () => {
+        await box.focus();
+        const startedMs =
+          clockExpr !== null ? ((await page.evaluate(clockExpr)) as number) : null;
+        const [request] = await Promise.all([
+          page.waitForRequest((req) => {
+            if (req.method() !== "POST") return false;
+            const urlPath = req.url().split("?")[0] ?? "";
+            if (!urlPath.endsWith("/api/event")) return false;
+            const body = req.postDataJSON() as Record<string, unknown> | null;
+            return body !== null && typeof body === "object" && "attempt" in body;
+          }),
+          box.press("ControlOrMeta+Enter"),
+        ]);
+        return { request, startedMs };
       });
-      yield* send();
-      const request = yield* tryPw(() => reqPromise, "waiting for /api/event POST");
+      if (startedMs !== null) {
+        profile.visibleReplyStartedMs = startedMs;
+      }
       const postBody = request.postDataJSON() as Readonly<Record<string, unknown>>;
       const attemptKey = postBody["attempt"];
       const deadline = (yield* clockS) + ADMISSION_LIMIT_S;
       while (true) {
-        const read = yield* readState(page.context().request, stateUrl, headers);
-        const body = (yield* tryPw(
-          () => read.json(),
-          "parsing state JSON",
-        )) as JsonRecord;
-        const events = Array.isArray(body["events"])
-          ? (body["events"] as ReadonlyArray<Record<string, unknown>>)
-          : [];
-        const event = events.find((e) => e["attempt"] === attemptKey);
-        if (event !== undefined) return [event, read] as const;
-        if (settled.has(request)) {
-          const answer = yield* tryPw(
-            () => request.response(),
-            "reading POST response",
-          );
-          if (answer !== null && !answer.ok()) {
-            const text = (yield* tryPw(() => answer.text(), "reading refusal"))
-              .trim()
-              .slice(0, 400);
-            return yield* userError(
-              `${stateUrl} refused the gesture: ${answer.status()} ${text}`,
-            );
+        const admitted = yield* tryAsync(async () => {
+          const read = await readState(page.context().request, stateUrl, headers);
+          const body = asRecord(await read.json());
+          const events = Array.isArray(body["events"])
+            ? (body["events"] as ReadonlyArray<Record<string, unknown>>)
+            : [];
+          const event = events.find((e) => e["attempt"] === attemptKey);
+          if (event !== undefined) {
+            return [event, read.headers(), body] as const;
           }
-        }
+          if (settled.has(request)) {
+            const answer = await request.response();
+            if (answer !== null && !answer.ok()) {
+              const text = (await answer.text()).trim().slice(0, 400);
+              throw userError(
+                `${stateUrl} refused the gesture: ${answer.status()} ${text}`,
+              );
+            }
+          }
+          return null;
+        });
+        if (admitted !== null) return admitted;
         if ((yield* clockS) >= deadline) {
           return yield* userError(
             `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
@@ -468,33 +422,9 @@ const sentGesture = Effect.fn("journey.sentGesture")(function* (
       }
     }),
   );
-});
-
-const sendWritten = Effect.fn("journey.sendWritten")(function* (
-  session: BrowserSession,
-  box: Playwright.Locator,
-  profile: AgentProfile,
-  clockExpr: string | null,
-) {
-  const { page } = session;
-  yield* tryPw(() => box.focus(), "focusing comment box");
-  if (clockExpr !== null) {
-    profile.started = yield* clockS;
-    profile.visibleReplyStartedMs = yield* tryPw(
-      () => page.evaluate(clockExpr) as Promise<number>,
-      `evaluating ${clockExpr}`,
-    );
-  }
-  const [comment, read] = yield* sentGesture(
-    page,
-    session.stateUrl,
-    () => tryPw(() => box.press("ControlOrMeta+Enter"), "sending comment"),
-    session.headers,
-  );
   const now = yield* clockS;
-  profile.reference = read.headers()["leaf-session-reference"] ?? null;
+  profile.reference = responseHeaders["leaf-session-reference"] ?? null;
   profile.acknowledge(now);
-  const stateJson = asRecord(yield* tryPw(() => read.json(), "reading state"));
   profile.observe(stateJson, now);
   profile.eventIds.push(String(comment["id"]));
   if (session.afterPost !== null) {
@@ -509,23 +439,22 @@ const sendComment = Effect.fn("journey.sendComment")(function* (
   profile: AgentProfile,
   clockExpr: string | null,
 ) {
-  const box = yield* writeComment(session, text);
+  const box = yield* tryAsync(() => draftComment(session.page, text));
   return yield* sendWritten(session, box, profile, clockExpr);
 });
 
-const openNews = (page: Playwright.Page, thread: string): Effect.Effect<void> =>
-  Effect.promise(async () => {
-    // Hold the notice by its DOM node rather than a locator: the runtime removes
-    // the notice with the news it held, so a click on a detached node fails at
-    // once, whereas a locator would wait for a match that never comes and block
-    // the permission prompts the journey answers between looks.
-    const news = await page.$(
-      `:is(.lf-page-thread, [data-lf-thread-view])[data-lf-thread="${thread}"] .lf-thread-news`,
-    );
-    if (news !== null && (await news.isVisible().catch(() => false))) {
-      await news.click().catch(() => undefined);
-    }
-  });
+async function openNews(page: Playwright.Page, thread: string): Promise<void> {
+  // Hold the notice by its DOM node rather than a locator: the runtime removes
+  // the notice with the news it held, so a click on a detached node fails at
+  // once, whereas a locator would wait for a match that never comes and block
+  // the permission prompts the journey answers between looks.
+  const news = await page.$(
+    `:is(.lf-page-thread, [data-lf-thread-view])[data-lf-thread="${thread}"] .lf-thread-news`,
+  );
+  if (news !== null && (await news.isVisible().catch(() => false))) {
+    await news.click().catch(() => undefined);
+  }
+}
 
 export interface ShownReplyReading {
   readonly at: number;
@@ -536,13 +465,9 @@ export interface ShownReplyReading {
 const shownReply = (
   page: Playwright.Page,
   answer: JsonRecord,
-): Effect.Effect<ShownReplyReading | null, CliError.UserError> =>
-  tryPw(
-    () =>
-      page.evaluate<ShownReplyReading | null>(
-        `window.__leafVerifier.replyShownAt(${JSON.stringify({ thread: String(answer["parent"]), id: String(answer["id"]) })})`,
-      ),
-    "reading replyShownAt",
+): Promise<ShownReplyReading | null> =>
+  page.evaluate<ShownReplyReading | null>(
+    `window.__leafVerifier.replyShownAt(${JSON.stringify({ thread: String(answer["parent"]), id: String(answer["id"]) })})`,
   );
 
 export const awaitReplyShown = Effect.fn("journey.awaitReplyShown")(function* (
@@ -550,27 +475,27 @@ export const awaitReplyShown = Effect.fn("journey.awaitReplyShown")(function* (
   answer: JsonRecord,
 ): Effect.fn.Return<ShownReplyReading, CliError.UserError, JourneyServices> {
   const { page } = session;
+  const reading = tryAsync(() => shownReply(page, answer));
   let deadline = (yield* clockS) + VISIBLE_REPLY_PATIENCE / 1000;
   let shown: ShownReplyReading | null;
-  while ((shown = yield* shownReply(page, answer)) === null) {
+  while ((shown = yield* reading) === null) {
     if ((yield* clockS) >= deadline) {
-      const debug = yield* tryPw(
-        () => page.evaluate("window.__leafVerifier.visibleReplyDebug()"),
-        "reading visibleReplyDebug",
+      const debug = yield* tryAsync(() =>
+        page.evaluate("window.__leafVerifier.visibleReplyDebug()"),
       );
       return yield* userError(
         `${session.url} reply ${String(answer["id"])} never showed, its news opened; ` +
           `the page reports ${JSON.stringify(debug)}`,
       );
     }
-    yield* openNews(page, String(answer["parent"]));
+    yield* tryAsync(() => openNews(page, String(answer["parent"])));
     yield* session.pause(0.5);
   }
   if (shown.message === null) {
     deadline = (yield* clockS) + VISIBLE_MESSAGE_PATIENCE;
     while (shown.message === null && (yield* clockS) < deadline) {
       yield* session.pause(0.1);
-      const next = yield* shownReply(page, answer);
+      const next = yield* reading;
       if (next !== null) shown = next;
     }
   }
@@ -581,35 +506,27 @@ export const makeBrowserEnd = (
   session: BrowserSession,
   pageDir: string | null,
 ): UserEnd => {
-  const state = readState(
-    session.context.request,
-    session.stateUrl,
-    session.headers,
-  ).pipe(
-    Effect.flatMap((res) =>
-      tryPw(() => res.json() as Promise<Record<string, unknown>>, "state JSON"),
-    ),
-  );
+  const state = tryAsync(async () => {
+    const res = await readState(
+      session.context.request,
+      session.stateUrl,
+      session.headers,
+    );
+    return (await res.json()) as Record<string, unknown>;
+  });
 
-  const events = readState(
-    session.context.request,
-    new URL("api/events", session.url).href,
-    session.headers,
-  ).pipe(
-    Effect.flatMap((res) =>
-      tryPw(() => res.json() as Promise<ReadonlyArray<EventRecord>>, "events JSON"),
-    ),
-  );
+  const eventsUrl = new URL("api/events", session.url).href;
+  const events = tryAsync(async () => {
+    const res = await readState(session.context.request, eventsUrl, session.headers);
+    return (await res.json()) as ReadonlyArray<EventRecord>;
+  });
 
   const source = (active: JsonRecord) =>
-    Effect.gen(function* () {
+    tryAsync(async () => {
       const relUrl = String(active["url"] ?? "").replace(/^\/+/, "");
       const docUrl = new URL(relUrl, session.url).href;
-      const res = yield* tryPw(
-        () => session.context.request.get(docUrl),
-        `GET ${docUrl}`,
-      );
-      return res.ok() ? yield* tryPw(() => res.text(), `reading ${docUrl}`) : null;
+      const res = await session.context.request.get(docUrl);
+      return res.ok() ? res.text() : null;
     });
 
   return {
@@ -630,7 +547,7 @@ export const makeBrowserEnd = (
         profile,
         "window.__leafVerifier.startVisibleReplyClock()",
       ),
-    opening: startupReading(session.page).pipe(
+    opening: tryAsync(() => startupReading(session.page)).pipe(
       Effect.map((reading) => ({ page: startupProfile(reading) })),
     ),
     closing: (activated, _answer, marker) =>
@@ -638,16 +555,14 @@ export const makeBrowserEnd = (
         session.page,
         Effect.gen(function* () {
           const { page, url, failures } = session;
-          const reloaded = yield* tryPw(
-            () => page.reload({ waitUntil: "load" }),
-            `reloading ${url}`,
-          );
-          yield* checkFlag(
-            reloaded !== null && reloaded.ok(),
-            `${url} did not reload after its agent turn`,
-          );
-          yield* awaitPresentation(page, url, failures);
-          const startup = yield* startupReading(page);
+          const startup = yield* tryAsync(async () => {
+            const reloaded = await page.reload({ waitUntil: "load" });
+            if (reloaded === null || !reloaded.ok()) {
+              throw userError(`${url} did not reload after its agent turn`);
+            }
+            await awaitPresentation(page, url, failures);
+            return startupReading(page);
+          });
           const targetRev = Number(activated["revision"]);
           const followedAt = yield* clockS;
           yield* Effect.promise(() =>
@@ -660,43 +575,38 @@ export const makeBrowserEnd = (
             failures.length === 0,
             `${url} reported browser errors: ${saidErrors(failures)}`,
           );
-          const shown = yield* tryPw(
-            () => page.evaluate<string | null>("window.__leafVerifier.revision()"),
-            "reading revision",
-          );
-          const status = yield* tryPw(
-            () => page.evaluate<string | null>("window.__leafVerifier.status()"),
-            "reading status",
-          );
-          yield* checkFlag(
-            shown !== null && /^\d+$/.test(shown) && Number(shown) >= targetRev,
-            `${url} stands on revision ${String(shown)} rather than following the activated ` +
-              `${targetRev}, with its status reading ‘${String(status)}’`,
-          );
-          const finished = yield* tryPw(
-            () =>
-              page.evaluate<boolean>(
-                `window.__leafVerifier.revisionAtLeast(${targetRev})`,
-              ),
-            "checking revisionAtLeast",
-          );
-          yield* checkFlag(
-            finished,
-            `${url} reached revision ${String(shown)} but did not finish presenting it, ` +
-              `with its status reading ‘${String(status)}’`,
-          );
-          const rendered = yield* tryPw(
-            () =>
-              page.evaluate<string>(
-                '([...document.body.children].filter((el) => !el.matches(".lf-chrome, [data-lf-runtime]")).map((el) => el.innerText).join("\\n"))',
-              ),
-            "reading rendered page text",
-          );
-          yield* checkFlag(
-            namesRelease(rendered, marker),
-            `${url} rendered a page that never names ‘${marker}’, which the agent's ` +
-              "activated revision did",
-          );
+          yield* tryAsync(async () => {
+            const shown = await page.evaluate<string | null>(
+              "window.__leafVerifier.revision()",
+            );
+            const status = await page.evaluate<string | null>(
+              "window.__leafVerifier.status()",
+            );
+            if (shown === null || !/^\d+$/.test(shown) || Number(shown) < targetRev) {
+              throw userError(
+                `${url} stands on revision ${String(shown)} rather than following the activated ` +
+                  `${targetRev}, with its status reading ‘${String(status)}’`,
+              );
+            }
+            const finished = await page.evaluate<boolean>(
+              `window.__leafVerifier.revisionAtLeast(${targetRev})`,
+            );
+            if (!finished) {
+              throw userError(
+                `${url} reached revision ${String(shown)} but did not finish presenting it, ` +
+                  `with its status reading ‘${String(status)}’`,
+              );
+            }
+            const rendered = await page.evaluate<string>(
+              '([...document.body.children].filter((el) => !el.matches(".lf-chrome, [data-lf-runtime]")).map((el) => el.innerText).join("\\n"))',
+            );
+            if (!namesRelease(rendered, marker)) {
+              throw userError(
+                `${url} rendered a page that never names ‘${marker}’, which the agent's ` +
+                  "activated revision did",
+              );
+            }
+          });
           yield* Console.error(
             `  the reloaded page followed it ${followedIn.toFixed(0)} ms after presentation`,
           );
@@ -715,7 +625,7 @@ export const makeBrowserEnd = (
           `unknown step comment ${name}`,
         );
         const [section, text] = entry;
-        const box = yield* writeComment(session, text, section);
+        const box = yield* tryAsync(() => draftComment(session.page, text, section));
         return () =>
           Effect.gen(function* () {
             const profile = new AgentProfile(yield* clockS);
@@ -723,7 +633,7 @@ export const makeBrowserEnd = (
             return [String(comment["id"]), profile] as const;
           });
       }),
-    wait: (comment) => openNews(session.page, comment),
+    wait: (comment) => tryAsync(() => openNews(session.page, comment)),
     timings: (records = noRecord) =>
       Effect.gen(function* () {
         if (pageDir !== null) {
@@ -767,12 +677,14 @@ const localSession = Effect.fn("journey.localSession")(function* (
   const context = yield* toUserError(
     scopedRenderContext(browser, { viewport: MACBOOK_VIEWPORT }),
   );
-  yield* standForPerson(context);
   const page = yield* toUserError(scopedRenderPage(context));
-  const [failures] = yield* loadPresented(page, url);
-  const stateUrl = new PageClient(url).stateUrl;
-  const stateRes = yield* readState(context.request, stateUrl);
-  const state = asRecord(yield* tryPw(() => stateRes.json(), "parsing local state"));
+  const stateUrl = makePageClient(url).stateUrl;
+  const { failures, state } = yield* tryAsync(async () => {
+    await context.addInitScript({ path: PERSON_SCRIPT });
+    const [failures] = await loadPresented(page, url);
+    const stateRes = await readState(context.request, stateUrl);
+    return { failures, state: asRecord(await stateRes.json()) };
+  });
   return {
     context,
     page,
@@ -816,7 +728,7 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
         );
 
   const version = yield* checkoutVersion();
-  const user = new User(end, version, place.page, terminal);
+  const user = makeUser(end, version, place.page, terminal);
 
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
@@ -920,19 +832,18 @@ export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(functi
     }
   };
   const runLogged = (argv: ReadonlyArray<string>) =>
-    execCommand(argv[0]!, argv.slice(1), {
+    runProcess(argv[0]!, argv.slice(1), {
       cwd,
       env,
       extendEnv: false,
-      check: false,
     }).pipe(
       Effect.flatMap((res) => {
         appendLog(res.stdout);
         appendLog(res.stderr);
-        if (res.status !== 0) {
+        if (res.exitCode !== 0) {
           return Effect.fail(
             userError(
-              `${argv.join(" ")} exited ${res.status}:\n${res.stdout}${res.stderr}`,
+              `${argv.join(" ")} exited ${res.exitCode}:\n${res.stdout}${res.stderr}`,
             ),
           );
         }
@@ -1009,109 +920,80 @@ const servedInstead = (reached: string | undefined, release: string): string => 
   return `served ${served}, not ${release.slice(0, 8)}`;
 };
 
-export const openUserSession = Effect.fn("journey.openUserSession")(function* (
+type OpenedSession =
+  | {
+      readonly ok: true;
+      readonly context: Playwright.BrowserContext;
+      readonly page: Playwright.Page;
+      readonly failures: Array<RenderFinding>;
+      readonly url: string;
+      readonly stateUrl: string;
+      readonly state: Record<string, unknown>;
+    }
+  | { readonly ok: false; readonly reason: string };
+
+/** Open and activate a user's session, closing its context unless the session is ready. */
+export async function openUserSession(
   browser: Playwright.Browser,
   url: string,
   stateUrl: string,
   release: string | null,
   directAgent: boolean,
-): Effect.fn.Return<
-  | {
-      readonly ok: true;
-      readonly context: Playwright.BrowserContext;
-      readonly page: Playwright.Page;
-      readonly failures: Array<unknown>;
-      readonly url: string;
-      readonly stateUrl: string;
-      readonly state: Record<string, unknown>;
-    }
-  | { readonly ok: false; readonly reason: string },
-  CliError.UserError
-> {
-  const context = yield* tryPw(async () => {
-    const ctx = await browser.newContext();
-    ctx.setDefaultTimeout(120_000);
-    return ctx;
-  }, "opening browser context");
-  const closeContext = () =>
-    Effect.promise(() => context.close().catch(() => undefined));
-
-  yield* standForPerson(context);
-  const page = yield* tryPw(() => context.newPage(), "opening page");
-  const [failures] = yield* loadPresented(
-    page,
-    url,
-    `${url} did not load for its agent`,
-  );
-  const passiveRes = yield* readState(context.request, stateUrl);
-  const passive = (yield* tryPw(
-    () => passiveRes.json() as Promise<Record<string, unknown>>,
-    "parsing passive state",
-  )) as Record<string, unknown>;
-  if (directAgent) {
-    const reached =
-      typeof passive["release"] === "string" ? passive["release"] : undefined;
-    if (release !== null && reached !== release) {
-      yield* closeContext();
-      return { ok: false as const, reason: servedInstead(reached, release) };
-    }
-    return {
-      ok: true as const,
-      context,
+): Promise<OpenedSession> {
+  const context = await browser.newContext();
+  let ready = false;
+  try {
+    context.setDefaultTimeout(SERVED_TIMEOUT_MS);
+    await context.addInitScript({ path: PERSON_SCRIPT });
+    const page = await context.newPage();
+    const [failures] = await loadPresented(
       page,
-      failures,
       url,
-      stateUrl,
-      state: passive,
-    };
-  }
-  const activation = activationUrl(url, passive);
-  const activatedAttempt = yield* tryPw(
-    () => context.request.get(activation),
-    `GET ${activation}`,
-  ).pipe(
-    Effect.flatMap((res) => answered(res, activation)),
-    Effect.result,
-  );
-  if (activatedAttempt._tag === "Failure") {
-    const msg = errorMessage(activatedAttempt.failure);
-    yield* closeContext();
-    if (msg.includes("read ECONNRESET")) {
-      return { ok: false as const, reason: "lost its activation connection" };
+      `${url} did not load for its agent`,
+    );
+    const passiveRes = await readState(context.request, stateUrl);
+    let state = (await passiveRes.json()) as Record<string, unknown>;
+    if (!directAgent) {
+      const activation = activationUrl(url, state);
+      let activationRes: Playwright.APIResponse;
+      try {
+        activationRes = await context.request.get(activation);
+      } catch (err) {
+        if (errorMessage(err).includes("read ECONNRESET")) {
+          return { ok: false, reason: "lost its activation connection" };
+        }
+        throw err;
+      }
+      try {
+        await answered(activationRes, activation);
+      } catch (err) {
+        if (activationRes.status() >= 500) {
+          return { ok: false, reason: `failed: ${errorMessage(err)}` };
+        }
+        throw err;
+      }
+      if (activationRes.headers()["leaf-session"] !== "active") {
+        throw userError(
+          `${activation} did not activate a private container for its agent`,
+        );
+      }
+      const headers = release !== null ? { "Leaf-Release": release } : undefined;
+      const stateRes = await readState(context.request, stateUrl, headers);
+      if (stateRes.headers()["leaf-session"] !== "active") {
+        throw userError(`${stateUrl} did not reach a private container for its agent`);
+      }
+      state = (await stateRes.json()) as Record<string, unknown>;
     }
-    return { ok: false as const, reason: `failed: ${msg}` };
+    const reached = typeof state["release"] === "string" ? state["release"] : undefined;
+    if (release !== null && reached !== release) {
+      return { ok: false, reason: servedInstead(reached, release) };
+    }
+    ready = true;
+    return { ok: true, context, page, failures, url, stateUrl, state };
+  } finally {
+    if (!ready) await context.close().catch(() => undefined);
   }
-  const activated = activatedAttempt.success;
-  yield* checkFlag(
-    activated.headers()["leaf-session"] === "active",
-    `${activation} did not activate a private container for its agent`,
-  );
-  const headers = release !== null ? { "Leaf-Release": release } : undefined;
-  const stateRes = yield* readState(context.request, stateUrl, headers);
-  yield* checkFlag(
-    stateRes.headers()["leaf-session"] === "active",
-    `${stateUrl} did not reach a private container for its agent`,
-  );
-  const stateJson = (yield* tryPw(
-    () => stateRes.json() as Promise<Record<string, unknown>>,
-    "parsing active state",
-  )) as Record<string, unknown>;
-  const reached =
-    typeof stateJson["release"] === "string" ? stateJson["release"] : undefined;
-  if (release !== null && reached !== release) {
-    yield* closeContext();
-    return { ok: false as const, reason: servedInstead(reached, release) };
-  }
-  return {
-    ok: true as const,
-    context,
-    page,
-    failures,
-    url,
-    stateUrl,
-    state: stateJson,
-  };
-});
+}
 
 const agentSession = Effect.fn("journey.agentSession")(function* (
   browser: Playwright.Browser,
@@ -1123,7 +1005,9 @@ const agentSession = Effect.fn("journey.agentSession")(function* (
   const stateUrl = new URL("api/state", url).href;
   const deadline = (yield* clockS) + 180;
   while (true) {
-    const opened = yield* openUserSession(browser, url, stateUrl, release, directAgent);
+    const opened = yield* tryAsync(() =>
+      openUserSession(browser, url, stateUrl, release, directAgent),
+    );
     if (opened.ok) return opened;
     if ((yield* clockS) >= deadline) {
       return yield* userError(
@@ -1139,23 +1023,19 @@ const startDirectAgent = (
   context: Playwright.BrowserContext,
   url: string,
   comment: Readonly<Record<string, unknown>>,
-): Effect.Effect<void, CliError.UserError> =>
-  Effect.gen(function* () {
-    const endpoint = new URL("_leaf/agent/", url).href;
-    const startUrl = new URL("start", endpoint).href;
-    const res = yield* tryPw(
-      () => context.request.post(startUrl, { data: { event: comment["id"] } }),
-      `POST ${startUrl}`,
-    ).pipe(Effect.flatMap((r) => answered(r, startUrl)));
-    const reading = (yield* tryPw(
-      () => res.json() as Promise<Record<string, unknown>>,
-      "parsing agent start",
-    )) as Record<string, unknown>;
-    yield* checkFlag(
-      reading["status"] === "started" || reading["status"] === "settled",
-      `${startUrl} returned ${JSON.stringify(reading)}`,
+): Effect.Effect<void, CliError.UserError> => {
+  const startUrl = new URL("start", new URL("_leaf/agent/", url).href).href;
+  return tryAsync(async () => {
+    const res = await answered(
+      await context.request.post(startUrl, { data: { event: comment["id"] } }),
+      startUrl,
     );
+    const reading = (await res.json()) as Record<string, unknown>;
+    if (reading["status"] !== "started" && reading["status"] !== "settled") {
+      throw userError(`${startUrl} returned ${JSON.stringify(reading)}`);
+    }
   });
+};
 
 export const websiteSession = Effect.fn("journey.websiteSession")(function* (
   browser: Playwright.Browser,
@@ -1234,9 +1114,8 @@ const runDocker = (
   options?: { readonly input?: string; readonly timeoutSeconds?: number },
 ) => {
   const timeoutS = options?.timeoutSeconds ?? 30;
-  return execCommand("docker", args, {
-    ...(options?.input !== undefined ? { input: options.input } : {}),
-    check: true,
+  return runChecked("docker", args, {
+    ...(options?.input !== undefined ? { stdin: options.input } : {}),
   }).pipe(
     Effect.timeoutOption(Duration.seconds(timeoutS)),
     Effect.flatMap(
@@ -1245,7 +1124,7 @@ const runDocker = (
           Effect.fail(
             userError(`docker ${args.join(" ")} timed out after ${timeoutS}s`),
           ),
-        onSome: (res) => Effect.succeed(res.stdout),
+        onSome: Effect.succeed,
       }),
     ),
   );
@@ -1270,12 +1149,17 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
       "utf8",
     );
     const home = yield* codexHome(path.join(root, "codex-home"), config);
-    const built = yield* execCommand(
+    const built = yield* runProcess(
       path.join(REPO_ROOT, "dev", "leaf-dev"),
       ["site", "build", "--output", site],
-      { cwd: REPO_ROOT, check: true },
+      { cwd: REPO_ROOT },
     );
     fsSync.writeFileSync(logPath, built.stdout + built.stderr);
+    if (built.exitCode !== 0) {
+      return yield* userError(
+        `site build exited ${built.exitCode}:\n${built.stdout}${built.stderr}`,
+      );
+    }
     const release = (
       JSON.parse(fsSync.readFileSync(path.join(site, SITE_MANIFEST), "utf8")) as {
         readonly release: string;
@@ -1464,21 +1348,21 @@ export const localWorker = Effect.fn("journey.localWorker")(
 
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
-        const listed = yield* execCommand("docker", [
+        const listed = yield* runProcess("docker", [
           "ps",
           "--all",
           "--quiet",
           "--filter",
           containerFilter(name),
-        ]).pipe(Effect.orElseSucceed(() => ({ status: 0, stdout: "", stderr: "" })));
+        ]).pipe(Effect.orElseSucceed(() => ({ exitCode: 0, stdout: "", stderr: "" })));
         const started = listed.stdout.trim().split(/\s+/).filter(Boolean);
         if (started.length > 0) {
-          yield* execCommand("docker", ["rm", "--force", ...started]).pipe(
+          yield* runProcess("docker", ["rm", "--force", ...started]).pipe(
             Effect.ignore,
           );
         }
         if (builtImage !== null) {
-          yield* execCommand("docker", ["image", "rm", "--force", builtImage]).pipe(
+          yield* runProcess("docker", ["image", "rm", "--force", builtImage]).pipe(
             Effect.ignore,
           );
         }
@@ -1527,7 +1411,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
       ) as { readonly release: string }
     ).release;
 
-    const dockerBuild = yield* execCommand(
+    const dockerBuild = yield* runProcess(
       "docker",
       [
         "build",
@@ -1539,9 +1423,14 @@ export const localWorker = Effect.fn("journey.localWorker")(
         imageTag,
         contextDir,
       ],
-      { cwd: REPO_ROOT, check: true },
+      { cwd: REPO_ROOT },
     );
     fsSync.writeFileSync(logPath, dockerBuild.stdout + dockerBuild.stderr);
+    if (dockerBuild.exitCode !== 0) {
+      return yield* userError(
+        `docker build exited ${dockerBuild.exitCode}:\n${dockerBuild.stdout}${dockerBuild.stderr}`,
+      );
+    }
     builtImage = imageTag;
 
     const config = parseToml(
@@ -1613,9 +1502,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
             }
             for (const container of ids.success) {
               fsSync.appendFileSync(logPath, `Container ${container} log:\n`);
-              const logs = yield* execCommand("docker", ["logs", container], {
-                check: false,
-              }).pipe(
+              const logs = yield* runProcess("docker", ["logs", container]).pipe(
                 Effect.timeoutOption(Duration.seconds(10)),
                 Effect.orElseSucceed(() => Option.none()),
               );

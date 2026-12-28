@@ -1,14 +1,24 @@
 /** Authored reading and native interaction precede progressive widget rendering. */
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type * as RenderInitialDelivery from "../../in_page/render_initial_delivery.ts";
+import type * as VersionPicker from "../../in_page/version_picker.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage } from "../harness/serve.ts";
-import { holdRoutes, openPage, resized, waitUntilReady } from "../harness/waits.ts";
+import { addTestWidgetPackage, leafPage, runLeaf } from "../harness/serve.ts";
+import {
+  holdRoutes,
+  openPage,
+  resized,
+  told,
+  waitUntilReady,
+} from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const renderInitialDelivery = inPage<typeof RenderInitialDelivery>(
   "tests/in_page/render_initial_delivery.js",
 );
+const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
 interface ProbeWindow extends Window {
   captureProbeRuns?: number;
@@ -169,4 +179,119 @@ test("page scripts run once after the root draws while the registry loads", asyn
   });
   expect(retained).toBe(true);
   await consumeBrowserErrors(page, "Nonfatal authored capture probe");
+});
+
+test("native input survives progressive render, revision, and export", async ({
+  browser,
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const pkgDir = path.join(isolatedSession.dir, "progressive-pkg");
+  addTestWidgetPackage(pkgDir, "lf-progressive-proof", {
+    moduleFixture: "progressive-proof.js",
+    declaration: {
+      description: "A progressive widget retaining native authored children.",
+      attributes: {
+        properties: { label: { type: "string" } },
+        required: ["id"],
+      },
+      content: "markup",
+      shadow: true,
+    },
+  });
+
+  const source = leafPage(
+    "Progressive rendering",
+    "<h1>Readable first</h1><p><label>Unnamed <textarea></textarea></label></p>" +
+      "<details class='unnamed'><summary>Unnamed notes</summary><p>Opened early</p></details>" +
+      '<lf-progressive-proof id="proof" label="first">' +
+      '<p id="prose">Authored evidence.</p>' +
+      '<details id="early-details"><summary>Early options</summary><p>Native reading</p></details>' +
+      '<label>Early draft <input id="early-draft" value="authored"></label>' +
+      '<label><input id="early-tick" type="checkbox"> Early choice</label>' +
+      '<pre id="leading-code">\n\nAuthored code</pre>' +
+      '<label>Authored area <textarea id="authored-area">\n\nAuthored area</textarea></label>' +
+      '<details id="authored-default"><summary>Authored default</summary><p>Default reading</p></details>' +
+      "</lf-progressive-proof>",
+  );
+
+  const served = await serve(source, { packages: [pkgDir] });
+  await page.goto(served.baseUrl, { waitUntil: "commit" });
+  await waitUntilReady(page);
+
+  await expect(page.locator("#proof .proof-control")).toHaveText("first");
+  await page.locator("#early-details summary").click();
+  await page.locator("#early-tick").check();
+  await page.locator("textarea:not([id])").fill("Unnamed words");
+  await page.locator("details.unnamed summary").click();
+  await page.locator("#early-draft").fill("Typed before upgrade");
+  await page.locator("#early-draft").evaluate((el: HTMLInputElement) => {
+    el.setSelectionRange(2, 7);
+  });
+
+  await expect(page.locator("#early-details")).toHaveAttribute("open", "");
+  expect(
+    await page.locator("#early-draft").evaluate((el: HTMLInputElement) => ({
+      value: el.value,
+      start: el.selectionStart,
+      end: el.selectionEnd,
+      focused: document.activeElement === el,
+    })),
+  ).toEqual({ value: "Typed before upgrade", start: 2, end: 7, focused: true });
+  await expect(page.locator("#early-tick")).toBeChecked();
+  await expect(page.locator("textarea:not([id])")).toHaveValue("Unnamed words");
+  await expect(page.locator("details.unnamed")).toHaveAttribute("open", "");
+  expect(await page.locator("#leading-code").textContent()).toBe("\nAuthored code");
+  await expect(page.locator("#authored-area")).toHaveValue("\nAuthored area");
+
+  // First revision replaces the owner: authored defaults update while user edits survive.
+  const revised = source
+    .replace('label="first"', 'label="revised"')
+    .replace('<details id="authored-default">', '<details id="authored-default" open>')
+    .replace("\n\nAuthored area", "\n\nRevised area");
+  await served.publish(2, revised, "Revise widget inputs and defaults");
+  await told(page);
+  await versionPicker.call("openLatest", page);
+  await expect(page.locator("#proof .proof-control")).toHaveText("revised");
+  await expect(page.locator("#early-details")).toHaveAttribute("open", "");
+  await expect(page.locator("#authored-default")).toHaveAttribute("open", "");
+  await expect(page.locator("#early-draft")).toHaveValue("Typed before upgrade");
+  await expect(page.locator("#early-tick")).toBeChecked();
+  expect(await page.locator("#leading-code").textContent()).toBe("\nAuthored code");
+  await expect(page.locator("#authored-area")).toHaveValue("\nRevised area");
+
+  await page.locator("#early-draft").click();
+  await page.locator("#early-draft").evaluate((el: HTMLInputElement) => {
+    el.setSelectionRange(2, 7);
+  });
+
+  // Second revision rewrites slotted evidence: the widget redraws while typed input and caret survive.
+  const revisedEvidence = revised.replace("Authored evidence.", "Revised evidence.");
+  await served.publish(3, revisedEvidence, "Revise the slotted evidence");
+  await told(page);
+  await versionPicker.call("openLatest", page);
+  await expect(page.locator("#prose")).toHaveText("Revised evidence.");
+  await expect(page.locator("#proof .proof-control")).toHaveText("revised");
+  expect(
+    await page.locator("#early-draft").evaluate((el: HTMLInputElement) => ({
+      value: el.value,
+      start: el.selectionStart,
+      end: el.selectionEnd,
+    })),
+  ).toEqual({ value: "Typed before upgrade", start: 2, end: 7 });
+
+  // Export uses the ordinary render path without carrying this tab's transient edits.
+  const exportPath = path.join(isolatedSession.dir, "proof.html");
+  await runLeaf(
+    ["page", "export", served.pageDir, "--out", exportPath, "--runtime"],
+    isolatedSession.env,
+  );
+  const offline = await browser.newPage();
+  await offline.goto(pathToFileURL(exportPath).href);
+  await waitUntilReady(offline);
+  await expect(offline.locator("#proof .proof-control")).toHaveText("revised");
+  await expect(offline.locator("#prose")).toHaveText("Revised evidence.");
+  await expect(offline.locator("#early-draft")).toHaveValue("authored");
+  await expect(offline.locator("#early-tick")).not.toBeChecked();
 });

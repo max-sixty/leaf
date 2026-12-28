@@ -23,6 +23,7 @@ import {
 } from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   closePanelMenu,
   compareWith,
@@ -38,6 +39,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { tellOfEdits } from "../drafts/helpers.ts";
 import { expectPreviewWords } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -106,6 +108,7 @@ test("restating a widget is how a version takes the pen back", async ({
   await expect(page.getByRole("button", { name: /^Show Rewritten/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
+  await tellOfEdits(page, served);
   const corrected = "Run the migration after deploying — it needs the new column.";
   await served.publish(
     2,
@@ -172,11 +175,7 @@ test("user overrides identify state that differs from authored inputs", async ({
     page.locator(`${panelView("versions")} .lf-fp-compare[aria-pressed="true"]`),
   ).toHaveCount(1);
   await closePanelMenu(page);
-  expect(
-    await page.evaluate(() =>
-      document.getElementById("card-x")!.hasAttribute("data-lf-ins-block"),
-    ),
-  ).toBe(false);
+  await expect(changeBar(page, "card-x")).toHaveCount(0);
 });
 
 test("foreign state draws beside a live drag", async ({ page, serve }) => {
@@ -275,15 +274,10 @@ test("the diff marks relocated, reworded, reordered, and kept-revision cards and
   ).toBe(true);
   await compareWith(page);
   for (const id of ["card-move", "card-words", "card-x"]) {
-    await expect(page.locator(`#${id}`)).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBar(page, id)).toHaveCount(1);
   }
   for (const untouched of ["card-move-note", "card-y", "card-z", "note"]) {
-    expect(
-      await page.evaluate(
-        (id) => document.getElementById(id)!.hasAttribute("data-lf-ins-block"),
-        untouched,
-      ),
-    ).toBe(false);
+    await expect(changeBar(page, untouched)).toHaveCount(0);
   }
   await compareWith(page);
 
@@ -295,16 +289,9 @@ test("the diff marks relocated, reworded, reordered, and kept-revision cards and
   );
   await waitForRevision(page, 3);
   await compareWith(page, 1);
-  const marked = page.locator(
-    "body > main [data-lf-ins-block], body > footer [data-lf-ins-block]",
-  );
-  await expect(marked).toHaveCount(4);
-  expect(await marked.evaluateAll((blocks) => blocks.map((b) => b.id))).toEqual([
-    "card-move",
-    "card-words",
-    "card-x",
-    "note",
-  ]);
+  await expect
+    .poll(() => barredIds(page))
+    .toEqual(["card-move", "card-words", "card-x", "note"]);
 
   // Comparing against a version served under a different Leaf-Runtime refuses the diff and surfaces an error.
   const otherTab = await browser.newPage({ viewport: { width: 1200, height: 900 } });
@@ -333,7 +320,7 @@ test("the diff marks relocated, reworded, reordered, and kept-revision cards and
         hasText: "v1 not loaded",
       }),
     ).toHaveCount(1);
-    await expect(otherTab.locator("main [data-lf-ins-block]")).toHaveCount(0);
+    await expect(changeBars(otherTab)).toHaveCount(0);
   });
 });
 

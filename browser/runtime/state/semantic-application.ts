@@ -18,7 +18,6 @@ import {
   type Question,
   type Task,
 } from "./work/source.js";
-import { VERB_WRITERS } from "./kernel-facts.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -62,8 +61,6 @@ import type {
   ProjectionEntry,
   ContentVersion,
   Workflow,
-  ClassifiedEntry,
-  Coverage,
   SourceReading,
 } from "../../types/domain.js";
 import type {
@@ -167,11 +164,11 @@ function advance(
 export type Reach =
   | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
-/** The state the server serves (`server/serving/state.schema.json`), whose type the
+/** The state the server serves (`server/serving/served-state.ts`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
- * (`http_routes.handle_get`), so every answer this runtime reads has both. The names below
- * select from it. */
+ * (server/serving/served-page.ts, `buildServedReading`), so every answer this runtime
+ * reads has both. The names below select from it. */
 type AuthoritativeState = ServedState & {
   active: NonNullable<ServedState["active"]>;
   browser: NonNullable<ServedState["browser"]>;
@@ -188,12 +185,12 @@ type WorkLists = {
   unanswered: readonly (Question | Task)[];
 };
 
-/** One row of Questions, Tasks or Done, as `served_state.work_lists` serves it or this
- * tab places it: `owner` names the list and `kind` its record's side. A row names its
- * record by `id`, and `also` the other questions the user answers at its place.
- * `localWorkLists` joins the current record before publication (`CurrentWorkListItem`),
- * which says where the item stands: whether the agent has it in hand, and how a done
- * one ended. */
+/** One row of Questions, Tasks or Done, as the server's `workLists`
+ * (server/records/activity.ts) serves it or this tab places it: `owner` names the list
+ * and `kind` its record's side. A row names its record by `id`, and `also` the other
+ * questions the user answers at its place. `localWorkLists` joins the current record
+ * before publication (`CurrentWorkListItem`), which says where the item stands: whether
+ * the agent has it in hand, and how a done one ended. */
 export type WorkListItem = CompleteUnion<ServedWorkListRow>;
 export type CurrentWorkListItem =
   | (Extract<WorkListItem, { kind: "question" }> & { record: Question })
@@ -242,8 +239,6 @@ export type WidgetDescriptor = {
     | { kind: "page"; revision: number | null }
     | { kind: "thread"; thread?: string; message?: string };
   declaration: SemanticDocument["registry"][string];
-  parent: { id: string; tag: string } | null;
-  ancestors: readonly { id: string; tag: string }[];
   quoted: boolean;
 };
 
@@ -267,42 +262,13 @@ function normalizedProjection(
   projections: readonly (PageView["document"]["projection"] | undefined)[],
 ) {
   const entries = [];
-  const actionIds = [];
   const desiredIds = [];
   for (const projection of projections) {
     if (!projection) continue;
     for (const wire of projection.entries) entries.push(admittedEntry(wire));
-    actionIds.push(...projection.actions);
     desiredIds.push(...projection.desired);
   }
-  return { entries, actionIds, desiredIds };
-}
-
-// Each widget event and undo in the log, with the coordinate the view's projections
-// classify it at, an undo at its target's, or null where they classify none: what the
-// page's applied stamp counts (`records/projection/presentation.js`), and what `foldProjection`
-// keeps classified as terminal where the view draws nothing for it.
-function logCoverage(
-  pageProjection: PageView["document"]["projection"] | undefined,
-  threadProjection: PageView["thread"]["projection"] | undefined,
-  events: readonly Event[],
-): Coverage[] {
-  if (!pageProjection || !threadProjection) return [];
-  const coordinates: Map<string, readonly string[]> = new Map();
-  for (const projection of [pageProjection, threadProjection])
-    for (const entry of projection.entries)
-      coordinates.set(entry.event.id, entry.coordinate);
-  return events.flatMap((event) => {
-    const target =
-      event.kind === "undo"
-        ? event.undoes
-        : Object.hasOwn(VERB_WRITERS, event.kind)
-          ? event.id
-          : null;
-    return target === null
-      ? []
-      : [{ event, coordinate: coordinates.get(target) ?? null }];
-  });
+  return { entries, desiredIds };
 }
 
 const NO_WITHDRAWALS: ProjectionEntry[] = [];
@@ -342,7 +308,7 @@ const widgetQuestion = (
   served: Extract<Question, { source: { kind: "widget" } }>,
   widget: FoldedWidget,
   verb: string,
-  withdrawals: readonly ClassifiedEntry[],
+  withdrawals: readonly ProjectionEntry[],
   said: boolean | undefined,
 ): Question => {
   // An undo of the answer carries the widget's word for the state after it, so the
@@ -410,23 +376,6 @@ const collection = (all: readonly (Question | Task)[]): WorkLists => ({
 
 const NO_WORK_LISTS: WireWorkLists = { questions: [], tasks: [], done: [] };
 
-// The ids of the captured widgets that declare `awaits`, of the page's markup and of
-// messages': whether a region's markup asks the user something, whatever the inventory
-// says of its question (records/work/place.js, `asks`).
-function askingWidgets(descriptors: SemanticDocument["descriptors"]) {
-  const declaring = [...descriptors.values()].filter(
-    ({ declaration }) => declaration.awaits !== undefined,
-  );
-  return {
-    onPage: declaring
-      .filter(({ document }) => document.kind === "page")
-      .map(({ id }) => id),
-    inMessages: declaring
-      .filter(({ document }) => document.kind !== "page")
-      .map(({ id }) => id),
-  };
-}
-
 // Each question and task by its id, indexed as the reading arrives, so a reader asking
 // for one does no walk of its own. Question ids name their source's kind and task ids
 // an event, so the two never collide.
@@ -459,65 +408,16 @@ const servingIndex = (workflows: readonly Workflow[]) => {
 const shownView = (served: ServedView | undefined): PageView | null =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
 
-/** Attribute-set owners depend on the members their total render paints, as well
- * as on the selected ids. Capture supplies authored parentage; the complete
- * position fold supplies current parentage for declared descendants. */
-function currentWidgetRelations(
-  descriptors: SemanticDocument["descriptors"],
-  widgets: ReadonlyMap<string, FoldedWidget>,
-) {
-  const parents = new Map(
-    [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
-  );
-  const owners: Map<string, Set<string>> = new Map();
-  const memberships: Map<string, Record<string, string[]>> = new Map();
-  // An owner's members under one attribute, which the first pass gave every owner.
-  const members = (owner: string, attr: string) =>
-    (memberships.get(owner) as Record<string, string[]>)[attr] as string[];
-  for (const [id, widget] of widgets) {
-    for (const [verb, spec] of widget.specs) {
-      const record = spec.record;
-      if (record?.kind === "attribute") {
-        const named = owners.get(record.attr) ?? new Set<string>();
-        named.add(id);
-        owners.set(record.attr, named);
-        const slots = memberships.get(id) ?? {};
-        slots[record.attr] = [];
-        memberships.set(id, slots);
-      } else if (record?.kind === "position") {
-        const state = widget.state[verb];
-        if (state && "ranks" in state)
-          for (const [container, units] of Object.entries(state.value))
-            for (const unit of units) parents.set(unit, container);
-      }
-    }
-  }
-  for (const [attr, named] of owners) {
-    for (const id of descriptors.keys()) {
-      const seen = new Set([id]);
-      for (let parent = parents.get(id); parent; parent = parents.get(parent)) {
-        if (seen.has(parent)) break;
-        seen.add(parent);
-        if (!named.has(parent)) continue;
-        members(parent, attr).push(id);
-        break;
-      }
-    }
-    for (const owner of named) members(owner, attr).sort();
-  }
-  return { parents, memberships };
-}
-
 /* What is on the user (Questions), what is on the agent (Tasks), and what is done:
- * the view's served rows (`served_state.work_lists`) and a row for each record this tab's
- * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
- * gesture moves a row only through its record: a widget's word answers or reopens its
- * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
- * every update open in its thread, as the server's reply to the newest answers them all.
- * Which other questions a send answers waits for the server's reading of it. A row
- * keeps the place the server gave it, and one that ended in this tab lists first in
- * Done, newest first as the server serves it. */
-// The list a record's row stands on (`work_lists.row_list`).
+ * the view's served rows (server/records/activity.ts, `workLists`) and a row for each
+ * record this tab's sends publish (`localUpdates`), each on the list its record says
+ * (`rowList`). A gesture moves a row only through its record: a widget's word answers
+ * or reopens its own (`saidAnswered`), and a send publishes the answer it is owed,
+ * which stands for every update open in its thread, as the server's reply to the newest
+ * answers them all. Which other questions a send answers waits for the server's reading
+ * of it. A row keeps the place the server gave it, and one that ended in this tab lists
+ * first in Done, newest first as the server serves it. */
+// The list a record's row stands on (server/records/activity.ts, `rowList`).
 const rowList = (record: Question | Task): keyof WireWorkLists | null =>
   record.state === "ended"
     ? "done"
@@ -592,9 +492,9 @@ function localWorkLists(
 }
 
 /* The tasks this tab's sends open before the server has read them, in the served
- * task's shape (`tasks.update_task`): the answer a message it is sending
- * is owed, one per thread for the newest, as the server's reply to the newest answers
- * every message before it. Each local workflow names the task it serves. */
+ * task's shape (server/records/tasks.ts, `updateTask`): the answer a message it is
+ * sending is owed, one per thread for the newest, as the server's reply to the newest
+ * answers every message before it. Each local workflow names the task it serves. */
 function localUpdates(workflows: readonly Workflow[]) {
   const newest: Map<string | null, Workflow> = new Map();
   for (const workflow of workflows)
@@ -604,7 +504,8 @@ function localUpdates(workflows: readonly Workflow[]) {
     if (!workflow.local) return workflow;
     const owner = newest.get(workflow.thread)!;
     const id = owner.id;
-    // The task stands where its workflow does (`activity._stand_records`).
+    // The task stands where its workflow does (server/records/activity.ts,
+    // `standRecords`).
     if (owner === workflow)
       records.push({
         ...updateTask(
@@ -632,16 +533,11 @@ const isOwnTask = (item: CurrentWorkListItem) => item.record.source.kind === "ta
 export type SemanticRoot = ReturnType<
   ReturnType<typeof createSemanticApplication>["peek"]
 >;
-type RootProjection = SemanticRoot["effective"]["projection"];
-type MapValue<M> = M extends ReadonlyMap<unknown, infer V> ? V : never;
 type WidgetEntries = {
-  readonly desired: readonly MapValue<RootProjection["actions"]>[];
+  readonly actions: readonly ProjectionEntry[];
   readonly undo: readonly NonNullable<
     SemanticRoot["effective"]["view"]
   >["undo"][number]["event"][];
-};
-type WidgetIndex = {
-  readonly byWidget: ReadonlyMap<string, WidgetEntries>;
 };
 type WidgetGroup = {
   -readonly [K in keyof WidgetEntries]: WidgetEntries[K][number][];
@@ -653,30 +549,29 @@ type WidgetGroup = {
 // captured revision and thread history to its thread markup, and widget ids are unique
 // across both, so filtering again by the event's authored revision would discard carried
 // decisions from an earlier revision.
-function widgetIndex(root: SemanticRoot): WidgetIndex {
+function widgetIndex(root: SemanticRoot): ReadonlyMap<string, WidgetEntries> {
   const projection = root.effective.projection;
   const byWidget: Map<string, WidgetGroup> = new Map();
   const group = (widget: string) => {
     let entries = byWidget.get(widget);
-    if (!entries) byWidget.set(widget, (entries = { desired: [], undo: [] }));
+    if (!entries) byWidget.set(widget, (entries = { actions: [], undo: [] }));
     return entries;
   };
-  for (const entry of projection.actions.values())
-    group(entry.e.widget).desired.push(entry);
+  for (const entry of projection.desired.values())
+    if (entry.e.kind === "action") group(entry.e.widget).actions.push(entry);
   for (const { event } of root.effective.view?.undo ?? [])
     if (event.kind === "action" && !projection.pendingWithdrawals.has(event.id))
       group(event.widget).undo.push(event);
-  return { byWidget };
+  return byWidget;
 }
 
-const NO_ENTRIES: WidgetEntries = { desired: [], undo: [] };
+const NO_ENTRIES: WidgetEntries = { actions: [], undo: [] };
 
 // The parts of the root any widget's reading draws from.
 const widgetParts = (root: SemanticRoot) => ({
   descriptors: root.document.descriptors,
   states: root.document.registry.$states,
   widgets: root.effective.widgets,
-  memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
   ready: root.effective.phase === "ready",
   index: widgetIndex(root),
@@ -695,10 +590,8 @@ function widgetReading(
   const current = currentDescriptor ? parts.widgets.get(id) : undefined;
   const actionSpecs = descriptor.declaration.verbs ?? {};
   const states = parts.states[tag] ?? {};
-  const entries = parts.index.byWidget.get(id) ?? NO_ENTRIES;
-  const desired = entries.desired;
-  const durableUndo = entries.undo;
-  const localUndo = desired
+  const { actions: standing, undo: durableUndo } = parts.index.get(id) ?? NO_ENTRIES;
+  const localUndo = standing
     .map(({ e }) => e)
     .filter((event) => String(event.id).startsWith(PENDING));
   // The user acts only on the verbs they write; an agent's verb reaches this widget as
@@ -714,7 +607,7 @@ function widgetReading(
             parts.hostAvailable &&
             parts.ready &&
             !descriptor.quoted,
-          inForce: desired
+          inForce: standing
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
           undo: parts.hostAvailable
@@ -725,7 +618,6 @@ function widgetReading(
   );
   return {
     state: current?.state ?? {},
-    memberships: currentDescriptor ? (parts.memberships.get(id) ?? {}) : {},
     actions,
   };
 }
@@ -764,6 +656,10 @@ export function createSemanticApplication({
     // Sends go in order, so none behind it has got through either.
     missed: boolean;
     hostAvailable: boolean;
+    // The threads whose reply the user is in, by the name each reply gives its thread,
+    // and those among them the log no longer holds (`goneFrom`).
+    replying: readonly string[];
+    gone: readonly Thread[];
   };
   const inputs: FoldInputs = {
     document: {
@@ -779,6 +675,8 @@ export function createSemanticApplication({
     reach: { reach: "unreachable" },
     missed: false,
     hostAvailable: true,
+    replying: [],
+    gone: [],
   };
   const initial = {
     ...inputs,
@@ -806,6 +704,7 @@ export function createSemanticApplication({
     reach,
     missed,
     hostAvailable,
+    gone,
   }: FoldInputs) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
@@ -829,7 +728,6 @@ export function createSemanticApplication({
     const pageProjection = view?.document.projection;
     const threadProjection = view?.thread.projection;
     const admitted = normalizedProjection([pageProjection, threadProjection]);
-    const coverage = logCoverage(pageProjection, threadProjection, events);
     // A revision may reuse a widget/verb with a different operation. Keep its pending
     // delivery, but stop drawing it against that new declaration. This tab wrote a
     // pending action's definition itself, so it draws while the shown declaration
@@ -841,7 +739,6 @@ export function createSemanticApplication({
     };
     const projection = foldProjection({
       ...admitted,
-      coverage,
       pendingEntries: local.flatMap(({ projection }) =>
         projection && drawsAction(projection.e) ? [projection] : [],
       ),
@@ -862,9 +759,13 @@ export function createSemanticApplication({
             ? [{ ...event, id: localId, ts: timestamp }]
             : [],
     );
-    const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
+    const folded = foldThreads(
+      [...(view?.thread.threads ?? []), ...gone],
+      gestures,
+      undone,
+      events,
+    );
     const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
       ? normalizedQuestions(
           view?.questions,
@@ -1037,7 +938,6 @@ export function createSemanticApplication({
         liveWidgets: liveWidgetQuestions(items.all),
       },
       workflows,
-      asking: askingWidgets(document.descriptors),
       thread: {
         named: threadsNamed,
         collection: { phase, threads },
@@ -1053,8 +953,6 @@ export function createSemanticApplication({
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
       undone,
-      coverage,
-      memberships,
       // The attempts still waiting for their POST's answer, in ledger order.
       sending: unresolved
         .filter((entry) => SENDING.has(entry.state))
@@ -1063,8 +961,33 @@ export function createSemanticApplication({
     };
   }
 
-  // Publish `data`, which is no fold input, without running `derive`.
-  function publishMeta(changes: Pick<Partial<typeof initial>, "data">) {
+  // The threads an undo took from the log, from another device or as this one's got
+  // through, while the user was in their reply box. Each stays, its messages going,
+  // until they leave the reply or the log holds it, so the letters they type next don't
+  // run as keys and a reply on its way keeps its thread.
+  const goneFrom = (prior: Immutable<FoldInputs>, next: FoldInputs) => {
+    const names = [
+      ...next.replying,
+      ...next.unresolved.flatMap(({ event }) =>
+        event.kind === "reply" ? event.parent : [],
+      ),
+    ];
+    if (!names.length) return [];
+    const served = ({ authoritative, document }: Immutable<FoldInputs>) =>
+      authoritative?.browser.views[String(document.revision)]?.thread.threads ?? [];
+    const held = threadNames(served(next));
+    const before = threadNames([...prior.gone, ...served(prior)]);
+    const gone = names.flatMap((name) =>
+      held.has(name) ? [] : (before.get(name) ?? []),
+    );
+    return [...new Set(gone)].map((thread) => ({
+      ...thread,
+      msgs: thread.msgs.map((message) => ({ ...message, withdrawing: true })),
+    }));
+  };
+
+  // Publish what is no fold input, without running `derive`.
+  function publishMeta(changes: Pick<Partial<typeof initial>, "data" | "replying">) {
     const prior = publisher.peek();
     return publisher.publish({ ...prior, ...changes } as typeof initial);
   }
@@ -1080,6 +1003,7 @@ export function createSemanticApplication({
       if (remaining.length !== next.settled.length) next.settled = remaining;
       for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
     }
+    next.gone = goneFrom(prior, next);
     next.effective = derive(next);
     // A publication that moves nothing tells no subscriber.
     return publisher.publish(next);
@@ -1208,6 +1132,10 @@ export function createSemanticApplication({
       if (publisher.peek().authoritative)
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
+    },
+    setReplying(replying: readonly string[]) {
+      const now = publishMeta({ replying });
+      return now.gone.length ? publishFold({}) : now;
     },
     setReach(reach: Reach) {
       const now = publisher.peek();
@@ -1375,8 +1303,17 @@ export function createSemanticApplication({
         launching,
         widget: concerned,
       };
-      if (added.event.kind === "action" && before.authoritative)
-        added.event.through_seq = before.authoritative.browser.basis.through_seq;
+      if (added.event.kind === "action" && before.authoritative) {
+        // What the widget showed: an unanswered action it draws from hides what the log
+        // has at its coordinate since, and one an earlier page made comes with its own.
+        const drawn = before.effective.projection.desired.get(added.coordinate ?? "");
+        const over = before.unresolved.find(({ localId: id }) => id === drawn?.e.id);
+        added.event.through_seq = Math.min(
+          before.authoritative.browser.basis.through_seq,
+          added.event.through_seq ?? Infinity,
+          (over?.event as typeof added.event | undefined)?.through_seq ?? Infinity,
+        );
+      }
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

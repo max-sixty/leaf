@@ -13,11 +13,7 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom,               } from "../base/state-atom.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  pageScriptsRan,
-
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
 import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
@@ -48,16 +44,15 @@ import {
   widgetDataOf,
 } from "../base/ui-marks.js";
 import {
-  registeredVisualPart,
-  registeredVisualPartLabel,
-  revealRegisteredVisualPart,
+  admitsVisualPart,
   drawsAbsentParts,
-  registeredVisualPartAt,
-  registeredVisualParts,
   focusedVisualPart,
+  revealVisualPart,
+  visualPart,
+  visualPartAt,
   visualPartFocus,
-  visualPartAdmission,
-  declaredVisuals,
+  visualPartLabel,
+  visualParts,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -70,7 +65,6 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
-  dataOwner,
   elementById,
   excerpt,
   findQuote,
@@ -212,35 +206,36 @@ export const projectedDatum = (source                , key        ) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: what its widget's module calls the item its key
-// names (`datumLabel`, a `defineWidget` option), from the key and the widget's data, so
-// a thread on a line of a closed file is named as its row would be, whether or not the
-// row is drawn; else the label its projection gave the element drawn for it, found as
-// resolution finds it, as the page stands. A passage across data is named by its first
-// datum and its last. Read through `get`, it follows the page's Source, the module's
-// options and the widget: each layout it tells of where the module names the item, as
-// where a change to its data moves one, and else each draw.
+// What an anchor's datum is called: the label its projection gave the element drawn for
+// it, found as resolution finds it, as the page stands; else, as for a line of a closed
+// file, what its widget's module calls the item its key names (`datumLabel`, a
+// `defineWidget` option), from the key and the widget's data. A passage across data is
+// named by its first datum and its last. Where either has no name now, the anchor goes
+// by the label it was made with (`shown`). Read through `get`, it follows the page's
+// Source, the module's options and the widget: each draw, and each layout it tells of
+// where the module names items, as where a change to its data moves one undrawn.
 export function datumLabel(get          , anchor                           ) {
   if (!anchor?.datum) return "";
-  const widget = anchor.element
-    ? (sourceNodeById(get, anchor.element)                             )
-    : undefined;
+  const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);
-  if (source) (named ? followLayout : followDrawn)(get, source);
+  if (source) followDrawn(get, source);
+  if (source && named) followLayout(get, source);
   const drawnLabel = (key        , identity               ) => {
     const datums = currentDatums(source, key, identity, anchor.source ?? null);
     return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
   const labelOf = (key        , identity               ) =>
     (
-      named?.(key, source ? widgetDataOf(source) : {}) ??
       drawnLabel(key, identity) ??
+      named?.(key, source ? widgetDataOf(source) : {}) ??
       ""
     ).trim();
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
+  const kept = anchor.shown?.label;
+  if (kept && (!last || (anchor.from && !first))) return kept;
   return first && last ? `${first} – ${last}` : last;
 }
 
@@ -300,8 +295,7 @@ export const memberElement = (source         , unit                    )        
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.
 export const addressedFocus = (source         , key        ) =>
-  (admitsVisualPart(source, key) ? visualPartFocus(source, key) : null) ??
-  addressedElement(source, key);
+  visualPartFocus(source, key) ?? addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
@@ -328,7 +322,9 @@ export function revealAddressed(
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();
-    answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+    // A press overtaken by a newer one brings no answer, and an earlier one stands.
+    if (at !== undefined)
+      answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
   });
 }
 
@@ -386,51 +382,8 @@ export const awaitsDrawing = (
   placement                                   ,
 ) => standsIn(anchor, placement) && placement?.status === "fallback";
 
-// Which elements are visuals of their own, for the reader of a visual's marks.
-declaredVisuals((element) => Boolean(registry[element.localName]?.visual));
-
-// A generated visual part keeps an id its provider's declaration admits.
-const visualAdmission = (visual                ) =>
-  visual ? visualPartAdmission(registry[visual.localName]?.visual ?? null) : null;
-
 const wholeVisualSurface = (element                ) =>
   element && registry[element.localName]?.visual ? element : null;
-
-/** The admitted parts in their registered inventory order. */
-export function visualParts(visual         ) {
-  const admits = visualAdmission(visual);
-  if (!admits) return [];
-  return registeredVisualParts(visual).filter((part) => admits(part.id));
-}
-
-const admitsVisualPart = (visual         , part        ) =>
-  visualAdmission(visual)?.(part) ?? false;
-
-function visualPart(visual         , part        ) {
-  return admitsVisualPart(visual, part) ? registeredVisualPart(visual, part) : null;
-}
-
-function revealVisualPart(visual         , part        ) {
-  return admitsVisualPart(visual, part)
-    ? revealRegisteredVisualPart(visual, part)
-    : null;
-}
-
-function visualPartAt(visual         , target             ) {
-  const admits = visualAdmission(visual);
-  return admits
-    ? registeredVisualPartAt(
-        visual,
-        target instanceof Element ? target : (target?.parentElement ?? null),
-        (part) => admits(part.id),
-      )
-    : null;
-}
-
-export const visualPartLabel = (visual                , part        ) =>
-  visual && admitsVisualPart(visual, part)
-    ? registeredVisualPartLabel(visual, part)
-    : null;
 
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
@@ -581,7 +534,7 @@ const anchorForDatum = (
   datum         ,
   fields                                    = {},
 )                => {
-  const owner = dataOwner(datum);
+  const owner = drawingWidget(datum);
   const section = owner?.id;
   const key = datum.getAttribute("data-lf-datum");
   if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
@@ -612,7 +565,7 @@ const anchorForDatum = (
 // Whether a widget drew two datums from one source, as both ends of a passage across
 // its data are: the passage's own words say whether what stands between them still holds.
 const drawnTogether = (a         , b         ) =>
-  dataOwner(a) === dataOwner(b) &&
+  drawingWidget(a) === drawingWidget(b) &&
   a.getAttribute("data-lf-source") === b.getAttribute("data-lf-source");
 
 export function datumAimTarget(datum             )                   {
@@ -1154,8 +1107,7 @@ export const drawnItems = (widget         ) =>
 // a whole, as Select mode's, keeps it whole.
 export function focusTargetAt(node         )                   {
   const visual = visualAt(node, { unclaimed: false });
-  const admits = visual?.element === node ? visualAdmission(node) : null;
-  const part = admits && focusedVisualPart(node, (found) => admits(found.id));
+  const part = visual?.element === node ? focusedVisualPart(node) : null;
   return visual && part ? partTarget(visual, part) : aimTargetAt(node);
 }
 

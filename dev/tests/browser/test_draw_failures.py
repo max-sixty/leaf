@@ -1,11 +1,8 @@
 """Developer tooling checks."""
 
 import json
-import subprocess
 
-from conftest import LEAF_COMMAND
-
-from leaf_dev import draw_failures
+from leaf_dev import ROOT, arms, draw_failures
 
 # A preset whose value its field can't hold, and a thread message whose chart body
 # throws, which plain `page check` never opens.
@@ -44,30 +41,25 @@ MESSAGE = {
 }
 
 
-def check(page, *flags):
-    return subprocess.run(
-        [*LEAF_COMMAND, "page", "check", str(page), *flags],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_grader_reports_the_thread_widget_plain_check_never_opens(
-    initialized_page, headless_shell, tmp_path
-):
+def test_grader_reports_the_thread_widget_plain_check_never_opens(tmp_path):
     """The grader reads failures from the final `--render`, which draws the page's
     widgets and goes on past one that fails to open each thread holding markup, so it
     reports both widgets here, where plain `page check` names the page's alone."""
-    page = initialized_page(tmp_path / "page", ("playground",))
+    page = tmp_path / "page"
+
+    def leaf(*args):
+        return arms.run_leaf(ROOT, tmp_path / "state", "page", *args, str(page))
+
+    initialized = leaf("init", "--package", "playground")
+    assert initialized.returncode == 0, initialized.stdout + initialized.stderr
     (page / "index.html").write_text(PAGE)
     (page / "events.jsonl").write_text(json.dumps(MESSAGE) + "\n")
 
-    plain = json.loads(check(page).stdout)
+    plain = json.loads(leaf("check").stdout)
     [error] = [f["text"] for f in plain["findings"] if f["severity"] == "error"]
     assert '<lf-playground id="pg"> failed' in error, plain
 
-    rendered = check(page, "--render")
+    rendered = leaf("check", "--render")
     context = {
         "providerResponse": {
             "metadata": {

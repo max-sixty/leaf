@@ -1,4 +1,4 @@
-/* The keys tests/journeys/controls/test_command_routes.py gives the scope around its
+/* The keys tests/e2e/browser/controls/command-routes.spec.ts gives the scope around its
    probe widget (keyboard.ts, `giveKeys`), and how often they have run; and the native
    controls a page's script offers there. */
 import { giveKeys } from "./keyboard.js";

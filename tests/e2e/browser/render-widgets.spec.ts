@@ -1,12 +1,13 @@
 /** Board, suggestion, question, and widget composition tests. */
 import fs from "node:fs";
 import path from "node:path";
+import { openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
+import { BOARD_PAGE, NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-import { BOARD_PAGE } from "./navigation/helpers.ts";
+import { appendAgentReply, appendComment } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -193,4 +194,30 @@ test("a body the module cannot draw says why beside its source", async ({
     expect(mine[0], `${chartId}: ${JSON.stringify(reported)}`).toContain(words);
   }
   expect(reported).toHaveLength(Object.keys(said).length);
+});
+
+// A host with no browser posts a message's widgets unrun, so the user's browser is the
+// first to draw this one, as its thread opens.
+test("a reply's widget that cannot draw is reported as its thread opens", async ({
+  page,
+  serve,
+}) => {
+  const said = '<lf-chart id="t-bad"> failed: ';
+  const served = await serve(
+    leafPage("bad reply", '<h1 id="t">Bad</h1><p>The numbers are in the thread.</p>'),
+  );
+  const root = appendComment(served, "What do the numbers look like?");
+  appendAgentReply(served, root, "See this.", {
+    markup: `<lf-chart id="t-bad">\n<pre>\n${BAD_CHARTS["bad-label"]}\n</pre></lf-chart>`,
+  });
+  await openPage(page, served.url);
+  const reported = async () =>
+    (await served.readEvents())
+      .filter((event) => event.kind === "error")
+      .map((event) => event.text);
+  expect(await reported()).toEqual([]);
+  const thread = await openPanelThread(page, root);
+  await expect(thread.locator("#t-bad .lf-error")).toContainText("ariaLabel");
+  await consumeBrowserErrors(page, said);
+  await expect.poll(reported).toEqual([expect.stringContaining(said)]);
 });

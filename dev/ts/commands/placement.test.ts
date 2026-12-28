@@ -9,6 +9,7 @@ import { Cause, Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WINDOWS } from "../lib/browser.ts";
 import { userError } from "../lib/cli.ts";
+import { media, shot } from "../lib/gallery.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
   CASES as CARD_CASES,
@@ -22,13 +23,7 @@ import {
   LAYOUTS as CARD_LAYOUTS,
   windowSections,
 } from "./_placement/cards.ts";
-import {
-  captureOutcome,
-  frame,
-  media,
-  type PngEditor,
-  shot,
-} from "./_placement/harness.ts";
+import { captureOutcome, frame, type PngEditor } from "./_placement/harness.ts";
 import {
   CASES as MARK_CASES,
   cropBox,

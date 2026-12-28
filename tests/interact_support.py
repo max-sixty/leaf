@@ -21,7 +21,6 @@ from contextlib import ExitStack, contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import psutil
 import pytest
 import yaml
 from leaf_support import (
@@ -42,8 +41,6 @@ from pytest_regtest.snapshot_handler import (
     BaseSnapshotHandler,
     SnapshotHandlerRegistry,
 )
-
-from leaf_dev.page_fixtures import admit_events
 
 ROOT = Path(__file__).parent.parent
 # The checkout and the payload a harness installs are one tree; PLUGIN_ROOT still
@@ -78,19 +75,6 @@ def over_current_words(events: list[dict], command: dict) -> dict:
         and event["id"] not in undone
     ]
     return {**command, "base": [command["message"], *versions][-1]}
-
-
-def append_command(page_dir: Path, command: dict) -> dict:
-    """Admit `command` through the server's own door, as a gesture on the page is, and
-    return it as the log holds it."""
-    admit_events(
-        ROOT,
-        page_dir,
-        [over_current_words(read_events(page_dir), command)],
-        log=page_dir / EVENTS_FILE,
-        env=None,
-    )
-    return read_events(page_dir)[-1]
 
 
 def append_event(page_dir: Path, event: dict) -> dict:
@@ -347,86 +331,6 @@ def served_thread(browser: dict) -> dict:
     return view["thread"]
 
 
-# A holder/slot family core has never heard of. <lf-trial> is decided by `adopt`,
-# `shelve` or `pause`: `adopt` retires the <lf-current> it would replace, `shelve` the
-# <lf-proposed> it offers, `pause` nothing, and taking an undecided one back leaves the
-# page where a `shelve` would. <lf-pilot> holds the same <lf-proposed> under the same
-# verb and declares no withdrawal at all — the pair, not the slot, is what the
-# licensing is keyed on. Three instances, because a page needs one to decide, one to
-# withdraw and one that can't be, and a decision is in the log for good once it is made.
-TRIAL_CACHE = """<lf-trial id="trial-cache">
-  <lf-current id="cache-now"><p id="cache-daily">The cache is rebuilt nightly.</p></lf-current>
-  <lf-proposed><p id="cache-hourly">Rebuild the cache each hour.</p></lf-proposed>
-</lf-trial>"""
-PILOT_PURGE = """<lf-pilot id="pilot-purge">
-  <lf-proposed><p id="purge-weekly">Purge the dead-letter queue weekly.</p></lf-proposed>
-</lf-pilot>"""
-
-
-def deciding_verb(outcomes):
-    """The one verb whose `outcome` settles which of a holder's slots retire."""
-    return {
-        "decides": True,
-        "detail": {
-            "properties": {"outcome": {"enum": outcomes}},
-            "required": ["outcome"],
-        },
-        "unit": "widget",
-    }
-
-
-def trial_family(root: Path) -> None:
-    """Declare the trial family in the project package at `root / ".leaf"`.
-
-    Registry declarations relate its owners and slots, and each owner's module is the
-    wrapper's (`add_test_widget`), which renders nothing of its own: anything a test
-    sees settle is the layer's doing, and the holders' bodies are the authored words
-    (`verbatim`).
-    Only <lf-proposed> names two owners, for the selector case that needs one."""
-    package = root / ".leaf"
-    for tag, upgrade in (
-        ("lf-trial", True),
-        ("lf-pilot", True),
-        ("lf-current", False),
-        ("lf-proposed", False),
-    ):
-        add_test_widget(package, tag, upgrade=upgrade)
-    source = package / "registry.json"
-    declarations = json.loads(source.read_text())
-    for tag, outcomes, example in (
-        ("lf-trial", ["adopt", "shelve", "pause"], TRIAL_CACHE),
-        ("lf-pilot", ["run", "shelve"], PILOT_PURGE),
-    ):
-        declarations[tag] |= {
-            "content": "members",
-            "verbs": {"decide": deciding_verb(outcomes)},
-            "example": example,
-        }
-    # Only the trial says what taking it back would mean.
-    declarations["lf-trial"]["verbs"]["decide"]["withdraws"] = "shelve"
-    for tag, owners, outcome in (
-        ("lf-current", ["lf-trial"], "adopt"),
-        ("lf-proposed", ["lf-trial", "lf-pilot"], "shelve"),
-    ):
-        declarations[tag] |= {
-            "owners": owners,
-            "retired-when": outcome,
-        }
-        del declarations[tag]["example"]  # a slot does not stand alone
-        del declarations[tag]["attributes"]["required"]  # nor an id it must carry
-    source.write_text(json.dumps(declarations))
-    # add_test_widget frames every tag as a card. The slots draw no box of their own;
-    # clearing their paragraph margins keeps a retired sibling from leaving a margin
-    # trapped against the holder's frame. Geometry is not this family's subject.
-    with (package / "defaults.css").open("a") as theme:
-        theme.write(
-            "\nlf-current, lf-proposed "
-            "{ display: block; margin: 0; padding: 0; border: none; "
-            "--lf-block-frame: initial; }\n"
-            "lf-current p, lf-proposed p { margin-block: 0; }\n"
-        )
-
-
 # The key is the machine's and minted on the first serve; fixed here so a test
 # can build a URL for a server it did not start.
 TOKEN = "test-page-key"
@@ -488,80 +392,6 @@ def end_bridge(lock: Path) -> None:
         lambda held: not held,
         failure="a bridge outlived its test",
     )
-
-
-@pytest.fixture(scope="session")
-def codex_program(tmp_path_factory):
-    """A program named `codex` to run a session under, which is the whole of what
-    `CodexHarness.owner` looks for above a leaf: a copy of this interpreter wearing that
-    name. The name has to be the executable's own, because what a process reports
-    is what the kernel loaded — a `#!` script and a symlink both wear the
-    interpreter's. A framework Python's sys.executable is a launcher that re-execs
-    Python.app, so copy the running binary itself.
-
-    macOS kills a copy on exec, silently and with SIGKILL, when its signature no
-    longer holds at the new path. A framework build's Python.app binary is signed
-    as part of its bundle, so a copy without the bundle's Info.plist fails that
-    check. Signing the copy ad hoc makes it valid wherever it lies, whichever
-    Python runs the suite."""
-    program = tmp_path_factory.mktemp("codex-program") / "codex"
-    shutil.copy(psutil.Process().exe(), program)
-    if sys.platform == "darwin":
-        subprocess.run(["codesign", "--force", "--sign", "-", program], check=True)
-    return program
-
-
-@pytest.fixture
-def codex_queue(tmp_path):
-    """Replace the external queue CLI while exercising real preview delivery.
-
-    The executable acknowledges help and records submitted arguments. Tests may
-    set PREVIEW_QUEUE_AVAILABLE=False to exercise an unsupported installation.
-    This is separate from codex_program, which models kernel process ancestry.
-    A recorded queue call appears only once its complete JSON is readable.
-    """
-    executable = tmp_path / "queue-bin" / "codex"
-    executable.parent.mkdir()
-    queued = tmp_path / "queued.json"
-    executable.write_text(
-        f"""#!{sys.executable}
-import json
-import os
-import sys
-import tempfile
-from pathlib import Path
-
-# The queue command is all this models; the App Server a page server starts to
-# name a thread is not here.
-if sys.argv[1] == "app-server":
-    sys.exit(1)
-if os.environ.get("PREVIEW_QUEUE_AVAILABLE", "True") == "False":
-    print("queue unsupported", file=sys.stderr)
-    sys.exit(1)
-if sys.argv[1:] != ["queue", "--help"]:
-    target = Path(os.environ["PREVIEW_QUEUE_RECORD"])
-    fd, name = tempfile.mkstemp(prefix=".leaf-", suffix=".tmp", dir=target.parent)
-    with os.fdopen(fd, "w", encoding="utf-8") as stream:
-        stream.write(json.dumps(sys.argv[1:]) + "\\n")
-    os.replace(name, target)
-print("queued")
-"""
-    )
-    executable.chmod(0o755)
-    return {
-        "PATH": f"{executable.parent}{os.pathsep}{os.environ['PATH']}",
-        "PREVIEW_QUEUE_RECORD": str(queued),
-    }
-
-
-def server_processes(page_dir) -> list[psutil.Process]:
-    """The processes `hosting` started to serve the page, whether or not they serve yet.
-    None is a child of the process that started it (`detached.start_detached`)."""
-    return [
-        process
-        for process in psutil.process_iter(["cmdline"])
-        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
-    ]
 
 
 # ---------- comment: the anchor written without a browser ----------

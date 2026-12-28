@@ -6,6 +6,7 @@
  *  A touch that closes one of Leaf's menus does only that (dom/layer-stack.js,
  *  `closesMenu`). */
 import type { Page } from "playwright/test";
+import type * as ControlsPressAway from "../../../in_page/controls_press_away.ts";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
 import {
   centre,
@@ -13,6 +14,7 @@ import {
   openDevtools,
   openQuestions,
   postUserEvent,
+  selectWords,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -21,6 +23,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { FOLDING_PAGE, PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
+  contentFrameOf,
   goToVersions,
   openPage,
   panelControl,
@@ -31,9 +34,14 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../projection/helpers.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
+import { swipe } from "./touch.ts";
 
+const controlsPressAway = inPage<typeof ControlsPressAway>(
+  "tests/in_page/controls_press_away.js",
+);
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
 );
@@ -43,30 +51,6 @@ async function tap(page: Page, at: readonly [number, number]): Promise<void> {
   try {
     await dispatchTouch(cdp, "touchStart", [at]);
     await dispatchTouch(cdp, "touchEnd", []);
-  } finally {
-    await cdp.detach();
-  }
-}
-
-async function swipe(
-  page: Page,
-  start: readonly [number, number],
-  end: readonly [number, number],
-): Promise<void> {
-  // By the times its touches carry, the finger rests a second before lifting so the
-  // page stops where the finger left it however fast the runner sends the events.
-  const cdp = await openDevtools(page);
-  const began = Date.now() / 1000;
-  try {
-    await dispatchTouch(cdp, "touchStart", [start], began);
-    for (let step = 1; step <= 8; step += 1) {
-      const at: readonly [number, number] = [
-        start[0] + ((end[0] - start[0]) * step) / 8,
-        start[1] + ((end[1] - start[1]) * step) / 8,
-      ];
-      await dispatchTouch(cdp, "touchMove", [at], began + step / 50);
-    }
-    await dispatchTouch(cdp, "touchEnd", [], began + 1.2);
   } finally {
     await cdp.detach();
   }
@@ -219,32 +203,7 @@ const MORE = pageWidgets(
     },
   },
   {
-    "lf-more.js": `
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-export default defineWidget("lf-more", Html.component({
-  name: "More",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.button.attrs({ type: "button", popovertarget: "more-menu" }).children("More"),
-        h.div
-          .attrs({
-            id: "more-menu",
-            popover: "auto",
-            style: "inset: auto auto 10px 10px; margin: 0",
-          })
-          .children("A widget's words"),
-      ),
-    ),
-}));
-`,
+    "lf-more.js": widgetFixture("popover-menu"),
   },
 );
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };
@@ -643,3 +602,82 @@ test.describe("under a page mode", () => {
     await expect(page.locator("#agree")).toBeChecked();
   });
 });
+
+test("a press away puts the anchored comment box away", async ({ page, serve }) => {
+  const served = await serve(PANEL_PAGE);
+  await openPage(page, served.url);
+  // The empty box may rest beside the block focus lands on, where the margin has room
+  // for it (`data-lf-rest`); the bar a selection opens is the one a press puts away.
+  const bar = page.locator(".lf-anchored-comment-box:not([data-lf-rest])");
+  const outside = await centre(page.locator("h1"));
+
+  await selectWords(page, "#how-store");
+  await expect(bar).toBeVisible();
+  // Selecting the words typed in its field past its edge leaves it standing.
+  await select(page, await centre(bar.locator(".lf-response-control")), outside);
+  await expect(bar).toBeVisible();
+  await tap(page, outside);
+  await expect(bar).toBeHidden();
+
+  await selectWords(page, "#how-store");
+  await expect(bar).toBeVisible();
+  await page.mouse.click(outside[0], outside[1]);
+  await expect(bar).toBeHidden();
+
+  await selectWords(page, "#how-store");
+  await expect(bar).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+});
+
+test(
+  "a press survives a frame return but ends when its document loses input",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A press across frame focus",
+        `
+<label>Parent editor<input id="parent-editor"></label>
+<button id="handoff">Return to the preview</button>
+<lf-sample id="preview" label="Preview">
+  <template id="preview-document" data-sample>
+    <input id="child-editor" value="Preview input">
+  </template>
+</lf-sample>
+`,
+      ),
+    );
+    await openPage(page, served.url);
+    const handoff = page.getByRole("button", { name: "Return to the preview" });
+    await controlsPressAway.call("returnToSampleOnPress", handoff, "preview");
+    await controlsPressAway.call("hearPressesAway", page);
+
+    const parent = page.getByRole("textbox", { name: "Parent editor" });
+    const child = page.frameLocator("#preview iframe").locator("#child-editor");
+    await child.click();
+    await parent.click();
+    await controlsPressAway.call("countFromNow", page);
+    await handoff.click();
+    const heard = await controlsPressAway.call("pressesHeard", page);
+    // The window blurs as focus enters the frame, while the document keeps input, so
+    // the page's input readers hear no blur and the press completes.
+    expect(heard.windowBlurs).toContain(true);
+    expect([heard.inputBlurs, heard.completed]).toEqual([[], 1]);
+
+    // Losing the child document's input is a real departure, even while the parent
+    // document stays active. Its held press must not complete when release arrives.
+    const preview = await contentFrameOf(page.locator("#preview iframe"));
+    await controlsPressAway.call("hearPressesAway", preview);
+    await child.click();
+    await controlsPressAway.call("countFromNow", preview);
+    const [cx, cy] = await centre(child);
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await parent.focus();
+    expect(await child.evaluate(() => document.hasFocus())).toBe(false);
+    await page.mouse.up();
+    const childHeard = await controlsPressAway.call("pressesHeard", preview);
+    expect([childHeard.completed, childHeard.inputBlurs]).toEqual([0, [false]]);
+  },
+);

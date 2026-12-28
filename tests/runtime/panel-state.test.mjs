@@ -25,7 +25,7 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  reducePanel,
+  actsOn,
 } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
 import { drawnNow, record } from "/runtime/records/thread/destination.js";
@@ -48,15 +48,24 @@ const err = (id) => ({
   stack: "",
 });
 
+/** `state` after one act.
+ *  @param {import("/runtime/panel/panel-state.js").PanelUiState} state
+ *  @param {(acts: ReturnType<typeof actsOn>) => unknown} act */
+const after = (state, act) => {
+  let now = state;
+  act(actsOn((turn) => (now = turn(now))));
+  return now;
+};
+
 test("Open pushes over allowed parents preserving parent identity, or uses pathToRoute", () => {
   const menu = { view: "menu" };
-  const s1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: menu });
+  const s1 = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute(menu));
   assert.deepEqual(s1.trail, [menu]);
   assert.equal(s1.openingId, 2);
 
   // Versions opens over menu, preserving the exact `menu` route reference for `places.get(parent)`.
   const versions = { view: "versions" };
-  const s2 = reducePanel(s1, { _tag: "Open", route: versions });
+  const s2 = after(s1, (acts) => acts.pushRoute(versions));
   assert.equal(s2.trail.length, 2);
   assert.equal(s2.trail[0], menu);
   assert.equal(s2.trail[1], versions);
@@ -64,249 +73,271 @@ test("Open pushes over allowed parents preserving parent identity, or uses pathT
 
   // Opening a thread from Versions (which is not in thread's `over`) builds `pathToRoute(thread)` -> [threads, thread].
   const thread = { view: "thread", thread: "t-1" };
-  const s3 = reducePanel(s2, { _tag: "Open", route: thread });
+  const s3 = after(s2, (acts) => acts.pushRoute(thread));
   assert.deepEqual(s3.trail, [{ view: "threads" }, thread]);
   assert.equal(s3.openingId, 4);
 
   // Opening another thread from Questions preserves the exact Work-list parent route.
   const workList = { view: "work-list" };
-  const q1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: workList });
-  const q2 = reducePanel(q1, { _tag: "Open", route: thread });
+  const q1 = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute(workList));
+  const q2 = after(q1, (acts) => acts.pushRoute(thread));
   assert.equal(q2.trail[0], workList);
   assert.equal(q2.trail[1], thread);
 });
 
 test("Open with replace swaps top route, preserves parent, and normalizes single-level nested routes", () => {
   const threads = { view: "threads" };
-  const s1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: threads });
-  const s2 = reducePanel(s1, {
-    _tag: "Open",
-    route: { view: "thread", thread: "t-1" },
-  });
+  const s1 = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute(threads));
+  const s2 = after(s1, (acts) => acts.pushRoute({ view: "thread", thread: "t-1" }));
   // Replacing thread t-1 with t-2 keeps the exact `threads` parent and advances openingId.
   const t2 = { view: "thread", thread: "t-2" };
-  const s3 = reducePanel(s2, { _tag: "Open", route: t2, replace: true });
+  const s3 = after(s2, (acts) => acts.pushRoute(t2, { replace: true }));
   assert.equal(s3.trail[0], threads);
   assert.equal(s3.trail[1], t2);
   assert.equal(s3.openingId, s2.openingId + 1);
 
   // Replacing single-level menu with versions still applies `pathToRoute(versions)` -> [menu, versions].
-  const m1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "menu" },
-  });
-  const m2 = reducePanel(m1, {
-    _tag: "Open",
-    route: { view: "versions" },
-    replace: true,
-  });
+  const m1 = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute({ view: "menu" }));
+  const m2 = after(m1, (acts) =>
+    acts.pushRoute({ view: "versions" }, { replace: true }),
+  );
   assert.deepEqual(m2.trail, [{ view: "menu" }, { view: "versions" }]);
 
   // Replacing top with the same route key does not advance openingId.
-  const q1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "work-list" },
-  });
-  const q2 = reducePanel(q1, {
-    _tag: "Open",
-    route: { view: "work-list" },
-    replace: true,
-  });
+  const q1 = after(INITIAL_PANEL_STATE, (acts) =>
+    acts.pushRoute({ view: "work-list" }),
+  );
+  const q2 = after(q1, (acts) =>
+    acts.pushRoute({ view: "work-list" }, { replace: true }),
+  );
   assert.equal(q2.openingId, q1.openingId);
 });
 
 test("ReplaceErrors updates open errors list in place without advancing openingId or changing parent", () => {
   const menu = { view: "menu" };
-  const s1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: menu });
-  const s2 = reducePanel(s1, {
-    _tag: "Open",
-    route: { view: "errors", errors: [err(1), err(2)] },
-  });
-  const s3 = reducePanel(s2, { _tag: "ReplaceErrors", id: 1 });
+  const s1 = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute(menu));
+  const s2 = after(s1, (acts) =>
+    acts.pushRoute({ view: "errors", errors: [err(1), err(2)] }),
+  );
+  const s3 = after(s2, (acts) => acts.dropErrors(1));
   assert.equal(s3.trail[0], menu);
   assert.equal(s3.openingId, s2.openingId);
   assert.deepEqual(s3.trail[1].errors, [err(2)]);
 
-  const s4 = reducePanel(s3, { _tag: "ReplaceErrors", id: null });
+  const s4 = after(s3, (acts) => acts.dropErrors(null));
   assert.equal(s4.openingId, s2.openingId);
   assert.deepEqual(s4.trail[1].errors, []);
 
   // No-op when errors is not on top.
-  assert.equal(reducePanel(s1, { _tag: "ReplaceErrors", id: 1 }), s1);
+  assert.equal(
+    after(s1, (acts) => acts.dropErrors(1)),
+    s1,
+  );
+});
+
+test("Writing stands the row until it is done, and a fold on this page stays through views", () => {
+  const menu = (acts) => acts.pushRoute({ view: "menu" });
+  const writing = after(INITIAL_PANEL_STATE, (acts) => acts.standRow());
+  assert.equal(writing.restHere, "row");
+  for (const done of [menu, (acts) => acts.closeRoutes(), (acts) => acts.doneWriting()])
+    assert.equal(after(writing, done).restHere, null);
+
+  let aside = after(writing, (acts) => acts.restRoutes("mark", "mark"));
+  for (const act of [
+    menu,
+    (acts) => acts.closeRoutes(),
+    (acts) => acts.doneWriting(),
+  ]) {
+    aside = after(aside, act);
+    assert.equal(aside.restHere, "mark");
+  }
+  assert.equal(after(aside, (acts) => acts.standRow()).restHere, "row");
 });
 
 test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, and empty-trail identity invariants", () => {
   const threads = { view: "threads" };
-  let s = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: threads });
-  s = reducePanel(s, { _tag: "OpenThreadsSearch" });
-  s = reducePanel(s, { _tag: "SetQuery", query: "hello" });
-  s = reducePanel(s, { _tag: "ToggleFoldGroup", key: "resolved" });
-  s = reducePanel(s, { _tag: "Open", route: { view: "thread", thread: "t-1" } });
-  s = reducePanel(s, { _tag: "ToggleExpand" });
+  let s = after(INITIAL_PANEL_STATE, (acts) => acts.pushRoute(threads));
+  s = after(s, (acts) => acts.openThreadsSearch());
+  s = after(s, (acts) => acts.setQuery("hello"));
+  s = after(s, (acts) => acts.toggleUnfolded("resolved"));
+  s = after(s, (acts) => acts.pushRoute({ view: "thread", thread: "t-1" }));
+  s = after(s, (acts) => acts.toggleExpand());
   assert.equal(s.searching, true);
   assert.equal(s.threadExpanded, true);
   assert.equal(s.unfolded.has("resolved"), true);
 
   // Back from thread over Threads keeps searching and parent identity.
-  const backToThreads = reducePanel(s, { _tag: "Back" });
+  const backToThreads = after(s, (acts) => acts.popRoute());
   assert.equal(backToThreads.trail[0], threads);
   assert.equal(backToThreads.searching, true);
   assert.equal(backToThreads.threadExpanded, true);
 
   // Back from Threads empties trail and clears searching and threadExpanded.
-  const backEmpty = reducePanel(backToThreads, { _tag: "Back" });
+  const backEmpty = after(backToThreads, (acts) => acts.popRoute());
   assert.equal(backEmpty.trail.length, 0);
   assert.equal(backEmpty.searching, false);
   assert.equal(backEmpty.threadExpanded, false);
 
   // No-op Back/Close/ClearRow on an already-empty trail preserves the exact trail reference.
-  assert.equal(reducePanel(backEmpty, { _tag: "Back" }), backEmpty);
-  const closedAgain = reducePanel(backEmpty, { _tag: "Close" });
+  assert.equal(
+    after(backEmpty, (acts) => acts.popRoute()),
+    backEmpty,
+  );
+  const closedAgain = after(backEmpty, (acts) => acts.closeRoutes());
   assert.equal(closedAgain.trail, backEmpty.trail);
   assert.equal(closedAgain.unfolded.size, 0);
   assert.equal(closedAgain.openingId, backEmpty.openingId);
-  assert.equal(reducePanel(closedAgain, { _tag: "Close" }), closedAgain);
-  assert.equal(reducePanel(closedAgain, { _tag: "ClearRow" }), closedAgain);
+  assert.equal(
+    after(closedAgain, (acts) => acts.closeRoutes()),
+    closedAgain,
+  );
 
   // ClearRow preserves unfolded, while Close clears unfolded.
-  let openState = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "work-list" },
-  });
-  openState = reducePanel(openState, { _tag: "ToggleFoldGroup", key: "done:you" });
-  const cleared = reducePanel(openState, { _tag: "ClearRow" });
+  let openState = after(INITIAL_PANEL_STATE, (acts) =>
+    acts.pushRoute({ view: "work-list" }),
+  );
+  openState = after(openState, (acts) => acts.toggleUnfolded("done:you"));
+  const cleared = after(openState, (acts) => acts.standRow());
   assert.equal(cleared.trail.length, 0);
   assert.equal(cleared.unfolded.has("done:you"), true);
 
   // Opening a non-threads view clears searching; group routes distinguish groups in openingId.
-  const leavingThreads = reducePanel(s, { _tag: "Open", route: { view: "menu" } });
+  const leavingThreads = after(s, (acts) => acts.pushRoute({ view: "menu" }));
   assert.equal(leavingThreads.searching, false);
-  const gNav = reducePanel(leavingThreads, {
-    _tag: "Open",
-    route: { view: "group", group: { name: "navigate", label: "Navigate" } },
-  });
-  const gAnn = reducePanel(gNav, {
-    _tag: "Open",
-    route: { view: "group", group: { name: "annotate", label: "Annotations" } },
-    replace: true,
-  });
+  const gNav = after(leavingThreads, (acts) =>
+    acts.pushRoute({ view: "group", group: { name: "navigate", label: "Navigate" } }),
+  );
+  const gAnn = after(gNav, (acts) =>
+    acts.pushRoute(
+      { view: "group", group: { name: "annotate", label: "Annotations" } },
+      { replace: true },
+    ),
+  );
   assert.equal(gAnn.openingId, gNav.openingId + 1);
 
   // SetRest empties a non-empty trail, clears searching/threadExpanded, keeps unfolded,
   // clears fieldExpanded only for "mark", and preserves empty-trail identity.
-  let openExpanded = reducePanel(s, { _tag: "ToggleExpand" });
-  openExpanded = reducePanel(openExpanded, { _tag: "SetRest", rest: "row" });
+  let openExpanded = after(s, (acts) => acts.toggleExpand());
+  openExpanded = after(openExpanded, (acts) => acts.restRoutes("row", null));
   assert.equal(openExpanded.trail.length, 0);
   assert.equal(openExpanded.searching, false);
   assert.equal(openExpanded.threadExpanded, false);
   assert.equal(openExpanded.unfolded.has("resolved"), true);
   assert.equal(
-    reducePanel(openExpanded, { _tag: "SetRest", rest: "row" }).trail,
+    after(openExpanded, (acts) => acts.restRoutes("row", null)).trail,
     openExpanded.trail,
   );
 
-  const expandedField = reducePanel(INITIAL_PANEL_STATE, { _tag: "ToggleExpand" });
+  const expandedField = after(INITIAL_PANEL_STATE, (acts) => acts.toggleExpand());
   assert.equal(expandedField.fieldExpanded, true);
   assert.equal(
-    reducePanel(expandedField, { _tag: "SetRest", rest: "row" }).fieldExpanded,
+    after(expandedField, (acts) => acts.restRoutes("row")).fieldExpanded,
     true,
   );
   assert.equal(
-    reducePanel(expandedField, { _tag: "SetRest", rest: "mark" }).fieldExpanded,
+    after(expandedField, (acts) => acts.restRoutes("mark")).fieldExpanded,
     false,
   );
-  const clearedField = reducePanel(expandedField, { _tag: "ClearFieldExpanded" });
+  const clearedField = after(expandedField, (acts) => acts.clearFieldExpanded());
   assert.equal(clearedField.fieldExpanded, false);
-  assert.equal(reducePanel(clearedField, { _tag: "ClearFieldExpanded" }), clearedField);
+  assert.equal(
+    after(clearedField, (acts) => acts.clearFieldExpanded()),
+    clearedField,
+  );
 });
 
 test("unfolded allocates a fresh Set on change and SelectWorkListTab / OpenThreadsSearch behave cleanly", () => {
-  const s1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "ToggleFoldGroup",
-    key: "resolved",
-  });
+  const s1 = after(INITIAL_PANEL_STATE, (acts) => acts.toggleUnfolded("resolved"));
   assert.notEqual(s1.unfolded, INITIAL_PANEL_STATE.unfolded);
   assert.equal(s1.unfolded.has("resolved"), true);
 
-  const s2 = reducePanel(s1, { _tag: "ToggleFoldGroup", key: "resolved" });
+  const s2 = after(s1, (acts) => acts.toggleUnfolded("resolved"));
   assert.notEqual(s2.unfolded, s1.unfolded);
   assert.equal(s2.unfolded.has("resolved"), false);
 
-  const q1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "SelectWorkListTab",
-    tab: "agent",
-  });
+  const q1 = after(INITIAL_PANEL_STATE, (acts) => acts.selectWorkListTab("agent"));
   assert.equal(q1.workListTab, "agent");
-  assert.equal(reducePanel(q1, { _tag: "SelectWorkListTab", tab: "agent" }), q1);
+  assert.equal(
+    after(q1, (acts) => acts.selectWorkListTab("agent")),
+    q1,
+  );
 
-  const t1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "OpenThreadsSearch" });
-  const t2 = reducePanel(t1, { _tag: "SetQuery", query: "abc" });
+  const t1 = after(INITIAL_PANEL_STATE, (acts) => acts.openThreadsSearch());
+  const t2 = after(t1, (acts) => acts.setQuery("abc"));
   // Re-opening threads search while already searching keeps existing query.
-  assert.equal(reducePanel(t2, { _tag: "OpenThreadsSearch" }), t2);
-  const t3 = reducePanel(t2, { _tag: "CloseThreadsSearch" });
+  assert.equal(
+    after(t2, (acts) => acts.openThreadsSearch()),
+    t2,
+  );
+  const t3 = after(t2, (acts) => acts.closeThreadsSearch());
   assert.equal(t3.searching, false);
   assert.equal(t3.query, "");
-  assert.equal(reducePanel(t3, { _tag: "CloseThreadsSearch" }), t3);
+  assert.equal(
+    after(t3, (acts) => acts.closeThreadsSearch()),
+    t3,
+  );
 });
 
 test("queryEdit advances on each change to the query, including a change back to earlier words", () => {
   assert.equal(INITIAL_PANEL_STATE.queryEdit, 0);
-  const opened = reducePanel(INITIAL_PANEL_STATE, { _tag: "OpenThreadsSearch" });
+  const opened = after(INITIAL_PANEL_STATE, (acts) => acts.openThreadsSearch());
   // Opening search over an empty query changes no words, so the count holds.
   assert.equal(opened.queryEdit, 0);
-  const typed = reducePanel(opened, { _tag: "SetQuery", query: "room" });
+  const typed = after(opened, (acts) => acts.setQuery("room"));
   assert.equal(typed.queryEdit, 1);
-  assert.equal(reducePanel(typed, { _tag: "SetQuery", query: "room" }), typed);
-  const longer = reducePanel(typed, { _tag: "SetQuery", query: "rooms" });
-  const back = reducePanel(longer, { _tag: "SetQuery", query: "room" });
+  assert.equal(
+    after(typed, (acts) => acts.setQuery("room")),
+    typed,
+  );
+  const longer = after(typed, (acts) => acts.setQuery("rooms"));
+  const back = after(longer, (acts) => acts.setQuery("room"));
   assert.equal(back.query, typed.query);
   assert.equal(back.queryEdit, 3);
-  const closed = reducePanel(back, { _tag: "CloseThreadsSearch" });
+  const closed = after(back, (acts) => acts.closeThreadsSearch());
   assert.equal(closed.query, "");
   assert.equal(closed.queryEdit, 4);
   // Opening search over words left in the query clears them, which counts as a change.
-  const menuQuery = reducePanel(INITIAL_PANEL_STATE, { _tag: "SetQuery", query: "go" });
-  assert.equal(reducePanel(menuQuery, { _tag: "OpenThreadsSearch" }).queryEdit, 2);
+  const menuQuery = after(INITIAL_PANEL_STATE, (acts) => acts.setQuery("go"));
+  assert.equal(after(menuQuery, (acts) => acts.openThreadsSearch()).queryEdit, 2);
 });
 
 test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or Work-list tab transitions", () => {
-  // OfferUnread ignores a stale opening, holds once offered, and resets as the view's
+  // Next unread holds once offered, and resets as the view's
   // opening changes, a thread the reading puts there included.
   const t1 = composed(INITIAL_PANEL_STATE, primaryReading("t-1"));
   assert.equal(t1.unreadSeat, false);
-  assert.equal(reducePanel(t1, { _tag: "OfferUnread", opening: "0:t-1" }), t1);
-  const t2 = reducePanel(t1, { _tag: "OfferUnread", opening: t1.opening });
+  const t2 = after(t1, (acts) => acts.offerUnread());
   assert.equal(t2.unreadSeat, true);
-  assert.equal(reducePanel(t2, { _tag: "OfferUnread", opening: t2.opening }), t2);
+  assert.equal(
+    after(t2, (acts) => acts.offerUnread()),
+    t2,
+  );
   assert.equal(composed(t2, primaryReading("t-1")).unreadSeat, true);
   const tNext = composed(t2, primaryReading("t-2"));
   assert.equal(tNext.unreadSeat, false);
-  assert.equal(
-    reducePanel(tNext, { _tag: "OfferUnread", opening: t2.opening }),
-    tNext,
-    "an offer for the opening left behind is ignored",
-  );
 
   // openItem only writes while the Work-list view is on top, toggles/sets idempotently,
   // clears on Work-list tab switch, and resets when openingId advances.
-  assert.equal(reducePanel(t1, { _tag: "ToggleOpenItem", key: "item-1" }), t1);
-  assert.equal(reducePanel(t1, { _tag: "SetOpenItem", key: "item-1" }), t1);
-  const q1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "work-list" },
-  });
-  const q2 = reducePanel(q1, { _tag: "ToggleOpenItem", key: "item-1" });
+  assert.equal(
+    after(t1, (acts) => acts.toggleOpenItem("item-1")),
+    t1,
+  );
+  assert.equal(
+    after(t1, (acts) => acts.setOpenItem("item-1")),
+    t1,
+  );
+  const q1 = after(INITIAL_PANEL_STATE, (acts) =>
+    acts.pushRoute({ view: "work-list" }),
+  );
+  const q2 = after(q1, (acts) => acts.toggleOpenItem("item-1"));
   assert.equal(q2.openItem, "item-1");
-  assert.equal(reducePanel(q2, { _tag: "SetOpenItem", key: "item-1" }), q2);
   assert.equal(
-    reducePanel(q2, { _tag: "ToggleOpenItem", key: "item-1" }).openItem,
-    null,
+    after(q2, (acts) => acts.setOpenItem("item-1")),
+    q2,
   );
-  assert.equal(
-    reducePanel(q2, { _tag: "SelectWorkListTab", tab: "agent" }).openItem,
-    null,
-  );
-  assert.equal(reducePanel(q2, { _tag: "Close" }).openItem, null);
+  assert.equal(after(q2, (acts) => acts.toggleOpenItem("item-1")).openItem, null);
+  assert.equal(after(q2, (acts) => acts.selectWorkListTab("agent")).openItem, null);
+  assert.equal(after(q2, (acts) => acts.closeRoutes()).openItem, null);
 });
 
 test("createPanelStore backs state in documentRuntime.registry and keeps its trail through what leaves the views standing", () => {
@@ -325,29 +356,29 @@ test("createPanelStore backs state in documentRuntime.registry and keeps its tra
 
     // Non-trail writes (query, expand, workListTab, unfold) update the Atom and keep
     // the trail itself.
-    assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, true);
-    assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, false);
-    store.dispatch({ _tag: "ToggleExpand" });
-    store.dispatch({ _tag: "SelectWorkListTab", tab: "agent" });
-    store.dispatch({ _tag: "ToggleFoldGroup", key: "resolved" });
+    assert.equal(store.setQuery("find"), true);
+    assert.equal(store.setQuery("find"), false);
+    store.toggleExpand();
+    store.selectWorkListTab("agent");
+    store.toggleUnfolded("resolved");
     assert.equal(trail(), none);
     assert.equal(atomRuns, 4);
     assert.equal(runtime.registry.get(store.atom).query, "find");
     assert.equal(runtime.registry.get(store.atom).workListTab, "agent");
 
     // Opening a route updates the trail synchronously.
-    store.dispatch({ _tag: "Open", route: { view: "threads" } });
+    store.pushRoute({ view: "threads" });
     assert.equal(trail().length, 1);
 
     // Closing twice changes the trail once.
-    store.dispatch({ _tag: "Close" });
+    store.closeRoutes();
     const closed = trail();
     assert.equal(closed.length, 0);
-    assert.equal(store.dispatch({ _tag: "Close" }).changed, false);
+    assert.equal(store.closeRoutes(), false);
     assert.equal(trail(), closed);
 
     // Resetting the registry resets the Atom back to INITIAL_PANEL_STATE.
-    store.dispatch({ _tag: "Open", route: { view: "menu" } });
+    store.pushRoute({ view: "menu" });
     assert.equal(store.peek().trail.length, 1);
     runtime.registry.reset();
     assert.deepEqual(store.peek(), INITIAL_PANEL_STATE);
@@ -410,7 +441,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     assert.deepEqual(trail(), ["threads", "t-1"]);
     const first = store.peek().opening;
     heard.length = 0;
-    assert.equal(store.dispatch({ _tag: "Back" }).changed, true);
+    assert.equal(store.popRoute(), true);
     assert.deepEqual(trail(), ["threads"]);
     assert.deepEqual(heard, [["threads"]]);
     assert.deepEqual(let_go, ["t-1"]);
@@ -418,12 +449,12 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
 
     // Opened from Questions, it stands over Questions, keeping the list's route; an act
     // that leaves the trail as it was keeps the thread.
-    store.dispatch({ _tag: "Open", route: { view: "work-list" } });
+    store.pushRoute({ view: "work-list" });
     const workList = store.peek().trail[0];
     opens("t-2");
     assert.deepEqual(trail(), ["work-list", "t-2"]);
     assert.equal(store.peek().trail[0], workList);
-    store.dispatch({ _tag: "ToggleExpand" });
+    store.toggleExpand();
     assert.equal(store.peek().threadExpanded, true);
     assert.deepEqual(trail(), ["work-list", "t-2"]);
 
@@ -465,7 +496,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     });
     assert.ok(heard.every((heardTrail) => !heardTrail.length));
     // An act that changes no list leaves it closed.
-    store.dispatch({ _tag: "SelectWorkListTab", tab: "agent" });
+    store.selectWorkListTab("agent");
     assert.deepEqual(trail(), []);
     // A thread drawn on the page that the view never showed doesn't open it.
     runtime.registry.set(reading, {
@@ -480,7 +511,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
 
     // Next unread offered in one visit of a thread isn't offered in the next.
     opens("t-7");
-    store.dispatch({ _tag: "OfferUnread", opening: store.peek().opening });
+    store.offerUnread();
     assert.equal(store.peek().unreadSeat, true);
     opens("t-8");
     opens("t-7");
@@ -492,9 +523,9 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     opens("t-4");
     heard.length = 0;
     Atom.batch(() => {
-      store.dispatch({ _tag: "SetQuery", query: "" });
-      store.dispatch({ _tag: "SelectWorkListTab", tab: "user" });
-      store.dispatch({ _tag: "Open", route: { view: "work-list" } });
+      store.setQuery("");
+      store.selectWorkListTab("user");
+      store.pushRoute({ view: "work-list" });
       assert.deepEqual(trail(), ["work-list"]);
     });
     assert.deepEqual(trail(), ["work-list"]);
@@ -503,20 +534,17 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
 
     // The way back from a thread moved to the page lets the move finish, leaving the
     // thread open there, and returns to the list.
-    store.dispatch({ _tag: "Open", route: { view: "threads" } });
+    store.pushRoute({ view: "threads" });
     opens("t-6");
     movesToPage("t-6");
     const going = runtime.registry.get(reading).drawn;
-    store.dispatch({ _tag: "Back" });
+    store.popRoute();
     assert.deepEqual(trail(), ["threads"]);
     assert.equal(runtime.registry.get(reading).drawn, going);
 
     // A route carrying what its view shows keeps its own, as Errors does its errors.
-    store.dispatch({
-      _tag: "Open",
-      route: { view: "errors", errors: [{ id: 1 }, { id: 2 }] },
-    });
-    store.dispatch({ _tag: "ReplaceErrors", id: 1 });
+    store.pushRoute({ view: "errors", errors: [{ id: 1 }, { id: 2 }] });
+    store.dropErrors(1);
     assert.deepEqual(
       store
         .peek()

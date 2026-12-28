@@ -22,6 +22,7 @@ import {
   optionAttrs,
   PanelAge,
   PanelRowRef,
+  walkRow,
 } from "./panel-helpers.js";
 
 import { PanelEvents } from "./panel-events.js";
@@ -39,6 +40,7 @@ const DraftRowView = <Msg>(
   { key, context, said, about, gone, kind }: DraftRow,
   combobox: boolean,
   selected: boolean,
+  isStop: boolean,
 ) =>
   tooltip(
     h,
@@ -47,7 +49,7 @@ const DraftRowView = <Msg>(
       .attrs(pressAttributes("row", "lf-fp-draft"))
       .attrs(optionAttrs(combobox, selected))
       .on("mousedown", () => undefined, holdsSearch(combobox))
-      .attr("data-lf-walk-key", key)
+      .attrs(walkRow(key, isStop))
       .attr("data-lf-key", key)
       .attr("data-lf-draft", context)
       .on("click", PanelEvents.PressedDraft({ context }))
@@ -81,6 +83,7 @@ const ThreadRowView = <Msg>(
   { key, heading, unread, resolved, userTurn, status, age }: ThreadRow,
   combobox: boolean,
   selected: boolean,
+  isStop: boolean,
 ) =>
   tooltip(
     h,
@@ -89,7 +92,7 @@ const ThreadRowView = <Msg>(
       .attrs(pressAttributes("row", "lf-fp-thread"))
       .attrs(optionAttrs(combobox, selected))
       .on("mousedown", () => undefined, holdsSearch(combobox))
-      .attr("data-lf-walk-key", key)
+      .attrs(walkRow(key, isStop))
       .attr("data-lf-key", key)
       .attr("data-lf-unread", unread ? "" : undefined)
       .attr("data-lf-resolved", resolved ? "" : undefined)
@@ -155,7 +158,11 @@ export const threadsListView = <Msg>(
     searched,
     phase,
   }: ThreadsListProps,
-  { combobox = false, selectedKey = null as string | null } = {},
+  {
+    combobox = false,
+    selectedKey = null as string | null,
+    stop = null as string | null,
+  } = {},
 ) => {
   const inventoried = phase === "ready";
   const openGroups =
@@ -181,9 +188,21 @@ export const threadsListView = <Msg>(
       ]
     : [];
   const draftRow = (draft: DraftRow) =>
-    h.lazy(DraftRowView, draft, combobox, combobox && draft.key === selectedKey);
+    h.lazy(
+      DraftRowView,
+      draft,
+      combobox,
+      combobox && draft.key === selectedKey,
+      draft.key === stop,
+    );
   const threadRow = (row: ThreadRow, asOption = combobox) =>
-    h.lazy(ThreadRowView, row, asOption, asOption && row.key === selectedKey);
+    h.lazy(
+      ThreadRowView,
+      row,
+      asOption,
+      asOption && row.key === selectedKey,
+      row.key === stop,
+    );
   const emptyEl =
     open.length || (searched && drafts.length) || !inventoried
       ? null
@@ -229,6 +248,7 @@ export const threadsListView = <Msg>(
               resolvedGroups,
               (row) => threadRow(row, false),
               (key) => PanelEvents.ToggledGroup({ key }),
+              { stop },
             ),
           )
       : null,

@@ -9,6 +9,7 @@ import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
+import type * as WidgetTrips from "../../../in_page/widget_trips.ts";
 import {
   openPanelThread,
   selectionField,
@@ -22,6 +23,7 @@ import { readMark } from "../../harness/rings.ts";
 import {
   execLeaf,
   leafPage,
+  patchManifest,
   runLeaf,
   type ServedPage,
   type ServeFixture,
@@ -41,6 +43,7 @@ import {
   scrollSettled,
   select,
   sending,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -60,6 +63,7 @@ const anchorsInPage = inPage<typeof Anchors>("tests/in_page/anchors.js");
 const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
+const widgetTrips = inPage<typeof WidgetTrips>("tests/in_page/widget_trips.js");
 
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 
@@ -92,17 +96,6 @@ const serveCommentedLongDiff = (serve: ServeFixture, tail = "") =>
       },
     ],
   });
-
-async function patchManifest(
-  patch: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ files: Array<Record<string, unknown>> }> {
-  return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
-      input: patch,
-    }),
-  ) as { files: Array<Record<string, unknown>> };
-}
 
 const setPatch = async (
   served: ServedPage,
@@ -1039,6 +1032,31 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
   expect(await readCmpCells()).toEqual(["1", "2"]);
 });
 
+test("hidden lines open above a patch whose other hunks were left out", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_LINE_DIFF_PAGE);
+  // The hunks left out added a line above the first shown and took one after it, so
+  // the two sides count a different number of lines hidden above it.
+  const line = (n: number) => `value_${n} = ${n}`;
+  const hunk = (at: number, from: number) =>
+    `@@ -${at},3 +${from},3 @@\n ${line(at)}\n-${line(at + 1)}\n+changed_${at}\n ${line(at + 2)}\n`;
+  await served.setData("review-patch", {
+    files: [
+      {
+        path: "app.py",
+        before: Array.from({ length: 60 }, (_, n) => `${line(n + 1)}\n`).join(""),
+        patch: `diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n${hunk(10, 11)}${hunk(40, 40)}`,
+      },
+    ],
+  });
+  await openPage(page, served.url);
+  await waitDiffsRendered(page);
+  await page.locator('[data-lf-gap="before:10"] [data-lf-expand="both"]').click();
+  await expect(page.locator("lf-diff [data-line]", { hasText: line(5) })).toBeVisible();
+});
+
 test("inline diff lines and files can start comments", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
@@ -1113,6 +1131,7 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
   const search = diff.locator(".lf-diff-search input");
   const progress = diff.locator(".lf-diff-progress");
   const rows = diff.locator(".lf-diff-file:not([hidden])");
+  const foot = () => diff.evaluate((host) => host.getBoundingClientRect().bottom);
   const readGeometry = () =>
     diff.evaluate((host) =>
       Object.fromEntries(
@@ -1136,6 +1155,7 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
       await search.scrollIntoViewIfNeeded();
       await rendered(page);
       const before = await readGeometry();
+      const footBefore = await foot();
       for (const [query, matches] of [
         ["file-0.py", 1],
         ["no-such-file", 0],
@@ -1149,7 +1169,16 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
         await rendered(page);
         expect(await readGeometry()).toEqual(before);
         await expect(search).toBeFocused();
+        // What follows the diff isn't pulled up into the window as rows go.
+        expect(await foot()).toBeGreaterThanOrEqual(Math.min(footBefore, 844));
       }
+      await search.fill("file-0.py");
+      await diff.getByRole("button", { name: /^Clear/ }).click();
+      await expect(search).toHaveValue("");
+      await expect(search).toBeFocused();
+      await expect(rows).toHaveCount(total);
+      expect(await readGeometry()).toEqual(before);
+      expect(await foot()).toBe(footBefore);
     }
   }
 
@@ -2634,44 +2663,43 @@ test("a press in a file conversation lands where it aims", async ({ page, serve 
   await pressResolve();
 });
 
-test(
-  "a line a link named stays marked until the reader acts",
-  ALL_ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      LONG_LINE_DIFF_PAGE.replace(
-        "<h1 id='t'>Review</h1>",
-        "<h1 id='t'>Review</h1><p id='p'><a id='go' href='#patch:[\"long.py\",\"source\",\"new\",42]'>line 42</a></p>",
-      ),
-    );
-    await served.setData("review-patch", LONG_ADDED_FILE);
-    await openPage(page, served.url);
+test("a line a link named stays marked until the reader acts", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    LONG_LINE_DIFF_PAGE.replace(
+      "<h1 id='t'>Review</h1>",
+      "<h1 id='t'>Review</h1><p id='p'><a id='go' href='#patch:[\"long.py\",\"source\",\"new\",42]'>line 42</a></p>",
+    ),
+  );
+  await served.setData("review-patch", LONG_ADDED_FILE);
+  await openPage(page, served.url);
 
-    const line = page.locator("lf-diff [data-line]", { hasText: "value_42 " });
-    const readGround = (loc: Locator) =>
-      loc.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const plain = await readGround(line);
-    await page.locator("#go").click();
-    await expect(line).toBeFocused();
-    await expect(line).toBeInViewport({ ratio: 1 });
-    const handle = (await line.elementHandle())!;
-    try {
-      await page.waitForFunction((el) => el.getAnimations().length === 0, handle);
-    } finally {
-      await handle.dispose();
-    }
-    expect(await readGround(line)).not.toBe(plain);
+  const line = page.locator("lf-diff [data-line]", { hasText: "value_42 " });
+  const readGround = (loc: Locator) =>
+    loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const plain = await readGround(line);
+  await page.locator("#go").click();
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport({ ratio: 1 });
+  const handle = (await line.elementHandle())!;
+  try {
+    await page.waitForFunction((el) => el.getAnimations().length === 0, handle);
+  } finally {
+    await handle.dispose();
+  }
+  expect(await readGround(line)).not.toBe(plain);
 
-    await page.mouse.wheel(0, 60);
-    await scrollSettled(page);
-    expect(await readGround(line)).not.toBe(plain);
+  await page.mouse.wheel(0, 60);
+  await scrollSettled(page);
+  expect(await readGround(line)).not.toBe(plain);
 
-    const other = page.locator("lf-diff [data-line]", { hasText: "value_50 " });
-    expect(await readGround(other)).toBe(plain);
-    await other.click();
-    await expect(line).toHaveCSS("background-color", plain);
-  },
-);
+  const other = page.locator("lf-diff [data-line]", { hasText: "value_50 " });
+  expect(await readGround(other)).toBe(plain);
+  await other.click();
+  await expect(line).toHaveCSS("background-color", plain);
+});
 
 test("a diff in a pane pins the file name at the pane top and lands below it", async ({
   page,
@@ -3616,3 +3644,190 @@ for (const source of ["push-1", "push-2"])
     ).toHaveCount(2);
     await expect(seats).toHaveCount(4);
   });
+
+test("hidden lines expand, persist, and reveal in a hydrated diff", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const lineAt = (scope: Page | Locator, n: number) =>
+    scope.locator(`[data-lf-datum-label="app.py · old line ${n} · new line ${n}"]`);
+  const threadOn25 = (scope: Page | Locator) =>
+    scope.locator('[aria-label="Thread on app.py · old line 25 · new line 25"]');
+  const before = Array.from(
+    { length: 65 },
+    (_, i) => `line_${i + 1} = ${i + 1}\n`,
+  ).join("");
+  const patchApp =
+    "diff --git a/app.py b/app.py\n" +
+    "--- a/app.py\n" +
+    "+++ b/app.py\n" +
+    "@@ -6,7 +6,7 @@\n" +
+    " line_6 = 6\n" +
+    " line_7 = 7\n" +
+    " line_8 = 8\n" +
+    "-line_9 = 9\n" +
+    "+line_9 = 900\n" +
+    " line_10 = 10\n" +
+    " line_11 = 11\n" +
+    " line_12 = 12\n" +
+    "@@ -54,7 +54,7 @@\n" +
+    " line_54 = 54\n" +
+    " line_55 = 55\n" +
+    " line_56 = 56\n" +
+    "-line_57 = 57\n" +
+    "+line_57 = 5700\n" +
+    " line_58 = 58\n" +
+    " line_59 = 59\n" +
+    " line_60 = 60\n";
+  // Simulates a patch whose preimage cannot apply cleanly (e.g. `git diff -w` or
+  // textconv): the valid patch must still render its hunks without refusing the file.
+  const patchWhitespace =
+    "diff --git a/ws.py b/ws.py\n" +
+    "--- a/ws.py\n" +
+    "+++ b/ws.py\n" +
+    "@@ -1,2 +1,2 @@\n" +
+    " keep\n" +
+    "-old\n" +
+    "+new\n";
+  const served = await serve(
+    leafPage(
+      "Hidden lines",
+      '<h1>Review</h1><lf-diff id="patch" source="review-patch">' +
+        '<lf-diff-note id="tail-note" file="app.py" side="new" at="64">' +
+        "Explains line 64 outside the initial hunks.</lf-diff-note>" +
+        "</lf-diff>",
+    ),
+  );
+  await served.setData("review-patch", {
+    files: [
+      { path: "app.py", patch: patchApp, before },
+      { path: "ws.py", patch: patchWhitespace, before: "keep   \nold\n" },
+    ],
+  });
+  await openPage(page, served.url);
+
+  const diff = page.locator("#patch");
+  const appFile = diff.locator('.lf-diff-file[data-lf-path="app.py"]');
+  const wsFile = diff.locator('.lf-diff-file[data-lf-path="ws.py"]');
+  await expect(wsFile.locator(".lf-error")).toHaveCount(0);
+  await expect(wsFile.locator("[data-line]")).toHaveCount(3);
+  await expect(wsFile.locator(".lf-diff-expand")).toHaveCount(0);
+
+  // Authored note on line 64 auto-expanded the trailing gap and reads under line 64.
+  await expect(lineAt(appFile, 64)).toBeVisible();
+  expect(
+    await page
+      .locator("#tail-note")
+      .evaluate(
+        (note) =>
+          note.parentElement?.previousElementSibling?.querySelector<HTMLElement>(
+            "[data-lf-datum]",
+          )?.dataset["lfDatumLabel"] ?? null,
+      ),
+  ).toBe("app.py · old line 64 · new line 64");
+
+  // Leading 5-line gap offers Show all alone; middle 41-line gap offers chunked actions.
+  const seps = appFile.locator("[data-separator]");
+  await expect(seps).toHaveCount(2);
+  await expect(seps.nth(0).locator(".lf-diff-separator-count")).toHaveText(
+    "5 more lines",
+  );
+  await expect(seps.nth(0).locator(".lf-diff-expand")).toHaveText(["Show all"]);
+  await expect(seps.nth(1).locator(".lf-diff-separator-count")).toHaveText(
+    "41 more lines",
+  );
+  await expect(seps.nth(1).locator(".lf-diff-expand")).toHaveText([
+    "Show 20 ↓",
+    "Show 20 ↑",
+    "Show all",
+  ]);
+
+  // Keyboard-drive expansion via Tab: "Show 20 ↓" (Pierre's `up` = grow downward from
+  // the upper hunk) leaves 21 lines, Tab onto "Show 20 ↑" (Pierre's `down` = grow
+  // upward from the lower hunk) drops to 1 line and switches to "Show all" alone
+  // (handing focus to "Show all" rather than dropping to body), and Enter on "Show all"
+  // closes the separator and focuses line 33.
+  await tabOnto(seps.nth(1).locator('[data-lf-expand="up"]'));
+  await page.keyboard.press("Enter");
+  await expect(lineAt(appFile, 25)).toBeVisible();
+  await expect(seps.nth(1).locator(".lf-diff-separator-count")).toHaveText(
+    "21 more lines",
+  );
+  await tabOnto(seps.nth(1).locator('[data-lf-expand="down"]'));
+  await page.keyboard.press("Enter");
+  await expect(seps.nth(1).locator(".lf-diff-separator-count")).toHaveText(
+    "1 more line",
+  );
+  await expect(seps.nth(1).locator(".lf-diff-expand")).toHaveText(["Show all"]);
+  await expect(seps.nth(1).locator('[data-lf-expand="both"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(seps).toHaveCount(1);
+  const line33 = lineAt(appFile, 33);
+  await expect(line33).toBeVisible();
+  await expect(line33).toBeFocused();
+
+  // `]` steps only across original hunk heads (6 and 54), not expanded lines.
+  await tabOnto(appFile.locator("summary"));
+  await page.keyboard.press("]");
+  await expect(lineAt(appFile, 6)).toBeFocused();
+  await page.keyboard.press("]");
+  await expect(lineAt(appFile, 54)).toBeFocused();
+
+  // Comment on an expanded line and verify reload restores expansion + inline thread.
+  const line25 = lineAt(appFile, 25);
+  await line25.hover();
+  await appFile
+    .locator("[aria-label='Comment on app.py · old and new line 25 25']")
+    .click();
+  await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
+  await writeField(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+    "Note on expanded line 25",
+  );
+  await sending(page, "expanded line comment", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  await expect(threadOn25(appFile)).toContainText("Note on expanded line 25");
+
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(lineAt(page, 25)).toBeVisible();
+  await expect(threadOn25(page)).toContainText("Note on expanded line 25");
+
+  // Fresh tab (no saved expansion): the thread on line 25 auto-expands its gap and
+  // seats inline, while the unthreaded leading gap stays collapsed until a trip to it.
+  const fresh = await openPage(await browser.newPage(), served.url);
+  await expect(lineAt(fresh, 25)).toBeVisible();
+  const seat = threadOn25(fresh);
+  await expect(seat).toContainText("Note on expanded line 25");
+  await expect(lineAt(fresh, 2)).toHaveCount(0);
+
+  // Resolving that thread remotely while the user is typing in its reply box keeps the
+  // auto-expanded line, its inline seat, and the focused reply editor intact.
+  const reply = seat.locator("leaf-text").first();
+  await reply.click();
+  await writeField(reply, "Still typing on line 25");
+  const threadId = await seat
+    .locator(".lf-page-thread")
+    .first()
+    .getAttribute("data-lf-thread");
+  expect(threadId).toBeTruthy();
+  served.appendEvent({
+    kind: "resolve",
+    author: "agent",
+    agent: "Codex",
+    thread: threadId,
+  });
+  await told(fresh);
+  await expect(lineAt(fresh, 25)).toBeVisible();
+  await expect(seat).toBeVisible();
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", "Still typing on line 25");
+
+  const line = lineKey("app.py", "new", "line_2 = 2");
+  expect(
+    (await widgetTrips.call("askDrawing", fresh, "patch", line, [line])).drawn,
+  ).toEqual([line]);
+  await expect(lineAt(fresh, 2)).toBeVisible();
+});

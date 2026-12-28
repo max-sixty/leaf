@@ -43,14 +43,13 @@
      and `Navigate`) agree with the panel badge and Questions. `user` and `places` are
      among the names threads.ts's header keeps public for a package that draws its own
      markers.
-   A region's reading also says whether its markup asks the user something (`asks`): it
-   holds a widget declaring `awaits`, in the page or in a message's markup, whatever the
-   inventory says of its question. Once withdrawn, the question stands in no region; a
-   side list's row keeps room for the answer still.
+   A region's reading also says whether its markup asks the user something (`asks`): its
+   Source holds a widget declaring `awaits`, which a widget can read before the first
+   reading lists the question. It searches that Source as it is asked.
    Which part of the page holds a widget is what the author's markup settles, so the
-   page's widgets, Questions rows and asking widgets are filed under each Source element
-   above them, once for the page's Source, inventory, work lists, captured widgets and,
-   for a row about a thread, placement (`filedOnPage`, `askingOnPage`). So a widget that
+   page's widgets and Questions rows are filed under each Source element above them,
+   once for the page's Source, inventory, work lists and, for a row about a thread,
+   placement (`filedOnPage`). So a widget that
    reads every panel or card of its own pays one climb per item for the page, a region's
    reading costs a lookup, no region's elements are searched (a panel holding a
    96,000-line text document has about 97,000), and nothing is read back from the page: a
@@ -66,11 +65,11 @@
    It reads every placed question, and also falls back to a question's unique context. */
 import { questionFor, workGroups, workResult, workStatus } from "../work-list-work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
+import { registry } from "../../state/registry.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  sourceKeysOf,
-  sourceParentsOf,
+  sourceHolds,
   type SourceElement,
 } from "../../state/page-source.js";
 import {
@@ -79,14 +78,12 @@ import {
   type CurrentWorkListItem,
 } from "../../state/work-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
-import { runtimeAtoms } from "../../state/context.js";
 import { seatedThreadsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
 import {
   filedForRegions,
-  hasRegion,
   lookupRegion,
   nodeInRegion,
   type RegionFiling,
@@ -193,13 +190,18 @@ export function readWork(
       }
       return (places = scoped);
     },
-    // Read when asked, so a widget that doesn't ask doesn't draw again as the captured
-    // widgets change.
     get asks() {
-      return asks(get, region, key);
+      const source =
+        typeof key === "string" ? readPageSourceIndex(get).byId.get(key) : key;
+      return Boolean(source && asksIn(source));
     },
   };
 }
+
+// Whether `source` is a widget that asks the user something, or holds one.
+const asksIn = ({ tag, attrs, children }: SourceElement): boolean =>
+  Boolean(attrs.id && registry[tag]?.awaits) ||
+  children.some((child) => typeof child !== "string" && asksIn(child));
 
 const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 
@@ -266,10 +268,8 @@ export const subjectPlace = (subject: ServedSubject, get?: AtomRead) =>
 // Questions here also keeps its rows' questions in order (`rows`) and those a message's
 // widget stands for (`inMessages`), so a region's reading walks Questions no further.
 const filedOnPage = Atom.make((get) => {
-  const sourceIndex = readPageSourceIndex(get);
-  const sourceParents = sourceParentsOf(sourceIndex);
-  const sourceOf = (id: string) =>
-    (sourceIndex.get(id) as SourceElement | undefined) ?? null;
+  const { byId, parents: sourceParents } = readPageSourceIndex(get);
+  const sourceOf = (id: string) => byId.get(id) ?? null;
   const widgets = filedForRegions(
     get(workAtom).liveWidgets.onPage,
     () => null,
@@ -342,10 +342,8 @@ const regionKey = (
   if (!source) return null;
   const index = readSourceIndex(get, source.scope ?? PAGE_OUTPUT_SCOPE);
   return (
-    sourceKeysOf(index).get(source.key) ??
-    (source.attrs.id
-      ? (index.get(source.attrs.id) as SourceElement | undefined)
-      : undefined) ??
+    index.byKey.get(source.key) ??
+    (source.attrs.id ? index.byId.get(source.attrs.id) : undefined) ??
     source
   );
 };
@@ -370,60 +368,33 @@ function heldUnder<T>(
 // `seatedThreadsAtom`): which threads stand there is state, and where the page draws
 // their widgets is read when asked (`messageElementIn`). A region read where it stands
 // holds the widgets the page draws under it now.
-function drawnInMessages<T>(
+function drawnInMessages(
   get: AtomRead,
-  items: readonly T[],
-  ids: {
-    widget: (item: T) => string;
-    message: (item: T) => { thread: string; message: string } | null;
-  },
+  items: readonly (Question | Task)[],
   region: ThreadRegion,
   key: SourceElement | string | null,
-): T[] {
+): (Question | Task)[] {
   if (!items.length) return [];
   if (key === null)
-    return items.filter((item) => messageElementIn(ids.widget(item), region));
-  const inSource = (
-    index: ReadonlyMap<string, unknown>,
-    id: string | undefined,
-  ): boolean => {
-    const parents = sourceParentsOf(index);
-    for (
-      let at = id ? (index.get(id) as SourceElement | undefined) : undefined;
-      at;
-      at = parents.get(at)
-    )
-      if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
-    return false;
-  };
+    return items.filter((item) => messageElementIn(item.source.id, region));
   const scope = typeof key === "string" ? undefined : key.scope;
   if (scope?.kind === "message") {
     const index = readSourceIndex(get, scope);
     return items.filter(
       (item) =>
-        ids.message(item)?.message === scope.message &&
-        inSource(index, ids.widget(item)),
+        item.message === scope.message && sourceHolds(index, key, item.source.id),
     );
   }
   const seated = get(seatedThreadsAtom);
   const threads = get(threadStateAtom);
   const page = readPageSourceIndex(get);
   return items.filter((item) => {
-    const thread = threadNamed(ids.message(item)?.thread ?? "", threads);
+    const thread = threadNamed(item.thread ?? "", threads);
     return Boolean(
-      thread &&
-      seated.has(thread.id) &&
-      inSource(page, thread.anchor?.element ?? undefined),
+      thread && seated.has(thread.id) && sourceHolds(page, key, thread.anchor?.element),
     );
   });
 }
-const WIDGET = {
-  widget: (item: Question | Task) => item.source.id,
-  message: (item: Question | Task) =>
-    item.thread !== null && item.message !== null
-      ? { thread: item.thread, message: item.message }
-      : null,
-};
 
 const regionNode = (region: ThreadRegion): Element | Document | null => {
   if (typeof region === "string") return elementById(region);
@@ -470,7 +441,7 @@ function userBy(
     rows,
     (item) => threadPlaces.get(item.id) ?? onPagePlace(item),
   );
-  const drawn = drawnInMessages(get, inMessages, WIDGET, region, key);
+  const drawn = drawnInMessages(get, inMessages, region, key);
   if (!drawn.length) return { items: onPage, inMessages: NO_ITEMS };
   const held = new Set<Question | Task>([...onPage, ...drawn]);
   return {
@@ -495,47 +466,8 @@ function heldBy(
     liveWidgets.onPage,
     questionSource,
   );
-  const inMessages = drawnInMessages(get, liveWidgets.inMessages, WIDGET, region, key);
+  const inMessages = drawnInMessages(get, liveWidgets.inMessages, region, key);
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages]);
   return all.filter((item) => held.has(item));
 }
-
-// The ids of the captured widgets that declare `awaits`, of the page's markup and of
-// messages', as the fold reads them once for every region (state/semantic-application.js,
-// `askingWidgets`).
-const askingAtom = selectPart((root) => root.effective.asking).atom;
-const askingOnPage = Atom.make((get) => {
-  const sourceIndex = readPageSourceIndex(get);
-  return filedForRegions(
-    get(askingAtom).onPage,
-    () => null,
-    (id) => (sourceIndex.get(id) as SourceElement | undefined) ?? null,
-    sourceParentsOf(sourceIndex),
-  );
-}).pipe(Atom.keepAlive);
-
-// Whether `region`'s markup holds a widget that asks the user something.
-const asks = (
-  get: AtomRead,
-  region: ThreadRegion,
-  key: SourceElement | string | null,
-) => {
-  const { onPage, inMessages } = get(askingAtom);
-  const held =
-    key !== null
-      ? hasRegion(get(askingOnPage), key)
-      : onPage.some((id) => nodeInRegion(elementById(id), region));
-  if (held) return true;
-  const { descriptors } = get(runtimeAtoms.document);
-  const message = (id: string) => {
-    const { document } = descriptors.get(id) ?? {};
-    return document?.kind === "thread" && document.thread && document.message
-      ? { thread: document.thread, message: document.message }
-      : null;
-  };
-  return (
-    drawnInMessages(get, inMessages, { widget: (id) => id, message }, region, key)
-      .length > 0
-  );
-};

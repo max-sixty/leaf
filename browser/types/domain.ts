@@ -95,7 +95,7 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,
  * and each resolution. */
 export type ThreadGesture = LocalMessage | LocalEdit | Resolution;
-/** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
+/** A message as a served thread holds it (`ServedMessage` in `served-state.ts`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
  * this tab has not sent yet, which has no `seq`, and `withdrawing` marks one this tab
  * is taking back, until the log answers. */
@@ -169,20 +169,11 @@ export interface ProjectionEntry {
   rank?: string | null;
   inForce?: boolean;
   scope?: string;
-  terminal?: boolean;
   localOrder?: number;
-}
-// A widget event or undo in the log, at the coordinate its view classifies it at, an
-// undo at its target's, or null (`logCoverage` in `state/semantic-application.js`).
-export interface Coverage {
-  event: Event;
-  coordinate: readonly string[] | null;
 }
 export interface ProjectionInput {
   entries?: readonly ProjectionEntry[];
-  actionIds?: string[];
   desiredIds?: string[];
-  coverage?: readonly Coverage[];
   pendingEntries?: readonly ProjectionEntry[];
   undone?: ReadonlyMap<string, unknown>;
 }
@@ -242,22 +233,8 @@ type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
  * back the action in force, on each unit of a verb that holds a state for each. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
 
-export type ClassifiedEntry =
-  | ProjectionEntry
-  | {
-      e: Event;
-      terminal: boolean;
-      coordinate?: never;
-      inForce?: never;
-      localOrder?: never;
-      unit?: never;
-      spec?: never;
-      value?: never;
-      restated?: never;
-    };
 export interface Projection {
-  actions: ReadonlyMap<string, ProjectionEntry>;
   desired: ReadonlyMap<string, ProjectionEntry>;
-  classified: ReadonlyMap<string, ClassifiedEntry>;
+  classified: ReadonlyMap<string, ProjectionEntry>;
   pendingWithdrawals: ReadonlyMap<string, ProjectionEntry>;
 }

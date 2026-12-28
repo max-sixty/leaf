@@ -16,6 +16,7 @@ import {
   FileSystem,
   Option,
   Path,
+  type PlatformError,
   Predicate,
   Schema,
   Scope,
@@ -24,10 +25,11 @@ import {
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
-import { findOnPath, readEnv } from "../../platform/util";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
+import { findOnPath, readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,
@@ -36,7 +38,7 @@ import {
   parseAwareInstant,
   type SessionOwner,
 } from "../schemas";
-import type { SessionsService } from "../sessions";
+import { readClaims, type SessionsService } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -333,10 +335,29 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ),
         );
 
+    // Antigravity gives its address to the agent's commands and not to hooks. So the first
+    // prompt after a restart, when the session's record still names the old process, asks
+    // the agent for a command that records the new one.
+    const askForEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const last = (yield* sessions.readLifecycle(sessionId))?.owner;
+        if (last?.kind !== "antigravity" || last.pid === pid) return;
+        const [held] = yield* readClaims(home, sessionId).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
+        if (held === undefined) return;
+        yield* sessions.queueLines(sessionId, [
+          "Leaf: Antigravity has restarted since you last ran `leaf`, so a comment can't " +
+            `wake you while you are idle. Run \`leaf server start ${held.claim.page}\` ` +
+            "once, which mends that.",
+        ]);
+      }).pipe(Effect.ignore);
+
     const recordEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
         const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
-        if (address === undefined) return;
+        if (address === undefined) return yield* askForEndpoint(sessionId, pid);
         const token = (yield* readEnv("ANTIGRAVITY_CSRF_TOKEN")) ?? "";
         const exe = yield* readEnv("ANTIGRAVITY_AGENTAPI_EXE");
         const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
@@ -403,11 +424,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const busyTurn = (
       sessionId: string,
       fallbackUpdated: string | null | undefined,
-    ): Effect.Effect<LiveTurn | null> =>
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
-        const record = yield* sessions
-          .readLifecycle(sessionId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const record = yield* sessions.readLifecycle(sessionId);
         const opened =
           record !== null && record.turn.kind !== "unstarted"
             ? record.turn.openedAt
@@ -435,7 +457,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       return { state: "idle", since: updated };
     };
 
-    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (
+      harness: HarnessInstance,
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
@@ -641,7 +668,8 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           reason === "model_stop"
         ) {
           hookEventName = "Stop";
-          stopHookActive = Boolean(payload.continuationActive);
+          // Its guide names `continuationActive` for this, which stays false (1.5.25).
+          stopHookActive = (payload.executionNum ?? 0) > 0;
         } else {
           hookEventName = "Interrupt";
         }

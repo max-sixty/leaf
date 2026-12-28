@@ -8,7 +8,8 @@
  * releasing held thread news once per press. `release` separately releases the widget's
  * held sidebar lists when the user clicks "Show updated lists" or submits a new
  * conversation. The conversation box keeps its draft in a child so typing leaves the index
- * and reader alone. The page's theme.css styles what the view draws. */
+ * and reader alone, and a refused conversation's words come back ahead of anything typed
+ * in the box since. The page's theme.css styles what the view draws. */
 import {
   Atom,
   Command,
@@ -70,7 +71,7 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
 const ConversationBoxMessage = UiSchema.TaggedEnum({
   TypedConversation: { text: Schema.String },
   SubmittedConversation: { text: Schema.String },
-  RefusedConversation: { text: Schema.String, edit: Schema.Number },
+  RefusedConversation: { text: Schema.String },
 });
 
 const ConversationBoxEvent = UiSchema.TaggedEnum({
@@ -79,17 +80,15 @@ const ConversationBoxEvent = UiSchema.TaggedEnum({
 
 export const ConversationBox = Html.component({
   name: "ConversationBox",
-  model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
+  model: Schema.Struct({ draft: Schema.String }),
   message: ConversationBoxMessage,
   events: ConversationBoxEvent,
 }).make({
-  init: () => ({ draft: "", edit: 0 }),
+  init: () => ({ draft: "" }),
   update: {
-    TypedConversation: ($, { text }) =>
-      $.evolve({ draft: text, edit: $.model.edit + 1 }),
+    TypedConversation: ($, { text }) => $.evolve({ draft: text }),
     SubmittedConversation: ($, { text }) => {
       if (!text) return $.emit(ConversationBoxEvent.Submitted());
-      const { edit } = $.model;
       return $.evolve({ draft: "" })
         .emit(ConversationBoxEvent.Submitted())
         .run(
@@ -97,13 +96,14 @@ export const ConversationBox = Html.component({
             Command.map((delivery) =>
               delivery === "admitted"
                 ? Component.noop
-                : ConversationBoxMessage.RefusedConversation({ text, edit }),
+                : ConversationBoxMessage.RefusedConversation({ text }),
             ),
           ),
         );
     },
-    RefusedConversation: ($, { text, edit }) =>
-      $.model.edit === edit && !$.model.draft ? $.evolve({ draft: text }) : $,
+    // The box is single-line, so a space joins the refused words to the new ones.
+    RefusedConversation: ($, { text }) =>
+      $.evolve({ draft: $.model.draft ? `${text} ${$.model.draft}` : text }),
   },
   view: (h, { draft }) =>
     h.form

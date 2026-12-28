@@ -7,24 +7,24 @@ import re
 import subprocess
 from pathlib import Path
 
-from interact_support import append_event
+import click
+import pytest
 
 from leaf_dev import ROOT
-from leaf_dev.page_fixtures import copy_page_logs
+from leaf_dev.page_fixtures import admit_events, copy_page_logs
 from leaf_dev.page_io import (
     IDENTITY_VARIABLES,
     OBSERVATIONS_ARCHIVE_DIR,
     append_observations,
-    hold_wait_lease,
     launcher,
     now_iso,
-    page_claim,
+    read_events,
     read_observations,
     run_server_bridge,
     take_session_lane,
-    turn_closed,
-    turn_open,
 )
+
+from .._support import append_event
 
 
 def test_identity_variables_match_server_env():
@@ -127,97 +127,6 @@ def _init_stamped_page(page: Path, env: dict[str, str]) -> None:
     _run_leaf("page", "stamp", str(page), "--text", "Draft", env=env)
 
 
-def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
-    """`page_claim` resolves the server's 64-char claim key and `@70` turn state."""
-    state_root = tmp_path / "state"
-    state_home = state_root / "leaf"
-    session_id = "claim-regression-session"
-    env = _clean_leaf_env(
-        state_root,
-        CLAUDE_CODE_SESSION_ID=session_id,
-        CLAUDE_PID=str(os.getpid()),
-    )
-    page = tmp_path / "page"
-    _init_stamped_page(page, env)
-    _run_leaf("page", "claim", str(page), env=env)
-
-    claim = page_claim(page, state_home=state_home)
-    assert claim is not None
-    assert claim["id"] == session_id
-    assert claim["page"] == str(page.resolve())
-    assert isinstance(claim["turn"], str)
-    assert turn_open(claim)
-    assert not turn_closed(claim)
-
-    _run_leaf(
-        "hook",
-        "--harness",
-        "claude-code",
-        env=env,
-        input_text=json.dumps({"hook_event_name": "Stop", "session_id": session_id}),
-    )
-    closed = page_claim(page, state_home=state_home)
-    assert closed is not None
-    assert not turn_open(closed)
-    assert turn_closed(closed)
-
-    _run_leaf(
-        "hook",
-        "--harness",
-        "claude-code",
-        env=env,
-        input_text=json.dumps(
-            {"hook_event_name": "UserPromptSubmit", "session_id": session_id}
-        ),
-    )
-    reopened = page_claim(page, state_home=state_home)
-    assert reopened is not None
-    assert isinstance(reopened["turn"], str)
-    assert reopened["turn"] != claim["turn"]
-    assert turn_open(reopened)
-    assert not turn_closed(reopened)
-
-
-def test_waiter_lock_is_observed_by_real_server(tmp_path):
-    """Holding `hold_wait_lease(page)` is observed as `here / running` by `leaf page state`."""
-    state_root = tmp_path / "state"
-    env = _clean_leaf_env(state_root)
-    page = tmp_path / "page"
-    _init_stamped_page(page, env)
-    status, comment = run_server_bridge(
-        ROOT,
-        "admit-event",
-        str(page),
-        input_data={
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "text": "Check status",
-        },
-        env=env,
-    )
-    assert status == 200, comment
-    _run_leaf(
-        "task",
-        "status",
-        str(page),
-        comment["event"]["id"],
-        "running",
-        "--text",
-        "Working on it",
-        env=env,
-    )
-
-    with hold_wait_lease(page):
-        held_state = json.loads(_run_leaf("page", "state", str(page), env=env).stdout)
-
-    assert held_state["activity"]["presence"] == "here"
-    assert held_state["activity"]["state"] == "running"
-
-    released_state = json.loads(_run_leaf("page", "state", str(page), env=env).stdout)
-    assert released_state["activity"]["presence"] != "here"
-
-
 def test_take_session_lane_supersedes_live_holder(tmp_path):
     """Taking a held session fork-lane supersedes immediately rather than blocking."""
     state_home = tmp_path / "state" / "leaf"
@@ -248,10 +157,28 @@ def test_media_refs_discovers_assets_from_unlinked_page_css(tmp_path):
     assert found == [asset_name]
 
 
+def test_admit_stops_at_an_unstamped_revision_and_acknowledges_when_asked(tmp_path):
+    """`admit_events` hands its flags to the bridge and names the log in a refusal."""
+    env = _clean_leaf_env(tmp_path / "state")
+    page = tmp_path / "page"
+    _init_stamped_page(page, env)
+    log = tmp_path / "seed.jsonl"
+    seed = [
+        {"kind": "comment", "author": "user", "revision": revision, "text": "Why?"}
+        | {"id": f"c{revision}", "anchor": {"element": "p"}}
+        for revision in (1, 2)
+    ]
+    assert admit_events(ROOT, page, seed, log=log, env=env, stamped=True) == 1
+    assert [event["kind"] for event in read_events(page)][-1] == "comment"
+    assert admit_events(ROOT, page, [], log=log, env=env, acknowledge=True) == 0
+    assert read_events(page)[-1]["kind"] == "ack"
+    stray = {"kind": "resolve", "author": "user", "id": "r", "thread": "absent"}
+    with pytest.raises(click.ClickException, match=f'admitting {log}: .*event "r"'):
+        admit_events(ROOT, page, [stray], log=log, env=env)
+
+
 def test_read_events_skips_non_object_json_lines(tmp_path):
     """Non-object JSON lines in events.jsonl are skipped, matching the server reader."""
-    from leaf_dev.page_io import read_events
-
     (tmp_path / "events.jsonl").write_text(
         '42\n["not-an-object"]\n{"kind": "ack", "through": 1}\n',
         encoding="utf-8",

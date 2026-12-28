@@ -6,7 +6,7 @@ import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
@@ -280,3 +280,48 @@ export const QUESTIONS_IN_ORDER = [
   "t-baffles-decision",
   "t-bath-decision",
 ] as const;
+
+const DRIFT_PAGE = leafPage(
+  "a page still settling",
+  `
+<h1 id="drift-title">The feeders</h1>
+<lf-drift id="drift-note" offset="120"><strong>Two greys at the north feeder</strong> They came over the fence at a run, took the sunflower hearts from the hanging tray, and were gone again before the camera on the shed had finished waking up.</lf-drift>
+<p id="drift-four">They came back at four and stayed until dusk.</p>
+<p id="drift-week">The baffles went up the following week.</p>
+<p id="drift-seed">Nothing has been at the seed since.</p>
+<p id="drift-count">The count runs again on Sunday.</p>
+<p id="drift-sunday">Sunday is when the tally goes in.</p>
+`,
+  {
+    head: "<style>lf-drift { display: block; margin: var(--lf-sp-3) 0; padding: var(--lf-sp-3); border: 1px solid var(--lf-rule); border-radius: var(--lf-r); background: var(--lf-card); }</style>",
+  },
+);
+
+/** Serve the drifting note, staged as `stage` says. */
+export function serveDrift(serve: ServeFixture, stage: "" | "deep" | "deep bare") {
+  const flag = { type: "boolean" };
+  return serve(DRIFT_PAGE.replace("<lf-drift id=", `<lf-drift ${stage} id=`), {
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-drift": {
+          description: "A note its module moves.",
+          attributes: {
+            properties: {
+              offset: { type: "string" },
+              deep: flag,
+              bare: flag,
+              restated: flag,
+            },
+            required: ["id", "offset"],
+          },
+          content: "markup",
+          ...(stage ? { shadow: true } : { verbatim: true }),
+          verbs: {
+            settle: { unit: "widget", record: { kind: "value", attr: "offset" } },
+          },
+        },
+      }),
+      "page/widgets/lf-drift.js": widgetFixture("drift"),
+    },
+  });
+}

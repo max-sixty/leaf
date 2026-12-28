@@ -43,6 +43,7 @@
 import {
 
   Cause,
+  Command,
   Context,
   Effect,
   Exit,
@@ -98,6 +99,9 @@ import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { pageCommand } from "../dom/keyboard/key-scopes.js";
+import { returnThread, returnThreadNow } from "../records/thread/destination.js";
 import {
   targetElement,
   targetPlace,
@@ -124,7 +128,7 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
-import { PageModes,                       } from "../dom/page-modes.js";
+import { PageModes } from "../dom/page-modes.js";
 import {
   drawnNow,
   leaveCard,
@@ -443,7 +447,7 @@ const arrive = Effect.fnUntraced(function* (
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
  *  (`travellingTo`). A run starts its route at once, so a card a press opens draws in the
- *  press's own task (Effect 4.2.1, `FiberHandle.ts`, `run`: the fiber "runs synchronously
+ *  press's own task (Effect 4.2.2, `FiberHandle.ts`, `run`: the fiber "runs synchronously
  *  until it suspends, yields, or completes", and replacing it "requests interruption of
  *  the previous fiber without waiting for its cleanup"). Rejected: one `mode: "switch"` Command, which starts the
  *  new run only once the earlier runs' fibers "have exited, cleanup included"
@@ -503,11 +507,9 @@ function createAnchorTravel({
   navigate,
   returnUnder,
   travellingTo,
-  modes,
   notifications,
   scope,
 }
-
 
 
 
@@ -871,13 +873,15 @@ function createAnchorTravel({
       focus = true,
       present = null,
       departure,
-      block = "center",
+      block: asked = "center",
       drawn = false,
     },
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
+    const stays = asked === "start" && destination && alreadyShown(destination);
+    const block = stays ? "nearest" : asked;
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
@@ -915,7 +919,8 @@ function createAnchorTravel({
             ? opening.threadFocusTarget(id, { part, page: true })
             : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
-        return threadLanding(id, target, block, part);
+        const landing = threadLanding(id, target, block, part);
+        return landing && { ...landing, focusVisible: focus === "visible" };
       },
       {
         intent: mayArrive,
@@ -931,7 +936,6 @@ function createAnchorTravel({
   });
 
   const threads = createThreadRoutes(opening, {
-    modes,
     navigate,
     travellingTo,
     arrive,
@@ -981,7 +985,6 @@ export const anchorTravelLayer = (
     Effect.gen(function* () {
       const { lifetime, ...travel } = createAnchorTravel({
         opening,
-        modes: yield* PageModes,
         notifications: yield* Notifications,
         scope: yield* Effect.scope,
         ...(yield* navigations),
@@ -997,3 +1000,41 @@ export const anchorTravelLayer = (
     // off the screen.
     Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
   );
+
+class ReturnToThread extends Command.Service                ()("leaf/ReturnToThread", {
+  args: {},
+}) {}
+export const returnToThreadCommand = ReturnToThread.toLayer(
+  Effect.gen(function* () {
+    const { openPageThread } = yield* AnchorTravel;
+    const modes = yield* PageModes;
+    return () =>
+      Effect.sync(() => {
+        const name = returnThreadNow();
+        if (name === null) return;
+        modes.leaveAll();
+        void openPageThread(name, { part: "thread" });
+      });
+  }),
+);
+/** Go-to's `b`, a page command that names Go-to its door. A finger reaches a thread
+ *  through its passage or a row of Threads, so it has no touch row: opening the Leaf
+ *  menu takes the user out of the thread, so a menu row could only reopen it. */
+export const ReturnToThreadKeys = pageCommand(
+  "ReturnToThreadKeys",
+  (get) => {
+    const name = returnThread(get);
+    return {
+      command: "thread.return",
+      title: "Back to last thread",
+      keys: [],
+      through: { command: GO_TO_OPEN, binding: "b" },
+      does:
+        name !== null && threadNamed(name, get(threadStateAtom)) !== null
+          ? "runs"
+          : "unavailable",
+      travels: true,
+    };
+  },
+  () => ReturnToThread.make({}),
+);

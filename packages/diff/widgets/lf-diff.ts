@@ -45,7 +45,7 @@
  * comment's passage reach all of its words; a line longer than Pierre's tokenize limit
  * draws uncoloured, since highlighting a minified line can take seconds. A press on a
  * separator leaves the user on what it showed once those rows arrive, while the press's
- * gesture still stands (`pressed`, held as a step's is by keyed Subscriptions). A revision keeps a
+ * gesture still stands (`pending`, held as a step's is by keyed Subscriptions). A revision keeps a
  * file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
@@ -90,7 +90,7 @@
  *
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
- * is in (`FindStep`) and lands at once where its destination is drawn. One that reaches
+ * is in (`FindPlace`) and lands at once where its destination is drawn. One that reaches
  * a closed or rendering file opens it and keeps its destination in the Model; keyed
  * Subscriptions hold the pressing gesture's intent (`retainUserIntent`) and report
  * whether it still stands once the destination is drawn, and only then does the step
@@ -233,6 +233,11 @@ type DiffSource = DataUnifiedDiff | Comparison;
 // What a file with no name is called.
 const UNNAMED = "(unnamed file)";
 
+// Pierre splits a change whose deleted and added line counts differ into pieces, so its
+// most similar lines pair up in a split view, which Leaf never draws. In the unified view
+// that would interleave a rewrite's deleted lines among its added ones.
+const PARSE = { disableLineMatching: true };
+
 const hunkCounts = (hunks: FileDiffMetadata["hunks"]) =>
   hunks.reduce(
     (counts, hunk) => ({
@@ -299,13 +304,11 @@ function comparedFiles({ before, after }: Comparison): SourceFile[] {
   if (oldText === newText) return [];
   const named = [after, before].find((side) => typeof side === "object");
   const name = (typeof named === "object" && named.name) || UNNAMED;
-  const file = joinChangeRuns(
-    parseDiffFromFile(
-      { name, contents: oldText },
-      { name, contents: newText },
-      { context: 3, preferredDiffLib: "jsdiff" },
-      true,
-    ),
+  const file = parseDiffFromFile(
+    { name, contents: oldText },
+    { name, contents: newText },
+    { ...PARSE, context: 3, preferredDiffLib: "jsdiff" },
+    true,
   );
   const { additions, deletions } = hunkCounts(file.hunks);
   const record: FileRecord = {
@@ -458,6 +461,7 @@ function replacementFile(files: readonly [ParsedFile, ...ParsedFile[]]): ParsedF
   // when both carry identical text. jsdiff's comparator keeps that meaning. Pierre
   // passes it on to jsdiff, though its options type lists only @pierre/patches' keys.
   const everyLineChanges: ParseDiffOptions & CreatePatchOptionsNonabortable = {
+    ...PARSE,
     preferredDiffLib: "jsdiff",
     comparator: () => false,
   };
@@ -489,7 +493,7 @@ function replacementFile(files: readonly [ParsedFile, ...ParsedFile[]]): ParsedF
 // its listing appears, even when its textual file stays closed.
 // `tests/diff_patch_cases.json` is the table of cases.
 function parsedFiles(source: string): { file: ParsedFile; text: string }[] {
-  const files = parsePatchFiles(source, { throwOnError: true }).flatMap(
+  const files = parsePatchFiles(source, { ...PARSE, throwOnError: true }).flatMap(
     (patch) => patch.files,
   );
   const sections = source
@@ -517,39 +521,9 @@ function parsedFiles(source: string): { file: ParsedFile; text: string }[] {
   }
   if (!parsed.next().done) throw alignmentError();
   return [...owners.values()].map(({ files, text }) => ({
-    file: joinChangeRuns(files.length === 1 ? files[0] : replacementFile(files)),
+    file: files.length === 1 ? files[0] : replacementFile(files),
     text,
   }));
-}
-
-// Pierre splits a change whose deleted and added line counts differ into pieces, so
-// its most similar lines pair up (`realignChangeContentBySimilarity`, run by
-// `parsePatchFiles` since @pierre/diffs 1.3.0). That serves a split view, which Leaf
-// never draws. In the unified view it interleaves a rewrite's deleted lines among its
-// added ones, cutting the new code apart and painting the text it paired as changed
-// words. Leaf joins the pieces back into the one
-// change git wrote, its deletions above its additions. A git patch never puts two
-// changes side by side without context, so a one-sided change beside another is always
-// such a piece. The rows, line numbers and comment coordinates are the same either way.
-function joinChangeRuns<T extends FileDiffMetadata>(file: T): T {
-  for (const hunk of file.hunks) {
-    const content: FileDiffMetadata["hunks"][number]["hunkContent"] = [];
-    for (const part of hunk.hunkContent) {
-      const last = content.at(-1);
-      if (
-        part.type !== "change" ||
-        last?.type !== "change" ||
-        ![part, last].some((change) => !change.deletions || !change.additions)
-      ) {
-        content.push({ ...part });
-        continue;
-      }
-      last.deletions += part.deletions;
-      last.additions += part.additions;
-    }
-    hunk.hunkContent = content;
-  }
-  return file;
 }
 
 // ---------------------------------------------------------------------------
@@ -698,8 +672,8 @@ function heldFor(key: string, data: SourceProps) {
   return { coordinate, entry };
 }
 
-// What Leaf calls a datum (`datumLabel`, an option of `defineWidget`): a line by its
-// number, as its row's label does, whether or not the row is drawn, and one the data no
+// What Leaf calls a datum the diff hasn't drawn (`datumLabel`, an option of
+// `defineWidget`): a line by its number, as its row's label does, and one the data no
 // longer holds by its words.
 const datumLabel = (key: string, data: SourceProps) => {
   const coordinate = readDiffCoordinate(key);
@@ -784,73 +758,60 @@ type FileExpansion = readonly LineRange[];
 
 const EMPTY_EXPANSION: FileExpansion = Object.freeze([]);
 
+/** A run of lines a file hides: before the hunk `hunkIndex`, or after the last one. */
+type Gap = {
+  readonly hunkIndex: number;
+  readonly key: string;
+  readonly oldStart: number;
+  readonly newStart: number;
+  /** Its last line in the base file. */
+  readonly oldEnd: number;
+  readonly size: number;
+  readonly last: boolean;
+};
+
 // Pierre's hunk boundary convention: a pure-insertion or pure-deletion side with count 0
 // anchors at `start`, while a non-empty side begins at `start - 1`.
 const hunkBoundary = (start: number, count: number) =>
   count === 0 ? start : start - 1;
 
-function gapKeyOf(file: FileDiffMetadata, hunkIndex: number): string {
-  const hunk = file.hunks[hunkIndex];
-  if (!hunk) return "tail";
-  return `before:${hunkBoundary(hunk.deletionStart, hunk.deletionCount) + 1}`;
+function fileGaps({ isPartial, hunks, deletionLines }: FileDiffMetadata): Gap[] {
+  const tail = hunks.at(-1);
+  if (isPartial || !tail) return [];
+  const gap = (hunkIndex: number, oldEnd: number, newEnd: number, size: number) => ({
+    hunkIndex,
+    key: hunkIndex < hunks.length ? `before:${oldEnd + 1}` : "tail",
+    oldStart: oldEnd - size + 1,
+    newStart: newEnd - size + 1,
+    oldEnd,
+    size,
+    last: hunkIndex === hunks.length,
+  });
+  const oldEnd =
+    hunkBoundary(tail.deletionStart, tail.deletionCount) + tail.deletionCount;
+  const newEnd =
+    hunkBoundary(tail.additionStart, tail.additionCount) + tail.additionCount;
+  const after = deletionLines.length - oldEnd;
+  return [
+    ...hunks.map((hunk, index) => {
+      const hidden = hunkBoundary(hunk.deletionStart, hunk.deletionCount);
+      // Pierre counts the new side's hidden lines. Where a patch leaves its earlier hunks
+      // out, the base can hide fewer, and no gap starts before the base's first line.
+      return gap(
+        index,
+        hidden,
+        hunkBoundary(hunk.additionStart, hunk.additionCount),
+        Math.min(hunk.collapsedBefore, hidden),
+      );
+    }),
+    gap(hunks.length, oldEnd + after, newEnd + after, after),
+  ].filter(({ size }) => size > 0);
 }
 
-type Gap = {
-  readonly hunkIndex: number;
-  readonly oldStart: number;
-  readonly oldEnd: number;
-  readonly newStart: number;
-  readonly newEnd: number;
-  readonly size: number;
-  readonly first: boolean;
-  readonly last: boolean;
-};
-
-function fileGaps(file: FileDiffMetadata): Gap[] {
-  if (file.isPartial || !file.hunks.length) return [];
-  const gaps: Gap[] = [];
-  let prevOldEnd = 0;
-  let prevNewEnd = 0;
-  const push = (
-    hunkIndex: number,
-    oldStart: number,
-    oldEnd: number,
-    newStart: number,
-    newEnd: number,
-    first: boolean,
-    last: boolean,
-  ) => {
-    const size = Math.min(oldEnd - oldStart + 1, newEnd - newStart + 1);
-    if (size > 0)
-      gaps.push({
-        hunkIndex,
-        oldStart,
-        oldEnd: oldStart + size - 1,
-        newStart,
-        newEnd: newStart + size - 1,
-        size,
-        first,
-        last,
-      });
-  };
-  for (const [index, hunk] of file.hunks.entries()) {
-    const oldEnd = hunkBoundary(hunk.deletionStart, hunk.deletionCount);
-    const newEnd = hunkBoundary(hunk.additionStart, hunk.additionCount);
-    push(index, prevOldEnd + 1, oldEnd, prevNewEnd + 1, newEnd, index === 0, false);
-    prevOldEnd = oldEnd + hunk.deletionCount;
-    prevNewEnd = newEnd + hunk.additionCount;
-  }
-  push(
-    file.hunks.length,
-    prevOldEnd + 1,
-    file.deletionLines.length,
-    prevNewEnd + 1,
-    file.additionLines.length,
-    false,
-    true,
-  );
-  return gaps;
-}
+// Whether base lines `start` to `end` of a gap show down from its top rather than up from
+// its foot: from the end nearer to them, or the one a hunk stands at.
+const fromTop = (gap: Gap, start: number, end: number) =>
+  gap.last || (gap.hunkIndex > 0 && end - gap.oldStart <= gap.oldEnd - start);
 
 // The Model keeps each file's expanded 1-based base-file line ranges, so Story tests see
 // every expansion and revisions inserting hunks keep the same lines open; the file's
@@ -872,13 +833,6 @@ function mergeRanges(
   return merged;
 }
 
-const sameRanges = (a: FileExpansion | undefined, b: FileExpansion) =>
-  (a?.length ?? 0) === b.length &&
-  b.every((range, index) => {
-    const prev = a?.[index];
-    return prev?.start === range.start && prev.end === range.end;
-  });
-
 /** Project a file's expanded base-file line ranges onto Pierre's per-hunk expansion map. */
 export function toExpandedMap(
   file: FileDiffMetadata,
@@ -893,13 +847,7 @@ export function toExpandedMap(
       const s = Math.max(start, gap.oldStart);
       const e = Math.min(end, gap.oldEnd);
       if (s > e) continue;
-      if (gap.first) fromEnd = Math.max(fromEnd, gap.oldEnd - s + 1);
-      else if (gap.last) fromStart = Math.max(fromStart, e - gap.oldStart + 1);
-      else if (s === gap.oldStart)
-        fromStart = Math.max(fromStart, e - gap.oldStart + 1);
-      else if (e === gap.oldEnd) fromEnd = Math.max(fromEnd, gap.oldEnd - s + 1);
-      else if (e - gap.oldStart <= gap.oldEnd - s)
-        fromStart = Math.max(fromStart, e - gap.oldStart + 1);
+      if (fromTop(gap, s, e)) fromStart = Math.max(fromStart, e - gap.oldStart + 1);
       else fromEnd = Math.max(fromEnd, gap.oldEnd - s + 1);
     }
     if (fromStart > 0 || fromEnd > 0) map.set(gap.hunkIndex, { fromStart, fromEnd });
@@ -911,11 +859,12 @@ function fileExpandedKey(
   file: FileDiffMetadata | null,
   expanded: FileExpansion | undefined,
 ): string {
-  if (!file || !expanded?.length) return "";
-  const parts: string[] = [];
-  for (const [index, { fromStart, fromEnd }] of toExpandedMap(file, expanded))
-    parts.push(`${index}:${fromStart},${fromEnd}`);
-  return parts.join(";");
+  return file
+    ? Array.from(
+        toExpandedMap(file, expanded),
+        ([index, { fromStart, fromEnd }]) => `${index}:${fromStart},${fromEnd}`,
+      ).join(";")
+    : "";
 }
 
 /** The 1-based base-file line range that brings a collapsed `coordinate` into view with
@@ -924,37 +873,18 @@ export function expansionForLine(
   file: FileDiffMetadata | null | undefined,
   coordinate: DiffCoordinate | null | undefined,
 ): LineRange | null {
-  if (!file || file.isPartial || !file.hunks.length || !coordinate || coordinate.file)
-    return null;
+  if (!file || !coordinate || coordinate.side === "both") return null;
+  const old = coordinate.side === "old";
+  const line = (old ? coordinate.oldLine : coordinate.newLine) ?? 0;
   for (const gap of fileGaps(file)) {
-    let offset: number;
-    if (coordinate.side === "old") {
-      if (
-        coordinate.oldLine == null ||
-        coordinate.oldLine < gap.oldStart ||
-        coordinate.oldLine > gap.oldEnd
-      )
-        continue;
-      offset = coordinate.oldLine - gap.oldStart + 1;
-    } else if (coordinate.side === "new") {
-      if (
-        coordinate.newLine == null ||
-        coordinate.newLine < gap.newStart ||
-        coordinate.newLine > gap.newEnd
-      )
-        continue;
-      offset = coordinate.newLine - gap.newStart + 1;
-    } else {
-      return null;
-    }
+    const at = line - (old ? gap.oldStart : gap.newStart);
+    if (at < 0 || at >= gap.size) continue;
+    const base = gap.oldStart + at;
     const pad = 2;
-    const line = gap.oldStart + offset - 1;
-    if (gap.first)
-      return { start: Math.max(gap.oldStart, line - pad), end: gap.oldEnd };
-    if (gap.last) return { start: gap.oldStart, end: Math.min(gap.oldEnd, line + pad) };
-    return offset <= gap.size / 2
-      ? { start: gap.oldStart, end: Math.min(gap.oldEnd, line + pad) }
-      : { start: Math.max(gap.oldStart, line - pad), end: gap.oldEnd };
+    // The line at a gap's middle shows from its foot.
+    return fromTop(gap, base, base + 1)
+      ? { start: gap.oldStart, end: Math.min(gap.oldEnd, base + pad) }
+      : { start: Math.max(gap.oldStart, base - pad), end: gap.oldEnd };
   }
   return null;
 }
@@ -1183,17 +1113,15 @@ function drawRows(
     }
     if ("data-separator" in attrs) {
       const hunk = unifiedHunks[sepIndex++];
-      if (hunk?.expandable) {
+      const gap = hunk && gapsByHunk.get(hunk.hunkIndex);
+      if (hunk?.expandable && gap) {
         delete attrs["data-expand-index"];
-        const gap = gapsByHunk.get(hunk.hunkIndex);
         const region = expandedMap.get(hunk.hunkIndex);
-        const start = (gap?.oldStart ?? 1) + (region?.fromStart ?? 0);
-        const end = (gap?.oldEnd ?? start + hunk.lines - 1) - (region?.fromEnd ?? 0);
         rows.push({
           kind: "separator",
-          gapKey: gapKeyOf(file, hunk.hunkIndex),
-          start,
-          end,
+          gapKey: gap.key,
+          start: gap.oldStart + (region?.fromStart ?? 0),
+          end: gap.oldEnd - (region?.fromEnd ?? 0),
           lines: hunk.lines,
           up: hunk.expandable.up,
           down: hunk.expandable.down,
@@ -1371,13 +1299,23 @@ function keptExpanded(kept: unknown): Record<string, readonly LineRange[]> {
 }
 
 const Unit = Schema.Literals(["hunk", "file"]);
-/** A step whose destination is still to be drawn, numbered so the Mount that holds its
- *  gesture's intent tells one step from the next. */
+/** A stop of a walk, numbered so one step tells itself from the next. */
 const Step = Schema.Struct({
   id: Schema.Number,
   unit: Unit,
   path: Schema.String,
   key: Schema.String,
+});
+/** A press on a separator. */
+const Press = Schema.Struct({
+  id: Schema.Number,
+  path: Schema.String,
+  // The parse the pressed separator was drawn from.
+  fileKey: Schema.NullOr(Schema.String),
+  gapKey: Schema.String,
+  direction: ExpansionDirection,
+  start: Schema.Number,
+  end: Schema.Number,
 });
 
 // `query` is the filter's words and `hold` the height the files keep while it applies;
@@ -1387,9 +1325,9 @@ const Step = Schema.Struct({
 // while the user reads or replies); `active` the file `view="file"` shows; `rendered`
 // and `refused` what Pierre made of each file's parse; `highlighted` the parses, by
 // `fileKey`, whose colours came ready after their plain rows, in the order they did;
-// `step` a step awaiting its
-// destination, `pressed` a separator press awaiting the rows it showed, and `walk` the
-// stop the last step reached, numbered from one count (`steps`); `trip` the last trip
+// `pending` a step awaiting its destination or a separator press awaiting the rows it
+// showed, whichever the user made last, since either ends the other's gesture, and `walk`
+// the stop the last step reached, numbered from one count (`steps`); `trip` the last trip
 // to a file or line of the diff (`WidgetReveal`); `arrived` whether the files have
 // stood drawn, after which the author's patch never shows in their place again.
 const DiffModel = Schema.Struct({
@@ -1405,22 +1343,10 @@ const DiffModel = Schema.Struct({
     Schema.String,
     Schema.Struct({ fileKey: Schema.String, message: Schema.String }),
   ),
-  step: Schema.NullOr(Step),
   steps: Schema.Number,
   walk: Schema.NullOr(Step),
   trip: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
-  pressed: Schema.NullOr(
-    Schema.Struct({
-      id: Schema.Number,
-      path: Schema.String,
-      // The parse the pressed separator was drawn from.
-      fileKey: Schema.NullOr(Schema.String),
-      gapKey: Schema.String,
-      direction: ExpansionDirection,
-      start: Schema.Number,
-      end: Schema.Number,
-    }),
-  ),
+  pending: Schema.NullOr(Schema.Union([Step, Press])),
   arrived: Schema.Boolean,
 });
 type DiffModel = typeof DiffModel.Type;
@@ -1451,9 +1377,15 @@ export const DiffMessage = UiSchema.TaggedEnum({
   PressedLineComment: { path: Schema.String, key: Schema.String },
   PressedFileComment: { path: Schema.String },
   PressedStep: { unit: Unit, back: Schema.Boolean },
-  FoundStep: { unit: Unit, path: Schema.String, key: Schema.String },
+  FoundPlace: {
+    unit: Unit,
+    back: Schema.Boolean,
+    path: Schema.NullOr(Schema.String),
+    on: Schema.NullOr(Schema.String),
+    next: Schema.NullOr(Schema.Struct({ path: Schema.String, key: Schema.String })),
+  },
   CheckedStep: { id: Schema.Number, stands: Schema.Boolean },
-  Landed: { words: Schema.String, unit: Unit, path: Schema.String, key: Schema.String },
+  Landed: { unit: Unit, path: Schema.String, key: Schema.String },
   DrewFiles: {},
   Revised: {},
 });
@@ -1754,10 +1686,6 @@ const headerOf = (file: Element) =>
   file.querySelector<HTMLElement>(
     ":scope > .lf-diff-fold > .lf-diff-head, :scope > .lf-diff-metadata",
   );
-const headsIn = (file: Element) => [
-  ...file.querySelectorAll<HTMLElement>("[data-lf-hunk-head]"),
-];
-
 // With nothing focused inside the diff — the element itself is focused, which is where
 // an in-page link to the diff's id lands — every hunk counts as beyond, in either
 // direction, so a backward walk lands on the last hunk.
@@ -1767,11 +1695,6 @@ const beyond = (node: Node, here: Node | null, back: boolean) =>
     here.compareDocumentPosition(node) &
     (back ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING),
   );
-
-// The place a step landed at among `stops`, as a listener hears it, "Hunk 2 of 5".
-function placeWords(noun: string, stops: readonly Element[], stop: Element) {
-  return `${noun} ${stops.indexOf(stop) + 1} of ${stops.length}`;
-}
 
 // Arrival: scrolled to the band the document declares landable, which the pinned
 // header's own room has been added to, and then the focus without the browser
@@ -1784,61 +1707,21 @@ function land(box: Element, node: Element) {
   focusDestination(node, "move");
 }
 
-// The files' entries, the body's children, those the filter hides included where
-// `every` is set.
-const filesIn = (body: Element, every: boolean) =>
-  [...body.querySelectorAll<HTMLElement>(":scope > .lf-diff-file")].filter(
-    (file) => every || !file.hidden,
-  );
-
 // A file's entry. Each entry is drawn by a component of its own (`DiffFile`), and a
 // ref resolves only within the instance that drew it, so the diff's Commands find a
 // file's nodes here. The path is compared as written, since a selector can't name
 // every path a document may carry, such as one holding a NUL.
 const fileIn = (body: Element | null, path: string) =>
-  (body && filesIn(body, true).find((file) => file.dataset.lfPath === path)) ?? null;
+  [...(body?.querySelectorAll<HTMLElement>(":scope > .lf-diff-file") ?? [])].find(
+    (file) => file.dataset.lfPath === path,
+  ) ?? null;
 
-/** Land on the hunk head `key` or the file `path` heads, and say where. */
-function landOn(
-  body: Element,
-  unit: "hunk" | "file",
-  path: string,
-  key: string,
-  every: boolean,
-) {
-  const file = fileIn(body, path);
-  if (!file) return null;
-  if (unit === "hunk") {
-    const stops = headsIn(file);
-    const head = stops.find((node) => node.dataset.lfDatum === key);
-    if (!head) return null;
-    land(head, head);
-    return `${placeWords("Hunk", stops, head)}: ${path}`;
-  }
-  land(file, headerOf(file) ?? file);
-  return `${placeWords("File", filesIn(body, every), file)}: ${path}`;
-}
-
-/** Where `]`, `[`, `}` or `{` goes from where the user is: landed at once where the
- *  destination is drawn, and otherwise named for the update to open and wait on. */
-export const FindStep = Command.make(
-  "FindDiffStep",
-  {
-    args: {
-      unit: Unit,
-      back: Schema.Boolean,
-      every: Schema.Boolean,
-      files: Schema.Array(
-        Schema.Struct({
-          path: Schema.String,
-          drawn: Schema.Boolean,
-          first: Schema.NullOr(Schema.String),
-          last: Schema.NullOr(Schema.String),
-        }),
-      ),
-    },
-  },
-  ({ unit, back, every, files }) =>
+/** Where the user is as they press `]`, `[`, `}` or `{`: the file they are in, the hunk
+ *  head they stand on, and the nearest one drawn beyond them. */
+export const FindPlace = Command.make(
+  "FindDiffPlace",
+  { args: { unit: Unit, back: Schema.Boolean } },
+  ({ unit, back }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
@@ -1851,79 +1734,43 @@ export const FindStep = Command.make(
           : null;
       // Where the user is in the diff, past the element itself (`beyond`).
       const here = active !== host && host?.contains(active) ? active : null;
-      const nodes = filesIn(body, true);
-      const nodeOf = (path: string) =>
-        nodes.find((node) => node.dataset.lfPath === path) ?? null;
-      const order = back ? [...files].reverse() : files;
-      const at = here
-        ? order.findIndex(({ path }) => nodeOf(path)?.contains(here))
-        : -1;
-      // A step lands where it says, and a step with nowhere further to go stands again
-      // on the stop the user is still on, saying no words, and on none where they stand
-      // on no stop of the list.
-      const landed = (unit: typeof Unit.Type, path: string, key: string) => {
-        const words = landOn(body, unit, path, key, every);
-        return words === null
-          ? Component.noop
-          : DiffMessage.Landed({ words, unit, path, key });
-      };
-      const around = here ? nodes.find((node) => node.contains(here)) : null;
-      const stays = (unit: typeof Unit.Type, key: string) =>
-        around?.dataset.lfPath === undefined
-          ? Component.noop
-          : DiffMessage.Landed({ words: "", unit, path: around.dataset.lfPath, key });
-      if (unit === "file") {
-        // The whole file is the unit, so a step out of one starts past it, and a user
-        // in the tools row, which belongs to no file, steps to the first or the last.
-        const next = order[at + 1];
-        if (!next)
-          return around && filesIn(body, every).includes(around)
-            ? stays("file", "")
-            : Component.noop;
-        return next.drawn
-          ? landed("file", next.path, "")
-          : DiffMessage.FoundStep({ unit, path: next.path, key: "" });
-      }
-      // The walk starts in the file the user is in and goes on through the ones after
-      // it, so a closed file opens only once the step has reached it: a user on the
-      // last hunk of the third file opens the fourth and stops.
-      for (const file of order.slice(Math.max(at, 0))) {
-        const node = nodeOf(file.path);
-        if (!node || file.first === null) continue;
-        if (file.drawn) {
-          const stops = back ? headsIn(node).reverse() : headsIn(node);
-          const head = stops.find((stop) => beyond(stop, here, back));
-          if (!head?.dataset.lfDatum) continue;
-          return landed("hunk", file.path, head.dataset.lfDatum);
-        }
-        const key = back ? file.last : file.first;
-        if (key) return DiffMessage.FoundStep({ unit, path: file.path, key });
-      }
-      const head =
-        around && here ? headsIn(around).find((stop) => stop === here) : null;
-      return head?.dataset.lfDatum
-        ? stays("hunk", head.dataset.lfDatum)
-        : Component.noop;
+      const stopOf = (node: Element | null | undefined) => ({
+        path: node?.closest<HTMLElement>(".lf-diff-file")?.dataset.lfPath ?? null,
+        key: node?.closest<HTMLElement>("[data-lf-hunk-head]")?.dataset.lfDatum ?? null,
+      });
+      const heads = [
+        ...body.querySelectorAll(".lf-diff-file:not([hidden]) [data-lf-hunk-head]"),
+      ];
+      const { path, key } = stopOf(
+        (back ? heads.reverse() : heads).find((head) => beyond(head, here, back)),
+      );
+      return DiffMessage.FoundPlace({
+        unit,
+        back,
+        path: stopOf(here).path,
+        on: here?.matches("[data-lf-hunk-head]") ? stopOf(here).key : null,
+        next: path !== null && key !== null ? { path, key } : null,
+      });
     }),
 );
 
-/** Land a step whose destination has since been drawn. */
+/** Land a step on the hunk head `key`, or on the file `path` where it names none. */
 export const Land = Command.make(
   "LandDiffStep",
-  {
-    args: {
-      unit: Unit,
-      path: Schema.String,
-      key: Schema.String,
-      every: Schema.Boolean,
-    },
-  },
-  ({ unit, path, key, every }) =>
+  { args: { unit: Unit, path: Schema.String, key: Schema.String } },
+  ({ unit, path, key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const body = Option.getOrNull(yield* refs.lookup(BodyRef));
-      const words = body && landOn(body, unit, path, key, every);
-      return words ? DiffMessage.Landed({ words, unit, path, key }) : Component.noop;
+      const file = fileIn(Option.getOrNull(yield* refs.lookup(BodyRef)), path);
+      const box =
+        unit === "file"
+          ? file
+          : file?.querySelector(
+              `[data-lf-hunk-head][data-lf-datum="${CSS.escape(key)}"]`,
+            );
+      if (!file || !box) return Component.noop;
+      land(box, unit === "file" ? (headerOf(file) ?? file) : box);
+      return DiffMessage.Landed({ unit, path, key });
     }),
 );
 
@@ -1971,35 +1818,32 @@ export const ReturnFocus = Command.make(
 // Mounts: what the view's nodes hear and what Leaf reads off the element
 // ---------------------------------------------------------------------------
 
-// A step or separator press waiting on its destination: its id, whether its destination
-// stands drawn, and the Model's record of it (`step` or `pressed`).
-type Step = { readonly id: number; readonly ready: boolean; readonly held: object };
-
-// The gesture behind a step or separator press waiting on its destination, by the
-// Model's record of it, captured synchronously as the step starts (`hold`) and asked
-// once the destination stands drawn — or is gone — (`check`) so it lands only while
-// that gesture still stands.
+// The gesture behind the step or separator press that waits, by the Model's record of it
+// (`pending`), captured synchronously as it starts (`hold`) and asked once its file's
+// current rows stand, or nothing will draw them (`check`), so it lands only while that
+// gesture still stands.
 const stepIntents = new WeakMap<object, ReturnType<typeof retainUserIntent>>();
 function stepSubscriptions(
-  kind: "step" | "press",
-  pending: Step | null,
+  { pending }: DiffModel,
+  { entries }: Derived,
 ): readonly Subscription.Subscription<DiffMessage>[] {
   if (!pending) return [];
-  const { id, ready, held } = pending;
+  const { id, path } = pending;
+  const entry = entries.find((entry) => entry.path === path);
   return [
-    Subscription.direct(`${kind}-hold`, id, undefined, () => {
-      stepIntents.set(held, retainUserIntent());
+    Subscription.direct("step-hold", id, undefined, () => {
+      stepIntents.set(pending, retainUserIntent());
       return () => {
-        stepIntents.delete(held);
+        stepIntents.delete(pending);
       };
     }),
-    ...(ready
+    ...(!entry?.wanted || entry.current
       ? [
-          Subscription.make(`${kind}-check`, id, () =>
+          Subscription.make("step-check", id, () =>
             Stream.fromEffect(
               Effect.sync(() => {
-                const stands = stepIntents.get(held)?.() ?? false;
-                stepIntents.delete(held);
+                const stands = stepIntents.get(pending)?.() ?? false;
+                stepIntents.delete(pending);
                 return DiffMessage.CheckedStep({ id, stands });
               }),
             ),
@@ -2008,6 +1852,9 @@ function stepSubscriptions(
       : []),
   ];
 }
+
+const isPress = (pending: DiffModel["pending"]) =>
+  pending !== null && "gapKey" in pending;
 
 /** Each file as the view drew it. */
 const ConnectFile = Schema.Struct({
@@ -2063,7 +1910,7 @@ const answering = ({ type, target }: Event) => {
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
 // file's row or in its conversation, taps on a Comment that slid from under the finger and
 // lazy path tooltips.
-// What a datum is called and what stands for one not drawn are the module's
+// What a datum not drawn is called and what stands for it are the module's
 // (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
@@ -2072,7 +1919,7 @@ const answering = ({ type, target }: Event) => {
 // evidence turns between a pure rename and a change, whose head is another element,
 // else on the head of the nearest file still shown, after theirs where there is one, so
 // the keys that walk the diff go on from there. A separator press takes away the control
-// it was made on too, and lands the user itself once its rows stand (`pressed`), so
+// it was made on too, and lands the user itself once its rows stand (`pending`), so
 // while one waits (`pressing`) the user is left where the draw put them.
 const Connect = Mount.makeStream(
   "ConnectDiff",
@@ -3108,29 +2955,6 @@ function keysOf(
   };
 }
 
-// A step's destination is drawn once its file is shown and drawn from its current
-// parse, open for a hunk step.
-function stepReady(step: DiffModel["step"], derived: Derived): Step | null {
-  if (!step) return null;
-  const entry = derived.entries.find(({ path }) => path === step.path);
-  const ready =
-    !entry ||
-    (!entry.filtered &&
-      (step.unit === "file"
-        ? !entry.wanted || entry.current
-        : entry.open && entry.current));
-  return { id: step.id, ready, held: step };
-}
-
-// Whether the rows a press asked for stand, or nothing will draw them: the file is gone,
-// closed, filtered out or refused.
-function pressReady(pressed: DiffModel["pressed"], derived: Derived): Step | null {
-  if (!pressed) return null;
-  const entry = derived.entries.find(({ path }) => path === pressed.path);
-  const ready = !entry || entry.filtered || !entry.wanted || entry.current;
-  return { id: pressed.id, ready, held: pressed };
-}
-
 // What refuses the whole diff, its markup or its source, with the patch text the box
 // quotes; a manifest or two compared texts have none to quote.
 function refusalOf(props: DiffProps, derived: Derived) {
@@ -3269,7 +3093,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     .attr("data-lf-gen", "1")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
     .style({ minBlockSize: model.hold })
-    .onMount(Connect({ files: shown, pressing: model.pressed !== null }));
+    .onMount(Connect({ files: shown, pressing: isPress(model.pending) }));
   const drawn = (keys: WidgetKeys) =>
     failed
       ? body.children(files(h, props, model, derived, places))
@@ -3452,7 +3276,7 @@ const inView = (props: DiffProps, model: DiffModel, paths: readonly string[]) =>
  *  lines for another step, since the pressed control goes; on the first line the press
  *  showed where the gap is gone; and where the pressed control stays, on it. */
 function pressedFocus(
-  { path, gapKey, direction, start, end }: NonNullable<DiffModel["pressed"]>,
+  { path, gapKey, direction, start, end }: typeof Press.Type,
   rendering: Rendering,
 ) {
   const remaining = rendering.rows.find(
@@ -3476,7 +3300,7 @@ function pressedFocus(
  *  where the gesture no longer stands, or where the file's rows are not yet current or
  *  are of another parse than the rows the press was made on. */
 export function pressLanding(
-  pressed: NonNullable<DiffModel["pressed"]>,
+  pressed: typeof Press.Type,
   entry: Pick<Entry, "current" | "rendering"> | undefined,
   stands: boolean,
 ) {
@@ -3527,12 +3351,10 @@ type DiffUpdate = Component.Update<DiffModel, DiffMessage, never, DiffProps>;
 
 function setActive($: DiffUpdate, path: string) {
   if (!$.props.singleFile || $.model.active === path) return $;
-  const next = $.evolve({
+  return $.evolve({
     active: path,
     rendered: inView($.props, $.model, [path]),
-  });
-  const write = keepDiff($.props, "active", path);
-  return write ? next.run(write) : next;
+  }).run(...keepDiff($.props, "active", path));
 }
 
 // Show the file at `path` where the filter, or the one file drawn at a time, leaves it
@@ -3540,31 +3362,50 @@ function setActive($: DiffUpdate, path: string) {
 function revealFile($: DiffUpdate, path: string) {
   if ($.props.singleFile) return setActive($, path);
   if (!$.model.query) return $;
-  const next = $.evolve({ query: "", hold: "" });
-  const write = keepDiff($.props, "filter", "");
-  return write ? next.run(write) : next;
+  return $.evolve({ query: "", hold: "" }).run(...keepDiff($.props, "filter", ""));
 }
 
 // Show the hidden lines `gap` of the file at `path`.
 function expandLines($: DiffUpdate, path: string, gap: LineRange) {
   const current = $.model.expanded[path];
   const ranges = mergeRanges(current, [gap]);
-  if (sameRanges(current, ranges)) return $;
+  if (Equal.equals(current, ranges)) return $;
   const expanded = { ...$.model.expanded, [path]: ranges };
-  const next = $.evolve({ expanded });
-  const write = keepDiff($.props, "expanded", expanded);
-  return write ? next.run(write) : next;
+  return $.evolve({ expanded }).run(...keepDiff($.props, "expanded", expanded));
 }
 
 function setFold($: DiffUpdate, path: string, open: boolean) {
   if ($.model.folds[path] === open) return $;
   const folds = { ...$.model.folds, [path]: open };
-  const next = $.evolve({
+  return $.evolve({
     folds,
     rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-  });
-  const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
-  return write ? next.run(write) : next;
+  }).run(...keepDiff($.props, "folds", foldsOf({ folds }, $.props)));
+}
+
+// The stop a step reached, which the view stands Leaf's walk stop on, numbered from the
+// steps' count so a step onto the stop the last one reached is a step of its own.
+function stand($: DiffUpdate, unit: typeof Unit.Type, path: string, key: string) {
+  const id = $.model.steps + 1;
+  return $.evolve({ walk: { id, unit, path, key }, steps: id });
+}
+
+// Take a step to its stop: at once where it is `drawn`, and otherwise by showing its file,
+// open, and keeping the stop until its rows stand.
+function go(
+  $: DiffUpdate,
+  unit: typeof Unit.Type,
+  path: string,
+  key: string,
+  drawn: boolean,
+) {
+  if (drawn) return $.run(Land.make({ unit, path, key }));
+  const id = $.model.steps + 1;
+  return $.combine(
+    ($) => $.evolve({ pending: { id, unit, path, key }, steps: id }),
+    ($) => setActive($, path),
+    ($) => setFold($, path, true),
+  );
 }
 
 function mergeThreadExpanded(
@@ -3587,7 +3428,7 @@ function mergeThreadExpanded(
   let next: Record<string, FileExpansion> | null = null;
   for (const [path, ranges] of fromThreads) {
     const merged = mergeRanges(current[path], ranges);
-    if (!sameRanges(current[path], merged)) {
+    if (!Equal.equals(current[path], merged)) {
       next ??= { ...current };
       next[path] = merged;
     }
@@ -3601,7 +3442,7 @@ const keepDiff = (
   value: unknown,
 ) => {
   const id = props.id ?? props.attrs?.id ?? "";
-  return id ? Kept.set({ id, name, scope: props.scope }, value) : null;
+  return id ? [Kept.set({ id, name, scope: props.scope }, value)] : [];
 };
 
 export const Diff = Html.component({
@@ -3644,11 +3485,10 @@ export const Diff = Html.component({
     rendered: {},
     highlighted: [],
     refused: {},
-    step: null,
     steps: 0,
     walk: null,
     trip: null,
-    pressed: null,
+    pending: null,
     arrived: false,
   }),
   // A revision of the files, unresolved threads, or view mode may take away the walk
@@ -3675,16 +3515,14 @@ export const Diff = Html.component({
           ...(plain ? [highlightOne(source)] : []),
         ];
       }),
-      ...stepSubscriptions("step", stepReady($.model.step, derived)),
-      ...stepSubscriptions("press", pressReady($.model.pressed, derived)),
+      ...stepSubscriptions($.model, derived),
     ];
   },
   update: {
-    Searched: ($, { query, hold }) => {
-      const next = $.set(keptWalk($.props, { ...$.model, query, hold }));
-      const write = keepDiff($.props, "filter", query);
-      return write ? next.run(write) : next;
-    },
+    Searched: ($, { query, hold }) =>
+      $.set(keptWalk($.props, { ...$.model, query, hold })).run(
+        ...keepDiff($.props, "filter", query),
+      ),
     Revised: ($) => {
       const threadExpanded = mergeThreadExpanded($.props, $.model.threadExpanded);
       const updated =
@@ -3697,13 +3535,11 @@ export const Diff = Html.component({
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
       ),
-    PressedClearFilter: ($) => {
-      const next = $.evolve({ query: "", hold: "" }).run(
+    PressedClearFilter: ($) =>
+      $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ toSearch: true }),
-      );
-      const write = keepDiff($.props, "filter", "");
-      return write ? next.run(write) : next;
-    },
+        ...keepDiff($.props, "filter", ""),
+      ),
     PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
     PressedFoldAll: ($) => {
       const derived = derive($.props, $.model);
@@ -3714,16 +3550,15 @@ export const Diff = Html.component({
         ...$.model.folds,
         ...Object.fromEntries(paths.map((path) => [path, open])),
       };
-      const next = $.evolve({
+      return $.evolve({
         folds,
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
       }).run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} ${foldedFiles(derived.shown.length, derived.entries.length)}`,
         }),
+        ...keepDiff($.props, "folds", foldsOf({ folds }, $.props)),
       );
-      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
-      return write ? next.run(write) : next;
     },
     ToggledFile: ($, { path, open }) => setFold($, path, open),
     RevealedFile: ($, { path }) => revealFile($, path),
@@ -3749,13 +3584,11 @@ export const Diff = Html.component({
       };
       const id = $.model.steps + 1;
       const fileKey = $.model.rendered[path]?.fileKey ?? null;
-      const next = $.evolve({
+      return $.evolve({
         expanded,
         steps: id,
-        pressed: { id, path, fileKey, gapKey, direction, start, end },
-      });
-      const write = keepDiff($.props, "expanded", expanded);
-      return write ? next.run(write) : next;
+        pending: { id, path, fileKey, gapKey, direction, start, end },
+      }).run(...keepDiff($.props, "expanded", expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3768,127 +3601,86 @@ export const Diff = Html.component({
     PressedLineComment: ($, { key }) => $.run(ComposeThread.make({ datum: key })),
     PressedFileComment: ($, { path }) =>
       $.run(ComposeThread.make({ datum: fileKey(path) })),
-    PressedStep: ($, { unit, back }) => {
-      const derived = derive($.props, $.model);
-      return $.run(
-        FindStep.make({
-          unit,
-          back,
-          every: $.props.singleFile,
-          files: walked($.props, derived).map((entry) => {
-            const parsed = "file" in entry.source ? entry.source.file : null;
-            const found =
-              parsed && entry.textual && !entry.error ? hunkHeads(parsed) : [];
-            return {
-              path: entry.path,
-              drawn:
-                !entry.filtered && (unit === "file" || (entry.open && entry.current)),
-              first: found[0] ?? null,
-              last: found.at(-1) ?? null,
-            };
-          }),
-        }),
-      );
+    PressedStep: ($, step) => $.run(FindPlace.make(step)),
+    // The walk starts in the file the user is in and goes on through the ones after it,
+    // so a closed file opens only once the step has reached it: a user on the last hunk
+    // of the third file opens the fourth and stops. A step with nowhere further to go
+    // stands again on the stop the user is still on, saying no words. The whole file is
+    // a file step's unit, so one starts past the file, and from the tools row, which
+    // belongs to no file, goes to the first or the last.
+    FoundPlace: ($, { unit, back, path, on, next }) => {
+      const files = walked($.props, derive($.props, $.model));
+      const order = back ? files.toReversed() : files;
+      const at = order.findIndex((entry) => entry.path === path);
+      if (unit === "file") {
+        const to = order[at + 1];
+        if (to) return go($, unit, to.path, "", !to.filtered);
+        return path !== null && at >= 0 ? stand($, unit, path, "") : $;
+      }
+      for (const entry of order.slice(Math.max(at, 0))) {
+        const heads =
+          "file" in entry.source && !entry.error ? hunkHeads(entry.source.file) : [];
+        const first = heads.at(back ? -1 : 0);
+        if (first === undefined) continue;
+        const drawn = !entry.filtered && entry.open && entry.current;
+        if (!drawn) return go($, unit, entry.path, first, false);
+        if (next?.path === entry.path) return go($, unit, next.path, next.key, true);
+      }
+      return path !== null && on !== null ? stand($, unit, path, on) : $;
     },
-    FoundStep: ($, { unit, path, key }) =>
-      $.combine(
-        ($) =>
-          $.evolve({
-            step: { id: $.model.steps + 1, unit, path, key },
-            steps: (steps) => steps + 1,
-          }),
-        ($) => setActive($, path),
-        ($) => setFold($, path, true),
-      ),
     CheckedStep: ($, { id, stands }) => {
-      const { step, pressed } = $.model;
+      const { pending } = $.model;
+      if (pending?.id !== id) return $;
+      const cleared = $.evolve({ pending: null });
+      if ("unit" in pending) {
+        const { unit, path, key } = pending;
+        return stands ? cleared.run(Land.make({ unit, path, key })) : cleared;
+      }
       // A press's rows stand: where its gesture still does, they leave the user on what
       // the press showed.
-      if (pressed?.id === id) {
-        const cleared = $.evolve({ pressed: null });
-        const entry = derive($.props, $.model).entries.find(
-          ({ path }) => path === pressed.path,
-        );
-        const focus = pressLanding(pressed, entry, stands);
-        return focus ? cleared.run(focus) : cleared;
-      }
-      if (step?.id !== id) return $.model;
-      const cleared = $.evolve({ step: null });
-      return stands
-        ? cleared.run(
-            Land.make({
-              unit: step.unit,
-              path: step.path,
-              key: step.key,
-              every: $.props.singleFile,
+      const entry = derive($.props, $.model).entries.find(
+        ({ path }) => path === pending.path,
+      );
+      const focus = pressLanding(pending, entry, stands);
+      return focus ? cleared.run(focus) : cleared;
+    },
+    Landed: ($, { unit, path, key }) => {
+      const next = stand($, unit, path, key);
+      const placed = walkAt($.props, derive($.props, $.model), next.model.walk);
+      return placed
+        ? next.run(
+            Announce.make({
+              words: `${placed.noun} ${placed.position} of ${placed.total}: ${path}`,
             }),
           )
-        : cleared;
-    },
-    // The stop a step reached, which the view stands Leaf's walk stop on, numbered from
-    // the steps' count so a step onto the stop the last one reached is a step of its own.
-    Landed: ($, { words, unit, path, key }) => {
-      const id = $.model.steps + 1;
-      const next = $.evolve({ walk: { id, unit, path, key }, steps: id });
-      return words ? next.run(Announce.make({ words })) : next;
+        : next;
     },
     DrewFiles: ($) => ($.model.arrived ? $.model : $.evolve({ arrived: true })),
   },
   view: (h, model) => view(h, h.props, model),
 });
 
-type DiffThreadInfo = Readonly<{
-  commentable: boolean;
-  seatDatums: readonly string[];
-  unresolvedDatums: readonly string[];
-}>;
-const EMPTY_STRING_LIST: readonly string[] = Object.freeze([]);
-const EMPTY_THREAD_INFO: DiffThreadInfo = Object.freeze({
-  commentable: false,
-  seatDatums: EMPTY_STRING_LIST,
-  unresolvedDatums: EMPTY_STRING_LIST,
-});
-const EMPTY_THREAD_INFO_ATOM = Atom.make<DiffThreadInfo>(EMPTY_THREAD_INFO);
-const sameStringList = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((value, index) => value === b[index]);
-
 const DiffThreads = UiAtom.family(
-  Atom.family((regionId: string): Atom.Atom<DiffThreadInfo> => {
-    if (!regionId) return EMPTY_THREAD_INFO_ATOM;
-    return Atom.make((get): DiffThreadInfo => {
-      const scoped = readThreads(get, regionId);
-      const commentable = Boolean(scoped.commentable);
-      const composing = scoped.composing;
-      const seatSet = new Set<string>();
-      const unresolvedSet = new Set<string>();
-      for (const thread of scoped.threads) {
-        const datum = scoped.datums.get(thread.id);
+  Atom.family((regionId: string) =>
+    Atom.make((get) => {
+      const { commentable, composing, threads, datums } = readThreads(get, regionId);
+      const seats = new Set<string>();
+      const unresolved = new Set<string>();
+      for (const { id, resolved } of threads) {
+        const datum = datums.get(id);
         if (!datum) continue;
-        seatSet.add(datum);
-        if (!thread.resolved) unresolvedSet.add(datum);
+        seats.add(datum);
+        if (!resolved) unresolved.add(datum);
       }
-      if (
-        composing &&
-        composing.exact &&
-        composing.anchor.element === regionId &&
-        composing.anchor.datum
-      ) {
-        seatSet.add(composing.anchor.datum);
-      }
-      return Object.freeze({
+      const { element, datum } = composing?.exact ? composing.anchor : {};
+      if (datum && element === regionId) seats.add(datum);
+      return {
         commentable,
-        seatDatums: Object.freeze([...seatSet].sort()),
-        unresolvedDatums: Object.freeze([...unresolvedSet].sort()),
-      });
-    }).pipe(
-      Atom.withEquality(
-        (a: DiffThreadInfo, b: DiffThreadInfo) =>
-          a.commentable === b.commentable &&
-          sameStringList(a.seatDatums, b.seatDatums) &&
-          sameStringList(a.unresolvedDatums, b.unresolvedDatums),
-      ),
-    );
-  }),
+        seatDatums: [...seats].sort(),
+        unresolvedDatums: [...unresolved].sort(),
+      };
+    }).pipe(Atom.withEquality(Equal.equals)),
+  ),
   { name: "Diff.threads" },
 );
 

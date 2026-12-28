@@ -6,6 +6,7 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import { centre, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { BOARD_PAGE } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
@@ -24,7 +25,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
-import { BOARD_PAGE, SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
+import { SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
 import { boxOf, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -462,11 +463,7 @@ for (const { id, axis, source, key, steps, width } of [
   });
 }
 
-test("a sideways board keeps a card's words whole", async ({
-  browserName,
-  page,
-  serve,
-}) => {
+test("a sideways board keeps a card's words whole", async ({ page, serve }) => {
   const served = await serve(SQUEEZED_BOARD_PAGE);
   await openPage(page, served.url);
 
@@ -567,11 +564,6 @@ test("a sideways board keeps a card's words whole", async ({
     await page.keyboard.press("Escape");
     await page.mouse.up();
   });
-
-  if (browserName === "firefox") {
-    // Effect-TS/effect#12041 (#10213): Effect UI places its popup during scroll.
-    await consumeBrowserErrors(page, "scroll-linked positioning effect");
-  }
 });
 
 test("on a stacked board a vertical step past a column's end enters the next", async ({

@@ -4,24 +4,19 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { expect, type Frame, type Locator, type Page } from "playwright/test";
+import {
+  expect,
+  type Frame,
+  type Locator,
+  type Page,
+  type Route,
+} from "playwright/test";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { holdRoutes } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
-
-/** One diagram of each supported type. */
-export const TYPED_PARTS_PAGE = leafPage(
-  "typed diagram parts",
-  `<h1 id="t">One runner</h1>
-<lf-diagram id="life"><pre>stateDiagram-v2\n  [*] --&gt; Queued\n  Queued --&gt; Working\n  state Working {\n    Fetch --&gt; Build\n  }\n  Working --&gt; Done</pre></lf-diagram>
-<lf-diagram id="shape"><pre>erDiagram\n  RUNNER {\n    string id PK\n    string name\n  }\n  RUNNER ||--o{ JOB : runs</pre></lf-diagram>
-<lf-diagram id="path"><pre>graph LR\n  A["Bold and plain"] --&gt; B[after]</pre></lf-diagram>
-<lf-diagram id="exchange"><pre>sequenceDiagram\n  participant User\n  participant Server\n  User-&gt;&gt;Server: Request</pre></lf-diagram>
-<lf-diagram id="model"><pre>classDiagram\n  class Job {\n    +run()\n  }\n  class Runner\n  Runner --&gt; Job</pre></lf-diagram>
-<lf-diagram id="trend"><pre>xychart-beta\n  title "Checks"\n  x-axis [One, Two, Three]\n  y-axis "Complete" 0 --&gt; 12\n  line [4, 9, 12]</pre></lf-diagram>`,
-);
 
 export const askedAgain = (url: string) =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
@@ -260,4 +255,70 @@ export async function takeWaitLease(pageDir: string): Promise<() => Promise<void
     child.stdin.end();
     await exited;
   };
+}
+
+type Served = Awaited<ReturnType<ServeFixture>>;
+
+/** Answer the page's next API reads as a server under another Leaf would, which makes
+ *  the page reload, until the reloaded page asks for its registry. */
+export async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<void>> {
+  let answers = true;
+  const handler = async (route: Route) => {
+    const url = route.request().url();
+    if (!answers || url.includes("/api/news")) {
+      await route.continue().catch(() => {});
+      return;
+    }
+    try {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
+      });
+      if (url.endsWith("/registry.json")) answers = false;
+    } catch {
+      await route.abort("failed").catch(() => {});
+    }
+  };
+  const apiRoute = await page.route("**/api/**", handler);
+  const regRoute = await page.route("**/registry.json", handler);
+  return async () => {
+    if (!page.isClosed()) {
+      await apiRoute.dispose().catch(() => {});
+      await regRoute.dispose().catch(() => {});
+    }
+  };
+}
+
+export function wakePage(served: Served, text = "Wake.") {
+  served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
+}
+
+export function afterWake<T>(
+  wait: Promise<T>,
+  served: Served,
+  text?: string,
+): Promise<T> {
+  wakePage(served, text);
+  return wait;
+}
+
+/** Run `whileHeld` while a reload another Leaf's server causes waits for the arriving
+ *  document's entry module. */
+export async function holdRuntimeReloadAtLeaf(
+  page: Page,
+  served: Served,
+  whileHeld: () => Promise<void>,
+) {
+  const unroute = await answerAsAnotherRuntime(page);
+  try {
+    await holdRoutes(page, "**/leaf.js", async (held) => {
+      await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+      await held;
+      await page.waitForFunction(() => document.readyState !== "loading");
+      await whileHeld();
+    });
+  } finally {
+    await unroute();
+  }
 }

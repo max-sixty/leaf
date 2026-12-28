@@ -20,8 +20,8 @@ import { isTurnEvent, turnMessage } from "../../browser/runtime/state/pending/mo
 import { threadReading } from "../../browser/runtime/records/thread/thread-card.js";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 
-// The user's turns, which `events.exchange` and `events.turn_message` read off the log
-// by the same cases (`tests/turn_cases.json`).
+// The user's turns, which `exchange` and `turnMessage` (server/records/threads.ts) read
+// off the log by the same cases (`tests/turn_cases.json`).
 const TURN_CASES = JSON.parse(
   readFileSync(new URL("../turn_cases.json", import.meta.url), "utf8"),
 );

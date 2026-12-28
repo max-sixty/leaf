@@ -4,15 +4,14 @@
  * CodeMirror owns editing mechanics.
  *
  * The file on disk is what editors share. Every one autosaves to it within half a
- * second, so words are kept as a draft (`draft`) only while no save has put them there:
- * once one fails, waits a second or meets a conflict, and as the page is hidden, since
- * a phone can end a hidden page (`wordsAtRisk`). The draft outlives the page, and
- * another device can open on it. An editor reads one only as it takes a file up, and
- * clears only what it kept itself, so two live buffers never meet in it, with no log to
- * settle between them. Where two editors leave words of one file unsaved, the next to
- * open has both, but for a line they each changed, which a later one asks about
- * (`keptWords`). Kept isn't saved, as the agent reads the file, so leaving the page
- * asks first.
+ * second, so words are kept as a draft (`draft`) only while no save has put them there,
+ * from each pause in the typing until a save lands (`wordsAtRisk`). The draft outlives
+ * the page, and another device can open on it. An editor reads one only as it takes a
+ * file up, and clears only what it kept itself, so two live buffers never meet in it,
+ * with no log to settle between them. Where two editors leave words of one file
+ * unsaved, the next to open has both, but for a line they each changed, which a later
+ * one asks about (`keptWords`). Kept isn't saved, as the agent reads the file, so
+ * leaving the page asks first.
  * A save can reach the file while its answer never reaches the page, as when a reload
  * cancels the request, so the draft also records the text it sent; a read or a stale
  * answer that then finds that text on disk takes it as the version the draft stands
@@ -30,18 +29,19 @@
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
  * its own text, selection, history and scroll while another is open, and leaving a
- * file saves what it holds at once. A file the reader has left settles its requests as
- * the open one does; a failure or conflict there is announced by the file's name and
- * stands in the status when it is opened.
+ * file, or the words, saves what it holds at once, since a version that waited for the
+ * reader to leave may take the editor out. A file the reader has left settles its
+ * requests as the open one does; a failure or conflict there is announced by the file's
+ * name and stands in the status when it is opened.
  *
  * Autosave serializes snapshots, retaining later typing while each receipt adopts
  * exactly the submitted snapshot. A clean editor follows external revisions through
  * CodeMirror transactions. A dirty one takes in what an external revision changed on
  * lines the draft didn't, as a line merge would, so an agent writing one part of a file
  * while the reader types in another meets no conflict however the two requests
- * interleave; a line both changed keeps the draft's words and stands as a conflict, so
- * the draft and the file differ only in what the reader typed, and Save draft sends
- * what the editor shows. Either way the version taken in starts the file's undo history
+ * interleave. A line both changed keeps the draft's words and stands as a conflict, which
+ * is that line's alone: every other goes on saving, and a choice settles only the lines
+ * in conflict. Either way the version taken in starts the file's undo history
  * afresh, open or kept (editor.js, `writeFromElsewhere`), and the lines it changed stay
  * marked until the next such version or the reader's edit of them (editor.js,
  * `written`), so a reader whose file an agent edited sees where; a file's first reading
@@ -146,9 +146,6 @@ const StatusControl = Schema.NullOr(Schema.Literals(["retry", "conflict"]));
 const Request = Schema.Struct({
   id: Schema.Number,
   kind: Schema.Literals(["read", "save"]),
-  lost: Schema.NullOr(Schema.String),
-  owedBefore: Schema.Boolean,
-  generation: Schema.Number,
 });
 
 // The buffer is exposed here as words for request decisions. CodeMirror is the
@@ -165,8 +162,6 @@ const OpenFile = Schema.Struct({
   slow: Schema.Boolean,
   loading: Schema.Boolean,
   comparing: Schema.Boolean,
-  // The documents whose kept words this one took up, until it has read the file.
-  recovering: Schema.NullOr(Schema.Array(Schema.String)),
   generation: Schema.Number,
 });
 // Text the editor is to take in once, as `returned` and `jump` are requests it acts on
@@ -242,9 +237,15 @@ const Msg = FileEditorMessage;
 
 
 
-const dirty = (file          ) => file.base !== null && file.text !== file.base.text;
+const onDisk = (file          ) => file.latest ?? file.base;
+// What a save puts in the file: the reader's text, but for the lines a conflict stands on,
+// which stay as the disk has them until the reader chooses.
+const toSave = ({ base, latest, text }          ) =>
+  base && latest ? mergeFileText(base.text, latest.text, text).text : text;
+const dirty = (file          ) =>
+  file.base !== null && toSave(file) !== onDisk(file)?.text;
 const unsettled = (file          ) =>
-  dirty(file) || file.latest !== null || file.sent !== null;
+  file.latest !== null || file.sent !== null || dirty(file);
 const fileFor = ({ open, closed }       , binding        ) =>
   open.binding === binding ? open : closed[binding];
 const label = (props       , file          ) =>
@@ -290,7 +291,6 @@ function initialFile(binding        , draft                  )           {
     slow: false,
     loading: false,
     comparing: false,
-    recovering: draft?.from ?? null,
     generation: 0,
   };
 }
@@ -304,14 +304,17 @@ function withFile(model       , file          )        {
 }
 
 // The words of a file that a closed page would lose, as Leaf keeps them for its next
-// opening, here or on another device: those a save hasn't put in the file soon after they
-// were typed, and any the page holds as it's hidden, since a phone can end one then.
-const wordsAtRisk = ({ open, closed, visible }       )                =>
+// opening, here or on another device: those no save has put in the file, as of the last
+// pause in the typing, or what came of a request or the page being hidden since. Kept at
+// each letter, a page opened elsewhere meanwhile takes up and saves half a line, over
+// which the reader's own next save then stands as a conflict.
+const wordsAtRisk = ({ open, closed }       )                =>
   Object.fromEntries(
     [open, ...Object.values(closed)].flatMap((file) => {
-      const { binding, base, text, sent, failure, latest, slow, recovering } = file;
-      const late = failure || latest || slow || recovering || visible === false;
-      return base && late && unsettled(file) ? [[binding, { base, text, sent }]] : [];
+      const { binding, base, latest, text } = file;
+      // What a save sent during a conflict isn't the version `text` stands over.
+      const sent = latest ? null : file.sent;
+      return base && unsettled(file) ? [[binding, { base, text, sent }]] : [];
     }),
   );
 // Each document keeps its words in a field of the draft's payload named for it, so none
@@ -343,8 +346,13 @@ export const KeepWords = Command.make(
     }),
 );
 
+
+
+
+
+
 // `next`, with Leaf's keeping of its words brought up to it.
-const keeping = ({ id }       , { model, commands }      )       => {
+const keeping = ({ id }       , { model, commands, taken }      )       => {
   if (!id) return { model, commands };
   const { kept } = model;
   const words = wordsAtRisk(model);
@@ -356,7 +364,7 @@ const keeping = ({ id }       , { model, commands }      )       => {
     commands: [
       ...commands,
       ...moved.map((binding) => {
-        const from = (!kept[binding] && fileFor(model, binding)?.recovering) || [];
+        const from = taken?.[binding]?.from ?? [];
         return KeepWords.make({ id, binding, words: words[binding] ?? null, from });
       }),
     ],
@@ -445,8 +453,7 @@ function begin(
   if (file.failure && !retry) return again(model, file, props);
   const saving = kind === "save";
   if (saving) {
-    if (!props.writable || file.request || file.latest || !dirty(file))
-      return { model, commands: [] };
+    if (!props.writable || file.request || !dirty(file)) return { model, commands: [] };
   } else if (file.request) {
     return { model: withFile(model, { ...file, owed: true }), commands: [] };
   }
@@ -455,14 +462,13 @@ function begin(
   const request          = {
     id: model.sequence + 1,
     kind,
-    lost: file.sent,
-    owedBefore: file.owed,
-    generation: file.generation,
   };
-  const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
+  const disk = onDisk(file);
+  const sent = saving ? toSave(file) : file.sent;
+  const next = { ...file, request, owed: false, sent };
   const commands                =
-    saving && file.base
-      ? [saveFile(binding, file.base.revision, file.text)]
+    saving && disk && sent !== null
+      ? [saveFile(binding, disk.revision, sent)]
       : [readFile(binding)];
   if (saving ? !file.slow : !file.base)
     commands.push(WaitForFile.make({ binding, id: request.id }));
@@ -492,23 +498,25 @@ function askEach($        , model       , kind                 ) {
   return step($, next);
 }
 
-function adopt(file          , base          , text        )           {
-  return { ...file, base, latest: null, text };
-}
+// `file` with `disk` as the version on disk and `text` as the reader's, over `base`, the
+// text the two were written from. A conflict stands on the lines where `base` isn't the
+// disk's, which are those both changed: `base` has taken in every other.
+const over = (file          , disk          , base        , text        )           =>
+  base === disk.text
+    ? { ...file, base: disk, latest: null, text }
+    : { ...file, base: { ...disk, text: base }, latest: disk, text };
 
-// Takes `current` into the draft but for the lines both changed. Over those the two stand
-// as a conflict, on a base that has taken in the rest, so the draft still differs from its
-// base only where the reader changed it.
+// Takes `current`, written elsewhere, into the draft but for the lines both changed.
 function merge(file          , base          , current          )           {
   const merged = mergeFileText(base.text, file.text, current.text);
-  return merged.clash
-    ? {
-        ...file,
-        base: { ...base, text: merged.base },
-        latest: current,
-        text: merged.text,
-      }
-    : adopt(file, current, merged.text);
+  return over(file, current, merged.base, merged.text);
+}
+
+// The reader's own save, now on disk: what it changed there is no longer theirs to save.
+function landed(file          , base          , saved          )           {
+  const disk = file.latest ?? base;
+  const under = mergeFileText(disk.text, base.text, saved.text).text;
+  return over(file, saved, under, file.text);
 }
 
 // Whether settling `file` as `settled` hides the status control `on` names.
@@ -527,7 +535,9 @@ function ended(
 ) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
-  const slow = next.slow && dirty(next) && !next.failure && !next.latest;
+  // Words whose last save failed are late until one lands.
+  const late = next.slow || Boolean(file.failure);
+  const slow = late && dirty(next) && !next.failure && !next.latest;
   const settled = {
     ...next,
     slow,
@@ -535,7 +545,7 @@ function ended(
     request: null,
     comparing: Boolean(next.latest && next.comparing),
   };
-  const commands                                      = [
+  const commands                = [
     Command.interrupt(WaitForFile, { binding: file.binding }),
   ];
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
@@ -545,7 +555,7 @@ function ended(
     commands.push(
       announce(
         open
-          ? `${settled.failure.message}${dirty(settled) ? " The draft is kept." : ""}`
+          ? `${settled.failure.message}${unsettled(settled) ? " The draft is kept." : ""}`
           : `${label(props, settled)} was not saved: ${settled.failure.message} The draft is kept.`,
       ),
     );
@@ -591,7 +601,8 @@ function ended(
     : settled.failure
       ? { model: updated, commands: [] }
       : begin(updated, settled, props, "save");
-  return step($, follow, ...commands);
+  // The old request's wait ends before the next one's begins.
+  return step($, { ...follow, commands: [...commands, ...follow.commands] });
 }
 
 // Settles the open file's conflict: `text` stands over the version on disk.
@@ -599,9 +610,8 @@ function choose($        , text        ) {
   const { open, sequence, adoptions } = $.model;
   if (!open.latest) return $.run(CloseChoices.make({ restore: true }));
   const chosen = {
-    ...adopt(open, open.latest, text),
+    ...over(open, open.latest, open.latest.text, text),
     failure: null,
-    recovering: null,
     comparing: false,
     slow: false,
   };
@@ -616,7 +626,8 @@ function choose($        , text        ) {
     sequence: id,
     menuOpen: false,
   };
-  const next = begin(model, chosen, $.props, "save");
+  // A save that went without an answer is settled by a read before another is sent.
+  const next = begin(model, chosen, $.props, open.sent === null ? "save" : "read");
   return step($, next, CloseChoices.make({ restore: false }));
 }
 
@@ -728,14 +739,14 @@ export const FileEditor = Html.component({
     const commands                = [];
     for (const file of [
       model.open,
-      ...Object.values(model.closed).filter((file) => file.recovering),
+      ...Object.values(model.closed).filter((file) => file.base),
     ]) {
       const next = begin(model, file, props, "read");
       model = next.model;
       commands.push(...next.commands);
     }
     // It keeps the words it takes up as its own, so they're its to clear.
-    const next = keeping(props, { model, commands });
+    const next = keeping(props, { model, commands, taken: drafts });
     return $.set(next.model).run(...next.commands);
   },
   subscriptions: ({ model }) => [
@@ -813,7 +824,8 @@ export const FileEditor = Html.component({
       const [binding = "", line] = key.split(":");
       // The editor takes up a file that a version has added as the reader opens it.
       const added = !fileFor(model, binding) && props.bindings.includes(binding);
-      const draft = added ? keptWords(props, [binding])[binding] : undefined;
+      const taken = added ? keptWords(props, [binding]) : {};
+      const draft = taken[binding];
       const file = added ? initialFile(binding, draft) : fileFor(model, binding);
       if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
       const jump = { id, line: Number(line) || null };
@@ -842,7 +854,7 @@ export const FileEditor = Html.component({
       const opening = opened.model.open.request !== null;
       return step(
         $,
-        { model: { ...opened.model, opening }, commands: saved.commands },
+        { model: { ...opened.model, opening }, commands: saved.commands, taken },
         ...opened.commands,
         CloseChoices.make({ restore: false }),
       );
@@ -852,47 +864,31 @@ export const FileEditor = Html.component({
       if (!file?.request) return $;
       let next          ;
       let adoption                                              ;
-      if (
-        !file.base ||
-        (!file.recovering &&
-          !unsettled(file) &&
-          file.request.generation === file.generation)
-      ) {
-        next = adopt(file, current, current.text);
-        adoption = { text: current.text, kind: file.base ? "follow" : "replace" };
-      } else if (current.text === file.text || current.text === file.sent) {
-        next = { ...file, base: current, latest: null };
+      if (!file.base) {
+        next = over(file, current, current.text, current.text);
+        adoption = { text: current.text, kind: "replace" };
+      } else if (current.text === file.sent) {
+        next = landed(file, file.base, current);
       } else {
         next = merge(file, file.base, current);
         if (next.text !== file.text) adoption = { text: next.text, kind: "follow" };
       }
-      return ended(
-        $,
-        file,
-        { ...next, recovering: null, sent: null, failure: null },
-        adoption,
-      );
+      return ended($, file, { ...next, sent: null, failure: null }, adoption);
     },
     Saved: ($, { binding, saved }) => {
       const file = fileFor($.model, binding);
       if (!file?.request || !file.base) return $;
-      const { lost, owedBefore } = file.request;
       let next           = { ...file, sent: null, failure: null };
       let adoption                                              ;
-      if (!("refused" in saved)) {
-        next = { ...next, base: saved };
-      } else if (saved.current) {
-        const current = saved.current;
-        if (current.text === file.sent || current.text === lost)
-          next = { ...next, base: current };
-        else {
-          next = merge(next, file.base, current);
-          if (next.text !== file.text) adoption = { text: next.text, kind: "follow" };
-        }
-      } else {
+      const current = "refused" in saved ? saved.current : saved;
+      if (current && current.text === file.sent) {
+        next = landed(next, file.base, current);
+      } else if (current) {
+        next = merge(next, file.base, current);
+        if (next.text !== file.text) adoption = { text: next.text, kind: "follow" };
+      } else if ("refused" in saved) {
         next = {
           ...next,
-          owed: next.owed || owedBefore,
           failure: { kind: "save", message: saved.refused },
         };
       }
@@ -901,10 +897,9 @@ export const FileEditor = Html.component({
     RequestFailed: ($, { binding, message }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
-      const { kind, owedBefore } = file.request;
+      const { kind } = file.request;
       return ended($, file, {
         ...file,
-        owed: file.owed || (kind === "save" && owedBefore),
         failure: { kind, message },
       });
     },
@@ -944,7 +939,7 @@ export const FileEditor = Html.component({
         CloseChoices.make({ restore: true }),
       ),
     SaveDraft: ($) => choose($, $.model.open.text),
-    UseFile: ($) => choose($, $.model.open.latest?.text ?? $.model.open.text),
+    UseFile: ($) => choose($, toSave($.model.open)),
   },
   view: (h, model) => draw(h, model, h.props),
 });
@@ -1088,7 +1083,7 @@ function draw(h             , model       , props       ) {
   const choicesId = h.id("choices");
   const { id = "", writable } = props;
   const comparedId = `${id}--compared`;
-  const { latest, failure, base, comparing } = open;
+  const { latest, failure, base, comparing, generation } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
   const folders = name.slice(0, name.lastIndexOf("/") + 1);
@@ -1255,6 +1250,7 @@ function draw(h             , model       , props       ) {
         h.div
           .class("lf-file-editor-edit")
           .attr("data-lf-said", "")
+          .on("focusout", Msg.Rested({ binding: open.binding, generation }))
           .onMount(
             BindEditor({
               keys: keys.field,

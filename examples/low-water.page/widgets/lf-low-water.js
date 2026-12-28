@@ -1988,10 +1988,4 @@ function families(h, scene) {
 
 export default defineWidget("lf-low-water", LowWater, {
   kept: ["at", "typed"],
-  datumLabel: (key) => {
-    const [place, part] = key.split("/");
-    if (place === "family") return null;
-    if (place === "place") return part.replaceAll("-", " ");
-    return `${place.replaceAll("-", " ")}, ${part.replace("T", " ")}`;
-  },
 });

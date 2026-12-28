@@ -10,7 +10,6 @@ import type {
   ActionSpec,
   AuthoredMap,
   AuthoredWidget,
-  ClassifiedEntry,
   PositionValue,
   Projection,
   ProjectionEntry,
@@ -30,9 +29,9 @@ export function foldedValue(
 ) {
   const value = event.detail.value;
   // An attribute record is a set, which the server's value lists sorted
-  // (`projection.folded_value`); a pending action's value takes the same shape.
-  // Unresolved detail has not passed admission, so a value that is no list is drawn
-  // as it came until admission refuses it.
+  // (server/records/projection.ts, `foldedValue`); a pending action's value takes the
+  // same shape. Unresolved detail has not passed admission, so a value that is no list
+  // is drawn as it came until admission refuses it.
   if (record.kind === "attribute" && Array.isArray(value)) return value.toSorted();
   return value ?? null;
 }
@@ -52,7 +51,7 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
 
 /* Fold normalized durable entries and pending local gestures into the canonical
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
-   it may also carry `restated`, `rank`, `inForce`, `scope`, or `terminal`. Pending
+   it may also carry `restated`, `rank`, `inForce` or `scope`. Pending
    entries are already filtered for rejection and authoritative receipts by their
    delivery owner. An entry `undone` names leaves the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
@@ -60,38 +59,19 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
    coordinate a local gesture reaches never holds an agent's report. */
 export function foldProjection({
   entries = [],
-  actionIds = [],
   desiredIds = [],
-  coverage = [],
   pendingEntries = [],
   undone = new Map(),
 }: ProjectionInput = {}): Projection {
-  const actions: Map<string, ProjectionEntry> = new Map();
-  const classified: Map<string, ClassifiedEntry> = new Map();
+  const classified: Map<string, ProjectionEntry> = new Map();
   const desired: Map<string, ProjectionEntry> = new Map();
-  const byId: Map<string, ProjectionEntry> = new Map();
   const pendingWithdrawals: Map<string, ProjectionEntry> = new Map();
 
-  for (const entry of entries) {
-    classified.set(entry.e.id, entry);
-    byId.set(entry.e.id, entry);
-  }
+  for (const entry of entries) classified.set(entry.e.id, entry);
 
-  for (const id of actionIds) {
-    const entry = byId.get(id);
-    if (entry && !entry.terminal) actions.set(entry.coordinate, entry);
-  }
   for (const id of desiredIds) {
-    const entry = byId.get(id);
-    if (entry && !entry.terminal) desired.set(entry.coordinate, entry);
-  }
-
-  // Coverage can contain invalid, retired, or out-of-window records that have no
-  // normalized entry. They remain classified so readiness accounts for them once.
-  for (const record of coverage) {
-    const e = record.event;
-    if (e.kind === "undo" || classified.has(e.id)) continue;
-    classified.set(e.id, { e, terminal: record.coordinate === null });
+    const entry = classified.get(id);
+    if (entry) desired.set(entry.coordinate, entry);
   }
 
   const recompute = (coordinate: string) => {
@@ -99,17 +79,15 @@ export function foldProjection({
       .filter((entry) => entry.coordinate === coordinate && !undone.has(entry.e.id))
       .at(-1);
     const durable = [...classified.values()]
-      .filter((entry): entry is ProjectionEntry =>
-        Boolean(
+      .filter(
+        (entry) =>
           entry.inForce && entry.coordinate === coordinate && !undone.has(entry.e.id),
-        ),
       )
       .sort(compareProjected)
       .at(-1);
     const action = local ?? durable;
-    for (const view of [actions, desired])
-      if (action) view.set(coordinate, action);
-      else view.delete(coordinate);
+    if (action) desired.set(coordinate, action);
+    else desired.delete(coordinate);
   };
 
   for (const entry of undone.size ? [...entries, ...pendingEntries] : [])
@@ -117,7 +95,7 @@ export function foldProjection({
   for (const { coordinate } of [...pendingEntries, ...pendingWithdrawals.values()])
     recompute(coordinate);
 
-  return { classified, actions, desired, pendingWithdrawals };
+  return { classified, desired, pendingWithdrawals };
 }
 
 const authoredValue = (

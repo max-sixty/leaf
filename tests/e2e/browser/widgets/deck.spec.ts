@@ -6,6 +6,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
+  contentFrameOf,
   openPage,
   rendered,
   roundTrip,
@@ -27,7 +28,7 @@ import {
   TALL_CARD,
   waitForLanded,
 } from "./deck-helpers.ts";
-import { boxOf, rep } from "./helpers.ts";
+import { boxOf, expectKeyFaces, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -898,3 +899,80 @@ test(
     await roundTrip(page);
   },
 );
+
+test("autofocus deck lands on first card with live shortcuts and badges", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Autofocus deck",
+      '<header><h1 id="top">Release triage</h1></header>' +
+        '<lf-deck id="deck" autofocus>' +
+        card("store", "Keep Redis?") +
+        card("notes", "Post the notes?") +
+        '</lf-deck><p id="after">After the deck.</p>',
+      { layout: "workspace" },
+    ),
+  );
+  await openPage(page, served.url);
+  await expect(page.locator("#store-ask")).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // Both card option badges and deck forward badge are live on arrival.
+  await expectKeyFaces(page.locator("#store-yes .lf-key-badge"), "1");
+  await expectKeyFaces(page.locator("lf-deck .lf-deck-forward > .lf-key-badge"), "→");
+
+  // Shortcuts work on the first keystroke without clicking first.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#notes-ask")).toBeFocused();
+
+  // Escape lets go to body and clears the live binding badges.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body")).toBeFocused();
+  await expectKeyFaces(page.locator("lf-deck .lf-deck-forward > .lf-key-badge"), "");
+
+  // An addressed fragment arrival yields autofocus to the fragment.
+  const fragmentPage = await openPage(await browser.newPage(), `${served.url}#after`);
+  await expect(fragmentPage.locator("#store-ask")).not.toBeFocused();
+
+  // An `<lf-deck autofocus>` inside a named group lands inside the deck, never on
+  // an enclosing group or an earlier sibling question outside the deck.
+  const grouped = await serve(
+    leafPage(
+      "Grouped autofocus deck",
+      '<lf-group id="triage" label="Release triage">' +
+        '<lf-options id="prior-ask">' +
+        '<lf-option id="prior-a" label="A">A</lf-option>' +
+        '<lf-option id="prior-b" label="B">B</lf-option>' +
+        "</lf-options>" +
+        '<lf-deck id="deck" autofocus>' +
+        '<section id="card-1"><lf-options id="card-choice">' +
+        '<lf-option id="card-yes" label="Yes">Yes</lf-option>' +
+        '<lf-option id="card-no" label="No">No</lf-option>' +
+        "</lf-options></section>" +
+        "</lf-deck></lf-group>",
+      { layout: "workspace" },
+    ),
+  );
+  const groupedPage = await openPage(await browser.newPage(), grouped.url);
+  await expect(groupedPage.locator("#card-choice")).toBeFocused();
+
+  // Inside an unfocused iframe, autofocus does not steal focus from the parent document.
+  const origin = new URL(served.url).origin;
+  const hostPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await hostPage.route(`${origin}/__two_pane__`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body:
+        "<!doctype html><html><body>" +
+        '<input id="chat" autofocus>' +
+        `<iframe id="pane" src="${served.url}" style="width:900px;height:700px"></iframe>` +
+        "</body></html>",
+    }),
+  );
+  await hostPage.goto(`${origin}/__two_pane__`);
+  const leaf = await contentFrameOf(hostPage.locator("#pane"));
+  await waitUntilReady(leaf);
+  await expect(hostPage.locator("#chat")).toBeFocused();
+});

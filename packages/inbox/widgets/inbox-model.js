@@ -9,8 +9,7 @@ import {
 import { Schema } from "/vendor/effect-ui.js";
 
 
-
-
+/** The signature each decision was snoozed at, or null once unsnoozed. */
 
 
 export const InboxDecision = Schema.Struct({
@@ -96,20 +95,6 @@ export function isSnoozed(decision               , snoozed            )         
   return snoozed[decision.key] === snoozeSignature(decision);
 }
 
-export function toggleSnoozed(
-  snoozed            ,
-  decision               ,
-)                                                              {
-  const copy                         = { ...snoozed };
-  const sig = snoozeSignature(decision);
-  if (copy[decision.key] === sig) {
-    delete copy[decision.key];
-    return { next: copy, nowSnoozed: false };
-  }
-  copy[decision.key] = sig;
-  return { next: copy, nowSnoozed: true };
-}
-
 /** Partition live decisions into open and snoozed lists, applying the filter query. */
 export function partitionDecisions(
   decisions                          ,
@@ -145,12 +130,9 @@ export function nextKeyAfter(
   open                          ,
   currentKey               ,
 )                {
-  if (open.length === 0) return null;
-  if (!currentKey) return open[0]?.key ?? null;
   const idx = open.findIndex((d) => d.key === currentKey);
-  if (idx === -1) return open[0]?.key ?? null;
-  const next = open[idx + 1] ?? open[idx - 1] ?? null;
-  return next && next.key !== currentKey ? next.key : null;
+  const next = idx < 0 ? open[0] : (open[idx + 1] ?? open[idx - 1]);
+  return next?.key ?? null;
 }
 
 /** Page-first provenance label so the source page name is always immediately visible. */
@@ -172,10 +154,9 @@ export function prefetchCandidates(
   open                          ,
   activeKey               ,
 )                           {
-  const active = open.find((d) => d.key === activeKey);
-  const seenPages = new Set        (active ? [active.pageKey] : []);
-  const idx = activeKey ? open.findIndex((d) => d.key === activeKey) : -1;
-  const ordered = idx >= 0 ? [...open.slice(idx + 1), ...open.slice(0, idx)] : open;
+  const idx = open.findIndex((d) => d.key === activeKey);
+  const seenPages = new Set                    ([open[idx]?.pageKey]);
+  const ordered = [...open.slice(idx + 1), ...open.slice(0, Math.max(0, idx))];
   const picked                  = [];
   for (const item of ordered) {
     if (seenPages.has(item.pageKey)) continue;

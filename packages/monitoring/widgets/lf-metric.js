@@ -31,7 +31,7 @@
  *   either side keep their places in time.
  * - The figure is no datum, so a reader comments on the words around it rather than on
  *   the figure. Leaf names a datum by the id of the widget that drew it
- *   (`readings/passages.js`, `dataOwner`), which would ask an id of every
+ *   (`base/widget-roots.js`, `drawingWidget`), which would ask an id of every
  *   metric on a dashboard. A datum anchored in the nearest section with an id would let
  *   the figure carry its key and follow the reading across polls. */
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
@@ -67,8 +67,12 @@ const rounding = (value        , digits                    ) =>
       ? { maximumFractionDigits: 0 }
       : { maximumSignificantDigits: 3 };
 
+// A small negative value that rounds to zero reads 0, not -0.
 const figure = (value        , digits                    ) =>
-  new Intl.NumberFormat(undefined, rounding(value, digits)).format(value);
+  new Intl.NumberFormat(undefined, {
+    ...rounding(value, digits),
+    signDisplay: "negative",
+  }).format(value);
 
 // Smallest magnitude that rounds up to 1 under `rounding` (3 significant figures near 1
 // is 3 decimal places), so duration unit selection matches `figure` without formatting.

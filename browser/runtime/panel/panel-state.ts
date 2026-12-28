@@ -10,23 +10,22 @@
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
    advances); and `unreadSeatAt`, the opening that offers Next unread.
 
-   - `reducePanel(state, action)` is pure and publishes one coherent state per action:
-     preserving parent `PanelRoute` object identity (for the place kept in each list a
-     view opens over, panel-nav.js, and Questions seating), preserving the empty `trail`
-     reference on no-op closes, allocating a new `unfolded` Set on change, advancing
-     `openingId` iff the top route key changes, and resetting opening-scoped fields when
-     `openingId` advances.
+   - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
+     parent `PanelRoute`'s identity, for the place kept in each list a view opens over
+     (panel-nav.js) and Questions' seating, advances `openingId` where the top route's
+     key changes, and resets the opening-scoped fields with it.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
    - `createPanelStore(doc, ...)` holds what the panel's acts leave in one state atom
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom` and
-     `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
-import { panelNodes, viewStanding } from "./panel-nodes.js";
+     `peek()`, the acts, and a thread's arrival as `arrive()`. */
+import { drawnPanelIcon, panelNodes, viewStanding } from "./panel-nodes.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
+import { sameFields } from "../base/snapshot.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import {
@@ -51,7 +50,7 @@ import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
-import { drawnPanelIcon, hasAuthoredIcon, panelAnchoredAtom } from "./icon.js";
+import { panelAnchoredAtom } from "./icon.js";
 import {
   panelRouteKey,
   panelRouteOver,
@@ -89,10 +88,12 @@ export interface PanelUiState {
   } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
-  // Temporarily unfolds a folded panel to show the page draft as a `t` walk stop without
-  // mutating the user's resting fold state (`restAtom`), cleared on step-off, Escape, or
-  // entering the page editor.
-  readonly draftShown: boolean;
+  // How the row stands on this page for now, over the rest the user keeps (`keptRest`),
+  // which it leaves as it is. "row" from when they write on the page, or stand on its
+  // draft as a `t` walk stop, until they are done (`doneWriting`) or a view opens. "mark"
+  // once the row gave way to where the user went (keys.ts, `giveWay`), until they unfold
+  // it or it stands for writing.
+  readonly restHere: ChromeRest | null;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
   readonly entry: PanelEntry | null;
@@ -121,34 +122,6 @@ export type PanelEntry = Readonly<{
  *  the list it shows. */
 export type PanelEntering = Omit<PanelEntry, "at">;
 
-export type PanelAction =
-  | {
-      readonly _tag: "Open";
-      readonly route: PanelRoute;
-      readonly replace?: boolean;
-      readonly entry?: PanelEntering;
-    }
-  | { readonly _tag: "Back"; readonly entry?: PanelEntering }
-  | { readonly _tag: "Close" }
-  | { readonly _tag: "ClearRow" }
-  | { readonly _tag: "SetRest"; readonly rest: string }
-  | { readonly _tag: "ReplaceErrors"; readonly id: number | null }
-  | { readonly _tag: "SetQuery"; readonly query: string }
-  | { readonly _tag: "OpenThreadsSearch" }
-  | { readonly _tag: "CloseThreadsSearch" }
-  | {
-      readonly _tag: "SelectWorkListTab";
-      readonly tab: WorkListOwner;
-      readonly entry?: PanelEntering;
-    }
-  | { readonly _tag: "ToggleExpand" }
-  | { readonly _tag: "ClearFieldExpanded" }
-  | { readonly _tag: "ToggleFoldGroup"; readonly key: string }
-  | { readonly _tag: "OfferUnread"; readonly opening: string }
-  | { readonly _tag: "ToggleOpenItem"; readonly key: string }
-  | { readonly _tag: "SetOpenItem"; readonly key: string | null }
-  | { readonly _tag: "ShowPageDraft"; readonly shown: boolean };
-
 const EMPTY_TRAIL: readonly PanelRoute[] = Object.freeze([]);
 const EMPTY_UNFOLDED: ReadonlySet<string> = new Set();
 
@@ -168,7 +141,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   under: null,
   left: null,
   openItem: null,
-  draftShown: false,
+  restHere: null,
   entry: null,
 });
 
@@ -177,195 +150,175 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
 const withQuery = (state: PanelUiState, query: string): PanelUiState =>
   query === state.query ? state : { ...state, query, queryEdit: state.queryEdit + 1 };
 
-function withTrail(
-  state: PanelUiState,
-  nextTrail: readonly PanelRoute[],
-  overrides: Partial<
+type Turned = Pick<PanelUiState, "trail"> &
+  Partial<
     Pick<
       PanelUiState,
-      "searching" | "threadExpanded" | "fieldExpanded" | "unfolded" | "draftShown"
+      "searching" | "threadExpanded" | "fieldExpanded" | "unfolded" | "restHere"
     >
-  > & { entry?: PanelEntering } = {},
+  >;
+// How the row stands here once the user is done writing.
+const written = ({ restHere }: PanelUiState) => (restHere === "row" ? null : restHere);
+// `state` with other views standing, entered as the act says (`entry`), or the same
+// `state` where nothing changes.
+function withTrail(
+  state: PanelUiState,
+  { trail: views, ...turned }: Turned,
+  entered?: PanelEntering,
 ): PanelUiState {
-  const trail =
-    nextTrail.length === 0
-      ? state.trail.length === 0
-        ? state.trail
-        : EMPTY_TRAIL
-      : nextTrail;
+  const trail = views.length ? views : state.trail.length ? EMPTY_TRAIL : state.trail;
   const before = state.trail.at(-1);
   const after = trail.at(-1);
   const keyChanged =
     (before ? panelRouteKey(before) : null) !== (after ? panelRouteKey(after) : null);
   const openingId = keyChanged ? state.openingId + 1 : state.openingId;
-  // Threads' search lasts while Threads stands in the trail (including a thread opened over it).
-  const searching =
-    overrides.searching !== undefined
-      ? overrides.searching
-      : trail.some((level) => level.view === "threads")
-        ? state.searching
-        : false;
-  const threadExpanded =
-    overrides.threadExpanded !== undefined
-      ? overrides.threadExpanded
-      : after
-        ? state.threadExpanded
-        : false;
-  const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
-  const unfolded = overrides.unfolded ?? state.unfolded;
-  const openItem = keyChanged ? null : state.openItem;
-  const draftShown = overrides.draftShown ?? false;
-  // A change of view is entered as the act says, or not at all.
-  const entry = keyChanged
-    ? overrides.entry
-      ? { ...overrides.entry, at: `${openingId}:${state.workListTab}` }
-      : null
-    : state.entry;
-
-  if (
-    trail === state.trail &&
-    openingId === state.openingId &&
-    searching === state.searching &&
-    threadExpanded === state.threadExpanded &&
-    fieldExpanded === state.fieldExpanded &&
-    unfolded === state.unfolded &&
-    openItem === state.openItem &&
-    draftShown === state.draftShown &&
-    entry === state.entry
-  ) {
-    return state;
-  }
-  return {
+  const next: PanelUiState = {
     ...state,
+    // Threads' search lasts while Threads stands in the trail (including a thread opened
+    // over it).
+    searching: state.searching && trail.some((level) => level.view === "threads"),
+    threadExpanded: state.threadExpanded && Boolean(after),
+    restHere: written(state),
+    ...turned,
     trail,
     openingId,
-    searching,
-    threadExpanded,
-    fieldExpanded,
-    unfolded,
-    openItem,
-    draftShown,
-    entry,
+    // A change of view is entered as the act says, or not at all.
+    ...(keyChanged && {
+      openItem: null,
+      entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
+    }),
   };
+  return sameFields(state, next) ? state : next;
 }
 
-/** Pure transition function for floating-panel UI state. Returns the previous `state`
- *  reference unchanged on no-op actions. */
-export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiState {
-  switch (action._tag) {
-    case "Open": {
-      const { route, replace = false } = action;
+/** One act's change of the panel's state: the same state where it changes nothing. */
+type Turn = (state: PanelUiState) => PanelUiState;
+const AWAY = { trail: EMPTY_TRAIL, searching: false, threadExpanded: false } as const;
+
+/** The acts that change the panel's state, each the change it makes, which panel-nav.js
+ *  composes into what a view's opening, way back and close do. */
+export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
+  /** Stands `route` over the view standing, or in its place (`replace`). */
+  pushRoute: (
+    route: PanelRoute,
+    {
+      replace = false,
+      entry,
+    }: { replace?: boolean; entry?: PanelEntering | undefined } = {},
+  ) =>
+    act((state) => {
       const before = state.trail.at(-1);
-      let nextTrail: readonly PanelRoute[] =
-        replace && before
-          ? [...state.trail.slice(0, -1), route]
-          : before && panelRouteOver(route)?.some((view) => view === before.view)
-            ? [before, route]
-            : pathToRoute(route);
-      if (replace && nextTrail.length === 1) nextTrail = pathToRoute(route);
-      return withTrail(state, nextTrail, action.entry ? { entry: action.entry } : {});
-    }
-    case "Back":
-      if (state.trail.length === 0) return state;
-      return withTrail(
-        state,
-        state.trail.length === 1 ? EMPTY_TRAIL : state.trail.slice(0, -1),
-        action.entry ? { entry: action.entry } : {},
-      );
-    case "Close":
-      return withTrail(state, EMPTY_TRAIL, {
-        searching: false,
-        threadExpanded: false,
-        unfolded: state.unfolded.size === 0 ? state.unfolded : EMPTY_UNFOLDED,
-      });
-    case "ClearRow":
-      return withTrail(state, EMPTY_TRAIL, {
-        searching: false,
-        threadExpanded: false,
-      });
-    case "SetRest":
-      return withTrail(state, EMPTY_TRAIL, {
-        searching: false,
-        threadExpanded: false,
-        fieldExpanded: action.rest === "mark" ? false : state.fieldExpanded,
-      });
-    case "ReplaceErrors": {
+      const under = replace ? state.trail.slice(0, -1) : [];
+      const trail = under.length
+        ? [...under, route]
+        : !replace &&
+            before &&
+            panelRouteOver(route)?.some((view) => view === before.view)
+          ? [before, route]
+          : pathToRoute(route);
+      return withTrail(state, { trail }, entry);
+    }),
+  /** Takes the top view away, back to the one it stood over. */
+  popRoute: (entry?: PanelEntering) =>
+    act((state) =>
+      state.trail.length
+        ? withTrail(state, { trail: state.trail.slice(0, -1) }, entry)
+        : state,
+    ),
+  /** Takes every view away. */
+  closeRoutes: () =>
+    act((state) =>
+      withTrail(state, {
+        ...AWAY,
+        unfolded: state.unfolded.size ? EMPTY_UNFOLDED : state.unfolded,
+      }),
+    ),
+  /** Takes every view away for the row, where the user writes on the page. */
+  standRow: () => act((state) => withTrail(state, { ...AWAY, restHere: "row" })),
+  /** The user is done writing on the page. */
+  doneWriting: () => act((state) => withTrail(state, { trail: state.trail })),
+  /** Takes every view away as the panel rests at `rest`, which `restHere` says where the
+   *  user doesn't keep it so. */
+  restRoutes: (rest: ChromeRest, restHere: ChromeRest | null) =>
+    act((state) =>
+      withTrail(state, {
+        ...AWAY,
+        restHere,
+        fieldExpanded: rest !== "mark" && state.fieldExpanded,
+      }),
+    ),
+  /** Errors' list without the error `id`, or without any where `id` is null. */
+  dropErrors: (id: number | null) =>
+    act((state) => {
       const top = state.trail.at(-1);
       if (top?.view !== "errors") return state;
-      const nextErrors =
-        action.id === null ? [] : top.errors.filter((error) => error.id !== action.id);
-      const nextTrail = [
-        ...state.trail.slice(0, -1),
-        { view: "errors" as const, errors: nextErrors },
-      ];
-      return withTrail(state, nextTrail);
-    }
-    case "SetQuery":
-      return withQuery(state, action.query);
-    case "OpenThreadsSearch":
-      return state.searching ? state : { ...withQuery(state, ""), searching: true };
-    case "CloseThreadsSearch":
-      return !state.searching && state.query === ""
-        ? state
-        : { ...withQuery(state, ""), searching: false };
-    case "SelectWorkListTab":
-      return action.tab === state.workListTab
+      const errors = id === null ? [] : top.errors.filter((error) => error.id !== id);
+      return withTrail(state, {
+        trail: [...state.trail.slice(0, -1), { view: "errors", errors }],
+      });
+    }),
+  setQuery: (query: string) => act((state) => withQuery(state, query)),
+  openThreadsSearch: () =>
+    act((state) =>
+      state.searching ? state : { ...withQuery(state, ""), searching: true },
+    ),
+  closeThreadsSearch: () =>
+    act((state) =>
+      state.searching || state.query
+        ? { ...withQuery(state, ""), searching: false }
+        : state,
+    ),
+  selectWorkListTab: (tab: WorkListOwner, entry?: PanelEntering) =>
+    act((state) =>
+      tab === state.workListTab
         ? state
         : {
             ...state,
-            workListTab: action.tab,
+            workListTab: tab,
             openItem: null,
-            entry: action.entry
-              ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
-              : null,
-          };
-    case "ToggleExpand": {
-      const top = state.trail.at(-1);
-      return top?.view === "thread"
+            entry: entry ? { ...entry, at: `${state.openingId}:${tab}` } : null,
+          },
+    ),
+  toggleExpand: () =>
+    act((state) =>
+      state.trail.at(-1)?.view === "thread"
         ? { ...state, threadExpanded: !state.threadExpanded }
-        : { ...state, fieldExpanded: !state.fieldExpanded };
-    }
-    case "ClearFieldExpanded":
-      return state.fieldExpanded ? { ...state, fieldExpanded: false } : state;
-    case "ToggleFoldGroup": {
-      const next = new Set(state.unfolded);
-      if (!next.delete(action.key)) next.add(action.key);
-      return { ...state, unfolded: next };
-    }
-    case "OfferUnread":
-      return action.opening !== state.opening || state.unreadSeat
+        : { ...state, fieldExpanded: !state.fieldExpanded },
+    ),
+  clearFieldExpanded: () =>
+    act((state) => (state.fieldExpanded ? { ...state, fieldExpanded: false } : state)),
+  toggleUnfolded: (key: string) =>
+    act((state) => {
+      const unfolded = new Set(state.unfolded);
+      if (!unfolded.delete(key)) unfolded.add(key);
+      return { ...state, unfolded };
+    }),
+  /** The opening of the thread standing offers Next unread. */
+  offerUnread: () =>
+    act((state) =>
+      state.unreadSeat
         ? state
-        : { ...state, unreadSeatAt: state.opening, unreadSeat: true };
-    case "ToggleOpenItem":
-      if (state.trail.at(-1)?.view !== "work-list") return state;
-      return {
-        ...state,
-        openItem: state.openItem === action.key ? null : action.key,
-      };
-    case "SetOpenItem":
-      if (action.key !== null && state.trail.at(-1)?.view !== "work-list") return state;
-      return action.key === state.openItem ? state : { ...state, openItem: action.key };
-    case "ShowPageDraft":
-      if (!action.shown)
-        return state.draftShown ? { ...state, draftShown: false } : state;
-      return withTrail(state, EMPTY_TRAIL, {
-        searching: false,
-        threadExpanded: false,
-        draftShown: true,
-      });
-  }
-}
+        : { ...state, unreadSeatAt: state.opening, unreadSeat: true },
+    ),
+  toggleOpenItem: (key: string) =>
+    act((state) =>
+      state.trail.at(-1)?.view === "work-list"
+        ? { ...state, openItem: state.openItem === key ? null : key }
+        : state,
+    ),
+  setOpenItem: (key: string | null) =>
+    act((state) =>
+      key === state.openItem ||
+      (key !== null && state.trail.at(-1)?.view !== "work-list")
+        ? state
+        : { ...state, openItem: key },
+    ),
+});
 
-export interface PanelDispatchResult {
-  readonly next: PanelUiState;
-  readonly changed: boolean;
-}
-
-export interface PanelStore {
+export interface PanelStore extends ReturnType<typeof actsOn<boolean>> {
   readonly atom: Atom.Atom<PanelUiState>;
   /** The state, without following it. */
   peek(): PanelUiState;
-  dispatch(action: PanelAction): PanelDispatchResult;
   /** The thread `thread` arrives in the view (thread.js, `arrive`), a fresh
    *  opening of it unless the view already stands for it (`again`): the lists standing
    *  under it are the ones it stands over from now on, so its going takes them with it,
@@ -494,10 +447,11 @@ export function createPanelStore(
     }),
   );
   const peek = () => registry.get(atom);
-  const dispatch = (action: PanelAction): PanelDispatchResult => {
+  // Makes an act's change, and says whether it changed anything.
+  const act = (turn: Turn) => {
     const prev = peek();
-    const next = reducePanel(prev, action);
-    if (next === prev) return { next, changed: false };
+    const next = turn(prev);
+    if (next === prev) return false;
     const thread = prev.trail.at(-1)?.thread ?? null;
     const dropped = thread !== null && next.trail.at(-1)?.thread !== thread;
     const before = registry.get(acted);
@@ -519,7 +473,7 @@ export function createPanelStore(
         left,
       });
     });
-    return { next: peek(), changed: true };
+    return true;
   };
   const arrive = (
     thread: string,
@@ -538,44 +492,30 @@ export function createPanelStore(
       left: null,
       searching: lists.some((route) => route.view === "threads") && before.searching,
       threadExpanded: open && before.threadExpanded,
-      draftShown: false,
+      restHere: written(before),
     });
   };
-  return {
-    atom,
-    peek,
-    dispatch,
-    arrive,
-  };
+  return { atom, peek, arrive, ...actsOn(act) };
 }
 
 export type SearchMode = "" | "menu" | "threads" | "page";
 
-// Page-local rest state when `<lf-icon>` seats the panel, keeping the shared
-// `chromeRest` preference untouched while anchored. Pages without a seat never write
-// `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
-// an open row carries across fallback (and `onCurrentLocation` below carries an active
-// editor back onto the seat and clears an empty blurred row).
-const anchoredRest = createStateAtom<ChromeRest>("mark");
+/** How the user keeps the panel: folded at its icon where the page seats it, else as
+ *  their own fold or unfold left it on every page. The row stands as this page last
+ *  needed it (`restHere`), else as they keep it. */
+export const keptRest = (get: AtomRead = readAtom): ChromeRest =>
+  get(panelAnchoredAtom) ? "mark" : get(chromeRest);
 // The words the user folded the panel over, which don't unfold it again until they are
 // let go and selected afresh.
 const foldedOver = createStateAtom<Atom.Type<typeof offeredWords>>(null);
-const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
-  (get) =>
-    get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
-      ? get(anchoredRest.atom)
-      : get(chromeRest),
-  (ctx, next) => {
-    foldedOver.set(next === "mark" ? ctx.get(offeredWords) : null);
-    if (hasAuthoredIcon()) anchoredRest.set(next);
-    if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
-  },
-);
-/** Folds the row to the icon or stands it, where the panel is drawn now. */
-export const restPanel = (rest: ChromeRest) =>
-  documentRuntime.registry.set(restAtom, rest);
-/** The same for a panel seated in the page, now or once its seat returns. */
-export const restSeated = (rest: ChromeRest) => anchoredRest.set(rest);
+/** Folds the row to the icon or stands it: as the user keeps it, by their own fold or
+ *  unfold while the panel floats, else on this page alone (`here`). */
+export const restPanel = (rest: ChromeRest, here: boolean) => {
+  foldedOver.set(rest === "mark" ? readAtom(offeredWords) : null);
+  if (!here && !readAtom(panelAnchoredAtom))
+    documentRuntime.registry.set(chromeRest, rest);
+  restRoutes(rest, rest === keptRest() ? null : rest);
+};
 
 // The panel's view of a thread is the thread the reading of where the open thread is
 // drawn puts in the primary, while the panel is the primary, or one the reading has
@@ -602,38 +542,26 @@ const store = createPanelStore(document, {
 /** The panel's state, as its views, keys and parts read it. */
 export const panelAtom = store.atom;
 export const panelNow = store.peek;
-// The panel's state changes only by these acts, each a transition of `reducePanel`'s,
-// which panel-nav.js composes into what a view's opening, way back and close do.
-const act = store.dispatch;
-/** Stands `route` over the view standing, or in its place (`replace`). */
-export const pushRoute = (
-  route: PanelRoute,
-  { replace = false, entry }: { replace?: boolean; entry?: PanelEntering } = {},
-) => act({ _tag: "Open", route, replace, ...(entry ? { entry } : {}) });
-/** Takes the top view away, back to the one it stood over. */
-export const popRoute = (entry: PanelEntering) => act({ _tag: "Back", entry });
-/** Takes every view away. */
-export const closeRoutes = () => act({ _tag: "Close" });
-/** Takes every view away for the row, keeping the unfolded sections. */
-export const clearRoutes = () => act({ _tag: "ClearRow" });
-/** Takes every view away as the panel rests at `rest`. */
-export const restRoutes = (rest: ChromeRest) => act({ _tag: "SetRest", rest });
-/** Errors' list without the error `id`, or without any where `id` is null. */
-export const dropErrors = (id: number | null) => act({ _tag: "ReplaceErrors", id });
-export const setQuery = (query: string) => act({ _tag: "SetQuery", query });
-export const openThreadsSearch = () => act({ _tag: "OpenThreadsSearch" });
-export const closeThreadsSearch = () => act({ _tag: "CloseThreadsSearch" });
-export const selectWorkListTab = (tab: WorkListOwner, entry?: PanelEntering) =>
-  act({ _tag: "SelectWorkListTab", tab, ...(entry ? { entry } : {}) });
-export const toggleExpand = () => act({ _tag: "ToggleExpand" });
-export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });
-export const toggleUnfolded = (key: string) => act({ _tag: "ToggleFoldGroup", key });
-/** The opening of the thread standing offers Next unread. */
-export const offerUnread = () =>
-  act({ _tag: "OfferUnread", opening: store.peek().opening });
-export const toggleOpenItem = (key: string) => act({ _tag: "ToggleOpenItem", key });
-export const setOpenItem = (key: string | null) => act({ _tag: "SetOpenItem", key });
-export const showPageDraft = (shown: boolean) => act({ _tag: "ShowPageDraft", shown });
+// The panel's state changes only by these acts (`actsOn`).
+export const {
+  pushRoute,
+  popRoute,
+  closeRoutes,
+  standRow,
+  doneWriting,
+  dropErrors,
+  setQuery,
+  openThreadsSearch,
+  closeThreadsSearch,
+  selectWorkListTab,
+  toggleExpand,
+  clearFieldExpanded,
+  toggleUnfolded,
+  offerUnread,
+  toggleOpenItem,
+  setOpenItem,
+} = store;
+const { restRoutes } = store;
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get: AtomRead = readAtom) => get(panelAtom).trail;
@@ -687,10 +615,11 @@ export const panelRow = (get: AtomRead = readAtom) => {
   const canClose = !panelSearch(get) && !inMode && !response && !older;
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
-  const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
-  const folded = restsFolded && bare && !get(panelAtom).draftShown && !lineError(get);
-  const bareAnchored =
-    anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
+  const { restHere } = get(panelAtom);
+  const keepsFolded = keptRest(get) === "mark";
+  const restsFolded = (restHere === "mark" || keepsFolded) && !held && !offersWords;
+  const folded =
+    restsFolded && bare && !response && restHere !== "row" && !lineError(get);
   return {
     anchored,
     response,
@@ -699,7 +628,8 @@ export const panelRow = (get: AtomRead = readAtom) => {
     // Whether the panel returns to the icon once the view over it is put away.
     restsFolded,
     folded,
-    bareAnchored,
+    // Whether the row stands over the fold the user keeps, until they are done writing.
+    overFold: restHere === "row" && keepsFolded,
   };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none

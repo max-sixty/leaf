@@ -1,6 +1,6 @@
 /* Compiled from startup_projected_data.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/startup/projected-data.spec.ts does inside the page. */
 import { getService, PageNavigation } from "/runtime/check-api.js";
-import { failSoft } from "/runtime/lib/failure.js";
+import { failureBox, reportFailure } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 import { servedState } from "./served_state.js";
@@ -20,14 +20,18 @@ export function travelToDatum(key        ) {
 class Probe extends HTMLElement {
   paint                   ;
   work                              ;
-  // A paint that fails as it runs or by work it says is under way, each reported at
-  // the element's render boundary (`failSoft`), as a widget's draw is.
+  // A paint that fails as it runs or by work it says is under way, each shown and
+  // reported at the element, as a widget's draw is.
+  fail(error         ) {
+    this.replaceChildren(failureBox(this.localName, error));
+    reportFailure(this, error);
+  }
   connectedCallback() {
     this.work = undefined;
     try {
       this.paint?.(this);
     } catch (error) {
-      failSoft(this, error);
+      this.fail(error);
       return;
     }
     if (this.work)
@@ -35,7 +39,7 @@ class Probe extends HTMLElement {
         new PendingTaskEvent(
           Promise.resolve(this.work).then(
             () => undefined,
-            (error         ) => failSoft(this, error),
+            (error         ) => this.fail(error),
           ),
         ),
       );
@@ -70,14 +74,11 @@ export async function failingPaintsReturn()                {
 
 
 let mounts = 0;
-let before                    ;
-let afterMount                    ;
 const draws                         = {};
 
 /** Have the widget `widget` fail its drawing as it shows a delivery (its `show`), by
  *  work it says is under way that fails: draw once now, as it mounts. */
 export function failMountDrawing(widget       )       {
-  before = document.body.dataset["lfDataVersion"];
   widget.show = () => {
     mounts += 1;
     prepare(widget, "mount drawing");
@@ -89,7 +90,6 @@ export function failMountDrawing(widget       )       {
 /** Have the widget `widget` fail each drawing of a later delivery: by failing work it
  *  says is under way for `update`, or by throwing for any other `failure`. */
 export function failLaterDrawings(widget       , failure        )       {
-  afterMount ??= document.body.dataset["lfDataVersion"];
   widget.show = () => {
     draws[failure] = (draws[failure] ?? 0) + 1;
     const message = `${failure} projection failed`;
@@ -100,10 +100,9 @@ export function failLaterDrawings(widget       , failure        )       {
   };
 }
 
-/** The data version the page showed before the mount's drawing, and after it, how
- *  many mount drawings ran, and how many drawings each later failure ran. */
+/** How many mount drawings ran, and how many drawings each later failure ran. */
 export function drawings() {
-  return { before, afterMount, mountDeliveries: mounts, draws };
+  return { mountDeliveries: mounts, draws };
 }
 
 /** The version of the data the page's server serves now, and the revision of the source

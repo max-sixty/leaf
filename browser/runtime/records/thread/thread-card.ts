@@ -382,9 +382,9 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // An answer says what it leaves (a question, `--task`); its head says so while that
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
-  // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in Tasks (messages.js), unless it is a goal that only waits on one of
-  // its steps, which has none (`goals.waits_on_step`).
+  // The task keeps the reply's id (server/records/tasks.ts, `ownTaskReading`), and its
+  // word opens the task's row in Tasks (messages.js), unless it is a goal that only
+  // waits on one of its steps, which has none (server/records/goals.ts, `waitsOnStep`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))

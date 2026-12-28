@@ -3,8 +3,7 @@
  * `server/records/events.ts`, `server/records/admission.ts`, `server/records/activity.ts`,
  * `server/agents/wake.ts`, `server/commands/page-state.ts`).
  *
- * Covers the uncovered behavioral contracts retired from `tests/model/test_delivery.py`
- * without overlapping `server/agents/delivery.test.ts`.
+ * Covers what `server/agents/delivery.test.ts` leaves out.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
@@ -1832,6 +1831,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
                 "answer",
               )["ref"],
             );
+            yield* p.heard;
             yield* p.writeHtml(
               PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>')
                 .replace("Ship dark.", "Ship behind the flag, reworded.")
@@ -2545,7 +2545,7 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
               kind: "action",
               widget: "fleet",
               verb: "park",
-              detail: { parked: { start: "Water the beans" } },
+              detail: { entry: "start", as: "Water the beans" },
             },
             {
               kind: "action",
@@ -2893,8 +2893,10 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           );
           yield* p.heard;
 
-          // Restated draft drops draft save & resets rev 2 `words` baseline.
+          // Restated draft drops a save the agent has & resets rev 2 `words` baseline.
           yield* p.save("Pay by 13 January.\n\nThanks");
+          yield* p.ask;
+          yield* p.heard;
           const keptMove = yield* p.move("card-0", "doing");
           yield* p.writeHtml(
             CHANGED_PAGE.replace('id="letter"', 'id="letter" restated').replace(
@@ -3096,7 +3098,8 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.deepStrictEqual(idsOf(batchEvs(b5)), [done.id]);
           assert.isUndefined(batchEvs(b5)[0]!["answer"]);
 
-          // 5. Restated sole option (no words) and draft both stop applying (#11775).
+          // 5. Restated sole option (no words) stops applying (#11775); a draft's save
+          // stands until the agent has it.
           const third = yield* pick("ship");
           const savedBeforeRestate = yield* p.save("Pay by 18 January.");
           const { id: d7 } = yield* p.freeze([third, savedBeforeRestate]);
@@ -3108,8 +3111,8 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           );
           yield* p.stamp("restated");
           const b7 = yield* p.readBatchLate(d7);
-          assert.deepStrictEqual(batchEvs(b7), []);
-          assert.deepStrictEqual(b7["replaced"], [third.id, savedBeforeRestate.id]);
+          assert.deepStrictEqual(idsOf(batchEvs(b7)), [savedBeforeRestate.id]);
+          assert.deepStrictEqual(b7["replaced"], [third.id]);
         }),
       ),
   );

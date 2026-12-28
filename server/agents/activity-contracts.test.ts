@@ -998,7 +998,8 @@ const testClaimAndServerHandoff = Effect.fnUntraced(function* ({
   const srvBefore = yield* readEvents(pSrv);
   const started = yield* Effect.acquireRelease(
     runMainCli(["server", "start", pSrv], { env }),
-    () => runMainCli(["server", "stop", pSrv], { env }).pipe(Effect.orDie),
+    () =>
+      runMainCli(["server", "stop", pSrv], { env }).pipe(Effect.scoped, Effect.orDie),
   );
   assert.strictEqual(started.exitCode, 0, started.stderr);
   expectFields(JSON.parse(started.stdout) as Record<string, unknown>, {
@@ -1099,17 +1100,20 @@ describe("agents/activity-contracts", () => {
       ),
   );
 
-  it.live("page claim and server start handoff summary, preserving active starts", () =>
-    withAgentEnv(
-      {
-        prefix: "leaf-act-handoff-",
-        sid: "s1",
-        extraEnv: (dir, path) => ({
-          CLAUDE_CONFIG_DIR: path.join(dir, "claude-cfg"),
-          LEAF_DELIVERS: String(process.pid),
-        }),
-      },
-      testClaimAndServerHandoff,
-    ),
+  it.live(
+    "page claim and server start handoff summary, preserving active starts",
+    () =>
+      withAgentEnv(
+        {
+          prefix: "leaf-act-handoff-",
+          sid: "s1",
+          extraEnv: (dir, path) => ({
+            CLAUDE_CONFIG_DIR: path.join(dir, "claude-cfg"),
+            LEAF_DELIVERS: String(process.pid),
+          }),
+        },
+        testClaimAndServerHandoff,
+      ),
+    { tags: ["integration"] },
   );
 });

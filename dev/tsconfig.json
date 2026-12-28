@@ -23,7 +23,8 @@
             "include": [
               "../browser/**/*.ts",
               "leaf_dev/in_page/*.ts",
-              "../build/**/*.mjs"
+              "../build/**/*.mjs",
+              "../tests/e2e/harness/*.ts"
             ],
             "options": {
               "diagnosticSeverity": {
@@ -45,5 +46,10 @@
       }
     ]
   },
-  "include": ["../browser/types/*.ts", "ts/**/*.ts", "ts/dom-compat.d.ts"]
+  "include": [
+    "../browser/types/*.ts",
+    "ts/**/*.ts",
+    "ts/dom-compat.d.ts",
+    "../evals/control-legibility/*.ts"
+  ]
 }

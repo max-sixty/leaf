@@ -186,6 +186,8 @@ it:
   held, so no reader has to parse an earlier revision.
 - **`restated`**, the ids the new revision marks `restated` and the old one didn't,
   which take back the user's decisions resting on them ("Widget answers").
+- **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
+  of as this revision rewrote the draft or marked it `restated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
   dropped: on the thread's element where that survives, and otherwise nowhere, which
   detaches the thread. It never picks other words: only the agent knows what its rewrite
@@ -207,9 +209,11 @@ say. An action's undo therefore brings back the action before it at the same key
 
 A withdrawn message disappears unless a task stands on the thread it opened, or a later
 message still in force, other than a progress line, replies to it. Then it keeps its
-place with no words, and its `withdrawn` field holds what it said. Either way it is no
-longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
-answer the agent already gave it still settles the inputs before it.
+place with no words, and its `withdrawn` field holds what it said. Only the user's own
+words may still reply to one that has disappeared, since they may be typing them as the
+undo arrives from another device. Either way it is no longer an input: the agent owes it
+nothing, and it and its edits reopen nothing. An answer the agent already gave it still
+settles the inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
@@ -236,16 +240,20 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - The user's other input has it when its verb declares `attention: true`, or when it
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`attentionReading` in `workflows.ts`).
-- An `undo` has it whenever the event it withdraws did, since the agent may have been
-  told of that event. The withdrawn event itself is no longer input (`unacknowledged`).
-  It also has it when it withdraws an action the user sent on a widget whose data was
-  written after the action (`writtenSince`). That data may hold what the action said,
-  and then only the agent can take it back.
+- An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
+  since the agent may have been told of that event. The withdrawn event itself is no
+  longer input (`unacknowledged`).
+  It also has it when it withdraws an action the user sent whose widget the agent may
+  have written it into since (`writtenSince`): its data was written after the action, or
+  its markup changed and holds what the action records. For a position, only a change in
+  the units' order counts, and where the verb declares no `record`, any change does.
+  Then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 
 Two things without it still reach the agent, in the next delivery that something else
-causes (`deliverable` in `../agents/delivery.ts`): what a render reading advises, and
+causes, or with the user's next message in chat (`deliverable` in
+`../agents/delivery.ts`): what a render reading advises, and
 what the user has changed through a widget, such as a saved draft or a moved card. The
 delivery carries each change as it then stands, so it leaves out one the user replaced
 or took back before the agent heard of it. It also leaves out what they haven't sent: an
@@ -274,11 +282,14 @@ An event is checked against the vocabulary of the revision it was made on, which
 widgets and verbs that revision's layer declares (`../source/layer-registry.md`). So
 changing the page's layer can't reinterpret a document the user already acted on. An
 action is refused if another browser's set the same `unit`, or if either of the two sets
-the widget whole, when the other came after the last `seq` its tab says it had read
-(`through_seq`) and hasn't been taken back. An `attempt` starts with its browser's id.
-Unsent work on a whole widget, as a form's settings, is exempt. What a later reader
-couldn't recover without that vocabulary, admission records in the `meaning` of each
-`action` and `report`:
+the widget whole, when the other came after the last `seq` its widget showed the user
+(`through_seq`) and hasn't been taken back. That is the last its tab had read, but a
+widget shows the user's own unanswered act over anything the tab reads later, so another
+act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
+Where one act is unsent work, as a form's settings are, and the other isn't, as its
+answer isn't, neither refuses the other at the same `unit`. What a later reader couldn't
+recover without that vocabulary, admission records in the `meaning` of each `action` and
+`report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is
@@ -364,6 +375,14 @@ the user's decisions:
    late doesn't answer it, and nor does an undo that leaves no action made since, even
    where an older decision stands again. Editing the markup without `restated` asks
    nothing again.
+
+**The user's own words outlast a revision whose author wasn't told of them**
+(`knownInput`). Where the user has saved a draft (a `body` record) and the agent hasn't
+been handed that edit, a revision that rewrites the draft names the edit in `kept`, and
+the edit stands even if the revision marks the draft `restated`; undone, it leaves the
+draft as that revision wrote it. The edit then reaches the agent as input it must hear
+(`unacknowledged`), and the mark, left on, takes the edit back at the next revision after
+that.
 
 The server serves each decision as it now stands (`detail`, and the `value` recorded in
 it), and the browser folds that rather than the detail the event was logged with.

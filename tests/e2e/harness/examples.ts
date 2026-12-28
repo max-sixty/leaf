@@ -2,7 +2,7 @@
  *  page assets, media, data captures, and seeded event logs. */
 import fs from "node:fs";
 import path from "node:path";
-import { runLeaf, type ServedPage, type ServeFixture } from "./serve.ts";
+import { patchManifest, type ServedPage, type ServeFixture } from "./serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "./session.ts";
 
 type ServeOptions = NonNullable<Parameters<ServeFixture>[1]>;
@@ -91,12 +91,7 @@ export async function serveExample(
       );
     }
     const patch = fs.readFileSync(path.join(REPO_ROOT, "examples", file), "utf8");
-    const manifest = JSON.parse(
-      await runLeaf(["package", "run", "diff", "patch_manifest.ts"], options.env, {
-        input: patch,
-      }),
-    ) as unknown;
-    await served.setData(source, manifest);
+    await served.setData(source, await patchManifest(patch, options.env));
   }
   for (const [source, value] of Object.entries(data)) {
     await served.setData(source, value);

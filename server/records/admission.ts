@@ -90,7 +90,10 @@ import {
   AuthoredOrders,
   type PageReading,
   type ThreadMarkupReading,
+  attributeMarks,
   containerOwner,
+  foldedValue,
+  markupValue,
   pageReading,
   projectedActionHolders,
   recordMembers,
@@ -308,7 +311,10 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const resources = new Map<number, Resources>();
 
     const newest = revisions.at(-1);
-    const named = batch.map((event) => event["revision"]);
+    const withdrawn = events.filter(({ id }) =>
+      batch.some((event) => event["undoes"] === id),
+    );
+    const named = [...batch, ...withdrawn].map((event) => event["revision"]);
     // The sources these events' gates read: an anchor's, and each one that the widget of
     // an undone action draws (`writtenSince`).
     const read = new Set<string>();
@@ -338,9 +344,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       (newest !== undefined ? revMap.get(newest) : undefined);
     const registry = active?.registry ?? fallbackRegistry ?? EMPTY_COMPOSED_REGISTRY;
 
-    for (const event of batch) {
-      if (event["kind"] !== "undo") continue;
-      const undone = events.find((logged) => logged.id === event["undoes"]);
+    for (const undone of withdrawn) {
       const drawn = drawnSources(undone, registry, active?.document, () =>
         threadStructure(events),
       );
@@ -1386,7 +1390,8 @@ const parentError = (
       logged.id === event.parent && msgKinds.has(logged.kind) && !logged.no_reply,
   );
   if (!exists) return makeFinding("unknown-parent", { parent: event.parent });
-  if (unshown(readings.events, readings.withdrawn).has(event.parent)) {
+  const says = event.author === "user" && Predicate.isString(event.text);
+  if (!says && unshown(readings.events, readings.withdrawn).has(event.parent)) {
     return makeFinding("withdrawn-parent", { parent: event.parent });
   }
   return null;
@@ -1545,6 +1550,8 @@ const settledAttention = (
   }
   if (event.author !== "user" || contract["bookkeeping"]) return false;
   if (contract.message) return true;
+  // Only the agent can put back what a save left out of its changes.
+  if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
   return null;
 };
 
@@ -1671,19 +1678,29 @@ const recordedFacts = (
 };
 
 /**
- * Whether data that the action's widget draws was written after the action was. The data
- * may hold what the action said, and then taking the action back changes nothing on the
- * page until the agent changes the data.
+ * Whether the agent may have written what the action said into the page since: into data
+ * its widget draws, or into the widget's markup, which changed (the order of its units,
+ * for a position) and holds what the action records. Any change counts where the verb
+ * declares no record. Taking the action back then changes nothing until the agent does.
  */
 const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean => {
   const { view, registry } = readings;
-  const newest = view.revisions.at(-1);
-  const drawn = drawnSources(
-    action,
-    registry,
-    newest !== undefined ? view.document(newest) : undefined,
-    () => readings.thread.structure,
-  );
+  const { page } = readings.work;
+  if (page && action.kind === "action" && !unsent(action)) {
+    const { document, spoken, projection } = page;
+    const spec = projection.classified.get(action.id)?.spec;
+    const [now, then] = [page.revision, action.revision].map((at) =>
+      spec?.record?.kind === "position"
+        ? AuthoredOrders.read(view.reading(at, registry)).of(action.widget, spec.record)
+        : elementMarkup(view.document(at), view.resources(at), action.widget),
+    );
+    const marks = attributeMarks(document.byId, spoken, registry);
+    const held = spec && markupValue(action.meaning.unit, spec, document.byId, marks);
+    const changed = !Equal.equals(now, then);
+    if (spec && changed && Equal.equals(held, foldedValue(action, spec))) return true;
+  }
+  const structure = () => readings.thread.structure;
+  const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
     return (
@@ -1759,10 +1776,6 @@ export const onThisPage = (
 export interface AdmitEventOptions {
   /** Explicit RFC 3339 timestamp stamped uniformly onto admitted events. */
   readonly now: string;
-  /** Optional deterministic id allocator (defaults to `newEventId`). */
-  readonly allocateId?: (
-    events: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  ) => string;
   /** Optional explicit agent identity applied via `voiced`. */
   readonly voice?: AgentVoice;
 }
@@ -1780,10 +1793,9 @@ export const admitEvent = (
   options: AdmitEventOptions,
 ): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
-  const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
-    id: Object.hasOwn(input, "id") ? String(input["id"]) : allocateId(events),
+    id: Object.hasOwn(input, "id") ? String(input["id"]) : newEventId(events),
     ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : options.now,
     seq: nextSeq,
   };
@@ -1833,7 +1845,11 @@ export const admitEvent = (
     // The agent was told of the event, so it is told of the withdrawal, whether it has
     // yet to read the event or has already acted on it.
     const withdrawn = events.find((logged) => logged.id === event.undoes)!;
-    attention = withdrawn.attention || writtenSince(readings, withdrawn) ? true : null;
+    const kept = events.some(({ kept = {} }) =>
+      Object.values(kept).includes(withdrawn.id),
+    );
+    attention =
+      withdrawn.attention || kept || writtenSince(readings, withdrawn) ? true : null;
   }
   if (attention === null) {
     const candidate: EventRecord = Object.assign({}, event, { attention: true });

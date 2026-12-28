@@ -4,7 +4,8 @@ name: ci
 # tests, and Playwright's `smoke` project; the Python suite's selection follows the test
 # tiers, the directories under `tests/` (`tests/conftest.py`, `TIERS`):
 # - a pull request runs `model` and `process`, plus the `browser` and
-#   `journeys` tests it edits;
+#   `journeys` tests it edits, and leaves the server tests tagged `integration` to the
+#   other events, except in the files it edits;
 # - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` and `test-macos-e2e` run
@@ -57,8 +58,9 @@ jobs:
 
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
-      # never summons tend, so the Python suite is interrupted at this time instead.
-      - name: Set when the Python suite must end
+      # never summons tend, so a Playwright or Python run is interrupted at this time
+      # instead. On an interrupt each still writes its results.
+      - name: Set when the suites must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
       # A pull request's checkout is its merge commit, whose first parent is the base:
@@ -104,19 +106,33 @@ jobs:
       # main goes on to them, since nobody would start it again for the rest.
       - name: Run Effect/Bun server tests
         if: &goes-on success() || (failure() && github.event_name != 'pull_request')
-        run: pnpm run test:server
+        run: >-
+          pnpm run test:server
+          ${{ github.event_name == 'pull_request' && '--tags-filter=!integration' || '--reporter=default --reporter=github-actions --reporter=json --outputFile.json=.tmp/test-results/server-results.json' }}
+
+      - name: Run the integration server tests in edited files
+        if: github.event_name == 'pull_request'
+        run: pnpm run test:server:edited HEAD^1
 
       # Smoke runs unconditionally without `--only-changed` on pull requests so
       # runtime-only changes still hit the real-browser gate. Non-PR runs include
       # `--project=smoke` in the single E2E step below so a smoke failure's traces
       # are not cleared by a second Playwright run.
+      #
+      # They run on the joined runtime of that bundle, with the tests of what a page's
+      # script or an outside package imports. The rest of the browser tests hold back and
+      # change the runtime's own modules, so they run on those.
       - name: Run Playwright smoke tests
         if: github.event_name == 'pull_request'
-        run: pnpm run test:e2e --workers=3 --project=smoke
+        run: |
+          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
+            pnpm run test:e2e --workers=3 --project=smoke --project=browser smoke.spec.ts public-api.spec.ts
+          rm -r dist
 
       - name: Run Playwright E2E tests
         if: *goes-on
         run: >-
+          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
           pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main
           ${{ !inputs.main && '--project=journeys' || '' }}
           ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '--project=smoke' }}
@@ -217,7 +233,9 @@ jobs:
           pnpm run check:hooks
 
       - name: Summarize where the suite's time went
-        if: (success() || failure()) && hashFiles('.tmp/test-results/results.xml') != ''
+        if: >-
+          (success() || failure()) && hashFiles('.tmp/test-results/results.xml',
+          '.tmp/test-results/playwright-results.json', '.tmp/test-results/server-results.json') != ''
         run: |
           uv run leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
           { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -389,7 +407,8 @@ jobs:
     runs-on: macos-15
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
-      # never summons tend, so Playwright stops at this time instead.
+      # never summons tend, so Playwright is interrupted at this time instead. On an
+      # interrupt it still writes its results.
       - name: Set when the browser tests must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
@@ -419,14 +438,17 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - name: Install GNU timeout
+        run: brew install coreutils
+
       - name: Run Effect/Bun server tests
         run: pnpm run test:server
 
       - name: Run Playwright E2E tests
         if: ${{ !cancelled() }}
-        run: |
-          pnpm run test:e2e --workers=3 --global-timeout="$(((SUITE_ENDS - $(date +%s)) * 1000))" \
-            --project=smoke --project=browser --project=firefox-main --project=webkit-main --project=journeys
+        run: >-
+          gtimeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
+          pnpm run test:e2e --workers=3 --project=smoke --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
       # Each failing Playwright test leaves its trace, screenshot and served pages' logs
       # under `.tmp/test-results/playwright/`. The name keeps `pytest-results-` so one
@@ -515,8 +537,9 @@ jobs:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
-      # never summons tend, so the Python suite is interrupted at this time instead.
-      - name: Set when the Python suite must end
+      # never summons tend, so a Playwright or Python run is interrupted at this time
+      # instead. On an interrupt each still writes its results.
+      - name: Set when the suites must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
       - name: 📂 Checkout code
@@ -533,7 +556,9 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
 
       - name: Run Playwright E2E tests in Firefox
-        run: pnpm run test:e2e --project=smoke-firefox --project=browser-firefox --project=journeys-firefox
+        run: >-
+          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
+          pnpm run test:e2e --project=smoke-firefox --project=browser-firefox --project=journeys-firefox
 
       # The run writes to a file rather than a pipe: Playwright's driver shares the
       # stream and can leave it non-blocking, and a long failure report then fails

@@ -21,20 +21,15 @@
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
-import { readAtom,               } from "./base/state-atom.js";
+
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
-import { isTask, questionScope } from "./state/work/source.js";
-import { answeredInWords } from "./records/questions/model.js";
+import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
-import {
-  createQuestionArrival,
-  createQuestionView,
-  stampQuestionHere,
-} from "./records/questions/view.js";
+import { bulkAnswers, stampQuestionHere } from "./features/question-view.js";
 import { Errors } from "./transport/errors.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
@@ -71,7 +66,6 @@ import {
 
 } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
-import { showHeld } from "./records/thread/held-news.js";
 import { readerAt } from "./records/thread/primary-reader.js";
 import {
   composeThread as composeThreadAt,
@@ -87,17 +81,14 @@ import {
   threadsInSection,
 
 } from "./records/thread/placement.js";
-import { createWorkListActions } from "./state/work-list-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
   annotationInventory,
   createItemActs,
 } from "./features/annotation-inventory.js";
-import { contributionEntries } from "./features/contributions.js";
 import {
   AnchorTravel,
   anchorTravelLayer,
-  focusForNavigation,
   returnToThreadCommand,
   supplyClearance,
   supplyFocus,
@@ -154,7 +145,7 @@ import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { panelShows } from "./panel/panel-state.js";
 import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
-import { createQuestionWalk } from "./panel/question-walk.js";
+import { pageNavigationLayer } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createThreadWalk } from "./panel/thread-walk.js";
@@ -164,8 +155,6 @@ import {
   openReferenceCommand,
 } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { elementNamed } from "./readings/anchor-resolution.js";
-import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { panelNodes } from "./panel/panel-nodes.js";
@@ -330,29 +319,9 @@ export function applicationLayer({
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotationInventory.threadIdsAt,
   });
-  // The controls that act for a widget where a surface shows them now: each action
-  // its contributions offer, as the margin's Accept and Reject for a suggestion.
-  const sourceControls = (source         ) =>
-    [...contributionEntries()].flatMap((offered) =>
-      offered.source() === source
-        ? offered.reading.entries.flatMap((entry) =>
-            entry.behavior === "status"
-              ? []
-              : (offered.registration.control(entry.key, null, true) ?? []),
-          )
-        : [],
-    );
-  const questionArrival = createQuestionArrival({ focusForNavigation, sourceControls });
 
   const versionsLayer = Versions.layer(initialDocument).pipe(
-    Layer.provide(
-      Layer.succeed(RevisionHost, {
-        midComposition,
-        refreshLayout,
-        captureQuestionCurrentLocation: questionArrival.captureCurrentLocation,
-        restoreQuestionCurrentLocation: questionArrival.restoreCurrentLocation,
-      }),
-    ),
+    Layer.provide(Layer.succeed(RevisionHost, { midComposition, refreshLayout })),
   );
   const stateLayer = Layer.mergeAll(
     StateFeed.layer,
@@ -372,6 +341,7 @@ export function applicationLayer({
       const travel = yield* AnchorTravel;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get           = (atom) => registry.get(atom);
+      const { goTo } = yield* PageNavigation;
       const delivery = yield* Delivery;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
@@ -401,27 +371,12 @@ export function applicationLayer({
         threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
         showDraft: writingResume.showDraft,
       });
-      const questions = createQuestionView({
-        arrivalFocus: questionArrival.arrivalFocus,
-        arrive,
-        openPageThread,
-        sourceControls,
-      });
-      const questionWalk = yield* createQuestionWalk({
-        notifications,
-        arriveAtRecord: questions.arriveAtRecord,
-        openPageThread,
-        arrive,
-      });
-      const workListActions = createWorkListActions({
-        arrive: questionWalk.arriveAtItem,
-      });
       // A press on an item of the inventory, in the margin or the Page Map, runs the act
       // it carries through the owners that do it.
       const actOn = createItemActs({
         modes,
         openThread: openPageThread,
-        goToQuestion: questionWalk.goToQuestion,
+        goTo,
         resumeDraft: writingResume.resumeDraft,
       });
       const overlay = annotationRenderer?.createMarginProjection({
@@ -521,7 +476,7 @@ export function applicationLayer({
         modes,
         read,
         threadActions,
-        workListActions,
+        goTo,
         withdraw: undo.withdraw,
         threadOpening: threadDestinations,
         showElement,
@@ -543,7 +498,6 @@ export function applicationLayer({
       const services = Layer.mergeAll(
         Layer.succeed(Application, {
           floatingPanel,
-          questionArrival,
           writingResume,
           threadDestinations,
         }),
@@ -583,32 +537,6 @@ export function applicationLayer({
         }),
         Layer.succeed(ThreadsHere, threadsHere),
         Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
-        // What a widget asks of travel and the walks (host/leaf-services.js).
-        Layer.succeed(PageNavigation, {
-          navigateToDatum: travel.navigateToDatum,
-          restoreSelection: travel.restoreSelection,
-          // Goes to a question or task by its id, which is also its row's on a work list:
-          // a task at its row's arrival, a question asked in words at its message, and
-          // any other where the walk would, from the widget that asks (`caller`).
-          openWork: (id, caller) => {
-            const item = readWork(readAtom).byId.get(id);
-            if (!item) return Promise.resolve(false);
-            if (isTask(item)) return workListActions.open(id);
-            if (item.thread !== null && answeredInWords(item)) {
-              showHeld(item.thread);
-              return openPageThread(item.message, {
-                part: "message",
-                focus: "visible",
-              });
-            }
-            return questionWalk.goToQuestion(item, drawnWidget(caller));
-          },
-          nextQuestion: (within, caller) => {
-            const drawing = drawingOf(caller.scope);
-            const region = drawing && elementNamed(readAtom, within, drawing);
-            return region ? questionWalk.nextWithin(region) : Promise.resolve(false);
-          },
-        }),
         Layer.succeed(CommandDispatch, commandDispatch),
         Draw.layer,
         Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
@@ -640,7 +568,7 @@ export function applicationLayer({
               touchControlsLayer,
               stampQuestionHere,
               // The page's blanket answers, one row of its controls per outcome.
-              questions.bulkAnswers,
+              bulkAnswers,
               walkPublication,
               // What shows where `c` goes.
               showWhereCommentGoes,
@@ -670,7 +598,7 @@ export function applicationLayer({
         openThreadLayer,
         pressMapItemLayer(actOn),
         visualActionsLayer(comment.commentOn),
-        walkKeysLayer(threadWalk, questionWalk.walk, createChangeWalk(arrive)),
+        walkKeysLayer(threadWalk, createChangeWalk(arrive)),
         pickerLayer,
         searchMarksLayer,
         // The surfaces that give way to page modes, each by its own close.
@@ -744,6 +672,7 @@ export function applicationLayer({
     }),
   );
   return owners.pipe(
+    Layer.provideMerge(pageNavigationLayer),
     Layer.provideMerge(
       Layer.mergeAll(
         anchorTravelLayer(threadDestinations),

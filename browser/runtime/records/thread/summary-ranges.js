@@ -7,7 +7,11 @@
    Progress stands in no range: the transcript draws a step as a face, and each face,
    the working message's included, stands among the ranges where its words were said
    (`facePlaces`). */
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { readAtom } from "../../base/state-atom.js";
 
+import { threadNamed, threadStateAtom } from "./state.js";
 
 
 
@@ -44,6 +48,34 @@ export function summaryRanges                                             (
       );
   }
   return Object.freeze(ranges);
+}
+
+
+const NO_FOLDS        = Object.freeze({});
+const foldsValue = Atom.family((_key        ) =>
+  Atom.make       (NO_FOLDS).pipe(Atom.keepAlive),
+);
+/** The summaries the user opened or closed in a thread, by the thread's key. They are
+ *  the
+ *  thread's, not one transcript's, so the thread drawn on another surface shows them as
+ *  the user left them (card.ts, the header); they read as none once the thread has left
+ *  the page. */
+export const foldsAtom = Atom.family((key        ) =>
+  Atom.writable(
+    (get)        =>
+      threadNamed(key, get(threadStateAtom)) ? get(foldsValue(key)) : NO_FOLDS,
+    (ctx, folds       ) => ctx.set(foldsValue(key), folds),
+  ),
+);
+/** Open the fold over message `id` of the thread `key`, where a summary covers it. */
+export function openFoldOver(key        , id        ) {
+  const { summaries = [] } = threadNamed(key, readAtom(threadStateAtom)) ?? {};
+  const over = summaries.findLast(({ covers }) => covers.includes(id));
+  if (over)
+    documentRuntime.registry.update(foldsAtom(key), (folds) => ({
+      ...folds,
+      [over.id]: true,
+    }));
 }
 
 // Where faces stand among `ranges`: given a face's original log position, the index of

@@ -443,7 +443,8 @@ const fieldBox = (
                 props: { ...shared, thread, hintLead },
                 onEmit: {
                   Changed: () => undefined,
-                  EditLast: ({ id }) => FloatingPanelMessage.ReplyEditLast({ id }),
+                  EditLast: ({ id }) =>
+                    FloatingPanelMessage.ReplyEditLast({ thread, id }),
                   Sent: () => FloatingPanelMessage.ReplySent({ thread }),
                   PressedRest,
                   PressedStop,

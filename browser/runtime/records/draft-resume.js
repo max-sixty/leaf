@@ -36,6 +36,7 @@ import {
   saveDraft,
   savedWritingSelection,
   standsInWidget,
+  writingCaret,
 } from "./drafts.js";
 import {
   draftDestination,
@@ -195,7 +196,7 @@ export function createWritingResume({
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
   const resumeDraft = async (ctx        , route             = {})                => {
-    const selection = route.caret ?? savedWritingSelection(ctx) ?? atEnd(ctx);
+    const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {

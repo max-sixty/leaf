@@ -117,7 +117,7 @@ const sends = (ctx, apart) => {
       attempt = sent;
       return promise;
     },
-    apart,
+    { apart },
   );
   return {
     accept: () => {

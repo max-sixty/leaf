@@ -49,8 +49,6 @@ import {
   Equal,
   Html,
   Mount,
-  Option,
-  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -62,7 +60,6 @@ import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { sameFields } from "../../base/snapshot.js";
 import { getService } from "../../base/document-context.js";
-import { drawingWidget } from "../../base/widget-roots.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { renderedUnder, treesUnder, under } from "../../lib/shadow-tree.js";
 import { currentLocationIn } from "../../dom/focus.js";
@@ -72,7 +69,6 @@ import { ThreadActions } from "./actions.js";
 import { ThreadCard } from "./card.js";
 import { ReplyBox } from "./reply-box.js";
 import { landSend, SendFootSchema } from "./reply-landing.js";
-import { openWalkedRewrite } from "./message-edit.js";
 import {
   drawnThreadsWithId,
   messageWithId,
@@ -91,6 +87,7 @@ import {
 
 } from "./message-part.js";
 import { partsOf } from "./outlets.js";
+import { threadScopes } from "./thread-keys.js";
 
 
 
@@ -99,7 +96,8 @@ import { partsOf } from "./outlets.js";
 
 /** What a package reader's view draws of threads, from the parts it offers: the parts
  *  it offers that draw nothing, by the id each reports (`idle`), each thread drawn whole
- *  (`whole`), each drawn as parts with the messages they draw (`parted`), each whose
+ *  (`whole`), each drawn as parts with the messages they draw, each by the first part
+ *  that draws it (`parted`), each whose
  *  reply part draws (`replies`), and the part each thread drawn as parts says its notice
  *  in (`notice`). A part draws as its view first draws it, before its offer has
  *  reached the reader, so a route lands on it in the flush that drew it; one the offers
@@ -121,12 +119,10 @@ export const readerPartsAtom = Atom.family((widget        ) =>
       offers.filter(({ part }) => part === "thread").map(({ thread }) => thread),
     );
     const idle = new Set        ();
-    const parted = new Map                  ();
+    const parted = new Map                             ();
     const replies = new Set        ();
     // The reply part that draws each thread's reply, the first the view offers.
     const replyAt = new Map                ();
-    // The part that draws each thread's message, by the thread's key and the message's.
-    const messages = new Map                             ();
     for (const { outlet, part, thread, message } of offers) {
       if (
         (part !== "thread" && whole.has(thread)) ||
@@ -136,25 +132,23 @@ export const readerPartsAtom = Atom.family((widget        ) =>
         continue;
       }
       if (part === "thread") continue;
-      const own = parted.get(thread) ?? [];
+      const own = parted.get(thread) ?? new Map                ();
       parted.set(thread, own);
       if (message === null) {
         replies.add(thread);
         if (!replyAt.has(thread)) replyAt.set(thread, outlet);
         continue;
       }
-      own.push(message);
-      const byMessage = messages.get(thread) ?? new Map                ();
-      if (!byMessage.has(message)) messages.set(thread, byMessage.set(message, outlet));
+      if (!own.has(message)) own.set(message, outlet);
     }
     const notice = new Map                ();
     if (parted.size)
       for (const thread of get(threadCollectionAtom).threads) {
         const key = threadKey(thread);
-        if (!parted.has(key)) continue;
-        const byMessage = messages.get(key);
-        const first = byMessage && thread.turns.find(({ key }) => byMessage.has(key));
-        const at = first ? byMessage.get(first.key) : replyAt.get(key);
+        const own = parted.get(key);
+        if (!own) continue;
+        const first = thread.turns.find(({ key }) => own.has(key));
+        const at = first ? own.get(first.key) : replyAt.get(key);
         if (at) notice.set(key, at);
       }
     return { idle, whole, parted, replies, notice };
@@ -214,30 +208,32 @@ export const standLaidOut = (widget        , laidOut         ) =>
   documentRuntime.registry.set(laidOutAtom(widget), laidOut);
 const LaidOut = UiAtom.family(laidOutAtom, { name: "ThreadPart.laidOut" });
 
+// The messages of a thread the reader draws, as `ReaderParts`' `parted`, so a change to
+// another thread's parts leaves this one's be.
+const drawnMessagesAtom = Atom.family(([widget, key]                           ) =>
+  Atom.make((get) => get(readerPartsAtom(widget)).parted.get(key)).pipe(
+    Atom.withEquality(Equal.equals),
+  ),
+);
 // What the message parts the reader whose widget's id and thread's key `at` names
 // draw of the thread act by: the page's thread acts, with the thread's rewrites
 // over the message parts the reader draws, in the thread's order as its parts show it,
-// and its reply part's box, and opening one showing what the thread holds
-// (message-edit.js, `threadRewrites`). A whole thread's card keeps its own.
+// and its reply part's box (message-edit.js, `threadRewrites`). A whole thread's card
+// keeps its own.
 const readerCommandsAtom = Atom.family(([widget, key]                           ) =>
   Atom.make((get)               => {
     const shown = get(partsShownAtom(key));
-    const view = () => elementById(widget) ?? document;
+    const drawn = get(drawnMessagesAtom([widget, key]));
     return partCommands(getService(ThreadActions).commands, {
-      messages: () => {
-        const drawn = new Set(
-          drawnParts(view(), key).map((part) => part.dataset.lfMessage),
-        );
-        return (shown?.messages ?? []).filter(
-          (message) => drawn.has(message.key) && !message.progress,
-        );
-      },
-      messageNode: (id) =>
-        view().querySelector(
-          `[data-lf-part-of="${CSS.escape(key)}"] ${messageWithId(id)}`,
+      messages: () =>
+        (shown?.messages ?? []).filter(
+          (message) => drawn?.has(message.key) && !message.progress,
         ),
-      box: () => partsReply(view(), key),
-      opening: () => showHeld(key),
+      drawing: (message) => {
+        const outlet = drawn?.get(message.key);
+        return outlet && threadScopes(outlet).messages;
+      },
+      box: () => partsReply(elementById(widget) ?? document, key),
     });
   }),
 );
@@ -250,23 +246,15 @@ const ReaderCommands = UiAtom.family(readerCommandsAtom, {
 // ---------------------------------------------------------------------------
 
 const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
-const ReplyRef = Html.ref("ReplyPart.box", "div");
 
 // ↑ from the reply part's box rewrites the user's last message where a message part of
 // the reader draws it.
 const OpenPartRewrite = Command.make(
   "ReplyPart.rewrite",
-  { args: { thread: Schema.String, id: Schema.String } },
-  ({ thread, id }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const box = Option.getOrNull(yield* refs.lookup(ReplyRef));
-      const view = box && (drawingWidget(box) ?? document);
-      openWalkedRewrite(
-        view?.querySelector(
-          `[data-lf-part-of="${CSS.escape(thread)}"] ${messageWithId(id)}`,
-        ) ?? null,
-      );
+  { args: { widget: Schema.String, thread: Schema.String, id: Schema.String } },
+  ({ widget, thread, id }) =>
+    Effect.sync(() => {
+      readAtom(readerCommandsAtom([widget, thread])).edit.walk(id);
       return Component.noop;
     }),
 );
@@ -315,7 +303,9 @@ const ReplyPart = Html.component({
   init: () => ({ sent: null }),
   update: {
     EditLast: ($, { id }) =>
-      $.run(OpenPartRewrite.make({ thread: $.props.thread, id })),
+      $.run(
+        OpenPartRewrite.make({ widget: $.props.widget, thread: $.props.thread, id }),
+      ),
     Sent: ($, { foot }) => $.set({ sent: { foot, n: ($.model.sent?.n ?? 0) + 1 } }),
   },
   view: (h, model) => {
@@ -324,7 +314,6 @@ const ReplyPart = Html.component({
     if (!shown) return contents(h, []);
     return h.div
       .class("lf-page-thread lf-ui lf-primary-part")
-      .ref(ReplyRef)
       .attr("data-lf-focus-face", "over")
       .attr("data-lf-kind", "reply")
       .attr("tabindex", "-1")
@@ -359,6 +348,7 @@ const ReaderMessage = Html.component({
   name: "leaf/ReaderMessage",
   props: Schema.Struct({
     widget: Schema.String,
+    outlet: Schema.String,
     thread: Schema.String,
     message: Schema.String,
     notice: Schema.Boolean,
@@ -376,10 +366,17 @@ const ReaderMessage = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const { thread, message, notice, replies } = h.props;
+    const { outlet, thread, message, notice, replies } = h.props;
     return MessagePart(h, {
       key: message,
-      props: { thread, message, notice, replies, commands: h.reads.commands },
+      props: {
+        thread,
+        message,
+        notice,
+        replies,
+        commands: h.reads.commands,
+        name: outlet,
+      },
     });
   },
 });
@@ -411,7 +408,7 @@ export const ReaderPart = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const { widget, kind, thread, message } = h.props;
+    const { widget, outlet, kind, thread, message } = h.props;
     const { draws, notice, replies } = h.reads.part;
     if (!draws) return contents(h, []);
     if (kind === "thread")
@@ -426,7 +423,7 @@ export const ReaderPart = Html.component({
         kind === "message" && message !== null
           ? ReaderMessage(h, {
               key: message,
-              props: { widget, thread, message, notice, replies },
+              props: { widget, outlet, thread, message, notice, replies },
             })
           : ReplyPart(h, { key: "reply", props: { widget, thread, notice } }),
       );

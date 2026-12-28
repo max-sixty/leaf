@@ -7,10 +7,8 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
-import { Effect } from "effect";
 import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
-import { RefusedError } from "../platform/refusals";
 import {
   type WorkState,
   goneElement,
@@ -160,22 +158,19 @@ export const browserDocument = (page: PageReading): ServedViewDocument => ({
   }),
 });
 
-/** The view of `revision` as it stood once event `throughSeq` was appended. */
-export const servedView = Effect.fnUntraced(function* (
+/** The view of `revision` as it stood once event `throughSeq` was appended, or without
+ *  one, when a version stamped it, or as it stands now where none has. */
+export const servedView = (
   reading: SourceReading,
   events: ReadonlyArray<EventRecord>,
   revision: number,
-  throughSeq: number,
-): Effect.fn.Return<ServedViewResponse, RefusedError> {
-  const latest = events.at(-1)?.seq ?? 0;
-  if (throughSeq > latest) {
-    return yield* new RefusedError({
-      reason: `view sequence ${throughSeq} is newer than log sequence ${latest}`,
-    });
-  }
+  throughSeq = events.find(
+    (event) => event.kind === "version" && event.revision === revision,
+  )?.seq ?? Infinity,
+): ServedViewResponse => {
   const standing = events.filter((event) => event.seq <= throughSeq);
   return { document: browserDocument(pageReading(reading, standing, revision)) };
-});
+};
 
 /**
  * The user's undoable events this document can withdraw, newest first.

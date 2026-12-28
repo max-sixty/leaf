@@ -70,7 +70,8 @@
        take and its gap on either side. */
     --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
     /* Room kept above (or below when flipped) the card for `.lf-fp-peek`, so tall
-       expanded or seated panels never clip the pill or overlap `.lf-fp-head`. */
+       expanded or seated panels never clip the pill or overlap `.lf-fp-head`. An
+       on-screen keyboard's room belongs to the words being written (below). */
     --lf-fp-peek-room: calc(var(--lf-line) + 12px);
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
@@ -2587,6 +2588,16 @@
       }
     }
   }
+  /* While an on-screen keyboard is up, a notice that stands until it is answered waits
+     for the keyboard to go. A passing one has no later, so it still shows. */
+  @container style(--lf-keyboard) {
+    .lf-floating-panel {
+      --lf-fp-peek-room: 0px;
+    }
+    .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+      display: none;
+    }
+  }
   /* An on-screen keyboard covers a seat at the window's foot, so while the user types in
      the panel it stands on the keyboard, as it does where the page seats no icon. */
   @container style(--lf-keyboard) {
@@ -2599,10 +2610,7 @@
       inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom)) var(--lf-fp-left);
       justify-self: auto;
       margin: 0;
-      max-height: max(
-        var(--lf-floating-row),
-        calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap) - var(--lf-fp-peek-room))
-      );
+      max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
     }
   }
   /* On a phone held sideways the keyboard leaves about 120px, which a message being
@@ -2611,7 +2619,6 @@
     @container style(--lf-keyboard) {
       .lf-floating-panel:has(.lf-msg:is(:focus-within, :active) .lf-msg-editor) {
         --lf-fp-gap: 4px;
-        --lf-fp-peek-room: 0px;
         --lf-fp-edit-alone: 1;
       }
     }

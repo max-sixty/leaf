@@ -169,7 +169,7 @@ Leaf-specific choices and verified platform details are listed here.
     and `$events.protocol`; never drop unrecognized event kinds or fields when reading
     `events.jsonl`.
   - `server/serving/served-state.ts` is the canonical Effect `Schema` for the served
-    state (replacing `state.schema.json`), feeding `browser/types/contract.ts` via
+    state, feeding `browser/types/contract.ts` via
     `build/browser/server-schemas.mjs`, `docs/data-structures.html` via
     `dev/ts/lib/docs.ts`, and server contract tests with `{ onExcessProperty: "error" }`.
   - Persisted `Record` shapes (`@<since>` files) use Effect `Schema` with explicit

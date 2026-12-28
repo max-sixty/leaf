@@ -906,13 +906,7 @@ export const activationUrl = (
   state: Readonly<Record<string, unknown>>,
 ): string => {
   const active = state["active"] as Readonly<Record<string, unknown>>;
-  const browser = state["browser"] as Readonly<Record<string, unknown>>;
-  const basis = browser["basis"] as Readonly<Record<string, unknown>>;
-  const params = new URLSearchParams({
-    revision: String(active["revision"]),
-    through_seq: String(basis["through_seq"]),
-  });
-  return new URL(`api/view?${params.toString()}`, pageUrlStr).href;
+  return new URL(`api/view?revision=${String(active["revision"])}`, pageUrlStr).href;
 };
 
 const servedInstead = (reached: string | undefined, release: string): string => {

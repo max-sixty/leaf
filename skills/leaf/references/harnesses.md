@@ -40,7 +40,7 @@ When a later message arrives in that thread, send it to the same fork with
 
 When a delivery is retried, `leaf delivery read` and `leaf delivery ack` say whether an
 earlier turn picked it up and what is still owed. Do only what is still owed. Codex
-without `codex queue` refuses queue connections.
+without `codex queue` can't hold a page.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
 (outside the sandbox), and keep pages in the project's `.leaf/`, which you can edit there.

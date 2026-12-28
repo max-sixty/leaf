@@ -81,7 +81,7 @@ export const PANEL_EVENTS = {
   PressedReady: {},
   PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
-  ReplyEditLast: { id: Schema.String },
+  ReplyEditLast: { thread: Schema.String, id: Schema.String },
 } as const;
 export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
 export type PanelEvents = (typeof PanelEvents)["Type"];

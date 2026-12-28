@@ -183,6 +183,11 @@ const setCopy = (ctx        , copy           ) =>
 // (`adopt`), rather than written over them, as a rewrite of a message is. `back` takes
 // the user to the box the words come back to.
 
+
+
+
+
+
 const sending = Atom.make                              (new Map()).pipe(Atom.keepAlive);
 const setSending = (sent                                      ) =>
   documentRuntime.registry.set(sending, new Map(sent));
@@ -1371,3 +1376,7 @@ export const atEnd = (ctx        )        => {
   const end = (activeDraftRecord(ctx)?.text ?? "").length;
   return [end, end];
 };
+/** Where the caret goes back to in a draft's words: where the user left it, else their
+ *  end. */
+export const writingCaret = (ctx        )        =>
+  savedWritingSelection(ctx) ?? atEnd(ctx);

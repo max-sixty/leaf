@@ -22,7 +22,7 @@ when none does). Give options that hold tables of captures the same columns in t
 order (`authoring-evidence.md`, "Source files and media").
 
 When pictures or `across` cards need more than the column, put `data-width` on that block
-(the `lf-options`, figure or playground), so prose keeps the column's edge
+(the `lf-options`, figure or playground with `controls`), so prose keeps the column's edge
 (`page-layout.md`, "Bounds and widths"). Crop option pictures to the region that differs
 and scale them so options fit the window together; the reader can open each `/media/…`
 image full size.

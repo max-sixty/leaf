@@ -24,7 +24,6 @@ import { agentSays, runOf,               } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 
-
 import { inlineText, joinInline,             } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
 
@@ -271,7 +270,7 @@ const walkedStop = (get           = readAtom) => {
 
 export function createWorkLists({
   commentOn,
-  workListActions,
+  goTo,
   withdraw,
 }
 
@@ -463,7 +462,7 @@ export function createWorkLists({
             : inWords && thread
               ? { kind: "reply", thread: thread.key }
               : NO_ANSWERS;
-    const stop = questionStop(item);
+    const stop = questionStop(item.record);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : placeWith(get, item);
     const walked = leads && tab(get) === "user" && walkedStop(get) === stop.key;
@@ -825,7 +824,7 @@ export function createWorkLists({
 
   const arrive = (key        , then            ) => {
     const route = panelTop();
-    void workListActions.open(key).then((arrived) => {
+    void goTo(key).then((arrived) => {
       if (arrived && panelTop() === route) then();
     });
   };

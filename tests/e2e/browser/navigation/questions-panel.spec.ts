@@ -28,7 +28,13 @@ import {
   expectQuestionsAnswered,
   saveSource,
 } from "../projection/helpers.ts";
-import { expectWalkPosition, PANEL, userComment, walkPosition } from "./helpers.ts";
+import {
+  expectWalkPosition,
+  PANEL,
+  showDone,
+  userComment,
+  walkPosition,
+} from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1261,6 +1267,64 @@ test("going to a question by name says its place in Questions", async ({
   await expect(page.locator("#step-ask")).toBeFocused();
   await expect(page.locator(".lf-live")).toHaveText("Answered: Keep it");
   await expectWalkPosition(page, null);
+});
+
+test("Show on an answered question leaves the walk standing", async ({
+  page,
+  serve,
+}) => {
+  const asks = [1, 2, 3]
+    .map(
+      (i) =>
+        `<lf-group id="ask-${i}" label="Question ${i}"><h2>Question ${i}</h2>` +
+        `<lf-options id="pick-${i}"><lf-option id="pick-${i}-yes">Yes</lf-option><lf-option id="pick-${i}-no">No</lf-option></lf-options></lf-group>`,
+    )
+    .join("");
+  await openPage(
+    page,
+    (await serve(leafPage("Review one", `<h1>Review one</h1>${asks}`))).url,
+  );
+  await page.keyboard.press("q");
+  await page.keyboard.press("1");
+  await expectQuestionsAnswered(page, "1/3");
+  await page.keyboard.press("q");
+  await expect(page.locator("#ask-2")).toBeFocused();
+  await expectWalkPosition(page, "Question 1 of 2");
+
+  const view = await openQuestions(page);
+  await showDone(page);
+  const done = view.locator('.lf-fp-work-item[data-lf-list="done"]');
+  await done.locator("button").first().click();
+  await done.locator(".lf-fp-show").click();
+  await expect(page.locator("#ask-1")).toBeFocused();
+  await expectWalkPosition(page, "2 questions");
+});
+
+test("a widget goes to a task that waits on a step of its own", async ({
+  page,
+  serve,
+}) => {
+  const task = (id: string, element: string, more: object = {}) => ({
+    kind: "task" as const,
+    author: "agent" as const,
+    agent: "Claude",
+    id,
+    subject: { kind: "element", id: element },
+    title: `The ${id}`,
+    ...more,
+  });
+  const served = await serve(
+    leafPage(
+      "A goal",
+      '<h1>A goal</h1><p id="aim">The aim.</p><p id="part">The part.</p>',
+    ),
+    { events: [task("goal", "aim"), task("step", "part", { parent_task: "goal" })] },
+  );
+  await openPage(page, served.url);
+  await leafCommands.call("goToWork", page, "step");
+  await expect(page.locator("#part")).toBeFocused();
+  await leafCommands.call("goToWork", page, "goal");
+  await expect(page.locator("#aim")).toBeFocused();
 });
 
 test("the page's press holds under a resting pointer until a key", async ({

@@ -346,7 +346,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           return yield* new RefusedError({ reason: `unknown view revision r${rev}` });
         }
         const loaded = yield* loadRev(rev);
-        return yield* servedView(loaded.reading, events, rev, throughSeq);
+        return servedView(loaded.reading, events, rev, throughSeq);
       }),
     pageListing: Effect.fail(
       new RefusedError({ reason: "snapshots do not publish page listings" }),

@@ -450,6 +450,7 @@ const askedMessage = <Msg>(
             notice: !drawn,
             replies: false,
             commands: parts.commands,
+            name: h.id(`asked:${threadKey}:${messageKey}`),
           },
         }),
     );

@@ -41,7 +41,10 @@ test("Next keeps the step it reached for the tab and says it aloud", () => {
   tell((s) => {
     const keepSecond = keepTime(1000);
     s.send(TimelineMessage.PressedStepControl({ step: 1 }))
-      .expectExact(keepSecond, Announce.make({ words: "Step 2 of 3 · 1 s. Job B: Reads" }))
+      .expectExact(
+        keepSecond,
+        Announce.make({ words: "Step 2 of 3 · 1 s. Job B: Reads" }),
+      )
       .resolve(keepSecond, Component.noop)
       .resolve(Announce, Component.noop);
     assert.equal(s.model.time, 1000);
@@ -50,7 +53,9 @@ test("Next keeps the step it reached for the tab and says it aloud", () => {
     s.send(TimelineMessage.PressedStepControl({ step: 2 }))
       .expectExact(
         keepLast,
-        Announce.make({ words: "Step 3 of 3 · 4.2 s. Job A: Writes; Job B: Writes too" }),
+        Announce.make({
+          words: "Step 3 of 3 · 4.2 s. Job A: Writes; Job B: Writes too",
+        }),
       )
       .resolve(keepLast, Component.noop)
       .resolve(Announce, Component.noop);
@@ -123,7 +128,10 @@ test("Stepping while focused on a step row focuses the destination row and bring
     s.send(TimelineMessage.BlurredStep({ step: 0 })).expectNone();
     const keepFirst = keepTime(0);
     s.send(TimelineMessage.PressedStepControl({ step: 0 }))
-      .expectExact(keepFirst, Announce.make({ words: "Step 1 of 3 · 0 s. Job A: Reads" }))
+      .expectExact(
+        keepFirst,
+        Announce.make({ words: "Step 1 of 3 · 0 s. Job A: Reads" }),
+      )
       .resolve(keepFirst, Component.noop)
       .resolve(Announce, Component.noop);
   });

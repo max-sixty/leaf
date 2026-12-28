@@ -35,13 +35,7 @@
      its place.
    - The latest outcome is visible until history opens. The plan can be inspected
      across owners without taking the place of the list. */
-import { standsAt } from "../readings/user-place.js";
-import { seenRect, whenChanges } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { readAtom } from "../base/state-atom.js";
-import { paintProxyRing } from "../readings/target-paint.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
-import { typesText } from "../dom/focus-targets.js";
 import type { createWorkLists } from "./work-lists.js";
 import { PanelEvents } from "./panel-events.js";
 import {
@@ -52,7 +46,7 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 import type { View } from "effect/ui";
-import { type Atom, Effect, type Html, Mount } from "/vendor/effect-ui.js";
+import { type Atom, Component, Effect, type Html, Mount } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { drawInline, type Inline } from "../lib/inline.js";
@@ -280,44 +274,16 @@ const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => 
   }
 };
 
-// The card of the stop the `q` walk reached, which the view brings into sight as it
-// rings it. While the panel hides the stop on the page, the user stands at its card:
-// Questions stays open over the stop it lists (keys.js, `clearFor`), and a stop at the
-// page's foot can't be scrolled clear of it, so the card is where the user sees where
-// they are, and a key pressed there acts at the stop rather than letting it go
-// (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
-// reading keeps still (`holdUserPlace`).
-const hidesStop = (node: Element) =>
-  node === focused(readAtom) && !typesText(node) && !seenRect(node, new Map());
+// Brings the card of the stop the `q` walk reached into sight in the list.
 export const WalkedCard = Mount.make(
   "FloatingPanel.walkedCard",
   {},
   (part: HTMLElement) =>
-    Effect.suspend(() => {
+    Effect.sync(() => {
       const card = part.closest(".lf-fp-work-item");
-      const undo = standsAt("*", (node) => (hidesStop(node) ? card : null));
       if (card)
         scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
-      let unwatch: (() => void) | null = null;
-      const follow = (node: Element | null) => {
-        const ring = () =>
-          paintProxyRing("work-list", node && hidesStop(node) ? card : null);
-        unwatch?.();
-        unwatch = node && whenChanges((clips) => !seenRect(node, clips), ring, [node]);
-        ring();
-      };
-      follow(focused(readAtom));
-      const stop = onCurrentLocation((node) => follow(node));
-      return Effect.never.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            stop();
-            unwatch?.();
-            undo();
-            paintProxyRing("work-list", null);
-          }),
-        ),
-      );
+      return Component.noop;
     }),
 );
 

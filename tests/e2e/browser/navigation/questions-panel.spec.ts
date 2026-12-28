@@ -723,7 +723,10 @@ test("travel reads the landing through every region it scrolls", async ({
   await expectWhole(page.locator("#bound-ask"));
 });
 
-test("Questions stays over only the items it lists", async ({ page, serve }) => {
+test("Questions gives way over an item it lists where it would hide it", async ({
+  page,
+  serve,
+}) => {
   await openPage(
     page,
     (
@@ -740,7 +743,10 @@ test("Questions stays over only the items it lists", async ({ page, serve }) => 
   await page.keyboard.press("q");
   await expectWalkPosition(page, "Question 2 of 2");
   await expect(page.locator("#foot-ask")).toBeFocused();
-  await expect(page.locator(panelView("work-list"))).toHaveCount(1);
+  await panelSettled(page, false);
+  await scrollSettled(page);
+  await expectWhole(page.locator("#foot-ask"));
+  await openQuestionsByKeys(page);
   await page.keyboard.press("t");
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
   await panelSettled(page, false);
@@ -778,10 +784,11 @@ for (const [label, html, walked, phone] of [
           await expectWalkPosition(page, `Question ${at + 1} of ${total}`);
         }
         await scrollSettled(page);
-        await panelSettled(page, true, "work-list");
+      } else {
+        await items.last().locator(".lf-fp-work-go").press("Enter");
+        await expect(page.locator("#foot-ask")).toBeFocused();
       }
       // The last question's third answer is its field for other words.
-      await items.last().focus();
       await page.keyboard.press("3");
       const field = page.locator("#notes leaf-text");
       await expect(field).toBeFocused();
@@ -1534,7 +1541,7 @@ test("q lands what it reaches above the open Questions view", async ({
 });
 
 test(
-  "a digit answers the question an undo went back to under the list",
+  "a digit answers the question an undo went back to",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const ask = (id: string, ...options: string[]) =>
@@ -1554,9 +1561,10 @@ test(
     await page.keyboard.press("Shift+Q");
     await panelSettled(page, true, "work-list");
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cook-ask")).toBeFocused();
     await sending(page, "the answer", () => page.keyboard.press("1"));
     await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
-    await expect(page.locator("#cook")).toBeFocused();
     await scrollSettled(page);
     await sending(page, "another answer", () => page.keyboard.press("2"));
     const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");

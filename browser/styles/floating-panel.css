@@ -235,10 +235,9 @@
      (`--lf-symbol-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. Questions' cards stand their ring inside their edge, since the panel's
-     rows meet edge to edge (tokens.css, "Where it stands"). While the page stop is in
-     sight, the walked card shows a calm interior wash rather than competing with the
-     stop's Tier 1 ring; when the panel obscures the stop, `work-lists.ts` stamps
-     `[data-lf-proxied]` so the card carries the single Tier 1 ring in its place. */
+     rows meet edge to edge (tokens.css, "Where it stands"). The card
+     of the stop the walk stands on shows a calm interior wash rather than competing with
+     the stop's Tier 1 ring. */
   .lf-fp-work-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -247,7 +246,7 @@
     background: var(--lf-ok-wash);
   }
   @media (forced-colors: active) {
-    .lf-fp-work-item[data-lf-walked]:not([data-lf-proxied]) {
+    .lf-fp-work-item[data-lf-walked] {
       outline: 1px solid Highlight;
     }
   }

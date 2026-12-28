@@ -175,26 +175,19 @@ function locationAt(
 export const keyLocation                         = Atom.make((get) =>
   locationAt(get, focused(get), get(pressedAt) ?? undefined),
 ).pipe(Atom.withEquality(Equal.equals));
-/** Where the user would be on `on`, such as the place they held before stepping into the
- *  floating panel. */
-export const keyLocationAt = Atom.family((on         ) =>
-  Atom.make((get) => locationAt(get, on)).pipe(Atom.withEquality(Equal.equals)),
-);
 
 export const KeyLocationShare = UiAtom.share(keyLocation, {
   name: "KeyLocation",
   schema: KeyLocation,
 });
 
+/** Whether a user at a location is in the element carrying the scope's name. */
+export const locatedIn = ({ on, around }             , scope        ) =>
+  on.includes(scope) || around.some((at) => "scope" in at && at.scope === scope);
 // Whether the user is in a scope: one member for each, so a move tells only the scopes
 // entered and left.
 const inScope = Atom.family((scope        ) =>
-  Atom.make((get)          => {
-    const { on, around } = get(keyLocation);
-    return (
-      on.includes(scope) || around.some((at) => "scope" in at && at.scope === scope)
-    );
-  }),
+  Atom.make((get) => locatedIn(get(keyLocation), scope)),
 );
 /** Whether the user is in the scope `select` names, for a component that reports its
  *  commands only while they are (records/thread/thread-keys.ts, `ThreadKeys`). */

@@ -37,7 +37,7 @@ import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
-import { keyLocation } from "../../dom/keyboard/key-location.js";
+import { keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 
 import {
@@ -379,13 +379,8 @@ export function createMarginRoving({
   // rail carries the margin's scope, each row one of its own (margin-rail.js,
   // `rowScope`), and each marker the walk's.
   // The cluster the user is in, while they are in the margin.
-  const clusterHere = (get          ) => {
-    const { on, around } = get(keyLocation);
-    const inMargin =
-      on.includes(MARGIN_SCOPE) ||
-      around.some((at) => "scope" in at && at.scope === MARGIN_SCOPE);
-    return inMargin ? rowOf(focused(get)) : null;
-  };
+  const clusterHere = (get          ) =>
+    locatedIn(get(keyLocation), MARGIN_SCOPE) ? rowOf(focused(get)) : null;
   // The walk answers from a marker, not from the entries beside it, which Left and
   // Right move between. It walks the markers in view as the key goes down, which stand
   // whole on screen, so a step says no position.

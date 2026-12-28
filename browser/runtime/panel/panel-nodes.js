@@ -31,6 +31,9 @@ export function standNodes(at            ) {
 }
 export const panelNodes = (get           = readAtom) => get(standing.atom);
 
+/** The key scope of the panel's box, and of its icon where a page's `<lf-icon>` seats it. */
+export const PANEL_SCOPE = "panel";
+
 const icon = createStateAtom                    (null);
 /** The icon stands as `button`, in the panel's row or a page's `<lf-icon>`, until what
  *  this returns takes it away. */

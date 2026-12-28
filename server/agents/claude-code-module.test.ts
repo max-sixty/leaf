@@ -757,22 +757,39 @@ describe("agents/claude-code-module", () => {
     },
   );
 
-  test("native Windows is told that Leaf cannot run there", function* () {
-    const { dir, cc } = yield* withPlugin(
-      "cc-windows",
-      recordLauncher,
-      { env: { OS: "Windows_NT" } },
-      true,
-    );
-    yield* cc.emit("prompt.submit", { text: "hi" });
-    yield* cc.emit("prompt.submit", { text: "hi" });
-    expect(yield* take(cc.diagnostics)).toContain("native Windows can't run it");
-    yield* waitPause(cc, "Leaf paused · Native Windows can't run it.");
-    yield* cc.settle();
-    yield* expectEmpty(cc.diagnostics);
-    expect(yield* readLaunches(dir)).toEqual([]);
-    expect(yield* readLaunches(dir, true)).toEqual([]);
-  });
+  testEach(
+    [
+      {
+        where: "native Windows",
+        options: { env: { OS: "Windows_NT" } },
+        said: "native Windows can't run it",
+        band: "Leaf · Native Windows can't run it.",
+      },
+      {
+        where: "an old Claude Code",
+        options: { old: true },
+        said: "Leaf works only in part in this version of Claude Code",
+        band: "Leaf · Update Claude Code to 2.1.326 or later.",
+      },
+    ] as const,
+    "a session where the module can't run is told why once ($where)",
+    function* ({ options, said, band }) {
+      const { dir, cc } = yield* withPlugin("cc-unable", recordLauncher, options);
+      for (const _ of ["one session", "the one after /clear"]) {
+        yield* cc.emit("prompt.submit", { text: "hi" });
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("leaf page state x"));
+        yield* cc.emit("turn.complete", { reason: "answer", answer: "Done." });
+        yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });
+      }
+      expect(yield* take(cc.diagnostics)).toContain(said);
+      yield* waitPause(cc, band);
+      yield* cc.settle();
+      yield* expectEmpty(cc.diagnostics);
+      expect(yield* readLaunches(dir)).toEqual([]);
+      expect(yield* readLaunches(dir, true)).toEqual([]);
+    },
+  );
 
   test("a bare leaf runs the session's copy ahead of another's on PATH", function* () {
     const inherited = `/another/copy/bin:${(yield* readEnv("PATH")) ?? "/usr/bin:/bin"}`;

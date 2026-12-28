@@ -546,9 +546,7 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
       );
       await expect(target).toBeFocused();
       await expect(target).toBeInViewport();
-      await expect(page.locator(".lf-live")).toHaveText(
-        `Opened ${exactText}.`,
-      );
+      await expect(page.locator(".lf-live")).toHaveText(`Opened ${exactText}.`);
     }
   }
 });
@@ -705,9 +703,7 @@ test("call locations link only into lines the patch holds, including compared an
       const target = `${id}.py:1`;
       await page.locator(`#calls-${id}`).getByRole("link", { name: target }).click();
       await expect(page.locator(`#patch-${id} :focus`)).toHaveCount(1);
-      await expect(page.locator(".lf-live")).toHaveText(
-        `Opened ${target}.`,
-      );
+      await expect(page.locator(".lf-live")).toHaveText(`Opened ${target}.`);
     }
   });
 });
@@ -865,9 +861,7 @@ test("diff coordinates separate durable identity from source navigation and over
     const target = page.locator(`#patch [data-lf-datum-label='app.py · ${line}']`);
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport();
-    await expect(page.locator(".lf-live")).toHaveText(
-      `Opened ${location}.`,
-    );
+    await expect(page.locator(".lf-live")).toHaveText(`Opened ${location}.`);
   }
 
   const keys = [
@@ -1835,9 +1829,7 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
 
   await hideHolder();
   await page.locator("#calls .lf-call-location").last().click();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened app.py:2.",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened app.py:2.");
   const rebuilt = page.locator(
     "lf-diff [data-lf-datum-label='app.py · new line 2'][data-rebuilt]",
   );
@@ -1846,9 +1838,7 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
 
   await hideHolder();
   await page.locator("#calls .lf-call-location").last().click();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "app.py:2 is not in the patch.",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("app.py:2 is not in the patch.");
 });
 
 test("call diff projects stable commentable rows", async ({ page, serve }) => {
@@ -2059,9 +2049,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
     "lf-diff [data-lf-datum-label='gateway/limits.py · old line 38 · new line 38']",
   );
   await expect(context).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:38.",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:38.");
   await expect(context).toBeFocused();
   await summary.click();
   await expect(group).toHaveAttribute("open", "");
@@ -2075,9 +2063,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
     "lf-diff [data-lf-datum-label='gateway/limits.py · new line 40']",
   );
   await expect(added).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:40.",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:40.");
   await expect(added).toBeFocused();
   expect(await page.evaluate(() => history.length)).toBe(entries + 2);
 
@@ -2089,9 +2075,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   await expect(context).toContainText("class Limiter:  # raw source");
   await rootLocation.click();
   await expect(context).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:38.",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:38.");
 
   // Native tab order exposes source navigation even with the call tree closed.
   await summary.click();
@@ -2147,9 +2131,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   );
   await rootLocation.click();
   await expect(shifted).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:102.",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:102.");
 
   await resized(page, 390, 900);
   expect(await rootOverflow(page)).toBe(0);

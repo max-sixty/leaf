@@ -433,9 +433,10 @@ export function createThreadRoutes(
               );
             departure?.commit();
             const landed = selected.reader.destination(thread, request);
-            // A view the page itself scrolls can be further from the passage than the
-            // window holds, and then the user sees where they landed.
-            if (arriving()) scrollIntoView(landed, { block: "nearest" });
+            // A view the page itself scrolls can be further from the passage travelled to
+            // than the window holds, and then the user sees where they landed.
+            if (navigationStep && arriving())
+              scrollIntoView(landed, { block: "nearest" });
             return landed;
           }),
         );

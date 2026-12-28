@@ -225,7 +225,7 @@ const Chat = Html.component({
                 h.li
                   .key("end")
                   .class("end")
-                  .attr("role", "presentation")
+                  .attr("aria-hidden", "true")
                   .onMount(
                     AtEnd().pipe(Mount.map((atEnd) => Message.Stood({ atEnd }))),
                   ),

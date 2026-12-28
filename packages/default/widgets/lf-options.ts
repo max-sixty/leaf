@@ -905,6 +905,7 @@ export const Options = Html.component({
                         sends: multiple ? "add" : "answer",
                         refusesMedia: "Images can’t go in an answer",
                         cornerAtRest: false,
+                        framed: false,
                         busy: !canChoose,
                       },
                       onEmit: {

@@ -450,26 +450,21 @@ export const Summary = Html.component({
                   .key("ask")
                   .class("lf-fleet-ask")
                   .children(
-                    h.div
-                      .class("lf-fleet-ask-frame")
-                      .attr("data-lf-focus-face", "")
-                      .children(
-                        WidgetField(h, {
-                          key: "ask",
-                          props: {
-                            widget,
-                            verb: "question",
-                            name: "question",
-                            label: "Question",
-                            hint: "Ask about any of this…",
-                            sends: "ask",
-                          },
-                          onEmit: {
-                            Edited: ({ value }) => Message.Wrote({ text: value }),
-                            RequestedSend: () => Message.Asked(),
-                          },
-                        }),
-                      ),
+                    WidgetField(h, {
+                      key: "ask",
+                      props: {
+                        widget,
+                        verb: "question",
+                        name: "question",
+                        label: "Question",
+                        hint: "Ask about any of this…",
+                        sends: "ask",
+                      },
+                      onEmit: {
+                        Edited: ({ value }) => Message.Wrote({ text: value }),
+                        RequestedSend: () => Message.Asked(),
+                      },
+                    }),
                   ),
                 withKeys(
                   h,

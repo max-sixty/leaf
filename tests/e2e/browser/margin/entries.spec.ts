@@ -775,9 +775,9 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     expect(cursor).not.toBe("crosshair");
     await edit.click();
     await expect(page.locator("#draft leaf-text")).toBeFocused();
+    await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode");
     await pressDraftControl(page, "cancel", "draft");
     await expect(edit).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
     await expect(page.locator(".lf-drawing-pending")).toHaveCount(0);
   });
 

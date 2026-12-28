@@ -219,7 +219,7 @@ export const AGENT: readonly Arrival[] = [
     from: "agent",
     async land({ served, env }) {
       await claimPage(served.pageDir, env);
-      await runLeaf(["hook", "--harness", "claude-code"], env, {
+      await runLeaf(["session-end"], env, {
         input: JSON.stringify({
           session_id: env["CLAUDE_CODE_SESSION_ID"],
           hook_event_name: "SessionEnd",

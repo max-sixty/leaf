@@ -20,7 +20,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as tty from "node:tty";
 import * as util from "node:util";
-import { STDIN_PIPED_ENV, readEnv, readStdinBytes } from "./util";
+import { STDIN_PIPED_ENV, readEnv, readStdinBytes } from "./util.ts";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,

@@ -6,8 +6,7 @@
  * Promptfoo's cost counts the subject's calls only, so the result's metadata carries
  * what the judge's call cost.
  */
-import { JUDGE_MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask, evalJudgeHarness } from "../../dev/leaf_dev/ask.mjs";
+import { ask, evalJudgeHarness, JUDGE_MODELS } from "../../dev/ts/lib/harnesses/ask.ts";
 
 const SYSTEM =
   "You grade one answer against a rubric. Read the situation, the answer and the rubric. Reply with exactly one line: PASS or FAIL, then a dash and at most 15 words of reason. Grade what the answer does, not how well it argues.";

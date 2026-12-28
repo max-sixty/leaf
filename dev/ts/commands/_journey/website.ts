@@ -1,7 +1,6 @@
 /**
- * Browser end (`BrowserEnd`), Playwright startup/presentation probes, website
- * targets (`website-adapter`, `website-worker`, and remote origins), and
- * isolated harness homes.
+ * Browser end (`BrowserEnd`), Playwright startup/presentation probes, and website
+ * targets (`website-adapter`, `website-worker`, and remote origins).
  *
  * Website targets run the single `release` step in Chromium against the triage
  * board and verify:
@@ -20,7 +19,6 @@ import * as path from "node:path";
 import * as zlib from "node:zlib";
 import {
   Clock,
-  Config,
   Console,
   Duration,
   Effect,
@@ -32,7 +30,6 @@ import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { parse as parseToml } from "smol-toml";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
 import {
   type EventRecord,
@@ -50,8 +47,22 @@ import {
 import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
 import { copyWorkingTree } from "../../lib/arms.ts";
 import { unfoldRow, waitUntilReady, WINDOWS } from "../../lib/browser.ts";
-import { asUserError, evidenceDirectory, tryAsync, userError } from "../../lib/cli.ts";
+import { evidenceDirectory } from "../../lib/cli.ts";
+import {
+  asUserError,
+  checkFlag,
+  requireValue,
+  tryAsync,
+  userError,
+} from "../../lib/errors.ts";
 import { recordRunContext } from "../../lib/fixtures.ts";
+import {
+  asRecord,
+  clockS,
+  holdsWithin,
+  type JsonRecord,
+} from "../../lib/harnesses/child.ts";
+import { codexHome, installCodexPlugin } from "../../lib/harnesses/sandbox.ts";
 import { makePageClient, type PageStateSnapshot } from "../../lib/page-client.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
@@ -68,30 +79,26 @@ import {
 import {
   AgentProfile,
   agentProfile,
-  asRecord,
   type BrowserSession,
-  checkFlag,
   checkoutVersion,
   cleanEnv,
-  clockS,
   COMMENTS,
-  holdsWithin,
   inputRows,
   type Isolation,
   type JourneyServices,
-  type JsonRecord,
   localRows,
   makeHttpEnd,
   makeUser,
   namesRelease,
   readPageEvents,
   releaseAsk,
-  requireValue,
   type Terminal,
   type UserEnd,
   VISIBLE_MESSAGE_PATIENCE,
   VISIBLE_REPLY_PATIENCE,
 } from "./shared.ts";
+
+export { codexHome, installCodexPlugin };
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
 const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "website.js");
@@ -637,131 +644,6 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
   );
   yield* terminal.passed(user, "setup");
   return user;
-});
-
-// ============================================================================
-// Isolated harness homes (Claude Code, Codex, Pi)
-// ============================================================================
-
-/** The user's own home for a harness: `variable`'s, or `directory` in their account. */
-const hostHome = (variable: string, directory: string): Effect.Effect<string> =>
-  Config.String(variable).pipe(
-    Config.withDefault(""),
-    Effect.orElseSucceed(() => ""),
-    Effect.map((configured) => configured || path.join(accountHomeDir(), directory)),
-  );
-
-export const claudeHome = Effect.fn("journey.claudeHome")(function* (homePath: string) {
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const keychains = path.join("Library", "Keychains");
-  if (fsSync.existsSync(path.join(accountHomeDir(), keychains))) {
-    fsSync.mkdirSync(path.join(homePath, "Library"));
-    fsSync.symlinkSync(
-      path.join(accountHomeDir(), keychains),
-      path.join(homePath, keychains),
-    );
-  }
-  const claudeDir = path.join(homePath, ".claude");
-  fsSync.mkdirSync(claudeDir);
-  fsSync.writeFileSync(
-    path.join(claudeDir, "settings.json"),
-    '{"crossSessionInbound": "accept"}',
-  );
-  const host = yield* hostHome("CLAUDE_CONFIG_DIR", ".claude");
-  const credentials = path.join(host, ".credentials.json");
-  if (fsSync.existsSync(credentials)) {
-    fsSync.copyFileSync(credentials, path.join(claudeDir, ".credentials.json"));
-  }
-  return homePath;
-});
-
-export const claudeEnvironment = (
-  home: string,
-  extra: Readonly<Record<string, string | undefined>> = {},
-): Record<string, string> =>
-  cleanEnv({
-    HOME: home,
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-    CLAUDE_CONFIG_DIR: undefined,
-    ...extra,
-  });
-
-export const codexHome = Effect.fn("journey.codexHome")(function* (
-  homePath: string,
-  config = "",
-) {
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const authPath = path.join(yield* hostHome("CODEX_HOME", ".codex"), "auth.json");
-  if (fsSync.existsSync(authPath)) {
-    fsSync.symlinkSync(fsSync.realpathSync(authPath), path.join(homePath, "auth.json"));
-  }
-  fsSync.writeFileSync(path.join(homePath, "config.toml"), config);
-  return homePath;
-});
-
-export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(function* (
-  codexExe: string,
-  payload: string,
-  cwd: string,
-  env: Readonly<Record<string, string>>,
-  logPath: string,
-) {
-  const runLogged = Effect.fnUntraced(function* (
-    command: string,
-    ...args: ReadonlyArray<string>
-  ) {
-    const { stdout, stderr, exitCode } = yield* runProcess(command, args, { cwd, env });
-    fsSync.appendFileSync(logPath, stdout + stderr);
-    yield* checkFlag(
-      exitCode === 0,
-      `${command} ${args.join(" ")} exited ${exitCode}:\n${stdout}${stderr}`,
-    );
-    return stdout;
-  });
-
-  yield* runLogged(codexExe, "plugin", "marketplace", "add", payload, "--json");
-  const added = yield* runLogged(codexExe, "plugin", "add", "leaf@leaf", "--json");
-  const { installedPath } = JSON.parse(added) as {
-    readonly installedPath: string;
-  };
-  yield* runLogged(path.join(installedPath, "bin", "leaf"), "--root");
-  return installedPath;
-});
-
-export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
-  const authPath = path.join(yield* hostHome("CODEX_HOME", ".codex"), "auth.json");
-  const tokens = (
-    JSON.parse(fsSync.readFileSync(authPath, "utf8")) as {
-      readonly tokens: {
-        readonly access_token: string;
-        readonly account_id: string;
-      };
-    }
-  ).tokens;
-  const payloadB64 = tokens.access_token.split(".")[1] ?? "";
-  const claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
-    readonly exp: number;
-  };
-  if (claims.exp - (yield* clockS) < 3600) {
-    return yield* userError(
-      "The Codex login expires within the hour; run `codex` once to refresh it.",
-    );
-  }
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  fsSync.writeFileSync(
-    path.join(homePath, "auth.json"),
-    JSON.stringify({
-      "openai-codex": {
-        type: "oauth",
-        access: tokens.access_token,
-        refresh: "",
-        expires: claims.exp * 1000,
-        accountId: tokens.account_id,
-      },
-    }),
-    { mode: 0o600 },
-  );
-  return homePath;
 });
 
 // ============================================================================

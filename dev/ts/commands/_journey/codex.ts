@@ -28,44 +28,42 @@
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";
-import { DateTime, Duration, Effect } from "effect";
+import { Effect } from "effect";
 import type * as Playwright from "playwright";
 import {
-  appServerHandshake,
-  appServerRequest,
   connectAppServer,
-  type JsonRpcMessage,
   privateAppServer,
 } from "../../../../server/agents/app-server.ts";
 import { turnIdOf } from "../../../../server/agents/sessions.ts";
-import { formatLocalIsoFromMs } from "../../../../server/platform/refusals.ts";
-import { shellQuote } from "../../../../server/platform/util.ts";
-import type { WebSocketConnection } from "../../../../server/platform/websocket.ts";
 import { loggedFragment } from "../../../../server/records/threads.ts";
-import { asUserError } from "../../lib/cli.ts";
+import { asUserError, checkFlag, requireValue } from "../../lib/errors.ts";
+import { asRecord, hearWith, type JsonRecord } from "../../lib/harnesses/child.ts";
+import {
+  type CodexTask,
+  makeCodexTask,
+  queueToServer,
+  trustPluginHooks,
+} from "../../lib/harnesses/codex.ts";
+import {
+  codexHome,
+  installCodexPlugin,
+  listProcesses,
+  sendSignal,
+} from "../../lib/harnesses/sandbox.ts";
 import { makePageClient } from "../../lib/page-client.ts";
-import type { ContentPart, PhaseRecord } from "../../lib/reply-phases.ts";
+import type { PhaseRecord } from "../../lib/reply-phases.ts";
 import {
   type AnsweringTarget,
-  asRecord,
-  checkFlag,
   cleanEnv,
-  type ContextRecord,
-  hearWith,
   type Isolation,
   type JourneyEffect,
-  type JsonRecord,
-  listProcesses,
-  makeCommands,
   makeTerminal,
-  requireValue,
-  sendSignal,
   SLEEP,
   titleOf,
   type User,
   withIsolated,
 } from "./shared.ts";
-import { codexHome, installCodexPlugin, withUserAt } from "./website.ts";
+import { withUserAt } from "./website.ts";
 
 const RESTART_TURN = "Reply with the single word OK.";
 const RESUME_TURN =
@@ -77,284 +75,6 @@ const UNLOAD_TURN =
   `Run \`while [ ! -e ${UNLOAD_READY} ]; do sleep 0.1; done; printf 'verified\\n'\` ` +
   "in the shell in the foreground, with yield_time_ms 30000. " +
   "Then reply with the single word done.";
-
-/** What this journey reads of a Codex App Server notification's `params`. */
-interface NotificationParams {
-  readonly threadId?: string;
-  readonly turnId?: string;
-  readonly turn?: { readonly id: string; readonly error?: unknown };
-  readonly item?: CodexItem;
-  readonly run?: {
-    readonly threadId?: string;
-    readonly eventName?: string;
-    readonly durationMs?: number;
-    readonly entries?: ReadonlyArray<{ readonly text?: string }>;
-  };
-  readonly tokenUsage?: { readonly last?: { readonly outputTokens?: number } };
-}
-
-interface CodexItem {
-  readonly id: string;
-  readonly type: string;
-  readonly phase?: string;
-  readonly text?: string;
-  readonly content?: ReadonlyArray<ContentPart>;
-  readonly output?: unknown;
-  readonly command?: string;
-  readonly aggregatedOutput?: string | null;
-  readonly server?: string;
-  readonly tool?: string;
-  readonly arguments?: unknown;
-  readonly result?: { readonly content?: unknown } | null;
-  readonly error?: unknown;
-  readonly prompt?: unknown;
-  readonly agentsStates?: unknown;
-  readonly changes?: unknown;
-}
-
-type TraceRecord = Omit<PhaseRecord, "received_at" | "message"> & ContextRecord;
-
-/** The trace's record of a tool item: the call as it starts, its result as it ends. */
-const toolRecord = (
-  item: CodexItem,
-  started: boolean,
-  name: string,
-  input: JsonRecord,
-  content: unknown,
-): TraceRecord =>
-  started
-    ? {
-        type: "assistant",
-        message: { content: [{ type: "tool_use", id: item.id, name, input }] },
-      }
-    : {
-        type: "user",
-        message: { content: [{ type: "tool_result", tool_use_id: item.id, content }] },
-      };
-
-const itemRecord = (item: CodexItem, started: boolean): TraceRecord | undefined => {
-  switch (item.type) {
-    case "collabAgentToolCall":
-      return toolRecord(
-        item,
-        started,
-        item.tool ?? "",
-        { prompt: item.prompt },
-        item.agentsStates,
-      );
-    case "commandExecution":
-      return toolRecord(
-        item,
-        started,
-        "Bash",
-        { command: item.command },
-        item.aggregatedOutput ?? "",
-      );
-    case "mcpToolCall":
-      return toolRecord(
-        item,
-        started,
-        `mcp__${item.server}__${item.tool}`,
-        asRecord(item.arguments),
-        item.result?.content ?? item.error,
-      );
-    case "fileChange":
-      return toolRecord(
-        item,
-        started,
-        "ApplyPatch",
-        { changes: item.changes },
-        item.changes,
-      );
-  }
-  if (started) return undefined;
-  switch (item.type) {
-    case "functionCallOutput":
-      return toolRecord(item, false, "", {}, item.output);
-    case "userMessage":
-      return { type: "user", message: { content: item.content } };
-    case "agentMessage":
-      return {
-        type: "assistant",
-        message: { content: [{ type: "text", text: item.text }] },
-      };
-    case "contextCompaction":
-      return { type: "compacted" };
-  }
-  return undefined;
-};
-
-/** Normalize one Codex App Server notification into a trace record. */
-const recordOf = (
-  method: unknown,
-  params: NotificationParams,
-): TraceRecord | undefined => {
-  switch (method) {
-    case "turn/started":
-      return { type: "turn_start" };
-    case "turn/completed":
-      return { type: "turn_end" };
-    case "thread/closed":
-      return { type: "thread_closed" };
-    case "thread/tokenUsage/updated":
-      return {
-        type: "model_response",
-        outputTokens: params.tokenUsage?.last?.outputTokens,
-      };
-    case "hook/completed":
-      return {
-        type: "leaf_hook",
-        ms: params.run?.durationMs,
-        subtype: "hook_response",
-        hook_event: params.run?.eventName,
-        output: (params.run?.entries ?? []).map(({ text }) => text ?? "").join("\n"),
-      };
-    case "item/started":
-    case "item/completed":
-      return itemRecord(params.item!, method === "item/started");
-  }
-  return undefined;
-};
-
-type CodexTask = ReturnType<typeof makeCodexTask>;
-
-/** A task on the App Server at `connection`, and what the server has said of it. */
-const makeCodexTask = (connection: WebSocketConnection) => {
-  let nextId = 0;
-  const task = {
-    /** The task's thread, once it has started. */
-    thread: "",
-    /** Checks to run as a turn's final answer arrives. */
-    onFinal: Effect.void as JourneyEffect<void>,
-  };
-  const started: Array<string> = [];
-  const running = new Set<string>();
-  const finalAnswers = new Set<string>();
-  const commands = makeCommands();
-  const hooks: Array<JsonRpcMessage> = [];
-  const trace: Array<TraceRecord & { readonly received_at: string }> = [];
-
-  const hear = (message: JsonRpcMessage): void => {
-    const { method } = message;
-    const params = (message["params"] ?? {}) as NotificationParams;
-    const source = params.threadId ?? params.run?.threadId;
-    if (task.thread && source && source !== task.thread) return;
-    const record = task.thread ? recordOf(method, params) : undefined;
-    if (record !== undefined) {
-      const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
-      trace.push({ ...record, received_at: formatLocalIsoFromMs(now) });
-    }
-    const { turn, item } = params;
-    if (method === "hook/started" || method === "hook/completed") {
-      hooks.push(message);
-    } else if (method === "turn/started") {
-      started.push(turn!.id);
-      running.add(turn!.id);
-    } else if (method === "turn/completed") {
-      running.delete(turn!.id);
-    } else if (item?.type === "commandExecution") {
-      if (method === "item/started") commands.start(item.id, item.command);
-      else if (method === "item/completed") commands.end(item.id);
-    } else if (
-      method === "item/completed" &&
-      item?.type === "agentMessage" &&
-      item.phase === "final_answer"
-    ) {
-      finalAnswers.add(params.turnId!);
-    }
-  };
-
-  const request = (method: string, params: JsonRecord) =>
-    appServerRequest(connection, method, nextId++, params, {
-      onNotification: hear,
-    }).pipe(Effect.mapError(asUserError));
-
-  const receive = Effect.fnUntraced(function* (seconds: number) {
-    const raw = yield* connection
-      .receive(Duration.millis(Math.max(1, Math.round(seconds * 1000))))
-      .pipe(
-        Effect.catchTag("WebSocketTimeoutError", () => Effect.undefined),
-        Effect.mapError(asUserError),
-      );
-    if (raw === undefined) return;
-    const answered = finalAnswers.size;
-    hear(JSON.parse(raw) as JsonRpcMessage);
-    if (finalAnswers.size > answered) yield* task.onFinal;
-  });
-
-  /** Start a turn with `params`, and return its id. */
-  const startTurn = (params: JsonRecord) =>
-    request("turn/start", { threadId: task.thread, ...params }).pipe(
-      Effect.map(({ turn }) => String(asRecord(turn)["id"])),
-    );
-
-  return Object.assign(task, {
-    started,
-    running,
-    finalAnswers,
-    commands,
-    hooks,
-    trace,
-    handshake: Effect.suspend(() =>
-      appServerHandshake(connection, nextId++, "leaf_dev", "leaf-dev", {
-        onNotification: hear,
-      }),
-    ).pipe(Effect.mapError(asUserError)),
-    request,
-    receive,
-    startTurn,
-    say: (text: string) => startTurn({ input: [{ type: "text", text }] }),
-  });
-};
-
-const trustPluginHooks = Effect.fn("journey.codex.trustPluginHooks")(function* (
-  task: CodexTask,
-  cwd: string,
-) {
-  const { data } = (yield* task.request("hooks/list", { cwds: [cwd] })) as {
-    readonly data: ReadonlyArray<{ readonly hooks: ReadonlyArray<JsonRecord> }>;
-  };
-  const hooks = (data[0]?.hooks ?? []).filter((h) => h["pluginId"] === "leaf@leaf");
-  yield* checkFlag(
-    hooks.length > 0,
-    "Codex lists no hooks for the installed Leaf plugin",
-  );
-  const value = Object.fromEntries(
-    hooks.map((h) => [String(h["key"]), { trusted_hash: h["currentHash"] }]),
-  );
-  yield* task.request("config/batchWrite", {
-    edits: [{ keyPath: "hooks.state", mergeStrategy: "upsert", value }],
-    reloadUserConfig: true,
-  });
-});
-
-/** Shell wrapper routing `codex queue` to the first App Server started under `root`. */
-const queueToServer = (root: string, executable: string): string => {
-  const dir = path.join(root, "bin");
-  fsSync.mkdirSync(dir, { recursive: true });
-  const wrapper = path.join(dir, "codex");
-  const endpointFile = path.join(dir, "endpoint");
-  const script = [
-    "#!/bin/sh",
-    `endpoint=${shellQuote(endpointFile)}`,
-    'if [ "$1" = "app-server" ] && [ ! -e "$endpoint" ]; then',
-    '  prev=""',
-    '  for arg in "$@"; do',
-    '    if [ "$prev" = "--listen" ]; then',
-    '      printf "%s" "$arg" > "$endpoint"',
-    "      break",
-    "    fi",
-    '    prev="$arg"',
-    "  done",
-    'elif [ "$1" = "queue" ]; then',
-    `  exec ${shellQuote(executable)} "$@" --remote "$(cat "$endpoint")"`,
-    "fi",
-    `exec ${shellQuote(executable)} "$@"`,
-    "",
-  ].join("\n");
-  fsSync.writeFileSync(wrapper, script, { mode: 0o700 });
-  return wrapper;
-};
 
 /** The detached Leaf Codex adapters running against this journey's `codex` wrapper. */
 const adapters = (codexExe: string) =>

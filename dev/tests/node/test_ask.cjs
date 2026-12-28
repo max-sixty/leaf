@@ -1,6 +1,7 @@
 /**
- * Smoke of `dev/leaf_dev/ask.mjs` harness selection, Antigravity image staging/cleanup,
- * and both standalone experiments' provider and judge wiring; makes no model call.
+ * Smoke of `dev/ts/lib/harnesses/ask.ts`: harness selection, image staging and cleanup,
+ * the Codex judge's home, and both standalone experiments' provider and judge wiring;
+ * makes no model call.
  */
 const assert = require("node:assert/strict");
 const {
@@ -13,7 +14,7 @@ const {
   writeFile,
 } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
-const { join, sep } = require("node:path");
+const { delimiter, join, sep } = require("node:path");
 const { test } = require("node:test");
 
 function withEnv(t, updates) {
@@ -32,11 +33,15 @@ function withEnv(t, updates) {
 }
 
 test("evalHarness and evalJudgeHarness default cleanly and reject unknown values", async (t) => {
-  const { evalHarness, evalJudgeHarness } = await import("../../leaf_dev/ask.mjs");
+  const { evalHarness, evalJudgeHarness } =
+    await import("../../ts/lib/harnesses/ask.ts");
 
   withEnv(t, { EVAL_HARNESS: undefined, EVAL_JUDGE_HARNESS: undefined });
   assert.equal(evalHarness(), "claude-code");
   assert.equal(evalJudgeHarness(), "claude-code");
+
+  process.env.EVAL_HARNESS = "codex";
+  assert.equal(evalHarness(), "codex");
 
   process.env.EVAL_HARNESS = "antigravity";
   assert.equal(evalHarness(), "antigravity");
@@ -52,9 +57,9 @@ test("evalHarness and evalJudgeHarness default cleanly and reject unknown values
 });
 
 test("EVAL_HARNESS=antigravity wires both experiments and stages images in isolation", async (t) => {
-  const { MODELS, JUDGE_MODELS, PYTHON } = await import("../../leaf_dev/arms.mjs");
+  const { MODELS, JUDGE_MODELS } = await import("../../ts/lib/harnesses/ask.ts");
   const { default: AntigravityJudge } =
-    await import("../../leaf_dev/antigravity_judge.mjs");
+    await import("../../ts/lib/harnesses/antigravity-judge.ts");
   const { default: RootGuidanceSubject } =
     await import("../../../evals/root-guidance/provider.mjs");
   const { default: gradeRootGuidance } =
@@ -92,7 +97,7 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
       output: '[{"task": 1, "verdict": "found", "picked": null, "note": "matched #1"}]',
     },
   ];
-  // Stub the AntigravityJudge boundary; test_antigravity_grader.cjs covers spawning Python.
+  // Stub the AntigravityJudge boundary; test_antigravity_grader.cjs covers running `agy`.
   t.mock.method(AntigravityJudge.prototype, "callApi", async function (prompt) {
     const { config } = this;
     let stagedFiles = null;
@@ -133,7 +138,6 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
   });
   assert.equal(calls[0].config.model, MODELS.antigravity);
   assert.equal(calls[0].config.screenshots, null);
-  assert.equal(calls[0].config.pythonExecutable, PYTHON);
   assert.ok(
     calls[0].prompt.indexOf("Keep Leaf's code plain.") <
       calls[0].prompt.indexOf("Situation text"),
@@ -164,7 +168,6 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
   });
   const readerCall = calls[2];
   assert.equal(readerCall.config.model, MODELS.antigravity);
-  assert.equal(readerCall.config.pythonExecutable, PYTHON);
   assert.ok(readerCall.config.screenshots.startsWith(realTmp + sep));
   assert.deepEqual(readerCall.stagedFiles, ["image.png"]);
   assert.deepEqual(readerCall.stagedImageBytes, cleanBytes);
@@ -204,9 +207,9 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
 });
 
 test("ask stages multiple images with generic names and cleans up on error", async (t) => {
-  const { ask } = await import("../../leaf_dev/ask.mjs");
+  const { ask } = await import("../../ts/lib/harnesses/ask.ts");
   const { default: AntigravityJudge } =
-    await import("../../leaf_dev/antigravity_judge.mjs");
+    await import("../../ts/lib/harnesses/antigravity-judge.ts");
 
   const sourceDir = await mkdtemp(join(tmpdir(), "leaf-ask-multi-"));
   t.after(() => rm(sourceDir, { recursive: true, force: true }));
@@ -236,4 +239,77 @@ test("ask stages multiple images with generic names and cleans up on error", asy
   );
   assert.deepEqual(stagedFiles, ["image-1.png", "image-2.png"]);
   await assert.rejects(() => access(stagingDir));
+});
+
+// Records what the Codex SDK runs, and answers as `codex exec --json` does.
+const CODEX = `#!/usr/bin/env node
+const { readFileSync, readdirSync, writeFileSync } = require("node:fs");
+const { text } = require("node:stream/consumers");
+(async () => {
+  const { CODEX_HOME, HOME, OPENAI_API_KEY, CODEX_API_KEY } = process.env;
+  const argv = process.argv.slice(2);
+  const image = argv[argv.indexOf("--image") + 1];
+  writeFileSync(SEEN, JSON.stringify({
+    argv, stdin: await text(process.stdin), HOME, CODEX_HOME,
+    keys: [OPENAI_API_KEY, CODEX_API_KEY].filter(Boolean),
+    toml: readFileSync(CODEX_HOME + "/config.toml", "utf8"),
+    login: readFileSync(CODEX_HOME + "/auth.json", "utf8"),
+    image, bytes: readFileSync(image, "utf8"),
+  }));
+  for (const event of [
+    { type: "thread.started", thread_id: "t1" },
+    { type: "turn.started" },
+    { type: "item.completed", item: { id: "i", type: "agent_message", text: "PASS - ok" } },
+    { type: "turn.completed", usage: { input_tokens: 100, cached_input_tokens: 40, output_tokens: 9 } },
+  ]) console.log(JSON.stringify(event));
+})();
+`;
+
+test("ask puts a question to Codex in a disposable home that reads only its image", async (t) => {
+  const { ask, MODELS } = await import("../../ts/lib/harnesses/ask.ts");
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "leaf-ask-codex-")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const seenPath = join(dir, "seen.json");
+  const codex = join(dir, "codex");
+  await writeFile(codex, CODEX.replaceAll("SEEN", JSON.stringify(seenPath)), {
+    mode: 0o755,
+  });
+  await writeFile(join(dir, "auth.json"), '{"login": "shared"}');
+  await writeFile(join(dir, "secret-view.png"), "png-bytes");
+  withEnv(t, {
+    PATH: `${dir}${delimiter}${process.env.PATH}`,
+    CODEX_HOME: dir,
+    OPENAI_API_KEY: "ambient-secret",
+  });
+
+  const answer = await ask({
+    harness: "codex",
+    model: MODELS.codex,
+    system: 'Say "PASS" or\nFAIL.',
+    prompt: "Does it pass?",
+    images: [join(dir, "secret-view.png")],
+  });
+  assert.equal(answer.output, "PASS - ok");
+  assert.equal(answer.tokenUsage.prompt, 100);
+  assert.equal(answer.tokenUsage.completion, 9);
+
+  const seen = JSON.parse(await readFile(seenPath, "utf8"));
+  assert.match(seen.stdin, /Does it pass\?/);
+  assert.equal(seen.bytes, "png-bytes");
+  assert.doesNotMatch(seen.image, /secret-view/);
+  assert.equal(seen.login, '{"login": "shared"}');
+  assert.deepEqual(seen.keys, []);
+  const { parse } = await import("smol-toml");
+  const config = parse(seen.toml);
+  assert.equal(config.developer_instructions, 'Say "PASS" or\nFAIL.');
+  assert.deepEqual(
+    { ...config.permissions.judge.filesystem },
+    {
+      ":minimal": "read",
+      [`${join(seen.image, "..")}/**`]: "read",
+      [codex]: "read",
+    },
+  );
+  await assert.rejects(() => access(seen.HOME));
+  await assert.rejects(() => access(seen.image));
 });

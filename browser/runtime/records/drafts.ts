@@ -1283,13 +1283,11 @@ export const hasWritingPlaceAtom = Atom.make(
   (get) => get(writingPlaces.atom).length > 0,
 );
 export const currentWritingPlace = () => writingPlaces.peek()[0] ?? null;
-/** The drafts whose words this browser took back from what `ctx` writes. */
-export const undoneDrafts = (ctx: string) =>
-  writingPlaces
-    .peek()
-    .flatMap(({ context }) => (undoneFrom(context) === ctx ? [context] : []));
 const findWritingPlace = (found: (ctx: string) => boolean) =>
   writingPlaces.peek().find(({ context }) => found(context)) ?? null;
+/** The draft of the words this browser last took back from what `ctx` writes. */
+export const newestUndone = (ctx: string) =>
+  findWritingPlace((each) => undoneFrom(each) === ctx)?.context;
 /** Where Resume writing goes. Words being sent count as none (`activeDraftRecord`). */
 export const resumeWritingPlace = () =>
   findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ?? currentWritingPlace();

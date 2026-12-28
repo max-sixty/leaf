@@ -351,18 +351,23 @@ const atWorkAtom = Atom.make((get): readonly Element[] => {
   }
   return [...places];
 }).pipe(Atom.withEquality(sameFields));
-// Where a question waits on the user: each target a question's entry stands by, less the
-// question they are in, which its focus ring and key badges mark.
+// Where a question waits on the user: each target a question's entry stands by.
 const waitingAtom = Atom.make((get): readonly Element[] => {
   const { entries, targets } = get(annotationInventory.atom);
-  const here = get(questionHere);
   return entries.flatMap((entry) => {
     const target = entry.items.some(({ act }) => act.kind === "question")
       ? targets.get(entry.key)
       : null;
-    return target?.isConnected && target !== here ? [target] : [];
+    return target?.isConnected ? [target] : [];
   });
 }).pipe(Atom.withEquality(sameFields));
+// The bar of the question the user is in, which its focus ring and key badges mark
+// instead. The view hides it where it stands, so moving between questions places no bar
+// again.
+const barHereAtom = Atom.make((get) => {
+  const here = get(questionHere);
+  return here && `question ${elementKey(here)}`;
+});
 // The open card says the change between the revisions the comparison stands on, so it
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
@@ -675,6 +680,7 @@ const pressAway = Subscription.make("MarginBars.pressAway", null, () =>
 );
 
 const Homes = UiAtom.share(bars.atom, { name: "MarginBars.homes" });
+const BarHere = UiAtom.share(barHereAtom, { name: "MarginBars.barHere" });
 
 // The layer: each stand the last pass placed, its frames, outermost first, and its
 // carrier holding its boxes. The card is bound once, so one that moves between stands
@@ -688,7 +694,7 @@ const Stands = Html.component({
   }),
   model: Schema.Null,
   message: StandsMessage,
-  reads: { homes: Homes },
+  reads: { homes: Homes, here: BarHere },
   children: ({ props: { card } }) => ({
     // Keyed by its change, so another change's card opens at its own start.
     card:
@@ -711,6 +717,7 @@ const Stands = Html.component({
             .key(key)
             .attrs({
               class: face.className,
+              hidden: key === h.reads.here ? "" : undefined,
               "data-lf-for": face.for ?? undefined,
               "data-lf-gap": face.gap ?? undefined,
               "data-lf-traced": face.traced ? "" : undefined,

@@ -192,7 +192,7 @@ test("a waiting question wears a green bar until the user is in it, and chrome n
 }) => {
   const served = await serve(QUESTION_PAGE);
   await openPage(page, served.url);
-  const bars = page.locator(".lf-question-bar");
+  const bars = page.locator(".lf-question-bar:not([hidden])");
   const questions = ["jobs-decision", "bracket-decision", "tools-decision"];
   const waiting = () =>
     bars.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset["lfFor"]));

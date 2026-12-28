@@ -253,7 +253,6 @@ const DraftMessage = UiSchema.TaggedEnum({
 
 
 
-
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
 const readingOf = (state                         ) => {
   const edit = state?.edit;
@@ -980,14 +979,16 @@ function closeEditor(
   });
   return focused ? closed.run(FocusDraft.make()) : closed;
 }
-// The editor opens on `words`, with the user brought into it where the opening asks.
+// The editor opens on `text`, with the user brought into it where the opening asks.
 // `HostDraft` adopts any matching closed-editor undo history locally as the editor mounts.
-function openEditor($           , words         , at              , arrive         ) {
+
+function openEditor($           , { text, began, at, arrive }         ) {
   const opened = $.evolve({
-    ...words,
     editing: true,
-    opened: words.text,
-    held: words.text,
+    text,
+    began,
+    opened: text,
+    held: text,
     confirming: false,
     hovering: false,
     armed: false,
@@ -1062,14 +1063,14 @@ export const Draft = Html.component({
       if (tool === "save") return $.run(SaveEdit.make({ ...box, kept: false }));
       return $.run(DiscardEdit.make({ ...box, pointer }));
     },
-    AskedToOpen: ($, { at, arrive, ...words }) => {
+    AskedToOpen: ($, asked) => {
       const { saved, available } = readingOf($.props.state);
       if ($.model.editing || !available) return $;
       if ($.model.submitted !== null) return $.run(SayWaitForSave.make());
-      return openEditor($, words, words.text === saved ? at : null, arrive);
+      return openEditor($, asked.text === saved ? asked : { ...asked, at: null });
     },
-    ReturnedEdit: ($, { arrive, ...words }) =>
-      $.model.editing ? $ : openEditor($, words, null, arrive),
+    ReturnedEdit: ($, words) =>
+      $.model.editing ? $ : openEditor($, { ...words, at: null }),
     ClosedEditor: ($, { focused, fold }) => closeEditor($, focused, fold),
     ClearedEdit: ($, { focused }) =>
       $.model.editing ? closeEditor($, focused, null) : $,

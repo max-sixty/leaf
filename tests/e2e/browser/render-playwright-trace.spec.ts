@@ -63,7 +63,7 @@ const hiddenTrace = (serve: ServeFixture, tail = "") =>
 
 type DecodeWin = Window & { finishDecode?: () => void };
 async function holdMediaDecode(p: Page) {
-  await p.evaluate(() => {
+  await p.addInitScript(() => {
     const win = window as DecodeWin;
     const decode = HTMLImageElement.prototype.decode;
     HTMLImageElement.prototype.decode = function () {
@@ -707,15 +707,14 @@ for (const hides of ["once-drawn", "while-decoding"] as const) {
     page,
     serve,
   }) => {
+    const dec = hides === "while-decoding" ? await holdMediaDecode(page) : null;
     await openPage(page, (await hiddenTrace(serve)).served.url);
     const widget = page.locator("#journey");
     const picture = loc(widget, "picture");
     const toggle = page.getByRole("checkbox", { name: "Show recording", exact: true });
     await expect(widget).toBeHidden();
-    await expect(picture).toHaveCount(0);
     let capture: string | null = null;
-    if (hides === "while-decoding") {
-      const dec = await holdMediaDecode(page);
+    if (dec) {
       await toggle.check();
       await dec.waitHeld();
       await toggle.uncheck();
@@ -760,10 +759,9 @@ test("a decoding picture moves nothing under it on a phone", async ({
   serve,
 }) => {
   const { served } = await hiddenTrace(serve, '<p id="after">Below</p>');
-  const user = await openView(browser, served.url, {
-    viewport: { width: 390, height: 844 },
-  });
+  const user = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const dec = await holdMediaDecode(user);
+  await openPage(user, served.url);
   await user.getByRole("checkbox", { name: "Show recording", exact: true }).check();
   await dec.waitHeld();
   const below = user.locator("#after");
@@ -959,7 +957,9 @@ test("paper and an exported file show every recording by name", async ({
     '<lf-trace id="before" source="recording"></lf-trace>',
     '<figure><lf-trace id="after" label="After the fix" source="recording"></lf-trace><figcaption>With the fix.</figcaption></figure>',
   );
-  const { served } = await tracePage(serve, body);
+  const { served } = await tracePage(serve, body, {
+    sources: { recording: recorded() },
+  });
   await openPage(page, served.url);
   await expect(page.getByRole("radio")).toHaveText(["recording", "After the fix"]);
   expect(await recordingNames(page)).toEqual(["none", "none"]);
@@ -970,6 +970,9 @@ test("paper and an exported file show every recording by name", async ({
     .evaluateAll((ts) => ts.map((t) => getComputedStyle(t).flexDirection));
   expect(dirs).toEqual(["column", "column"]);
   await expect(page.locator("#after")).toBeVisible();
+  await expect(page.locator("#after .lf-trace-picture")).toBeVisible();
+  for (const evidence of await page.locator(".lf-trace-metadata").all())
+    expect(await evidence.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
   await expect(page.locator(".lf-trace-compare-controls")).toBeHidden();
   expect(await recordingNames(page)).toEqual(['"recording"', '"After the fix"']);
 

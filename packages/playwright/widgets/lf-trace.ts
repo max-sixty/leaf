@@ -1245,7 +1245,6 @@ export const Trace = Html.component({
       : [];
     return [
       pending &&
-        (model.playing || model.canvas) &&
         Subscription.make(
           `picture:${pending.id}`,
           Stream.fromEffect(

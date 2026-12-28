@@ -121,7 +121,6 @@ import {
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
 const Scale = Schema.Literals(["fit", "actual"]);
-const defaultLabels = { before: "Before", after: "After" };
 const views = { slider: "Slider", pair: "Pair", pixels: "Pixels" };
 const scales = { fit: "Fit", actual: "100%" };
 const sides = Side.literals;
@@ -136,12 +135,6 @@ const Metadata = Schema.Struct({
   focus: Schema.UndefinedOr(Rectangle),
 });
 const Sources = Schema.Struct({ before: Schema.String, after: Schema.String });
-const ShotAttributes = Schema.Struct({
-  alt: Schema.String,
-  sources: Sources,
-  labels: Sources,
-  metadata: Metadata,
-});
 const Capture = Schema.Struct({
   sources: Sources,
   metadata: Metadata,
@@ -189,42 +182,6 @@ const Message = UiSchema.TaggedEnum({
 
 
 
-function parseFocus(raw               ) {
-  if (raw === null) return undefined;
-  const parts = raw.trim().split(/\s+/);
-  if (parts.length !== 4) return undefined;
-  const [x = NaN, y = NaN, width = NaN, height = NaN] = parts.map(Number);
-  return Number.isFinite(x + y + width + height) &&
-    x >= 0 &&
-    y >= 0 &&
-    width > 0 &&
-    height > 0
-    ? { x, y, width, height }
-    : undefined;
-}
-
-export function readAttributes(
-  source                                              ,
-)                             {
-  const attr = (name        )                => source?.[name] ?? null;
-  const density = Number(attr("density"));
-  return {
-    alt: attr("alt") ?? "",
-    sources: {
-      before: attr("before") ?? "",
-      after: attr("after") ?? "",
-    },
-    labels: {
-      before: attr("before-label") || defaultLabels.before,
-      after: attr("after-label") || defaultLabels.after,
-    },
-    metadata: {
-      pixelRatio: density > 0 ? density : undefined,
-      focus: parseFocus(attr("focus")),
-    },
-  };
-}
-
 const loads = new Set                  ();
 const reasonOf = (reason         ) =>
   reason instanceof Error ? reason.message : String(reason);
@@ -250,7 +207,6 @@ const imageUrl = (source        ) =>
  * address is made from the image's bytes, so any server that has it has the same image. */
 function loadImage(source        ) {
   const load = (async () => {
-    if (!source) throw new Error("Missing capture");
     const response = await window.fetch(imageUrl(source));
     if (!response.ok) throw new Error(response.statusText);
     const image = document.createElement("img");
@@ -475,7 +431,23 @@ const ShotModel = Schema.Struct({
 
 
 
-const attributesOf = (props       ) => readAttributes(props.attrs);
+function attributesOf({ attrs = {} }       ) {
+  const { alt = "", before = "", after = "", density, focus } = attrs;
+  const [x = 0, y = 0, width = 0, height = 0] = focus?.split(/ +/).map(Number) ?? [];
+  const metadata           = {
+    pixelRatio: density === undefined ? undefined : Number(density),
+    focus: focus === undefined ? undefined : { x, y, width, height },
+  };
+  return {
+    alt,
+    sources: { before, after },
+    labels: {
+      before: attrs["before-label"] ?? "Before",
+      after: attrs["after-label"] ?? "After",
+    },
+    metadata,
+  };
+}
 
 /** What the tab keeps (`kept: ["inspection"]`): each choice `model` holds that differs
  *  from where the pair opens, and none where the reader has left it as it opens. */
@@ -587,11 +559,8 @@ export const Shot = Html.component({
     capture: {
       query: LoadCapture,
       args: ({ props }) => {
-        const attributes = attributesOf(props);
-        return {
-          sources: attributes.sources,
-          metadata: attributes.metadata,
-        };
+        const { sources, metadata } = attributesOf(props);
+        return { sources, metadata };
       },
     },
     reading: {

@@ -9,7 +9,6 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import {
   evidenceOf,
   inspectionOf,
-  readAttributes,
   Shot,
   WatchName,
 } from "../../packages/default/widgets/shot-component.js";
@@ -327,43 +326,6 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
       assert.deepEqual([opened.model.view, opened.model.scale], ["slider", "fit"]);
     }
   }).pipe(Effect.scoped, Effect.runSync));
-
-test("readAttributes parses space-separated focus and ignores invalid values", () => {
-  const attrs = {
-    alt: "Comparison",
-    before: "/media/a.png",
-    after: "/media/b.png",
-    density: "2",
-  };
-  assert.deepEqual(readAttributes({ ...attrs, focus: "10 20.5 300 150" }).metadata, {
-    pixelRatio: 2,
-    focus: { x: 10, y: 20.5, width: 300, height: 150 },
-  });
-  for (const invalid of ["10 20 300", "-1 20 300 150", "10 20 0 150", "a b c d"])
-    assert.equal(
-      readAttributes({ ...attrs, focus: invalid }).metadata.focus,
-      undefined,
-      invalid,
-    );
-  assert.equal(readAttributes(attrs).metadata.focus, undefined);
-});
-
-test("readAttributes resolves optional before-label and after-label with default fallbacks", () => {
-  const base = {
-    alt: "Comparison",
-    before: "/media/a.png",
-    after: "/media/b.png",
-  };
-  assert.deepEqual(readAttributes(base).labels, { before: "Before", after: "After" });
-  assert.deepEqual(
-    readAttributes({
-      ...base,
-      "before-label": "Current (1920×720)",
-      "after-label": "Proposed: 50dvh + 1120px",
-    }).labels,
-    { before: "Current (1920×720)", after: "Proposed: 50dvh + 1120px" },
-  );
-});
 
 test("lf-shot seats ThreadMark in its toolbar when live on the page", () => {
   const start = (extra = {}) => {

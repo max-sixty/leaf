@@ -227,6 +227,7 @@ import {
   takeSending,
   rewriteContext,
   threadDraft,
+  undoneDraft,
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
@@ -236,7 +237,7 @@ import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { answerWordsWith } from "./questions/answer.js";
 import { readWork } from "./work/place.js";
-import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
+import { giveBackWords, keepDiscardsWith, settleSent } from "./draft-delivery.js";
 import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -518,9 +519,12 @@ function settleActionWords(
   const lost = wrote.filter((said) => !held.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
-    if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over))
-      giveBackWords(ctx, text, { over, undone: text });
+    if (over === null) return giveBackWords(ctx, text);
+    // What the action said beside its words goes back beside them.
+    const { value: _value, ...beside } = event.detail                           ;
+    if (event.attempt) settleSent(event.attempt);
+    if (![ctx, undoneDraft(ctx)].some((each) => moveEditOver(each, { id: text }, over)))
+      giveBackWords(undoneDraft(ctx), text, { ...beside, over });
     return;
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
@@ -1040,8 +1044,9 @@ export function createUndo({
     const undone = undoneSays(readAtom, event);
     const written = writtenIn(event);
     const wrote = written ? null : actionWrote(readAtom, event);
-    const ctx = written?.ctx ?? wrote?.ctx;
-    const boxes = [ctx, written?.under].filter((box) => box != null);
+    const boxes = (
+      wrote ? [wrote.ctx, undoneDraft(wrote.ctx)] : [written?.ctx, written?.under]
+    ).filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
     if (!answer) return null;
@@ -1057,9 +1062,10 @@ export function createUndo({
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given[0]) takeSending(event.attempt);
-    const gave = given[0] && given[0].attempt !== held[0]?.attempt;
-    const resumes =
-      gave && ctx && !shownIn(ctx) && resumeWritingPlace()?.context === ctx;
+    const gave = boxes.find(
+      (_, i) => given[i] && given[i].attempt !== held[i]?.attempt,
+    );
+    const resumes = gave && !shownIn(gave) && resumeWritingPlace()?.context === gave;
     const notice = (words        ) =>
       notify(inlineWords(words), {
         holds: true,

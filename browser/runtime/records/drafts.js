@@ -280,7 +280,7 @@ const replacing = (record                     ) => ({
 
 // What a draft keeps beside its words is its widget's or box's to name, so the joined
 // draft is the other copy's with each field this document changed since `before`: a
-// letter's words that an undo took back, a launch's repository, or the words of a
+// words a letter's edit began from, a launch's repository, or the words of a
 // file that each device keeps in a field of its own. A comment keeps the local
 // passage and mode. Undo and a refused send bring back independent work, so neither
 // copy started from the other. Competing saves can also erase the shared drawing when
@@ -933,6 +933,14 @@ export const rewriteContext = (id        ) => PREFIX.rewrite + id;
 // name holds no colon and an id no space, so the context names one box.
 export const widgetDraft = (widget        , verb        , unit         ) =>
   `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+// Words an undo took back from a widget's record wait in a draft of their own, so no box
+// opens on them and no typing replaces them, until Resume writing moves them to the box's
+// (draft-resume.js). No verb's name holds a space.
+const UNDONE = `${PREFIX.widget}undone `;
+export const undoneDraft = (ctx        ) => ctx.replace(PREFIX.widget, UNDONE);
+/** The box's draft that the words waiting at `ctx` go to, or null where it's no such draft. */
+export const undoneFrom = (ctx        ) =>
+  ctx.startsWith(UNDONE) ? ctx.replace(UNDONE, PREFIX.widget) : null;
 const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0] ;
 
 
@@ -1268,17 +1276,23 @@ const writingPlaces = stateOf(
     defaultValue: () => [],
   }),
 );
+// A place every device has: words an undo took back, which no box shows.
+const undoneAtom = Atom.make((get) =>
+  get(listed).find(({ context }) => undoneFrom(context)),
+);
 // Reactive presence alone — every keystroke and caret move updates the stored
 // selection, while `RESUME_WRITING` only cares whether a writing place stands.
 export const hasWritingPlaceAtom = Atom.make(
-  (get) => get(writingPlaces.atom).length > 0,
+  (get) => get(writingPlaces.atom).length > 0 || get(undoneAtom) !== undefined,
 );
 export const currentWritingPlace = () => writingPlaces.peek()[0] ?? null;
 const findWritingPlace = (found                          ) =>
   writingPlaces.peek().find(({ context }) => found(context)) ?? null;
 /** Where Resume writing goes. Words being sent count as none (`activeDraftRecord`). */
 export const resumeWritingPlace = () =>
-  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ?? currentWritingPlace();
+  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ??
+  readAtom(undoneAtom) ??
+  currentWritingPlace();
 /** Return the saved caret for `ctx` only while it matches the active draft attempt. */
 export const savedWritingSelection = (ctx        )               => {
   const attempt = activeDraftRecord(ctx)?.attempt;

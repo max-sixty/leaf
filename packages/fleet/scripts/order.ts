@@ -8,9 +8,10 @@
  *
  * - `rows PAGE` prints how to order Fleet's sessions, then the numbered sessions in the
  *   last order, each with its pages, marking new and changed ones.
- * - `set PAGE` reads `{"order": [{"row": N, "why": "..."}]}` from standard input and
- *   writes the order as the page's `fleet-order` data, which
- *   `<lf-fleet source="fleet-order">` draws. N is a session's number in the last listing
+ * - `set PAGE` reads `{"order": [{"row": N, "why": "...", "summary": "..."}]}` from
+ *   standard input and writes the order as the page's `fleet-order` data, which
+ *   `<lf-fleet source="fleet-order">` draws. A session given no words keeps those of the
+ *   last order while what waits on the user there is what it was. N is a session's number in the last listing
  *   `rows` printed.
  * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
  *   agent's last `set` or last wake, prints what changed on every page since, under each
@@ -80,6 +81,12 @@ under the session's name, to the user, saying what waits across its pages or wha
 answering unblocks, for example "merge #10230 is one click" or "FYI only; nothing to
 decide". Don't restate the name or a page's title, and leave out whether its agent is
 working now, which the row shows and which changes without a new order.
+
+For each session with something waiting on the user, write "summary" too: one sentence,
+or two short ones, that Fleet's summary shows beside the session's name. Say what the
+work has come to and what it asks of the user, so that someone who has forgotten the
+session can tell whether to open it. Name things as its pages do. Leave "summary" out
+where nothing waits, since the session's own status line shows there.
 
 Return every session exactly once.`;
 
@@ -230,7 +237,9 @@ function orderRequest(
     lines.push(
       "Sessions are listed in your last order, each with the reason you gave. " +
         "Sessions marked (new) or (changed) are what changed since. Return the " +
-        "whole order as it should stand now, with a reason for every session.",
+        "whole order as it should stand now. Write words for the marked sessions, and " +
+        "for any other whose words no longer hold: a session you give no why or no " +
+        "summary keeps your last one, unless it is marked.",
     );
     const here = new Set(sessions.map(({ session }) => session));
     const gone = previous
@@ -274,7 +283,10 @@ function orderRequest(
           row.unread_threads.map(({ id, title }) => title || id),
         ),
       );
-    if (before) lines.push(`    your last reason: ${before.why}`);
+    if (before) {
+      lines.push(`    your last reason: ${before.why}`);
+      if (before.summary) lines.push(`    your last summary: ${before.summary}`);
+    }
   }
   return lines.join("\n");
 }
@@ -308,15 +320,30 @@ async function set(page: string): Promise<void> {
       "No sessions listed yet: run `order.ts rows` first and number the answer by it",
     );
   const answer = (await Bun.stdin.json()) as {
-    order: readonly { row?: unknown; why?: unknown }[];
+    order: readonly { row?: unknown; why?: unknown; summary?: unknown }[];
   };
+  const last = await pageData<DataFleetOrder>(
+    fleetListing(page).own.url,
+    "fleet-order",
+  );
   const placed = new Set<string>();
-  const order = answer.order.flatMap(({ row, why }) => {
+  const order = answer.order.flatMap(({ row, why, summary }) => {
     const session = sessions[Number(row) - 1];
     if (typeof row !== "number" || !session || placed.has(session.session)) return [];
     placed.add(session.session);
     const { session: id, title, waiting } = session;
-    return [{ session: id, title, why: words(String(why ?? "")), waiting }];
+    const before = last?.order.find((entry) => entry.session === id);
+    const kept = before && !waitingChanged(before.waiting, waiting) ? before : null;
+    const says = words(String(summary ?? kept?.summary ?? ""));
+    return [
+      {
+        session: id,
+        title,
+        why: words(String(why ?? kept?.why ?? "")),
+        ...(says && { summary: says }),
+        waiting,
+      },
+    ];
   });
   setData(page, "fleet-order", JSON.stringify({ order }));
   writeState(page, {
@@ -338,8 +365,8 @@ async function set(page: string): Promise<void> {
  *
  *  A change on a page no session holds (`holder`) doesn't wake the agent. Fleet puts such
  *  pages below every session with something waiting or running (`urgencyRank` in
- *  `widgets/model.ts`), so a change there moves no row above them, and agents' previews
- *  and test copies come and go there with their questions. The change counts once a
+ *  `widgets/model.ts`), so a change there moves no row above them, and agents' test
+ *  copies come and go there with their questions. The change counts once a
  *  session holds the page again.
  *
  *  Nor does a page leaving the listing. The order names each session, so no other row
@@ -367,13 +394,13 @@ const newQuestions = (before: Waiting = NOTHING_WAITING, row: ServedLivePage) =>
  *  let it judge whether the order still stands. */
 function whatChanged(before: Waiting = NOTHING_WAITING, row: ServedLivePage): string {
   const after = waitingOn(row);
-  const answered = before.questions.filter((id) => !after.questions.includes(id));
+  const left = before.questions.filter((id) => !after.questions.includes(id));
   return [
     ...newQuestions(before, row).map(
       ({ title }) => `a question asked, "${clip(title || "untitled", 90)}"`,
     ),
-    ...(answered.length
-      ? [`${answered.length} question${answered.length > 1 ? "s" : ""} answered`]
+    ...(left.length
+      ? [`${left.length} question${left.length > 1 ? "s" : ""} left the queue`]
       : []),
     ...row.unread_threads
       .filter(({ last_unread }) => !before.unread.includes(last_unread))

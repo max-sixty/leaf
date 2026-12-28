@@ -284,7 +284,6 @@ type OptionsProps = typeof OptionsProps.Type;
 const OptionsModel = Schema.Struct({
   // Whether a settled group stands open, persisted in `Kept`.
   open: Schema.Boolean,
-  numbered: Schema.Array(Schema.String),
 });
 
 const UnsentWords = { text: Schema.String, attempt: Schema.optional(Schema.String) };
@@ -297,7 +296,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
   Wrote: { text: Schema.String },
   Sent: UnsentWords,
   PressedOwn: { index: Schema.Number },
-  Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
   Finished: UnsentWords,
   ToggledSettled: {},
@@ -452,18 +450,6 @@ const OptionsReport = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-// The identities a group numbers, in its options' order, read from ids alone.
-const identitiesFor = (props: OptionsProps) => {
-  const config = groupConfig(props);
-  return config.choosable
-    ? [
-        ...config.authored.map((option) => `choose:${option.attrs.id ?? ""}`),
-        ...(config.offered ? ["write"] : []),
-        ...(config.multiple ? ["done"] : []),
-      ]
-    : [];
-};
-
 const WriteCell = Html.ref("Options.write", "div");
 const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
 
@@ -549,20 +535,14 @@ const WalkMarks = Command.make(
 
 // The group's keys: its answers, each option, the field and Done, which Questions draws as
 // answer buttons and whose digits 1–9 answer the group wherever the user is in it
-// (effect-widget.js, `withKeys`, `decision`). Each mark and digit stands in its option's
+// (effect-widget.js, `withKeys`, `answer`). Each mark and digit stands in its option's
 // own view, and the field, Done and their digits in the group's.
 const groupKeys = (
   config: GroupConfig,
   state: WidgetState | undefined,
-  identities: readonly string[],
   drawnOptions: readonly DrawnOption[],
 ): DrawnKeys<OptionsMessage> => {
   const { offered, multiple, choosable } = config;
-  const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
-  const digit = (identity: string) => {
-    const number = numbers.get(identity) ?? 0;
-    return number > 0 && number <= 9 ? [String(number)] : [];
-  };
   const choosing = available(state, "choose");
   if (!choosable) return { title: SECTION, rows: [] };
   return {
@@ -570,8 +550,7 @@ const groupKeys = (
     rows: [
       ...drawnOptions.map(({ option, face, filteredOut }) => ({
         id: `option.choose-${option.id}`,
-        contextKeys: digit(`choose:${option.id}`),
-        decision: true,
+        answer: true,
         title: option.label || option.id,
         description: choiceDescription(option.node),
         recommended: option.recommended,
@@ -583,8 +562,7 @@ const groupKeys = (
         ? [
             {
               id: "option.write",
-              contextKeys: digit("write"),
-              decision: true,
+              answer: true,
               title: ELSE,
               description: joinInline(ownWords(state).map(ownName), ", "),
               chosen: ownWords(state).length > 0,
@@ -597,8 +575,7 @@ const groupKeys = (
         ? [
             {
               id: "option.done",
-              contextKeys: digit("done"),
-              decision: true,
+              answer: true,
               commits: true,
               chosen: doneStands(state, config.authored),
               title: "Done",
@@ -692,14 +669,7 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: ($) => ({
-    open: $.props.kept?.settledOpen === true,
-    numbered: identitiesFor($.props),
-  }),
-  // Each option keeps the number it was first drawn with, so one a revision brings takes
-  // the next number rather than another's. Once none of the options stands, the numbers
-  // start again.
-  onPropsChange: (props) => OptionsMessage.Numbered({ ids: identitiesFor(props) }),
+  init: ($) => ({ open: $.props.kept?.settledOpen === true }),
   update: {
     ReachedField: ($) =>
       available($.props.state, "choose")
@@ -732,13 +702,6 @@ export const Options = Html.component({
           `Took back “${text}”`,
         ),
       ).run(ReachField.make().pipe(Command.asNoop));
-    },
-    Numbered: ($, { ids }) => {
-      const { numbered } = $.model;
-      const stands = ids.some(
-        (id) => id.startsWith("choose:") && numbered.includes(id),
-      );
-      return $.evolve({ numbered: stands ? [...new Set([...numbered, ...ids])] : ids });
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
@@ -853,7 +816,7 @@ export const Options = Html.component({
           kept,
           delivered: checked && delivered,
           name: choosable
-            ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
+            ? `${word}: ${option.name}${option.recommended ? ", recommended" : ""}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
           available: canChoose,
           ref: option.ref,
@@ -875,120 +838,115 @@ export const Options = Html.component({
                 : {}),
             },
           }),
-          withKeys(
-            h,
-            groupKeys(config, state, model.numbered, drawnOptions),
-            (keys) => [
-              settled
-                ? SettledRow(h, {
-                    open,
-                    controls: optionIds,
-                    names: [
-                      ...options
-                        .filter((option) => picked.has(option.id))
-                        .map((option) => option.label),
-                      ...own.map(({ name }) => name),
-                    ].filter(Boolean),
-                    changes,
-                    toggled: OptionsMessage.ToggledSettled(),
-                  })
-                : null,
-              ...renderGroupChildren(
-                h,
-                keys,
-                props.children ?? [],
-                groupId,
-                offered,
-                drawnOptions,
+          withKeys(h, groupKeys(config, state, drawnOptions), (keys) => [
+            settled
+              ? SettledRow(h, {
+                  open,
+                  controls: optionIds,
+                  names: [
+                    ...options
+                      .filter((option) => picked.has(option.id))
+                      .map((option) => option.label),
+                    ...own.map(({ name }) => name),
+                  ].filter(Boolean),
+                  changes,
+                  toggled: OptionsMessage.ToggledSettled(),
+                })
+              : null,
+            ...renderGroupChildren(
+              h,
+              keys,
+              props.children ?? [],
+              groupId,
+              offered,
+              drawnOptions,
+              collapsed,
+            ),
+            ...own.map(({ words, name }, index) =>
+              OwnAnswer(h, {
+                words,
+                face: {
+                  mark: offered ? "press" : "image",
+                  checked: !asking,
+                  kept: asking,
+                  delivered: delivered && !asking,
+                  name: asking
+                    ? `${KEPT}: ${inlineText(name)}`
+                    : offered
+                      ? inlineText(name)
+                      : `${SELECTED}: ${inlineText(name)}`,
+                  available: canChoose,
+                  ref: null,
+                },
+                press: OptionsMessage.PressedOwn({ index }),
+                walk: (binding) => OptionsMessage.Walked({ binding }),
                 collapsed,
-              ),
-              ...own.map(({ words, name }, index) =>
-                OwnAnswer(h, {
-                  words,
-                  face: {
-                    mark: offered ? "press" : "image",
-                    checked: !asking,
-                    kept: asking,
-                    delivered: delivered && !asking,
-                    name: asking
-                      ? `${KEPT}: ${inlineText(name)}`
-                      : offered
-                        ? inlineText(name)
-                        : `${SELECTED}: ${inlineText(name)}`,
-                    available: canChoose,
-                    ref: null,
-                  },
-                  press: OptionsMessage.PressedOwn({ index }),
-                  walk: (binding) => OptionsMessage.Walked({ binding }),
-                  collapsed,
-                }),
-              ),
-              offered
-                ? h.div
-                    .key("write")
-                    .ref(WriteCell)
-                    .attrs(offerAttributes("div", "lf-options-write"))
-                    .attr("part", "cell write")
-                    .attr("data-lf-focus-face", "")
-                    .attr("hidden", collapsed ? "until-found" : undefined)
-                    // The field's digit, ahead of its editor.
-                    .children(
-                      keys.badge(KeyBadge(h).key("write"), "option.write"),
-                      WidgetField(h, {
-                        key: "field",
-                        props: {
-                          widget: groupId,
-                          verb: "choose",
-                          name: "answer",
-                          label: ELSE,
-                          hint: `${ELSE}…`,
-                          sends: multiple ? "add" : "answer",
-                          refusesMedia: "Images can’t go in an answer",
-                          cornerAtRest: false,
-                          busy: !canChoose,
-                        },
-                        onEmit: {
-                          Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
-                          RequestedSend: () => OptionsMessage.Sent(unsent(groupId)),
-                        },
-                      }),
-                      h.span
-                        .key("circle")
-                        .attr("part", "circle")
-                        .attr("aria-hidden", "true")
-                        .on("click", () => OptionsMessage.Sent(unsent(groupId))),
-                    )
-                : null,
-              choosable && multiple
-                ? h
-                    .el("lf-options-done")
-                    .attrs(offerAttributes("lf-options-done", "lf-options-done"))
-                    .attr("part", "cell done")
-                    .attr("hidden", collapsed ? "" : undefined)
-                    .children(
-                      actionPress(
-                        h,
-                        "commit",
-                        "lf-done",
-                        undefined,
-                        { key: "lf-done" },
-                        (press) =>
-                          keys
-                            .control(press, "option.done")
-                            .attr("aria-pressed", done ? "true" : "false")
-                            .attr(
-                              "aria-disabled",
-                              doneAvailable(state, config.authored)
-                                ? undefined
-                                : "true",
-                            )
-                            .on("click", OptionsMessage.PressedDone())
-                            .children("Done", keys.badge(KeyBadge(h), "option.done")),
-                      ),
-                    )
-                : null,
-            ],
-          ),
+              }),
+            ),
+            offered
+              ? h.div
+                  .key("write")
+                  .ref(WriteCell)
+                  .attrs(offerAttributes("div", "lf-options-write"))
+                  .attr("part", "cell write")
+                  .attr("data-lf-focus-face", "")
+                  .attr("hidden", collapsed ? "until-found" : undefined)
+                  // The field's digit, ahead of its editor.
+                  .children(
+                    keys.badge(KeyBadge(h).key("write"), "option.write"),
+                    WidgetField(h, {
+                      key: "field",
+                      props: {
+                        widget: groupId,
+                        verb: "choose",
+                        name: "answer",
+                        label: ELSE,
+                        hint: `${ELSE}…`,
+                        sends: multiple ? "add" : "answer",
+                        refusesMedia: "Images can’t go in an answer",
+                        cornerAtRest: false,
+                        framed: false,
+                        busy: !canChoose,
+                      },
+                      onEmit: {
+                        Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
+                        RequestedSend: () => OptionsMessage.Sent(unsent(groupId)),
+                      },
+                    }),
+                    h.span
+                      .key("circle")
+                      .attr("part", "circle")
+                      .attr("aria-hidden", "true")
+                      .on("click", () => OptionsMessage.Sent(unsent(groupId))),
+                  )
+              : null,
+            choosable && multiple
+              ? h
+                  .el("lf-options-done")
+                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attr("part", "cell done")
+                  .attr("hidden", collapsed ? "" : undefined)
+                  .children(
+                    actionPress(
+                      h,
+                      "commit",
+                      "lf-done",
+                      undefined,
+                      { key: "lf-done" },
+                      (press) =>
+                        keys
+                          .control(press, "option.done")
+                          .attr("aria-pressed", done ? "true" : "false")
+                          .attr(
+                            "aria-disabled",
+                            doneAvailable(state, config.authored) ? undefined : "true",
+                          )
+                          .on("click", OptionsMessage.PressedDone())
+                          .children("Done", keys.badge(KeyBadge(h), "option.done")),
+                    ),
+                  )
+              : null,
+          ]),
         ),
     );
   },

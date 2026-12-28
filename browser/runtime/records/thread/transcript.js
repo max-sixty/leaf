@@ -157,7 +157,7 @@ import {
   threadRows,
 
 } from "./thread-keys.js";
-import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 import {
@@ -860,7 +860,7 @@ function rewriteControls(
 ) {
   const field = rewriteField(message.id, message.body.text, message.base, words, false);
   return [
-    KeyScopeHere(h, {
+    KeyScopeRows(h, {
       key: "keys:edit",
       props: {
         scope: {
@@ -1032,7 +1032,7 @@ const reactKeys = (
 ) =>
   contents(h, [
     reactions?.latest && copying
-      ? KeyScopeHere(h, {
+      ? KeyScopeRows(h, {
           key: "reacts",
           props: {
             scope: {
@@ -1561,7 +1561,12 @@ const LandOnFoldToggle = Command.make(
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the
 // work runs, as a title being generated is.
-function faceView(h             , face         , arrived         , surface        ) {
+export function faceView   (
+  h           ,
+  face         ,
+  arrived         ,
+  surface        ,
+) {
   const words = h.div.class("lf-thread-working-words");
   return h.div
     .key(`face:${face.id}`)

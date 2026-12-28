@@ -386,10 +386,10 @@ lf-fleet {
 
   /* The page's unread threads, marked as its own icon marks them: a dot in the
    * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
-   * waits on the user so the two don't read as one mark. Where no count shows, the dot
-   * keeps the place it has beside a one-digit count, so one-pill and zero-pill rows
-   * align in one column; a row showing both `>_` and a Questions count shifts the dot one
-   * pill left. */
+   * waits on the user so the two don't read as one mark. Where no count shows, the dot,
+   * or the words after a title, keep the place they have beside a one-digit count, so
+   * one-pill and zero-pill rows align in one column and the ··· covers neither; a row
+   * showing both `>_` and a Questions count shifts the dot one pill left. */
   .lf-fleet-unread {
     flex: none;
     inline-size: 6px;
@@ -399,7 +399,7 @@ lf-fleet {
     background: var(--lf-accent);
   }
 
-  .lf-fleet-unread:last-child {
+  .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
     margin-inline-end: calc(2 * var(--lf-sp-1) + var(--lf-fleet-count-size));
   }
 
@@ -455,6 +455,12 @@ lf-fleet {
     white-space: nowrap;
     font: var(--lf-font-small);
     color: var(--lf-muted);
+  }
+
+  /* What the user asked of a page beneath its session, on its one line after its title. */
+  .lf-fleet-row-main > .lf-fleet-sub-text {
+    flex: 0 1 auto;
+    max-inline-size: 50%;
   }
 
   .lf-fleet-sub-text[data-lf-voice="agent"] {
@@ -576,6 +582,11 @@ lf-fleet {
       padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
     }
 
+    /* So the words after a title keep no place clear of it. */
+    .lf-fleet-row-main > .lf-fleet-sub-text:last-child {
+      margin-inline-end: 0;
+    }
+
     /* A request has no ··· to keep clear of. */
     .lf-fleet-request > .lf-fleet-row {
       padding-inline-end: var(--lf-sp-2);
@@ -682,9 +693,9 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  .lf-fleet-sweep-answered {
+  .lf-fleet-sweep-left {
     flex: none;
-    color: var(--lf-ok-ink);
+    color: var(--lf-muted);
   }
 
   .lf-fleet-sweep-actions {
@@ -701,6 +712,8 @@ lf-fleet {
 
   .lf-fleet-stage-wrap {
     position: relative;
+    /* Covers Fleet's own focus ring where the summary fades out at its foot. */
+    background: var(--lf-ground);
     flex: 1 1 0;
     min-inline-size: 0;
     min-block-size: 18rem;
@@ -743,6 +756,184 @@ lf-fleet {
     margin: 0;
     font: var(--lf-font-title);
     color: var(--lf-ink);
+  }
+
+  .lf-fleet-summary-row {
+    margin-block-start: var(--lf-sp-2);
+  }
+
+  /* The summary fills the stage and scrolls there, as a framed page does. */
+  .lf-fleet-summary {
+    position: absolute;
+    inset: 0;
+    font: var(--lf-font-widget);
+    container: lf-fleet-summary / inline-size;
+    overflow-y: auto;
+    background: var(--lf-ground);
+    outline: none;
+  }
+
+  /* The box to ask in stands over the head of the questions and stays in view past the
+   * last of them. In one column the questions come first, under it. */
+  .lf-fleet-board {
+    display: grid;
+    grid-template: "sessions questions" auto / minmax(0, 31rem) minmax(0, 48rem);
+    justify-content: center;
+    column-gap: 4rem;
+    padding: 1.5rem 2.5rem 6rem;
+  }
+
+  .lf-fleet-entries {
+    grid-area: sessions;
+  }
+
+  .lf-fleet-entry {
+    padding-block: 0.875rem;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-entry-head {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-fleet-entry-head > h2 {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    margin: 0;
+    font: var(--lf-font-title);
+  }
+
+  .lf-fleet-entry-open {
+    text-align: start;
+  }
+
+  .lf-fleet-entry > p {
+    margin: 0.25rem 0 0;
+    padding-inline-start: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .lf-fleet-entries-empty {
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-questions {
+    grid-area: questions;
+    container: lf-fleet-questions / inline-size;
+    padding-block-start: 3.5rem;
+  }
+
+  .lf-fleet-ask {
+    grid-area: 1 / questions / -1;
+    align-self: start;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding-block: 0.5rem;
+    background: var(--lf-ground);
+    --lf-compose-action-foot: calc(
+      (1.3125rem + 16px - var(--lf-symbol-action-face)) / 2
+    );
+  }
+
+  .lf-fleet-asked-list {
+    --lf-top: 3.5rem;
+    /* What was asked, in a message's words, strong. */
+    --lf-fleet-asked-font: 600 var(--lf-font-message);
+    isolation: isolate;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .lf-fleet-question {
+    padding-block: 0.875rem 0.625rem;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-about {
+    display: block;
+    padding-inline-start: 3px;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-asked,
+  .lf-fleet-asked-title {
+    --lf-font-message: var(--lf-fleet-asked-font);
+  }
+
+  .lf-fleet-asked-title {
+    margin: 0;
+    padding: 0.25rem 3px;
+    font: var(--lf-font-message);
+  }
+
+  /* A name, the first lines and the top of the next, with a line for More below them,
+   * from the moment the question is asked. */
+  .lf-fleet-question:not([data-lf-open]) > .lf-fleet-answer {
+    display: grid;
+    grid-template-rows: var(--lf-fleet-words, 5rem) 1.75rem;
+    justify-items: start;
+  }
+
+  .lf-fleet-question:not([data-lf-open]) .lf-fleet-words {
+    inline-size: 100%;
+    overflow: clip;
+    mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  }
+
+  .lf-fleet-words:has(> [inert]) {
+    cursor: pointer;
+  }
+
+  .lf-fleet-answer > .lf-fleet-word,
+  .lf-fleet-question-foot {
+    margin-inline-start: -0.5rem;
+  }
+
+  .lf-fleet-question-foot {
+    display: flex;
+  }
+
+  @container lf-fleet-questions (width >= 36rem) {
+    .lf-fleet-question {
+      display: grid;
+      grid-template: auto auto 1fr / minmax(0, 2fr) minmax(0, 3fr);
+      column-gap: 1.5rem;
+      --lf-fleet-words: 6.25rem;
+    }
+
+    .lf-fleet-question > * {
+      grid-column: 1;
+    }
+
+    .lf-fleet-about {
+      grid-row: 1;
+    }
+
+    .lf-fleet-asked,
+    .lf-fleet-asked-title {
+      grid-row: 2;
+    }
+
+    .lf-fleet-question-foot {
+      grid-row: 3;
+      align-self: start;
+    }
+
+    .lf-fleet-question > .lf-fleet-answer {
+      grid-area: 1 / 2 / -1;
+    }
+  }
+
+  @container lf-fleet-summary (width < 68rem) {
+    .lf-fleet-board {
+      grid-template: "questions" auto "sessions" auto / minmax(0, 40rem);
+      padding: 0.5rem 1.25rem 6rem;
+    }
   }
 
   .lf-fleet-popover {

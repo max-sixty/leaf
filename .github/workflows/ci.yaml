@@ -92,10 +92,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: pnpm run test:server:edited HEAD^1
 
-      # Smoke runs unconditionally without `--only-changed` on pull requests so
-      # runtime-only changes still hit the real-browser gate. Non-PR runs include
-      # `--project=smoke` in the single E2E step below so a smoke failure's traces
-      # are not cleared by a second Playwright run.
+      # Every pull request runs smoke, so a runtime-only change still meets a real
+      # browser. Other events run it in the single E2E step below, so a smoke failure's
+      # traces are not cleared by a second Playwright run.
       #
       # They run on the joined runtime of that bundle, with the tests of what a page's
       # script or an outside package imports. The rest of the browser tests hold back and
@@ -107,13 +106,18 @@ jobs:
             pnpm run test:e2e --workers=3 --project=smoke --project=browser smoke.spec.ts public-api.spec.ts
           rm -r dist
 
-      - name: Run Playwright E2E tests
-        if: *goes-on
+      - name: Run the browser and journey tests in edited files
+        if: github.event_name == 'pull_request'
         run: >-
           timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
-          pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main
+          pnpm run test:e2e:edited HEAD^1 --workers=3
+
+      - name: Run Playwright E2E tests
+        if: (success() || failure()) && github.event_name != 'pull_request'
+        run: >-
+          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
+          pnpm run test:e2e --workers=3 --project=smoke --project=browser --project=firefox-main --project=webkit-main
           ${{ !inputs.main && '--project=journeys' || '' }}
-          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '--project=smoke' }}
 
       - uses: actions/cache@v6
         with:
@@ -153,7 +157,7 @@ jobs:
           (success() || failure()) && hashFiles('.tmp/test-results/playwright-results.json',
           '.tmp/test-results/server-results.json') != ''
         run: |
-          uv run leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
+          dev/leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
           { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
@@ -194,7 +198,7 @@ jobs:
       - name: 🧪 A new user's first run on a bare machine
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: uv run leaf-dev journey first-run
+        run: dev/leaf-dev journey first-run
 
   # Leaf with its server and Bun compiled into one program (`server/platform/build.ts`),
   # tried on each platform it could ship for, and kept a week to download and try. No
@@ -265,7 +269,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
+          dev/leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
           { echo '```'; cat .tmp/bench-report/browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # The page of tabs of large text documents, reading only the inputs that need its
@@ -278,7 +282,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench documents --rounds 2 \
+          dev/leaf-dev bench documents --rounds 2 \
             --input design --input inspect --input pick --input part \
             --input draw --input capture \
             --input data --input reveal --input search --input matches --input browse \
@@ -295,7 +299,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
+          dev/leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
             --input click --input hover --input scroll \
             | tee .tmp/bench-report/firefox.txt
           { echo '```'; cat .tmp/bench-report/firefox.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -316,7 +320,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --read server | tee .tmp/bench-report/server.txt
+          dev/leaf-dev bench --read server | tee .tmp/bench-report/server.txt
           { echo '```'; cat .tmp/bench-report/server.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the report
@@ -406,7 +410,7 @@ jobs:
         if: ${{ inputs.flake }}
         env:
           FLAKE: ${{ inputs.flake }}
-        run: printf '%s' "$FLAKE" | xargs uv run leaf-dev suite flake
+        run: printf '%s' "$FLAKE" | xargs dev/leaf-dev suite flake
 
       - name: Upload test results
         if: always()

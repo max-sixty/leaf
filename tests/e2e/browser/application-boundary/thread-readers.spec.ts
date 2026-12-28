@@ -182,10 +182,7 @@ test("travel to a question draws its own message in a reader that shows one at a
   await expect(reader.locator('.lf-msg[data-lf-event="root"]')).toBeVisible();
   await expect(reader.locator("#channel")).toHaveCount(0);
   await goToWork(page, "Selective message reader", "widget:channel");
-  await expect(reader.locator("[data-message]").first()).toHaveAttribute(
-    "data-message",
-    "key-middle",
-  );
+  await expect(reader).toHaveAttribute("data-message", "key-middle");
   await expect(reader.locator('.lf-msg[data-lf-event="middle"]')).toBeVisible();
   const email = reader.locator("#email");
   await expect(email).toBeInViewport();
@@ -619,6 +616,51 @@ test("a sent message keeps its node once the log admits it", async ({
       attempt,
     ),
   ).toEqual({ kept: true, pending: false });
+});
+
+test("a comment on the reader's widget stands in the reader alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await packageWorkspace(serve);
+  await openPage(page, served.url);
+  const { workspace, press } = workspaceOf(page);
+  await press("Feed");
+  await page.keyboard.press("c");
+  await page.keyboard.insertText("Which of these is newest?");
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  await told(page);
+  const sent = (await served.readEvents()).at(-1);
+  expect(sent?.["anchor"]).toEqual({ element: "workspace" });
+  await expect(
+    workspace.locator(".reader .lf-msg", { hasText: "Which of these is newest?" }),
+  ).toBeInViewport();
+  await rendered(page);
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+});
+
+test("a step of the agent's work is a line in a reader, as in a card", async ({
+  page,
+  serve,
+}) => {
+  const served = await packageWorkspace(serve);
+  served.appendEvent({
+    id: "step",
+    kind: "reply",
+    author: "agent",
+    revision: 1,
+    parent: "opening",
+    text: "Counting the words.",
+    ephemeral: true,
+  });
+  await openPage(page, served.url);
+  const { workspace, press } = workspaceOf(page);
+  await press("Feed");
+  const reader = workspace.locator(".reader");
+  await expect(reader.locator(".lf-thread-working-words")).toHaveText(
+    "Counting the words",
+  );
+  await expect(reader.locator(".lf-msg", { hasText: "Counting" })).toHaveCount(0);
 });
 
 test.describe("new parts", () => {

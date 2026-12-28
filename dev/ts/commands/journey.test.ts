@@ -37,7 +37,9 @@ import {
   pickupWait,
   replyBreakdown,
 } from "../lib/reply-phases.ts";
+import { copyPageLogs } from "../lib/page-logs.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { prepareReviewPage } from "../lib/visits.ts";
 import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
 import {
   chartMarkup,
@@ -64,7 +66,6 @@ import {
   checkTurnAnswered,
   cleanEnv,
   clockS,
-  copyPageLogs,
   deploymentAnswer,
   inputRows,
   leftRunningPidsFromPs,
@@ -76,7 +77,6 @@ import {
   namesOn,
   namesRelease,
   postComment,
-  prepareReviewPage,
   releaseAsk,
   releaseWordsIn,
   runJourney,
@@ -95,7 +95,9 @@ import {
   codexHome,
   makeBrowserEnd,
   withUserAt,
+  WRANGLER_SERVER,
 } from "./_journey/website.ts";
+import { scopedServer } from "./_site/common.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
 const tempDirs: Array<string> = [];
@@ -1826,7 +1828,7 @@ exec "${process.execPath}" -e '
     const dir = makeTempDir("leaf-agy-state-");
     const state = path.join(dir, "state");
     const pageDir = path.join(dir, "page");
-    await runEffect(prepareReviewPage(state, pageDir));
+    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
     const stubExe = path.join(dir, "agentapi");
     fs.writeFileSync(stubExe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
@@ -1901,42 +1903,53 @@ exec "${process.execPath}" -e '
       ),
     );
   });
+});
 
-  it("preloads http_transport.cjs via BUN_OPTIONS and emits Playwright socket diagnostics without secrets", () => {
-    const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
-    const helpRes = runCli(["--help"], { BUN_OPTIONS: `--preload=${transport}` });
-    expect(helpRes.status, helpRes.stderr).toBe(0);
-    const enabledLines = helpRes.stderr
+describe("HTTP transport diagnostics", () => {
+  const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
+
+  const transportRecords = (stderr: string) =>
+    stderr
       .split("\n")
       .filter((l) => l.startsWith('{"component":"leaf-http-transport"'))
       .map((l) => JSON.parse(l) as Record<string, unknown>);
-    expect(enabledLines.some((r) => r["event"] === "enabled")).toBe(true);
 
-    // Exercise BUN_OPTIONS=--preload + Playwright APIRequestContext against a
-    // loopback HTTP server with socket reuse, a single ECONNRESET retry, cf-ray,
-    // and secret headers/query/cookies.
-    const probe = spawnSync(
-      process.execPath,
-      [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
-        "-e",
-        `
+  it("preload into a journey through BUN_OPTIONS", () => {
+    const helpRes = runCli(["--help"], { BUN_OPTIONS: `--preload=${transport}` });
+    expect(helpRes.status, helpRes.stderr).toBe(0);
+    const enabledLines = transportRecords(helpRes.stderr);
+    expect(enabledLines.some((r) => r["event"] === "enabled")).toBe(true);
+  });
+
+  // `resets` is how many reads of the state the server resets before it answers.
+  it.each([
+    { failure: "a single reset", resets: 1, status: 200, said: "current" },
+    { failure: "repeated resets", resets: 1_000, status: 200, said: "ECONNRESET" },
+    { failure: "an HTTP 500", resets: 0, status: 500, said: "returned 500" },
+  ])(
+    "reads state through $failure and records its sockets without secrets",
+    ({ resets, status, said }) => {
+      const probe = spawnSync(
+        process.execPath,
+        [
+          "--no-install",
+          "--no-env-file",
+          "--config=/dev/null",
+          `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
+          "-e",
+          `
 import * as http from "node:http";
 import * as pw from "playwright";
+import { readState } from "${path.join(REPO_ROOT, "dev/ts/lib/page-client.ts")}";
 
 let stateAttempts = 0;
 const server = http.createServer((req, res) => {
-  if (req.url === "/state") {
-    stateAttempts += 1;
-    if (stateAttempts === 1) {
-      req.socket.resetAndDestroy();
-      return;
-    }
+  const state = req.url === "/state";
+  if (state && ++stateAttempts <= ${resets}) {
+    req.socket.resetAndDestroy();
+    return;
   }
-  res.writeHead(200, {
+  res.writeHead(state ? ${status} : 200, {
     "content-type": "application/json",
     "cf-ray": "a5154cdb1f254a77-LHR",
     "set-cookie": "credential=secret-response-cookie",
@@ -1950,45 +1963,107 @@ const origin = "http://127.0.0.1:" + port;
 const headers = { Authorization: "Bearer secret-auth", Cookie: "secret-cookie" };
 await api.get(origin + "/secret-path?token=secret-query", { headers });
 await api.get(origin + "/secret-path?token=secret-query", { headers });
-const retried = await api.get(origin + "/state", { headers, maxRetries: 1 });
-console.log(JSON.stringify({ port, status: retried.status(), stateAttempts }));
+const answer = await readState(api, origin + "/state", headers).then(
+  (response) => response.text(),
+  (error) => error.message,
+);
+console.log(JSON.stringify({ port, answer, stateAttempts }));
 await api.dispose();
 server.close();
 `,
-      ],
-      {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-        env: { ...process.env, BUN_OPTIONS: `--preload=${transport}` },
-      },
-    );
-    expect(probe.status, probe.stderr).toBe(0);
-    const meta = JSON.parse(probe.stdout.trim()) as {
-      readonly port: number;
-      readonly status: number;
-      readonly stateAttempts: number;
-    };
-    expect(meta.status).toBe(200);
-    expect(meta.stateAttempts).toBe(2);
-    expect(probe.stderr).not.toContain("secret-");
-    const records = probe.stderr
-      .split("\n")
-      .filter((l) => l.startsWith('{"component":"leaf-http-transport"'))
-      .map((l) => JSON.parse(l) as Record<string, unknown>);
-    expect(records.some((r) => r["event"] === "enabled")).toBe(true);
-    expect(
-      records.some((r) => r["event"] === "connect" && r["remotePort"] === meta.port),
-    ).toBe(true);
-    const responses = records.filter((r) => r["event"] === "response");
-    expect(responses).toHaveLength(3);
-    expect(responses[1]!["socket"]).toBe(responses[0]!["socket"]);
-    expect(responses[1]!["reused"]).toBe(true);
-    expect(responses[1]!["ray"]).toBe("a5154cdb1f254a77-LHR");
-    expect(
-      records.filter(
+        ],
+        {
+          cwd: REPO_ROOT,
+          encoding: "utf8",
+          env: { ...process.env, BUN_OPTIONS: `--preload=${transport}` },
+        },
+      );
+      expect(probe.status, probe.stderr).toBe(0);
+      const { port, answer, stateAttempts } = JSON.parse(probe.stdout.trim()) as {
+        readonly port: number;
+        readonly answer: string;
+        readonly stateAttempts: number;
+      };
+      expect(answer).toContain(said);
+      expect(probe.stderr).not.toContain("secret-");
+      const records = transportRecords(probe.stderr);
+      expect(records.some((r) => r["event"] === "enabled")).toBe(true);
+      expect(
+        records.some((r) => r["event"] === "connect" && r["remotePort"] === port),
+      ).toBe(true);
+      const answered = stateAttempts > resets;
+      const responses = records.filter((r) => r["event"] === "response");
+      expect(responses).toHaveLength(answered ? 3 : 2);
+      expect(responses[1]!["socket"]).toBe(responses[0]!["socket"]);
+      expect(responses[1]!["reused"]).toBe(true);
+      expect(responses[1]!["ray"]).toBe("a5154cdb1f254a77-LHR");
+      // Only a reset is retried, and each one is recorded.
+      const recordedResets = records.filter(
         (r) => r["event"] === "request-error" && r["code"] === "ECONNRESET",
+      );
+      expect(recordedResets).toHaveLength(answered ? resets : stateAttempts);
+      if (answered) expect(stateAttempts).toBe(resets + 1);
+      else expect(stateAttempts).toBeGreaterThan(1);
+    },
+  );
+});
+
+describe("local Worker listeners", () => {
+  // Real Wrangler with tiny Workers; Docker is a separate release boundary.
+  it("announce independent ports, and one outlives the other", async () => {
+    const dir = makeTempDir();
+    const serveWorker = (name: string) => {
+      const root = path.join(dir, name);
+      const worker = path.join(root, "worker");
+      const main = path.join(worker, "src", "index.ts");
+      const config = path.join(root, "wrangler.json");
+      fs.mkdirSync(path.dirname(main), { recursive: true });
+      fs.symlinkSync(
+        path.join(REPO_ROOT, "node_modules"),
+        path.join(root, "node_modules"),
+      );
+      fs.writeFileSync(path.join(root, "package.json"), "{}");
+      fs.writeFileSync(
+        main,
+        `export default { fetch() { return new Response("${name}"); } };`,
+      );
+      fs.writeFileSync(
+        config,
+        JSON.stringify({
+          name: `local-${name}`,
+          main,
+          compatibility_date: "2026-09-01",
+        }),
+      );
+      return scopedServer({
+        command: ["node", WRANGLER_SERVER, root, config, path.join(root, "state")],
+        cwd: worker,
+        env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+        logPath: path.join(root, "server.log"),
+        event: "local_worker_ready",
+        healthPath: "/",
+        patienceSeconds: 180,
+      });
+    };
+    const said = (origin: string) =>
+      Effect.promise(async () => (await fetch(origin)).text());
+
+    await runEffect(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const second = yield* serveWorker("second");
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const first = yield* serveWorker("first");
+              expect(first).not.toBe(second);
+              expect(yield* said(first)).toBe("first");
+              expect(yield* said(second)).toBe("second");
+            }),
+          );
+          expect(yield* said(second)).toBe("second");
+        }),
       ),
-    ).toHaveLength(1);
+    );
   });
 });
 
@@ -1998,7 +2073,7 @@ describe("live HTTP release journey against local server", () => {
     const state = path.join(dir, "state");
     const pageDir = path.join(dir, "page");
     const version = `abcd1234${"0".repeat(32)}`;
-    await runEffect(prepareReviewPage(state, pageDir));
+    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
 
     const serverProc = spawn(
       path.join(REPO_ROOT, "bin", "leaf"),

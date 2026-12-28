@@ -28,7 +28,8 @@ import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
-import { findOnPath, readEnv } from "../../platform/util";
+import { readEnv } from "../../platform/util";
+import { findOnPath } from "../../platform/which";
 import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import {

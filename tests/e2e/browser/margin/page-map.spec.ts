@@ -199,7 +199,7 @@ test("current question marks its margin reading and chrome names it by its headi
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
     const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
-    await expect(first).toHaveAttribute("data-lf-question", "1");
+    await expect(first).toHaveAttribute("data-lf-in-question", "1");
     await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
     const [ringStyle, , ringColor] = await first.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -1581,7 +1581,45 @@ test(
   },
 );
 
-test("a thread row in a map over options lands on its marker, then its thread", async ({
+test(
+  "Back from a thread the Page Map went to leaves `c` with the page",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A long plan",
+        Array.from(
+          { length: 60 },
+          (_, i) => `<p id="p${i}">Paragraph ${i} of a plan long enough to scroll.</p>`,
+        ).join(""),
+      ),
+    );
+    await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      anchor: { element: "p50" },
+      text: "Is this still right?",
+    });
+    await openPage(page, served.baseUrl);
+    const dialog = await openMapDialog(page);
+    await dialog.getByRole("button", { name: /Is this still right/ }).click();
+    await expect(page.locator(".lf-margin-preview")).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(".lf-margin-preview")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await rendered(page);
+    await page.keyboard.press("c");
+    await page.keyboard.type("Who brings the chairs?");
+    await sending(page, "the page's comment", () => page.keyboard.press("Enter"));
+    const sent = (await served.readEvents()).filter(({ author }) => author === "user");
+    expect(sent.at(-1)).toMatchObject({
+      kind: "comment",
+      text: "Who brings the chairs?",
+    });
+  },
+);
+
+test("a thread row in a map over options lands on its thread", async ({
   page,
   serve,
 }) => {
@@ -1596,7 +1634,7 @@ test("a thread row in a map over options lands on its marker, then its thread", 
   await expect(dialog).toBeHidden();
   await expect(page.locator(".lf-margin-preview :focus")).toHaveCount(1);
   expect(await heard(page)).toEqual([
-    ["marker", "return"],
+    [null, "move"],
     ["thread", "move"],
   ]);
 });

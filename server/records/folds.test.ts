@@ -178,7 +178,7 @@ const BOARD_AND_DRAFT_REG: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    awaits: { value: "choose" },
+    question: { answer: "choose" },
     verbs: {
       choose: {
         unit: "widget",
@@ -1136,7 +1136,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       "lf-checklist": {
         content: "members",
         attributes: { type: "object", properties: { id: { type: "string" } } },
-        awaits: { value: "choose", all: "done" },
+        question: { answer: "choose", all: "done" },
         verbs: {
           choose: {
             unit: "widget",
@@ -1310,7 +1310,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
             picked: { type: "string", enum: [...allowed] },
           },
         },
-        awaits: { value: "pick" },
+        question: { answer: "pick" },
         verbs: {
           pick: {
             unit: "widget",
@@ -1383,7 +1383,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
             picked: { type: "string", enum: ["now", "wait"] },
           },
         },
-        awaits: { value: "pick" },
+        question: { answer: "pick" },
         verbs: {
           pick: {
             unit: "widget",
@@ -1468,7 +1468,7 @@ describe("a question answered unit by unit", () => {
       "lf-checklist": {
         content: "empty",
         attributes: { type: "object", properties: { id: { type: "string" } } },
-        awaits: { value: "check" },
+        question: { answer: "check" },
         verbs: {
           check: {
             unit: "step",

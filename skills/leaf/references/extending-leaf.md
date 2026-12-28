@@ -6,7 +6,7 @@ the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its C
 the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
-- **What a declaration may hold**: `$keys`, `$verbs` and `$awaits` in
+- **What a declaration may hold**: `$keys`, `$verbs` and `$question` in
   `browser/registry.json`.
 - **Widgets** (`/runtime/effect-widget.js`): `browser/runtime/effect-widget.ts`, and
   `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
@@ -144,7 +144,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
-| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                 |
+| A question that waits on the user        | `question`, without which the widget is never on their Questions list               |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
@@ -182,8 +182,9 @@ Friday"`, and Undo names the press by it in every tab. Without one, Undo says on
 `recorded “ask”`, with the verb's name.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's draft, so half-typed words survive a reload and its keys, errors and Send are
-Leaf's. The widget needs an `id`:
+verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
+and ring are Leaf's. `framed: false` leaves the last two to a box round it. The widget
+needs an `id`:
 
 ```js
 import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -241,12 +242,12 @@ the third argument of each `draft`, or every row shows the same words. Omit it o
 where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
-only where the verb declares `record: { kind: "body" }`, or `words: true` for words
-beside what it records.
+answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
+for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
+didn't send them only if it declares `words: true` for words beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from
+`watch(callback, { input: field })`, so Resume writing finds it. Set it from
 `draft(id, verb).read()?.text` as it mounts, or the next key there replaces the words
 kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
 which Undo reverses, unlike `clear()`.
@@ -325,26 +326,23 @@ before the widget's `reads` are bound.
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
   `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
-  waits on the user: a row for each answer, which lists the questions it settles.
-  `answered` holds the questions that ended, the dropped ones too. `tasks` holds open
-  tasks and `finished` those that ended, each as `{ record, question, status, detail }`:
-  the task, the question it answers or `null`, where it stands in Leaf's words
-  (`status.text`), and its current step or result. `plan` holds the agent's goals, the
-  tasks that other questions and tasks were opened under. Each has its `record`, its
-  `steps` in order, nested alike, and how many of them are `done` of `total`.
+  waits on the user, a row for each answer, and `answered` the questions that ended, the
+  dropped ones too. `tasks` holds open tasks and `finished` those that ended. `plan`
+  holds the agent's goals, the tasks that other questions and tasks were opened under.
+  `listsAtom` in `browser/runtime/records/work/place.ts` shows what each row holds, and
+  `PlanStep` in `browser/runtime/state/work-list-api.ts` a goal.
   `Navigate.make({ to: { work: id } })` goes to one.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
-  `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
-  lists.
+  `readWork` then returns other fields, which `place.ts` lists too.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
   component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
   page.
 
-`sourceInline` and `detail` give words that can hold markup, such as `<code>`. Draw them
-with `drawInline` from `/runtime/lib/inline.js`.
+`sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
+Draw them with `drawInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
 `data-lf-said`.
@@ -369,9 +367,11 @@ click elsewhere. Where the widget is the page's one tool, use `at: "host"` and w
 `<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
 on the widget's own words.
 
-In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
-question's thread, where the row's `contextKeys` work too.
+In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
+`chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
+Questions and the question's thread. Draw each digit with `keys.badge`. Give a recommended
+answer's name the class `lf-recommended`, which adds the “recommended” chip that Questions
+shows.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from
@@ -469,7 +469,8 @@ or `"reply"`. Leaf draws each part there, in the page's tree with the rest of th
 where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
 `Open` with one to show. Once you have drawn what one asks for, pass its `token` in
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`.
+show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
+`leaf --root` is a whole one to copy from.
 
 ## Themes, styling, and Leaf's chrome
 

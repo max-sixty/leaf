@@ -2,39 +2,35 @@
 
    An owner says what its commands are now as data (`KeyScope`, key-reading.ts) by drawing
    `KeyScopeRows` beside the element that carries the scope's name (`KEY_SCOPE`), and hears
-   a press as an ordinary event, `Pressed`, in the same `update` its controls send to. A
-   scope the page may hold many of, such as a thread or an option group, is drawn with
-   `KeyScopeHere`, whose commands count only while the user is in it.
+   a press as an ordinary event, `Pressed`, in the same `update` its controls send to.
 
-   `KeyScopeRows` reads two shared keys, which the document's root provides (keyboard.ts):
-   one collects the reports, the other shares the last press. A press is a fact with a count,
-   so two presses of one key are two, and an owner that mounts after a press never hears it
-   (Effect UI's `reads.onChange` starts from the value as the reader binds).
+   The scope is filed under its name, one entry for each owner, so the scope an owner
+   gives next replaces its last with no moment between. The keyboard reads the names
+   around the user and the places beside them (shown-keys.ts), so as focus moves no
+   owner is asked anything and nothing is written beside what the user is in: Firefox
+   restyles the whole of a parent's first or last element when any node goes in beside
+   it.
 
-   `KeyScopeHere` files its scope under the scope's name instead, one entry for each owner,
-   so the scope an owner gives next replaces its last with no moment between. The keyboard
-   reads the names around the user (`ScopesHere`), so as focus moves no owner is asked
-   anything and nothing is written beside what the user is in: Firefox restyles the whole
-   of a parent's first or last element when any node goes in beside it. */
+   Every press asks for its command by `askKey`, a key's, a pick's from `?` and a
+   finger's on the page's controls alike, and the owners filed under its scope hear
+   it. A press is a fact with a count, so two presses of one key are two, and an
+   owner that mounts after a press never hears it (Effect UI's `reads.onChange`
+   starts from the value as the reader binds). */
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Effect,
   Equal,
   Html,
-  Queue,
   Schema,
-  Stream,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-
+import { readAtom,               } from "../../base/state-atom.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
-import { keyLocation } from "./key-location.js";
 import {
   KeyAddress,
   KeyRow,
@@ -44,34 +40,27 @@ import {
 } from "./key-reading.js";
 
 /** A press of a command: which, by which key, or null for one asked for without its key. */
-export const KeyPress = Schema.Struct({
+const KeyPress = Schema.Struct({
   count: Schema.Number,
   to: KeyAddress,
   binding: Schema.NullOr(Schema.String),
 });
 
 
-export const KeyPressesMessage = UiSchema.TaggedEnum({
-  // A key, a close request or a pick from `?` asked for a command.
-  Pressed: { to: KeyAddress, binding: Schema.NullOr(Schema.String) },
-});
-
-export const KeyReports = Component.sharedKey({
-  name: "KeyReports",
-  schema: Schema.Array(KeyScope),
-  reports: KeyScope,
-});
-export const KeyPresses = Component.sharedKey({
-  name: "KeyPresses",
-  schema: Schema.NullOr(KeyPress),
-  message: KeyPressesMessage,
-  receives: ["Pressed"],
-});
+const { registry } = documentRuntime;
+// Each owner's scope, by the owner, under the scope's name.
+const filedUnder = Atom.family((_name        ) =>
+  Atom.make                               (new Map()),
+);
+const pressedIn = Atom.family((_scope        ) => Atom.make                 (null));
+/** The scopes filed under `names`. */
+export const scopesNamed = (get          , names                  ) =>
+  [...new Set(names)].flatMap((name) => [...get(filedUnder(name)).values()]);
 
 /** The row a press names among `scopes`, the first that has it, or none where the press
  *  is another owner's or its owner offers the command as no longer running, as a control
  *  disabled since the press was asked for. */
-export const pressedRow = ({ to }          , ...scopes                     ) => {
+const pressedRow = (to            , scopes                     ) => {
   for (const { scope, of, rows } of scopes)
     for (const row of rows)
       if (row.does === "runs" && sameAddress(to, { scope, of, command: row.command }))
@@ -96,9 +85,7 @@ export const sayRan = (row        , binding               ) =>
       },
     }),
   );
-/** Say that a view's command ran, as its press reaches the view (keyboard.ts,
- *  `PressedKeys`): said there rather than by the view, since a press that takes the user
- *  out of the view's scope ends the view's reporter in the same flush. */
+/** `sayRan` for a view that runs a command without asking for it (`askKey`). */
 export const SayRan = Command.make(
   "Keyboard.ran",
   { args: { row: KeyRow, binding: Schema.NullOr(Schema.String) } },
@@ -109,54 +96,99 @@ export const SayRan = Command.make(
     }),
 );
 
+/** Ask for the command at `to` with no key, or by `binding`.
+ *
+ *  It says here that the command ran, rather than its owner saying so, since a press
+ *  that takes the user out of the owner's scope ends its reporter in the same flush.
+ *  A row with a key of its own and a door (`through`) is the copy a door's scope
+ *  offers of a row its owner reports with none, as Go-to's `g T` is: its press goes
+ *  on to that row, which says it ran. */
+export function askKey(to            , binding                = null) {
+  const pressed = pressedIn(to.scope);
+  const row = pressedRow(to, scopesNamed(readAtom, [to.scope]));
+  registry.update(pressed, (last) => ({ count: (last?.count ?? 0) + 1, to, binding }));
+  if (row && !(row.through && row.keys.length)) sayRan(row, binding);
+}
+/** `askKey` for a view. */
+export const AskKey = Command.make(
+  "Keyboard.ask",
+  { args: { to: KeyAddress, binding: Schema.NullOr(Schema.String) } },
+  ({ to, binding }) =>
+    Effect.sync(() => {
+      askKey(to, binding);
+      return Component.noop;
+    }),
+);
+
 const KeyScopeEvents = UiSchema.TaggedEnum({
   /** The user pressed the owner's command, by `binding` or by picking it. */
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 });
 const RowsMessage = UiSchema.TaggedEnum({
+  Rescoped: {},
   HeardPress: { press: KeyPress },
 });
-const heardIn = (scope          , press          ) => {
-  const row = pressedRow(press, scope);
-  return (
-    row && KeyScopeEvents.Pressed({ command: row.command, binding: press.binding })
-  );
-};
-const KeyScopeProps = Schema.Struct({ scope: KeyScope });
+const owners = objectIds();
+// Files an owner's scope until its next one, or until the owner goes. The scope is
+// taken back a microtask later, once the next one has replaced it, so an owner keeps
+// its order among the owners of its place, which `?` lists its commands in.
+const File = Command.make(
+  "Keyboard.file",
+  { args: { owner: Schema.Number, scope: KeyScope }, mode: "switch" },
+  ({ owner, scope }) =>
+    registered(() => {
+      const under = filedUnder(scope.scope);
+      const release = registry.mount(under);
+      registry.update(under, (filed) => new Map(filed).set(owner, scope));
+      return () =>
+        queueMicrotask(() => {
+          registry.update(under, (filed) =>
+            filed.get(owner) === scope
+              ? new Map([...filed].filter(([one]) => one !== owner))
+              : filed,
+          );
+          release();
+        });
+    }).pipe(Effect.andThen(Effect.never), Effect.scoped),
+);
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of
  *  one. It draws nothing.
  *
  *  The scope is checked as the owner gives it (key-reading.ts, `checkedScope`), once for
- *  each value: one that can't be read fails this reporter alone. The keyboard asks every
- *  reporter for its report again whenever one changes, so the report is the scope as it
- *  stands. */
-export const KeyScopeRows = Html.component({
+ *  each value: one that can't be read fails this reporter alone. */
+export const KeyScopeRows = Component.define({
   name: "KeyScopeRows",
-  props: KeyScopeProps,
-  model: Schema.Null,
+  props: Schema.Struct({ scope: KeyScope }),
+  // The owner's number, under which it files its scope.
+  model: Schema.Number,
   message: RowsMessage,
   events: KeyScopeEvents,
   reads: {
-    reports: { provider: KeyReports, report: (_model, { scope }) => scope },
     pressed: {
-      provider: KeyPresses,
+      provider: UiAtom.family(pressedIn, { name: "KeyPresses" }),
+      select: (_owner, { scope }) => scope.scope,
       onChange: (press) => (press ? RowsMessage.HeardPress({ press }) : undefined),
     },
   },
-}).make({
+}).logic({
   init: ($) => {
-    checkedScope($.props.scope);
-    return null;
+    const owner = owners({});
+    return $.set(owner).run(File.make({ owner, scope: checkedScope($.props.scope) }));
   },
-  onPropsChange: ({ scope }) => void checkedScope(scope),
+  onPropsChange: () => RowsMessage.Rescoped(),
   update: {
+    Rescoped: ($) =>
+      $.run(File.make({ owner: $.model, scope: checkedScope($.props.scope) })),
     HeardPress: ($, { press }) => {
-      const heard = heardIn($.props.scope, press);
-      return heard ? $.emit(heard) : $.model;
+      const row = pressedRow(press.to, [$.props.scope]);
+      return row
+        ? $.emit(
+            KeyScopeEvents.Pressed({ command: row.command, binding: press.binding }),
+          )
+        : $.model;
     },
   },
-  view: (h) => contents(h, []),
 });
 
 const KeysMessage = UiSchema.TaggedEnum({
@@ -220,98 +252,3 @@ export const pageCommand =            (
     ]).pipe(Atom.withEquality(Equal.equals)),
     press,
   );
-
-// The place each owner under a name has, by the owner, and the scope it files there, null
-// until it has filed one. A write files in an open place alone, so one that comes before
-// the place opens (`filing`), or after it closes, leaves nothing behind.
-
-const placesUnder = Atom.family((_name        ) => Atom.make        (new Map()));
-const filed = Atom.family((name        ) => {
-  const places = placesUnder(name);
-  return Atom.writable(
-    (get) => get(places),
-    (at, [owner, scope]                             ) => {
-      if (at.get(places).has(owner))
-        at.set(places, new Map(at.get(places)).set(owner, scope));
-    },
-  );
-});
-const Filed = UiAtom.family(filed, { name: "Filed" });
-const pressedIn = Atom.family((_scope        ) => Atom.make                 (null));
-const owners = objectIds();
-const FilingMessage = UiSchema.TaggedEnum({
-  Rescoped: {},
-  HeardPress: { press: KeyPress },
-});
-// Holds a place open under `name` for as long as its owner is drawn, and asks the owner to
-// file what it gives.
-const filing = (owner        , name        ) =>
-  Subscription.make("filing", [owner, name], ([owner, name]) =>
-    Stream.callback                                                             (
-      (queue) =>
-        Effect.gen(function* () {
-          const registry = yield* AtomRegistry.AtomRegistry;
-          const places = placesUnder(name);
-          yield* registered(() => registry.mount(places));
-          yield* registered(() => {
-            registry.update(places, (open) => new Map(open).set(owner, null));
-            return () =>
-              registry.update(
-                places,
-                (open) => new Map([...open].filter(([one]) => one !== owner)),
-              );
-          });
-          Queue.offerUnsafe(queue, FilingMessage.Rescoped());
-        }),
-    ),
-  );
-
-/** The scopes filed under the names around the user. */
-export const ScopesHere = UiAtom.share(
-  Atom.make((get)                      => {
-    const { on, around } = get(keyLocation);
-    const names = new Set([
-      ...on,
-      ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
-    ]);
-    return [...names].flatMap((name) =>
-      [...get(placesUnder(name)).values()].flatMap((scope) => scope ?? []),
-    );
-  }).pipe(Atom.withEquality(Equal.equals)),
-  { name: "ScopesHere", schema: Schema.Array(KeyScope) },
-);
-/** Tells the owners filed under a press's scope of it. */
-export const FiledPresses = UiAtom.family(pressedIn, { name: "FiledPresses" });
-
-/** `KeyScopeRows` for a scope the page may hold many of: its commands count while the user
- *  is in the element carrying the scope's name (see the header). */
-export const KeyScopeHere = Html.component({
-  name: "KeyScopeHere",
-  props: KeyScopeProps,
-  // The owner's number, under which it files its scope.
-  model: Schema.Number,
-  message: FilingMessage,
-  events: KeyScopeEvents,
-  reads: {
-    pressed: {
-      provider: FiledPresses,
-      select: (_owner, { scope }) => scope.scope,
-      onChange: (press) => (press ? FilingMessage.HeardPress({ press }) : undefined),
-    },
-  },
-}).make({
-  init: () => owners({}),
-  onPropsChange: () => FilingMessage.Rescoped(),
-  update: {
-    Rescoped: ($) => {
-      const scope = checkedScope($.props.scope);
-      return $.run(Filed.set(scope.scope, [$.model, scope]));
-    },
-    HeardPress: ($, { press }) => {
-      const heard = heardIn($.props.scope, press);
-      return heard ? $.emit(heard) : $.model;
-    },
-  },
-  subscriptions: ({ model, props: { scope } }) => [filing(model, scope.scope)],
-  view: (h) => contents(h, []),
-});

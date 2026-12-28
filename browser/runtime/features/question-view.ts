@@ -26,7 +26,7 @@
    on every clipped edge keeps its scroll position. DOM measurements and renderer
    nodes never enter the question record.
 
-   Blanket actions come from `awaits.all` and invoke each source's declared decision
+   Blanket actions come from `question.all` and invoke each source's declared decision
    method. They preserve one admitted action per widget rather than recording a second
    page-wide answer. */
 
@@ -252,7 +252,7 @@ const materializeWith =
     return scopeFor(shown) ?? shown;
   };
 
-// One blanket answer per outcome a widget declares one for (`awaits.all`), each
+// One blanket answer per outcome a widget declares one for (`question.all`), each
 // deciding its questions one at a time so the log records what was consented to rather than
 // one blanket yes — accepting the rest after rejecting one stays honest. The widget's
 // module exposes a method named for its deciding verb that takes the outcome; the
@@ -307,8 +307,8 @@ export const bulkAnswers = Layer.effectDiscard(
     }
 
     const outcomes = new Set(
-      tagsDeclaring((entry) => entry.awaits?.all).map(
-        (tag) => registry[tag].awaits.all,
+      tagsDeclaring((entry) => entry.question?.all).map(
+        (tag) => registry[tag].question.all,
       ),
     );
     yield* Effect.forEach(

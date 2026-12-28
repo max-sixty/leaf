@@ -8,24 +8,17 @@ import * as path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
 import { BunHttpClient } from "@effect/platform-bun";
 import {
-  type Cause,
-  Clock,
   ConfigProvider,
   Console,
   Context,
-  Duration,
   Effect,
   Exit,
   FileSystem,
   Layer,
   Path,
-  Predicate,
-  Queue,
-  Stream,
   Struct,
 } from "effect";
 import type { CliError } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright";
 import { Claims } from "../../../../server/agents/claims.ts";
 import { inlineDelivery, selectPickups } from "../../../../server/agents/delivery.ts";
@@ -41,17 +34,13 @@ import { WholePageStateSchema } from "../../../../server/commands/page-state.ts"
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
-import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
+import { localNowIso } from "../../../../server/platform/refusals.ts";
 import { type EventRecord, readEvents } from "../../../../server/records/events.ts";
 import {
   type ObservationInstant,
   readObservations,
 } from "../../../../server/records/observations.ts";
-import {
-  buildThreads,
-  isAnswer,
-  loggedFragment,
-} from "../../../../server/records/threads.ts";
+import { buildThreads, loggedFragment } from "../../../../server/records/threads.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { PageServices, pageUrl } from "../../../../server/serving/service-record.ts";
 import {
@@ -63,23 +52,25 @@ import {
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
 import { loadRevision, RevisionCache } from "../../../../server/source/revisions.ts";
-import {
-  canonicalPath,
-  EVENTS_FILE,
-  isAbsentError,
-  OBSERVATIONS_ARCHIVE_DIR,
-  OBSERVATIONS_FILE,
-} from "../../../../server/storage/files.ts";
+import { canonicalPath } from "../../../../server/storage/files.ts";
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
-import armsPins from "../../../arms.json";
-import distributionPayload from "../../../distribution-payload.json";
-import { armCommit, armEnvironment, copyWorkingTree } from "../../lib/arms.ts";
+import { armCommit, armEnvironment, copyWorkingTree, PAYLOAD } from "../../lib/arms.ts";
 import {
   asUserError,
   decodeJson,
   evidenceDirectory,
   userError,
 } from "../../lib/cli.ts";
+import { checkFlag, requireValue } from "../../lib/errors.ts";
+import {
+  asRecord,
+  clockS,
+  holdsWithin,
+  type JsonRecord,
+  makeCommands,
+  STEP_LIMIT,
+} from "../../lib/harnesses/child.ts";
+import { leftRunningPidsFromPs, stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
 import {
   makePageClient,
   type PageClient,
@@ -90,46 +81,27 @@ import {
   type SampleRow,
   type SessionRecordsLoader,
 } from "../../lib/page-timings.ts";
-import { runChecked, runProcess } from "../../lib/process.ts";
+import { copyPageLogs, successfulReplies } from "../../lib/page-logs.ts";
+import { runChecked } from "../../lib/process.ts";
 import {
   type ContentPart,
   instantUs,
   type PhaseRecord,
 } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { prepareReviewPage } from "../../lib/visits.ts";
 
 // ============================================================================
 // Constants & scenario definitions
 // ============================================================================
 
+export { checkFlag, clockS, leftRunningPidsFromPs, makeCommands, stopLeftRunning };
+
 export type JourneyServices = BunServices.BunServices;
 export type JourneyEffect<A> = Effect.Effect<A, CliError.UserError, JourneyServices>;
-export type JsonRecord = Readonly<Record<string, unknown>>;
 
 /** The user, and the rest of the journey once the harness has served the page. */
 export type AnsweringTarget = readonly [user: User, steps: JourneyEffect<void>];
-
-export const asRecord = (value: unknown): JsonRecord =>
-  Predicate.isObject(value) ? (value as JsonRecord) : {};
-
-export const clockS: Effect.Effect<number> = Effect.map(
-  Clock.currentTimeMillis,
-  (ms) => ms / 1000,
-);
-
-/** Repeat `pause` until `done` holds, for at most `limit` seconds. Whether it came to hold. */
-export const holdsWithin = Effect.fnUntraced(function* <E, R, E2, R2>(
-  done: Effect.Effect<boolean, E, R>,
-  limit: number,
-  pause: Effect.Effect<unknown, E2, R2>,
-) {
-  const deadline = (yield* clockS) + limit;
-  while (!(yield* done)) {
-    if ((yield* clockS) >= deadline) return false;
-    yield* pause;
-  }
-  return true;
-});
 
 /** Each harness target, and its name in a chart. */
 export const HARNESS_TITLES = {
@@ -146,17 +118,12 @@ export const isHarnessTarget = (target: string): target is HarnessTarget =>
 export const CASES = ["waiting", "working"] as const;
 export type JourneyCase = (typeof CASES)[number];
 
-/** Canonical model pins (`dev/arms.json`) and payload paths (`dev/distribution-payload.json`). */
-export const MODELS = armsPins.models;
-const PAYLOAD: ReadonlyArray<string> = distributionPayload;
-
 const TURN_PATIENCE = 300;
 const TURN_LIMIT = 600;
 export const VISIBLE_REPLY_PATIENCE = 30;
 export const VISIBLE_MESSAGE_PATIENCE = 2;
 // Title retry window (120 s) + inference request timeout (60 s).
 const TITLE_PATIENCE = 180;
-export const STEP_LIMIT = 300;
 const QUIET = 10;
 
 const REQUEST =
@@ -294,18 +261,6 @@ const RELEASE_WORDS = [
 // Pure helpers: release names, HTML matching, thread readings, fork summaries
 // ============================================================================
 
-export const requireValue = <T>(
-  value: T | null | undefined | false,
-  message: string,
-): Effect.Effect<T, CliError.UserError> =>
-  value ? Effect.succeed(value) : Effect.fail(userError(message));
-
-export const checkFlag = (
-  condition: boolean,
-  message: string,
-): Effect.Effect<void, CliError.UserError> =>
-  condition ? Effect.void : Effect.fail(userError(message));
-
 const releaseName = (): string => {
   const first = Math.floor(Math.random() * RELEASE_WORDS.length);
   let second = Math.floor(Math.random() * (RELEASE_WORDS.length - 1));
@@ -379,17 +334,6 @@ export const turnFailed = (replies: ReadonlyArray<EventRecord>): boolean =>
 
 const threadsOf = (events: ReadonlyArray<EventRecord>) =>
   buildThreads(events, { within: new Map() });
-
-/** Successful agent answers to `responds`, folded through `buildThreads` so edits appear. */
-const successfulReplies = (
-  events: ReadonlyArray<EventRecord>,
-  responds: string,
-): Array<EventRecord> =>
-  [...threadsOf(events).values()].flatMap((thread) =>
-    thread.turns
-      .filter((turn) => isAnswer(turn) && turn.responds === responds)
-      .map((turn) => thread.msgs.find((message) => message.id === turn.id) ?? turn),
-  );
 
 export const deploymentAnswer = (
   events: ReadonlyArray<EventRecord>,
@@ -598,281 +542,6 @@ export const checkoutVersion = Effect.fn("journey.checkoutVersion")(function* ()
   return changed.trim() ? `${commit}+working-tree` : commit;
 });
 
-/** Prepare the shared release-review starting page in the state home `state`. */
-export const prepareReviewPage = Effect.fn("journey.prepareReviewPage")(function* (
-  state: string,
-  pageDir: string,
-) {
-  const env = cleanEnv({ XDG_STATE_HOME: state });
-  yield* runLeaf(env, ["page", "init", "--package", "reading", pageDir]);
-  fsSync.copyFileSync(
-    path.join(REPO_ROOT, "examples", "triage-board.html"),
-    path.join(pageDir, "index.html"),
-  );
-  const note = ["--text", "Release triage for review."];
-  yield* runLeaf(env, ["page", "stamp", pageDir, ...note]);
-});
-
-/** Copy `events.jsonl`, `observations.jsonl`, and `observations/` into `evidence`. */
-export const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
-  pageDir: string,
-  evidence: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  for (const name of [EVENTS_FILE, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR]) {
-    yield* fs
-      .copy(path.join(pageDir, name), path.join(evidence, name), { overwrite: true })
-      .pipe(
-        Effect.catchIf(isAbsentError, () => Effect.void),
-        Effect.catch((err) =>
-          Console.error(`Failed to copy ${name} to evidence: ${errorMessage(err)}`),
-        ),
-      );
-  }
-});
-
-export const sendSignal = (pid: number, signal: NodeJS.Signals | 0): boolean => {
-  try {
-    process.kill(pid, signal);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** Every process on the machine, with its parent and command line. */
-export const listProcesses = runProcess("ps", ["-ww", "-eo", "pid=,ppid=,args="]).pipe(
-  Effect.map(({ stdout }) =>
-    [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*)$/gm)].map(
-      ([, pid, parent, args]) => ({
-        pid: Number(pid),
-        parent: Number(parent),
-        args: args!,
-      }),
-    ),
-  ),
-  Effect.orElseSucceed(() => []),
-);
-
-/** The shell commands a session is running, and those it has run. */
-export const makeCommands = () => {
-  const open = new Map<string, string>();
-  const finished: Array<string> = [];
-  return {
-    finished,
-    start: (id: string, command: unknown): void => {
-      if (typeof command === "string" && command) open.set(id, command);
-    },
-    end: (id: string): void => {
-      const command = open.get(id);
-      if (command !== undefined) finished.push(command);
-      open.delete(id);
-    },
-    clear: () => open.clear(),
-    running: (text: string) =>
-      Effect.sync(() => [...open.values()].some((command) => command.includes(text))),
-    failure: (what: string, limit: number) =>
-      Effect.sync(() =>
-        userError(
-          `${what} within ${limit.toFixed(0)} s. The agent's last commands:\n` +
-            finished
-              .slice(-8)
-              .map((command) => `  ${command}`)
-              .join("\n"),
-        ),
-      ),
-  };
-};
-
-export const toolUse = (
-  id: string,
-  name: string,
-  input: JsonRecord,
-  received_at: string,
-): PhaseRecord => ({
-  type: "assistant",
-  message: { content: [{ type: "tool_use", id, name, input }] },
-  received_at,
-});
-
-export const toolResult = (tool_use_id: string, received_at: string): PhaseRecord => ({
-  type: "user",
-  message: { content: [{ type: "tool_result", tool_use_id }] },
-  received_at,
-});
-
-/** Hear whatever arrives over the next `seconds`. */
-export const hearWith = <E, R>(
-  receive: (seconds: number) => Effect.Effect<unknown, E, R>,
-) =>
-  Effect.fnUntraced(function* (seconds: number) {
-    const deadline = (yield* clockS) + seconds;
-    for (let left = seconds; left > 0; left = deadline - (yield* clockS)) {
-      yield* receive(left);
-    }
-  });
-
-export type JsonLinesChild = Effect.Success<ReturnType<typeof spawnJsonLinesChild>>;
-
-/** Scope-managed JSON-lines child process shared by `pi` and `antigravity`. `hear` takes
- *  every record it writes, with the time it arrived. */
-export const spawnJsonLinesChild = Effect.fn("journey.spawnJsonLinesChild")(function* (
-  command: string,
-  args: ReadonlyArray<string>,
-  options: {
-    readonly cwd: string;
-    readonly env: Readonly<Record<string, string>>;
-    readonly stderrPath: string;
-    readonly hear: (record: JsonRecord, at: string) => void;
-  },
-) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const name = path.basename(command);
-  const written = yield* Queue.unbounded<string, Cause.Done>();
-  const handle = yield* spawner
-    .spawn(
-      ChildProcess.make(command, args, {
-        cwd: options.cwd,
-        env: options.env,
-        extendEnv: false,
-        stdin: Stream.fromQueue(written).pipe(Stream.encodeText),
-        forceKillAfter: "10 seconds",
-      }),
-    )
-    .pipe(Effect.mapError(asUserError));
-
-  let stderr = "";
-  yield* handle.stderr.pipe(
-    Stream.decodeText(),
-    Stream.runForEach((text) =>
-      Effect.sync(() => {
-        stderr += text;
-        fsSync.appendFileSync(options.stderrPath, text);
-      }),
-    ),
-    Effect.ignore,
-    Effect.forkScoped,
-  );
-
-  const heard = yield* Queue.unbounded<JsonRecord>();
-  yield* handle.stdout.pipe(
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runForEach((line) =>
-      Effect.try(() => JSON.parse(line) as JsonRecord).pipe(
-        Effect.flatMap((record) => Queue.offer(heard, record)),
-        Effect.ignore,
-      ),
-    ),
-    Effect.ignore,
-    Effect.forkScoped,
-  );
-
-  const receive = Effect.fnUntraced(function* (seconds: number) {
-    const record = yield* Queue.take(heard).pipe(
-      Effect.timeoutOrElse({
-        duration: Duration.seconds(seconds),
-        orElse: () => Effect.succeed(null),
-      }),
-    );
-    if (record !== null) {
-      options.hear(record, yield* localNowIso);
-    } else if (!(yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false)))) {
-      return yield* userError(`${name} exited\n${stderr.slice(-4000)}`);
-    }
-    return record;
-  });
-
-  const send = (record: JsonRecord) =>
-    Queue.offer(written, `${JSON.stringify(record)}\n`).pipe(Effect.asVoid);
-
-  return {
-    send,
-    receive,
-    /** Send `record` and hear the child until a record that `answers` it. */
-    request: Effect.fnUntraced(function* (
-      record: JsonRecord,
-      answers: (heard: JsonRecord) => boolean,
-    ) {
-      yield* send(record);
-      const deadline = (yield* clockS) + STEP_LIMIT;
-      while ((yield* clockS) < deadline) {
-        const answer = yield* receive(0.5);
-        if (answer !== null && answers(answer)) return answer;
-      }
-      return yield* userError(`${name} did not answer ${JSON.stringify(record)}`);
-    }),
-    closeStdin: Queue.end(written),
-    exited: handle.exitStatus.pipe(Effect.ignore),
-    terminate: handle.kill({ forceKillAfter: "10 seconds" }).pipe(Effect.ignore),
-  };
-});
-
-const resolvePath = (target: string): string => {
-  const tail: Array<string> = [];
-  let cur = path.resolve(target);
-  while (!fsSync.existsSync(cur)) {
-    tail.unshift(path.basename(cur));
-    cur = path.dirname(cur);
-  }
-  return path.join(fsSync.realpathSync(cur), ...tail);
-};
-
-const isUnder = (target: string, root: string): boolean =>
-  `${resolvePath(target)}${path.sep}`.startsWith(`${resolvePath(root)}${path.sep}`);
-
-/** Parse `ps axeww -o pid=,args=` output for processes whose env `HOME`/`XDG_STATE_HOME` lies under `root`. */
-export const leftRunningPidsFromPs = (psOutput: string, root: string) =>
-  psOutput.split("\n").flatMap((line) => {
-    const [, pid, command, rest] = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line) ?? [];
-    if (pid === undefined) return [];
-    // Ignore `-e HOME=<root>` / `-e XDG_STATE_HOME=<root>` passed on a command
-    // line (e.g. the shared `tmux` server's `new-session -e HOME=...` args).
-    const homes = rest!.matchAll(/(?<!(?:^|\s)-e)\s(?:HOME|XDG_STATE_HOME)=(\S+)/g);
-    return [...homes].some(([, home]) => isUnder(home!, root))
-      ? [{ pid: Number(pid), name: path.basename(command!) }]
-      : [];
-  });
-
-const leftRunningPidsFromProc = (root: string) =>
-  fsSync.readdirSync("/proc").flatMap((entry) => {
-    if (!/^\d+$/.test(entry)) return [];
-    try {
-      const environ = fsSync.readFileSync(`/proc/${entry}/environ`, "utf8");
-      const homes = environ
-        .split("\0")
-        .flatMap((line) => /^(?:HOME|XDG_STATE_HOME)=(.+)$/s.exec(line)?.[1] ?? []);
-      if (!homes.some((home) => isUnder(home, root))) return [];
-      const name = fsSync.readFileSync(`/proc/${entry}/comm`, "utf8").trim();
-      return [{ pid: Number(entry), name }];
-    } catch {
-      return []; // It exited, or belongs to another user.
-    }
-  });
-
-/** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
-export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
-  root: string,
-) {
-  const found =
-    process.platform === "linux"
-      ? leftRunningPidsFromProc(root)
-      : leftRunningPidsFromPs(
-          (yield* runProcess("ps", ["axeww", "-o", "pid=,args="])).stdout,
-          root,
-        );
-  const signalled = found.filter(
-    ({ pid }) => pid !== process.pid && sendSignal(pid, "SIGTERM"),
-  );
-  yield* holdsWithin(
-    Effect.sync(() => !signalled.some(({ pid }) => sendSignal(pid, 0))),
-    10,
-    Effect.sleep("100 millis"),
-  );
-  for (const { pid } of signalled) sendSignal(pid, "SIGKILL");
-  return signalled.map(({ pid, name }) => `${name} (pid ${pid})`);
-});
-
 /** Post `step`'s comment (`COMMENTS`), or `text` on the page as a whole. */
 export const postComment = (client: PageClient, step: string, text?: string) => {
   const [section, words] = COMMENTS[step] ?? [];
@@ -1058,7 +727,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
       yield* Console.error(`The run's evidence is in ${evidence}`);
     }),
   );
-  yield* prepareReviewPage(paths.state, paths.page);
+  yield* prepareReviewPage(REPO_ROOT, paths.state, paths.page);
 
   return { ...paths, env, leaf } satisfies Isolation;
 });
@@ -1127,8 +796,14 @@ export const makeHttpEnd = (
       ),
     ask: Effect.fnUntraced(function* (marker, profile) {
       profile.started = yield* clockS;
-      profile.eventId = yield* postComment(client, "release", releaseAsk(marker));
-      profile.observe(yield* state, yield* clockS);
+      const id = yield* postComment(client, "release", releaseAsk(marker));
+      profile.eventId = id;
+      const shown = yield* state;
+      yield* checkFlag(
+        shown.events.some((event) => event.id === id),
+        `admitted release comment ${id} missing from state`,
+      );
+      profile.observe(shown, yield* clockS);
       return profile.eventId;
     }),
     opening: Effect.succeed({}),

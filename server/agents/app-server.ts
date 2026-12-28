@@ -255,6 +255,8 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
       stdout: "pipe",
       stderr: "pipe",
       detached: true,
+      // Asked to stop, App Server first waits out a running turn, which may never end.
+      forceKillAfter: Duration.seconds(5),
     }),
   );
 

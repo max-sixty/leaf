@@ -412,10 +412,10 @@ test("the question walk lands on a suggestion the reveal just opened", async ({
   const served = await serve(COLLAPSED_PAGE);
   await openPage(page, served.url);
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-now[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-now[data-lf-in-question]")).toHaveCount(1);
   await page.keyboard.press("q");
   await expect(page.locator("#later")).toHaveAttribute("open", "");
-  await expect(page.locator("#sug-boxes[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-boxes[data-lf-in-question]")).toHaveCount(1);
   await expect(marginBtn(page, "sug-boxes", "accept")).toBeVisible();
 });
 
@@ -641,7 +641,7 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await marginBtn(page, "sug-delete", "accept").click();
   await expect(page.locator("#sug-delete")).toBeHidden();
   const undoBtn = page.getByRole("button", {
-    name: "Undo accepting the suggested change: Check the thermostat every Sunday.",
+    name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
   });
   await expect(undoBtn).toBeVisible();
@@ -672,7 +672,7 @@ test("a deletion decided with pins hidden reveals the pin Undo moved to", async 
   await expect(page.locator("#sug-delete")).toBeFocused();
   await sending(page, "the deletion's acceptance", () => page.keyboard.press("1"));
   const undoBtn = page.getByRole("button", {
-    name: "Undo accepting the suggested change: Check the thermostat every Sunday.",
+    name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
   });
   await expect(undoBtn).toBeFocused();

@@ -2,7 +2,7 @@
   "$data": {
     "contracts": {
       "fleet-answers": {
-        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its `launch` or `end` action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows as the request's second line, and whether it `failed`. Fleet shows a request until its thread is resolved, and as asked until it is answered.",
+        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows on the row of the page or session it is about, or on the request's own, and whether it `failed`. Fleet shows a request until its thread is resolved, and as asked until it is answered.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet answer.ts`, as the fleet package's instructions say, rather than by hand: the script keeps the answers already recorded."
         },
@@ -36,7 +36,7 @@
         }
       },
       "fleet-order": {
-        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
+        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), what the summary says of a session with something waiting on the user (`summary`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason and its summary until what waits on the user there changes.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.ts set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.ts rows` listed them and records what the agent read."
         },
@@ -56,6 +56,10 @@
                     "type": "string"
                   },
                   "why": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "summary": {
                     "type": "string",
                     "pattern": "\\S"
                   },

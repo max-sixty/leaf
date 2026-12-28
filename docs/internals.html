@@ -435,8 +435,8 @@ sequenceDiagram
                 <tr>
                   <th scope="row"><a href="/how-it-works/">How it works</a></th>
                   <td>
-                    Someone new to Leaf who wants to know how it works: a high-level
-                    spec of the internals on this page.
+                    Anyone who wants to know how Leaf works: a high-level spec of the
+                    internals on this page.
                   </td>
                 </tr>
                 <tr>
@@ -611,7 +611,7 @@ leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updat
 leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
-                  registry entry declares <code>awaits</code>, asks the user a
+                  registry entry declares <code>question</code>, asks the user a
                   <em>question</em> with a prompt, typed answer, and lifecycle, which
                   Questions lists; the <code>lf-group</code> the author puts around it
                   supplies the prompt in its <code>label</code>. The log carries the
@@ -2821,8 +2821,8 @@ flowchart TD
     }}
   }
 },
-"awaits": {
-  "value": "choose",
+"question": {
+  "answer": "choose",
   "when": {"settled": [false]},
   "receipt": true
 }
@@ -3142,7 +3142,7 @@ flowchart TD
                 </li>
                 <li>
                   <a href="/extending/#verbs">Registry keys</a>: how a package declares
-                  <code>verbs</code>, <code>awaits</code> and agent-written verbs.
+                  <code>verbs</code>, <code>question</code> and agent-written verbs.
                 </li>
                 <li>
                   <a
@@ -3588,9 +3588,9 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input is not answering, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
+  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
@@ -3680,7 +3680,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">
-                    <th scope="row">Last checked in 20m ago</th>
+                    <th scope="row">Claude went quiet 20m ago</th>
                     <td>
                       The turn that received an update has said nothing for 15 minutes;
                       the agent still takes updates.
@@ -3715,7 +3715,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">
-                    <th scope="row">Page offline — ask Claude for it</th>
+                    <th scope="row">Page offline — ask Claude to bring it back</th>
                     <td>
                       The tab can’t reach the page’s server, because the session ended
                       or the network dropped. The tab keeps its changes and sends them
@@ -3778,7 +3778,7 @@ flowchart TD
                 The user answers a question in the widget or thread that asks it, or on
                 its card in Questions; Leaf adds no control of its own for ending one. A
                 widget’s question is answered when the widget says so
-                (<code>awaits</code>): after a pick, or after Done on a multi-select
+                (<code>question</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
                 words or a reaction such as 👍. The agent ends its own tasks with
                 <code>leaf task status ... done|failed|dropped</code>, settles the
@@ -6584,7 +6584,7 @@ flowchart TD
               <p id="browser-updates-questions">
                 The server computes whether a question is answered from the whole log. A
                 user’s answer changes the widget and its answer in the tabbed view
-                immediately, and a question whose widget declares <code>awaits</code>
+                immediately, and a question whose widget declares <code>question</code>
                 leaves the list in the same press; server state confirms it. Replies to
                 thread questions take effect locally at once. Thread turns also come
                 from the server, with local adjustments for a comment being sent or
@@ -7206,7 +7206,7 @@ flowchart LR
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "awaits": { "value": "decide" },
+    "question": { "answer": "decide" },
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -7247,10 +7247,10 @@ flowchart LR
                   >
                   <lf-note at="12"
                     >The widget asks the user something, where one that only records
-                    would leave <code>awaits</code> out. The question is the heading of
-                    the group around the widget, and it stays in Questions, the user’s
-                    list of everything waiting on them, until it is answered.
-                    <code>value</code> names the verb whose value is the answer, so the
+                    would leave <code>question</code> out. The question is the heading
+                    of the group around the widget, and it stays in Questions, the
+                    user’s list of everything waiting on them, until it is answered.
+                    <code>answer</code> names the verb whose value is the answer, so the
                     question is answered once <code>decide</code> has one. Leaf then
                     delivers that answer to the agent.</lf-note
                   >
@@ -7477,7 +7477,7 @@ export default defineWidget("lf-verdict", Verdict);
                   <tr id="form-declaration">
                     <th scope="row">Server-known schema &amp; questions</th>
                     <td>Registry declaration key</td>
-                    <td><code class="nowrap">awaits</code></td>
+                    <td><code class="nowrap">question</code></td>
                   </tr>
                   <tr id="form-protocol">
                     <th scope="row">Runtime state, actions, keys &amp; parts</th>

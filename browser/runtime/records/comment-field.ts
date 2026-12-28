@@ -832,7 +832,13 @@ const AttachEditor = Mount.makeStream(
               else editor.value = text;
             };
             yield* Effect.acquireRelease(
-              Effect.sync(() => registry.subscribe(reading, (now) => follow(now))),
+              Effect.sync(() =>
+                registry.subscribe(reading, (now) => {
+                  // Words sent over the owner's stand until the view says what the owner's
+                  // are now, since those it said last are the ones these replace.
+                  if (!now?.sending || !current.blank.text) follow(now);
+                }),
+              ),
               (stop) => Effect.sync(stop),
             );
             // The box stood holding what its draft held, which were the user's words.
@@ -1585,12 +1591,13 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
 /** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
  *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
  *  names no draft of its own (widget-api.js), and a send of a box holding only space
- *  says it holds nothing. */
+ *  says it holds nothing. It wears a comment box's border and ring, which
+ *  `framed: false` leaves to a box the package draws round it. */
 export const WidgetField = <M>(
   h: Html.H<M>,
   {
     key,
-    props: { widget, verb, unit, ...props },
+    props: { widget, verb, unit, framed = true, ...props },
     onEmit,
   }: {
     key: string;
@@ -1599,6 +1606,7 @@ export const WidgetField = <M>(
         widget: string;
         verb: string;
         unit?: string;
+        framed?: boolean;
       };
     onEmit: {
       Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
@@ -1611,7 +1619,13 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb, unit);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
+    props: {
+      ...props,
+      draft,
+      content: "text",
+      ring: framed ? "box" : "surface",
+      shelf: "under",
+    },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

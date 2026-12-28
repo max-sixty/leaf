@@ -467,7 +467,7 @@ export const responseOffer = (get          ) => ({
  *  `get`: none where the page shows no keys, as on a touchscreen. */
 export const commentKeys = (get          ) => {
   if (!advertisesKeys(get)) return [];
-  return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
+  return keyReading(get).reading.bindings.flatMap(({ binding, to }) =>
     to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
   );
 };
@@ -888,7 +888,7 @@ const make = Effect.gen(function* () {
     // The thread the send starts is its acknowledgement. The hold says what its press did
     // beyond sending, and names the comment too, since it is the later write to the live
     // region and would otherwise be all a listener heard.
-    if (holds) notifications.notice("Held until resolved");
+    if (holds) notifications.notice("On hold until the thread is resolved");
     // A later draft or selection keeps its focus. The accepted comment still belongs in an
     // open panel, including when revealing it must widen the panel's filter.
     const available = () =>

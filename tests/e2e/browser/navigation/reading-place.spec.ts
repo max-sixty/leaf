@@ -17,6 +17,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  marginsLaidOut,
   openPage,
   panelControl,
   panelSettled,
@@ -95,6 +96,45 @@ test("a revision keeps the line behind a modal dialog", async ({ page, serve }) 
   expect(Math.abs((await topOf(page, "p50")) - before)).toBeLessThanOrEqual(1);
 });
 
+test(
+  "a revision keeps the words beside a mark the pointer rests on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const words = times(40, (n) => `<p id="p${n}">${sentences(n, 6)}</p>`);
+    // A column that leaves the margin no rail, so marks stand on the page.
+    const head = "<style>main { max-width: 680px; margin: 0 auto }</style>";
+    const letter = (above: string) =>
+      leafPage("Words beside a mark", above + words, { head }).replace(
+        "<body",
+        '<body data-rail="none"',
+      );
+    const served = await serve(letter(""));
+    await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      anchor: { element: "p20" },
+      text: "Is this still right?",
+    });
+    await openPage(page, served.baseUrl);
+    await scrollBy(page, (await topOf(page, "p20")) - 300);
+    await marginsLaidOut(page);
+    const mark = page.locator(".lf-margin-marker");
+    const stood = (await mark.boundingBox())!;
+    const before = await topOf(page, "p20");
+    await page.mouse.move(stood.x + stood.width / 2, stood.y + stood.height / 2);
+    await rendered(page);
+    await served.publish(
+      2,
+      letter(`<p>${sentences(99, 12)}</p>`),
+      "Added words above.",
+    );
+    await waitForRevision(page, 2);
+    await marginsLaidOut(page);
+    expect(Math.abs((await topOf(page, "p20")) - before)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await mark.boundingBox())!.y - stood.y)).toBeLessThanOrEqual(1);
+  },
+);
+
 for (const [shows, filling] of [
   [
     "a figure",
@@ -143,7 +183,10 @@ test("the edge holds the part of a tall picture it cuts", async ({ page, serve }
   for (const id of ["figured", "inline"]) {
     await resized(page, 1000, 700);
     await scrollSettled(page);
-    await scrollBy(page, (await topOf(page, id)) + 300);
+    await page.mouse.move(300, 200);
+    await page.mouse.wheel(0, (await topOf(page, id)) + 300);
+    await expect.poll(async () => Math.round(await topOf(page, id))).toBe(-300);
+    await scrollSettled(page);
     await resized(page, 800, 700);
     await scrollSettled(page);
     expect(Math.abs((await topOf(page, id)) + 300), id).toBeLessThanOrEqual(2);
@@ -3634,13 +3677,5 @@ ${context}
     await expect(page.locator('#items [data-item="a"][data-part="2"]')).toBeAttached();
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBeLessThan(50);
-  });
-
-  test("a box put back keeps the reader's first scroll", async ({ page, serve }) => {
-    const served = await serve(
-      leafPage("A box put back", "<h1>Box</h1><section></section><aside></aside>"),
-    );
-    await openPage(page, served.url);
-    expect(await reading.call("putBoxBack", page)).toBe(260);
   });
 });

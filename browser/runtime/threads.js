@@ -54,7 +54,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {               } from "./base/state-atom.js";
 import { countedKind, KINDS } from "./base/contribution-model.js";
-import { drawingWidget } from "./base/widget-roots.js";
+import { widgetAt } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
 import {
   ComposeThread,
@@ -484,7 +484,7 @@ const PrimaryReaderMount = Mount.makeStream(
   )                                                                              =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const owner = drawingWidget(node);
+        const owner = widgetAt(node);
         if (!owner) return;
         const widget = owner.id;
         const threads = getService(ThreadActions, owner.ownerDocument);

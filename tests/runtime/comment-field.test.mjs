@@ -41,8 +41,8 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 // The keys that run `command` where the user is now, as the keyboard drawn beside a box
 // reads them (`keyed`).
 const keysOf = (command) =>
-  (keyReading(readAtom)?.reading.bindings ?? [])
-    .filter(({ to }) => to.command === command)
+  keyReading(readAtom)
+    .reading.bindings.filter(({ to }) => to.command === command)
     .map(({ binding }) => binding);
 
 // A box writing `draft`, holding `words`, as an owner draws it, beside the keyboard where
@@ -275,6 +275,8 @@ test("boxes drawn and taken away leave no mounted registry nodes behind", async 
   const warm = box(t, draft);
   await drawn();
   warm.remove();
+  // The registry drops a node the task after its last reader goes.
+  await drawn();
   await drawn();
   const baseline = documentRuntime.registry.getNodes().size;
   for (let i = 0; i < 5; i += 1) {
@@ -282,6 +284,7 @@ test("boxes drawn and taken away leave no mounted registry nodes behind", async 
     await drawn();
     field.remove();
   }
+  await drawn();
   await drawn();
   assert.equal(documentRuntime.registry.getNodes().size, baseline);
 });

@@ -78,7 +78,8 @@ import {
 import { type CapturedPageSnapshot, capturePageSnapshot } from "./snapshot";
 import { cmdInit, refuseAsInit } from "./vendoring";
 
-const PIN_VARIABLE = "LEAF_RENDER_VIEWPORT";
+/** `fixed` holds a render check to its own desktop window, whatever the user's is. */
+export const RENDER_VIEWPORT_VAR = "LEAF_RENDER_VIEWPORT";
 
 interface DesktopReading {
   readonly width: number;
@@ -87,7 +88,7 @@ interface DesktopReading {
 }
 
 const isPinnedViewport: Effect.Effect<boolean, RefusedError> = Config.option(
-  Config.String(PIN_VARIABLE),
+  Config.String(RENDER_VIEWPORT_VAR),
 ).pipe(
   Effect.orElseSucceed(() => Option.none<string>()),
   Effect.flatMap((opt) => {
@@ -95,7 +96,7 @@ const isPinnedViewport: Effect.Effect<boolean, RefusedError> = Config.option(
     if (opt.value === "fixed") return Effect.succeed(true);
     return Effect.fail(
       new RefusedError({
-        reason: `${PIN_VARIABLE} takes only 'fixed', not ${JSON.stringify(opt.value)}`,
+        reason: `${RENDER_VIEWPORT_VAR} takes only 'fixed', not ${JSON.stringify(opt.value)}`,
       }),
     );
   }),
@@ -112,7 +113,7 @@ export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* 
     return {
       width: RENDER_VIEWPORT.width,
       height: RENDER_VIEWPORT.height,
-      from: `fixed, pinned by ${PIN_VARIABLE}`,
+      from: `fixed, pinned by ${RENDER_VIEWPORT_VAR}`,
     };
   }
   const reader = yield* readReader(pageDir);
@@ -815,7 +816,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             for (const ref of [...doc.authoring.mediaRefs].sort()) {
               if (!SERVED_MEDIA_RE.test(ref)) {
                 return yield* new RefusedError({
-                  reason: `${ref} isn't a media name a page serves`,
+                  reason: `${ref} isn't a media name a page serves; write a path \`leaf page media\` prints, such as /media/0f2c91a4b7de3105.png`,
                 });
               }
               const target = pathService.join(tmpPage, ref.slice(1));

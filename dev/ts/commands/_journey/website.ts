@@ -1,7 +1,6 @@
 /**
- * Browser end (`BrowserEnd`), Playwright startup/presentation probes, website
- * targets (`website-adapter`, `website-worker`, and remote origins), and
- * isolated harness homes.
+ * Browser end (`BrowserEnd`), Playwright startup/presentation probes, and website
+ * targets (`website-adapter`, `website-worker`, and remote origins).
  *
  * Website targets run the single `release` step in Chromium against the triage
  * board and verify:
@@ -20,7 +19,6 @@ import * as path from "node:path";
 import * as zlib from "node:zlib";
 import {
   Clock,
-  Config,
   Console,
   Duration,
   Effect,
@@ -32,7 +30,6 @@ import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { parse as parseToml } from "smol-toml";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
 import {
   type EventRecord,
@@ -50,9 +47,24 @@ import {
 import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
 import { copyWorkingTree } from "../../lib/arms.ts";
 import { unfoldRow, waitUntilReady, WINDOWS } from "../../lib/browser.ts";
-import { asUserError, evidenceDirectory, tryAsync, userError } from "../../lib/cli.ts";
+import { evidenceDirectory } from "../../lib/cli.ts";
+import {
+  asUserError,
+  checkFlag,
+  requireValue,
+  tryAsync,
+  userError,
+} from "../../lib/errors.ts";
 import { recordRunContext } from "../../lib/fixtures.ts";
-import { makePageClient, type PageStateSnapshot } from "../../lib/page-client.ts";
+import { clockS, holdsWithin, type JsonRecord } from "../../lib/harnesses/child.ts";
+import { codexHome, installCodexPlugin } from "../../lib/harnesses/sandbox.ts";
+import {
+  answered,
+  makePageClient,
+  type PageStateSnapshot,
+  readState,
+  sentGesture,
+} from "../../lib/page-client.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -68,38 +80,36 @@ import {
 import {
   AgentProfile,
   agentProfile,
-  asRecord,
   type BrowserSession,
-  checkFlag,
   checkoutVersion,
   cleanEnv,
-  clockS,
   COMMENTS,
-  holdsWithin,
   inputRows,
   type Isolation,
   type JourneyServices,
-  type JsonRecord,
   localRows,
   makeHttpEnd,
   makeUser,
   namesRelease,
   readPageEvents,
   releaseAsk,
-  requireValue,
   type Terminal,
   type UserEnd,
   VISIBLE_MESSAGE_PATIENCE,
   VISIBLE_REPLY_PATIENCE,
 } from "./shared.ts";
 
+export { codexHome, installCodexPlugin };
+
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
 const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "website.js");
 const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
-const WRANGLER_SERVER = path.join(REPO_ROOT, "dev", "leaf_dev", "wrangler_server.mjs");
-
-const STATE_RESET_RETRIES = 5;
-const ADMISSION_LIMIT_S = 120;
+export const WRANGLER_SERVER = path.join(
+  REPO_ROOT,
+  "dev",
+  "leaf_dev",
+  "wrangler_server.mjs",
+);
 
 // ============================================================================
 // Playwright browser & startup helpers
@@ -173,37 +183,6 @@ export async function loadPresented(
   }
   await awaitPresentation(page, url, failures);
   return [failures, response];
-}
-
-interface SimpleApiResponse {
-  ok(): boolean;
-  status(): number;
-  headers(): Record<string, string>;
-  text(): Promise<string>;
-  json(): Promise<unknown>;
-}
-
-export async function answered<R extends SimpleApiResponse>(
-  response: R,
-  url: string,
-): Promise<R> {
-  if (!response.ok()) {
-    const body = (await response.text()).trim().slice(0, 400);
-    throw userError(`${url} returned ${response.status()}: ${body}`);
-  }
-  return response;
-}
-
-export async function readState(
-  request: Playwright.APIRequestContext,
-  url: string,
-  headers?: Readonly<Record<string, string>>,
-): Promise<Playwright.APIResponse> {
-  const res = await request.get(url, {
-    ...(headers ? { headers: { ...headers } } : {}),
-    maxRetries: STATE_RESET_RETRIES,
-  });
-  return answered(res, url);
 }
 
 const DELIVERY_HEADERS = new Set([
@@ -327,51 +306,23 @@ const sendWritten = Effect.fn("journey.sendWritten")(function* (
 ) {
   const { page, stateUrl, headers } = session;
   profile.started = yield* clockS;
-  let refusal: Playwright.Response | null = null;
-  const attempt = yield* tryAsync(async () => {
-    await box.focus();
-    profile.visibleReplyStartedMs = await page.evaluate<number>(clockExpr);
-    const [request] = await Promise.all([
-      page.waitForRequest(
-        (req) =>
-          req.method() === "POST" &&
-          new URL(req.url()).pathname.endsWith("/api/event") &&
-          asRecord(req.postDataJSON())["attempt"] !== undefined,
-      ),
-      box.press("ControlOrMeta+Enter"),
-    ]);
-    // The page may cancel its POST once the state shows the event.
-    void request.response().then(
-      (response) => {
-        if (response?.ok() === false) refusal = response;
+  const found = yield* tryAsync(() =>
+    sentGesture(
+      page,
+      stateUrl,
+      async () => {
+        await box.focus();
+        profile.visibleReplyStartedMs = await page.evaluate<number>(clockExpr);
+        await box.press("ControlOrMeta+Enter");
       },
-      () => undefined,
-    );
-    return asRecord(request.postDataJSON())["attempt"];
-  });
-  const lookForComment = tryAsync(async () => {
-    const read = await readState(page.context().request, stateUrl, headers);
-    const state = (await read.json()) as PageStateSnapshot;
-    const comment = state.events.find((event) => event.attempt === attempt);
-    if (comment !== undefined) return { comment, state, headers: read.headers() };
-    if (refusal !== null) await answered(refusal, stateUrl);
-    return undefined;
-  });
-  let admitted: Effect.Success<typeof lookForComment>;
-  yield* holdsWithin(
-    lookForComment.pipe(Effect.map((found) => (admitted = found) !== undefined)),
-    ADMISSION_LIMIT_S,
-    Effect.sleep("250 millis"),
-  );
-  const found = yield* requireValue(
-    admitted,
-    `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
+      headers,
+    ),
   );
   const now = yield* clockS;
   profile.reference = found.headers["leaf-session-reference"] ?? null;
   profile.acknowledged.push(now - profile.started);
   profile.observe(found.state, now);
-  profile.eventId = found.comment.id;
+  profile.eventId = found.event.id;
   if (session.afterPost !== null) yield* session.afterPost(profile.eventId);
   return profile.eventId;
 });
@@ -637,131 +588,6 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
   );
   yield* terminal.passed(user, "setup");
   return user;
-});
-
-// ============================================================================
-// Isolated harness homes (Claude Code, Codex, Pi)
-// ============================================================================
-
-/** The user's own home for a harness: `variable`'s, or `directory` in their account. */
-const hostHome = (variable: string, directory: string): Effect.Effect<string> =>
-  Config.String(variable).pipe(
-    Config.withDefault(""),
-    Effect.orElseSucceed(() => ""),
-    Effect.map((configured) => configured || path.join(accountHomeDir(), directory)),
-  );
-
-export const claudeHome = Effect.fn("journey.claudeHome")(function* (homePath: string) {
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const keychains = path.join("Library", "Keychains");
-  if (fsSync.existsSync(path.join(accountHomeDir(), keychains))) {
-    fsSync.mkdirSync(path.join(homePath, "Library"));
-    fsSync.symlinkSync(
-      path.join(accountHomeDir(), keychains),
-      path.join(homePath, keychains),
-    );
-  }
-  const claudeDir = path.join(homePath, ".claude");
-  fsSync.mkdirSync(claudeDir);
-  fsSync.writeFileSync(
-    path.join(claudeDir, "settings.json"),
-    '{"crossSessionInbound": "accept"}',
-  );
-  const host = yield* hostHome("CLAUDE_CONFIG_DIR", ".claude");
-  const credentials = path.join(host, ".credentials.json");
-  if (fsSync.existsSync(credentials)) {
-    fsSync.copyFileSync(credentials, path.join(claudeDir, ".credentials.json"));
-  }
-  return homePath;
-});
-
-export const claudeEnvironment = (
-  home: string,
-  extra: Readonly<Record<string, string | undefined>> = {},
-): Record<string, string> =>
-  cleanEnv({
-    HOME: home,
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-    CLAUDE_CONFIG_DIR: undefined,
-    ...extra,
-  });
-
-export const codexHome = Effect.fn("journey.codexHome")(function* (
-  homePath: string,
-  config = "",
-) {
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const authPath = path.join(yield* hostHome("CODEX_HOME", ".codex"), "auth.json");
-  if (fsSync.existsSync(authPath)) {
-    fsSync.symlinkSync(fsSync.realpathSync(authPath), path.join(homePath, "auth.json"));
-  }
-  fsSync.writeFileSync(path.join(homePath, "config.toml"), config);
-  return homePath;
-});
-
-export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(function* (
-  codexExe: string,
-  payload: string,
-  cwd: string,
-  env: Readonly<Record<string, string>>,
-  logPath: string,
-) {
-  const runLogged = Effect.fnUntraced(function* (
-    command: string,
-    ...args: ReadonlyArray<string>
-  ) {
-    const { stdout, stderr, exitCode } = yield* runProcess(command, args, { cwd, env });
-    fsSync.appendFileSync(logPath, stdout + stderr);
-    yield* checkFlag(
-      exitCode === 0,
-      `${command} ${args.join(" ")} exited ${exitCode}:\n${stdout}${stderr}`,
-    );
-    return stdout;
-  });
-
-  yield* runLogged(codexExe, "plugin", "marketplace", "add", payload, "--json");
-  const added = yield* runLogged(codexExe, "plugin", "add", "leaf@leaf", "--json");
-  const { installedPath } = JSON.parse(added) as {
-    readonly installedPath: string;
-  };
-  yield* runLogged(path.join(installedPath, "bin", "leaf"), "--root");
-  return installedPath;
-});
-
-export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
-  const authPath = path.join(yield* hostHome("CODEX_HOME", ".codex"), "auth.json");
-  const tokens = (
-    JSON.parse(fsSync.readFileSync(authPath, "utf8")) as {
-      readonly tokens: {
-        readonly access_token: string;
-        readonly account_id: string;
-      };
-    }
-  ).tokens;
-  const payloadB64 = tokens.access_token.split(".")[1] ?? "";
-  const claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
-    readonly exp: number;
-  };
-  if (claims.exp - (yield* clockS) < 3600) {
-    return yield* userError(
-      "The Codex login expires within the hour; run `codex` once to refresh it.",
-    );
-  }
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  fsSync.writeFileSync(
-    path.join(homePath, "auth.json"),
-    JSON.stringify({
-      "openai-codex": {
-        type: "oauth",
-        access: tokens.access_token,
-        refresh: "",
-        expires: claims.exp * 1000,
-        accountId: tokens.account_id,
-      },
-    }),
-    { mode: 0o600 },
-  );
-  return homePath;
 });
 
 // ============================================================================

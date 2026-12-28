@@ -142,9 +142,6 @@
   ::part(lf-preview-face) {
     border: 1px solid CanvasText;
   }
-  .lf-preview-detail {
-    color: inherit;
-  }
 }
 @media print {
   .lf-preview,

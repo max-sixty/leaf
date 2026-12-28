@@ -156,7 +156,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
 // theirs. The choice is the thread's, so the thread's next card shows the fold as the
 // user left it.
 test("a fold the user opens or closes stays as they left it, and a find or a rewrite inside opens it", async () => {
-  const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+  const { openRewriteAt } = await import("/runtime/records/thread/message-edit.js");
   pagePart("card-folds");
   const said = (id, seq, author, text) => ({
     id,
@@ -213,7 +213,11 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     toggle().click();
     await turns();
     assert.equal(open(), false);
-    void openMessageEditIn(card.host, "f3");
+    void openRewriteAt(
+      card.host.querySelector('[data-lf-message="f3"]'),
+      "f3",
+      thread.key,
+    );
     await turns();
     assert.equal(open(), true, "a rewrite of a covered message opens its fold");
   } finally {
@@ -311,7 +315,7 @@ const previewThread = (id, attempt = id) => ({
 // Delete and stays live, among the message's head controls after Discard, rather than
 // Save drawn live and doing nothing.
 test("a rewrite's Save shares the message's head with Discard, and turns to Delete once emptied", async () => {
-  const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+  const { openRewriteAt } = await import("/runtime/records/thread/message-edit.js");
   const { type } = await import("./comment-fields.mjs");
   pagePart("card-rewrite");
   const [thread] = serveThreads("card-rewrite", [
@@ -320,7 +324,11 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   const card = mountCard(thread.key, cardCommands);
   try {
     await turns();
-    void openMessageEditIn(card.host, "rewritten");
+    void openRewriteAt(
+      card.host.querySelector('[data-lf-message="rewritten"]'),
+      "rewritten",
+      thread.key,
+    );
     await turns();
     const actions = card.host.querySelector(".lf-msg-edit-actions");
     const editor = card.host.querySelector(".lf-msg-editor leaf-text");

@@ -1,5 +1,5 @@
 /* The update of `ThreadMessage` as a story (`Story`, effect/ui/testing): its rewrite
-   commands and the fold opening a covered rewrite asks for. The folds a thread's
+   commands and the fold a find asks to open. The folds a thread's
    transcript keeps are the thread's (transcript.js, `foldsAtom`), which
    thread-card.test.mjs drives on a drawn card. */
 import assert from "node:assert/strict";
@@ -20,14 +20,14 @@ const commands = {
   edit: {
     land: () => {},
     saved: () => {},
-    previous: () => null,
-    opening: () => {},
+    previous: () => {},
+    walk: () => {},
     reveal: () => {},
   },
   showTask: () => {},
 };
 
-test("ThreadMessage runs OpenRewrite, CloseAndLandRewrite, and emits fold openings for covered edits", () =>
+test("ThreadMessage opens its rewrite in its own drawing, and closes it", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(ThreadMessage, {
       message: {
@@ -42,22 +42,21 @@ test("ThreadMessage runs OpenRewrite, CloseAndLandRewrite, and emits fold openin
       folded: true,
       arrived: false,
       news: null,
-      asked: null,
+      copying: { scope: "card.messages", of: "t1", at: "card", latest: true },
       keys: null,
       commands,
     });
-    s.send({ _tag: "RequestedEdit", walked: true }).emitted({
-      _tag: "OpenedCoveredRewrite",
-      summary: "s1",
-    });
-    assert.deepEqual(s.model.entering, { walked: true });
+    s.send({ _tag: "RequestedEdit" });
     assert.deepEqual(
-      s.pending.map(({ command }) => [command.name, command.args.id]),
-      [["ThreadMessage.OpenRewrite", "m1"]],
+      s.pending.map(({ command }) => [command.name, command.args]),
+      [
+        [
+          "ThreadMessage.OpenRewrite",
+          { id: "m1", drawing: "card.messages", thread: "t1" },
+        ],
+      ],
     );
     s.resolve(OpenRewrite, Component.noop);
-    s.send({ _tag: "EnteredEdit" });
-    assert.equal(s.model.entering, null);
 
     s.send({ _tag: "ClosedEdit", discard: true, fallbackLand: true });
     assert.deepEqual(

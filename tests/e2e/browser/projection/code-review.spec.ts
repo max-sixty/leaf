@@ -547,7 +547,7 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
       await expect(target).toBeFocused();
       await expect(target).toBeInViewport();
       await expect(page.locator(".lf-live")).toHaveText(
-        `Opened ${exactText} in the exact patch`,
+        `Opened ${exactText}.`,
       );
     }
   }
@@ -706,7 +706,7 @@ test("call locations link only into lines the patch holds, including compared an
       await page.locator(`#calls-${id}`).getByRole("link", { name: target }).click();
       await expect(page.locator(`#patch-${id} :focus`)).toHaveCount(1);
       await expect(page.locator(".lf-live")).toHaveText(
-        `Opened ${target} in the exact patch`,
+        `Opened ${target}.`,
       );
     }
   });
@@ -866,7 +866,7 @@ test("diff coordinates separate durable identity from source navigation and over
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport();
     await expect(page.locator(".lf-live")).toHaveText(
-      `Opened ${location} in the exact patch`,
+      `Opened ${location}.`,
     );
   }
 
@@ -1836,7 +1836,7 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
   await hideHolder();
   await page.locator("#calls .lf-call-location").last().click();
   await expect(page.locator(".lf-live")).toHaveText(
-    "Opened app.py:2 in the exact patch",
+    "Opened app.py:2.",
   );
   const rebuilt = page.locator(
     "lf-diff [data-lf-datum-label='app.py · new line 2'][data-rebuilt]",
@@ -1847,7 +1847,7 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
   await hideHolder();
   await page.locator("#calls .lf-call-location").last().click();
   await expect(page.locator(".lf-live")).toHaveText(
-    "app.py:2 is not present in the exact patch",
+    "app.py:2 is not in the patch.",
   );
 });
 
@@ -2060,7 +2060,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   );
   await expect(context).toBeInViewport();
   await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:38 in the exact patch",
+    "Opened gateway/limits.py:38.",
   );
   await expect(context).toBeFocused();
   await summary.click();
@@ -2076,7 +2076,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   );
   await expect(added).toBeInViewport();
   await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:40 in the exact patch",
+    "Opened gateway/limits.py:40.",
   );
   await expect(added).toBeFocused();
   expect(await page.evaluate(() => history.length)).toBe(entries + 2);
@@ -2090,7 +2090,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   await rootLocation.click();
   await expect(context).toBeInViewport();
   await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:38 in the exact patch",
+    "Opened gateway/limits.py:38.",
   );
 
   // Native tab order exposes source navigation even with the call tree closed.
@@ -2148,7 +2148,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   await rootLocation.click();
   await expect(shifted).toBeInViewport();
   await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:102 in the exact patch",
+    "Opened gateway/limits.py:102.",
   );
 
   await resized(page, 390, 900);

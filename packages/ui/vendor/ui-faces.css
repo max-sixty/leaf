@@ -513,14 +513,6 @@ caption {
   padding-inline-end: var(--lf-more-fade, 24px);
 }
 
-/* The marks of a row or a cell stand inside its own box so the scrolling table never
- * clips an outward ring on its edges. */
-tr,
-th,
-td {
-  --lf-ring-at: var(--lf-focus-ring-inset);
-}
-
 blockquote {
   margin: 18px 0;
   padding: 2px var(--lf-quote-inset);

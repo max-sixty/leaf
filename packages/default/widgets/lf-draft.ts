@@ -684,22 +684,24 @@ export function joined(was: string, own: string, now: string) {
 }
 
 // The open box, and what Save sends from it: the words it shows (`own`), joined with what
-// changed in the saved words since those the edit began from. `unmerged` lists each of the
-// agent's changes that leaves out, now or in the save the edit went on from.
+// changed in the saved words since those the edit began from. `unmerged` lists once each
+// of the agent's changes left out now, by the saved words, or by those the edit began from.
 const BOX = { id: Schema.String, fresh: Began, began: Began };
-const readBox = ({ over: saved }: Began, began: Began) =>
+const readBox = (fresh: Began, began: Began) =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+    const saved = fresh.over;
     const own = Option.getOrNull(yield* refs.lookup(EditorRef))?.value ?? saved;
     const save = joined(began.over, own, saved);
+    const left = [fresh, began, save].flatMap(({ unmerged = [] }) => unmerged);
     return {
       host,
       own,
       saved,
       focused: Boolean(host?.contains(document.activeElement)),
       text: save.text,
-      unmerged: [...(began.unmerged ?? []), ...save.unmerged],
+      unmerged: [...new Map(left.map((one) => [JSON.stringify(one), one])).values()],
     };
   });
 

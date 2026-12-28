@@ -2927,6 +2927,29 @@ for (const [label, again] of [
     expect(said).toContain("Bring a hat.");
   });
 
+test("a box open under another device's save lists what that save left out", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage(COAT));
+  await openPage(page, served.baseUrl);
+  const other = await openPage(await browser.newPage(), served.baseUrl);
+  await writeField(await openEdit(page, "email"), COAT.replace("nine", "noon"));
+  await heardDraft(other, "widget:edit:email", COAT.replace("nine", "noon"));
+  await openEdit(other, "email");
+  await served.publish(2, emailPage(AGENTS), "Ten, and a hat");
+  await waitForRevision(page, 2);
+  await waitForRevision(other, 2);
+  await saveLetter(page);
+  await expect(other.locator("#email .lf-draft-body")).toContainText("noon");
+  await other.keyboard.type(" Ask Mel.");
+  await saveLetter(other);
+  const said = JSON.stringify((await leftOut(served)).at(-1));
+  expect(said).toContain("We meet at ten.");
+  expect(said).toContain("Bring a hat.");
+});
+
 for (const [label, act, saved] of [
   ["save", (page: Page) => pressDraftControl(page, "save", "email"), "Open Tuesday."],
   ["a click away", (page: Page) => page.locator("h1").click(), "Open Tuesday."],

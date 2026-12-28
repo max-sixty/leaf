@@ -11,18 +11,18 @@ A red run on `main` affects whoever pulls next, so treat it as live
 `pnpm run check`).
 
 - **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every three
-  hours. `ci`'s daily run executes every one of its tests plus `journeys`, `nightly`,
+  hours. `ci`'s daily run executes every one of its tests plus `journeys`,
   `test-macos`, `test-firefox`, and `dev-tests`. When both reports need diagnosis,
   `main-suite`'s owns the failures it shows; the daily report diagnoses only the rest,
   linking the other report and its causes. A `test-firefox` failure reproduces with
-  `--browser firefox` on its node id.
+  `--project=smoke-firefox`, `browser-firefox` or `journeys-firefox` on its spec.
 - **Cancellation vs timeout.** A `test` job that held a runner and still ended cancelled
   hit its timeout and is a failure. One with `runner_id` 0 was replaced while it waited.
-- **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
-  browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
-  them under each artifact's `screens/`). A failing Playwright test has a folder of its
-  own under `playwright/`, with its trace, a screenshot and each served page's log.
-  `nightly`-tier tests run only on the daily schedule (`gh run list -w ci -e schedule`).
+- **Artifacts.** Each `ci` run uploads `playwright-results.json` and, except on a pull
+  request, `server-results.json` (`gh run download <run> -p 'pytest-results-*'`). A
+  failing Playwright test has a folder of its own under `playwright/`, with its trace, a
+  screenshot and each served page's log. `journeys` tests run only on the daily schedule
+  (`gh run list -w ci -e schedule`), a dispatch, or a pull request that edits them.
 
 ## Choosing the right repair
 

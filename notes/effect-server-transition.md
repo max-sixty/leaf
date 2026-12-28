@@ -220,8 +220,6 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 - **Sandbox bridge and `NO_PROXY`:** Never set `NO_PROXY=localhost,127.0.0.1` in
   `bin/leaf`; Claude Code's sandbox bridge must tunnel loopback over `HTTP_PROXY`
   `CONNECT` instead.
-- **`tests/in_page/*.py` generated Python caller stubs:** Delete with the last Python
-  journeys; TypeScript specs call the same modules through `inPage<typeof Mod>`.
 - **Bun 1.4.5 macOS file watch FSEvents exhaustion:** Bun 1.4.5 moved `fs.watch(file)`
   onto FSEvents, which can exhaust on loaded Macs and fall back to the 1-second tick.
   Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
@@ -256,14 +254,12 @@ one-time verification rather than a standing CI test in `test:server`.
   `server/vendor/tsconfig.json`, Option A2; no committed first-party bundle).
 - `worker/server/` and `worker/Dockerfile` run the hosted website container on Bun,
   replacing `worker/leaf_website/`.
-- `tests/process/`, standalone `tests/model/` tests (`test_site.py`,
-  `test_playwright_trace_import.py`), and non-browser `tests/journeys/` run on Node /
-  Bun Vitest; `tests/smoke/` runs on Playwright (`--project=smoke`, unconditionally on
-  pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
-  `tests/browser/` and `tests/journeys/` are retired; non-browser CLI fixture and
-  package-quality sweeps run in `dev/ts/lib/product-sweeps.test.ts`
-  (`pnpm run test:dev`, daily `dev-tests`); `leaf-dev suite profile` reads Playwright JSON timing/budget reports alongside pytest
-  JUnit reports.
+- The product's Python test stack is retired: `tests/` holds no Python, and no CI job or
+  merge hook runs pytest on it. Its tests run on Bun, Vitest and Playwright
+  (`tests/AGENTS.md`), and non-browser CLI fixture and package-quality sweeps run in
+  `dev/ts/lib/product-sweeps.test.ts` (`pnpm run test:dev`, daily `dev-tests`). Pytest
+  remains for `dev/tests/`, and `build/in-page-callers.mjs` for the in-page modules
+  `dev/leaf_dev/` calls, until the evals stack is settled.
 - `dev/ts/` replaces Python for every `leaf-dev` command except `setup` and `eval`,
   driving Playwright through plain-promise functions that `tryAsync`
   (`dev/ts/lib/cli.ts`) wraps once at the Effect boundary.
@@ -294,10 +290,9 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### Remaining order
 
-1. **Retire the Python test stack:** no Python journeys remain. Retire
-   `tests/model/test_chrome_contracts.py`, `tests/model/test_suite_source.py`,
-   `tests/conftest.py`'s `LEAF_COMMAND` wiring, `tests/render_harness.py`,
-   `tests/interact_support.py`, and the generated `tests/in_page/*.py` stubs together.
+1. **Remove what only the Python harness used:** `tests/render-check.ts` and the server
+   exports it alone reads, the stdin client branch of `tests/e2e/leaf-host/main.ts`, and
+   the helpers of `dev/leaf_dev/browser.py` nothing calls.
 2. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
    six-hour cap. Linux `test` stays unsharded (`#10576`).
 3. **Unify the readiness driver:** extract one plain-promise driver from

@@ -225,7 +225,6 @@ import {
   RESUME_WRITING,
   resumeWritingPlace,
   saveDraft,
-  takeSending,
   rewriteContext,
   threadDraft,
   undoneDraft,
@@ -484,19 +483,13 @@ const wordsBox = (get          , event           ) => {
   const words = actionWrote(get, event);
   return words && (words.sent || words.wrote.length) ? words.ctx : null;
 };
-// An edit kept in `ctx` and begun from what the undo takes back stays as it is, over what
-// stands `now`. A rewrite begun from one still
-// being sent names it by its pending id.
-function moveEditOver(
-  ctx        ,
-  from                                              ,
-  now                    ,
-) {
+// An edit kept in `ctx` and begun from what the undo takes back, by any name it goes by
+// (`from`), stays as it is, over what stands `now`. A rewrite begun from one still being
+// sent names it by its pending id.
+function moveEditOver(ctx        , from                   , now                    ) {
   const kept = activeDraftRecord(ctx);
   const edit = kept?.payload                                 ;
-  const begun =
-    edit?.over === from.id ||
-    (from.attempt !== undefined && edit?.over === `${PENDING}${from.attempt}`);
+  const begun = from.some((name) => name === edit?.over);
   if (now === undefined || !kept?.text || !begun) return false;
   saveDraft(ctx, kept.text, { ...edit, over: now });
   return true;
@@ -528,12 +521,12 @@ function settleActionWords(
     if (over === null) return giveBackWords(ctx, text);
     // What the action said beside its words goes back beside them.
     const { value: _value, ...beside } = event.detail                           ;
-    if (event.attempt) settleSent(event.attempt);
-    moveEditOver(ctx, { id: text }, over);
     // An edit going on from them may hold them still, and one waiting stands for them.
-    if (activeDraftRecord(ctx)?.text.includes(text)) return;
-    if (undoneDrafts(ctx).some((each) => moveEditOver(each, { id: text }, over)))
-      return;
+    moveEditOver(ctx, [text], over);
+    const waiting = undoneDrafts(ctx).filter((each) =>
+      moveEditOver(each, [text], over),
+    );
+    if (waiting.length || activeDraftRecord(ctx)?.text.includes(text)) return;
     // A box that Resume writing opens stays as it is until the user asks for them.
     const box = firstEditorForContext(ctx);
     const to = box && !box.resume ? ctx : undoneDraft(ctx, event);
@@ -1069,7 +1062,10 @@ export function createUndo({
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
-      !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
+      !(
+        event.kind === "edit" &&
+        moveEditOver(written.ctx, [event.id, `${PENDING}${event.attempt}`], event.base)
+      )
     )
       giveBackWords(written.ctx, written.text, written.payload, {
         under: written.under ?? null,
@@ -1077,7 +1073,7 @@ export function createUndo({
       });
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
-    if (event.attempt && given[0]) takeSending(event.attempt);
+    if (event.attempt && given.some(Boolean)) settleSent(event.attempt);
     const gave = boxes.find(
       (_, i) => given[i] && given[i].attempt !== held[i]?.attempt,
     );

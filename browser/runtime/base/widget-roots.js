@@ -19,6 +19,10 @@ export function drawingWidget(node      )                 {
   return null;
 }
 
+/** The widget whose view drew `node`, a widget's own `<tag>` included. */
+export const widgetAt = (node      )                 =>
+  node instanceof Element && isWidgetHost(node) ? node : drawingWidget(node);
+
 // A container stands in `root`'s own drawing where no `.lf-ui` chrome or nested widget
 // host stands between them, nor an authored child of `root` itself (e.g. `<lf-tab>`
 // inside `<lf-tabs>`), which isn't a generated wrapper.

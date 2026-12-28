@@ -75,7 +75,10 @@ lf-chat {
     padding: 0.25rem 0.625rem 0.5rem;
     border-radius: var(--lf-r);
   }
+  /* One width, so that what Leaf says beside the sender's name, which changes as the
+   * message is taken in and answered, moves no edge. */
   .mine {
+    inline-size: 85%;
     align-self: end;
     background: var(--lf-ok-wash);
     --lf-ground: var(--lf-ok-wash);

@@ -19,8 +19,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Views } from "./base/views.js";
-import { isWidgetHost } from "./base/ui-marks.js";
-import { drawingWidget } from "./base/widget-roots.js";
+import { widgetAt } from "./base/widget-roots.js";
 
 import { registerContribution } from "./features/contributions.js";
 
@@ -160,8 +159,7 @@ const declaredOn = new WeakMap                                       ();
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at             )                          => {
-  const owner =
-    at instanceof Element && isWidgetHost(at) ? at : at ? drawingWidget(at) : null;
+  const owner = at && widgetAt(at);
   return owner instanceof HTMLElement ? owner : undefined;
 };
 

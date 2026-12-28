@@ -37,14 +37,10 @@ import {
 } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { drawInline, quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
-import {
-  draft,
-  focusDestination,
-  nameOf,
-  WidgetField,
-} from "/runtime/widget-api.js";
+import { draft, focusDestination, nameOf, WidgetField } from "/runtime/widget-api.js";
 
 const Question = Schema.Struct({
   key: Schema.String,
@@ -73,8 +69,7 @@ const Message = UiSchema.TaggedEnum({
 
 /** A thread's messages, with what the agent said of its progress only while that is the
  *  last thing it said. */
-const said = (turns) =>
-  turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
+const said = (turns) => turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
 /** The element a thread stands on, named by the words quoted there or else as Leaf names
  *  it. */
 const placeOf = (get, anchor) =>
@@ -95,10 +90,7 @@ const Standing = UiAtom.share(
         thread.key,
         {
           place: placeOf(get, thread.anchor),
-          messages: thread.turns.map((turn) => [
-            turn.key,
-            turn.content_version,
-          ]),
+          messages: thread.turns.map((turn) => [turn.key, turn.content_version]),
         },
       ]),
     ),
@@ -139,7 +131,7 @@ const WhereToWrite = Command.make("QuickQuestions.whereToWrite", {}, () =>
 /** Whether the words in a box are taller than the box that holds them. */
 const Cut = Mount.makeStream("QuickQuestions.cut", {}, (words) =>
   listenEvents((send, signal) => {
-    const watch = new ResizeObserver(() =>
+    const watch = sizeObserver(() =>
       send(words.offsetHeight > words.parentElement.clientHeight),
     );
     watch.observe(words);
@@ -198,20 +190,15 @@ const QuickQuestions = Html.component({
     Refused: ($, { text }) => {
       const { id } = $.props;
       const since = box(id).read()?.text;
-      return $.run(
-        KeepWords.make({ id, text: since ? `${text}\n\n${since}` : text }),
-      );
+      return $.run(KeepWords.make({ id, text: since ? `${text}\n\n${since}` : text }));
     },
     WantedBox: ($) => $.run(FocusBox.make({ id: $.props.id })),
     WantedReply: ($) => $.run(WhereToWrite.make({})),
     RepliedTo: ($, { key }) =>
-      $.run(
-        OpenThread.make({ thread: key, part: "reply" }).pipe(Command.asNoop),
-      ),
+      $.run(OpenThread.make({ thread: key, part: "reply" }).pipe(Command.asNoop)),
     Arrived: ($) => $.run(ReleaseUnlessReplying.make({})),
     Released: ($) => $.evolve({ release: $.model.release + 1 }),
-    Fitted: ($, { key, cut }) =>
-      $.evolve({ cut: { ...$.model.cut, [key]: cut } }),
+    Fitted: ($, { key, cut }) => $.evolve({ cut: { ...$.model.cut, [key]: cut } }),
     Showed: ($, { token, questions }) =>
       $.evolve({ questions, ready: Math.max($.model.ready, token) }),
     Reached: ($, { token, key, whole }) =>
@@ -266,7 +253,7 @@ const QuickQuestions = Html.component({
                 .key("place")
                 .class("place")
                 .attr("href", `#${place.id}`)
-                .children(...[drawInline(h, place.name)].flat())
+                .children(drawInline(h, place.name))
             : null,
           part("message", "asked", one.asked),
           h.div
@@ -275,12 +262,10 @@ const QuickQuestions = Html.component({
             .children(
               h.div
                 .onMount(
-                  Cut().pipe(
-                    Mount.map((cut) => Message.Fitted({ key: one.key, cut })),
-                  ),
+                  Cut().pipe(Mount.map((cut) => Message.Fitted({ key: one.key, cut }))),
                 )
                 .children(
-                  ...shown.map((key) => part("message", "said", key)),
+                  shown.map((key) => part("message", "said", key)),
                   open ? part("reply", "reply") : null,
                 ),
             ),
@@ -289,17 +274,13 @@ const QuickQuestions = Html.component({
             .class("foot")
             .children(
               word(
-                open ? "Close" : "Open",
-                "open",
-                Message.Opened({ key: one.key }),
-              )
-                .attr("aria-expanded", String(open))
-                .children(open ? "Close" : more ? "More" : "Reply"),
-              word(
                 one.resolved ? "Reopen" : "Resolve",
                 "settle",
                 Message.Settled({ key: one.key, resolved: !one.resolved }),
               ).children(one.resolved ? "Reopen" : "Resolve"),
+              word(open ? "Close" : "Open", "open", Message.Opened({ key: one.key }))
+                .attr("aria-expanded", String(open))
+                .children(open ? "Close" : more ? "More" : "Reply"),
             ),
         );
     };
@@ -327,8 +308,7 @@ const QuickQuestions = Html.component({
                   asked: turns[0].key,
                   replies: replies.map((turn) => turn.key),
                   answer:
-                    replies.findLast((turn) => turn.author === "agent")?.key ??
-                    null,
+                    replies.findLast((turn) => turn.author === "agent")?.key ?? null,
                 };
               }),
             }),
@@ -380,17 +360,13 @@ const QuickQuestions = Html.component({
                             sends: "ask",
                           },
                           onEmit: {
-                            Edited: ({ value }) =>
-                              Message.Wrote({ text: value }),
+                            Edited: ({ value }) => Message.Wrote({ text: value }),
                             RequestedSend: () => Message.Asked(),
                           },
                         }),
                       ),
                   ),
-                h.ol
-                  .key("standing")
-                  .class("entries")
-                  .children(standing.map(entry)),
+                h.ol.key("standing").class("entries").children(standing.map(entry)),
                 earlier.length
                   ? h.div
                       .key("earlier")
@@ -398,9 +374,7 @@ const QuickQuestions = Html.component({
                       .children(
                         word("Resolved questions", "fold", Message.Unfolded())
                           .attr("aria-expanded", String(model.earlier))
-                          .children(
-                            counted(earlier.length, "resolved question"),
-                          ),
+                          .children(counted(earlier.length, "resolved question")),
                         model.earlier
                           ? h.ol.class("entries").children(earlier.map(entry))
                           : null,

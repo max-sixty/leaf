@@ -52,8 +52,7 @@ const Message = UiSchema.TaggedEnum({
 
 /** A thread's messages, with what the agent said of its progress only while that is the
  *  last thing it said. */
-const spoken = (turns) =>
-  turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
+const spoken = (turns) => turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
 /** The element a thread stands on, named by the words quoted there or else as Leaf names
  *  it. */
 const placeOf = (get, anchor) =>
@@ -73,10 +72,7 @@ const Standing = UiAtom.share(
         thread.key,
         {
           place: placeOf(get, thread.anchor),
-          messages: thread.turns.map((turn) => [
-            turn.key,
-            turn.content_version,
-          ]),
+          messages: thread.turns.map((turn) => [turn.key, turn.content_version]),
         },
       ]),
     ),
@@ -94,9 +90,7 @@ const Release = Command.make(
   ({ id }) =>
     Effect.sync(() => {
       const box = stream(id);
-      const below = box
-        ? box.scrollHeight - box.clientHeight - box.scrollTop
-        : 0;
+      const below = box ? box.scrollHeight - box.clientHeight - box.scrollTop : 0;
       return Message.Released({ atEnd: below < 2 });
     }),
 );
@@ -137,8 +131,7 @@ const Chat = Html.component({
   }),
   update: {
     Arrived: ($) => $.run(Release.make({ id: $.props.id })),
-    Released: ($, { atEnd }) =>
-      $.evolve({ release: $.model.release + 1, atEnd }),
+    Released: ($, { atEnd }) => $.evolve({ release: $.model.release + 1, atEnd }),
     Showed: ($, { token, said, main }) => {
       const { id } = $.props;
       const { atEnd } = $.model;
@@ -163,7 +156,7 @@ const Chat = Html.component({
         .key("place")
         .class("place")
         .attr("href", `#${place.id}`)
-        .children(...[drawInline(h, place.name)].flat());
+        .children(drawInline(h, place.name));
     const about = to && to !== main ? placeOfThread(to) : null;
     const reader = PrimaryReader({
       ready: model.ready,
@@ -233,9 +226,7 @@ const Chat = Html.component({
                         h.span.children("About "),
                         placeLink(about),
                         h.button
-                          .attrs(
-                            pressAttributes("word", "back", "Back to the chat"),
-                          )
+                          .attrs(pressAttributes("word", "back", "Back to the chat"))
                           .on("click", Message.Returned())
                           .children("Back to the chat"),
                       )

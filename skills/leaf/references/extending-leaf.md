@@ -473,6 +473,12 @@ where the page's CSS styles it. It emits `Threads` with the threads to lay out, 
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
 show news it held back. The widget needs an `id`.
 
+For a box that starts threads, draw a `WidgetField` with a `verb` of your choosing, which
+only names its draft, and send its words with `ThreadAction`'s `start`. Two pages to copy
+from are in `examples/developer/` under `leaf --root`: `quick-questions` lists each thread
+as a question beside its latest answer, and `lunch-chat` lays every thread out as one
+chat.
+
 ## Themes, styling, and Leaf's chrome
 
 ### Cascade layers, sheets, and tokens

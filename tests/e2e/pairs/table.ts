@@ -90,10 +90,6 @@ const CAUSES: Causes = {
     arrival,
   }) =>
     /^(picking|marking|press|click)/.test(place) && arrival === "makes the same pick",
-  "a press on an answer is dropped within a second of a version wrapping its question":
-    ({ place, arrival }) =>
-      /^(picking|marking|press|click)/.test(place) &&
-      arrival === "suggests a change to the block",
   "a comment box changes sides as the window goes narrow and wide again": ({
     place,
     arrival,

@@ -3826,6 +3826,24 @@ test("a views widget's activeView names no member until one is shown, and keeps 
   }
 });
 
+test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
+  const { el, id, close } = await viewer();
+  const before = location.href;
+  el.setAttribute("data-lf-page-views", "");
+  const [a, b] = el.querySelectorAll("section");
+  try {
+    Effect.runSync(viewsOf(el).show(b));
+    const steps = history.length;
+    b.remove();
+    Effect.runSync(viewsOf(el).show(a));
+    assert.equal(history.length, steps);
+    assert.equal(location.hash, `#${id}-b`);
+  } finally {
+    close();
+    history.replaceState(null, "", before);
+  }
+});
+
 test("a views widget opens on the member the address names wherever its selector matches the member as CSS does", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Viewer, {
     decl: { views: { members: ":is(section, article)" } },

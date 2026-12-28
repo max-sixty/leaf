@@ -131,6 +131,11 @@ function openingOf   (
   return null;
 }
 
+// The member of `holder` drawn now, other than `member`.
+const drawnBeside = (holder         , member         )                 =>
+  viewMembers(holder).find((each) => each !== member && !each.hasAttribute("hidden")) ??
+  null;
+
 const showDomMembers = (holder         , member                ) => {
   const members = viewMembers(holder);
   const memberSet = new Set(members);
@@ -248,21 +253,23 @@ export const viewsLayer = Layer.effect(
       stateOf(openedIn(holder.id)).set(memberId ?? undefined);
     };
 
-    // Whether showing `member` changes the member `holder` shows, whether that moves
-    // the holder off another, and the member whose place the reader leaves, on a
-    // page-flow holder.
+    // Whether showing `member` changes the member `holder` shows, whether that moves the
+    // holder off another, and the member whose place the reader leaves, on a page-flow
+    // holder. Where a revision took away the member last shown, the holder moves off the
+    // one drawn in its place.
     const plan = (holder         , member                ) => {
       // A store that names no member, as for members with no id, says nothing of which
       // one shows.
       const shown = holder.id ? registry.get(lastShownAtom(holder.id)) : null;
       const changes =
         member !== null && (shown === null || shown !== memberIdOf(member));
-      const switched = changes && shown !== null;
-      const left =
-        switched && member.id && inPageFlow(holder)
-          ? (viewMembers(holder).find(({ id }) => id === shown) ?? null)
+      const from =
+        changes && shown !== null
+          ? (viewMembers(holder).find((each) => memberIdOf(each) === shown) ??
+            drawnBeside(holder, member))
           : null;
-      return { changes, switched, left };
+      const left = from?.id && member?.id && inPageFlow(holder) ? from : null;
+      return { changes, switched: from !== null, left };
     };
 
     // Name `member` in the address and keep it as the member last shown. A switch that
@@ -322,10 +329,7 @@ export const viewsLayer = Layer.effect(
           begin(holder, member, switching, false, restored.promise);
         }),
       reveal: (holder, member) => {
-        const from =
-          viewMembers(holder).find(
-            (each) => each !== member && !each.hasAttribute("hidden"),
-          ) ?? null;
+        const from = drawnBeside(holder, member);
         if (!from && !member.hasAttribute("hidden")) return Promise.resolve();
         const switching = plan(holder, member);
         // A reveal of the member the holder already keeps, which its widget hasn't

@@ -747,6 +747,60 @@ test("a burst of news while a read is out makes one more read, for the last read
   assert.equal(runtime.reading, "three");
 });
 
+test("a read asked for whatever its reading still runs after news names the reading in hand", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
+  });
+  t.after(() => delete document.visibilityState);
+  const visibility = (value) => {
+    visible = value;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const run = heldTimers(t);
+  let news = "initial";
+  const server = newsServer(() => news);
+  const answers = [];
+  serve(t, async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    const answer = Promise.withResolvers();
+    answers.push(answer);
+    return answer.promise;
+  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    },
+    { state: state("initial"), fault: null },
+  );
+  await settle();
+  server.say((news = "moved"));
+  await settle();
+  assert.equal(answers.length, 1);
+
+  // The hidden page's look asks behind that read, and the stream that opens on the
+  // return names the reading the read then brings.
+  visibility("hidden");
+  await settle();
+  run(30_000);
+  await settle();
+  visibility("visible");
+  await settle();
+  assert.equal(server.streams.length, 2);
+  assert.equal(answers.length, 1);
+  answers[0].resolve(Response.json(state("moved")));
+  await settle();
+  assert.equal(runtime.reading, "moved");
+  assert.equal(answers.length, 2);
+  answers[1].resolve(Response.json(state("moved")));
+  await settle();
+  assert.equal(answers.length, 2);
+});
+
 test("news heard while a send waits for its answer is read only where the answer didn't bring it", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   heldTimers(t);

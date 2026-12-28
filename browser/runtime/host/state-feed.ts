@@ -27,7 +27,6 @@ import {
   FiberSet,
   Latch,
   Layer,
-  Queue,
   Schedule,
   Schema,
   Scope,
@@ -255,10 +254,24 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       const applications = yield* FiberSet.make();
       const scope = yield* Effect.scope;
 
-      // What the page asks its server for: a reading the news named, or null for the
-      // latest whatever it is. One read runs at a time and the newest ask waits behind it,
-      // so a burst of news while a container still answers one read makes one more.
-      const asks = yield* Queue.sliding<string | null>(1);
+      // What the page asks its server for next: a reading the news named, or null for the
+      // latest whatever it is. One read runs at a time and the asks made meanwhile wait
+      // as one, so a burst of news while a container still answers one read makes one more.
+      // An ask for the latest stands whatever news follows it, since the page may already
+      // hold the reading that news names.
+      const asked = Atom.make<{ named: string | null } | null>(null);
+      yield* Atom.mount(asked);
+      const ask = (named: string | null) =>
+        registry.update(asked, (waiting) =>
+          waiting?.named === null ? waiting : { named },
+        );
+      // A gesture this tab sends answers with the reading its write made, and the news of
+      // that write can arrive before the answer does, so a named reading waits until every
+      // send has answered.
+      const readDue = Atom.make((get) => {
+        const next = get(asked);
+        return next && (next.named === null || !get(sendingAtom).length) ? next : null;
+      });
       // Never opened: `release` ends the read under way.
       const superseded = yield* Latch.make(false);
       const reading = Atom.make(0);
@@ -278,7 +291,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           () => work,
           () => Effect.sync(() => registry.update(count, (n) => n - 1)),
         );
-      const readsNothing = () => !Queue.sizeUnsafe(asks) && !registry.get(reading);
+      const readsNothing = () => !registry.get(readDue) && !registry.get(reading);
       // Nothing is being read or applied: what the page shows is the latest it holds.
       // The reading's own completions below ask less, since a newer read still in flight
       // would otherwise hold a return open for as long as that read takes.
@@ -349,26 +362,14 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         }
       }).pipe(Effect.catchCause(failed));
 
-      // Whether the page still lacks the reading its news named. A gesture this tab sends
-      // answers with the reading its write made, and the news of that write can arrive
-      // before the answer does, so the page waits until every send has answered. A newer
-      // ask takes this one's place.
-      const stillLacks = (named: string) =>
-        Effect.raceFirst(
-          firstReading((get) => (get(sendingAtom).length ? null : true)).pipe(
-            Effect.map(() => named !== readingInHand()),
-          ),
-          Queue.peek(asks).pipe(Effect.as(false)),
-        );
-      const answerAsks = Queue.take(asks).pipe(
-        Effect.flatMap((named) =>
-          named === null ? Effect.succeed(true) : stillLacks(named),
-        ),
-        Effect.flatMap((wanted) =>
-          wanted
+      const answerAsks = firstReading((get) => get(readDue)).pipe(
+        Effect.flatMap(() => {
+          const named = registry.get(asked)?.named ?? null;
+          registry.set(asked, null);
+          return named === null || named !== readingInHand()
             ? during(reading, Effect.raceFirst(readOnce, superseded.await))
-            : Effect.void,
-        ),
+            : Effect.void;
+        }),
         Effect.forever,
       );
 
@@ -377,7 +378,10 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       // so Open latest never waits on a slow answer to an earlier question.
       const rereadAsHoldsEnd = versions.rereads.pipe(
         Stream.runForEach(() =>
-          Effect.andThen(superseded.release, Queue.offer(asks, null)),
+          Effect.andThen(
+            superseded.release,
+            Effect.sync(() => ask(null)),
+          ),
         ),
       );
 
@@ -430,7 +434,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           const held = readingInHand();
           const isNew = named !== registry.get(heard)?.named;
           registry.set(heard, { named, held });
-          if (isNew && named !== held) Queue.offerUnsafe(asks, named);
+          if (isNew && named !== held) ask(named);
           // There is no newer state to ask for: what this tab held before the
           // absence is the page's latest, and its new baseline is protected again.
           else if (named === runtime.reading && feedQuiet())
@@ -464,7 +468,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           Effect.tapError((error) =>
             error instanceof LayerRefused ? Effect.void : serverClient.abandonRequests,
           ),
-          Effect.catch(() => Queue.offer(asks, null)),
+          Effect.catch(() => Effect.sync(() => ask(null))),
           Effect.andThen(Effect.sleep(TICK_MS)),
           Effect.forever,
           Effect.ignoreCause({ log: "Unhandled" }),
@@ -495,7 +499,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           (serverClient.sessionIsActive() &&
             (serverClock.activityTransitionDue(stateApplication.stateInHand()) ||
               (news && news.named !== news.held && news.held === readingInHand())));
-        if (lacks && readsNothing()) Queue.offerUnsafe(asks, null);
+        if (lacks && readsNothing()) ask(null);
         else if (answered) tick();
         // Draft words a write didn't land go again, and drafts a read didn't bring
         // are read again, since the news may say nothing more.
@@ -513,8 +517,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         ),
       );
       const lookWhileHidden = Effect.sync(() => {
-        if (!inSample && !pageIsVisible() && serverClient.sessionIsActive())
-          Queue.offerUnsafe(asks, null);
+        if (!inSample && !pageIsVisible() && serverClient.sessionIsActive()) ask(null);
       });
 
       const onVisibility = () => {

@@ -623,37 +623,39 @@ test("the row folds off a covered Tab stop on that page alone, until the user wr
   await expectRest(page, "row");
 });
 
-test("the row stays as a walk glides from a question that starts beside it", async ({
-  page,
-  serve,
-  isolatedSession,
-}) => {
-  await resized(page, 1100, 800);
-  const ask =
-    '<lf-group id="ask"><h2>Shall we go?</h2><lf-options id="go"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group>';
-  const room = '<div style="height: 1200px"></div>';
-  const served = await serve(
-    leafPage("walked", `${ask}${room}<p id="low">We leave at nine.</p>${room}`),
-  );
-  const asks = ["--element", "low", "--title", "Start", "--question"];
-  await runLeaf(
-    ["thread", "create", served.pageDir, ...asks, "--text", "Is nine too early?"],
-    isolatedSession.env,
-  );
-  await floating(page, served.url);
-  await fromBody(page, "q");
-  await expect(page.locator("#ask")).toBeFocused();
-  // Level with the row, which the glide carries the question clear of.
-  await page.evaluate(() => {
-    const { top } = document.getElementById("low")!.getBoundingClientRect();
-    scrollBy({ top: top - 755, behavior: "instant" });
-  });
-  await scrollSettled(page);
-  await press(page, "q");
-  await expect(page.locator(".lf-margin-preview")).toBeVisible();
-  await scrollSettled(page);
-  await expectRest(page, "row");
-});
+test(
+  "the row stays as a walk glides to a question whose card opens beside it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, isolatedSession }) => {
+    await resized(page, 1100, 800);
+    // The question starts below the window, and its card, which opens higher, level with
+    // the row, before the glide has carried either.
+    const served = await serve(
+      leafPage(
+        "walked",
+        '<div style="height: 830px"></div><p id="low">We leave at nine.</p><div style="height: 1200px"></div>',
+      ),
+    );
+    const asks = ["--element", "low", "--title", "Start", "--question"];
+    await runLeaf(
+      ["thread", "create", served.pageDir, ...asks, "--text", "Is nine too early?"],
+      isolatedSession.env,
+    );
+    await floating(page, served.url);
+    const low = page.locator("#low");
+    const start = (await boxOf(low)).y;
+    const row = await boxOf(page.locator(".lf-fp-card"));
+    await fromBody(page, "q");
+    const message = page.locator(".lf-margin-preview .lf-msg");
+    await expect(message).toBeVisible();
+    await scrollSettled(page);
+    const carried = start - (await boxOf(low)).y;
+    const opened = (await boxOf(message)).y + carried;
+    expect(opened).toBeGreaterThan(row.y);
+    expect(opened).toBeLessThan(row.y + row.height);
+    await expectRest(page, "row");
+  },
+);
 
 test("a comment box in the row holds a folded panel up until the box goes", async ({
   page,

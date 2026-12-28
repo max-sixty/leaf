@@ -431,7 +431,6 @@ lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
  * case with no `strong` to name it takes the check after its words, since its first line
  * can hold the recommendation. */
 @media print {
-  lf-options > [part~="write"][hidden],
   lf-option > [part~="mark"] {
     display: none;
   }

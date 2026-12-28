@@ -58,6 +58,7 @@ import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
   chosenSince,
+  drivenSince,
   moveScrollerBy,
   pageScroller,
   placeKept,
@@ -449,9 +450,9 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   //
   // Only the user moves their place, and a scroll is theirs when it ends as their choice
   // (dom/scrolling.js, `chosenSince`): a wheel, a key, a landing, a page's script or the
-  // browser's own travel, but not a clamp, an anchoring adjustment or a place keeper's
-  // write. A restore is the runtime's move: read back, it can name other words than the
-  // place it restored, and it can fall short of that place, cut off by its box's range,
+  // browser's own travel, but not a clamp or a place keeper's write. A restore is the
+  // runtime's move: read back, it can name other words than the place it restored, and
+  // it can fall short of that place, cut off by its box's range,
   // as a pane already at its top cannot lower its words to where the page had them, or a
   // page cannot reach a passage below a widget still drawn at its old size. So a box the
   // runtime restored holds the place it was given until someone moves it (`held`): input
@@ -587,8 +588,8 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   const wrote = (box         , from        ) => {
     if (box.scrollTop !== from) writing.set(box, inputCount());
   };
-  const readerChose = (box         , count        ) =>
-    chosenSince(box, Math.max(count, ownEnd.get(box) ?? 0));
+  const readerChose = (box         , count        , chose = chosenSince) =>
+    chose(box, Math.max(count, ownEnd.get(box) ?? 0));
   // The bounded region scrolling a box, null for the page, undefined for neither.
   const regionForBox = (box                     ) => {
     if (box === pageScroller) return null;
@@ -603,11 +604,13 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         if (id !== PAGE && !readingRegion(id)) map.delete(id);
   };
 
-  // A place is the reader's when they chose a scroll in its box since it was last
-  // recorded (dom/scrolling.js, `chosenSince`), acted since, as a wheel does before its
-  // scroll ends, or stand in the box (`currentLocation`). Only those records rank (`at`): a
-  // scroll layout made, a clamp or an anchoring adjustment, records nothing, and a box's
-  // first place, taken as the page arrives, ranks below every one the reader made.
+  // A place is the reader's when they drove a scroll in its box since it was last
+  // recorded (dom/scrolling.js, `drivenSince`), acted since, as a wheel does before its
+  // scroll ends, or stand in the box (`currentLocation`). Only those records rank
+  // (`at`). Any other choice there (`chosenSince`) says where the box now stands and
+  // keeps its rank, so a picture loading late in one pane doesn't make it the one the
+  // reader read last. A clamp records nothing, and a box's first place, taken as the
+  // page arrives, ranks below every one the reader made.
   function recordPlaces(
     boxes                    ,
     { currentLocation = false }                                = {},
@@ -629,16 +632,17 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       }
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
+      const count = before?.choices ?? 0;
       const acted =
-        readerChose(box, before?.choices ?? 0) ||
+        readerChose(box, count, drivenSince) ||
         (!behindModal(region) &&
           (currentLocation || inputSince(box, before?.inputs ?? 0)));
-      if (before && !acted) continue;
+      if (before && !acted && !readerChose(box, count)) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;
       places.set(reading.scroller, {
         reading,
-        at: acted ? ++placeCount : 0,
+        at: acted ? ++placeCount : (before?.at ?? 0),
         choices: scrollChoices(),
         inputs: inputCount(),
       });

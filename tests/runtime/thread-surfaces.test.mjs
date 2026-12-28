@@ -111,6 +111,13 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
     const row = offeredOutlet(owner, { datum: "row" });
     assert.equal(seatedIn(readAtom, own), null);
     row.withdraw();
+    // A revision's seat for the same widget takes over before the old one goes.
+    const was = offeredOutlet(owner);
+    const now = offeredOutlet(owner);
+    was.withdraw();
+    assert.equal(seatedIn(readAtom, own), now.offer);
+    now.withdraw();
+    assert.equal(seatedIn(readAtom, own), null);
   } finally {
     owner.remove();
   }

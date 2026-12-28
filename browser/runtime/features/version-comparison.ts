@@ -635,20 +635,15 @@ export const elementKey = (element: Element) => {
 export const changeKey = ({ at, gap }: Pick<Change, "at" | "gap">) =>
   `${elementKey(at)} ${gap ?? "blocks"}`;
 
-/** What a comment on the blocks a change took out is about, as the base version holds
- *  them, or null where they held no words and stood in nothing with an id. Words the page
- *  still shows somewhere else claim no place there (`detached`). */
-export function removedAnchor({ removed }: Pick<Change, "removed">): Anchor | null {
-  const [first] = removed;
-  const element = removed.every(({ within }) => within === first?.within)
-    ? (first?.within ?? null)
-    : null;
-  const quote = removed.flatMap(({ words }) => words || []).join(" ");
-  if (!quote) return element && first ? { element, name: first.word } : null;
-  const anchor = { element, quote };
-  return resolveAnchor(anchor)?.kind === "passage"
-    ? { ...anchor, detached: true }
-    : anchor;
+/** What a comment on the blocks a change took out is about, in the words its card strikes
+ *  and as the base version holds them. Words the page still shows somewhere else claim no
+ *  place there (`detached`). */
+export function removedAnchor({ removed }: Pick<Change, "removed">): Anchor {
+  const [within, ...others] = new Set(removed.map((record) => record.within));
+  const quote = removed.map(({ words, word }) => words || word).join(" ");
+  const anchor = { element: others.length ? null : (within ?? null), quote };
+  const shown = resolveAnchor(anchor)?.kind === "passage";
+  return shown ? { ...anchor, detached: true } : anchor;
 }
 
 /** The element a change that only took blocks out stands in: the one its gap is in. */

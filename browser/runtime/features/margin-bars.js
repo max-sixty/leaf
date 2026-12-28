@@ -512,11 +512,10 @@ export const removedTarget = (get          , node         , place         ) => {
     ({ key, change, open }) =>
       node.id === standInId(key) || (open && node !== place && change.at === place),
   );
-  const anchor = gap && removedAnchor(gap.change);
-  return gap && anchor
+  return gap
     ? {
         element: gap.change.at,
-        anchor,
+        anchor: removedAnchor(gap.change),
         label: gap.label,
         revision: get(comparisonBaseAtom) .revision,
       }

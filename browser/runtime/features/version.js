@@ -439,14 +439,14 @@ const comparedWith = createStateAtom                       (null);
 // The change whose card stands open, by its key, which a revision that keeps the change
 // keeps.
 const openedKey = createStateAtom               (null);
-const baseAtom = Atom.make((get) => {
-  const base = get(comparedWith.atom);
-  return base
-    ? loadBase(base, authoredDocumentEffect).pipe(
-        Effect.provideService(ServerClient, getService(ServerClient)),
-      )
-    : Effect.never;
-});
+// A base asked for, loaded once however often the page moves on under it.
+const loadedBase = Atom.family((base                ) =>
+  Atom.make(
+    loadBase(base, authoredDocumentEffect).pipe(
+      Effect.provideService(ServerClient, getService(ServerClient)),
+    ),
+  ),
+);
 const loadedAtom = Atom.make((get) => {
   const base = get(comparedWith.atom);
   const drawn = get(pageSourceDrawn.atom);
@@ -458,9 +458,7 @@ const loadedAtom = Atom.make((get) => {
       (hold, exit) =>
         Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
     );
-    const { doc, baseAuthored, baseDocument } = yield* get.result(baseAtom, {
-      suspendOnWaiting: true,
-    });
+    const { doc, baseAuthored, baseDocument } = yield* get.result(loadedBase(base));
     const diff = diffWith(doc, baseAuthored, baseDocument, drawn, widgets);
     return Object.freeze            ({ base, ...diff });
   }).pipe(Effect.scoped);

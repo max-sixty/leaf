@@ -11,6 +11,7 @@ import {
   tabValue,
   unconcealedReadingRegions,
 } from "/runtime/check-api.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 import type { ServedViewResponse } from "../../browser/types/contract.js";
@@ -116,8 +117,8 @@ export async function sampleKeeps(): Promise<{
     canvas.toBlob(resolve, "image/png"),
   );
   if (!bytes) throw new Error("the canvas gave no bytes");
-  const path = await client().uploadMedia(
-    new File([bytes], "practice.png", { type: bytes.type }),
+  const path = await Effect.runPromise(
+    client().uploadMedia(new File([bytes], "practice.png", { type: bytes.type })),
   );
   const image = document.createElement("img");
   image.src = scopedMediaUrl(path);

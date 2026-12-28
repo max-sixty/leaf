@@ -74,6 +74,7 @@ import {
   quoteCopies,
   readingParts,
   holdsEditedValue,
+  leafOwn,
   leafSurface,
   pageDocument,
   pageQueryAll,
@@ -905,7 +906,9 @@ function designTargetAt(
   const authored = surface && closestAcross(at, '[id]:not([id^="lf-"])');
   const element =
     standsFor ||
-    (surface ? authored && under(authored, surface) && authored : addressableAt(at));
+    (surface
+      ? authored && under(authored, surface) && !leafOwn(authored) && authored
+      : addressableAt(at));
   if (!element) return null;
   const partElement =
     control &&

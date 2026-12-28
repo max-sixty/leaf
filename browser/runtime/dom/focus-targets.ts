@@ -265,6 +265,15 @@ export const typesText = (node: EventTarget | null | undefined) =>
     (isHTML(node) && node.isContentEditable) ||
     (isHTML(node, "input") && TYPED_INPUT_TYPES.has(node.type)));
 
+/** Whether the user can write in `node`. A field of Leaf's that a mode has closed counts,
+ *  since going to write in it ends the mode. */
+export const takesWords = (
+  node: EventTarget | null | undefined,
+): node is HTMLElement | SVGElement =>
+  typesText(node) &&
+  isElement(node) &&
+  !node.matches('[readonly], [aria-readonly="true"]');
+
 // Where a printed key is the control's: a text box, or a select, whose letters step its
 // choice.
 export const takesLetters = (node: EventTarget | null | undefined) =>

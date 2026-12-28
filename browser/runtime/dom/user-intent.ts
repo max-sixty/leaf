@@ -10,7 +10,7 @@
    `inputCount`), the one reading of the user's inputs. */
 import { Cause, Effect } from "/vendor/effect-ui.js";
 import { carriedFrom } from "./focus-holds.js";
-import { focused } from "./focus.js";
+import { focused, userAt } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inputCount } from "./user-inputs.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -25,8 +25,8 @@ export const passOn = (container: Element, target: Element) =>
   passed.set(target, { container, intent: inputCount() });
 // So is focus a hold carried from the source, or from inside it, to the node a render put
 // in its place, before any newer input.
-const displaced = (source: Node | undefined, at: Element | null) => {
-  if (!(source instanceof Node) || !at) return false;
+const displaced = (source: Node | undefined, at: Element) => {
+  if (!(source instanceof Node)) return false;
   const via = passed.get(at);
   const carry = carriedFrom(at);
   return (
@@ -36,6 +36,9 @@ const displaced = (source: Node | undefined, at: Element | null) => {
       (carry.from === source || renderedUnder(carry.from, source)))
   );
 };
+
+// Read afresh, since the work may come back in the script that took the node they were on.
+const here = () => userAt() ?? document.body;
 
 export type UserIntent = {
   (): boolean;
@@ -69,7 +72,7 @@ export function retainUserIntent({
   const retained = since;
   let held = source instanceof Node ? new WeakRef(source) : null;
   const current = () => {
-    const at = focused(readAtom);
+    const at = here();
     const from = held?.deref();
     // Containment reads across shadow trees, as a thread a widget draws in its own
     // shadow root stands inside the page that holds the widget.
@@ -91,8 +94,8 @@ export function retainUserIntent({
     if (!available() || retained !== count()) return false;
     const moved = current();
     if (moved) move();
-    const at = focused(readAtom);
-    held = at ? new WeakRef(at) : null;
+    const at = here();
+    held = new WeakRef(at);
     return moved && current();
   };
   return current;

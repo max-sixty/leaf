@@ -19,6 +19,7 @@ import {
   Context,
   Effect,
   Layer,
+  Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
@@ -56,6 +57,14 @@ const capturedBody = (body              , version                    )          
 // to it, and that copy after, so a reading that changes nothing keeps the prior map.
 const writable =       (map                   , prior                   ) =>
   map === prior ? new Map(map) : (map             );
+
+/** An answer that carries no view of the revision it names active. */
+export class ViewMissing extends Schema.TaggedError
+
+
+ ()("ViewMissing", {
+  message: Schema.String,
+}) {}
 
 
 
@@ -102,7 +111,7 @@ export class StateApplication extends Context.Service
           return newest;
         }
 
-        const applyState = (state                )                               =>
+        const applyState = (state                )                                   =>
           Effect.gen(function* () {
             if (!serverClient.sameLayer(state.layer.identity)) return;
             // Data is ordered by when the server took the reading, even in a crossed older log read.
@@ -119,9 +128,9 @@ export class StateApplication extends Context.Service
             // one is always served.
             const activeView = state.browser.views[state.active.revision];
             if (!activeView)
-              throw new Error(
-                `State has no view for active revision ${state.active.revision}`,
-              );
+              return yield* new ViewMissing({
+                message: `State has no view for active revision ${state.active.revision}`,
+              });
             const threads = activeView.thread.threads;
             const preparedMessages                       = [];
             const bodies = new Map                                   ();
@@ -255,7 +264,7 @@ export class StateApplication extends Context.Service
             );
           });
 
-        const receiveState = (state                )                               =>
+        const receiveState = (state                ) =>
           Effect.acquireUseRelease(
             Effect.sync(() => {
               inHand.add(state);

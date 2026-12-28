@@ -1198,7 +1198,7 @@ export const draftsAtom = Atom.make((get) => {
 }).pipe(Atom.withEquality(sameFields));
 /** Whether the document shown has the widget the draft `ctx` is written in, with its verb. */
 export const standsInWidget = (ctx        ) => {
-  const { part, name } = draftSubject(ctx) ?? {};
+  const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
   if (part !== "widget" || !name) return false;
   const widget = readAtom(widgets.atom)?.get(widgetIn(name));
   return Boolean(widget?.specs.has(name.split(":", 1)[0] ));

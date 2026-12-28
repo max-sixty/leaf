@@ -39,4 +39,20 @@ box still showed.
   other's save as a change to join. Where the two touch one place, the letter stands as typed
   and the agent is told of the rest, where before its other paragraphs were joined at once.
 - Two saves undone one after the other, the second not written from the first, wait together,
-  the newest first. Resume writing then shows both letters, one under the other.
+  the newest first. Resume writing then shows both letters, one under the other. The same
+  happens where someone typed over a save that another device then took back.
+- A save that goes over another lists again what that one left out, until the agent writes a
+  version. An agent that chose to leave a change out hears of it again at the next save.
+
+## Why it is no smaller than its base
+
+It is the same size, not smaller. Two requirements hold it there.
+
+- **Resume writing works on either device** (about 10 lines in `drafts.ts`). Without it, the
+  device that didn't press undo would find nothing under Resume writing, as before.
+- **The agent is told by any order of saves and undos** (about 15 lines in `lf-draft.ts`, for
+  `unmerged` kept beside `over`). Without it, undoing a save and making it again takes the
+  agent's changes out of the letter, and nobody hears.
+
+A third is a test's: a package's box that always stands gets its words back at once (about 5
+lines in `undo.ts`). Without it, that box stays empty until Resume writing.

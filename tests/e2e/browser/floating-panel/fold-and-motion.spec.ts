@@ -3,7 +3,12 @@
 import { type Browser, firefox, type Locator, type Page } from "playwright/test";
 import { openQuestions, openThreads, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  runLeaf,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import {
   oneFrame,
   panelMenu,
@@ -615,6 +620,38 @@ test("the row folds off a covered Tab stop on that page alone, until the user wr
   await expect(viewOf(page, "thread")).toBeVisible();
   await page.locator(".lf-fp-close").click();
   await expect(viewOf(page, "thread")).toHaveCount(0);
+  await expectRest(page, "row");
+});
+
+test("the row stays as a walk glides from a question that starts beside it", async ({
+  page,
+  serve,
+  isolatedSession,
+}) => {
+  await resized(page, 1100, 800);
+  const ask =
+    '<lf-group id="ask"><h2>Shall we go?</h2><lf-options id="go"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group>';
+  const room = '<div style="height: 1200px"></div>';
+  const served = await serve(
+    leafPage("walked", `${ask}${room}<p id="low">We leave at nine.</p>${room}`),
+  );
+  const asks = ["--element", "low", "--title", "Start", "--question"];
+  await runLeaf(
+    ["thread", "create", served.pageDir, ...asks, "--text", "Is nine too early?"],
+    isolatedSession.env,
+  );
+  await floating(page, served.url);
+  await fromBody(page, "q");
+  await expect(page.locator("#ask")).toBeFocused();
+  // Level with the row, which the glide carries the question clear of.
+  await page.evaluate(() => {
+    const { top } = document.getElementById("low")!.getBoundingClientRect();
+    scrollBy({ top: top - 755, behavior: "instant" });
+  });
+  await scrollSettled(page);
+  await press(page, "q");
+  await expect(page.locator(".lf-margin-preview")).toBeVisible();
+  await scrollSettled(page);
   await expectRest(page, "row");
 });
 

@@ -127,7 +127,7 @@ import {
 } from "../dom/geometry.js";
 import { atLayoutPrecision } from "../lib/keeps.js";
 import { scrollMoves } from "../lib/scroll-range.js";
-import { scrollersOf } from "./scroll-containers.js";
+import { carriersOf, scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
 import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -140,7 +140,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { motionPlays } from "../dom/motion.js";
-import { finishGlides, glideTo, setScroll } from "../dom/arrivals.js";
+import { finishGlides, glideGoal, glideTo, setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
 import {
   landingNode,
@@ -547,10 +547,15 @@ function readingBandMoves(
 
 // Where travel's landing (`scrollIntoReadingBand`, centred, as anchor travel lands)
 // would leave `where`: in the band where its regions can scroll that far, and short
-// of it at a region's end.
+// of it at a region's end. A box anchored to words, as a thread's card is, no landing
+// moves, but a glide under way carries it with them.
 export function landedBox(target: LandingTarget) {
-  const rect = destinationBox(landingNode(target));
-  const { moved } = readingBandMoves(target, "center");
+  const where = landingNode(target);
+  const rect = destinationBox(where);
+  let { moved } = readingBandMoves(target, "center");
+  const own = new Set(scrollersOf(where));
+  for (const box of carriersOf(where))
+    if (!own.has(box)) moved += (glideGoal(box) ?? box.scrollTop) - box.scrollTop;
   return new DOMRect(rect.x, rect.y - moved, rect.width, rect.height);
 }
 

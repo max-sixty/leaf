@@ -92,10 +92,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: pnpm run test:server:edited HEAD^1
 
-      # Smoke runs unconditionally without `--only-changed` on pull requests so
-      # runtime-only changes still hit the real-browser gate. Non-PR runs include
-      # `--project=smoke` in the single E2E step below so a smoke failure's traces
-      # are not cleared by a second Playwright run.
+      # Every pull request runs smoke, so a runtime-only change still meets a real
+      # browser. Other events run it in the single E2E step below, so a smoke failure's
+      # traces are not cleared by a second Playwright run.
       #
       # They run on the joined runtime of that bundle, with the tests of what a page's
       # script or an outside package imports. The rest of the browser tests hold back and
@@ -107,13 +106,16 @@ jobs:
             pnpm run test:e2e --workers=3 --project=smoke --project=browser smoke.spec.ts public-api.spec.ts
           rm -r dist
 
+      - name: Run the browser and journey tests in edited files
+        if: github.event_name == 'pull_request'
+        run: pnpm run test:e2e:edited HEAD^1 --workers=3
+
       - name: Run Playwright E2E tests
-        if: *goes-on
+        if: (success() || failure()) && github.event_name != 'pull_request'
         run: >-
           timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
-          pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main
+          pnpm run test:e2e --workers=3 --project=smoke --project=browser --project=firefox-main --project=webkit-main
           ${{ !inputs.main && '--project=journeys' || '' }}
-          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '--project=smoke' }}
 
       - uses: actions/cache@v6
         with:

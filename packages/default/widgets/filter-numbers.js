@@ -22,7 +22,6 @@ export const isOn = ({ from, to }       ) => from !== null || to !== null;
 const same = (a       , b       ) => a.from === b.from && a.to === b.to;
 export const within = ({ from, to }       , value        ) =>
   (from === null || value >= from) && (to === null || value <= to);
-// `1.200,50` and `12,5`, whose comma marks the decimals, but not `1,200`.
 const COMMA_DECIMALS =
   /^-?(?![1-9]\d{0,2},\d{3}(?!\d))(?:\d{1,3}(?:\.\d{3})+|\d*),\d*[kKMB]?$/u;
 const POINT_GROUPS = /^-?[1-9]\d{0,2}(?:\.\d{3})+[kKMB]?$/u;

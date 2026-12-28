@@ -752,7 +752,6 @@ test("a range reads a number as each language writes it", async ({ page, serve }
     await page.keyboard.press("Enter");
     await price.reads(read, "3,118.50", left ? `${left} of 3` : "No matches");
   }
-  // The field writes each number it took its own way.
   await consumeBrowserErrors(page, { code: "words-left-screen" });
 });
 

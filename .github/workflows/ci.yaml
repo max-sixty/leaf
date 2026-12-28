@@ -108,7 +108,9 @@ jobs:
 
       - name: Run the browser and journey tests in edited files
         if: github.event_name == 'pull_request'
-        run: pnpm run test:e2e:edited HEAD^1 --workers=3
+        run: >-
+          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
+          pnpm run test:e2e:edited HEAD^1 --workers=3
 
       - name: Run Playwright E2E tests
         if: (success() || failure()) && github.event_name != 'pull_request'

@@ -1064,7 +1064,6 @@ export const Deck = Html.component({
       .attr("aria-hidden", exhibit ? "true" : undefined);
     const canBack = !exhibit && (open ?? cards) > 0;
     const canForward = !exhibit && open !== null;
-    // Back and Next each wear the key that presses them, on their corner (defaults.css).
     const deckKeys                             = {
       title: "In a deck",
       at: "host",
@@ -1093,9 +1092,7 @@ export const Deck = Html.component({
         "Back",
         { action: "previous", key: "back" },
         (press) => {
-          const keyed = keys
-            .control(press, "deck.back")
-            .children(keys.badge(h.span, "deck.back"));
+          const keyed = keys.control(press, "deck.back");
           return exhibit
             ? keyed
             : canBack
@@ -1111,9 +1108,7 @@ export const Deck = Html.component({
         word,
         { action: "next", key: "forward" },
         (press) => {
-          const named = keys
-            .control(press.ref(Forward), "deck.forward")
-            .children(keys.badge(h.span, "deck.forward"));
+          const named = keys.control(press.ref(Forward), "deck.forward");
           return exhibit
             ? named
             : canForward

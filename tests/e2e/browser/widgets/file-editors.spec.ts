@@ -575,3 +575,19 @@ test("Compare opens at the first line that differs", async ({
   // WebKit logs nothing for a request the test aborts.
   if (browserName !== "webkit") await consumeBrowserErrors(page, NO_ANSWER);
 });
+
+test("a printed editor shows its whole file", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await openLines(page, serve, isolatedSession, LONG);
+  const scroller = page.locator("#notes .cm-scroller");
+  const hidden = () => scroller.evaluate((box) => box.scrollHeight - box.clientHeight);
+  expect(await hidden()).toBeGreaterThan(1000);
+  await page.emulateMedia({ media: "print" });
+  await expect.poll(hidden).toBeLessThan(2);
+  const editor = (await page.locator("#notes").boundingBox())!;
+  const text = (await scroller.boundingBox())!;
+  expect(text.y + text.height).toBeLessThanOrEqual(editor.y + editor.height + 1);
+});

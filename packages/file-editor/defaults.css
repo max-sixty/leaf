@@ -190,6 +190,17 @@ lf-file-editor {
     font-size: max(var(--lf-entry-floor), 1em);
     --lf-holds-height: 1;
   }
+  @media print {
+    :scope .lf-file-editor-view {
+      flex-basis: auto;
+    }
+    :scope .cm-editor {
+      height: auto;
+    }
+    :scope .cm-scroller {
+      overflow: visible;
+    }
+  }
   @container (width <= 36rem) {
     :scope .lf-file-editor-view {
       --lf-file-editor-default-height: max(22rem, 60vh);

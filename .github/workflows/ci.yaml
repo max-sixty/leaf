@@ -14,7 +14,7 @@ name: ci
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
 # The daily schedule also runs the developer-tool tests in dev/tests and a new user's
-# first run on a bare machine, and compiles Leaf into a program that needs no Bun
+# first run on a bare machine, and keeps a compiled Leaf for each platform to download
 # (`executable`), which no other event does.
 # No event here builds the website: publish-site builds it on each push to main that
 # changes it, and deploys only a build its checks pass.

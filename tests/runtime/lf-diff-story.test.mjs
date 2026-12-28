@@ -150,86 +150,29 @@ const under = (s, kind) =>
  *  @param {{back?: boolean, path?: string | null}} given */
 const found = ({ back = false, path = null }) =>
   DiffMessage.FoundPlace({ unit: "hunk", back, path, on: null, next: null });
-/** @param {any} s @param {string} path */
-const highlight = (s, path) =>
-  s.send(DiffMessage.Highlighted({ fileKey: parseOf(s, path) }));
 /** @param {string[]} paths */
 const patches = (...paths) => ({
   value: { value: paths.map((path) => patch(path)).join(""), origin: null },
 });
 
-test("open files are highlighted once their plain rows stand, and land in batches", () =>
+test("a file draws in its colours once they are ready, whatever the others wait for", () =>
   story(
     (s) => {
-      const paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py"];
-      assert.deepEqual(under(s, "highlight"), []);
-      for (const path of paths) draw(s, path);
-      assert.deepEqual(under(s, "highlight"), paths);
-      // A closed file is highlighted no more.
-      s.send(DiffMessage.ToggledFile({ path: "f.py", open: false }));
-      assert.deepEqual(under(s, "highlight"), paths.slice(0, 5));
-      highlight(s, "a.py");
-      assert.deepEqual(under(s, "colour"), ["a.py"]);
-      highlight(s, "b.py");
-      assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
-      // A file the user holds back stays due as others become ready.
-      draw(s, "b.py", { coloured: true });
-      highlight(s, "c.py");
-      assert.deepEqual(under(s, "colour"), ["a.py"]);
-      assert.deepEqual(under(s, "highlight"), ["d.py", "e.py"]);
-      highlight(s, "e.py");
-      assert.deepEqual(under(s, "colour"), ["a.py", "c.py", "e.py"]);
+      for (const path of ["a.py", "b.py", "c.py"]) draw(s, path);
+      assert.deepEqual(s.subscriptions, []);
+      const [b, c] = ["b.py", "c.py"].map((path) => s.model.rendered[path].fileKey);
+      s.send(DiffMessage.Highlighted({ fileKey: c }));
+      assert.deepEqual(under(s, "colour"), ["c.py"]);
+      s.send(DiffMessage.Highlighted({ fileKey: b }));
+      assert.deepEqual(under(s, "colour"), ["b.py", "c.py"]);
+      // A closed file is coloured no more, nor is one that has its colours.
+      s.send(DiffMessage.ToggledFile({ path: "b.py", open: false }));
+      assert.deepEqual(under(s, "colour"), ["c.py"]);
+      draw(s, "c.py", { coloured: true });
+      assert.deepEqual(s.subscriptions, []);
     },
-    patches("a.py", "b.py", "c.py", "d.py", "e.py", "f.py"),
+    patches("a.py", "b.py", "c.py"),
   ));
-
-test("files opened after others are coloured land from the first again", () => {
-  const paths = ["a.py", "b.py", "c.py", "d.py"];
-  story(
-    (s) => {
-      for (const path of paths) {
-        s.send(DiffMessage.ToggledFile({ path, open: true }));
-        draw(s, path);
-        highlight(s, path);
-        draw(s, path, { coloured: true });
-        s.send(DiffMessage.ToggledFile({ path, open: false }));
-      }
-      for (const path of ["e.py", "f.py"]) {
-        s.send(DiffMessage.ToggledFile({ path, open: true }));
-        draw(s, path);
-      }
-      highlight(s, "e.py");
-      assert.deepEqual(under(s, "colour"), ["e.py"]);
-    },
-    { ...patches(...paths, "e.py", "f.py"), collapsed: true },
-  );
-});
-
-test("the files that are ready land once the last one still waiting is closed or fails", () => {
-  const paths = ["a.py", "b.py", "c.py", "d.py"];
-  /** @param {(s: any) => void} end */
-  const last = (end) =>
-    story(
-      (s) => {
-        for (const path of paths) draw(s, path);
-        for (const path of paths.slice(0, 3)) highlight(s, path);
-        assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
-        end(s);
-        assert.deepEqual(under(s, "colour"), ["a.py", "b.py", "c.py"]);
-      },
-      patches(...paths),
-    );
-  last((s) => s.send(DiffMessage.ToggledFile({ path: "d.py", open: false })));
-  last((s) =>
-    s.send(
-      DiffMessage.FailedRenderFile({
-        path: "d.py",
-        fileKey: parseOf(s, "d.py"),
-        message: "no rows",
-      }),
-    ),
-  );
-});
 
 test("file view renders the file it shows, and the one a reveal selects", () =>
   story(
@@ -678,7 +621,7 @@ test("a draw of the diff that changes no file hands each file's component the pr
 
 test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
   const given = {
-    source: { path: "a.py", shown: { before: "v1", after: "v1" } },
+    source: { path: "a.py", fileKey: "v1", file: { record: { path: "a.py" } } },
     rendering: drawn([1, 2, 3], null),
     error: null,
     open: true,

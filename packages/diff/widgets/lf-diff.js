@@ -2626,7 +2626,7 @@ function fileEntry(h   , props           ) {
       .style({
         "--lf-diff-body-h":
           open && rendering
-            ? `calc(1px + ${rendering.rows.length}lh + ${bars} * 2 * var(--lf-sp-1) + var(--lf-text-scroll-track))`
+            ? `calc(1px + ${rendering.rows.length}lh + ${bars} * 2 * var(--lf-sp-1) + 15px)`
             : undefined,
       })
       // Clicking between a file's lines enters this file and the diff's key scope without

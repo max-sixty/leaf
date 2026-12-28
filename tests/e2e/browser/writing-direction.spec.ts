@@ -437,3 +437,24 @@ test(
     });
   },
 );
+
+test(
+  "a search's prompt shows on an Arabic page, in its own order",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      PAGES.rtl[0].replace(
+        "</main>",
+        '<lf-filter id="find"><ul><li>نعم</li><li>لا</li></ul></lf-filter></main>',
+      ),
+    );
+    await openPage(page, served.url);
+    const field = page.locator('#find input[type="search"]');
+    await expect(field).toHaveCSS("direction", "ltr");
+    const prompted = await field.screenshot();
+    await field.evaluate((el: HTMLInputElement) => (el.placeholder = ""));
+    expect((await field.screenshot()).equals(prompted)).toBe(false);
+    await field.fill("نعم");
+    await expect(field).toHaveCSS("direction", "rtl");
+  },
+);

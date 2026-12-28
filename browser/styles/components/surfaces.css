@@ -44,6 +44,9 @@
   ) {
     unicode-bidi: plaintext;
   }
+  :where(:placeholder-shown) {
+    direction: ltr;
+  }
 }
 /* The field cuts its line at the line's end, which is where a quotation that reads right
    to left begins. Such a quotation takes a box of its own, which cuts at its own end. */

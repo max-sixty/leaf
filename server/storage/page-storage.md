@@ -85,7 +85,8 @@ In the page directory:
 
 - `service.json` — whether the page should be served, at what address, for how long and
   by which Leaf, and the identity of the server now running (`SERVICE`;
-  [session-lifetime.md](../agents/session-lifetime.md#lifetime)). The access key in the
+  [session-lifetime.md](../agents/session-lifetime.md#lifetime)). It names the page's
+  directory, so a copy of the directory is a page never served. The access key in the
   page's URL belongs to the machine, not to the page (`hostKey`).
 
 - `server.lock` — the running server's lease, whose bytes name that server. A server is

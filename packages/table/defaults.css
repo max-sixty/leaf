@@ -49,10 +49,16 @@ lf-table > table > * > tr > :where(:first-child) {
   position: static;
   max-inline-size: none;
 }
+/* The rows stand edge to edge, so a row's ring and marks stand inside its own edge. */
+lf-table > table > tbody > tr {
+  --lf-ring-at: var(--lf-focus-ring-inset);
+}
 /* The room over the names holds each answer's key, whatever padding the page gives its
- * cells. */
+ * cells. A theme sets the author's names smaller than the answers', so they share a
+ * baseline rather than a top. */
 lf-table > table > thead > tr > th {
   padding-block-start: 20px !important;
+  vertical-align: baseline;
 }
 :where(th.lf-table-answer) {
   position: relative;
@@ -83,11 +89,11 @@ lf-table > table > caption {
   min-inline-size: 3.5rem;
   padding: 0;
   border-block-end: 1px solid var(--lf-rule);
-  vertical-align: top;
   text-align: center;
   white-space: nowrap;
 }
 td.lf-table-answer {
+  vertical-align: top;
   font: var(--lf-font-widget);
 }
 /* A theme's column-head look stops at a generated cell, so this one says it again. */
@@ -134,9 +140,13 @@ th.lf-table-answer {
   translate: -50%;
 }
 /* A mark's disc stands level with its row's first line, and its press covers the cell,
- * however many lines the row runs to. */
+ * however many lines the row runs to. A positioned cell paints over its row's ring, so its
+ * rule gives way to the ring. */
 .lf-table-answer[data-lf-answer] {
   position: relative;
+  tr:focus-visible > & {
+    border-block-end-color: transparent;
+  }
 }
 .lf-table-mark::after {
   content: "";
@@ -261,8 +271,7 @@ th.lf-table-answer {
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: var(--lf-sp-3);
-    padding-block: var(--lf-sp-2);
-    --lf-ring-at: var(--lf-focus-ring-gap);
+    padding: var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
   }
   lf-table > table > tbody > tr > :is(td, th) {

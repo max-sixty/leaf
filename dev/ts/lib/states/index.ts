@@ -880,6 +880,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
       region: "#security-vendor-table",
     },
   ),
+  makeState("table-row-aim", "table", widgets.tableRowAim, { region: "#findings" }),
+  makeState("table-row-focus", "table", widgets.tableRowFocus, { region: "#findings" }),
+  makeState("table-row-stacked", "table", widgets.tableRowFocus, {
+    window: win(WINDOWS.phone.size[0], WINDOWS.phone.size[1], false),
+    region: "#findings",
+  }),
   makeState("triage-grabbed", "triage-board", widgets.cardGrabbed),
   makeState("triage-dragged", "triage-board", widgets.cardDragged),
   makeState("walkthrough-body", "pr-walkthrough", widgets.intoTheBody),

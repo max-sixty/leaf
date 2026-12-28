@@ -1939,11 +1939,9 @@ test(
     const served = await serve(
       leafPage(
         "Hall",
-        // WebKit on macOS skips buttons on Tab unless the user turns that on, and a
-        // tabindex makes them Tab stops there too.
-        `<p id="before"><button id="b1" type="button" tabindex="0">Before</button></p>
+        `<p id="before"><button id="b1" type="button">Before</button></p>
 <p id="said">The hall is booked for the third.</p>
-<p id="after"><button id="b2" type="button" tabindex="0">After</button></p>`,
+<p id="after"><button id="b2" type="button">After</button></p>`,
       ),
     );
     await openPage(page, served.url);

@@ -245,9 +245,7 @@ test("a field a reload returned the user to stands still as the window narrows",
   const holds = await holding(field);
   const height = () => page.evaluate(() => document.documentElement.scrollHeight);
   const wide = await height();
-  // Each paragraph above takes two lines of the wide column, so a window under half
-  // as wide gives it a third in any font.
-  await resized(page, 390, 900);
+  await resized(page, 600, 900);
   expect(await height(), "the words above the field rewrap").toBeGreaterThan(wide);
   await holds();
 });

@@ -343,19 +343,23 @@ export const FollowStrip = Mount.makeStream(
       listenEvents<Msg>((send) => {
         send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
         const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
+        let height = strip.clientHeight;
         const measure = () => {
           if (!side) {
             const wrapped =
               top(strip.firstElementChild) !== top(strip.lastElementChild);
             send(Msg.Wrapped({ wrapped }));
-          } else if (
-            strip.matches(":popover-open") &&
-            !strip.previousElementSibling?.checkVisibility()
-          )
-            send(Msg.Resized());
+            return;
+          }
+          const was = height;
+          height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
+          if (strip.previousElementSibling?.checkVisibility()) return;
+          const open = strip.querySelector('[aria-selected="true"]');
+          const at = top(open)! - top(strip)!;
+          if (!was || (at >= 0 && at < was)) send(Msg.Resized());
         };
         const sizes = sizeObserver(measure);
-        sizes.observe(side ? host : strip);
+        sizes.observe(strip);
         return () => sizes.disconnect();
       }),
     );

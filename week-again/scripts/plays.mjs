@@ -63,7 +63,8 @@ export async function phoneEdit({ leaf, p, long = false, tap = true, save = "pre
   await key(p, "End"); await type(p, " ok"); await sleep(400);
   const how = () => p.evaluate((w) => { const m = msg(w); if (!m) return null; const t = m.querySelector(".lf-msg-text, .lf-msg-body") ?? m; const r = t.getBoundingClientRect(); const row = deep().filter((e) => e.matches(".lf-thread-reply") && shows(e)).at(-1)?.getBoundingClientRect(); const f = Math.min(row?.top ?? innerHeight, innerHeight); return { top: Math.round(r.top), h: Math.round(r.height), foot: Math.round(f), hidden: Math.max(0, Math.round(r.bottom - f)) }; }, mine.slice(0, 15));
   await p.evaluate((w) => window.watchSave?.(w), mine.slice(0, 15));
-  if (save === "Enter") await key(p, "Enter"); else await hit(p.getByRole("button", { name: /^save/i }).locator("visible=true").last());
+  if (save === "Discard") await hit(p.getByRole("button", { name: /^discard/i }).locator("visible=true").last());
+  else if (save === "Enter") await key(p, "Enter"); else await hit(p.getByRole("button", { name: /^save/i }).locator("visible=true").last());
   await sleep(1300);
   const is = await how();
   const logged = JSON.stringify(await leaf.events()).includes(" ok");
@@ -137,4 +138,19 @@ export async function undoReply({ leaf, p }) {
   await key(p, "ControlOrMeta+z"); await sleep(1500);
   const seen = await cut(p), is = await top(p, "It was true");
   return { fail: Math.abs(is - was) > 3 || seen.some((y) => y !== null && Math.abs(y - was) > 3), note: `${was}→${is} film ${seen} on ${await p.evaluate(() => nameOf(active()) + " " + JSON.stringify(active().value ?? null))}` };
+}
+/** `c` on a line of the diff, reached with `]`, with the first box left open on a paragraph
+ *  (floating) or, with `inDiff`, on the diff's own file row (in the diff). */
+export async function diffLine({ leaf, p, inDiff = false }) {
+  if (inDiff) await p.locator("lf-diff").first().scrollIntoViewIfNeeded();
+  const b = await inView(p, "Note 5 stands here");
+  await p.mouse.move(b.x - 10, b.y); await p.mouse.move(b.x + 1, b.y, { steps: 4 }); await p.mouse.down(); await p.mouse.move(b.right - 1, b.y, { steps: 12 }); await p.mouse.up(); await sleep(300);
+  await key(p, "c"); await settle(p); await key(p, "Shift+Tab"); await sleep(200);
+  if (inDiff) { await key(p, "Tab"); await key(p, "Escape"); await settle(p); for (let i = 0; i < 40 && !(await p.evaluate(() => /ramp\.py/.test(active().textContent) && active().localName === "summary")); i++) await key(p, "Tab"); await key(p, "c"); await sleep(600); await key(p, "Shift+Tab"); await sleep(200); }
+  await key(p, "]"); await sleep(400);
+  const from = await p.evaluate(() => nameOf(active())), open = await p.evaluate(() => deep().filter((e) => e.id === "lf-comment-field" && shows(e)).map(nameOf));
+  await key(p, "c"); await sleep(700); const on = await p.evaluate(() => nameOf(active()));
+  await type(p, "a line here"); await sleep(400);
+  const got = await p.evaluate(() => active()?.value ?? null);
+  return { fail: got !== "a line here", note: `box open: ${open}; from ${from}; c → ${on}; holds ${JSON.stringify(got)}` };
 }

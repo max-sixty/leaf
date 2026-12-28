@@ -1,0 +1,21 @@
+  cardnews chromium 0: FAIL 701→582 on div.lf-fp-view[]
+     4657 news measured in margin: in hand press; answers undefined
+     4781 news measured in margin: in hand press; answers undefined
+     4829 news measured in margin: in hand nothing; answers undefined
+     5463 news measured in margin: in hand leaf-text.; answers undefined
+     6667 news measured in margin: in hand leaf-text.; answers false
+     6701 news measured in margin: in hand nothing; answers undefined
+     6743 news measured in margin: in hand nothing; answers undefined
+     6830 news measured in margin: in hand nothing; answers undefined
+     8755 news measured in margin: in hand nothing; answers true
+     8806 news measured in margin: in hand nothing; answers undefined
+     10773 news measured in margin: in hand leaf-text.; answers undefined
+     10773 news measured in margin: in hand leaf-text.; answers undefined
+     12737 news measured in panel: in hand press; answers undefined
+     12836 news measured in margin: in hand nothing; answers undefined
+     12836 news measured in margin: in hand nothing; answers undefined
+     14787 news measured in panel: in hand nothing; answers true
+     14956 news measured in panel: in hand nothing; answers undefined
+| panelNews {} | chromium |
+|---|---|
+| cardnews | 1 of 1 |

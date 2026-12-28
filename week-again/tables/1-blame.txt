@@ -1,0 +1,22 @@
+  p12340 chromium 1: ok 490→490 film 490 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 chromium 0: ok 490→490 film 490 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 chromium 2: ok 490→490 film 490 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 firefox 0: ok 489→489 film 489 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 firefox 1: ok 489→489 film 489 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 firefox 2: ok 489→489 film 489 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 webkit 0: ok 489→489 film 489 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 webkit 2: ok 489→489 film 489 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  p12340 webkit 1: ok 489→489 film 489 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 chromium 0: FAIL 490→402 film 490,402 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 chromium 1: FAIL 490→402 film 490,402 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 chromium 2: FAIL 490→402 film 490,402 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 firefox 0: FAIL 489→401 film 489,401 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 firefox 1: FAIL 489→401 film 489,401 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 firefox 2: FAIL 489→401 film 489,401 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 webkit 0: FAIL 489→401 film 489,401 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 webkit 1: FAIL 489→401 film 489,401 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+  c12340 webkit 2: FAIL 489→401 film 489,401 in leaf-text.[Reply] then div.lf-page-thread[Thread, A note]
+| reply {} | chromium | firefox | webkit |
+|---|---|---|---|
+| p12340 | 0 of 3 | 0 of 3 | 0 of 3 |
+| c12340 | 3 of 3 | 3 of 3 | 3 of 3 |

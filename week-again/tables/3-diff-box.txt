@@ -32,3 +32,10 @@
   main firefox 3: FAIL 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on summary.lf-diff-head.lf-disclosure-marker[]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],leaf-text.[Comment on the page]; holds "here"
   main webkit 0: FAIL 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on summary.lf-diff-head.lf-disclosure-marker[]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],leaf-text.[Comment on the page]; holds "here"
   main webkit 1: FAIL 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on summary.lf-diff-head.lf-disclosure-marker[]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],leaf-text.[Comment on the page]; holds "here"
+  main webkit 2: FAIL 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on summary.lf-diff-head.lf-disclosure-marker[]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],leaf-text.[Comment on the page]; holds "here"
+  main webkit 3: FAIL 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on summary.lf-diff-head.lf-disclosure-marker[]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],leaf-text.[Comment on the page]; holds "here"
+| diffBox {} | chromium | firefox | webkit |
+|---|---|---|---|
+| old | 0 of 4 | 0 of 4 | 0 of 4 |
+| new | 4 of 4 | 4 of 4 | 4 of 4 |
+| main | 4 of 4 | 4 of 4 | 4 of 4 |

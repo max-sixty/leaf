@@ -1,0 +1,22 @@
+  p11785 chromium 1: ok {"top":645,"h":120,"foot":784,"hidden":0}
+  p11785 chromium 0: ok {"top":645,"h":120,"foot":784,"hidden":0}
+  p11785 chromium 2: ok {"top":645,"h":120,"foot":784,"hidden":0}
+  p11785 firefox 0: ok {"top":510,"h":84,"foot":612,"hidden":0}
+  p11785 firefox 2: ok {"top":510,"h":84,"foot":612,"hidden":0}
+  p11785 firefox 1: ok {"top":510,"h":84,"foot":612,"hidden":0}
+  p11785 webkit 0: ok {"top":470,"h":120,"foot":609,"hidden":0}
+  p11785 webkit 2: ok {"top":470,"h":120,"foot":609,"hidden":0}
+  p11785 webkit 1: ok {"top":470,"h":120,"foot":609,"hidden":0}
+  c11785 chromium 0: FAIL {"top":754,"h":120,"foot":784,"hidden":90}
+  c11785 chromium 1: FAIL {"top":754,"h":120,"foot":784,"hidden":90}
+  c11785 chromium 2: FAIL {"top":754,"h":120,"foot":784,"hidden":90}
+  c11785 firefox 0: FAIL {"top":594,"h":84,"foot":612,"hidden":66}
+  c11785 firefox 1: FAIL {"top":594,"h":84,"foot":612,"hidden":66}
+  c11785 firefox 2: FAIL {"top":594,"h":84,"foot":612,"hidden":66}
+  c11785 webkit 1: FAIL {"top":589,"h":120,"foot":609,"hidden":100}
+  c11785 webkit 2: FAIL {"top":589,"h":120,"foot":609,"hidden":100}
+  c11785 webkit 0: FAIL {"top":589,"h":120,"foot":609,"hidden":100}
+| phoneEdit {"phone":true,"long":true} | chromium | firefox | webkit |
+|---|---|---|---|
+| p11785 | 0 of 3 | 0 of 3 | 0 of 3 |
+| c11785 | 3 of 3 | 3 of 3 | 3 of 3 |

@@ -1,0 +1,21 @@
+  cardnews chromium 0: ok 701→701 on leaf-text.[Edit message: Move it to Tuesday then]
+     4696 news measured in margin: in hand press; answers undefined
+     4791 news measured in margin: in hand press; answers undefined
+     4864 news measured in margin: in hand nothing; answers undefined
+     5395 news measured in margin: in hand leaf-text.; answers undefined
+     6552 news measured in margin: in hand leaf-text.; answers false
+     6586 news measured in margin: in hand nothing; answers undefined
+     6632 news measured in margin: in hand nothing; answers undefined
+     6705 news measured in margin: in hand nothing; answers undefined
+     8570 news measured in margin: in hand nothing; answers true
+     8606 news measured in margin: in hand nothing; answers undefined
+     10640 news measured in margin: in hand leaf-text.; answers undefined
+     10641 news measured in margin: in hand leaf-text.; answers undefined
+     12634 news measured in panel: in hand press; answers undefined
+     12726 news measured in margin: in hand nothing; answers undefined
+     12726 news measured in margin: in hand nothing; answers undefined
+     14007 news measured in panel: in hand press; answers undefined
+     14881 news measured in panel: in hand leaf-text.; answers true
+| panelNews {"inBox":true} | chromium |
+|---|---|
+| cardnews | 0 of 1 |

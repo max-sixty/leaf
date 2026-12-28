@@ -1,0 +1,37 @@
+  tracep chromium 0: ok 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file]; boxes leaf-text#lf-comment-
+     719 focusin body.
+     2290 boxField is floating#1 userIn=false arriving=false
+     2339 boxStands true on floating#1 placed=right-start
+     2587 arrival begins, field floating#1
+     2587 arrival ready: stands=true field=floating#1 seat=home
+     2611 focusin leaf-text.lf-ui lf-response-control
+     2614 inField true
+     2617 handoff landed=[object HTMLElement] on floating#1; focus now leaf-text
+     2617 arrival ends; held=true arriving=false
+     3271 focusin summary.lf-diff-head lf-disclosure-marker
+     3273 inField false
+     3529 boxField is none userIn=null arriving=false
+     3529 boxStands false on none placed=right-start
+     3530 arrival begins, field none
+     3567 boxField is floating#2 userIn=false arriving=true
+     3567 boxStands true on floating#2 placed=right-start
+     3590 seat in-diff
+     3590 boxStands false on floating#2 placed=right-start
+     3591 arrival ready: stands=true field=floating#2 seat=in-diff
+     3610 focusin leaf-text.lf-ui lf-response-control
+     3611 inField true
+     3612 handoff landed=[object HTMLElement] on floating#2; focus now leaf-text
+     3614 arrival ends; held=true arriving=false
+     3620 boxField is none userIn=true arriving=false
+     3620 inField false
+     3639 boxField is in-diff#3 userIn=true arriving=false
+     3639 boxStands true on in-diff#3 placed=null
+     3649 arrival begins, field in-diff#3
+     3649 arrival ready: stands=true field=in-diff#3 seat=in-diff
+     3655 focusin leaf-text.lf-ui lf-response-control
+     3657 inField true
+     3658 handoff landed=[object HTMLElement] on in-diff#3; focus now leaf-text
+     3660 arrival ends; held=true arriving=false
+| diffBox {} | chromium |
+|---|---|
+| tracep | 0 of 1 |

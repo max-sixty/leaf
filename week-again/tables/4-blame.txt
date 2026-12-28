@@ -1,0 +1,22 @@
+  p11438 chromium 0: ok 701→701 on div.lf-fp-view[]
+  p11438 chromium 1: ok 701→701 on div.lf-fp-view[]
+  p11438 chromium 2: ok 701→701 on div.lf-fp-view[]
+  p11438 firefox 0: ok 701→701 on div.lf-fp-view[]
+  p11438 firefox 2: ok 701→701 on div.lf-fp-view[]
+  p11438 firefox 1: ok 701→701 on div.lf-fp-view[]
+  p11438 webkit 0: ok 701→701 on div.lf-fp-view[]
+  p11438 webkit 2: ok 701→701 on div.lf-fp-view[]
+  p11438 webkit 1: ok 701→701 on div.lf-fp-view[]
+  c11438 chromium 0: FAIL 701→582 on div.lf-fp-view[]
+  c11438 chromium 2: FAIL 701→582 on div.lf-fp-view[]
+  c11438 chromium 1: FAIL 701→582 on div.lf-fp-view[]
+  c11438 firefox 0: FAIL 701→582 on div.lf-fp-view[]
+  c11438 firefox 1: FAIL 701→582 on div.lf-fp-view[]
+  c11438 firefox 2: FAIL 701→582 on div.lf-fp-view[]
+  c11438 webkit 0: FAIL 701→582 on div.lf-fp-view[]
+  c11438 webkit 1: FAIL 701→582 on div.lf-fp-view[]
+  c11438 webkit 2: FAIL 701→582 on div.lf-fp-view[]
+| panelNews {} | chromium | firefox | webkit |
+|---|---|---|---|
+| p11438 | 0 of 3 | 0 of 3 | 0 of 3 |
+| c11438 | 3 of 3 | 3 of 3 | 3 of 3 |

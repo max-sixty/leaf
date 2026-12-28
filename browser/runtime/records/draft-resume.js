@@ -147,9 +147,9 @@ export const ResumeWritingKeys = pageCommand(
 // as a row of Threads' Drafts does, at the caret the place last kept for it, else at its
 // words' end, or on a control inside its box the route names (`control`), as history
 // returns the user to one (`draftFocus`). Opening a draft is no content edit, so it
-// leaves the writing place where it was. Each travels to the draft, a Back step, except where the caller opens it
-// where the user stands (`travel: false`), as a press on its passage's margin marker
-// does (thread/destination.js).
+// leaves the writing place where it was. Each travels to the draft, a Back step, except
+// where the caller opens it where the user stands (`travel: false`), as a press on its
+// passage's margin marker does (thread/destination.js).
 export function createWritingResume({
   modes,
   arriveEditor,

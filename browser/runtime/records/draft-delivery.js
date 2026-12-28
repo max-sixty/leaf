@@ -281,13 +281,13 @@ export function giveBackWords(
 // press on the error over them does (records/comment-field.js), so Enter sends them.
 export function keepRefusedWords(attempts                   ) {
   const gaveBack           = [];
-  const waiting                                 = [];
+  const refused                                 = [];
   // Each first message's draft, and whether its send carried a held reply into the box
   // under the thread it opened, which that box's words now take the place of.
   const opened                                                      = [];
   for (const attempt of attempts) {
     const sent = sendingOf(attempt);
-    waiting.push(sent);
+    refused.push(sent);
     if (sent && !isReply(sent.ctx))
       opened.push([attempt, sent.ctx, Boolean(sent.words.held)]);
     const back = giveBackRefused(attempt);
@@ -313,7 +313,7 @@ export function keepRefusedWords(attempts                   ) {
   // an updated Leaf is owed, which the user back in a box would hold up
   // (transport/server-client.js).
   if (!getService(ServerClient).deliveryReloading())
-    for (const sent of waiting)
+    for (const sent of refused)
       if (sent && activeDraftRecord(sent.ctx)?.attempt === sent.words.attempt)
         sent.back?.();
   // The drafts holding the words now, which leaves out a reply box the held replies

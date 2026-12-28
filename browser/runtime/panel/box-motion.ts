@@ -35,7 +35,6 @@
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { panelAnchoredAtom } from "./icon.js";
-import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
   panelAtom,
@@ -111,20 +110,11 @@ const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 
 // What the open list shows by the user's own choice, besides which view it is: the work
-// list turned to and how that list is arranged, whether Threads' search stands, and the
-// sections unfolded. A thread's view shows its thread whatever the user chooses.
+// list turned to, whether Threads' search stands, and the sections unfolded. A thread's view shows its thread whatever the user chooses.
 const listShows = (get: AtomRead) => {
   const { workListTab, searching, unfolded } = get(panelAtom);
   if (panelTop(get)?.thread) return "";
-  return [
-    workListTab,
-    get(chosenGrouping),
-    get(agentLayout),
-    searching,
-    ...[...unfolded].sort(),
-  ]
-    .map(String)
-    .join("\0");
+  return [workListTab, searching, ...[...unfolded].sort()].map(String).join("\0");
 };
 // The open view as the user chose it, the words of its search included: what a height
 // the view holds was taken for.

@@ -1504,30 +1504,6 @@
   .lf-fp-count[data-lf-zero] {
     color: var(--lf-muted);
   }
-  /* A view's chooser: its symbol, a symbol press's size and face, under the select that
-     takes the press (panel/panel-view.js, `.lf-fp-chooser`), which wears the ring. */
-  .lf-fp-chooser {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-width: var(--lf-fp-press);
-    min-height: var(--lf-fp-press);
-    border-radius: var(--lf-r);
-    color: var(--lf-muted);
-    --lf-ring-at: var(--lf-focus-ring-inset);
-  }
-  @media (hover: hover) {
-    .lf-fp-chooser:hover {
-      color: var(--lf-ink);
-      background: var(--lf-fp-hover);
-    }
-  }
-  .lf-fp-chooser > select {
-    position: absolute;
-    inset: min(0px, (100% - var(--lf-aim-floor)) / 2) 0;
-    opacity: 0;
-    cursor: pointer;
-  }
   .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
   }
@@ -1711,7 +1687,7 @@
   .lf-fp-thread:not([data-lf-unread]) .lf-fp-news-mark {
     visibility: hidden;
   }
-  :is(.lf-fp-thread, .lf-fp-work-line)[data-lf-resolved] .lf-fp-label {
+  .lf-fp-thread[data-lf-resolved] .lf-fp-label {
     color: var(--lf-muted);
   }
   /* The versions share one end column, as wide as Compare or Showing, whichever is
@@ -1841,27 +1817,14 @@
     margin: 4px 8px;
   }
 
-  /* ---------- On: a card or a line per item ---------- */
-  /* Each line is a list row (`.lf-fp-item`) that shares its first column, what each
-     item is, with every line, so every title starts on one edge: the line takes the
-     list's columns (`subgrid`), the widest word setting the first up to a share of the
-     width. The title and the line's end share the rest, the title giving way first:
-     the end keeps its words up to its share, since a stage and its age cut short say
-     nothing. */
-  .lf-fp-work-list {
-    grid-template-columns: [lead] fit-content(30%) [main] minmax(0, 1fr) [end] auto;
-  }
-  .lf-fp-work-item > * {
-    grid-column: 1 / -1;
-  }
+  /* ---------- Questions and Tasks: a line per question, task and goal ---------- */
   /* Each group opens with its band, which sticks at the panel's top edge (controls.css,
      `.lf-rows-group`), so the work lists' and Threads' views take off their top padding;
-     what stands first in place of a list keeps that room. The lines in a group take the
-     list's columns too, so every line's title starts on one edge in every group. */
+     what stands first in place of a list keeps that room. */
   .lf-fp-view:is([data-lf-route="work-list"], [data-lf-route="threads"]) {
     padding-top: 0;
     > :first-child:not(.lf-rows, .lf-fp-work, .lf-fp-list),
-    > .lf-fp-work > :first-child:not(.lf-rows),
+    > .lf-fp-work > :first-child,
     > .lf-rows > .lf-rows-empty:first-child,
     > .lf-fp-list > .lf-rows:empty + .lf-rows-empty {
       margin-block-start: 8px;
@@ -1879,51 +1842,197 @@
     --lf-top-covered: var(--lf-rows-band);
     scroll-padding-top: var(--lf-top-covered);
   }
-  .lf-fp-work-item:not([data-lf-card]),
-  .lf-fp-work-item > .lf-row {
-    display: grid;
-    grid-template-columns: subgrid;
+  .lf-fp-work-list {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .lf-fp-work-item > .lf-row {
-    grid-column: 1 / -1;
+  .lf-fp-work-item {
+    display: block;
   }
-  /* A line of the user's under Done names no kind (panel/work-list-view.js,
-     `lf-fp-work-noun`), so it gives the lead column no room. */
-  .lf-fp-work-noun:empty {
-    display: none;
+  .lf-fp-work-line {
+    align-content: center;
+    grid-template-columns: [lead] 16px [main] minmax(0, 1fr) [end] auto;
+    color: var(--lf-ink-2);
   }
-  /* An item open in place stands on the panel's faintest ground, so its answers read as
-     its own. */
-  .lf-fp-work-item[data-lf-open] {
-    border-radius: var(--lf-r);
-    background: var(--lf-fp-hover);
-  }
-  .lf-fp-work-says {
+  /* A title takes the room it needs up to two thirds, and what was last said of the work
+     what is left. A line as tall as a finger has the room for that under the title. */
+  .lf-fp-work-main {
     display: flex;
     align-items: baseline;
-    gap: 12px;
-    min-width: 0;
+    column-gap: 10px;
+    margin-inline-start: 8px;
+    @media (pointer: coarse) {
+      display: grid;
+    }
   }
-  .lf-fp-work-says > .lf-fp-label {
-    flex: 1 1 auto;
-  }
-  /* What each item is reads down one edge as words do, cut short where its share
-     ends, rather than against the title as a lead's number stands. Set a rung smaller
-     than the title, it shares the title's baseline. Centred in its own shorter line, as
-     a lead's mark is, it stood a pixel or two above it. */
-  .lf-fp-work-noun {
-    display: block;
-    align-self: baseline;
-    justify-self: start;
-  }
-  .lf-fp-work-noun,
-  .lf-fp-work-says > .lf-fp-value {
+  .lf-fp-work-main > * {
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .lf-fp-work-says > .lf-fp-value {
-    flex: none;
-    max-width: 45%;
+  @media not (pointer: coarse) {
+    .lf-fp-work-name:has(+ .lf-fp-work-said) {
+      max-width: 68%;
+    }
+    /* Cut a hair short, it would wrap. */
+    .lf-fp-work-name:has(+ .lf-fp-work-under) {
+      flex-shrink: 0;
+      max-width: calc(100% - 5em - 10px);
+    }
+  }
+  .lf-fp-work-said {
+    flex: 1 1 6em;
+    min-width: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  /* A question's goal is said quietly at its line's end. */
+  .lf-fp-work-under {
+    flex: 0 999 auto;
+    min-width: 5em;
+    margin-inline-start: auto;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    @media (pointer: coarse) {
+      margin-inline-start: 0;
+    }
+  }
+  /* A line standing open reads whole, and so does a step, with what came of it. */
+  [data-lf-open] > .lf-row .lf-fp-work-name,
+  .lf-fp-work-steps .lf-fp-work-main > * {
+    max-width: none;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .lf-fp-work-steps .lf-fp-work-main {
+    display: grid;
+  }
+  /* What went wrong says why whole, under its title. */
+  @media not (pointer: coarse) {
+    [data-lf-whole]:not([data-lf-open]) > .lf-row .lf-fp-work-main {
+      flex-wrap: wrap;
+      > .lf-fp-work-name {
+        max-width: 100%;
+      }
+      > .lf-fp-work-said {
+        flex: 0 1 auto;
+        white-space: normal;
+      }
+    }
+  }
+  /* The marks. A ring waits its turn; a goal's fills as its steps end. */
+  .lf-fp-work-mark {
+    place-items: center;
+    margin: 0;
+    color: var(--lf-quiet);
+    &:not(:has(svg))::before {
+      content: "";
+      box-sizing: border-box;
+      width: 8px;
+      height: 8px;
+      border: 1.5px solid currentColor;
+      border-radius: 50%;
+    }
+    &[data-lf-goal]::before {
+      width: 14px;
+      height: 14px;
+      border: 0;
+      background: conic-gradient(
+        currentColor calc(var(--lf-work-share) * 1turn),
+        color-mix(in srgb, currentColor 36%, transparent) 0
+      );
+      mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 0);
+    }
+  }
+  [data-lf-face="running"] > .lf-row > .lf-fp-work-mark {
+    color: var(--lf-accent);
+  }
+  [data-lf-face="stalled"] > .lf-row > .lf-fp-work-mark {
+    color: var(--lf-warn-ink);
+  }
+  [data-lf-face="failed"] > .lf-row > .lf-fp-work-mark {
+    color: var(--lf-danger-ink);
+  }
+  [data-lf-asks] > .lf-row > .lf-fp-work-mark,
+  .lf-fp-work-waits {
+    color: var(--lf-ok-ink);
+  }
+  :is([data-lf-asks], [data-lf-answered][data-lf-open]) > .lf-row .lf-fp-work-name {
+    color: var(--lf-ink);
+    font-weight: 600;
+  }
+  :is([data-lf-face="later"], [data-lf-face="done"], [data-lf-face="dropped"])
+    > .lf-row {
+    color: var(--lf-muted);
+  }
+  /* The way to the question a goal waits on ends the goal's line. */
+  .lf-fp-work-item:has(> .lf-fp-work-waits) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    > .lf-row {
+      grid-column: 1;
+    }
+    > .lf-fp-work-steps {
+      grid-column: 1 / -1;
+    }
+  }
+  /* What a line opens to starts under its title. A card has a ground, which a message in
+     it stands its controls on. */
+  .lf-fp-work-steps {
+    padding: 0 0 8px 24px;
+  }
+  .lf-fp-work-item:has(> .lf-fp-work-body) {
+    --lf-ground: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-fp-surface));
+    border-radius: var(--lf-r);
+    background: var(--lf-ground);
+  }
+  .lf-fp-work-body {
+    padding: 0 8px 4px 32px;
+    @media (pointer: coarse) {
+      padding-inline-start: 8px;
+    }
+  }
+  .lf-fp-work-words {
+    flex: 1 1 10em;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .lf-fp-work-ways {
+    display: flex;
+    gap: var(--lf-sp-1);
+    margin-inline-start: auto;
+  }
+  /* The key that gives each answer leads its words, and stands as a key on the question
+     the user is on. A picked answer's check takes its place. */
+  @media (hover: hover) and (pointer: fine) {
+    .lf-fp-work [data-lf-keyed] {
+      position: relative;
+      padding-inline-start: calc(12px + var(--lf-key-badge-size));
+      &::before {
+        content: attr(data-lf-keyed) / "";
+        position: absolute;
+        inset: 6px auto auto 6px;
+        box-sizing: border-box;
+        min-inline-size: var(--lf-key-badge-size);
+        block-size: var(--lf-key-badge-size);
+        display: grid;
+        place-content: center;
+        border: 1px solid transparent;
+        border-radius: var(--lf-r-s);
+        color: var(--lf-muted);
+        font: var(--lf-font-code);
+      }
+      &[aria-pressed="true"]::before {
+        content: "✓" / "";
+        color: var(--lf-ok);
+      }
+    }
+    .lf-fp-work-item:is([data-lf-walked], :focus-within)
+      > .lf-fp-work-body
+      [data-lf-keyed]:not([aria-pressed="true"])::before {
+      border-color: var(--lf-border);
+      background: var(--lf-chip);
+      color: var(--lf-ink-2);
+    }
   }
   /* An age stands in a room of its own, so a minute ticking over moves no word. */
   .lf-fp-age {
@@ -1931,44 +2040,15 @@
     min-width: 2.2em;
     text-align: end;
   }
-  .lf-fp-work-body {
-    padding: 0 8px 10px;
-  }
-  .lf-fp-work-item[data-lf-card] {
-    display: flex;
-    flex-direction: column;
-    padding: 8px 10px 12px;
-    box-shadow: inset 0 -1px var(--lf-fp-faint);
-  }
   .lf-fp-handoff {
     font: var(--lf-font-small);
     color: var(--lf-muted);
   }
-  /* The message a card quotes from its thread stands indented, so its author's line
-     reads as part of the card rather than the start of the next one. */
   .lf-fp-work-item .lf-fp-asked:not(:empty) {
-    padding-inline-start: 12px;
+    margin-inline-start: calc(-1 * var(--lf-sp-1));
   }
   .lf-fp-asked + .lf-fp-asked {
     margin-block-start: calc(var(--lf-msg-gap) / 2);
-  }
-  .lf-fp-work-place {
-    margin: 0 0 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .lf-fp-work-title,
-  .lf-fp-prompt {
-    margin: 0;
-    font: var(--lf-font-goal);
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  .lf-fp-work-title + .lf-fp-prompt,
-  .lf-fp-work-item[data-lf-answered] .lf-fp-prompt {
-    font-weight: 400;
-    color: var(--lf-muted);
   }
   /* A line of answers is a button's height even where it holds only words, so the Undo
      a reading brings an answer later moves nothing beside it. Wrapped lines stand two
@@ -1979,60 +2059,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: max(6px, 2 * var(--lf-reach-room)) 6px;
-    margin-top: max(9px, 2 * var(--lf-reach-room));
+    gap: max(4px, 2 * var(--lf-reach-room)) 6px;
+    margin-top: 2px;
     min-height: var(--lf-fp-press);
   }
   /* Keep the result beside the question. The card itself retains the height
      of the choices so the next question stays under the reader's pointer. */
   .lf-fp-work-item[data-lf-answered] .lf-fp-answers {
     color: var(--lf-ok-ink);
-  }
-  .lf-fp-show {
-    margin-inline-start: auto;
-  }
-  .lf-fp-work-head {
-    display: flex;
-    align-items: baseline;
-    font: var(--lf-font-message);
-    gap: var(--lf-sp-2);
-  }
-  .lf-fp-work-head > :first-child {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .lf-fp-work-head > .lf-fp-work-place {
-    flex: 0 0 auto;
-    max-inline-size: 30%;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
-  /* On phone-width panels, drop the place label below the title so two 44px touch
-     actions plus a 30% place label do not squeeze the question into a narrow column. */
-  @media screen and (width <= 30rem) {
-    .lf-fp-work-head {
-      flex-wrap: wrap;
-      row-gap: var(--lf-sp-1);
-    }
-    .lf-fp-work-head > :first-child {
-      flex: 1 1 0;
-    }
-    .lf-fp-work-head > .lf-fp-work-place {
-      order: 1;
-      flex: 1 0 100%;
-      max-inline-size: none;
-    }
-  }
-  .lf-fp-work-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
-    flex: none;
-    align-self: flex-start;
-    margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
-    /* Under a finger, stop the negative end margin from pushing the icon's reach
-       into `.lf-fp-answers` below a one-line question. */
-    margin-block-end: min(
-      0px,
-      calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
-    );
   }
   /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
      stands as tall as the answers beside it, inside its one-pixel contour. */
@@ -2049,7 +2083,7 @@
      (panel/work-list-view.js, `data-lf-told`). */
   .lf-fp-answer[data-lf-told] {
     flex: 1 0 100%;
-    padding-block: 7px;
+    padding-block: 3px;
   }
   .lf-fp-choice-name {
     font-weight: 600;
@@ -2062,17 +2096,12 @@
     font: var(--lf-font-small);
     color: var(--lf-muted);
   }
-  /* What an answer said keeps to one line, ending in an ellipsis, so the line stays a
-     button's height (`.lf-fp-answers`, above); Show leads to the whole answer. Its
-     basis is none, so the wrapping line keeps the Undo and Reply after it, and it grows
-     only as far as its words. */
+  /* What an answer said stands whole, and grows only as far as its words. */
   .lf-fp-said {
     flex: 1 1 0;
     min-width: 0;
     max-width: max-content;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     color: var(--lf-muted);
     font: var(--lf-font-small);
     margin-right: 4px;
@@ -2105,175 +2134,6 @@
      reaching back over the words' inset as far as the quote's rule. */
   .lf-fp-messages .lf-msg-editor leaf-composition-field > .lf-compose-field {
     --lf-response-height: var(--lf-line);
-  }
-
-  /* ---------- the plan ---------- */
-  /* The agent's outline: a goal over its steps in order, each marked by its state in
-     place, so the run reads top to bottom and the current step stands where it falls. */
-  .lf-fp-plan {
-    padding: 10px 8px 12px;
-  }
-  .lf-fp-plan + .lf-fp-plan {
-    border-top: 1px solid var(--lf-fp-faint);
-  }
-  .lf-fp-plan-goal {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin: 0 0 6px;
-    font: var(--lf-font-goal);
-  }
-  .lf-fp-plan-count {
-    margin-left: auto;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .lf-fp-plan-steps {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .lf-fp-plan-steps .lf-fp-plan-steps {
-    padding-left: 22px;
-  }
-  .lf-fp-plan-step {
-    display: grid;
-    grid-template-columns: 16px 1fr auto;
-    column-gap: 6px;
-    align-items: baseline;
-    padding: 3px 0;
-    font: var(--lf-font-compact);
-    /* A list item takes its list's side, in Firefox and Safari whatever its words. */
-    text-align: start;
-  }
-  .lf-fp-plan-step > .lf-fp-running,
-  .lf-fp-plan-step > .lf-fp-plan-detail,
-  .lf-fp-plan-step > .lf-fp-plan-steps {
-    grid-column: 2 / -1;
-  }
-  /* A step's mark is a line of its title tall and centres its symbol in a grid cell,
-     so the symbol centres on the title's first line, as the time at the step's end
-     stands on it, however many lines the title wraps to. Laid out as a word on a
-     line, the symbol would sit on the line's baseline, below the line's centre. */
-  .lf-fp-plan-mark {
-    align-self: start;
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 1lh;
-    color: var(--lf-quiet);
-  }
-  .lf-fp-plan-step:is(
-      [data-lf-state="waiting"],
-      [data-lf-state="stalled"],
-      [data-lf-state="later"],
-      [data-lf-state="on_hold"]
-    )
-    > .lf-fp-plan-mark::before {
-    content: "";
-    display: block;
-    width: 8px;
-    height: 8px;
-    margin: 4px;
-    box-sizing: border-box;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-  }
-  .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-mark {
-    color: var(--lf-ink);
-  }
-  .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-title,
-  .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
-    color: var(--lf-muted);
-  }
-  .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
-    text-decoration: line-through;
-  }
-  .lf-fp-plan-step[data-lf-state="failed"] > .lf-fp-plan-mark {
-    color: var(--lf-danger-ink);
-  }
-  .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-mark {
-    color: var(--lf-accent);
-  }
-  .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-title {
-    font-weight: 600;
-  }
-  .lf-fp-plan-time,
-  .lf-fp-plan-detail,
-  .lf-fp-running {
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  /* A plan step has no second view. Its status line and the result of a
-     finished task must be readable here, including long paths and URLs. */
-  .lf-fp-running,
-  .lf-fp-plan-detail,
-  .lf-fp-latest,
-  .lf-fp-result-detail {
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  .lf-fp-work-line > :is(.lf-fp-running, .lf-fp-result-detail) {
-    grid-column: main / -1;
-    padding-block: 2px;
-  }
-  .lf-fp-work-line {
-    padding-block: 7px;
-    height: auto;
-  }
-  .lf-fp-work-line .lf-fp-label,
-  .lf-fp-work-line .lf-fp-work-says > .lf-fp-value {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .lf-fp-work-item[data-lf-state="running"] .lf-fp-running {
-    color: var(--lf-accent);
-  }
-  .lf-fp-work-item[data-lf-state="running"] .lf-fp-label {
-    font-weight: 600;
-  }
-  .lf-fp-work-item:is([data-lf-state="stalled"], [data-lf-state="on_hold"])
-    .lf-fp-work-says
-    > .lf-fp-value {
-    color: var(--lf-warn-ink);
-  }
-  .lf-fp-latest {
-    padding: 8px;
-    font: var(--lf-font-compact);
-  }
-  .lf-fp-result-head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--lf-sp-2);
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
-  .lf-fp-result-head time {
-    margin-inline-start: auto;
-  }
-  .lf-fp-latest :is(.lf-fp-result-title, .lf-fp-result-detail),
-  .lf-fp-work-line[aria-expanded="false"] :is(.lf-fp-label, .lf-fp-result-detail) {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
-  .lf-fp-result-title {
-    font-weight: 600;
-  }
-  .lf-fp-result-detail {
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
-  /* The work said in sentences. */
-  .lf-fp-work-summary {
-    padding: 4px 8px 6px;
-  }
-  .lf-fp-work-summary p {
-    margin: 0 0 6px;
   }
 
   /* ---------- the menu: the tabbed view's first tab ---------- */

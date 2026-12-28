@@ -7,7 +7,7 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
+   `unfolded`, and the opening-scoped field `openItems` (reset whenever `openingId`
    advances); and `unreadSeatAt`, the opening that offers Next unread.
 
    - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
@@ -86,7 +86,9 @@ export interface PanelUiState {
     readonly since: ThreadDrawn | null;
   } | null;
   readonly left: ThreadDrawn | null;
-  readonly openItem: string | null;
+  // The work list's items the user opened in place, the last opened last, or null while
+  // it stands as it opened.
+  readonly openItems: readonly string[] | null;
   // How the row stands on this page for now, over the rest the user keeps (`keptRest`),
   // which it leaves as it is. "row" from when they go to write on the page, or stand on
   // its draft as a `t` walk stop, until they are done (`doneWriting`) or a view opens.
@@ -139,7 +141,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   unreadSeat: false,
   under: null,
   left: null,
-  openItem: null,
+  openItems: null,
   restHere: null,
   entry: null,
 });
@@ -183,7 +185,7 @@ function withTrail(
     openingId,
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
-      openItem: null,
+      openItems: null,
       entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };
@@ -274,7 +276,7 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         : {
             ...state,
             workListTab: tab,
-            openItem: null,
+            openItems: null,
             entry: entry ? { ...entry, at: `${state.openingId}:${tab}` } : null,
           },
     ),
@@ -299,18 +301,9 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true },
     ),
-  toggleOpenItem: (key: string) =>
+  setOpenItems: (keys: readonly string[]) =>
     act((state) =>
-      state.trail.at(-1)?.view === "work-list"
-        ? { ...state, openItem: state.openItem === key ? null : key }
-        : state,
-    ),
-  setOpenItem: (key: string | null) =>
-    act((state) =>
-      key === state.openItem ||
-      (key !== null && state.trail.at(-1)?.view !== "work-list")
-        ? state
-        : { ...state, openItem: key },
+      state.trail.at(-1)?.view === "work-list" ? { ...state, openItems: keys } : state,
     ),
 });
 
@@ -570,8 +563,7 @@ export const {
   clearFieldExpanded,
   toggleUnfolded,
   offerUnread,
-  toggleOpenItem,
-  setOpenItem,
+  setOpenItems,
 } = store;
 const { restRoutes } = store;
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */

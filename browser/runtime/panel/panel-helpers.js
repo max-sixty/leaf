@@ -2,13 +2,12 @@
    views (`panel-view.ts`, `menu-view.ts`, `threads-list.ts`,
    `work-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
-   - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
+   - `StatusWord`: a schema for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
    - `statusNodes`: draws the agent's status line, whose exposure read tracking watches
      (records/thread/read.js, `Exposure`).
-   - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
-     relative age text, computed in the reading that draws it, which follows the clock.
+   - `PanelAge`: draws a `<time>` element from pre-computed relative age text, computed in the reading that draws it, which follows the clock.
    - `BandedGroups`: draws a list's groups, each a sticky title band, or a foldable
      disclosure heading (`.lf-fp-settled`) with its count, followed by its rows. */
 
@@ -22,13 +21,9 @@ import {
 import { pressAttributes } from "../lib/controls.js";
 import { Exposure,                   } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
-import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>` and `<div>` (work-list cards).
-// Both share one ref name so `HtmlCommand.focus` resolves any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
-export const PanelRowCardRef = Html.ref(ROW_REF_NAME, "div");
 export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 export const keepsFocus = { preventDefault: "always" }         ;
@@ -56,25 +51,12 @@ export const optionAttrs = (
       }
     : {};
 
-const SaidPart = Schema.Struct({
-  text: Schema.String,
-  voice: Schema.Literals(["agent", "leaf"]),
-});
 const KeyPart = Schema.Struct({
   keys: Schema.Array(Schema.String),
 });
 // An age a seat draws ticking (`voice.AgePart`), such as the one an On it carries.
 const AgePart = Schema.Struct({ since: Schema.String });
 const InlinePart = Schema.Struct({ inline: InlineSchema });
-export const VoiceWord = Schema.Union([
-  Schema.String,
-  SaidPart,
-  KeyPart,
-  AgePart,
-  InlinePart,
-]);
-
-
 const StatusSource = Schema.Struct({
   item: Schema.String,
   event_id: Schema.String,
@@ -148,31 +130,9 @@ export const statusNodes =      (
   return nodes;
 };
 
-/** An age the panel shows, whose tooltip is the clock time behind it as every age's is
- *  (`state/clock-words.js`): short in `.lf-fp-age` at a line's end, or in Leaf's voice
- *  inside a sentence Leaf says (`spoken`). `key` tells the ages one view draws apart; an
- *  age without one stands in a row whose own tooltip says that time. */
-export const PanelAge =      (
-  h             ,
-  age          ,
-  {
-    key,
-    face = "lf-fp-age",
-    spoken = false,
-  }                                                           = {},
-) => {
-  const className = spoken || !face ? undefined : face;
-  const node =
-    key === undefined
-      ? h.time.class(className).attr("datetime", age.datetime).children(age.text)
-      : clockWords(h, {
-          key: `age:${key}`,
-          datetime: age.datetime,
-          className,
-          words: age.text,
-        });
-  return spoken ? h.span.attr("data-lf-voice", "leaf").children(node) : node;
-};
+/** An age the panel shows at a line's end, whose tooltip says the clock time behind it. */
+export const PanelAge =      (h             , age          ) =>
+  h.time.class("lf-fp-age").attr("datetime", age.datetime).children(age.text);
 
 
 

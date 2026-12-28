@@ -342,7 +342,6 @@ import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
-import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -536,14 +535,10 @@ const panelCore = Effect.gen(function* () {
     return {
       openingKey: state.opening,
       // The view's own node, drawn afresh from its top only where the user asks for a
-      // list anew, by turning to the other work list or choosing another arrangement of
-      // it, never by an arrangement news brings, as the grouping the agent's first plan
-      // leads Questions to.
+      // list anew, by turning to the other work list.
       viewKey:
         route.view === "work-list"
-          ? `${state.opening}:${state.workListTab}:${
-              state.workListTab === "user" ? get(chosenGrouping) : get(agentLayout)
-            }`
+          ? `${state.opening}:${state.workListTab}`
           : state.opening,
       route: route.view,
       entry: route.thread ? null : state.entry,
@@ -596,9 +591,7 @@ const panelCore = Effect.gen(function* () {
     const aux =
       top.view === "threads"
         ? { kind: "find"         , pressed: state.searching }
-        : top.view === "work-list"
-          ? workLists.arrangement(get)
-          : null;
+        : null;
     return {
       tabs: tabsProps(current, get),
       aux,

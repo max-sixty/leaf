@@ -1,30 +1,32 @@
-/* The floating panel's work lists (`panel.js`), Questions and Tasks: which cards Questions
-   seats while it stands open, the plan, summary and items `work-list-view.ts` draws, the
-   fit of a card that opens or folds, and the acts of both lists. */
+/* The floating panel's work lists (`panel.js`), Questions and Tasks: the lines each opens
+   with, which keep their places while it stands, what `work-list-view.ts` draws of them,
+   the fit of a line that opens or folds, and the acts of both lists.
+
+   Questions holds what waits on the user, a line each, and the first stands open, so a
+   digit answers it at once. Tasks holds the agent's work: what stopped or failed, with
+   its reason, then what runs, what is ahead, and Done, for both lists. A goal there
+   opens to its steps, and one that waits on a question leads to it in Questions. */
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
-  toggleOpenItem,
-  setOpenItem,
+  setOpenItems,
   panelAtom,
   panelNow,
   panelShows,
   panelTop,
   panelTrail,
   selectWorkListTab,
-  toggleUnfolded,
 } from "./panel-state.js";
 import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
-import type { PlanStepProps } from "./work-list-view.js";
 import { Atom, Option, Effect } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { agentSays, runOf, type WordPart } from "../base/voice.js";
+import { agentSays, inlineWords, runOf, type WordPart } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
-import { pressLed } from "../dom/focus.js";
-import { inlineText, joinInline, type Inline } from "../lib/inline.js";
-import { capitalized } from "../lib/words.js";
+import { focused, pressLed } from "../dom/focus.js";
+import { inlineText, type Inline } from "../lib/inline.js";
+import { closestAcross } from "../lib/shadow-tree.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -42,7 +44,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
-import { clockTime } from "../lib/clock-time.js";
 import { packageReads } from "../records/thread/destination.js";
 import {
   planAtom,
@@ -54,70 +55,92 @@ import {
   asksQuestion,
   emptyWorkList,
   itemEnding,
-  itemNoun,
-  itemOutcome,
   type WorkListOwner,
 } from "../state/work-lists.js";
 import type { Question, Task } from "../state/semantic-application.js";
+import { isTask } from "../state/work/source.js";
 import { agentAtom } from "../state/semantic-state.js";
-import type { AgeProps, VoiceWord } from "./panel-helpers.js";
+import type { AgeProps } from "./panel-helpers.js";
 import { type PanelRoute, threadByKey } from "./panel-routes.js";
 import { workListTitleWith } from "./work-list-title.js";
 import {
   workStatus,
-  workGroups,
   workResult,
   deliveryFor,
   questionFor,
 } from "../records/work-list-work.js";
-import {
-  AGENT_LAYOUTS,
-  agentLayout,
-  arrivesAtWith,
-  groupingLabel,
-  groupingWith,
-  layOutAgentList,
-  placeWith,
-  QUESTION_GROUPINGS,
-  questionGroupsWith,
-  questionStop,
-} from "./question-groups.js";
+import { arrivesAtWith, heldQuestions, questionStop } from "./question-stops.js";
 import { CommentBox } from "../annotations/composing/box.js";
 import { PageNavigation, Undo } from "../records/app-services.js";
 
 type PanelWorkList = WorkListOwner | "done";
-// The word before the goals' names, which `dir="auto"` passes over, so the names say
-// which way the line reads and which end is cut.
-const PLAN: Inline = [{ tag: "bdi", children: ["Plan"] }];
+const ITEM = ".lf-fp-work-item";
 
-// Questions' items in their seats, under the route it stands as, and what each card
-// carries.
-type QuestionSeats = Readonly<{
+// A list's lines as it opened, by their records' ids: in Questions what each carries, and
+// in Tasks whether it says whole what went wrong.
+type Held = Readonly<{
   route: PanelRoute;
-  shown: boolean;
-  items: readonly CurrentWorkListItem[];
-  carrying: ReadonlyMap<string, readonly string[]>;
+  tab: WorkListOwner;
+  lines: ReadonlyMap<string, { also: readonly string[]; whole: boolean }>;
 }>;
 
-// What each state reads as to assistive tech, which hears no mark.
-const PLAN_STATES = Object.freeze({
+// What each state reads as to assistive tech, which hears no mark, and its mark, a ring
+// where it has none.
+const STATES = Object.freeze({
   waiting: "Not started",
   running: "Under way",
   done: "Done",
   failed: "Failed",
   dropped: "Dropped",
 });
-
-const PLAN_MARKS = Object.freeze({
-  waiting: null,
+const MARKS: Readonly<Record<string, string>> = Object.freeze({
   done: "check",
   running: "activity",
-  stalled: null,
-  later: null,
-  on_hold: null,
+  stalled: "waiting",
+  on_hold: "pause",
   failed: "cross",
   dropped: "subtract",
-} as const);
+});
+// Tasks' order: what may need the user, then what the agent has in hand, then the rest.
+const ORDER = ["stalled", "failed", "running", "waiting", "on_hold", "later"];
+
+/** A line of a list, as `work-list-view.ts` draws it. */
+export type WorkLine = Readonly<{
+  key: string;
+  list: PanelWorkList;
+  opened: boolean;
+  questionId: string | null;
+  walked: boolean;
+  name: ReturnType<typeof threadHeadingWords>;
+  asks: boolean;
+  face: string;
+  word: string;
+  mark: string | null;
+  /** How much of a goal is done, from 0 to 1. */
+  share: number | null;
+  count: string | null;
+  /** What was last said of it. */
+  said: readonly WordPart[];
+  /** Whether that stands whole. */
+  whole: boolean;
+  age: AgeProps | null;
+  /** The goal a question stands under. */
+  under: Inline | null;
+  /** The question a goal waits on. */
+  waits: Readonly<{ key: string; title: Inline }> | null;
+  steps: readonly WorkLine[];
+  prompt: string;
+  message: Readonly<{ threadKey: string; messageKey: string }> | null;
+  carried: readonly Readonly<{
+    threadKey: string;
+    messageKey: string;
+    text: string | null;
+  }>[];
+  canShow: boolean;
+  commentTarget: string | null;
+  answers: Answers;
+  discussThread: string | null;
+}>;
 
 // Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
 // the panel's frame atom so clock ticks stay subscribed.
@@ -126,82 +149,63 @@ const ageProps = (ts: string, get: AtomRead = readAtom): AgeProps => ({
   text: shortAgo(get, ts),
 });
 
-// Where a step stands, and for an ended one how it ended.
-const planFace = ({ outcome, lead }: PlanStep) =>
-  outcome ?? (lead.state === "ended" ? "done" : lead.state);
+const leaf = (record: Question | Task): PlanStep => {
+  const outcome = record.outcome ?? (record.next_actor === null ? "done" : null);
+  const open = outcome === null;
+  return { record, lead: record, outcome, steps: [], done: 0, total: 0, open };
+};
+const withSteps = (step: PlanStep): PlanStep[] => [
+  step,
+  ...step.steps.flatMap(withSteps),
+];
+const isAsked = ({ record, steps }: PlanStep) =>
+  !steps.length && record.next_actor === "user";
+
+// Where a step stands, and for an ended one how it ended. Work the agent hasn't taken in
+// waits its turn, however long it has.
+const faceOf = ({ outcome, lead }: PlanStep) =>
+  outcome ??
+  (lead.state === "ended"
+    ? "done"
+    : lead.reason === "undelivered"
+      ? "waiting"
+      : lead.state);
+const orderOf = (step: PlanStep) => ORDER.indexOf(faceOf(step));
 
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
 // says so in the word its record says on every other surface, and one waiting on the
 // user says that.
-const planWord = (step: PlanStep, agent: string) => {
-  const face = planFace(step);
-  if (
-    step.outcome === null &&
-    (face === "stalled" ||
-      face === "on_hold" ||
-      face === "later" ||
-      step.lead.reason !== null)
-  )
+const wordOf = (step: PlanStep, agent: string) => {
+  const face = faceOf(step);
+  if (step.outcome === null && (!(face in STATES) || step.lead.reason !== null))
     return ownTaskWord(step.lead, agent).text;
   return face === "waiting" && step.lead.next_actor === "user"
     ? "Waiting on me"
-    : PLAN_STATES[face as keyof typeof PLAN_STATES];
+    : STATES[face as keyof typeof STATES];
 };
 
-// The goals with work still to do. A finished one is among what the agent has done.
-const openGoals = (get: AtomRead) => get(planAtom).filter((goal) => goal.open);
-function planProgress(goals: readonly PlanStep[]) {
-  let done = 0;
-  let total = 0;
-  for (const goal of goals) {
-    done += goal.done;
-    total += goal.total;
-  }
-  return { done, total };
-}
-
-function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
-  const { record, lead, steps } = step;
-  const face = planFace(step);
-  const start = "start" in record ? record.start : null;
-  const onUser = step.outcome === null && lead.next_actor === "user";
-  return {
-    key: record.id,
-    face,
-    word: planWord(step, get(agentAtom)),
-    mark: PLAN_MARKS[face],
-    title: workListTitleWith(get, record),
-    onUser,
-    runningAge:
-      !onUser && record.state === "running" && start ? ageProps(start.ts, get) : null,
-    runningText: start ? start.text : null,
-    detail: start
-      ? null
-      : record.end?.detail
-        ? [agentSays(record.end.detail)]
-        : record.state === "on_hold"
-          ? runOf(ownTaskWord(record, get(agentAtom)))
-          : null,
-    steps: steps.map((child) => planStepProps(child, get)),
-  };
-}
-
-// Each goal: a heading over its steps, with how many are done.
-const planCards = (goals: readonly PlanStep[], get: AtomRead) =>
-  goals.map(({ record, done, total, steps }) => ({
-    key: record.id,
-    title: workListTitleWith(get, record),
-    done,
-    total,
-    steps: steps.map((step) => planStepProps(step, get)),
-  }));
-
-// What the agent's list calls an item: a task of its own, or the reply or answer it
-// owes.
-const agentNoun = (item: CurrentWorkListItem) => {
-  const noun = itemNoun(item);
-  return noun === "task" ? "" : capitalized(noun);
+// A goal without the questions it waits on, which stands where the agent's own work on it
+// does.
+const ownWork = (goal: PlanStep): PlanStep => {
+  if (!goal.steps.length || !goal.open) return goal;
+  const steps = goal.steps.filter((step) => !isAsked(step)).map(ownWork);
+  const speaks = steps
+    .flatMap(withSteps)
+    .filter(({ record, open }) => open && record.next_actor === "agent")
+    .toSorted((one, other) => orderOf(one) - orderOf(other))
+    .find(({ record }) => ["stalled", "running"].includes(record.state));
+  const lead = goal.lead.next_actor === "user" && speaks ? speaks.record : goal.lead;
+  return { ...goal, steps, lead };
 };
+// The steps that failed in a goal still open, unless what opened under one took its place.
+const failedIn = (step: PlanStep): PlanStep[] =>
+  step.steps.length
+    ? step.open
+      ? step.steps.flatMap(failedIn)
+      : []
+    : step.outcome === "failed"
+      ? [step]
+      : [];
 
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
@@ -219,17 +223,11 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
       }),
 });
 
-// What a work-list card offers for an answer: for work that ended, how and when; once
-// answered, the answer, whom it went to, Undo while it can be taken back, and the thread
+// What an open line offers for an answer: once answered, the answer, whom it went to, Undo while it can be taken back, and the thread
 // that waits on the user since; for an open question, its choices; else a reply to the
 // thread that asks it in words; or nothing.
-type CardAnswers =
+type Answers =
   | { readonly kind: "none" }
-  | {
-      readonly kind: "ending";
-      readonly outcome: readonly WordPart[];
-      readonly ended: AgeProps | null;
-    }
   | {
       readonly kind: "answered";
       readonly ending: readonly WordPart[];
@@ -242,7 +240,27 @@ type CardAnswers =
       readonly choices: NonNullable<ReturnType<typeof choicesOf>>;
     }
   | { readonly kind: "reply"; readonly thread: string };
-const NO_ANSWERS: CardAnswers = { kind: "none" };
+const NO_ANSWERS: Answers = { kind: "none" };
+const DONE = "done";
+
+const isOwn = ({ record }: CurrentWorkListItem) => record.source.kind === "task";
+// The row a record has on no list, as a goal waiting on its step has none.
+const unlisted = (record: Question | Task) =>
+  ({
+    kind: isTask(record) ? "task" : "question",
+    id: record.id,
+    owner: isTask(record) ? "agent" : "user",
+    subject: { kind: "page" },
+    thread: record.thread,
+    also: [],
+    workflow: null,
+    record,
+  }) as CurrentWorkListItem;
+// The parts that say something, a dot between them.
+const parted = (parts: readonly (readonly WordPart[])[]) =>
+  parts
+    .filter((part) => part.length)
+    .flatMap((part, at) => (at ? [" · ", ...part] : part));
 
 // The undo list's entry for the gesture that answered a question, where it can still
 // be taken back (records/undo.js).
@@ -273,16 +291,25 @@ const walkedStop = (get: AtomRead = readAtom) => {
 // open, which says what the agent is doing about it and where it stands among the
 // rest. The keys land on the row's line, as `g Q` lands on a list's first row; a
 // pointer leaves focus on the view (panel-view.js, `TaskShown`), and the card stands in
-// view either way (`fitter`). Only the List layout draws rows, so the press turns a
-// Summary to it, as its chooser would, and the chooser turns it back.
+// view either way (`fitter`).
 export function showTask(task: string) {
   Atom.batch(() => {
-    layOutAgentList("list");
     selectWorkListTab("agent");
     if (!panelShows("work-list")) openPanel({ view: "work-list" }, { focus: false });
-    setOpenItem(task);
+    const over = readAtom(planAtom)
+      .flatMap(withSteps)
+      .filter((goal) => withSteps(goal).some(({ record }) => record.id === task));
+    setOpenItems([...new Set([...over.map(({ record }) => record.id), task])]);
   });
   tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
+}
+/** The question a goal waits on, open on its line in Questions. */
+export function goToQuestion(key: string) {
+  Atom.batch(() => {
+    selectWorkListTab("user");
+    setOpenItems([key]);
+  });
+  tellView(PanelAct.QuestionShown({ key }));
 }
 
 export const createWorkLists = Effect.gen(function* () {
@@ -290,17 +317,14 @@ export const createWorkLists = Effect.gen(function* () {
   const { goTo } = yield* PageNavigation;
   const { withdraw } = yield* Undo;
   const tab = (get: AtomRead) => get(panelAtom).workListTab;
-  const unfolded = (get: AtomRead) => get(panelAtom).unfolded;
 
-  // Each list as served: Questions' grouped where it is drawn (`questionGroupsWith`),
-  // Tasks' strongest workflow first, and Done newest first.
   const listsAtom = Atom.make((get) => {
     const reading = get(workListsAtom);
     const ready = reading.phase === "ready";
     const lists = {
       user: ready ? reading.questions : [],
       agent: ready ? reading.tasks : [],
-      done: ready ? reading.done.filter((item) => item.owner === tab(get)) : [],
+      done: ready ? reading.done : [],
     };
     // Where each item stands, by its id: the first of the lists that holds it.
     const standing = new Map<
@@ -311,8 +335,6 @@ export const createWorkLists = Effect.gen(function* () {
       for (const item of lists[list]) standing.set(item.id, { item, list });
     return { ...lists, standing };
   });
-  type Lists = Atom.Type<typeof listsAtom>;
-
   // A card opening or folding changes the view's height only by what the list makes
   // it: opened, by what the card lacks below the view's foot, and folded, by the room
   // the list then leaves empty. So the pressed line holds still unless the view must
@@ -322,16 +344,31 @@ export const createWorkLists = Effect.gen(function* () {
   // nothing. The panel runs the fitting after each draw of its state for as long as its
   // box stands (panel.js, `bind`), which keeps the card it last fitted.
   function fitter() {
-    let fitted = { opening: "", item: null as string | null, seen: true };
+    let fitted = {
+      opening: "",
+      items: null as readonly string[] | null,
+      item: null as string | null,
+      seen: true,
+    };
     return () => {
-      const { opening, openItem: item } = panelNow();
+      const { opening, openItems: items } = panelNow();
       const before = fitted;
-      if (item === before.item && opening === before.opening && before.seen) return;
-      fitted = { opening, item, seen: true };
+      const same = items === before.items;
+      if (same && opening === before.opening && before.seen) return;
+      const item = same
+        ? before.item
+        : (items?.findLast((key) => !before.items?.includes(key)) ?? null);
+      fitted = { opening, items, item, seen: true };
       const view = panelShows("work-list") ? shownView() : null;
       if (!view || (opening !== before.opening && !item)) return;
-      const card = view.querySelector(".lf-fp-work-item[data-lf-open]");
-      const change = before.seen && heldHeight() !== null ? roomFor(view, card) : 0;
+      const card =
+        item === null
+          ? null
+          : view.querySelector(`${ITEM}[data-lf-key="${CSS.escape(item)}"]`);
+      const change =
+        before.seen && heldHeight() !== null
+          ? roomFor(view, card) || roomFor(view, null)
+          : 0;
       if (change) {
         // The draw that shows the view at its new height brings the card into sight.
         fitted = { ...fitted, seen: false };
@@ -349,26 +386,23 @@ export const createWorkLists = Effect.gen(function* () {
     return (card ? Math.max(0, end - foot) : Math.min(0, end - foot)) / scale;
   }
 
-  // One item's props for `workListView` (`panel/work-list-view.ts`): Questions' card
-  // standing open (`card`), else a line opened into its card while it is the open item.
-  // `says` names what the group's heading already says of it, which the card leaves out
-  // where that is its `place`; `leads` whether it is the first item of the walk's stop it
-  // stands at, which alone wears the walk's ring. `drawing` collects the ids of the
-  // messages this paint's cards have drawn so far, so a later card offers a widget's
-  // choices of its own in place of one already drawn (work-list-view.js, `askedMessage`).
-  function itemOf(
+  // One line's props for `workListView`: a question, a task or a goal over its steps, open
+  // in place while it is among `opens`. `drawing` collects the ids of the messages this
+  // paint has drawn so far, so a later line offers a widget's choices of its own in place
+  // of one already drawn, and the walk's stops, whose first line alone wears its ring.
+  function lineOf(
     get: AtomRead,
-    item: CurrentWorkListItem,
-    list: PanelWorkList,
+    step: PlanStep,
     drawing: Set<string>,
-    card: {
-      says: "place" | "kind" | null;
-      leads: boolean;
-      also: readonly string[] | undefined;
-    } | null = null,
-  ) {
-    const { says = null, leads = true, also = item.also } = card ?? {};
-    const opened = !card && get(panelAtom).openItem === item.id;
+    { also = [] as readonly string[], whole = false } = {},
+  ): WorkLine {
+    const { lead, outcome, open, done, total } = ownWork(step);
+    const { id } = step.record;
+    const stands = get(listsAtom).standing.get(id);
+    const item = stands?.item ?? unlisted(step.record);
+    const list = stands?.list ?? "done";
+    const isGoal = total > 0 || step.steps.length > 0;
+    const opened = opens(get).includes(id);
     const record = asksQuestion(item) ? item.record : null;
     const threads = item.thread || also.length ? get(threadStateAtom) : null;
     const thread = item.thread && threads ? threadByKey(item.thread, threads) : null;
@@ -381,29 +415,18 @@ export const createWorkLists = Effect.gen(function* () {
       record?.source.kind === "widget" && thread
         ? (thread.msgs.find((candidate) => candidate.id === record.message) ?? null)
         : null;
-    const key = item.id;
     const reader = !packageReads();
-    // A question asked in words reads as its whole thread message (work-list-view.js,
+    // A question asked in words opens to its whole thread message (work-list-view.js,
     // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
     // its plain text stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),
     // so only a second card sharing that message falls back to `choicesOf`.
+    const shown = asking ?? (holding && !drawing.has(holding.id) ? holding : null);
     const message =
-      asking && thread && reader
-        ? { thread, reading: asking }
-        : holding && thread && reader && (card || opened) && !drawing.has(holding.id)
-          ? { thread, reading: holding }
-          : null;
-    if (message && (card || opened)) drawing.add(message.reading.id);
+      opened && shown && thread && reader ? { thread, reading: shown } : null;
+    if (message) drawing.add(message.reading.id);
     const title =
-      message && (asking || card)
-        ? (message.thread.title ??
-          (message.thread.root.id === message.reading.id
-            ? ""
-            : threadName(message.thread)))
-        : asking && thread
-          ? threadName(thread)
-          : workListTitleWith(get, item.record);
+      asking && thread ? threadName(thread) : workListTitleWith(get, item.record);
     const asksIn = message
       ? ""
       : asking
@@ -423,12 +446,10 @@ export const createWorkLists = Effect.gen(function* () {
     const conversation = thread ?? carried[0]?.thread ?? null;
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
     // The thread's own name, a title on its way said so, else the item's words.
-    const threadNamed = (of: NonNullable<typeof thread>) => threadHeadingWords(get, of);
-    const words = (name: Inline) => ({ pending: false, name, titled: false });
-    const heading =
+    const name =
       thread && inlineText(title) === inlineText(threadName(thread))
-        ? threadNamed(thread)
-        : words(title);
+        ? threadHeadingWords(get, thread)
+        : { pending: false, name: title, titled: false };
     const answered = Boolean(record && record.state === "ended");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
@@ -438,7 +459,7 @@ export const createWorkLists = Effect.gen(function* () {
     const canShow = arrivesAtWith(get, item);
     const commentPlace =
       !offlineInteractive &&
-      card &&
+      opened &&
       list === "user" &&
       canShow &&
       record &&
@@ -447,19 +468,12 @@ export const createWorkLists = Effect.gen(function* () {
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
-    // What the card offers for an answer (`CardAnswers`). Discuss leads to the item's
+    // What the card offers for an answer (`Answers`). Discuss leads to the item's
     // thread but where the answer's own presses do.
     const ending = !record && item.record.state === "ended" ? itemEnding(item) : null;
     const next = answered && record ? deliveryFor(get, record.id) : null;
-    const answers: CardAnswers = ending
-      ? card
-        ? {
-            kind: "ending",
-            outcome: runOf(itemOutcome(item)),
-            ended: ending.ended ? ageProps(ending.ended, get) : null,
-          }
-        : NO_ANSWERS
-      : answered && record
+    const answers: Answers =
+      answered && record
         ? {
             kind: "answered",
             ending: runOf(questionEndingWith(get, record)),
@@ -474,73 +488,87 @@ export const createWorkLists = Effect.gen(function* () {
             : inWords && thread
               ? { kind: "reply", thread: thread.key }
               : NO_ANSWERS;
-    const stop = questionStop(item.record);
-    const kind = item.owner === "user" ? "" : agentNoun(item);
-    const where = says === "place" ? "" : placeWith(get, item);
-    const walked = leads && tab(get) === "user" && walkedStop(get) === stop.key;
-    let end: { words: readonly VoiceWord[]; age: AgeProps | null } | null = null;
-    let previewAt: string | null = null;
-    const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
-    if (work) {
-      const { state, reason } = item.record;
-      // The group already says when an own task is due. A wait or interruption
-      // still needs its reason, and a running step still needs its age.
-      const showStage =
-        item.record.source.kind !== "task" ||
-        reason ||
-        state === "on_hold" ||
-        state === "stalled";
-      if (showStage || work.since)
-        end = {
-          words: showStage ? runOf(work.word ?? "") : [],
-          age: work.since ? ageProps(work.since, get) : null,
-        };
-      if (work.since) previewAt = clockTime(work.since);
-    } else if (!card && ending) {
-      end = {
-        words: runOf(itemOutcome(item)),
-        age: ending.ended ? ageProps(ending.ended, get) : null,
-      };
-      if (ending.ended) previewAt = clockTime(ending.ended);
-    } else if (!card && answers.kind === "answered" && !opened) {
-      end = { words: answers.ending, age: null };
-    } else if (!card && where) {
-      end = { words: [{ inline: where }], age: null };
-    }
-    const question = list === "agent" ? questionFor(get, item.id) : null;
+    const stop = questionStop(item.record).key;
+    const walked = list === "user" && !drawing.has(stop) && walkedStop(get) === stop;
+    if (list === "user") drawing.add(stop);
+    const agent = get(agentAtom);
+    const work = list === "agent" ? workOn(item, agent) : null;
+    const { state, reason } = item.record;
+    const question = work ? questionFor(get, id) : null;
     const answer =
       question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
-    const name = inlineText(title)
-      ? heading
-      : thread
-        ? threadNamed(thread)
-        : words(workListTitleWith(get, item.record));
+    const speaks =
+      isGoal && outcome === null && lead.next_actor === "agent" && lead !== step.record;
+    // What was last said of it: the step that speaks for a goal, what a question asks or
+    // how it was answered, or a task's own answer, state and line.
+    const result = answer || (ending ? workResult(get, item) : null);
+    const said = parted(
+      isGoal && outcome === null
+        ? speaks
+          ? [
+              lead.state === "stalled" ? runOf(ownTaskWord(lead, agent)) : [],
+              [inlineWords(workListTitleWith(get, lead))],
+            ]
+          : []
+        : answers.kind === "answered"
+          ? [answers.ending]
+          : [
+              prompt ? [prompt] : [],
+              result ? [inlineWords(result)] : [],
+              work &&
+              state !== "running" &&
+              (reason || state === "on_hold" || !isOwn(item))
+                ? runOf(work.word ?? "")
+                : [],
+              work?.line ? runOf(work.line) : [],
+            ],
+    );
+    const since = isGoal && open ? null : (work?.since ?? ending?.ended ?? null);
+    const face = faceOf(ownWork(step));
+    // A goal standing open leaves the questions of the goals in it to their lines.
+    const asked = (opened ? step.steps : step.steps.flatMap(withSteps)).find(
+      isAsked,
+    )?.record;
+    const asks = outcome === null && item.record.next_actor === "user" && !isGoal;
     return {
-      key,
+      key: id,
       list,
-      card: card !== null,
       opened,
       questionId: record?.id ?? null,
       walked,
-      where,
-      kind,
-      heading,
       name,
-      titled: Boolean(inlineText(title)),
+      asks,
+      face,
+      word:
+        isGoal && open
+          ? `${wordOf(step, agent)}, ${done} of ${total}`
+          : wordOf(step, agent),
+      mark: asks ? "inbox" : isGoal && open ? null : (MARKS[face] ?? null),
+      share: isGoal && open ? done / Math.max(total, 1) : null,
+      count: isGoal ? `${done} of ${total}` : null,
+      said,
+      whole,
+      age: since ? ageProps(since, get) : null,
+      under: null,
+      waits: asked ? { key: asked.id, title: workListTitleWith(get, asked) } : null,
+      steps: opened
+        ? step.steps
+            .filter((under) => !isAsked(under))
+            .map((under) => lineOf(get, under, drawing))
+        : [],
       prompt,
       message: message && {
         threadKey: message.thread.key,
         messageKey: message.reading.key,
       },
-      // Each record the card carries, as its message where Leaf's reader draws it, else
+      // Each record the line carries, as its message where Leaf's reader draws it, else
       // its words.
       carried: carried.map(({ thread: where, message: asked }) => ({
         threadKey: where.key,
         messageKey: asked.key,
         text: reader
           ? null
-          : messageReading(asked, { agent: get(agentAtom), workflows: [] }).body
-              .plainText,
+          : messageReading(asked, { agent, workflows: [] }).body.plainText,
       })),
       canShow,
       commentTarget,
@@ -549,272 +577,152 @@ export const createWorkLists = Effect.gen(function* () {
         answers.kind === "answered" || answers.kind === "reply"
           ? null
           : (conversation?.key ?? null),
-      end,
-      runningLine: work?.line ?? null,
-      result: answer || (ending ? workResult(get, item) : null),
-      state: item.record.state,
-      previewAt,
     };
   }
-
-  // A band over items, or over the agent's plan.
-  type Group = {
-    key: string;
-    title: Inline;
-    items: readonly (
-      | ReturnType<typeof itemOf>
-      | ReturnType<typeof planCards>[number]
-    )[];
-    count?: number | string;
-    folds: boolean;
-    open: boolean;
-  };
-
-  // The items Questions seats: those it showed, still in the reading wherever they now
-  // stand, so an answered one stays, and any that joined the list since. They stand in
-  // the walk's groups and order, one joining included, so `q` reaches them down the
-  // list; one joining above the card being read moves nothing on screen, since the
-  // view's scroll anchoring holds that card where it was.
-  // A card carries the records it carried when the view opened or since (`also`) until
-  // the view closes, so where answering a decision leaves a thread's answer about it on
-  // a row of its own, the answer stays on the card the user pressed, which offers its
-  // reply, rather than moving to a card of its own.
-  // A record stays on the card that first carried it, though a later reading moves it
-  // to another, as a thread about two decisions moves to the second once the first is
-  // answered.
-  function seated(
-    { user, standing }: Lists,
-    prev: QuestionSeats | null,
-  ): Pick<QuestionSeats, "items" | "carrying"> {
-    const kept = (prev?.items ?? []).flatMap(({ id }) => standing.get(id)?.item ?? []);
-    const carrying = new Map(prev?.carrying);
-    const carried = new Set([...carrying.values()].flat());
-    for (const { id: card, also } of user) {
-      const joined = also.filter((id) => !carried.has(id));
-      for (const id of joined) carried.add(id);
-      if (joined.length) carrying.set(card, [...(carrying.get(card) ?? []), ...joined]);
-    }
-    const held = new Set(
-      (prev?.items ?? []).flatMap(({ id }) => [id, ...(carrying.get(id) ?? [])]),
+  // Questions' lines as it opens: what waits on the user, in the order the walk steps
+  // through, with those of `before` that are answered.
+  const questionLines = (get: AtomRead, before: Held | null): Held["lines"] => {
+    const carried = new Set(
+      [...(before?.lines.values() ?? [])].flatMap((line) => line.also),
     );
-    return { items: [...kept, ...user.filter(({ id }) => !held.has(id))], carrying };
-  }
-  // The seats stand while Questions does, and under a view opened over it, which takes it
-  // as it opens: Questions then seats afresh what still waits on the user, so going back
-  // to it keeps those in their seats, one answered in that view included. Left for
-  // another list, it seats afresh when it opens again.
-  const seatsAtom = Atom.make((get): QuestionSeats | null => {
+    return new Map(
+      heldQuestions(get)
+        .filter(
+          ({ id, record }) =>
+            before?.lines.has(id) || (record.next_actor === "user" && !carried.has(id)),
+        )
+        .map(({ id, also }) => [id, before?.lines.get(id) ?? { also, whole: false }]),
+    );
+  };
+  // Tasks' lines as it opens. A task in a goal stands on its goal's line, and on one of its
+  // own where it failed.
+  const taskLines = (get: AtomRead): Held["lines"] => {
+    const plan = get(planAtom);
+    const planned = new Set(plan.flatMap(withSteps).map(({ record }) => record.id));
+    const loose = (items: readonly CurrentWorkListItem[]) =>
+      items.filter(({ id }) => !planned.has(id)).map(({ record }) => leaf(record));
+    const { agent, done } = get(listsAtom);
+    const goals = plan.filter((goal) => goal.open);
+    const failed = [...goals.flatMap(failedIn), ...loose(done).flatMap(failedIn)];
+    return new Map(
+      [...goals.map(ownWork), ...loose(agent), ...failed]
+        .toSorted((one, other) => orderOf(one) - orderOf(other))
+        .map((step) => [
+          step.record.id,
+          { also: [], whole: ["stalled", "failed"].includes(faceOf(step)) },
+        ]),
+    );
+  };
+  // The lines the list opened with stand in their places while it does, and under a view
+  // opened over it: what is answered or ends changes its line where it stands, and what is
+  // new waits, until the walk goes to a question that is.
+  const heldAtom = Atom.make((get): Held | null => {
     const route = panelTrail(get)
       .slice(-2)
       .findLast(({ view }) => view === "work-list");
-    if (!route || tab(get) !== "user") return null;
-    const shown = panelTop(get) === route;
-    const self = Option.getOrNull(get.self<QuestionSeats | null>());
-    const prev = self?.route === route ? self : null;
-    if (prev && !shown && !prev.shown) return prev;
-    return { route, shown, ...seated(get(listsAtom), shown ? prev : null) };
-  });
-
-  function questionList(lists: Lists, get: AtomRead) {
-    const { items, carrying } = get(seatsAtom) ?? seated(lists, null);
-    const drawing = new Set<string>();
-    const listOf = ({ id }: CurrentWorkListItem) =>
-      lists.standing.get(id)?.list ?? "done";
-    const grouping = groupingWith(get);
-    const says = grouping === "plan" ? null : grouping;
-    // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done, whose items open as lines only while it is unfolded.
-    const held = new Set(items.flatMap(({ id }) => carrying.get(id) ?? []));
-    const shown = new Set([...items.map(({ id }) => id), ...held]);
-    const finished = lists.done.filter(({ id }) => !shown.has(id));
-    const doneOpen = unfolded(get).has("done:user");
-    const groups: Group[] = questionGroupsWith(get, items, grouping, carrying).map(
-      (group) => ({
-        key: group.key,
-        title: group.title,
-        folds: false,
-        open: true,
-        items: group.items.map((item) =>
-          itemOf(get, item, listOf(item), drawing, {
-            says,
-            leads: group.leads.has(item),
-            also: carrying.get(item.id),
-          }),
-        ),
-      }),
-    );
-    if (finished.length)
-      groups.push({
-        key: "done:user",
-        title: "Done",
-        count: finished.length,
-        folds: true,
-        open: doneOpen,
-        items: doneOpen
-          ? finished.map((item) => itemOf(get, item, "done", drawing))
-          : [],
-      });
-    return {
-      kind: "list" as const,
-      latest: null,
-      empty: items.length ? null : emptyListText("user", get),
-      groups,
-    };
-  }
-
-  // State groups include planned work so a long plan never hides what is running.
-  function agentList(lists: Lists, get: AtomRead) {
-    const { agent, done } = lists;
-    const byState = workGroups(agent);
-    // A summary says what the agent's list holds, so until the page holds a reading
-    // the list's own line says it couldn't be loaded.
-    if (get(agentLayout) === "summary" && get(workListsAtom).phase === "ready") {
-      return {
-        kind: "summary" as const,
-        summary: workSummary(byState, done, get),
-      };
-    }
-    const goals = openGoals(get);
-    const doneOpen = unfolded(get).has("done:agent");
-    const drawing = new Set<string>();
-    const groups: Group[] = [
-      ...byState.map((group) => ({ ...group, folds: false })),
-      { key: "done:agent", title: "Done", items: done, folds: true },
-    ]
-      .filter((group) => group.items.length)
-      .map((group) => {
-        const open = !group.folds || doneOpen;
-        return {
-          key: group.key,
-          title: group.title,
-          ...(group.folds && { count: group.items.length }),
-          folds: group.folds,
-          open,
-          items: open
-            ? group.items.map((item) =>
-                itemOf(get, item, group.folds ? "done" : "agent", drawing),
-              )
-            : [],
-        };
-      });
-    if (goals.length) {
-      const open = unfolded(get).has("plan");
-      const progress = planProgress(goals);
-      groups.unshift({
-        key: "plan",
-        title: open
-          ? "Plan"
-          : joinInline(
-              [PLAN, ...goals.map(({ record }) => workListTitleWith(get, record))],
-              " · ",
-            ),
-        ...(!open && { count: `${progress.done} of ${progress.total}` }),
-        folds: true,
-        open,
-        items: open ? planCards(goals, get) : [],
-      });
-    }
-    return {
-      kind: "list" as const,
-      latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
-      empty: agent.length ? null : emptyListText("agent", get),
-      groups,
-    };
-  }
-
-  // A closed history still shows the most recent outcome, including a failure or
-  // an explicit withdrawal. A title alone would imply that the work succeeded.
-  function latestResult(item: CurrentWorkListItem, get: AtomRead) {
-    const { ended } = itemEnding(item);
-    return {
-      title: workListTitleWith(get, item.record),
-      outcome: itemOutcome(item),
-      detail: workResult(get, item),
-      ended: ended ? ageProps(ended, get) : null,
-    };
-  }
-
-  // The work said in a few sentences: how much the agent has running and for how long,
-  // what is stalled, up next, later, or on hold, what its newest step says, how far the
-  // plan has come, and what it finished last. Leaf says them, around the agent's own
-  // line and an item's name.
-  function workSummary(
-    byState: ReturnType<typeof workGroups>,
-    done: Lists["done"],
-    get: AtomRead,
-  ) {
-    const agent = get(agentAtom);
-    const work = (byState.find((group) => group.key === "running")?.items ?? []).map(
-      (item) => workOn(item, agent),
-    );
-    const since = work
-      .map((each) => each.since)
-      .filter((value): value is string => Boolean(value))
-      .toSorted()[0];
-    const longest =
-      since && shortAgo(get, since) !== "now" ? ageProps(since, get) : null;
-    const owed = byState
-      .filter((group) => group.key !== "running")
-      .map(({ title, items }) => `${items.length} ${title.toLowerCase()}`)
-      .join(", ");
-    const now =
-      work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
-      null;
-    const goals = openGoals(get);
-    const [last] = done;
-    return {
-      inHandCount: work.length,
-      longest,
-      owed,
-      now,
-      progress: goals.length ? planProgress(goals) : null,
-      lastDone: last ? latestResult(last, get) : null,
-    };
-  }
-
-  const listAtom = Atom.make((get) =>
-    (tab(get) === "agent" ? agentList : questionList)(get(listsAtom), get),
-  );
-  // The item standing open, where the list standing shows it.
-  const openAtom = Atom.make((get) => {
-    const { openItem } = get(panelAtom);
-    if (!openItem || !panelShows("work-list", get)) return null;
-    const list = get(listAtom);
-    const shown =
-      list.kind === "list" &&
-      list.groups.some(({ items }) =>
-        items.some((item) => "opened" in item && item.opened),
+    if (!route) return null;
+    const self = Option.getOrNull(get.self<Held | null>());
+    const before = self?.route === route && self.tab === tab(get) ? self : null;
+    const asks = tab(get) === "user";
+    const to = asks ? walkedStop(get) : null;
+    const lists = (id: string) => before?.lines.has(id);
+    const isNew =
+      to !== null &&
+      heldQuestions(get).some(
+        ({ id, record }) => questionStop(record).key === to && !lists(id),
       );
-    return shown ? openItem : null;
+    if (before?.lines.size && !isNew) return before;
+    const lines = asks ? questionLines(get, before) : taskLines(get);
+    return { route, tab: tab(get), lines };
   });
-
-  // How the list standing is arranged, which its foot chooses: Questions' groups, or
-  // Tasks' layout.
-  const arrangement = (get: AtomRead) => {
-    const agent = get(agentAtom);
-    if (tab(get) === "user") {
-      const current = groupingWith(get);
-      const name = (value: typeof current) => groupingLabel(value, agent);
-      return {
-        kind: "chooser" as const,
-        label: "Group questions",
-        current,
-        currentName: name(current),
-        options: QUESTION_GROUPINGS.map((value) => ({ value, label: name(value) })),
-      };
-    }
-    const current = get(agentLayout);
-    return {
-      kind: "chooser" as const,
-      label: "Show tasks as",
-      current,
-      currentName: capitalized(current),
-      options: AGENT_LAYOUTS.map((value) => ({ value, label: capitalized(value) })),
-    };
+  // What stands open: what the user or the walk opened, and until then Questions' first.
+  const opens = (get: AtomRead): readonly string[] => {
+    const { openItems } = get(panelAtom);
+    if (openItems) return openItems;
+    const held = get(heldAtom);
+    return held?.tab === "user" ? [...held.lines.keys()].slice(0, 1) : [];
   };
 
+  const listAtom = Atom.make((get) => {
+    const owner = tab(get);
+    const held = get(heldAtom)?.lines ?? new Map<string, never>();
+    const { standing, done } = get(listsAtom);
+    const drawing = new Set<string>();
+    const steps = new Map(
+      get(planAtom)
+        .flatMap(withSteps)
+        .map((step) => [step.record.id, step]),
+    );
+    const goalOf = (id: string) =>
+      [...steps.values()].find((goal) =>
+        goal.steps.some(({ record }) => record.id === id),
+      );
+    const lines = [...held].flatMap(([id, line]) => {
+      const record = standing.get(id)?.item.record ?? steps.get(id)?.record;
+      if (!record) return [];
+      if (owner === "agent")
+        return [lineOf(get, steps.get(id) ?? leaf(record), drawing, line)];
+      const goal = goalOf(id)?.record;
+      const under = goal ? workListTitleWith(get, goal) : null;
+      return [{ ...lineOf(get, leaf(record), drawing, line), under }];
+    });
+    // What went wrong in a goal stands in its story while that is open.
+    const under = ({ steps }: WorkLine): string[] =>
+      steps.flatMap((step) => [step.key, ...under(step)]);
+    const inStory = new Set(lines.flatMap(under));
+    // An answered question the agent has yet to act on is the answer it owes, and what is
+    // in a goal still open is told there.
+    const told = new Set(
+      get(planAtom)
+        .filter((goal) => goal.open)
+        .flatMap(withSteps)
+        .map(({ record }) => record.id),
+    );
+    const finished = done.filter(
+      ({ id }) => !held.has(id) && !told.has(id) && !deliveryFor(get, id),
+    );
+    const isOpen = get(panelAtom).unfolded.has(DONE);
+    const digits = lines.find(
+      ({ asks, opened, answers }) => asks && opened && answers.kind === "choices",
+    );
+    return {
+      empty: lines.length ? null : emptyListText(owner, get),
+      lines: lines.filter(({ key }) => !inStory.has(key)),
+      done:
+        owner === "agent" && finished.length
+          ? {
+              key: DONE,
+              title: "Done",
+              folds: true,
+              open: isOpen,
+              count: finished.length,
+              items: isOpen
+                ? finished.map(({ record }) => lineOf(get, leaf(record), drawing))
+                : [],
+            }
+          : null,
+      // The question the digits answer from every line.
+      digits: digits?.questionId ?? null,
+    };
+  });
+  // The item Escape folds: the innermost the user is in of those they opened.
+  const openAtom = Atom.make((get) => {
+    const { openItems } = get(panelAtom);
+    if (!openItems || !panelShows("work-list", get)) return null;
+    let at = closestAcross(focused(get), ITEM);
+    while (at && !openItems.includes(at.getAttribute("data-lf-key") ?? ""))
+      at = closestAcross(at.parentElement, ITEM);
+    return at?.getAttribute("data-lf-key") ?? null;
+  });
+
+  function toggleItem(key: string) {
+    const open = opens(readAtom);
+    setOpenItems(
+      open.includes(key) ? open.filter((other) => other !== key) : [...open, key],
+    );
+  }
   function foldItem(key: string) {
-    toggleOpenItem(key);
+    toggleItem(key);
     tellView(PanelAct.ItemFolded({ key }));
   }
   const arrive = (key: string, then: () => void) => {
@@ -823,12 +731,6 @@ export const createWorkLists = Effect.gen(function* () {
       if (arrived && panelTop() === route) then();
     });
   };
-  // A fold that takes the open card away closes it.
-  function toggleGroup(key: string) {
-    const open = readAtom(openAtom);
-    toggleUnfolded(key);
-    if (open && !readAtom(openAtom)) setOpenItem(null);
-  }
   // Comment, on a decision the page asks: the panel gives way to the place, where the
   // comment box opens.
   const comment = (key: string, target: string) =>
@@ -847,17 +749,15 @@ export const createWorkLists = Effect.gen(function* () {
 
   return {
     list: listAtom,
-    item: itemOf,
     lists: listsAtom,
     open: openAtom,
-    arrangement,
-    toggleGroup,
+    toggleItem,
     comment,
     show,
     undo,
     foldItem,
     fitter,
-    // Questions' seats follow the lists while the panel's box stands.
-    bind: () => documentRuntime.registry.mount(seatsAtom),
+    // The lines held follow the lists while the panel's box stands.
+    bind: () => documentRuntime.registry.mount(heldAtom),
   };
 });

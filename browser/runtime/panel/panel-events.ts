@@ -30,7 +30,6 @@ export const PANEL_EVENTS = {
   PressedTab: { tab: TabId },
   TurnedTab: { tab: TabId },
   EnteredTab: { tab: TabId },
-  SelectedArrangement: { value: Schema.String },
   // Threads' search asked for by `/`, and its press, which also closes it.
   AskedFind: {},
   ToggledFind: {},
@@ -65,6 +64,7 @@ export const PANEL_EVENTS = {
   // presses, Comment on the element `target`, Show, Undo, and a choice of its question's.
   ToggledItem: { key: Schema.String },
   PressedComment: { key: Schema.String, target: Schema.String },
+  PressedQuestion: { key: Schema.String },
   PressedShow: { key: Schema.String },
   PressedUndo: { key: Schema.String },
   PressedChoice: { key: Schema.String, choiceKey: Schema.String },
@@ -89,7 +89,8 @@ export type PanelEvents = (typeof PanelEvents)["Type"];
  *  parts tell the view (`tellView`): the page's field asked for, by `g C` or by a send
  *  the server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); a work list's open card folded back to
- *  its line (`ItemFolded`); an own task's row opened in Tasks (`TaskShown`). */
+ *  its line (`ItemFolded`); an own task's row opened in Tasks (`TaskShown`); the
+ *  question a goal waits on, open in Questions (`QuestionShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
   PutAway: {
@@ -100,6 +101,7 @@ export const PanelAct = UiSchema.TaggedEnum({
     coarse: Schema.Boolean,
   },
   ItemFolded: { key: Schema.String },
+  QuestionShown: { key: Schema.String },
   TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
 export type PanelAct = typeof PanelAct.Type;

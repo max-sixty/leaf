@@ -197,7 +197,6 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export { invalidate } from "./base/state-atom.js";
 // Moves as the margin has laid out its rows.

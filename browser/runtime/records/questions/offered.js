@@ -187,7 +187,8 @@ export const OfferAnswers = Component.define({
 /** The answers a question's question offers, for a surface that answers it away from
  *  where it stands, as the floating panel's tabbed view does: each answer a drawing of the
  *  asking widget offers that can be given now, with its words, whether the page advises
- *  it, whether the user has given it, whether it commits the answer, and where its press
+ *  it, whether the user has given it, whether it commits the answer, the first key that
+ *  gives it from anywhere in the question (`keyed`), and where its press
  *  goes (`pressAnswer`). Null while no drawing offers them, as in a thread turn not yet
  *  drawn; the caller then offers the arrival instead. */
 export function choicesOf(get          , item                 ) {
@@ -201,6 +202,7 @@ export function choicesOf(get          , item                 ) {
         id: answer.command,
         label: answer.title,
         description: answer.description ?? "",
+        keyed: answer.keys[0] ?? null,
         recommended: answer.recommended,
         commits: answer.commits,
         chosen: answer.chosen,

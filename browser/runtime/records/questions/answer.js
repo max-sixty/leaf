@@ -7,10 +7,8 @@
    or in the message an agent sent it in, which keeps it while no drawing of the message
    shows it (records/thread/selectors.js, `messageHolding`), so a choice made in a thread
    reads the same once the thread is put away. */
-import { capitalized, labelWords } from "../../lib/words.js";
+import { labelWords } from "../../lib/words.js";
 
-import { widgetWord } from "../../lib/element-word.js";
-import { kindWord } from "../../readings/addressable-names.js";
 import { addressableAt } from "../thread/messages.js";
 import { registry } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
@@ -28,16 +26,6 @@ import { reportFailure } from "../../lib/failure.js";
 
 
 
-
-/* What Questions' By kind groups call a question on the user's list: a widget's own
-   word (readings/addressable-names.js, `kindWord`), so lf-options reads Options and a
-   suggestion its kind of change. */
-export function questionWord(item          ) {
-  if (answeredInWords(item)) return "Reply";
-  const { tag, id } = item.source;
-  const element = addressableAt(id);
-  return capitalized(element ? kindWord(element) : widgetWord(tag));
-}
 
 /** A widget class's static `name` and the widget's element wherever it stands, on the
  * page or in the message that sent it. Beside the element Leaf hands the class the

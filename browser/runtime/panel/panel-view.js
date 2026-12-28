@@ -98,7 +98,7 @@ import {
 } from "../records/thread/landing.js";
 import { OpenFirstUnread,                   } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
+import { actionName, symbolSvg } from "../lib/symbols.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
@@ -1104,48 +1104,21 @@ const controlsView = (h   , controls                                            
       .children(
         aux === null
           ? null
-          : aux.kind === "find"
-            ? actionPress(
-                h,
-                "symbol",
-                "",
-                "Find a thread or message",
-                { action: "find", key: "find" },
-                (press) =>
-                  press
-                    .attr("aria-pressed", aux.pressed ? "true" : "false")
-                    .attr(
-                      "data-lf-command",
-                      aux.pressed ? undefined : "panel.floating.threads.find",
-                    )
-                    .on("click", FloatingPanelMessage.ToggledFind()),
-              )
-            : (() => {
-                const chooser = aux;
-                return h.span
-                  .key("chooser")
-                  .class("lf-fp-chooser")
-                  .attr("data-lf-focus-face", "")
-                  .attr("title", `${chooser.label}: ${chooser.currentName}`)
-                  .children(
-                    actionSvg(h, "arrange", "lf-action-symbol"),
-                    h.select
-                      .attr("aria-label", chooser.label)
-                      .attr("data-lf-focus-face", "control")
-                      .value(chooser.current)
-                      .on("change", ({ value }) =>
-                        FloatingPanelMessage.SelectedArrangement({ value }),
-                      )
-                      .children(
-                        chooser.options.map((option) =>
-                          h.option
-                            .key(option.value)
-                            .attr("value", option.value)
-                            .children(option.label),
-                        ),
-                      ),
-                  );
-              })(),
+          : actionPress(
+              h,
+              "symbol",
+              "",
+              "Find a thread or message",
+              { action: "find", key: "find" },
+              (press) =>
+                press
+                  .attr("aria-pressed", aux.pressed ? "true" : "false")
+                  .attr(
+                    "data-lf-command",
+                    aux.pressed ? undefined : "panel.floating.threads.find",
+                  )
+                  .on("click", FloatingPanelMessage.ToggledFind()),
+            ),
         viewCloseButton(h, controls.closeUnoffered),
       ),
   ];
@@ -1257,12 +1230,12 @@ const threadStop = (stage                 , key        )                => {
   const { body } = stage;
   if (body.kind === "threads")
     return threadsWalkStops(body.props).stops.includes(key) ? key : null;
-  if (body.kind !== "work-list" || body.props.kind !== "list") return null;
-  for (const group of body.props.groups)
-    for (const item of group.items)
-      if ("card" in item && item.message?.threadKey === key)
-        return `${item.card ? "card" : "line"}:${item.key}`;
-  return null;
+  if (body.kind !== "work-list") return null;
+  const asks = body.props.lines.find(
+    ({ message, answers }) =>
+      message?.threadKey === key || ("thread" in answers && answers.thread === key),
+  );
+  return asks ? `line:${asks.key}` : null;
 };
 
 // The page search's field emptied as the search opens.
@@ -1657,6 +1630,9 @@ export const FloatingPanelView = (
               : $.run(LandInPageField.make({}));
           case "ItemFolded":
             return $.run(LandOnLine.make({ key: act.key }));
+          // On its line, where a digit answers it.
+          case "QuestionShown":
+            return $.run(HtmlCommand.focus(PanelRowAnyRef.at(`line:${act.key}`), noop));
           case "TaskShown":
             return $.run(
               act.press

@@ -1,0 +1,142 @@
+/* Where each question or task is arrived at, and where that stands on the page, which
+   Questions, Tasks and the question walk all read, and the questions in the one order
+   the list and the walk share, so successive presses of `q` reach successive rows.
+
+   Experimental: change these freely. */
+import { Atom } from "/vendor/effect-ui.js";
+import type { AtomRead } from "../base/state-atom.js";
+import { inChrome } from "../base/ui-marks.js";
+import { answeredInWords } from "../records/questions/model.js";
+import { resolveThreadPlace } from "../records/thread/placement.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { questionPlace, subjectPlace, workAtom } from "../records/work/place.js";
+import {
+  workListsAtom,
+  type CurrentWorkListItem as WorkListItem,
+} from "../state/work-list-api.js";
+import { hasSource, isTask, type Question } from "../state/work/source.js";
+import type { ServedSubject } from "../../types/contract.js";
+
+type WorkRecord = WorkListItem["record"];
+type Stop =
+  | { kind: "question"; id: string; thread: string | null; question: Question }
+  | { kind: "thread"; id: string; thread: string; message: string | null }
+  | { kind: "subject"; id: string; subject: ServedSubject; thread: null };
+export type QuestionStop = Stop & { key: string };
+type Seat = { stop: QuestionStop; place: Element | null };
+
+// Where a question or task, open or done, is arrived at: a question by its
+// own id, but in a thread only a widget's answered by its controls, since a question
+// asked in words is arrived at, like anything else there, by the thread it stands in;
+// or else where its subject stands (`subjectPlace`), as an action
+// handed back is arrived at on the widget it was made on and the agent's own task at
+// its element.
+function stopOf(record: WorkRecord): Stop {
+  const { id, thread } = record;
+  if (!isTask(record) && (thread === null || hasSource(record, "widget")))
+    return { kind: "question", id, thread, question: record };
+  if (thread !== null)
+    return {
+      kind: "thread",
+      id: thread,
+      thread,
+      message: answeredInWords(record) ? record.message : null,
+    };
+  const { subject } = record.source;
+  return {
+    kind: "subject",
+    id: subject.kind === "page" ? subject.kind : subject.id,
+    subject,
+    thread: null,
+  };
+}
+
+// A record as the walk reads it: where it is arrived at, and the key the walk's position
+// names that stop by. A question's line reads the same, so it knows when the walk stands
+// on it.
+export function questionStop(record: WorkRecord): QuestionStop {
+  const stop = stopOf(record);
+  return { ...stop, key: `${stop.kind}:${stop.id}` };
+}
+
+// Key a stop's page placement by a small plain record (`Equal.equals` compares it
+// structurally without carrying full `WorkListItem`/`Question | Task` payloads) and
+// resolve every stop's element through one lookup (`placeElement`).
+type PlaceKey =
+  | Readonly<{ kind: "thread"; thread: string }>
+  | Readonly<{ kind: "question"; id: string }>
+  | Readonly<{ kind: "subject"; subject: ServedSubject }>;
+
+const placeKey = (stop: Stop): PlaceKey =>
+  stop.thread !== null
+    ? { kind: "thread", thread: stop.thread }
+    : stop.kind === "question"
+      ? { kind: "question", id: stop.id }
+      : { kind: "subject", subject: stop.subject };
+
+// Where a stop stands, read through `get`, which follows what finds it: placement for
+// a thread, and the element an id finds for a widget's question or a subject.
+const placeElement = (get: AtomRead, key: PlaceKey): Element | null => {
+  if (key.kind === "thread")
+    return resolveThreadPlace(get, threadNamed(key.thread, get(threadStateAtom)));
+  if (key.kind === "question") {
+    const questions = get(workAtom);
+    const record = questions.byId.get(key.id);
+    return record ? questionPlace(record, questions, null, get).node : null;
+  }
+  return subjectPlace(key.subject, get);
+};
+
+export const stopElement = (get: AtomRead, stop: QuestionStop) =>
+  placeElement(get, placeKey(stop));
+
+// Each stop's placement, one atom per stop key, shared by Questions' rows and the walk's
+// stops.
+const seatPlaceAtom = Atom.family((key: PlaceKey) =>
+  Atom.make((get) => {
+    const at = placeElement(get, key);
+    return at?.isConnected && !inChrome(at) ? at : null;
+  }),
+);
+/** Where `item` is arrived at, and where that stands on the page. */
+export function seatOf(get: AtomRead, item: WorkListItem): Seat {
+  const stop = questionStop(item.record);
+  return { stop, place: get(seatPlaceAtom(placeKey(stop))) };
+}
+
+// Every question on the page, whoever it waits on, and the user's tasks, in the order the
+// page's state lists them, but for a question another's row carries.
+export function heldQuestions(get: AtomRead): WorkListItem[] {
+  const { questions, done } = get(workListsAtom);
+  const listed = [...questions, ...done.filter(({ owner }) => owner === "user")];
+  const rows = new Map(listed.map((item) => [item.id, item]));
+  const joined = new Set(questions.flatMap(({ also }) => also));
+  return get(workAtom).all.flatMap((record): WorkListItem[] => {
+    const row = rows.get(record.id);
+    if (row || isTask(record) || joined.has(record.id)) return row ? [row] : [];
+    const { id, thread } = record;
+    return [
+      {
+        kind: "question",
+        id,
+        owner: "user",
+        subject: { kind: "page" },
+        thread,
+        also: [],
+        workflow: null,
+        record,
+      },
+    ];
+  });
+}
+/** Whether arriving at an item takes the user somewhere its card doesn't already offer:
+ *  its place on the page, a widget in a thread the page draws no passage for, or the
+ *  message that asks it. */
+export const arrivesAtWith = (get: AtomRead, item: WorkListItem) => {
+  const stop = stopOf(item.record);
+  return (
+    Boolean(seatOf(get, item).place) ||
+    (stop.kind === "thread" && Boolean(stop.message)) ||
+    (stop.kind === "question" && stop.thread !== null)
+  );
+};

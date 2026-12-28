@@ -41,11 +41,12 @@
  * while the reader types in another meets no conflict however the two requests
  * interleave. A line both changed keeps the draft's words and stands as a conflict, which
  * is that line's alone: every other goes on saving, and a choice settles only the lines
- * in conflict. Either way the version taken in starts the file's undo history
- * afresh, open or kept (editor.js, `writeFromElsewhere`), and the lines it changed stay
- * marked until the next such version or the reader's edit of them (editor.js,
- * `written`), so a reader whose file an agent edited sees where; a file's first reading
- * marks nothing. The editor reads the open file when it connects, when the tab is shown
+ * in conflict. Either way Undo goes on taking back the reader's own typing, and where
+ * the version changed a line of it, brings that line back first (editor.js,
+ * `writeFromElsewhere`). The lines the version changed stay marked until the next such
+ * version or the reader's edit of them (editor.js, `written`), so a reader whose file
+ * an agent edited sees where; a file's first reading marks nothing.
+ * The editor reads the open file when it connects, when the tab is shown
  * again, when the reader opens it and when the page's state stamps its binding anew
  * (`boundFile().run`). A read asked for while another request on that file is in flight
  * stays owed until a later read or save covers it. A file whose last request failed

@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import type { IsolatedSession } from "../../harness/session.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { openPage, told, waitForRevision } from "../../harness/waits.ts";
+import { openPage, rendered, told, waitForRevision } from "../../harness/waits.ts";
 
 const NO_ANSWER = {
   chromiumOnly: true,
@@ -348,4 +349,131 @@ for (const where of ["where it arose", "on another device that opens the page"])
     await told(here);
     expect(read()).toBe("Gate theirs\nSigns\nPump checked\n");
     await consumeBrowserErrors(page, NO_ANSWER);
+  });
+
+/** A page whose file editor shows `lines`, and `write`, which saves the file as another
+ * program does: written aside and put in place, so no read finds half a file. */
+async function openLines(
+  page: Page,
+  serve: ServeFixture,
+  session: IsolatedSession,
+  lines: readonly string[],
+) {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(session.dir, "a.md");
+  const write = (...lines: readonly string[]) => {
+    fs.writeFileSync(`${file}.next`, `${lines.join("\n")}\n`, "utf8");
+    fs.renameSync(`${file}.next`, file);
+  };
+  write(...lines);
+  await runLeaf(["file", "bind", served.pageDir, "a", file], session.env);
+  await openPage(page, served.baseUrl);
+  return {
+    write,
+    line: (text: string) => page.locator("#notes .cm-line", { hasText: text }),
+    onDisk: (...lines: readonly string[]) =>
+      expect.poll(() => fs.readFileSync(file, "utf8")).toBe(`${lines.join("\n")}\n`),
+  };
+}
+
+test("Undo takes back the reader's typing after a save elsewhere in the file", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line, onDisk, write } = await openLines(page, serve, isolatedSession, [
+    "One",
+    "Two",
+    "Three",
+  ]);
+  await line("Two").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" and a half");
+  await onDisk("One", "Two and a half", "Three");
+  write("New", "One", "Two and a half", "Three!");
+  await expect(line("Three!")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await onDisk("New", "One", "Two", "Three!");
+  await page.keyboard.press("ControlOrMeta+Shift+Z");
+  await onDisk("New", "One", "Two and a half", "Three!");
+});
+
+test("Undo brings back a line the reader was typing in as another save took it out", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line, onDisk, write } = await openLines(page, serve, isolatedSession, [
+    "4.2 Delivery",
+    "",
+    "4.3 Waiting.",
+    "",
+    "5. Charges",
+  ]);
+  await line("Waiting").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" No more");
+  await onDisk("4.2 Delivery", "", "4.3 Waiting. No more", "", "5. Charges");
+  write("4.2 Delivery", "", "5. Charges");
+  await expect(line("Waiting")).toHaveCount(0);
+  await page.keyboard.type(" than this");
+  await expect(line("than this")).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await onDisk("4.2 Delivery", "", "5. Charges");
+  await page.keyboard.press("ControlOrMeta+z");
+  await onDisk("4.2 Delivery", "", "4.3 Waiting. No more", "", "5. Charges");
+  await page.keyboard.press("ControlOrMeta+z");
+  await onDisk("4.2 Delivery", "", "4.3 Waiting.", "", "5. Charges");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "4.2 Delivery4.3 Waiting. No more5. Charges",
+  } as const);
+});
+
+for (const doing of ["type in", "read"])
+  test(`the line they ${doing} stays where it is as a save adds lines above the window`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const lines = Array.from({ length: 120 }, (_, n) => `Line ${n + 1}.`);
+    const { line, onDisk, write } = await openLines(
+      page,
+      serve,
+      isolatedSession,
+      lines,
+    );
+    await page.locator("#notes .cm-scroller").evaluate((port) => {
+      port.scrollTop = port.scrollHeight / 2;
+    });
+    const mine = line("Line 70.");
+    await expect(mine).toBeInViewport();
+    if (doing === "type in") {
+      await mine.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Typed");
+      lines[69] += " Typed";
+      await onDisk(...lines);
+    }
+    await told(page);
+    const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+    const before = await top();
+    const typedIn = lines.join("");
+    // A line below shows when the save has arrived, as the added ones are out of view.
+    lines[71] += " Changed";
+    write(...lines.toSpliced(10, 0, "New", "New", "New"));
+    await expect(line("Line 72. Changed")).toBeVisible();
+    await rendered(page);
+    expect(Math.abs((await top()) - before)).toBeLessThan(1);
+    if (doing === "type in")
+      await consumeBrowserErrors(page, {
+        code: "words-left-screen",
+        words: typedIn,
+      } as const);
   });

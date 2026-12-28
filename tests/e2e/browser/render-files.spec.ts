@@ -970,7 +970,7 @@ test("saves that lose their answers keep the typing after them", async ({
   await consumeBrowserErrors(page, NO_ANSWER);
 });
 
-test("file editor adopted text starts undo history and save retries", async ({
+test("a save over the reader's words is a step of their undo history, and save retries", async ({
   isolatedSession: ses,
   page,
   serve,
@@ -1020,16 +1020,16 @@ test("file editor adopted text starts undo history and save retries", async ({
     words: "Baseline notes.Draft.",
   });
   await page.keyboard.press("ControlOrMeta+z");
-  await rendered(page);
+  await expect(editor).toHaveText("Baseline notes.Draft.");
+  await page.keyboard.press("ControlOrMeta+Shift+Z");
   await expect(editor).toHaveText("Latest file version.");
-  expect(readText(file)).toBe("Latest file version.\n");
 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("New draft.");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor).toHaveText("Latest file version.");
   const redone = postReceipt(page, "notes", "Latest file version.\nNew draft.");
-  await press(page, "ControlOrMeta+Shift+z", "ControlOrMeta+s");
+  await press(page, "ControlOrMeta+Shift+Z", "ControlOrMeta+s");
   await redone;
 });
 

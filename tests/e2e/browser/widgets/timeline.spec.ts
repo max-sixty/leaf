@@ -163,7 +163,7 @@ test("timeline steps by every route and keeps the step", async ({ page, serve })
   await page.keyboard.press("ArrowRight");
   await expect(position).toHaveText("Step 3 of 6 · 1 s");
   await expect(page.locator(".lf-live")).toHaveText(
-    "Step 3 of 6. Job B: Reads balance: 100",
+    "Step 3 of 6 · 1 s. Job B: Reads balance: 100",
   );
   await page.keyboard.press("End");
   await expect(position).toHaveText("Step 6 of 6 · 5.2 s");

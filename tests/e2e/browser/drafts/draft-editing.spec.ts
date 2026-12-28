@@ -3161,6 +3161,27 @@ test("a letter's words taken back unsent outlive their tab", async ({
   await expectVal(page.locator("#email leaf-text"), "Open Tuesday.");
 });
 
+test("words of a save on its way outlast a press to edit them and their tab", async ({
+  context,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  const first = await openPage(await context.newPage(), served.baseUrl);
+  await context.route("**/api/{event,draft}", refuse);
+  await writeField(await openEdit(first, "email"), "Open Tuesday.");
+  await pressDraftControl(first, "save", "email");
+  const words = first.locator("#email .lf-draft-body p");
+  await expect(words).toHaveText("Open Tuesday.");
+  await words.click({ modifiers: ["ControlOrMeta"] });
+  await rendered(first);
+  await first.close();
+  takeBrowserErrors(first);
+  await context.unroute("**/api/{event,draft}", refuse);
+
+  const page = await openPage(await context.newPage(), served.baseUrl);
+  await expectVal(page.locator("#email leaf-text"), "Open Tuesday.");
+});
+
 for (const [label, first, typed] of [
   ["typed over them", "Open Tuesday.", "Open Friday."],
   ["that only begins alike", "No", "Not yet"],

@@ -638,9 +638,9 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
 const opening = (id        , fresh       ) => {
   const edit = draft(id, "edit");
   const kept = edit.read();
-  if (kept && kept.text !== fresh.over)
-    return { text: kept.text, began: kept.payload          };
-  edit.clear();
+  // Words on their way to the log read as none here, and aren't to be cleared.
+  if (kept?.text === fresh.over) edit.clear();
+  else if (kept) return { text: kept.text, began: kept.payload          };
   return { text: fresh.over, began: fresh };
 };
 

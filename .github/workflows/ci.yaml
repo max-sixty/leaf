@@ -14,7 +14,8 @@ name: ci
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
 # The daily schedule also runs the developer-tool tests in dev/tests and a new user's
-# first run on a bare machine, which no other event runs.
+# first run on a bare machine, and compiles Leaf into a program that needs no Bun
+# (`executable`), which no other event does.
 # No event here builds the website: publish-site builds it on each push to main that
 # changes it, and deploys only a build its checks pass.
 on:
@@ -194,6 +195,39 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: uv run leaf-dev journey first-run
+
+  # Leaf with its server and Bun compiled into one program (`server/platform/build.ts`),
+  # tried on each platform it could ship for, and kept a week to download and try. No
+  # user gets it.
+  executable:
+    if: *daily
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: pnpm install --frozen-lockfile
+      - name: Try a compiled copy with no Bun on its PATH
+        run: pnpm run test:server server/platform/build.test.ts -t "needs no Bun"
+      # In an archive, since an artifact keeps no file's permission to run.
+      - name: Compile the copy to download
+        run: |
+          dev/leaf-dev site distribution --output "$RUNNER_TEMP/leaf"
+          bun "$RUNNER_TEMP/leaf/server/platform/build.ts" executable
+          tar -czf leaf.tar.gz -C "$RUNNER_TEMP" leaf
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-${{ runner.os }}-${{ runner.arch }}
+          path: leaf.tar.gz
+          compression-level: 0
+          retention-days: 7
 
   # The daily benchmark: `leaf-dev bench` on its generated pages, in the browser and
   # on the server, on a runner of its own so the suite's tests don't share its cores.

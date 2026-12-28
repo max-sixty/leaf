@@ -365,13 +365,12 @@ adds another branch or flag, ask first whether the approach is wrong.
   After changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
   that harness.
 - Run focused tests for what the change touches, including the browser tests of whatever
-  uses it, since a pull request's CI runs only the browser tests the change edits and
-  the rest run after the merge. Never run the broad suite or whole browser tiers by hand
-  on a shared host (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run
-  check`).
+  uses it, since a pull request's CI runs few of them and the rest run after the merge.
+  Never run the broad suite or whole browser tiers by hand on a shared host
+  (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run check`).
 - Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
   hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
-  seconds. `npx prettier` or a bare `ruff format` rewraps lines the hooks won't restore.
+  seconds. `npx prettier` rewraps lines the hooks won't restore.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has

@@ -24,24 +24,22 @@ resumed that session, so it ends nothing once a later turn has opened. In a sess
 whose host starts the turns through Codex's App Server, that word does nothing, and the
 host or Codex's Stop hook closes each turn.
 
-A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
-by what Leaf reads in Codex's transcript, and takes the harness's own id for it where
-there is one. The agent's acknowledgement of a delivery opens one too, since it proves
-the agent is running even if its prompt hook failed, but not where the harness names its
-own turns. The Stop hook or the host closes a turn. A turn id that has closed never
-reopens. A command acts in its session's turn, even one a subagent ran. Ask
-`isSessionLive`, `isTurnOpen` and `isTurnClosed` (`sessions.ts`) about the record rather
-than reading its stamps. Whether a turn is running now is `claimantTurn`'s to say
-(`records/activity.ts`), since an interrupted turn can still read open.
+A turn is opened by a prompt, a claim that starts a generation, a host that drives App
+Server, or a hook or Codex transcript that names a new turn, and takes the harness's own
+id, if any. The agent's acknowledgement of a delivery opens one too, since it proves the
+agent is running even if its prompt hook failed, but not where the harness names its own
+turns. A Stop or Interrupt hook, transcript or host closes a turn. A turn id that has
+closed never reopens. A command acts in its session's turn, even one a subagent ran.
+Whether a turn is running now is `claimantTurn`'s to say (`records/activity.ts`), since
+an interrupted turn can still read open.
 
 A page has at most one **claim** (`claims.ts`), which names the session and generation
 that receive its input. `leaf server start` from an agent harness, `leaf page claim`,
-the prompt hook and the start hook of a session that carries on from another publish
-one. It stops counting when the page is closed or released, another session claims the
-page, or its generation or owner ends. Ending a generation is one write to the session's
-record, so it ends every claim the session holds without touching a page. A page with a
-persistent server is often held by nobody, and its input then waits until a session
-claims it.
+the prompt hook and a start hook that takes a page publish one. It stops counting when
+the page is closed or released, another session claims the page, or its generation or
+owner ends. Ending a generation is one write to the session's record, so it ends every
+claim the session holds without touching a page. A page with a persistent server is
+often held by nobody, and its input then waits until a session claims it.
 
 `isActive` says whether a claim may take new input. Recording that the session took or
 answered some input needs less: the claim must name the session, and the session must
@@ -177,9 +175,10 @@ adds to a turn.
 **Claude Code's module hands the input over** (`hooks/claude-code.ts`), through events
 Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
 of those events continues one: the watch opens the next turn for what waits. Where the
-module paused after a failure, or Claude Code never loaded it, nothing hands input over
-and no watch runs. The page's server then wakes the idle session for input ("Nudging a
-session with no watcher") with a message that names `leaf wait`, which hands it over.
+module paused, or Claude Code never loaded it, no watch runs, and the page's server
+wakes the idle session for input ("Nudging a session with no watcher"). Its message
+names `leaf wait`, which hands the input over, if no hook has run or its last wake
+opened no turn.
 
 **When Stop keeps a turn going.** Elsewhere it does so for a page whose layer record
 could not be renewed, or whose source fails the checks once it was
@@ -195,8 +194,8 @@ the turn's last message, which is all that Claude Code's focus view shows.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or
-a start on it where none stood (`reminded`). Whatever gives a reminder records it as a
-pickup, and Stop, the watch and a nudge all read that one record, so they can't wake the
+a start on it where none stood (`reminded`). The watch or hook that names the item
+records a pickup, which Stop, the watch and a nudge all read, so they can't wake the
 session one after another for the same thing. An unanswered update is the one item that
 Stop raises again: where no watch follows, the first Stop of every turn names it until
 the agent starts on it or answers.
@@ -256,12 +255,12 @@ harnesses the prompt alone does.
 A nudge is a message to a session that nothing is watching (`wake.ts`). Leaf sends one
 only once something saw the session's turn end, since a turn it merely stopped believing
 in may be in the middle of a long step. It sends one when input arrives that nothing
-else will carry, when an interrupt or the session's end leaves
-input behind, or, on a harness with no watch, when a turn ends with something still
-owed. What a Claude Code turn took and left unanswered as it was interrupted or its
-session ended waits for the user's next prompt, since they may have stopped it on
-purpose. Where the session's end moved its conversation to the background, the new
-session is woken for that too, since the user left it there to go on. Leaf sends one
+else will carry, when an interrupt or the session's end leaves input behind, or, on a
+harness with no watch, when a turn ends with something still owed. What a Claude Code
+turn took and left unanswered as it was interrupted or its session ended waits for the
+user's next prompt, since they may have stopped it on purpose. A session that goes on
+with nobody at its prompt is woken for that too: a background job whose process ended,
+and the background session that an ended one's conversation moved to. Leaf sends one
 nudge for each ending of a turn, across all the session's pages. A wake that opened no
 turn of Leaf's, as where its hooks fail, isn't used up: once the harness says the
 session has gone idle again, input that has had no wake of its own may wake it, on any
@@ -276,9 +275,9 @@ themselves and take none.
 
 ## Lifetime
 
-`service.json` records whether a page should be served and for how long, decided when it
-is first served (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A
-`session` server retires a second or two after no live session holds its page, and a
+`service.json` records whether a page should be served and for how long, which any start
+can make persistent (`../../skills/leaf/references/serving-pages.md`, "Page lifetime").
+A `session` server retires a second or two after no live session holds its page, and a
 `persistent` one runs until `leaf server stop`. A claim coming or going never changes
 the record, so a session that takes the page after its server retired can revive it.
 Only a stop makes the record say to stay down. One server replacing another leaves it
@@ -297,9 +296,6 @@ the agent hears of it. A `leaf wait` that names one page ends when that page is 
 One that covers all the session's pages ends once none of them is left to watch, as does
 a watch between turns, which wakes nobody. A stopped server isn't lost: stopping is the
 agent's choice, so a wait goes on watching the page.
-
-A session that ends has neither finished its work nor stopped its pages, so its tasks
-and its services stay as they were.
 
 ### Which Leaf runs a session
 
@@ -377,9 +373,9 @@ Everything a session keeps in the state home's `sessions/` carries its key, so i
 can remove its files at every shape. It leaves a file that some process holds a lock on,
 and a directory, which is its owner's to remove. While a claim on a page that still
 exists names the session, its files stay, because the page shows that session's last
-turn. Only what its hooks observed goes. A session that never used Leaf leaves no file.
-A page server also removes, as it starts, the files of sessions that no claim names and
-that have ended or whose owner died without a SessionEnd.
+turn. Only what described its last process goes. A session that never used Leaf leaves
+no file. A page server also removes, as it starts, the files of sessions that no claim
+names and that have ended or whose owner died without a SessionEnd.
 
 ### Starting a server
 

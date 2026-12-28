@@ -36,8 +36,7 @@
  * which the first `t` to a thread on screen added none, so Back from its card left the
  * page, and a walk among stops the window shows left no way back along it. A fragment
  * link's navigation step (`followFragment`) uses the history entry the browser added for the link as
- * its departure, and Back or Forward to a place the page has since hidden
- * (`returnToFragment`) is a navigation step that adds no entry.
+ * its departure.
  */
 
 import {
@@ -78,7 +77,7 @@ import {
   elementOf,
   awaitsDrawing,
 } from "../readings/anchor-resolution.js";
-import { placeHolder, showsContents } from "../dom/geometry.js";
+import { placeHolder } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
@@ -194,8 +193,8 @@ function fragmentAlignment(target               )                      {
 // subject in the same reading region when the run through the fragment fits the band
 // (such as a source line above its docked note). Travel applies it where the browser's
 // own landing does not reach the element or would clip its subject: at an arrival the
-// page reshapes after parse (version-continuity.js, `installArrival`), at a followed
-// link (`followFragment`), and at a traversal whose target was hidden (`returnToFragment`).
+// page reshapes after parse (version-continuity.js, `installArrival`), and at a followed
+// link (`followFragment`).
 export function scrollToFragment(element               ) {
   const alignment = fragmentAlignment(element);
   landTarget(element, {
@@ -203,14 +202,6 @@ export function scrollToFragment(element               ) {
     ...(alignment && { alignment }),
   });
 }
-
-// Whether the page shows the place a fragment names (readings/anchor-resolution.js,
-// `fragmentAddress`). A widget's key names no shown place until the widget draws its
-// part and shows it: a file view keeps an unselected file's node hidden until found,
-// so a node existing is not the widget having drawn it. A traversal and a load ask the
-// widget for the part only where this is false.
-export const fragmentShown = (address                                    ) =>
-  Boolean(address?.place && showsContents(address.place));
 
 // The box `at` stands in that the browser skips while it is out of view, or null,
 // read from the box's style rather than from whether it is skipped now: the boxes
@@ -690,34 +681,9 @@ function createAnchorTravel({
   // link went; the whole box would wash the window. Rejected: a rule on `:target`,
   // which names no widget's key.
   function followFragment(url     ) {
-    return fragmentTarget(url.hash) && fragmentNavigationStep(url, true);
-  }
-
-  // Back or Forward restores the offset the entry was left at (records/history.js), which is
-  // where the user was reading while the page still holds the place the entry's
-  // fragment names. Once that place is no longer shown, closed since in a tab, a
-  // disclosure or a widget's own shut state, the offset was read over a page that has
-  // changed, and restoring it lands on whatever now sits at that pixel. The fragment is
-  // then the one thing the entry still says, so the traversal is a navigation step to it that
-  // departs by no new entry: the same clearing and reveal as a followed link. A widget's
-  // key whose part the widget no longer draws, since the user has picked another of its
-  // items, names such a place too. The browser's own landing on a traversal is that
-  // offset, so travel lands the place by the fragment rule itself (`scrollToFragment`).
-  // It runs under the intent of the traversal's restoration (records/history.js), which a
-  // later navigation ends.
-  function returnToFragment(url     , intent                                     ) {
-    const address = fragmentAddress(url.hash);
-    if (!address) return null;
-    return fragmentShown(address) ? null : fragmentNavigationStep(url, false, intent);
-  }
-
-  // A key's part is asked for first, as `navigateToDatum` asks for it, and a key the
-  // widget draws nothing for lands on the widget.
-  function fragmentNavigationStep(
-    url     ,
-    focus         ,
-    intent                                      = retainUserIntent(),
-  ) {
+    if (!fragmentTarget(url.hash)) return null;
+    // A key's part is asked for first, as `navigateToDatum` asks for it, and a key the
+    // widget draws nothing for lands on the widget.
     const land = Effect.fnUntraced(function* (mayArrive            ) {
       const named = fragmentAddress(url.hash);
       const trip =
@@ -741,28 +707,20 @@ function createAnchorTravel({
               : (address.place ?? address.element);
           return {
             where: address,
-            focus: focus ? focusing : null,
+            focus: focusing,
             scroll: [{ at: address, block: "fragment" }],
           };
         },
         {
           intent: mayArrive,
-          // A place travel can't show, as a popup the page's own `:target` rule draws once
-          // the browser applies the traversal, leaves the page to the entry's record.
-          present: Effect.promise(async () => {
-            const address = destination();
-            const place = address && (address.place ?? address.element);
-            if (focus) await browserRevealed(place);
-            return focus || !place || showsContents(place);
-          }),
+          present: Effect.promise(() => browserRevealed(fragmentTarget(url.hash))),
         },
       );
-      const arrived = landed && focus ? destination() : null;
-      const target = arrived && (arrived.place ?? arrived.element);
+      const target = landed ? fragmentTarget(url.hash) : null;
       if (target) backgroundFlash(leadingTitle(target) ?? target);
       return landed;
     });
-    return () => travelTo(intent, land, false);
+    return () => travelTo(retainUserIntent(), land, false);
   }
 
   function navigateToDatum(
@@ -955,7 +913,6 @@ function createAnchorTravel({
     showMatch,
     restoreSelection,
     followFragment,
-    returnToFragment,
     returnUnder,
     navigateToDatum,
     openPageThread: threads.openPageThread,

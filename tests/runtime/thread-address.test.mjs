@@ -81,9 +81,7 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
 
   mountHistory({
     followFragment: () => null,
-    returnToFragment: () => null,
     returnUnder: (_intent, work) => work(),
-    view: () => null,
     thread: {
       claim: address.claim,
       open: () => registry.get(openThreadAtom),

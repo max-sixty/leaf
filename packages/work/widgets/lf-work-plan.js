@@ -183,7 +183,7 @@ const WorkPlan = Html.component({
         return body
           .class("lf-work-empty")
           .children(
-            phase === "offline" ? "Plan couldn't load" : "No work on this page",
+            phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
           );
       const heading = (title        , step       , note                ) =>
         h.div.class("lf-plan-heading").children(

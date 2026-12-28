@@ -71,6 +71,7 @@ lf-option {
   --lf-block-frame: 1;
   position: relative;
   display: flow-root;
+  break-inside: avoid;
   box-sizing: border-box;
   padding: var(--lf-option-pad) var(--lf-option-pad-inline);
   border: 1px solid var(--lf-border);

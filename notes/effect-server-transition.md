@@ -290,32 +290,17 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### Remaining order
 
-1. **Remove what only the Python harness used:** `tests/render-check.ts` and the server
-   exports it alone reads, the stdin client branch of `tests/e2e/leaf-host/main.ts`, and
-   the helpers of `dev/leaf_dev/browser.py` nothing calls.
-2. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
+1. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
    six-hour cap. Linux `test` stays unsharded (`#10576`).
-3. **Unify the readiness driver:** extract one plain-promise driver from
-   `server/render/probes.ts`, wrapped once at the render-check boundary, so
-   `dev/ts/lib/browser.ts` and `tests/e2e/harness/waits.ts` share it. Keep the "still
-   asking for a paint" diagnostic and the five-minute stall limit. In the same harness
-   work, stop `tests/e2e/browser/widgets/helpers.ts` from re-exporting `widgetFixture`
-   through `startup/helpers.ts`.
-4. **Move the four inline `bun -e` scripts onto typed `tests/e2e/leaf-host/`
-   operations:** `PREPARE_AUTHORED_SCRIPT` (`harness/serve.ts`), `takeWaitLease`
-   (`browser/startup/helpers.ts`), `COMPOSE_DOCS_TS` (`browser/widgets/contents.spec.ts`),
-   and `journeys/fixtures-helper.ts`, which goes once its one caller
-   (`render-startup.spec.ts`) uses `serve.authored`.
-5. **Rebuild `ServerClient` and `StateFeed` as idiomatic Effect layers:** both
-   (`browser/runtime/transport/server-client.ts`, `browser/runtime/host/state-feed.ts`)
-   are provided by `Layer.effect`, but inside, imperative functions start their work
-   through `makeRuntime` runners. Make that work scoped fibers and streams the layer owns.
-6. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
+2. **Import `widgetFixture` where it is defined:** stop
+   `tests/e2e/browser/widgets/helpers.ts` from re-exporting it through
+   `startup/helpers.ts`.
+3. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
    Python, plus `dev/ts/server-bridge.ts`, remain for `leaf-dev eval` ("Waiting on
-   maintainer"). Either way, cut `dev/tests/test_evals.py` (1,234 lines) to a couple of
+   maintainer"). Either way, cut `dev/tests/test_evals.py` (1,213 lines) to a couple of
    smoke tests per `dev/AGENTS.md`. Keep `dev/leaf_dev/commands/setup.py` while fresh
    clones and worktree setup need Python to bootstrap Bun.
-7. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
+4. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
    that still follow the Python's structure. Remove what no command or reader uses, and
    move repeated mechanisms to `dev/ts/lib/`.
 

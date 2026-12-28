@@ -1,5 +1,5 @@
 /**
- * One Bun process per Playwright or Python test worker that serves its tests' pages,
+ * One Bun process per Playwright test worker that serves its tests' pages,
  * runs the page, data and thread commands the harness needs, and drives the server-only
  * thread, delivery, and Codex-claim calls that have no CLI flag, through the modules
  * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
@@ -12,13 +12,11 @@
  * environment instead, so a test of one gives its page a persistent lifetime, whose
  * server is a process of its own.
  *
- * `tests/e2e/harness/leaf-host.ts` is the TypeScript end (Node IPC channel), and
- * `tests/render_harness.py` is the Python end (NDJSON on stdin + `--reply-fd`). The
- * process ends when its channel or stdin closes.
+ * `tests/e2e/harness/leaf-host.ts` starts it and asks it over a Node IPC channel. The
+ * process ends when that channel closes.
  */
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import { BunServices } from "@effect/platform-bun";
 import {
   Cause,
@@ -58,7 +56,6 @@ import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
-import { writeRawFd } from "../../../server/platform/fs-ops.ts";
 import { Leases, WAITER_LOCK } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { randomHex } from "../../../server/platform/util.ts";
@@ -331,34 +328,9 @@ const toAnswer = (id: number, exit: Exit.Exit<string, unknown>): HostAnswer =>
     ? { id, value: exit.value }
     : { id, error: Cause.pretty(exit.cause) };
 
-if (typeof process.send === "function") {
-  process.on("disconnect", () => process.exit());
-  process.on("message", (request: HostRequest) => {
-    void Effect.runPromiseExit(answer(request)).then((exit) =>
-      process.send!(toAnswer(request.id, exit)),
-    );
-  });
-} else {
-  const replyFd = Number(process.argv[process.argv.indexOf("--reply-fd") + 1]);
-  const encoder = new TextEncoder();
-  const rl = readline.createInterface({
-    input: process.stdin,
-    crlfDelay: Infinity,
-  });
-  rl.on("line", (line) => {
-    if (!line.trim()) return;
-    const request = JSON.parse(line) as HostRequest;
-    void Effect.runPromise(
-      Effect.exit(answer(request)).pipe(
-        Effect.flatMap((exit) =>
-          writeRawFd(
-            replyFd,
-            encoder.encode(`${JSON.stringify(toAnswer(request.id, exit))}\n`),
-          ),
-        ),
-        Effect.ignore,
-      ),
-    );
-  });
-  rl.on("close", () => process.exit());
-}
+process.on("disconnect", () => process.exit());
+process.on("message", (request: HostRequest) => {
+  void Effect.runPromiseExit(answer(request)).then((exit) =>
+    process.send!(toAnswer(request.id, exit)),
+  );
+});

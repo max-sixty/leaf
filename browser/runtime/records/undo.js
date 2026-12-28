@@ -511,10 +511,8 @@ function settleActionWords(
   const held = standing?.detail
     ? declaredWords({ detail: standing.detail, meaning })
     : [];
-  if (!wrote.length && sent) {
-    giveBackWords(sent.ctx, sent.text, sent.payload                      );
-    return;
-  }
+  if (!wrote.length && sent)
+    return giveBackWords(sent.ctx, sent.text, sent.payload                      );
   const lost = wrote.filter((said) => !held.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
@@ -530,8 +528,7 @@ function settleActionWords(
     // A box that Resume writing opens stays as it is until the user asks for them.
     const box = firstEditorForContext(ctx);
     const to = box && !box.resume ? ctx : undoneDraft(ctx, event);
-    giveBackWords(to, text, { ...beside, over });
-    return;
+    return giveBackWords(to, text, { ...beside, over });
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
   const back = held.filter((said) => !wrote.includes(said)).join("\n\n");

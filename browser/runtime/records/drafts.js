@@ -279,7 +279,7 @@ const replacing = (record                     ) => ({
 });
 
 // What a draft keeps beside its words is its widget's or box's to name, so the joined
-// draft is the other copy's with each field this document changed since `before`: a
+// draft is the other copy's with each field this document changed since `before`: the
 // words a letter's edit began from, a launch's repository, or the words of a
 // file that each device keeps in a field of its own. A comment keeps the local
 // passage and mode. Undo and a refused send bring back independent work, so neither

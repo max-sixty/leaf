@@ -366,9 +366,8 @@ const drawBody = (h                  , { saved, nodes }                        )
 //   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
 //   press on the draft's own marks also does. Where focus went is read a task later, as
 //   Firefox names a frame that took it only then.
-// - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
-//   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
-//   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
+// - `draft(id, "edit").watch` reopens the editor at rest when a save in flight returns
+//   words, and while editing reports `ClearedEdit` / `ChangedElsewhere`.
 // - Closing the editor snapshots `editor.held` into Mount-local `history`; reopening on
 //   the same words adopts that history (`beforeCommit`, before `ArriveInEditor` places
 //   any caret), while opening on other words starts afresh.
@@ -531,57 +530,42 @@ const HostDraft = Mount.makeStream(
           },
           { signal },
         );
+        const resume = () =>
+          args.available
+            ? {
+                where: host,
+                input: () => editor,
+                open: () => {
+                  const at = null;
+                  const words = opening(args.id, args.fresh);
+                  send(DraftMessage.AskedToOpen({ ...words, at, arrive: false }));
+                },
+              }
+            : null;
         const watch = (input               ) => {
           standing?.();
-          standing = input
-            ? edit.watch(
-                (text, payload) => {
-                  if (text === null) {
-                    // The user may be typing here yet.
-                    const focused = document.activeElement === input;
-                    if (!focused || !document.hasFocus())
-                      send(DraftMessage.ClearedEdit({ focused }));
-                    return;
-                  }
-                  const began = payload         ;
-                  // The editor's own words, as its saves above give back, are no news;
-                  // another tab's go into the editor, which the Model then follows.
-                  if (text === input.value && began.over === args.began.over) return;
-                  input.value = text;
-                  send(DraftMessage.ChangedElsewhere({ text, began }));
-                },
-                { input },
-              )
-            : edit.watch(
-                (text, payload) => {
-                  if (text === null || args.submitted === null) return;
-                  const here = document.activeElement;
-                  send(
-                    DraftMessage.ReturnedEdit({
-                      text,
-                      began: payload         ,
-                      arrive: !here || here === document.body || host.contains(here),
-                    }),
-                  );
-                },
-                {
-                  resume: () =>
-                    args.available
-                      ? {
-                          where: host,
-                          input: () => null,
-                          open: () =>
-                            send(
-                              DraftMessage.AskedToOpen({
-                                ...opening(args.id, args.fresh),
-                                at: null,
-                                arrive: false,
-                              }),
-                            ),
-                        }
-                      : null,
-                },
-              );
+          standing = edit.watch(
+            (text, payload) => {
+              const here = document.activeElement;
+              const began = payload         ;
+              if (!input) {
+                if (text === null || args.submitted === null) return;
+                const arrive = !here || here === document.body || host.contains(here);
+                send(DraftMessage.ReturnedEdit({ text, began, arrive }));
+              } else if (text === null) {
+                // The user may be typing here yet.
+                const focused = here === input;
+                if (!focused || !document.hasFocus())
+                  send(DraftMessage.ClearedEdit({ focused }));
+                // The editor's own words, as its saves above give back, are no news;
+                // another tab's go into the editor, which the Model then follows.
+              } else if (text !== input.value || began.over !== args.began.over) {
+                input.value = text;
+                send(DraftMessage.ChangedElsewhere({ text, began }));
+              }
+            },
+            { resume, ...(input && { input }) },
+          );
         };
         // The fold clips only its block end, so nothing standing past the box's other
         // edges is cut while the draft folds.
@@ -1165,17 +1149,8 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return drawRoot(h, (root) => root.children(body));
-    const {
-      editing,
-      began,
-      opened,
-      submitted,
-      failed,
-      confirming,
-      typing,
-      armed,
-      fold,
-    } = model;
+    const { editing, opened, submitted, failed, confirming, typing, armed, fold } =
+      model;
     const id = h.props.id ?? "";
     return withKeys(h, draftKeys(model, available), (keys) =>
       withKeys(h, copyKeys(editing), (copying) =>
@@ -1195,8 +1170,8 @@ export const Draft = Html.component({
             )
             .onMount(
               HostDraft({
-                ...{ id, fresh, available, editing },
-                ...{ began, typing, submitted, fold },
+                ...{ id, fresh, available, editing, typing, submitted, fold },
+                began: model.began,
               }),
             )
             .children(

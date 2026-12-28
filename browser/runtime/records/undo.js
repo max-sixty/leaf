@@ -107,9 +107,10 @@
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a
    comment's words, and its drawing, go back to its passage's draft or the page's, a
    reply's to its thread's reply box, a rewrite's to the message's rewrite, and a
-   widget's action's to the widget's draft for its verb, wherever the verb declares the
-   words it records (a body record or `words`), so any package's widget gets them back
-   with no code of its own. Where the verb declares none, as one with a `detail` of its
+   widget's action's to the widget's draft for its verb, or to wait beside it where
+   Resume writing opens its box (`undoneDraft`), wherever the verb declares the words it
+   records (a body record or `words`), so any package's widget gets them back with no
+   code of its own. Where the verb declares none, as one with a `detail` of its
    own, the log can't say which field holds words, so the tab gives back the draft it
    sent the action from. From another tab they stay in the log alone. Rejected: a
    declaration of `words` on such a verb, which loses them wherever an author doesn't
@@ -230,7 +231,11 @@ import {
   undoneDraft,
   widgetDraft,
 } from "./drafts.js";
-import { readEditorsForContext, shownIn } from "./draft-editors.js";
+import {
+  firstEditorForContext,
+  readEditorsForContext,
+  shownIn,
+} from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
@@ -523,8 +528,12 @@ function settleActionWords(
     // What the action said beside its words goes back beside them.
     const { value: _value, ...beside } = event.detail                           ;
     if (event.attempt) settleSent(event.attempt);
-    if (![ctx, undoneDraft(ctx)].some((each) => moveEditOver(each, { id: text }, over)))
-      giveBackWords(undoneDraft(ctx), text, { ...beside, over });
+    if ([ctx, undoneDraft(ctx)].some((each) => moveEditOver(each, { id: text }, over)))
+      return;
+    // A box that Resume writing opens stays as it is until the user asks for them.
+    const box = firstEditorForContext(ctx);
+    const to = box && !box.resume ? ctx : undoneDraft(ctx);
+    giveBackWords(to, text, { ...beside, over });
     return;
   }
   // Words that stand again leave the box, where they went ahead of what is written there.

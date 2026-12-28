@@ -2247,7 +2247,7 @@ test("q goes on past a question whose answer the agent dropped", async ({
     ["Shift+q", "ship-ask"],
   ] as const) {
     await page.keyboard.press(key);
-    await expect(at).toHaveId(id, { timeout: 15_000 });
+    await expect(at).toHaveId(id);
   }
 });
 

@@ -1146,18 +1146,10 @@ export function moveDraft(from: string, to: string, text: string): string | null
   return activeDraftRecord(to)?.text ?? text;
 }
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
-export type ListedDraft =
-  | {
-      part: "comment";
-      name: string;
-      context: string;
-      payload: Partial<AnchoredCommentBoxDraft> | undefined;
-    }
-  | {
-      part: "page" | "reply" | "rewrite" | "widget";
-      name: string;
-      context: string;
-    };
+export type ListedDraft = { name: string; context: string; held?: string } & (
+  | { part: "comment"; payload: Partial<AnchoredCommentBoxDraft> | undefined }
+  | { part: "page" | "reply" | "rewrite" | "widget" }
+);
 
 // ---------- the drafts list ----------
 // Every draft holding the user's work but the page's own, which the floating panel's field
@@ -1172,11 +1164,12 @@ const listedAtom = Atom.family((ctx: string) =>
     if (!subject || subject.name === null || !record || record.settled) return null;
     if (get(sending).has(record.attempt) || !holdsWork(record)) return null;
     const { part, name } = subject;
-    if (part !== "comment") return { part, name, context: ctx };
+    const listed = { name, context: ctx, ...(record.held && { held: record.held }) };
+    if (part !== "comment") return { part, ...listed };
     const about = Object.entries(record.payload ?? {}).filter(([key]) =>
       LISTED.has(key),
     );
-    return { part, name, context: ctx, payload: Object.fromEntries(about) };
+    return { part, ...listed, payload: Object.fromEntries(about) };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 const listed = Atom.make((get) =>
@@ -1214,12 +1207,13 @@ export const isQuoteAlone = (
   draft.text === draft.payload.anchor?.quote &&
   !draft.payload.drawing &&
   !draft.held;
-// Whether a draft holds the user's work: words, or a comment's drawing, which an
-// anchored comment box can hold with no words. Leaving asks over it and the drafts list
-// shows it. Words given back test more widely (`giveBackWords`).
+// Whether a draft holds the user's work: words, a comment's drawing, which an anchored
+// comment box can hold with no words, or a reply that waits for the comment to be saved
+// (`holdReply`), whatever becomes of the comment's own words. Leaving asks over it and the
+// drafts list shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record: ActiveDraft | null) =>
   !isQuoteAlone(record) &&
-  Boolean(record?.text.trim() || draftDrawing(record?.payload));
+  Boolean(record?.text.trim() || draftDrawing(record?.payload) || record?.held);
 export const draftHoldsWork = (ctx: string) => holdsWork(unsettledDraftRecord(ctx));
 // Where on the page a listed draft is about, as an anchor: a comment's. A page comment,
 // reply, or rewrite has none of its own.

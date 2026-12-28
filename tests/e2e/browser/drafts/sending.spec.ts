@@ -8,6 +8,7 @@ import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   openPanelThread,
+  openThreads,
   pageComment,
   PANEL_THREAD,
   panelField,
@@ -37,6 +38,7 @@ import {
   panelSettled,
   panelView,
   pressDraftControl,
+  refuse,
   roundTrip,
   sending,
 } from "../../harness/waits.ts";
@@ -990,6 +992,53 @@ test("a refused anchored comment's reply comes back with its resend", async ({
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
   await expect(thread.locator("leaf-text").first()).toHaveJSProperty("value", reply);
   await consumeBrowserErrors(page, httpErrorConsole(400));
+});
+
+test("a reply kept under a refused comment stands in Drafts once the comment is erased", async ({
+  page,
+  serve,
+}) => {
+  const { served, held, route } = await openHeldPassageComment(page, serve, "Refused.");
+  const card = page.locator(".lf-margin-preview .lf-page-thread");
+  const reply = "The reply the user typed under it.";
+  await writeField(card.locator("leaf-text").first(), reply);
+  await refuseRoute(page, route);
+  await expectPanelSays(page, "Reply kept — it comes back once its comment is saved");
+  await page.locator("h1").click();
+  await press(page, "g", "i");
+  const field = page.locator(BOX);
+  await expect(field).toHaveJSProperty("value", "Refused.");
+
+  const cut = await page.route("**/api/draft", refuse);
+  await writeField(field, "");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
+      ),
+    )
+    .toBe(true);
+  await cut.dispose();
+  await roundTrip(page);
+
+  await openThreads(page);
+  const row = page.locator(".lf-fp-draft");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(reply);
+  await row.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "");
+  await page.keyboard.type("Said another way.");
+  await page.keyboard.press("Enter");
+  await (await held.next()).continue();
+  await held.release();
+  await roundTrip(page);
+  expect((await served.readEvents()).at(-1)?.["text"]).toBe("Said another way.");
+  await expect(card.locator("leaf-text").first()).toHaveJSProperty("value", reply);
+  await consumeBrowserErrors(page, httpErrorConsole(400), {
+    code: "words-left-screen",
+    words: reply,
+  });
 });
 
 test("a refused comment takes its message back and returns the words", async ({

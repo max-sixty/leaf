@@ -39,12 +39,13 @@ the rest of the layer only where it uses it:
   or inspect the page. One that doesn't parse is refused, and the refusal names the
   file. Commands that only read the page go on working.
 - **Modules** are read when a selection changes, and by `leaf package check` and
-  `leaf package install`. One that doesn't parse is refused, and so is a widget module
-  that nothing loads, which is all that Leaf reads a module's imports for. Leaf's own
-  suite checks the modules of the packages it ships, so no page command reads those.
-  Serving and exporting don't check a module's code.
-  `page check` reports what is wrong in the packages copied into the page and in the
-  page's own widgets, and that alone doesn't fail the check.
+  `leaf package install`. One that doesn't parse is refused. So are a widget module that
+  nothing loads, and an import of a layer file that isn't a script or JSON, or that has
+  a query or fragment on its path. An import by bare name, such as `lodash`, or from
+  another site is left to the browser. Leaf's own suite checks the modules of the
+  packages it ships, so no page command reads those. Serving and exporting don't check a
+  module's code. `page check` reports what is wrong in the packages copied into the page
+  and in the page's own widgets, and that alone doesn't fail the check.
 
 Where a package is gone or its registry is broken, hooks skip that page and go on with
 the session's others, and the prompt hook tells the agent what broke and how to repair
@@ -118,8 +119,8 @@ Leaf reads and replaces only the files of its own shapes. So two versions of Lea
 run side by side. What a file of another shape means depends on the record:
 
 - **A page's service.** A stop or a start removes the page's service record at every
-  shape, which ends the server that wrote it. A start then serves the page at a new
-  address.
+  other shape, which ends the server that wrote it. A start then serves the page at a
+  new address.
 - **Grants** of local files and authenticated reads (`source/file-bindings.ts`,
   `serving/connections.ts`). Withdrawing one removes the page's grants of that kind at
   every other shape, since this Leaf can't read which of them hold it.
@@ -186,9 +187,9 @@ anything a package declared under those names:
   that an admitted event records in `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the
   `id` every element takes, the values the layer allows for an attribute such as a tone,
-  the pattern that an attribute holding a name must match, and the attribute (`restated`
-  for the user's verbs, `overruled` for the agent's) with which a revision takes back an
-  event that set the whole widget.
+  the pattern for an attribute holding a name, an asking widget's `goal`, and the
+  attribute (`restated` for the user's verbs, `overruled` for the agent's) with which a
+  revision takes back an event that set the whole widget.
 
 `source/registry.ts` writes them. The server and the browser also read some facts
 straight from the serving Leaf's kernel registry: the ones listed in `KERNEL_FACTS`, and

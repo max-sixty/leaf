@@ -1,4 +1,10 @@
-/* The question walk, `q` and Shift+`q`. Every question on the page has a seat, whoever it
+/* Going to a question or a task, and the question walk, `q` and Shift+`q`.
+
+   `PageNavigation.goTo` takes a record's id from a widget's `Navigate`, a card of
+   Questions or Tasks, or the Page Map. `stopOf` (question-groups.ts) alone decides where
+   a record is arrived at, for it and for the walk.
+
+   Every question on the page has a seat, whoever it
    waits on, in the order the panel's Questions lists them (question-groups.ts), one for
    each place a question is arrived at. `q` goes to the next seat waiting on the user
    after the one they are at or last let go of; only from a place at no question does it
@@ -13,13 +19,16 @@
    went to there, else from what they see of the region.
 
    Experimental: change this freely. */
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
-import type { Arrive } from "../dom/arrival-plan.js";
 import { onCurrentLocation } from "../dom/focus.js";
+import { AnchorTravel } from "../features/anchor-travel.js";
+import { createQuestionArrival } from "../features/question-view.js";
+import { PageNavigation } from "../host/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, under } from "../lib/shadow-tree.js";
+import { drawnWidget } from "../readings/references.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
@@ -33,8 +42,7 @@ import { prepareNavigationStep } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
-import type { createQuestionView } from "../records/questions/view.js";
-import type { OpenThread } from "../records/thread/destination.js";
+import { showHeld } from "../records/thread/held-news.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { StopMark } from "../records/walk-pips.js";
 import { retireWalk } from "../records/walk-position.js";
@@ -49,8 +57,8 @@ import {
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { isNews } from "../lib/thread-readings.js";
 import type { CurrentWorkListItem as WorkListItem } from "../state/work-list-api.js";
-import type { Question } from "../state/work/source.js";
-import type { NotificationsService } from "../transport/notifications.js";
+import type { WidgetIdentity } from "../state/widget-output.js";
+import { Notifications } from "../transport/notifications.js";
 import {
   groupingWith,
   heldQuestions,
@@ -194,100 +202,104 @@ export function questionsList(node: Element | null, get: AtomRead = readAtom) {
   return get(QUESTION_WALK.stops).some(({ key }) => key === on);
 }
 
-export const createQuestionWalk = Effect.fnUntraced(function* ({
-  notifications,
-  arriveAtRecord,
-  openPageThread,
-  arrive,
-}: {
-  notifications: NotificationsService;
-  arriveAtRecord: ReturnType<typeof createQuestionView>["arriveAtRecord"];
-  openPageThread: OpenThread;
-  arrive: Arrive;
-}) {
-  const walks = yield* Walks;
-  function arriveAtElement(find: () => Element | null) {
-    const intent = retainUserIntent({ available: () => Boolean(find()) });
-    const where = find();
-    if (!where) return Promise.resolve(false);
-    const departure = prepareNavigationStep();
-    departure.plan(where);
-    return arrive(
-      () => {
-        const at = find();
-        return (
-          at && {
-            where: at,
-            focus: at,
-            scroll: [{ at, when: () => !alreadyShown(at, { block: "center" }) }],
-          }
-        );
-      },
-      { intent, departure },
-    );
-  }
-  // An answered question is arrived at the same way, to review or revise it.
-  async function arriveAt(stop: QuestionStop) {
-    if (stop.kind === "question") {
-      const record = readWork(readAtom).byId.get(stop.id);
-      return Boolean(record && (await arriveAtRecord(record)));
+export const pageNavigationLayer = Layer.effect(
+  PageNavigation,
+  Effect.gen(function* () {
+    const walks = yield* Walks;
+    const notifications = yield* Notifications;
+    const travel = yield* AnchorTravel;
+    const { arrive, openPageThread } = travel;
+    const arriveAtRecord = createQuestionArrival(travel);
+    function arriveAtElement(find: () => Element | null) {
+      const intent = retainUserIntent({ available: () => Boolean(find()) });
+      const where = find();
+      if (!where) return Promise.resolve(false);
+      const departure = prepareNavigationStep();
+      departure.plan(where);
+      return arrive(
+        () => {
+          const at = find();
+          return (
+            at && {
+              where: at,
+              focus: at,
+              scroll: [{ at, when: () => !alreadyShown(at, { block: "center" }) }],
+            }
+          );
+        },
+        { intent, departure },
+      );
     }
-    if (stop.kind === "subject")
-      return arriveAtElement(() => stopElement(readAtom, stop));
-    const part = stop.message ? "message" : "thread";
-    const focus = stop.message ? "visible" : true;
-    return Boolean(await openPageThread(stop.message ?? stop.id, { part, focus }));
-  }
+    // An answered question is arrived at the same way, to review or revise it.
+    async function arriveAt(stop: QuestionStop, from: Element | null = null) {
+      if (stop.kind === "question")
+        return Boolean(await arriveAtRecord(stop.question, from));
+      if (stop.kind === "subject")
+        return arriveAtElement(() => stopElement(readAtom, stop));
+      if (stop.message) showHeld(stop.id);
+      const part = stop.message ? "message" : "thread";
+      const focus = stop.message ? "visible" : true;
+      return Boolean(await openPageThread(stop.message ?? stop.id, { part, focus }));
+    }
 
-  // The seat the user last went to, which a tally's step goes on from, or null once
-  // they went anywhere else. Tab passes over what it crosses, so it changes neither.
-  let last: string | null = null;
-  yield* registered(() =>
-    onCurrentLocation((node, cause) => {
-      if (cause !== "step" && node)
-        last = QUESTION_WALK.on(readAtom, locationAt(node, placeOf(readAtom, node)));
-    }),
-  );
-  const arriving = (walk: StandingWalk): Walk<PlacedStop> => ({
-    ...walk,
-    arrive: (stop) => Effect.promise(() => arriveAt(stop)),
-  });
-  const walk = arriving(QUESTION_WALK);
-  const within = weakFamily((region: Element) => arriving(walkOver(region)));
-
-  /** Goes to a question named outright, as Show, a Page Map row or `Navigate` does, and
-   *  says where it stands in the walk only where the user is then on its own stop: one
-   *  Questions doesn't hold can stand inside a stop that waits. */
-  function goToQuestion(record: Question, from: Element | null = null) {
-    const ready = arriveAtRecord(record, from).then((arrived) => {
-      if (arrived && !walks.join(walk, `question:${record.id}`)) {
-        retireWalk();
-        if (record.state === "ended") notifications.announce(questionEnding(record));
-      }
-      return Boolean(arrived);
+    // The seat the user last went to, which a tally's step goes on from, or null once
+    // they went anywhere else. Tab passes over what it crosses, so it changes neither.
+    let last: string | null = null;
+    yield* registered(() =>
+      onCurrentLocation((node, cause) => {
+        if (cause !== "step" && node)
+          last = QUESTION_WALK.on(readAtom, locationAt(node, placeOf(readAtom, node)));
+      }),
+    );
+    const arriving = (walk: StandingWalk): Walk<PlacedStop> => ({
+      ...walk,
+      arrive: (stop) => Effect.promise(() => arriveAt(stop)),
     });
-    void ready.catch(() => {});
-    return ready;
-  }
-  function arriveAtItem(item: WorkListItem) {
-    const stop = questionStop(item);
-    return stop.kind === "question" && stop.question.next_actor === "user"
-      ? goToQuestion(stop.question)
-      : arriveAt(stop);
-  }
+    const questions = arriving(QUESTION_WALK);
+    const within = weakFamily((region: Element) => arriving(walkOver(region)));
 
-  /** Steps to the next question waiting on the user inside `region`. */
-  function nextWithin(region: Element) {
-    const inRegion = within(region);
-    const step = (from: WalkOrigin | { stop: string }) => walks.step(inRegion, 1, from);
-    const here = walkOrigin();
-    const on = here.kind === "current-location" || here.kind === "enter";
-    if (on && under(here.place, region)) return step(here);
-    if (last && readAtom(inRegion.seats!).some(({ key }) => key === last))
-      return step({ stop: last });
-    const reading = readingBlock(readingRegionFor(region) ?? null, region);
-    return step(reading ? { node: reading, place: reading, kind: "view" } : here);
-  }
+    // A question that waits says where it stands in the walk only where the user is then
+    // on its own stop: one Questions doesn't hold can stand inside a stop that waits. One
+    // that doesn't wait is on no stop: going there from Questions leaves the walk
+    // standing, while a widget that goes there ends it and says how the question ended.
+    async function goTo(id: string, from?: WidgetIdentity) {
+      const record = readWork(readAtom).byId.get(id);
+      if (!record) return false;
+      const stop = questionStop(record);
+      const arrived = await arriveAt(stop, from && drawnWidget(from));
+      if (
+        arrived &&
+        stop.kind === "question" &&
+        !walks.join(questions, stop.key) &&
+        (from || record.next_actor === "user")
+      ) {
+        retireWalk();
+        if (record.state === "ended")
+          notifications.announce(questionEnding(stop.question));
+      }
+      return arrived;
+    }
 
-  return { walk, arriveAtItem, goToQuestion, nextWithin };
-});
+    /** Steps to the next question waiting on the user inside `region`. */
+    function nextWithin(region: Element) {
+      const inRegion = within(region);
+      const step = (from: WalkOrigin | { stop: string }) =>
+        walks.step(inRegion, 1, from);
+      const here = walkOrigin();
+      const on = here.kind === "current-location" || here.kind === "enter";
+      if (on && under(here.place, region)) return step(here);
+      if (last && readAtom(inRegion.seats!).some(({ key }) => key === last))
+        return step({ stop: last });
+      const reading = readingBlock(readingRegionFor(region) ?? null, region);
+      return step(reading ? { node: reading, place: reading, kind: "view" } : here);
+    }
+
+    return PageNavigation.of({
+      navigateToDatum: travel.navigateToDatum,
+      restoreSelection: travel.restoreSelection,
+      goTo,
+      nextWithin,
+      questions,
+    });
+  }),
+);

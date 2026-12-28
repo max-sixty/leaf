@@ -61,7 +61,8 @@
    walk lands on it (`removalProxy`), and the user's place while on it is the element the
    gap stands by (details-shelf.js). Its focus opens what folds the gap away, brings the
    gap into view and rings it, as a block's focus rings the block, rather than that
-   element, which didn't change and may be a `details` the gap stands outside. Each
+   element, which didn't change and may be a `details` the gap stands outside. A comment
+   from it is on the blocks taken out, not on that element (`removedTarget`). Each
    stand-in is keyed by its gap, the element it stands by (by its id where it has one)
    and which side of it (`changeKey`), and wears an id from that key, by which the walk
    finds it.
@@ -90,7 +91,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { eventInvalidation, readAtom } from "../base/state-atom.js";
+import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   CHANGE_CARD,
@@ -98,10 +99,17 @@ import {
   changeSince,
   closeChangeCard,
   comparingWith,
+  comparisonBaseAtom,
   comparisonChangesAtom,
   toggleChangeCard,
 } from "./version.js";
-import { changeKey, elementKey, gapHolder, ownRange } from "./version-comparison.js";
+import {
+  changeKey,
+  elementKey,
+  gapHolder,
+  ownRange,
+  removedAnchor,
+} from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
@@ -496,6 +504,23 @@ const bars = paintHomes("MarginBars");
 /** Where the keys stand for a change that only took blocks out: its gap's stand-in. */
 export const removalProxy = (change: Change) =>
   document.getElementById(standInId(changeKey(change)));
+
+/** What a comment is on from a gap's stand-in, or from the margin beside a gap whose card
+ *  stands open: the blocks the change took out, as the base version holds them. */
+export const removedTarget = (get: AtomRead, node: Element, place: Element) => {
+  const gap = get(gapsAtom).find(
+    ({ key, change, open }) =>
+      node.id === standInId(key) || (open && node !== place && change.at === place),
+  );
+  return gap
+    ? {
+        element: gap.change.at,
+        anchor: removedAnchor(gap.change),
+        label: gap.label,
+        revision: get(comparisonBaseAtom)!.revision,
+      }
+    : null;
+};
 
 // A stand-in, which the element it stands by names as its details, for as long as it
 // stands.

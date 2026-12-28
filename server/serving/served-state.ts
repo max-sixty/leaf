@@ -159,7 +159,7 @@ export type ServedViewDocument = typeof ServedViewDocument.Type;
 export const ServedViewResponse = named(
   "ViewResponse",
   Schema.Struct({ document: ServedViewDocument }),
-  "The response `GET /api/view` gives (`page-source.ts`): what a comparison folds of one revision at an exact log boundary.",
+  "The response `GET /api/view` gives (`page-source.ts`): what a comparison folds of one revision, a stamped one as it stood at its stamp.",
 );
 export type ServedViewResponse = typeof ServedViewResponse.Type;
 

@@ -3634,9 +3634,14 @@ test("draft comparison detects format changes but not the same current edit", as
     second.replace("Following passage.", "Revised following passage."),
     "Revise following prose",
   );
-  await page.goto(served.versionUrl(3));
+  await served.publish(
+    4,
+    second.replace("Following passage.", "Following passage, revised again."),
+    "Revise following prose again",
+  );
+  await page.goto(served.versionUrl(4));
   await waitUntilReady(page);
-  await compareWith(page);
+  await compareWith(page, 3);
   await expect(changeBar(page, "following")).toHaveCount(1);
   await expect(changeBar(page, "source")).toHaveCount(0);
   await expect(page.locator("#source .lf-draft-body strong")).toHaveText("edit");

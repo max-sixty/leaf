@@ -2030,10 +2030,9 @@ describe("product-site delivery", () => {
     getByName.mockReturnValue({ fetch: containerFetch } as never);
 
     const response = await worker.fetch(
-      new Request(
-        "https://leaf.page/examples/triage-board/api/view?revision=2&through_seq=0",
-        { headers: { Cookie: `__Host-leaf-page=${sessionId}` } },
-      ),
+      new Request("https://leaf.page/examples/triage-board/api/view?revision=2", {
+        headers: { Cookie: `__Host-leaf-page=${sessionId}` },
+      }),
       environment(),
       executionContext(),
     );
@@ -2058,10 +2057,9 @@ describe("product-site delivery", () => {
     getByName.mockReturnValue({ fetch: containerFetch } as never);
 
     const response = await worker.fetch(
-      new Request(
-        "https://leaf.page/examples/triage-board/api/view?revision=2&through_seq=0",
-        { headers: { Cookie: `__Host-leaf-page=${sessionId}` } },
-      ),
+      new Request("https://leaf.page/examples/triage-board/api/view?revision=2", {
+        headers: { Cookie: `__Host-leaf-page=${sessionId}` },
+      }),
       environment(),
       executionContext(),
     );

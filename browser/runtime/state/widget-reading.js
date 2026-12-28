@@ -82,7 +82,7 @@ const selections
 // (records/widget-descriptors.js), which change with each revision and each message
 // whose markup is captured; and each widget's folded state.
 const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
-const foldedWidgetsAtom = selectPart((root) => root.effective.widgets).atom;
+export const foldedWidgetsAtom = selectPart((root) => root.effective.widgets).atom;
 
 // The `state` of widget `id` as the application's current reading holds it, which the
 // element holds once its own update follows that reading, read through `get`. A

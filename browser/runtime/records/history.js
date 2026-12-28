@@ -14,7 +14,7 @@
  * doesn't name, such as a `<details>` or a tab inside a tab, adds no entry as it opens,
  * whoever opens it. A return, an arrival, a revision or news never adds one,
  * nor does a widget's move to a question inside itself, as a deck's to its next card
- * (records/questions/view.js), nor a view opened, put away or handed to another reader
+ * (features/question-view.js), nor a view opened, put away or handed to another reader
  * where the user stands, which renames the entry at most (thread views,
  * thread/address.js): each opens its thread with `travel: false` or `history: false`
  * (thread/destination.js), and so takes no departure. Browsers keep that rule too:
@@ -776,7 +776,7 @@ function prepareEntry() {
 // as on the stop the user is on, is a step only where it moves the page. A route that
 // opens or puts away a view where the user stands doesn't travel (`travel: false`,
 // records/thread/destination.js) and takes no departure, and neither does a widget's move
-// to a question inside itself (records/questions/view.js). Capture where the user is
+// to a question inside itself (features/question-view.js). Capture where the user is
 // before any reveal; plan answers whether the arrival moves the page, which a caller
 // may use to decide its scroll, and arrive commits only its successful handoff, after
 // it has placed focus. A step commits once, by the last plan made before it, so a route

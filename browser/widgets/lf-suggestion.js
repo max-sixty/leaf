@@ -468,7 +468,7 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // Bridge for `questions/view.ts` (`answerAll` / "Accept all"), which currently
+        // Bridge for `question-view.ts` (`answerAll` / "Accept all"), which currently
         // reflects `source[decision.verb](outcome)` on the host element.
         Reflect.set(host, "decide", (outcome         ) => triggerDecide(outcome));
 

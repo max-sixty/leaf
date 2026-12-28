@@ -38,6 +38,7 @@ import {
   savedWritingSelection,
   standsInWidget,
   undoneFrom,
+  writingCaret,
 } from "./drafts.js";
 import {
   draftDestination,
@@ -208,7 +209,7 @@ export function createWritingResume({
       }
       return resumeDraft(box, route);
     }
-    const selection = route.caret ?? savedWritingSelection(ctx) ?? atEnd(ctx);
+    const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {

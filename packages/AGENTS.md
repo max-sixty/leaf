@@ -12,9 +12,9 @@ packages declare, the public modules and the names each exports, and the styling
 `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
 `browser/registry.json`), with the rules for using all of these. The public modules
 outside the library are listed under `$public-modules` in `kernel-registry.json` (Leaf's
-own runtime modules and the vendored dependencies it names). Leaf refuses no import, but
-the interface is all that another author's package can rely on across Leaf updates, so
-bundled widgets use nothing else.
+own runtime modules and the vendored dependencies it names). A package's module may
+import any module in the layer, public or not, but the interface is all that another
+author's package can rely on across Leaf updates, so bundled widgets use nothing else.
 
 Where a name's work is to keep a look, first paint or behaviour exactly as it was,
 remove it and show what a user will see differently. A shift as a widget first draws on
@@ -73,4 +73,4 @@ Each capability a package leans on Leaf for takes one form:
 | A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | "Scrolling, sizing, and motion"                    |
 | What the widget's box tells Leaf               | A custom property the sheet sets                       | "Cascade layers, sheets, and tokens"               |
 | Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Interface goals"                                  |
-| A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"               |
+| A part of an element Leaf builds in the widget | A class on that part                                   | "Threads, visual parts, and margin contributions"  |

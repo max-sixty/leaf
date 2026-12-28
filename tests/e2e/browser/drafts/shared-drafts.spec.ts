@@ -406,6 +406,63 @@ for (const [act, ended] of [
     ]);
   });
 
+for (const [act, ended] of [
+  ["Save", "saved"],
+  ["Discard", "discarded"],
+] as const)
+  test(
+    `a rewrite ${ended} on another device stays in its box for the user in it`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, page, serve }) => {
+      const served = await serve(JOURNEY_V1);
+      const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+      const open = async (on: Page) => {
+        const message = (await openPanelThread(on, said)).locator(
+          `.lf-msg[data-lf-event="${said}"]`,
+        );
+        await message.locator(".lf-msg-text").dblclick();
+        const box = message.locator("leaf-text");
+        await expect(box).toBeFocused();
+        return { message, box };
+      };
+      const edits = async () =>
+        (await served.readEvents())
+          .filter(({ kind }) => kind === "edit")
+          .map((event) => event["text"]);
+      await openPage(page, served.url);
+      const { message, box } = await open(page);
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(" Then the south.");
+      const words = "Fit the north bracket. Then the south.";
+
+      const phone = await openPage(
+        await (await browser.newContext()).newPage(),
+        served.url,
+      );
+      await expect((await open(phone)).box).toHaveJSProperty("value", words);
+      await phone.getByRole("button", { name: act, exact: true }).click();
+      await roundTrip(phone);
+      await expect.poll(() => storedDraft(page, `rewrite:${said}`)).toBeNull();
+      await told(page);
+      await expect(box).toHaveJSProperty("value", words);
+      await expect(box).toBeFocused();
+
+      // Words the phone saved are no edit to keep; words it discarded are the box's.
+      await page.keyboard.press("Escape");
+      await expect(box).toHaveCount(0);
+      await roundTrip(page);
+      await expect(message.locator(".lf-msg-kept")).toHaveCount(act === "Save" ? 0 : 1);
+      if (act === "Discard") {
+        await message.locator(".lf-msg-text").dblclick();
+        await expect(box).toHaveJSProperty("value", words);
+        await page.keyboard.press("Enter");
+        await expect(box).toHaveCount(0);
+        await roundTrip(page);
+      }
+      expect(await edits()).toEqual([words]);
+    },
+  );
+
 test("a comment sent from another device leaves its box to the user typing in it", async ({
   browser,
   page,

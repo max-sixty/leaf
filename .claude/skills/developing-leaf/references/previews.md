@@ -19,8 +19,8 @@ they finish. Serve a scratch or repro page only with those or a plain `leaf-dev 
 page to the session (a subagent's parent), whose turn-end checks and Questions
 list then fill with its asks. Serve the smallest fixture that keeps the journey and its
 surroundings. Separate page directories keep reviewers' comments apart, and fresh
-browser contexts keep browser storage apart, without another browser or Python
-process. Close a browser session you opened when you finish with it; a custom runner
+browser contexts keep browser storage apart, without another browser.
+Close a browser session you opened when you finish with it; a custom runner
 closes its servers and browsers on success, failure and cancellation. Previews and
 trace viewers handed to the user keep running for their review.
 

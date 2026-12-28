@@ -4,9 +4,9 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15113,
+    "delivery_clauses_distinct_total_chars": 15131,
     "delivery_framing_chars": {
-      "cut_short": 154,
+      "cut_short": 171,
       "inline_opening": 79,
       "pointer_context_many": 206,
       "pointer_context_one": 205,
@@ -64,9 +64,9 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3519,
+        "handling_bytes": 3537,
         "threads_bytes": 1033,
-        "total_bytes": 5540,
+        "total_bytes": 5558,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -80,8 +80,8 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "action_page_question": 1769,
       "comment_untitled": 3345,
       "edit_rewrite": 3750,
-      "reaction_on_reply": 4056,
-      "reply_titled": 3453,
+      "reaction_on_reply": 4074,
+      "reply_titled": 3471,
       "resolve": 476,
     },
     "wakes_chars": {
@@ -212,7 +212,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.reply",
       ],
-      "chars": 108,
+      "chars": 126,
       "opening": "The batch's \`threads\` holds the thread's context; \`leaf",
       "when": [
         "always",
@@ -745,7 +745,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
   },
   "delivery_framing": {
-    "cut_short": "If your harness cut this output short, \`leaf page state <page>\` lists the answers you owe, and \`leaf page state <page> <message>\` prints one thread whole.",
+    "cut_short": "If your harness cut this output short, \`leaf page state <page>\` lists the answers you owe, and \`leaf page state <page> <message>\` prints one thread, 50 messages at a time.",
     "inline_opening": "Leaf has new input for your turn. Read this complete delivery before answering.",
     "pointer_context_many": "Leaf has 2 updates from the user on <page> for your turn. Read them with \`leaf delivery read 1111111122222222\` before answering.
 

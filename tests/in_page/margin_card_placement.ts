@@ -1,7 +1,6 @@
 /* What tests/e2e/browser/margin/card-placement.spec.ts and its journeys namesake read
-   inside the page: the gap a card keeps from what it is about, and its least width. */
+   inside the page: the gap a card keeps from what it is about. */
 import {
-  cardMinimum,
   COMMENT_GAP,
   markRoom,
   subjectGap,
@@ -16,9 +15,4 @@ export function gapRightOf(id: string): number {
     markRoom(subject, subject.getBoundingClientRect(), COMMENT_GAP),
     "right",
   );
-}
-
-/** The least width a card keeps, in pixels (`--lf-thread-card-min`). */
-export function leastWidth(): number {
-  return cardMinimum();
 }

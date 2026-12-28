@@ -40,6 +40,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import { appendAgentReply, appendComment } from "../threads/support.ts";
 import {
   BOX,
@@ -796,9 +797,20 @@ test.describe("kept unsent words and acts across outages", () => {
         // Typing in the page field moves the staying error to .lf-fp-peek without passing it.
         const box = await pageComment(reopened);
         await reopened.keyboard.type("checking");
-        await expect(
-          reopened.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="error"]'),
-        ).toContainText("Not sent: Chose “North”");
+        const peek = reopened.locator(
+          '.lf-fp-peek[data-lf-shown][data-lf-kind="error"]',
+        );
+        await expect(peek).toContainText("Not sent: Chose “North”");
+        // It waits while a phone's keyboard is up, and stands again once that has gone.
+        await reopened.evaluate(OVERLAID_KEYBOARD);
+        for (const height of [340, 0]) {
+          await reopened.evaluate(
+            (by) =>
+              (window as Window & { __cover?: (by: number) => void }).__cover!(by),
+            height,
+          );
+          await expect(peek).toBeVisible({ visible: height === 0 });
+        }
         await writeField(box, "");
         await reopened.keyboard.press("Escape");
         await expect(reopened.locator("#north")).not.toHaveAttribute("selected", "");

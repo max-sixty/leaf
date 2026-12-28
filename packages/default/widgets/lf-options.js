@@ -32,6 +32,7 @@ import {
   Option,
   Renderer,
   Schema,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -507,14 +508,16 @@ export const ReadUnsent = Command.make(
   ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
 );
 
-const OpenOnWords = Mount.make(
-  "OpenOnUnsentWords",
-  { args: { group: Schema.String, offered: Schema.Boolean } },
-  (_row             , { group, offered }) =>
-    Effect.sync(() =>
-      offered && unsent(group).text ? OptionsMessage.Revealed() : Component.noop,
-    ),
-);
+const hearUnsent = (group        ) =>
+  Subscription.make("unsent-words", group, () =>
+    listenEvents                ((say) => {
+      const hear = () => {
+        if (unsent(group).text) say(OptionsMessage.Revealed());
+      };
+      hear();
+      return draft(group, "choose").watch(hear);
+    }),
+  );
 
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
@@ -729,7 +732,9 @@ export const Options = Html.component({
     },
     Numbered: ($, { ids }) => {
       const { numbered } = $.model;
-      const stands = ids.some((id) => id.startsWith("choose:") && numbered.includes(id));
+      const stands = ids.some(
+        (id) => id.startsWith("choose:") && numbered.includes(id),
+      );
       return $.evolve({ numbered: stands ? [...new Set([...numbered, ...ids])] : ids });
     },
     Picked: ($, { id }) => {
@@ -811,6 +816,10 @@ export const Options = Html.component({
       );
     },
   },
+  subscriptions: ({ props }) => {
+    const { id, settled, offered } = groupConfig(props);
+    return settled && offered ? [hearUnsent(id)] : [];
+  },
   view: (h, model) => {
     const props = h.props;
     const config = groupConfig(props);
@@ -879,7 +888,7 @@ export const Options = Html.component({
                     ].filter(Boolean),
                     changes,
                     toggled: OptionsMessage.ToggledSettled(),
-                  }).onMount(OpenOnWords({ group: groupId, offered }))
+                  })
                 : null,
               ...renderGroupChildren(
                 h,

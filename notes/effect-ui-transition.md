@@ -46,10 +46,9 @@ to work through, since most sites it counts are one read as the user acts.
    Layers; letting go without functions handed down.
 4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
    window is one fiber.
-5. **The margin.** One Mount for paint that stands over the page, and placement as one
-   fiber.
-6. **Smaller ones, each alone:** a notice's life as one fiber, the panel icon's own Mount,
-   Copy as a button component, the live sample as a scoped fiber, tooltips' order.
+5. **The margin.** A floating placement as one fiber.
+6. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
+   fiber, tooltips' order.
 7. **Back and Forward** on Effect UI's Router, tried on one real page first.
 8. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.

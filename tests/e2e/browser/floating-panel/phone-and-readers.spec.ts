@@ -17,9 +17,10 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
-import { boxOf, widgetFixture } from "../widgets/helpers.ts";
+import { boxOf } from "../widgets/helpers.ts";
 import {
   agentSaid,
   expectRest,
@@ -752,7 +753,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
 
   await test.step("late PrimaryReader takes open thread and preserves message focus", async () => {
     const served = await serve(LONG_PAGE, {
-      files: readerFiles("lf-whole-reader", "whole-reader.js"),
+      files: readerFiles("lf-whole-reader", "whole-reader"),
     });
     appendComment(served, "Is the window long enough?");
     await floating(page, served.baseUrl);
@@ -789,7 +790,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
   });
 
   await test.step("unfocused whole-thread PrimaryReader over LONG_PAGE holds news beside first message head", async () => {
-    const served = await serveReader(serve, "lf-whole-reader", "whole-reader.js");
+    const served = await serveReader(serve, "lf-whole-reader", "whole-reader");
     const root = appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
@@ -806,7 +807,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     const served = await serveReader(
       serve,
       "lf-whole-reader",
-      "whole-reader.js",
+      "whole-reader",
       PAGE_ANNOTATED,
     );
     const root = appendComment(served, "Should the rollout pause on Fridays?", {
@@ -838,11 +839,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
   });
 
   await test.step("switching PrimaryReader takes whole, split, and reply-only parts", async () => {
-    const served = await serveReader(
-      serve,
-      "lf-switching-reader",
-      "switching-reader.js",
-    );
+    const served = await serveReader(serve, "lf-switching-reader", "switching-reader");
     const root = appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
@@ -887,7 +884,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     const served = await serveReader(
       serve,
       "lf-overlapping-reader",
-      "overlapping-reader.js",
+      "overlapping-reader",
     );
     appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
@@ -923,7 +920,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
       '<main class="layout-column"><input id="elsewhere" style="position:fixed;top:8px;left:8px">',
     );
     const served = await serve(base, {
-      files: readerFiles("lf-quiet-reader", "quiet-reader.js"),
+      files: readerFiles("lf-quiet-reader", "quiet-reader"),
     });
     appendComment(served, "Is the window long enough?");
     await floating(page, served.baseUrl);
@@ -994,7 +991,7 @@ test("a sample shows the thread its host names, and a narrow Full view keeps its
   await expect(reader.locator(".lf-msg")).toContainText("Can we schedule lunch?");
 
   await resized(page, 390, 844);
-  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
   await child.getByRole("button", { name: "Back to Threads" }).click();
   await expect(threads).toBeVisible();
   const [bounds, button] = [

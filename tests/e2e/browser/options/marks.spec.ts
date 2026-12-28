@@ -243,7 +243,7 @@ test.describe("marks at rest and picked", () => {
     await page.locator("h1").click();
     const mark = page.locator("#opt-lax .lf-pick");
     await expect(mark).toHaveAttribute("aria-checked", "true");
-    await expect(mark).toHaveAttribute("aria-label", "selected: Lax cookie, 1 of 3");
+    await expect(mark).toHaveAttribute("aria-label", "choose one: Lax cookie, 1 of 3");
     expect(await mark.textContent()).toBe("");
     await expectSelectedMark(mark);
 
@@ -352,7 +352,7 @@ test.describe("marks at rest and picked", () => {
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       const before = await boxOf(option);
       await option.click();
-      await expect(mark).toHaveAccessibleName(/^selected: /);
+      await expect(mark).toBeChecked();
       expect(await boxOf(option)).toEqual(before);
       // The digit stands in the mark's place until the user leaves the question.
       await page.locator("h1").click();
@@ -585,7 +585,7 @@ test.describe("marks at rest and picked", () => {
         });
       const before = await dot();
       await page.locator("#job-heater").click();
-      await expect(heater).toHaveAccessibleName(/^selected: /);
+      await expect(heater).toBeChecked();
       for (const [i, value] of (await dot()).entries()) {
         expect(Math.abs(value - before[i]!)).toBeLessThanOrEqual(0.1);
       }
@@ -593,11 +593,11 @@ test.describe("marks at rest and picked", () => {
       expect(await heater.textContent()).toBe("");
       await expect(heater).toHaveAttribute(
         "aria-label",
-        "selected: Heat the bird bath, 2 of 3",
+        "choose any: Heat the bird bath, 2 of 3",
       );
 
       await page.locator("#br-steel").click();
-      await expect(mark("br-steel")).toHaveAccessibleName(/^selected: /);
+      await expect(mark("br-steel")).toBeChecked();
       await page.locator("h1").click();
       await expect(mark("br-steel")).toHaveCSS("opacity", "1");
       await expectSelectedMark(mark("br-steel"));

@@ -88,13 +88,13 @@ const writeMedia = Effect.fn("media.writeMedia")(function* (
   if (existing !== undefined) {
     if (existing.type !== "File") {
       return yield* new RefusedError({
-        reason: `media digest collision at ${target}`,
+        reason: `${target} no longer holds the file it was made from; remove it, then add the file again`,
       });
     }
     const existingBytes = yield* fs.readFile(target);
     if (!Bytes.Equivalence(existingBytes, data)) {
       return yield* new RefusedError({
-        reason: `media digest collision at ${target}`,
+        reason: `${target} no longer holds the file it was made from; remove it, then add the file again`,
       });
     }
     return name;

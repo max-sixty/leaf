@@ -148,7 +148,7 @@ Run status now shows on the run list itself.
     await page.keyboard.press("Escape");
     await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
     await page.locator("#ro-column-p").click();
-    await expect(option.locator(".lf-pick")).toHaveAccessibleName(/^selected: /);
+    await expect(option.locator(".lf-pick")).toBeChecked();
     await roundTrip(page);
     expect(await loggedValues(served)).toEqual([["ro-column"]]);
   });

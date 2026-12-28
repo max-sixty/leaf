@@ -193,7 +193,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
         if (revision === null) {
           return yield* httpError(
-            "no active revision in this page; write index.html first",
+            "this page has no live revision yet: its index.html is missing or has an error",
             404,
           );
         }

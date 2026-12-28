@@ -110,7 +110,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
   const candidate = yield* readPageCandidate(pageDir);
   if (candidate === null) {
     return yield* new RefusedError({
-      reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+      reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
     });
   }
   return yield* captureCandidateArtifact(pageDir, document, candidate);

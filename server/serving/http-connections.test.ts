@@ -182,7 +182,7 @@ describe("server/serving/connections (HTTP & CLI)", () => {
           const missing = yield* refusal(
             bind(pageDir, origin).pipe(Effect.provide(servingLayer(env))),
           );
-          assert.include(missing.reason, "binding environment has no credential");
+          assert.include(missing.reason, "names is unset or empty");
           assert.deepStrictEqual(requests, []);
         }),
       ),

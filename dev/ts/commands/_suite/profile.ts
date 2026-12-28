@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { median } from "d3";
 import { Console, Effect } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type { JsonTestResults } from "vitest/node";
@@ -19,11 +20,6 @@ const BUDGETS = { browser: 8.0, server: 3.0 } as const;
 const sum = <T>(xs: ReadonlyArray<T>, fn: (x: T) => number): number =>
   xs.reduce((acc, x) => acc + fn(x), 0);
 const minutes = (s: number): string => (s / 60).toFixed(1);
-const median = (values: ReadonlyArray<number>): number => {
-  const s = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
-};
 
 type PlaywrightJsonResult = {
   readonly duration?: number;
@@ -152,7 +148,7 @@ export const formatProfileReport = (
             .map(([name, group]) => ({
               seconds: sum(group, (c) => c.seconds),
               count: group.length,
-              med: median(group.map((c) => c.seconds)),
+              med: median(group, (c) => c.seconds)!,
               name,
             }))
             .sort((a, b) => b.seconds - a.seconds)

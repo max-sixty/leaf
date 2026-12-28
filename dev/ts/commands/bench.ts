@@ -60,6 +60,7 @@ import { Console, Effect, FileSystem, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import {
   armCommit,
+  armEntries,
   authoredFlag,
   chooseArms,
   describeArms,
@@ -72,7 +73,7 @@ import { REPO_ROOT } from "../lib/repo.ts";
 import { VisitsLayer } from "../lib/visits.ts";
 import { INPUTS } from "./_bench/inputs.ts";
 import { AXES, COLLECTIONS } from "./_bench/pages.ts";
-import { type BrowserRead, measurePage } from "./_bench/passes.ts";
+import { measurePage } from "./_bench/passes.ts";
 import { type BenchRecord, formatReport, lowestBySizeArm } from "./_bench/report.ts";
 import {
   benchServer,
@@ -82,10 +83,10 @@ import {
 } from "./_bench/server.ts";
 
 const OUT = path.join(REPO_ROOT, ".tmp", "bench");
-export const SIZES = [32, 64, 128, 256] as const;
+const SIZES = [32, 64, 128, 256] as const;
 
 const READ_KINDS = ["count", "cpu", "paint", "server"] as const;
-export type ReadKind = (typeof READ_KINDS)[number];
+type ReadKind = (typeof READ_KINDS)[number];
 const INPUT_NAMES = Object.keys(INPUTS) as [string, ...Array<string>];
 
 const loadAverage = (): string =>
@@ -95,29 +96,15 @@ const loadAverage = (): string =>
     .join(" ");
 
 export const parseSizes = (
-  raw: string | undefined,
-  defaults: ReadonlyArray<number>,
+  raw: string,
 ): Effect.Effect<Array<number>, CliError.UserError> => {
-  if (raw === undefined) return Effect.succeed([...defaults]);
-  const parts = raw.split(",");
-  const parsed: Array<number> = [];
-  for (const part of parts) {
-    const trimmed = part.trim();
-    if (!/^[1-9]\d*$/.test(trimmed)) {
-      return userError(
+  const parts = raw.split(",").map((part) => part.trim());
+  return parts.every((part) => /^[1-9]\d*$/.test(part))
+    ? Effect.succeed(parts.map(Number))
+    : userError(
         `--sizes: expected positive comma-separated integers, got ${JSON.stringify(raw)}`,
       );
-    }
-    parsed.push(Number.parseInt(trimmed, 10));
-  }
-  return Effect.succeed(parsed);
 };
-
-export interface ResolvedBenchPlan {
-  readonly chosenReads: Set<ReadKind>;
-  readonly browserReads: Set<BrowserRead>;
-  readonly inputs: Array<string>;
-}
 
 /** Validate bench CLI option combinations and resolve effective reads and input order. */
 export const resolveBenchPlan = (options: {
@@ -128,27 +115,24 @@ export const resolveBenchPlan = (options: {
   readonly profile: boolean;
   readonly namedPages: ReadonlyArray<string>;
   readonly rounds: number | undefined;
-}): Effect.Effect<ResolvedBenchPlan, CliError.UserError> =>
+}) =>
   Effect.gen(function* () {
     if (options.rounds !== undefined && options.rounds < 1) {
       return yield* userError("--rounds must be at least 1");
     }
-    let chosen: Set<ReadKind>;
-    if (options.reads.length > 0) {
-      chosen = new Set(options.reads);
-    } else if (options.engine !== "chromium") {
-      chosen = new Set(["cpu"]);
-    } else if (options.base !== undefined && !options.profile) {
-      chosen = new Set(["count"]);
-    } else {
-      chosen = new Set(["count", "cpu", "paint"]);
-    }
+    const defaults: ReadonlyArray<ReadKind> =
+      options.engine !== "chromium"
+        ? ["cpu"]
+        : options.base !== undefined && !options.profile
+          ? ["count"]
+          : ["count", "cpu", "paint"];
+    const reads = new Set(options.reads.length > 0 ? options.reads : defaults);
     if (options.engine !== "chromium" && options.engine !== "firefox") {
       return yield* userError(
         "--browser: this reads Chromium's and Firefox's CPU only",
       );
     }
-    if (options.engine === "firefox" && (chosen.has("count") || chosen.has("paint"))) {
+    if (options.engine === "firefox" && (reads.has("count") || reads.has("paint"))) {
       return yield* userError(
         "--browser firefox reads only cpu: the count and paint passes read " +
           "Chrome's DevTools protocol",
@@ -160,71 +144,44 @@ export const resolveBenchPlan = (options: {
       );
     }
     if (
-      chosen.has("server") &&
+      reads.has("server") &&
       (options.base !== undefined || options.namedPages.length > 0)
     ) {
       return yield* userError(
         "--read server measures this checkout's generated pages only",
       );
     }
-    const chosenInputSet = new Set(options.chosenInputs);
-    const inputs = Object.keys(INPUTS).filter(
-      (name) => chosenInputSet.size === 0 || chosenInputSet.has(name),
+    const inputs = INPUT_NAMES.filter(
+      (name) =>
+        options.chosenInputs.length === 0 || options.chosenInputs.includes(name),
     );
-    if (chosen.has("paint") && !inputs.some((name) => INPUTS[name]!.paints)) {
+    const paints = (name: string) => INPUTS[name]!.paints;
+    if (reads.has("paint") && !inputs.some(paints)) {
       if (options.reads.length > 0) {
-        const painters = Object.entries(INPUTS)
-          .filter(([, each]) => each.paints)
-          .map(([name]) => name)
-          .join(", ");
         return yield* userError(
-          `--read paint: none of the inputs paints a result; those that do are ${painters}`,
+          "--read paint: none of the inputs paints a result; those that do are " +
+            INPUT_NAMES.filter(paints).join(", "),
         );
       }
-      chosen.delete("paint");
+      reads.delete("paint");
     }
-    const browserReads = new Set<BrowserRead>();
-    for (const r of chosen) {
-      if (r === "count" || r === "cpu" || r === "paint") browserReads.add(r);
-    }
-    return { chosenReads: chosen, browserReads, inputs };
+    return { reads, inputs };
   });
-
-export interface LowestResultRow {
-  readonly page: string;
-  readonly engine: string;
-  readonly size: number | null;
-  readonly arm: string;
-  readonly readings: Record<string, number>;
-}
-
-export interface BenchResultsJson {
-  readonly lowest: Array<LowestResultRow>;
-  readonly records: Array<Record<string, unknown>>;
-  server?: Record<string, Array<ServerRow>>;
-}
 
 /** Build the `.lowest[]` and serialized `.records[]` entries added to `results.json` for one page. */
 export const serializePageResults = (
-  name: string,
+  page: string,
   engine: string,
   records: ReadonlyArray<BenchRecord>,
-): {
-  readonly lowest: Array<LowestResultRow>;
-  readonly records: Array<Record<string, unknown>>;
-} => ({
-  lowest: [...lowestBySizeArm(records).values()].map(({ size, arm, readings }) => ({
-    page: name,
-    engine,
-    size,
-    arm,
-    readings,
-  })),
+) => ({
+  lowest: lowestBySizeArm(records).map((lowest) => ({ page, engine, ...lowest })),
   records: records.map((r) => ({
     ...r,
     windows: r.windows.map(({ profiled: _profiled, ...rest }) => rest),
   })),
 });
+
+type PageResults = ReturnType<typeof serializePageResults>;
 
 export default Command.make(
   "bench",
@@ -294,15 +251,17 @@ export default Command.make(
       rounds: roundsOpt,
     });
 
-    const sizesRaw = Option.getOrUndefined(args.sizes);
-    const browserSizes =
-      plan.browserReads.size > 0 ? yield* parseSizes(sizesRaw, SIZES) : [];
-    const serverSizes = plan.chosenReads.has("server")
-      ? (yield* parseSizes(sizesRaw, SERVER_SIZES)).sort((a, b) => a - b)
-      : [];
+    const sizes = Option.isSome(args.sizes)
+      ? yield* parseSizes(args.sizes.value)
+      : undefined;
+    const readsServer = plan.reads.has("server");
+    const readsBrowser = plan.reads.size > (readsServer ? 1 : 0);
 
     const run = yield* evidenceDirectory(OUT);
-    const results: BenchResultsJson = { lowest: [], records: [] };
+    const results: PageResults & { server?: Record<string, Array<ServerRow>> } = {
+      lowest: [],
+      records: [],
+    };
     const writeResults = () =>
       tryUser(() =>
         fs.writeFileSync(
@@ -312,7 +271,7 @@ export default Command.make(
         ),
       );
 
-    if (plan.browserReads.size > 0) {
+    if (readsBrowser) {
       const fileSystem = yield* FileSystem.FileSystem;
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -324,30 +283,23 @@ export default Command.make(
               ? yield* launchHeadlessShell()
               : yield* launchEngine("firefox");
           const arms = yield* chooseArms(baseOpt, built);
-          const armCommits: Record<string, string> = {
-            ...(arms.base ? { base: arms.base.commit } : {}),
-            head: arms.head.commit,
-          };
+          const armCommits = Object.fromEntries(
+            armEntries(arms).map(([arm, { commit }]) => [arm, commit]),
+          );
           yield* Console.log(
             `${describeArms(armCommits)}, load average ${loadAverage()}\n`,
           );
           const selectedPages = args.pages.length > 0 ? args.pages : AXES;
           for (const name of selectedPages) {
-            const records = yield* measurePage(
-              browser,
-              arms,
-              name,
-              browserSizes,
-              plan.inputs,
-              plan.browserReads,
-              roundsOpt ?? 1,
+            const records = yield* measurePage(browser, arms, name, {
+              ...plan,
+              sizes: sizes ?? SIZES,
+              rounds: roundsOpt ?? 1,
               run,
-              args.profile,
-              args.authored,
-            );
-            for (const line of formatReport(records, arms, args.profile)) {
-              yield* Console.log(line);
-            }
+              profile: args.profile,
+              authored: args.authored,
+            });
+            for (const line of formatReport(records)) yield* Console.log(line);
             const serialized = serializePageResults(name, args.engine, records);
             results.lowest.push(...serialized.lowest);
             results.records.push(...serialized.records);
@@ -357,7 +309,8 @@ export default Command.make(
       ).pipe(Effect.provide(VisitsLayer));
     }
 
-    if (plan.chosenReads.has("server")) {
+    if (readsServer) {
+      const serverSizes = (sizes ?? SERVER_SIZES).toSorted((a, b) => a - b);
       const selectedPages = args.pages.length > 0 ? args.pages : SERVER_AXES;
       results.server = yield* benchServer(selectedPages, serverSizes, roundsOpt);
       yield* writeResults();

@@ -423,8 +423,8 @@ plot.fillRect(0, 0, 30, 20);`,
   }
   await expect(page.locator("#fold")).not.toHaveAttribute("open", "");
   expect(await page.locator("#fold p").textContent()).toBe("Drawn on opening");
-  await expect(page.locator("#panel")).toHaveAttribute("hidden", "until-found");
-  expect(await page.locator("#panel p").textContent()).toBe("Drawn on showing");
+  await expect(page.locator("#panel p")).toHaveText("Drawn on showing");
+  await expect(page.locator("#panel p")).toBeVisible();
 
   const changed = page.locator('#sug lf-old [data-lf-highlight~="lf-sug-del"]').first();
   await expect(changed).toBeVisible();
@@ -761,6 +761,51 @@ new ResizeObserver(() => {
     '"Real · Export lag"',
   ]);
   await expect(page.locator("[role=tab], .lf-tabbar, .lf-deck-bar")).toHaveCount(0);
+});
+
+test("an export without scripts holds every file its navigator opened", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Files",
+      '<h1>Files</h1><lf-file-tree id="files" for="patch"></lf-file-tree>' +
+        '<lf-diff id="patch" source="change" view="file"></lf-diff>',
+    ),
+    { packages: ["diff", "file-tree"] },
+  );
+  const names = Array.from({ length: 60 }, (_, n) => `src/file${n + 10}.py`);
+  await served.setData(
+    "change",
+    names
+      .map(
+        (name) =>
+          `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-old = 1\n+new = "${name}"\n`,
+      )
+      .join(""),
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "files.html");
+  await expect(page.getByRole("treeitem", { name: "file69.py" })).toHaveCount(1);
+  for (const name of [names[0]!, names[1]!, names[59]!])
+    await expect(page.getByText(`new = "${name}"`)).toBeVisible();
+});
+
+test("an export without scripts rings nothing the page put the user on", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck",
+      '<h1>Deck</h1><lf-deck id="deck" autofocus><lf-group id="a" label="First?"><h2>First?</h2></lf-group>' +
+        '<lf-group id="b" label="Second?"><h2>Second?</h2></lf-group></lf-deck>',
+    ),
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "deck.html");
+  await expect(page.locator("#deck")).toHaveCSS("outline-style", "none");
 });
 
 test("an export without scripts opens views and shuts folds inside each other", async ({

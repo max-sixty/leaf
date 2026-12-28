@@ -85,7 +85,7 @@ export const collectMissingMedia = (
     const composed = yield* deps.readPageCandidate(pageDir);
     if (composed === null) {
       return yield* new ArmRecordError({
-        message: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+        message: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
       });
     }
     const mediaPrefix = `/${deps.mediaDir}/`;

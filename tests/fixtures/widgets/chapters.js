@@ -33,15 +33,14 @@ const ChaptersRoot = Renderer.ref             ("Chapters.root");
 
 const ShowChapter = Command.make(
   "ShowChapter",
-  { args: { id: Schema.String, from: Schema.NullOr(Schema.String) } },
-  ({ id, from }) =>
+  { args: { id: Schema.String } },
+  ({ id }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(ChaptersRoot));
       const views = host && viewsOf(host);
       const member = views?.members.find((m) => m.id === id) ?? null;
-      const left = views?.members.find((m) => m.id === from) ?? null;
-      if (views && member) yield* views.show(member, left);
+      if (views && member) yield* views.show(member);
       return Component.noop;
     }),
 );
@@ -75,10 +74,7 @@ const Chapters = Html.component({
 }).make({
   init: () => ({ open: null }),
   update: {
-    Selected: ($, { id }) =>
-      $.evolve({ open: id }).run(
-        ShowChapter.make({ id, from: $.model.open ?? $.props.activeView ?? null }),
-      ),
+    Selected: ($, { id }) => $.evolve({ open: id }).run(ShowChapter.make({ id })),
     Revealed: ($, { id }) => $.evolve({ open: id }),
   },
   view: (h, model) => {

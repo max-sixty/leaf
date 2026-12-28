@@ -3813,13 +3813,11 @@ test("a views widget's activeView names no member until one is shown, and keeps 
     await settled();
     assert.equal(shown(el), `${id}-b`);
     // A show of the member already shown changes nothing.
-    Effect.runSync(
-      viewsOf(el).show(el.querySelector(`#${id}-b`), el.querySelector(`#${id}-a`)),
-    );
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-b`)));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
-    Effect.runSync(viewsOf(el).show(null, el.querySelector(`#${id}-b`)));
+    Effect.runSync(viewsOf(el).show(null));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
@@ -3939,23 +3937,22 @@ test("a view holder a widget draws with no id shows the member asked for, reveal
 });
 
 const FlowMessage = UiSchema.TaggedEnum({
-  Asked: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+  Asked: { steps: Schema.Array(Schema.String) },
 });
 const FlowRoot = Renderer.ref("Flow.root");
 
-// Tells Leaf of each switch in `steps`, `[member, from]` by suffix, one after another
+// Tells Leaf of each member shown in `steps`, by suffix, one after another
 // before the set draws again, from the set's own Command, as lf-tabs does.
 const ShowSteps = Command.make(
   "ShowFlowSteps",
-  { args: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) } },
+  { args: { steps: Schema.Array(Schema.String) } },
   ({ steps }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(FlowRoot));
       if (!host) return Component.noop;
       const member = (suffix) => host.querySelector(`[id="${host.id}-${suffix}"]`);
-      for (const [to, from] of steps)
-        yield* viewsOf(host).show(member(to), member(from));
+      for (const to of steps) yield* viewsOf(host).show(member(to));
       return Component.noop;
     }),
 );
@@ -3990,20 +3987,12 @@ const FlowViews = Html.component({
         h.button
           .attr("type", "button")
           .attr("data-past-b", "")
-          .on(
-            "click",
-            FlowMessage.Asked({
-              steps: [
-                ["b", "a"],
-                ["c", "b"],
-              ],
-            }),
-          )
+          .on("click", FlowMessage.Asked({ steps: ["b", "c"] }))
           .children("To C by B"),
         h.button
           .attr("type", "button")
           .attr("data-back-to-b", "")
-          .on("click", FlowMessage.Asked({ steps: [["b", "c"]] }))
+          .on("click", FlowMessage.Asked({ steps: ["b"] }))
           .children("Back to B"),
       ),
     ),
@@ -4022,6 +4011,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
     await whenApplicationPresented();
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-a`)));
     document.body.style.height = "5000px";
     pageScroller.scrollTop = 100;
     // A→B, then B→C before the set draws: B's switch no longer stands when it does.

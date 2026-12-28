@@ -326,6 +326,12 @@ const factsKeyFor = (props              )           => {
 
 
 
+// Whether the option's name wears the recommendation's chip (`.lf-recommended`), which its
+// mark says too.
+const advised = ({ attrs, children }               )          =>
+  /(^|\s)lf-recommended(\s|$)/.test(attrs.class ?? "") ||
+  children.some((child) => typeof child !== "string" && advised(child));
+
 const allOptions = (
   { authored }             ,
   facts                                     ,
@@ -340,7 +346,7 @@ const allOptions = (
       label,
       name: inlineText(label) || id,
       value: optionValue(option),
-      recommended: Object.hasOwn(option.attrs, "recommended"),
+      recommended: advised(option),
       selected: Object.hasOwn(option.attrs, "selected"),
       ref: target ? (facts.refs[target] ?? null) : null,
     };

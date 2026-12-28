@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   This page explains how Leaf works: a high-level spec of its internals, for a technical
-  reader who has just met Leaf. Each section describes one part of the mechanism, which
-  Leaf's internals (`docs/internals.html`) gives in full.
+  reader. Each section describes one part of the mechanism, which Leaf's internals
+  (`docs/internals.html`) gives in full.
 
   The log lines under "What happens to a comment" are from a real exchange on the
   sample page above them.
@@ -949,15 +949,13 @@
             first message and the words it is about. In Claude Code there are more.
             Three send the whole conversation to the model again: one writes the line
             saying what the agent is doing, one summarizes a long exchange, and one
-            checks the page after each turn. Most of the conversation is billed at the
-            cached rate, so each costs roughly what one more step in the session does.
-            The check also sends the page’s text at the full rate. If it finds a
-            question missing from the page, a short call to Opus writes it. If it finds
-            a passage out of date, Leaf changes a few words itself. For a larger fix, in
-            auto or bypass mode, a copy of the session with its tools may correct the
-            page. <a href="/using/#turn-off">Turning parts off</a> says how to stop
-            these calls. A widget or script on a page can ask a model through the same
-            login too. The exact prompts are in
+            checks the page after each turn. If the check finds a question missing from
+            the page, a short call to Opus writes it. If it finds a passage out of date,
+            Leaf changes a few words itself. For a larger fix, in auto or bypass mode, a
+            copy of the session with its tools may correct the page.
+            <a href="/using/#turn-off">Turning parts off</a> says how to stop these
+            calls. A widget or script on a page can ask a model through the same login
+            too. The exact prompts are in
             <a href="/internals/#forks">Leaf’s internals</a>.
           </li>
         </ul>

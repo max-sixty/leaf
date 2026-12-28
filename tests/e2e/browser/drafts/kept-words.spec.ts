@@ -29,6 +29,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   draftControl,
+  loseSignal,
   openPage,
   panelControl,
   panelView,
@@ -990,6 +991,7 @@ test.describe("kept unsent words and acts across outages", () => {
       const port = Number(new URL(served.baseUrl).port);
       await withContext(browser, async (user) => {
         const page = await openPage(await user.newPage(), served.url);
+        await loseSignal(page, "/api/event");
         await user.route("**/api/event", refuse);
         await pick(page, "north");
         await page.close();
@@ -1275,7 +1277,6 @@ async function openOrders(context: BrowserContext, served: ServedPage) {
   await page.addInitScript(ENDED);
   return openPage(page, served.url);
 }
-const loseSignal = (page: Page) => page.route("**/api/**", refuse);
 const keeps = (page: Page, words: string) =>
   page.waitForFunction(
     (needle) =>
@@ -1285,9 +1286,10 @@ const keeps = (page: Page, words: string) =>
     words,
   );
 async function fillOffline(page: Page, n = 14, words = SHORT) {
-  await loseSignal(page);
+  const signalBack = await loseSignal(page);
   await line(page, n).fill(words);
   await keeps(page, words);
+  return signalBack;
 }
 /** Let the server take the page's next event and lose its answer. */
 async function loseAnswer(page: Page) {
@@ -1344,10 +1346,10 @@ test.describe("a form's changes left without a signal", () => {
     const served = await serve(PACKING_PAGE);
     await withContext(browser, async (user) => {
       const page = await openOrders(user, served);
-      await fillOffline(page);
+      const signalBack = await fillOffline(page);
       await state(page, 15).selectOption("Ready");
       await keeps(page, '"o15":"Ready"');
-      await page.unroute("**/api/**", refuse);
+      await signalBack();
       await restarting(page, () => page.reload());
       await expect(line(page, 14)).toHaveValue(SHORT);
       await expect(state(page, 15)).toHaveValue("Ready");
@@ -1474,10 +1476,10 @@ test.describe("a form's changes left without a signal", () => {
         await one.bringToFront();
         await fillOffline(one);
         await two.bringToFront();
-        await fillOffline(two, 15, "Tape");
+        const signalBack = await fillOffline(two, 15, "Tape");
         await one.close();
         if (dropped === "both") await two.close();
-        else await two.unroute("**/api/**", refuse);
+        else await signalBack();
         if (dropped === "one")
           await expect.poll(() => valuesIn(served)).toEqual([{ s15: "Tape" }]);
         const p = await openOrders(user, served);
@@ -1554,8 +1556,8 @@ test.describe("a form's changes left without a signal", () => {
   });
 
   for (const [reaches, blocked] of [
-    ["nothing", "**/api/**"],
-    ["all but its sends", "**/api/event"],
+    ["nothing", "/api/"],
+    ["all but its sends", "/api/event"],
   ] as const)
     test(`a page opened again while ${reaches} gets through puts the change back later`, async ({
       browser,
@@ -1568,12 +1570,12 @@ test.describe("a form's changes left without a signal", () => {
         await page.close();
         const between = await user.newPage();
         await between.addInitScript(ENDED);
-        await between.route(blocked, refuse);
+        await loseSignal(between, blocked);
         await between.goto(served.url);
         await between.waitForFunction(
           () => document.body.dataset["lfPresented"] === "1",
         );
-        if (blocked === "**/api/event")
+        if (blocked === "/api/event")
           await expect(line(between, 14)).toHaveValue(SHORT);
         await keeps(between, SHORT);
         await between.close();

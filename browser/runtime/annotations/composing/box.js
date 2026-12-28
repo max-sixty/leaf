@@ -324,6 +324,8 @@ export const boxElement = (get          ) =>
 
 
 
+/** The draft the floating box is placed for (`standsBy`), which a box just opened
+ *  elsewhere isn't yet, and where, as Floating UI names it (`bottom-start`). */
 
 const placing = createStateAtom                     (null);
 export const placement                                    = placing;
@@ -343,8 +345,8 @@ export const boxStands = Atom.make((get) => {
   const outlet = get(commentSeatAtom)?.outlet ?? null;
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
-  if (outlet === null && HOME === "floating" && !(placed && get(placed.atom)))
-    return false;
+  const placedFor = placed && get(placed.atom)?.by;
+  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {

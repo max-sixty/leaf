@@ -329,14 +329,20 @@ export function createReadTracking({
       const visit = visitGeneration;
       // Both outcomes withhold immediate retries so `settleMarkRead`'s re-render
       // cannot spin on every animation frame; `unreached` clears once the server is
-      // reached again, while `refusedThisVisit` waits for a new visit.
-      void markRead(items).then((outcome) => {
-        if (visit !== visitGeneration) return;
-        if (outcome === "refused")
-          for (const item of items) refusedThisVisit.add(versionKey(item));
-        else if (outcome === "unreached")
-          for (const item of items) unreached.add(versionKey(item));
-      });
+      // reached again, while `refusedThisVisit` waits for a new visit. A fault in the
+      // send is reported and withholds them as `unreached` does.
+      void markRead(items)
+        .catch((error: unknown) => {
+          reportError(error);
+          return "unreached" as const;
+        })
+        .then((outcome) => {
+          if (visit !== visitGeneration) return;
+          if (outcome === "refused")
+            for (const item of items) refusedThisVisit.add(versionKey(item));
+          else if (outcome === "unreached")
+            for (const item of items) unreached.add(versionKey(item));
+        });
     }
     const waiting = passWaiters;
     passWaiters = [];

@@ -659,7 +659,7 @@ export function applicationLayer({
         ),
         keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
-        // keeps a send alive past its document (transport/server-client.js, `postEventEffect`).
+        // keeps a send alive past its document (transport/server-client.js, `postEvent`).
         // Nothing draws it ahead of the answer.
         sinceSeenLayer({
           markSeen: (revision) =>

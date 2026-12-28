@@ -617,7 +617,7 @@ test("a read and a send wait while the news stream stands and end when the strea
   const serverClient = getService(ServerClient);
   let ended = false;
   const sent = Effect.runPromise(
-    serverClient.postEventEffect({
+    serverClient.postEvent({
       kind: "comment",
       text: "sent",
       attempt: "attempt-sent",

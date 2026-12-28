@@ -224,7 +224,7 @@ const POINTS_PAGE = leafPage(
 );
 
 const POINT_IDS = {
-  "p-line": "point:0;stroke=frontend;x=2026-05-11;y=21;z=frontend",
+  "p-line": "point:line;stroke=frontend;x=2026-05-11;z=frontend;y=hours",
   "p-dots": "point:0;x=3;y=8412",
   "p-bins": "point:0;x1=10;y1=0;x2=20;y2=3",
 } as const;
@@ -2102,6 +2102,38 @@ test("a comment whose chart has gone is headed by the chart alone", async ({
   );
   await waitForRevision(page, 2);
   await expect(head).toHaveText("Not on the page now \u00b7 \u00a7 chart");
+});
+
+test("a comment whose bar has left its chart is headed by what the user saw", async ({
+  page,
+  serve,
+}) => {
+  const sums = (rows: string) =>
+    leafPage(
+      "chart points",
+      chartMarkup(
+        "sums",
+        `{ariaLabel: "Sales by day", marks: [Plot.barY([${rows}], {x: "day", y: "sum", title: (d) => \`\${d.day}\\n$\${d.sum}\`})]}`,
+      ),
+    );
+  const sunday = '{day: "Sun", sum: 640}';
+  const served = await serve(sums(`{day: "Sat", sum: 910}, ${sunday}`));
+  await openPage(page, served.baseUrl);
+  const bar = page.locator("#sums svg[role=img] [data-lf-plot=bar] rect").first();
+  await bar.click({ modifiers: ["Alt"] });
+  await page.keyboard.type("Why so high?");
+  await page.keyboard.press("Enter");
+  const card = page.locator(".lf-margin-preview");
+  await expect(card).toContainText("Why so high?");
+  await page.keyboard.press("Escape");
+  await served.publish(2, sums(sunday), "Dropped Saturday");
+  await waitForRevision(page, 2);
+  const marker = page.locator(".lf-margin-marker");
+  await expect(marker).toHaveAttribute("aria-label", /chart \u00b7 Sat, \$910$/);
+  await marker.click();
+  await expect(card.locator(".lf-quote-label")).toHaveText(
+    "\u00a7 chart \u00b7 Sat, $910",
+  );
 });
 
 test("a comment on a point in a shut tab stands on its chart until it draws", async ({

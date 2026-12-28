@@ -249,7 +249,10 @@ export const BandedGroups = <Msg, T, R = never>(
                 h.span
                   .class("lf-row-main")
                   .attr("dir", "auto")
-                  .children(drawInline(h, group.title)),
+                  .children(
+                    drawInline(h, group.title),
+                    group.count === undefined ? null : "\u00a0",
+                  ),
                 group.count === undefined
                   ? null
                   : h.span.class("lf-row-end").children(String(group.count)),

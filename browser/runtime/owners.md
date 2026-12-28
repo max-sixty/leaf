@@ -57,7 +57,7 @@ where a package answers with the browser's own call instead.
 | How the document arrived and which continuity, fragment or thread route owns arrival                       | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names            | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                     | `records/thread/address.js` `messageLink`                                              |
-| Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
+| Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`                                        |
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
@@ -75,7 +75,7 @@ where a package answers with the browser's own call instead.
 | Move a node, keeping the user's place in it                                                                | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                             | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                              | `lib/sibling-match.js` `matchSiblings`                                                 |
-| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
+| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesWords`, `takesLetters`                       |
 | Whether the user types, has hold of something or has only just stopped, which a reload waits out, by `get` | `dom/focus.js` `midUse(get)`                                                           |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included                   | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |

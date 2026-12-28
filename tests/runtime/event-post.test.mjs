@@ -28,11 +28,9 @@ const serverClient = getService(ServerClient);
 test("a gesture's post asks to outlive its page unless it is too long to", async () => {
   /** @param {string} text */
   const comment = (text) => ({ kind: "comment", attempt: "a1", text });
-  await Effect.runPromise(
-    serverClient.postEventEffect(comment("The corners are too round")),
-  );
+  await Effect.runPromise(serverClient.postEvent(comment("The corners are too round")));
   // 35,000 characters, 70,000 bytes.
-  await Effect.runPromise(serverClient.postEventEffect(comment("é".repeat(35_000))));
+  await Effect.runPromise(serverClient.postEvent(comment("é".repeat(35_000))));
   assert.deepEqual(
     sent.map((init) => init.keepalive),
     [true, false],

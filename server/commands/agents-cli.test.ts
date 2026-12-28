@@ -2145,7 +2145,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           '<h1 id="top">Plan</h1><lf-chart id="ch"><pre>\n{ariaLabel: "Bar", marks: [Plot.barY([{x: "a", y: 1}], {x: "x", y: "y"})]}\n</pre></lf-chart>',
         );
         const { exitCode } = yield* leaf(
-          ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
+          ...["thread", "create", pageDir, "--element=ch", "--part=point:bar;x=a;y=y"],
           ...["--title=T", "--text=x"],
         );
         assert.strictEqual(exitCode, 0);

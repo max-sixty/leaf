@@ -1,11 +1,10 @@
 /**
  * Print where a test suite run's worker time went (`leaf-dev suite profile`).
  *
- * Reads `playwright-results.json` (Playwright's JSON reporter output),
- * `server-results.json` (Vitest's, from the server suite) and `results.xml` (pytest's
- * `--junitxml`, for a run of `dev/tests/`). Also lists passing tests over `BUDGETS`,
- * server tests tagged `integration` aside, and Playwright `journeys/` tests under the
- * `browser/` budget.
+ * Reads `playwright-results.json` (Playwright's JSON reporter output) and
+ * `server-results.json` (Vitest's, from the server suite). Also lists passing tests over
+ * `BUDGETS`, server tests tagged `integration` aside, and Playwright `journeys/` tests
+ * under the `browser/` budget.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +12,6 @@ import { Console, Effect } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type { JsonTestResults } from "vitest/node";
 import { userError } from "../../lib/cli.ts";
-import { junitCases } from "./runs.ts";
 
 // Per-test budgets on CI's runner, in seconds; `journeys` has no budget.
 const BUDGETS = { browser: 8.0, server: 3.0 } as const;
@@ -111,15 +109,13 @@ export const formatProfileReport = (
   options: { readonly top: number },
 ): Effect.Effect<string, CliError.UserError> =>
   Effect.gen(function* () {
-    const resultsPath = path.join(directory, "results.xml");
     const playwrightPath = path.join(directory, "playwright-results.json");
     const serverPath = path.join(directory, "server-results.json");
-    const hasPytest = fs.existsSync(resultsPath);
     const hasPlaywright = fs.existsSync(playwrightPath);
     const hasServer = fs.existsSync(serverPath);
-    if (!hasPytest && !hasPlaywright && !hasServer)
+    if (!hasPlaywright && !hasServer)
       return yield* userError(
-        `No results.xml, playwright-results.json or server-results.json in ${directory}`,
+        `No playwright-results.json or server-results.json in ${directory}`,
       );
     const out: Array<string> = [];
     const emitTable = (
@@ -142,36 +138,6 @@ export const formatProfileReport = (
       }
     };
 
-    const emitFiles = (
-      title: string,
-      cases: ReadonlyArray<{ readonly file: string; readonly seconds: number }>,
-    ) =>
-      emitTable(
-        title,
-        ["minutes", "tests", "median s", "file"],
-        [...Map.groupBy(cases, (c) => c.file)]
-          .map(([name, group]) => ({
-            seconds: sum(group, (c) => c.seconds),
-            count: group.length,
-            med: median(group.map((c) => c.seconds)),
-            name,
-          }))
-          .sort((a, b) => b.seconds - a.seconds)
-          .slice(0, options.top)
-          .map((r) => [minutes(r.seconds), r.count, r.med.toFixed(1), r.name]),
-      );
-
-    if (hasPytest) {
-      const cases = [...junitCases(resultsPath)].map(([test, junit]) => ({
-        file: test.split("::")[0]!,
-        seconds: sum(junit, (c) => c.time),
-      }));
-      out.push(
-        `\n${cases.length} pytest tests, ${minutes(sum(cases, (c) => c.seconds))} worker-minutes`,
-      );
-      emitFiles("Pytest by file", cases);
-    }
-
     if (hasPlaywright) {
       const pwCases = readPlaywrightCases(playwrightPath).filter((c) => !c.skipped);
       const pwTotal = sum(pwCases, (c) => c.seconds);
@@ -179,7 +145,20 @@ export const formatProfileReport = (
         `\n${pwCases.length} Playwright tests, ${minutes(pwTotal)} worker-minutes`,
       );
       if (pwCases.length > 0) {
-        emitFiles("Playwright by file", pwCases);
+        emitTable(
+          "Playwright by file",
+          ["minutes", "tests", "median s", "file"],
+          [...Map.groupBy(pwCases, (c) => c.file)]
+            .map(([name, group]) => ({
+              seconds: sum(group, (c) => c.seconds),
+              count: group.length,
+              med: median(group.map((c) => c.seconds)),
+              name,
+            }))
+            .sort((a, b) => b.seconds - a.seconds)
+            .slice(0, options.top)
+            .map((r) => [minutes(r.seconds), r.count, r.med.toFixed(1), r.name]),
+        );
         const browserBudget = BUDGETS.browser;
         const overPw = pwCases
           .filter((c) => c.passed && c.tier === "browser" && c.seconds >= browserBudget)
@@ -248,9 +227,8 @@ export const profileCommand = Command.make(
     "Where the test suites' time goes, read back after a run.",
   ),
   Command.withDescription(
-    "Print where one suite run's worker time went, from the results in DIRECTORY: any of " +
-      "`playwright-results.json`, `server-results.json` and pytest's `results.xml` " +
-      "(`--junitxml`). CI's `test` job uploads the first two as its " +
-      "`pytest-results-*` artifact.",
+    "Print where one suite run's worker time went, from the results in DIRECTORY: " +
+      "`playwright-results.json`, `server-results.json` or both. CI's `test` job " +
+      "uploads them as its `test-results-*` artifact.",
   ),
 );

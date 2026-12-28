@@ -1,5 +1,5 @@
-/* Compiled from panel_motion.ts by build/typescript.mjs; edit that file. */ /* Whether the floating panel stands still, which `panel_settled`
-   (tests/render_harness.py) polls. */
+/* Compiled from panel_motion.ts by build/typescript.mjs; edit that file. */ /* Whether the floating panel stands still, which the harness polls
+   (tests/e2e/harness/waits.ts). */
 import { renderingState } from "/runtime/check-api.js";
 
 // The panel's motions that end on the clock: a working indicator may keep animating

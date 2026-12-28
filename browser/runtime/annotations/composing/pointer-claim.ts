@@ -10,7 +10,9 @@
  * browser takes away, as when the window loses focus, ends the stroke or the area drawn
  * with it. Mouse events with no press before them are asked about as that press would have
  * been. A keyboard's activation of a control is no part of a press and always passes:
- * eating one once lost a Ctrl+Enter on the box a stroke had just opened.
+ * eating one once lost a Ctrl+Enter on the box a stroke had just opened. A click in Draw
+ * mode on a box that takes words goes to write there: the caret lands as the press is
+ * released, which ends the mode, and the rest of the press is the box's.
  *
  * Draw mode takes only its presses, so the page still hears the pointer hover, and a second
  * finger makes the touch a pan or a zoom, the browser's (chrome.css). Capture area takes
@@ -28,6 +30,7 @@ import { eventSource, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { invalidate } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
+import { focusDestination } from "../../dom/focus.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
 import { hearInputs } from "../../dom/user-inputs.js";
@@ -137,8 +140,18 @@ export const pointerClaimLayer = Layer.effect(
     yield* Effect.addFinalizer(() => PubSub.shutdown(area));
     const mode = () => registry.get(pointerMode);
     const tellArea = (event: AreaPointer) => PubSub.publishUnsafe(area, event);
+    // A finger's `mousedown` is still to come, and puts the caret where it tapped.
+    const write = (field: Element) => {
+      current!.claim = null;
+      const end = "value" in field ? String(field.value).length : 0;
+      focusDestination(field, "press", { caret: [end, end] });
+    };
     const drags: Record<PointerMode, Claim> = {
-      draw: { drags: true, hear: draw.hear, cancel: draw.cancel },
+      draw: {
+        drags: true,
+        hear: (event) => draw.hear(event, write),
+        cancel: draw.cancel,
+      },
       "capture-area": {
         drags: true,
         hear: ({ type, clientX: x, clientY: y }) =>

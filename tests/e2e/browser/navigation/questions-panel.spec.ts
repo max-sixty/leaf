@@ -1402,7 +1402,7 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     new MutationObserver(() => {
       const text = live.textContent?.trim() ?? "";
       if (text) (window as QuestionsWindow).__lfSpoken!.push(text);
-    }).observe(live, { childList: true, subtree: true });
+    }).observe(live, { childList: true, characterData: true, subtree: true });
   });
 
   await pauseAfterEvent(page, () => page.locator("#first").click());

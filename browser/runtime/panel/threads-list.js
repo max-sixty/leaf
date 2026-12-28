@@ -103,7 +103,9 @@ const ThreadRowView =      (
           h.span
             .class("lf-fp-news-mark lf-unread-dot")
             .attr("data-lf-turn", userTurn ? "user" : undefined)
-            .children(unread ? h.span.class("lf-quiet").children("New") : null),
+            // A screen reader reads a row's parts as one run of text, which only a space
+            // that CSS doesn't collapse keeps apart.
+            .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null),
         ),
         h.span
           .class("lf-fp-label lf-row-main")

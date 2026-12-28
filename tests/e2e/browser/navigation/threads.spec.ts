@@ -7,6 +7,7 @@ import type * as NavigationThreads from "../../../in_page/navigation_threads.ts"
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openPanelThread,
+  openQuestions,
   openThreads,
   PANEL_THREAD,
   pageComment,
@@ -73,6 +74,7 @@ import {
   waitNavIdle,
   widgetFiles,
 } from "../threads/support.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "../widgets/helpers.ts";
 import {
   commentNote,
   expectWalkPosition,
@@ -2539,4 +2541,28 @@ test("a card the user scrolled away stays there until they go back into it", asy
     expect(await scrollYOf(page)).toBe(held);
     expectClose((await reply.boundingBox())!.y, at.y, 0.5);
   });
+});
+
+test("a space parts New from a thread's title, and a folded group's title from its count", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
+  appendComment(served, "Has the hall confirmed?", {
+    author: "agent",
+    agent: "Claude",
+    title: "Booking",
+    anchor: { element: "storage-context-1" },
+  });
+  const closed = appendComment(served, "Is the band paid?", { title: "The band" });
+  served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  await openPage(page, served.url);
+  await openThreads(page);
+  const threads = page.locator(panelView("threads"));
+  await expect(threads.locator(".lf-fp-thread")).toHaveText("New Booking");
+  await expect(threads.locator(".lf-fp-settled")).toHaveText("Resolved 1");
+
+  await page.locator("#storage-stop").click();
+  const questions = await openQuestions(page);
+  await expect(questions.locator(".lf-fp-settled")).toHaveText("Done 1");
 });

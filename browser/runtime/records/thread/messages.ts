@@ -1056,11 +1056,12 @@ function coordinatePlace(
   const source = sourceNodeById(get, anchor.element);
   const absent = gone || anchor.element;
   if (anchor.part) {
-    // A picture's part is named as its drawing registers it. Once the picture has gone,
-    // nothing can word the part's id, so the picture is named alone.
+    // A picture's part is named as its drawing registers it, or else by the label the
+    // comment was made with (`shown`). Once the picture has gone, it is named alone.
     const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
-    const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
+    const part =
+      visualPartLabel(addressable, anchor.part) ?? anchor.shown?.label ?? anchor.part;
     const named = source ?? addressable;
     if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
   }

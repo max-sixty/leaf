@@ -150,7 +150,7 @@ export class Delivery extends Context.Service                           ()(
         const enqueue = (command                ) => {
           const attempt = command.attempt || newAttempt();
           if (waiting.has(attempt) || applicationState.entry(attempt)) return null;
-          const { promise: answer, resolve } = Promise.withResolvers              ();
+          const { promise: answer, resolve } = Promise.withResolvers        ();
           // Capture local Send before publication or a prior transport can delay it.
           // Retrying the same attempt does not begin another response-time interval.
           if (!submitted.has(attempt)) {
@@ -168,9 +168,10 @@ export class Delivery extends Context.Service                           ()(
           });
           const sent = { event: taken?.event ?? event, answer, resolve };
           waiting.set(attempt, sent);
+          waiting.get(taken?.undoes ?? "")?.resolve(undefined);
           return sent;
         };
-        const answer = (attempts                   , accepted              ) => {
+        const answer = (attempts                   , accepted        ) => {
           for (const attempt of attempts) {
             waiting.get(attempt)?.resolve(accepted);
             waiting.delete(attempt);
@@ -200,7 +201,7 @@ export class Delivery extends Context.Service                           ()(
             if (!event) return { accepted: null };
             const kind = eventKindWord(event);
             const waits = `${capitalized(kind)} not through yet — trying again…`;
-            const answered = yield* serverClient.postEventEffect(event).pipe(
+            const answered = yield* serverClient.postEvent(event).pipe(
               Effect.mapError(() => new DeliveryRetry({})),
               Effect.tapError(() =>
                 Effect.sync(() => {
@@ -223,6 +224,8 @@ export class Delivery extends Context.Service                           ()(
             if (outcome) {
               // Words from a draft return to their box, which shows what was refused.
               const one = applicationState.entry(event.attempt);
+              if (one && read(applicationState.atom).effective.undone.has(one.localId))
+                return { accepted: null, state: answered.state };
               const act = one && !fromDraft(event.attempt) && notSent(read, one);
               return {
                 accepted: null,
@@ -325,7 +328,7 @@ export class Delivery extends Context.Service                           ()(
               const raised = errors.raiseError(words, { draft, away, press });
               if (thing) refusals.set(thing, raised);
             }
-            answer(attempts, null);
+            answer(attempts, refusal ? null : undefined);
           }
         });
 
@@ -337,8 +340,8 @@ export class Delivery extends Context.Service                           ()(
         )                                                      =>
           Effect.gen(function* () {
             const answered = yield* serverClient
-              .postEventEffect(event)
-              .pipe(Effect.catchCause(() => Effect.succeed(null)));
+              .postEvent(event)
+              .pipe(Effect.orElseSucceed(() => null));
             if (!answered) return "unreached";
             if (answered.state) yield* applyAnswerState(answered.state);
             const outcome = outcomeOf(answered, event.attempt);

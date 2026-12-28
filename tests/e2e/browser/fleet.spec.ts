@@ -23,7 +23,9 @@ import {
   roundTrip,
   sending,
   waitUntilReady,
+  holdMatching,
 } from "../harness/waits.ts";
+import { takeBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
 const FLEET = leafPage(
@@ -498,6 +500,114 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(repo).toHaveValue("");
   await expect(harness).toHaveValue("");
   await page.keyboard.press("Escape");
+});
+
+test("a launch taken back before the server refuses it stays closed", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(FLEET, ON_FLEET)).url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const row = page.locator(".lf-fleet-row", { hasText: PROMPT });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  const held = await holdMatching(page, () => true);
+  try {
+    await page.keyboard.press("Enter");
+    const route = await held.next();
+    await expect(row).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(row).toHaveCount(0);
+    const answered = page.waitForResponse("**/api/event");
+    await route.fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+    await answered;
+  } finally {
+    await held.release();
+  }
+  await rendered(page);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Not saved/)).toHaveCount(0);
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+});
+
+test("a launch the page can't take leaves the dialog open on its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  // A document whose server couldn't read the log has no state to act on.
+  await page.route("**/api/**", refuse);
+  await page.route(
+    (url) => url.href === page.url(),
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+        `$1${JSON.stringify({ status: 500, headers: {}, body: { error: "No log." } })}$2`,
+      );
+      await route.fulfill({ response, body });
+    },
+    { times: 1 },
+  );
+  await page.reload({ waitUntil: "commit" });
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  const start = dialog.getByRole("button", { name: "Start session" });
+  await start.click();
+  await start.click();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  await page.unroute("**/api/**", refuse);
+  await page.reload({ waitUntil: "commit" });
+  await waitUntilReady(page);
+  await sending(page, "the launch", () => start.click());
+  await expect(dialog).toBeHidden();
+  expect(await requested(served, "launch")).toHaveLength(1);
+  takeBrowserErrors(page);
+});
+
+test("a launch whose undo is refused stands, and its words don't wait to go again", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const row = page.locator(".lf-fleet-row", { hasText: PROMPT });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  const held = await holdMatching(page, () => true);
+  try {
+    await page.keyboard.press("Enter");
+    const launch = await held.next();
+    await expect(row).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(row).toHaveCount(0);
+    await launch.continue();
+    await (
+      await held.next()
+    ).fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+  } finally {
+    await held.release();
+  }
+  await expect(row).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", "");
+  expect(await requested(served, "launch")).toHaveLength(1);
 });
 
 test("a launch request stands in the list until its answer is resolved", async ({

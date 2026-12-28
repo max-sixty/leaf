@@ -16,7 +16,9 @@ import { undoCandidates } from "../../state/widget-reading.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
-/** A gesture on its way to the log, and the log's event for it, or null once refused. */
+/** The log's event for a gesture: null once refused, undefined if unsent or taken back. */
+
+/** A gesture on its way to the log, and what became of it. */
 
 
 

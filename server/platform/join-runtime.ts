@@ -14,10 +14,18 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { runtimeEntries } from "./runtime-entries";
+import { OVERLAY, runtimeEntries } from "./runtime-entries";
 
-// What only Leaf's own checks import.
-const checkEntries = ["runtime/annotations/annotation-overlay/check-api.js"];
+// What a page starts from, and what only Leaf's own checks import.
+const roots = [
+  "leaf.js",
+  OVERLAY,
+  "runtime/check-api.js",
+  "runtime/annotations/annotation-overlay/check-api.js",
+];
+
+// What the runtime's other entries export, in one file.
+const EXPORTS = "runtime/exports.js";
 
 const REGISTRY = "runtime/kernel-registry.json";
 
@@ -67,10 +75,23 @@ export const joinRuntime = async (to: string) => {
   const facts = Object.entries(
     (await import(path.resolve(factsFile))) as Record<string, unknown>,
   ).map(([name, value]) => `export const ${name} = ${literal(value)};`);
+  // Bun writes a chunk for each set of entries that shares modules, so were every entry
+  // one of the build's, a page would fetch dozens of small ones. Those a page only takes
+  // exports from share one file, and each one's address re-exports its names from there.
+  const addresses = [...new Set([...runtimeEntries, ...nativeImports])]
+    .filter((file) => !roots.includes(file))
+    .map((file, at) => {
+      const { exports } = scanner.scan(fs.readFileSync(file));
+      const from = path.relative(path.dirname(file), EXPORTS);
+      return {
+        file,
+        shared: `export { ${exports.map((name) => `${name} as ${name}_${at}`)} } from "${path.resolve(file)}";`,
+        own: `export { ${exports.map((name) => `${name}_${at} as ${name}`)} } from "./${from}";`,
+      };
+    });
   const { metafile, outputs } = await Bun.build({
-    entrypoints: [
-      ...new Set([...runtimeEntries, ...checkEntries, ...nativeImports]),
-    ].map((file) => `./${file}`),
+    entrypoints: [...roots, EXPORTS].map((file) => path.resolve(file)),
+    files: { [path.resolve(EXPORTS)]: addresses.map(({ shared }) => shared).join("") },
     root: ".",
     target: "browser",
     splitting: true,
@@ -89,16 +110,22 @@ export const joinRuntime = async (to: string) => {
       },
     ],
   });
-  const replaces = [...Object.keys(metafile!.inputs), REGISTRY];
+  const replaces = Object.keys(inputs).filter(
+    (file) => file === REGISTRY || file in metafile!.inputs,
+  );
+  const files = [
+    ...outputs.map((output) => [output.path, output] as const),
+    ...addresses.map(({ file, own }) => [file, new Blob([own])] as const),
+  ];
 
   // Whole before a server can find it.
   const made = `${to}.tmp`;
   try {
     fs.rmSync(made, { recursive: true, force: true });
-    for (const output of outputs) {
-      const file = path.join(made, output.path);
+    for (const [name, content] of files) {
+      const file = path.join(made, name);
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, new Uint8Array(await output.arrayBuffer()), {
+      fs.writeFileSync(file, new Uint8Array(await content.arrayBuffer()), {
         flush: true,
       });
     }

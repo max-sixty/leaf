@@ -64,7 +64,7 @@ import {
 } from "../base/effect-runtime.js";
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
-import { executeHttp } from "../transport/http.js";
+import { executeHttp, received } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
@@ -543,7 +543,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                   message: `drafts returned HTTP ${response.status}`,
                 });
               }
-              return (yield* Effect.tryPromise(() => response.json())) as DraftsReading;
+              return yield* received((): Promise<DraftsReading> => response.json());
             }),
         ).pipe(serverClient.whileAnswering);
         hearReading(payload);
@@ -580,7 +580,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         unanswered: string[],
         record: DraftRecord,
         keepalive: boolean = false,
-      ): Effect.Effect<DraftWriteResponse, unknown> =>
+      ) =>
         executeHttp(
           config.pageUrl("api/draft"),
           {
@@ -604,9 +604,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                   message: `draft write returned HTTP ${response.status}`,
                 });
               }
-              const answer = (yield* Effect.tryPromise(() =>
-                response.json(),
-              )) as DraftWriteResponse;
+              const answer: DraftWriteResponse = yield* received(() => response.json());
               // Another delivery's answer still says that this document's words landed,
               // these or an earlier write's. Unread, it would leave every later write
               // naming a generation the server no longer holds, and refused.

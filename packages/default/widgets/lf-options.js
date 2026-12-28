@@ -32,6 +32,7 @@ import {
   Option,
   Renderer,
   Schema,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -508,6 +509,17 @@ export const ReadUnsent = Command.make(
   ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
 );
 
+const hearUnsent = (group        ) =>
+  Subscription.make("unsent-words", group, () =>
+    listenEvents                ((say) => {
+      const hear = () => {
+        if (unsent(group).text) say(OptionsMessage.Revealed());
+      };
+      hear();
+      return draft(group, "choose").watch(hear);
+    }),
+  );
+
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
 export const StandOnPick = Command.make(
@@ -685,7 +697,8 @@ export const Options = Html.component({
     numbered: identitiesFor($.props),
   }),
   // Each option keeps the number it was first drawn with, so one a revision brings takes
-  // the next number rather than another's.
+  // the next number rather than another's. Once none of the options stands, the numbers
+  // start again.
   onPropsChange: (props) => OptionsMessage.Numbered({ ids: identitiesFor(props) }),
   update: {
     ReachedField: ($) =>
@@ -721,10 +734,11 @@ export const Options = Html.component({
       ).run(ReachField.make().pipe(Command.asNoop));
     },
     Numbered: ($, { ids }) => {
-      const fresh = ids.filter((id) => !$.model.numbered.includes(id));
-      return fresh.length
-        ? $.evolve({ numbered: [...$.model.numbered, ...fresh] })
-        : $.model;
+      const { numbered } = $.model;
+      const stands = ids.some(
+        (id) => id.startsWith("choose:") && numbered.includes(id),
+      );
+      return $.evolve({ numbered: stands ? [...new Set([...numbered, ...ids])] : ids });
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
@@ -795,7 +809,8 @@ export const Options = Html.component({
         Kept.set({ id, name: "settledOpen", scope: $.props.scope }, open),
       );
     },
-    // Find in page reaching a settled group's collapsed option opens the group.
+    // Find in page or Resume writing reaching what a settled group folds opens it, and so
+    // do words the user has yet to send.
     Revealed: ($) => {
       if ($.model.open || !groupConfig($.props).settled) return $.model;
       const id = groupConfig($.props).id;
@@ -803,6 +818,10 @@ export const Options = Html.component({
         Kept.set({ id, name: "settledOpen", scope: $.props.scope }, true),
       );
     },
+  },
+  subscriptions: ({ props }) => {
+    const { id, settled, offered } = groupConfig(props);
+    return settled && offered ? [hearUnsent(id)] : [];
   },
   view: (h, model) => {
     const props = h.props;
@@ -907,7 +926,7 @@ export const Options = Html.component({
                     .attrs(offerAttributes("div", "lf-options-write"))
                     .attr("part", "cell write")
                     .attr("data-lf-focus-face", "")
-                    .attr("hidden", collapsed ? "" : undefined)
+                    .attr("hidden", collapsed ? "until-found" : undefined)
                     // The field's digit, ahead of its editor.
                     .children(
                       keys.badge(KeyBadge(h).key("write"), "option.write"),

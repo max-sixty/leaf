@@ -113,8 +113,10 @@ test("a status that lasts is announced in its one line", async ({
   await live.evaluate((region) => {
     const heard: string[] = [];
     Object.assign(window, { heard });
-    new MutationObserver(() => heard.push(region.textContent)).observe(region, {
+    new MutationObserver(() => heard.push(region.textContent.trim())).observe(region, {
       childList: true,
+      characterData: true,
+      subtree: true,
     });
   });
 

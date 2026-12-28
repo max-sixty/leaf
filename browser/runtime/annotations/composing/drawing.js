@@ -43,6 +43,9 @@ import {
   elementOf,
 } from "../../readings/anchor-resolution.js";
 import { coarsePointer } from "../../base/pointer.js";
+import { TEXT_FIELD, WORD_FIELD } from "../../dom/control-selectors.js";
+import { takesWords } from "../../dom/focus-targets.js";
+import { closestAcross } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -380,6 +383,7 @@ export const DrawKeys = reportedKeys("DrawKeys", drawScopes, ({ command }) =>
 
 
 
+
 export class Draw extends Context.Service                   ()("leaf/Draw") {
   /** The strokes, and what the mode's keys do. */
   static          layer = PressDraw.toLayer(
@@ -434,9 +438,21 @@ export class Draw extends Context.Service                   ()("leaf/Draw") {
               errors.raiseError(`A drawing holds ${MAX_DRAWING_STROKES} strokes.`);
             else live.set(stroke);
           };
-          const lift = ({ anchor, frame, points, reference, distance }        ) => {
-            if (distance < MIN_GESTURE || points.length < 2)
-              return drop("Drag to draw; a click leaves no mark.");
+          const lift = (
+            { anchor, frame, points, reference, distance }        ,
+            { clientX, clientY }              ,
+            write                          ,
+          ) => {
+            if (distance < MIN_GESTURE || points.length < 2) {
+              // The field pressed, or the one whose control was, as a Send is.
+              const at = elementFromPointAcross(clientX, clientY);
+              const box = closestAcross(at, `.lf-compose-seat, ${WORD_FIELD}`);
+              const field = box?.querySelector(TEXT_FIELD) ?? box;
+              if (!takesWords(field))
+                return drop("Drag to draw; a click leaves no mark.");
+              live.set(null);
+              return write(field);
+            }
             // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
             const held = draftDrawing(get, anchor);
             const strokes = [...(held?.strokes ?? []), points];
@@ -450,13 +466,13 @@ export class Draw extends Context.Service                   ()("leaf/Draw") {
           };
 
           return Draw.of({
-            hear: (event) => {
+            hear: (event, write) => {
               if (event.type === "pointerdown") return begin(event);
               const drawing = live.peek();
               if (!drawing) return;
               const stroke = extended(drawing, event);
               if (!stroke) drop("Stroke canceled because its page element changed.");
-              else if (event.type === "pointerup") lift(stroke);
+              else if (event.type === "pointerup") lift(stroke, event, write);
               else live.set(stroke);
             },
             cancel: () => {

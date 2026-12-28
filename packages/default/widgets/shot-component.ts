@@ -104,7 +104,7 @@ import {
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -285,6 +285,15 @@ function inspectCapture(sources: Sources, metadata: Metadata, images: Images): C
     widths,
   };
 }
+/** A capture's image, decoded once for its frames and every reading of its pixels. */
+class LoadImage extends Query.Service<LoadImage>()("lf-shot/LoadImage", {
+  args: { source: Schema.String },
+  success: strictRef(
+    (value: unknown): value is HTMLImageElement => value instanceof HTMLImageElement,
+  ),
+  error: Schema.String,
+  staleTime: "Infinity",
+}) {}
 /** The pair the markup names, decoded and checked against its facts. */
 class LoadCapture extends Query.Service<LoadCapture>()("lf-shot/LoadCapture", {
   args: { sources: Sources, metadata: Metadata },
@@ -321,59 +330,53 @@ function maskDataUrl(blob: Blob) {
   });
 }
 
-// The queries' fetchers, with the images each capture decodes, once, for its frames
-// and every reading of its pixels. They last as long as the shots built with them, and
-// a load that fails is forgotten, so a pair that names it again loads it again.
-export const shotQueries = Layer.suspend(() => {
-  const decoded = new Map<string, Promise<HTMLImageElement>>();
-  const loadPair = ({ before, after }: Sources): Promise<Images> =>
-    Promise.all(
-      [before, after].map((source) => {
-        let loading = decoded.get(source);
-        if (!loading) {
-          loading = loadImage(source);
-          decoded.set(source, loading);
-          loading.catch(() => decoded.delete(source));
-        }
-        return loading;
-      }),
-    ) as Promise<Images>;
-  return Layer.mergeAll(
-    LoadCapture.toLayer(({ sources, metadata }) =>
-      attempt(async () => {
-        const images = await loadPair(sources).catch(() => {
-          throw new Error("a screenshot didn't load");
-        });
-        return inspectCapture(sources, metadata, images);
-      }),
-    ),
-    ReadDifference.toLayer(({ sources }) =>
-      Effect.promise(() => Promise.allSettled(loads)).pipe(
-        Effect.andThen(
-          inTurn(async () => {
-            const reading = compareImages(...(await loadPair(sources)));
-            return { ...reading, description: describeDifference(reading) };
-          }),
-        ),
+const loadPair = ({ before, after }: Sources) =>
+  Effect.all([LoadImage.get({ source: before }), LoadImage.get({ source: after })], {
+    concurrency: "unbounded",
+  });
+export const shotQueries = Layer.mergeAll(
+  LoadCapture.toLayer(({ sources, metadata }) =>
+    loadPair(sources).pipe(
+      Effect.mapError(() => "a screenshot didn't load"),
+      Effect.flatMap((images) =>
+        attempt(async () => inspectCapture(sources, metadata, images)),
       ),
     ),
-    DrawMask.toLayer(({ sources }) =>
-      inTurn(async () => {
-        const images = await loadPair(sources);
-        const { width, height, data } = compareImagePixels(...images);
-        const canvas = new OffscreenCanvas(width, height);
-        canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-        const url = await maskDataUrl(
-          await canvas.convertToBlob({ type: "image/png" }),
-        );
-        const image = document.createElement("img");
-        image.src = url;
-        await image.decode();
-        return { url, paper: paperOf(images[1]) };
-      }),
+  ),
+  ReadDifference.toLayer(({ sources }) =>
+    Effect.promise(() => Promise.allSettled(loads)).pipe(
+      Effect.andThen(loadPair(sources)),
+      Effect.flatMap((images) =>
+        inTurn(async () => {
+          const reading = compareImages(...images);
+          return { ...reading, description: describeDifference(reading) };
+        }),
+      ),
     ),
-  );
-});
+  ),
+  DrawMask.toLayer(({ sources }) =>
+    loadPair(sources).pipe(
+      Effect.flatMap((images) =>
+        inTurn(async () => {
+          const { width, height, data } = compareImagePixels(...images);
+          const canvas = new OffscreenCanvas(width, height);
+          canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+          const url = await maskDataUrl(
+            await canvas.convertToBlob({ type: "image/png" }),
+          );
+          const image = document.createElement("img");
+          image.src = url;
+          await image.decode();
+          return { url, paper: paperOf(images[1]) };
+        }),
+      ),
+    ),
+  ),
+).pipe(
+  Layer.provideMerge(
+    LoadImage.toLayer(({ source }) => attempt(() => loadImage(source))),
+  ),
+);
 
 // The stage can keep its box while the frames in it move, so the shot says so when its
 // captures or the reader's inspection change.

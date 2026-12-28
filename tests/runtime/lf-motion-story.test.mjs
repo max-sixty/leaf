@@ -34,9 +34,7 @@ const story = (steps, { subscribed = true, ...given } = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(Motion, { ...props, ...given });
     if (subscribed) {
-      s.send(
-        MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
-      ).expectNone();
+      s.send(MotionMessage.Collected({ reports: [{ ready: true }] })).expectNone();
     }
     steps(s);
     s.expectNone();
@@ -77,7 +75,7 @@ test("the user's own input pauses playback and keeps where it stopped", () =>
   story((s) => {
     s.send(MotionMessage.ClickedPlay()).expectNone();
     s.send(MotionMessage.TickedFrame({ delta: 120 })).expectNone();
-    s.send(MotionMessage.Interrupted());
+    s.send(MotionMessage.Pause());
     expectKept(s, 120, 1);
     assert.equal(s.model.playing, false);
   }));
@@ -92,7 +90,7 @@ test("seeking pauses, clamps to the duration and clears a failed playback", () =
       s.send(MotionMessage.FailedPlayback());
       expectKept(s, 0, 1);
       assert.deepEqual([s.model.failure, s.model.playing], ["Failed", false]);
-      s.send(MotionMessage.Sought({ time: 5000 }));
+      s.send(MotionMessage.Seek({ time: 5000 }));
       expectKept(s, 1000, 1);
       assert.deepEqual([s.model.time, s.model.failure], [1000, null]);
     },
@@ -150,7 +148,7 @@ test("under reduced motion Play shows the end, and asking for less motion ends p
     s.send(MotionMessage.ChangedMotion({ reduced: true }));
     expectKept(s, 1000, 1);
     assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
-    s.send(MotionMessage.Sought({ time: 0 }));
+    s.send(MotionMessage.Seek({ time: 0 }));
     expectKept(s, 0, 1);
     s.send(MotionMessage.ClickedPlay());
     expectKept(s, 1000, 1);
@@ -190,10 +188,10 @@ test("omitted duration infers video duration while explicit duration overrides i
       s.send(
         MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }),
       ).expectNone();
-      s.send(MotionMessage.Sought({ time: 2000 }));
+      s.send(MotionMessage.Seek({ time: 2000 }));
       expectKept(s, 2000, 1);
       assert.equal(s.model.time, 2000);
-      s.send(MotionMessage.Sought({ time: 5000 }));
+      s.send(MotionMessage.Seek({ time: 5000 }));
       expectKept(s, 2400, 1);
       assert.equal(s.model.time, 2400);
       s.send(MotionMessage.ClickedPlay()).expectNone();
@@ -209,7 +207,7 @@ test("omitted duration infers video duration while explicit duration overrides i
       s.send(
         MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }),
       ).expectNone();
-      s.send(MotionMessage.Sought({ time: 2000 }));
+      s.send(MotionMessage.Seek({ time: 2000 }));
       expectKept(s, 1000, 1);
       assert.equal(s.model.time, 1000);
     },
@@ -220,7 +218,7 @@ test("omitted duration infers video duration while explicit duration overrides i
 test("illustration with omitted duration reports a failure", () =>
   story(
     (s) => {
-      s.send(MotionMessage.CollectedReports({ reports: [{ ready: true }] }));
+      s.send(MotionMessage.Collected({ reports: [{ ready: true }] }));
       const keepCmd = keptClock(0, 1);
       const failCmd = s.pending.find(
         ({ command }) => command.name === "MotionReportDrawFailure",

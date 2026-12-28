@@ -117,10 +117,11 @@ export const MotionClock = Component.sharedKey({
   reports: MotionReport,
 });
 
-const ScopeMessage = UiSchema.TaggedEnum({
+const SCOPE_MESSAGES = {
   ...CLOCK_MESSAGES,
   Collected: { reports: Schema.Array(MotionReport) },
-});
+};
+const ScopeMessage = UiSchema.TaggedEnum(SCOPE_MESSAGES);
 
 const MotionClockScope = Html.component({
   name: "MotionClock",
@@ -163,11 +164,9 @@ const MotionModel = Schema.Struct({
 type MotionModel = typeof MotionModel.Type;
 
 export const MotionMessage = UiSchema.TaggedEnum({
+  ...SCOPE_MESSAGES,
   ClickedPlay: {},
-  RequestedPlay: {},
-  Sought: { time: Schema.Number },
   ChoseRate: { rate: Schema.Number },
-  Interrupted: {},
   TickedFrame: { delta: Schema.Number },
   ReadVideos: { time: Schema.Number, ended: Schema.Boolean },
   FoundVideos: {
@@ -175,10 +174,7 @@ export const MotionMessage = UiSchema.TaggedEnum({
     duration: Schema.Number,
     complete: Schema.Boolean,
   },
-  CollectedReports: { reports: Schema.Array(MotionReport) },
   FailedPlayback: {},
-  FailedDraw: { message: Schema.String },
-  Drew: {},
   ChangedMotion: { reduced: Schema.Boolean },
 });
 type MotionMessage = typeof MotionMessage.Type;
@@ -385,7 +381,7 @@ const DriveStudy = Mount.makeStream(
         };
 
         const interrupt = () => {
-          if (last?.playing) send(MotionMessage.Interrupted());
+          if (last?.playing) send(MotionMessage.Pause());
         };
         const interruptPreview = (event: Event) => {
           const scrolls =
@@ -460,16 +456,15 @@ export const Motion = Html.component({
       if (!playable($.model)) return $;
       return $.model.playing ? setClock($, { playing: false }) : startPlayback($);
     },
-    RequestedPlay: ($) =>
-      !playable($.model) || $.model.playing ? $ : startPlayback($),
-    Sought: ($, { time }) =>
+    Play: ($) => (!playable($.model) || $.model.playing ? $ : startPlayback($)),
+    Seek: ($, { time }) =>
       setClock($, {
         time: clamp(time, durationOf($.props, $.model)),
         playing: false,
         failure: null,
       }),
     ChoseRate: ($, { rate }) => setClock($, { rate }),
-    Interrupted: ($) => setClock($, { playing: false }),
+    Pause: ($) => setClock($, { playing: false }),
     // The illustrations' clock, while no recording keeps the time.
     TickedFrame: ($, { delta }) => {
       const { model, props } = $;
@@ -496,7 +491,7 @@ export const Motion = Html.component({
           : {}),
       });
     },
-    CollectedReports: ($, { reports }) => {
+    Collected: ($, { reports }) => {
       const subscribers = reports.some((report) => report.ready !== false);
       const reportedError =
         reports.find((report) => Boolean(report.error))?.error ??
@@ -587,7 +582,7 @@ export const Motion = Html.component({
                   .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
                   .value(String(shownTime))
                   .on("input", ({ value }) =>
-                    MotionMessage.Sought({ time: Number(value) }),
+                    MotionMessage.Seek({ time: Number(value) }),
                   ),
                 h.span
                   .attrs(offerAttributes("span", "lf-motion-clock"))
@@ -626,14 +621,7 @@ export const Motion = Html.component({
               duration,
               reduced: model.reduced,
             },
-            onEmit: {
-              Play: () => MotionMessage.RequestedPlay(),
-              Pause: () => MotionMessage.Interrupted(),
-              Seek: ({ time }) => MotionMessage.Sought({ time }),
-              FailedDraw: ({ message }) => MotionMessage.FailedDraw({ message }),
-              Drew: () => MotionMessage.Drew(),
-              Collected: ({ reports }) => MotionMessage.CollectedReports({ reports }),
-            },
+            onEmit: (message) => message,
             view: () =>
               contents(
                 h,
@@ -652,10 +640,10 @@ export const Motion = Html.component({
       HtmlSubscription.onAnimationFrame((delta) =>
         MotionMessage.TickedFrame({ delta }),
       ),
-    model.playing && HtmlSubscription.onWindow("blur", MotionMessage.Interrupted()),
+    model.playing && HtmlSubscription.onWindow("blur", MotionMessage.Pause()),
     model.playing &&
       HtmlSubscription.onVisibility((visible) =>
-        visible ? undefined : MotionMessage.Interrupted(),
+        visible ? undefined : MotionMessage.Pause(),
       ),
   ],
 });

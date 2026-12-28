@@ -36,6 +36,10 @@ lf-metric[view="spark"] {
   color: var(--lf-muted);
 }
 
+.lf-metric-unit {
+  unicode-bidi: normal;
+}
+
 .lf-metric-bar {
   display: block;
   box-sizing: border-box;

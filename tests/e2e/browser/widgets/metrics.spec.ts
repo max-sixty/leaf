@@ -13,7 +13,7 @@ test("a metric reads in order on a right-to-left phone", async ({
     leafPage(
       "metrics",
       '<h1 id="t">Readings</h1><div dir="rtl"><div id="figures">' +
-        ["loss", "wait"]
+        ["loss", "wait", "queue"]
           .map((key) => `<p><lf-metric source="ops" key="${key}"></lf-metric></p>`)
           .join("") +
         '</div><table><tbody><tr><th scope="row">' +
@@ -35,6 +35,7 @@ test("a metric reads in order on a right-to-left phone", async ({
         metrics: {
           loss: { value: -1234, unit: "£" },
           wait: { value: 0.084, unit: "s" },
+          queue: { value: -3, unit: "طلب" },
         },
       }),
     ],
@@ -61,11 +62,17 @@ test("a metric reads in order on a right-to-left phone", async ({
       }
       return lefts.every((left, n) => n === 0 || left >= lefts[n - 1]!);
     };
+    const partLeft = (figure: Element, part: string) =>
+      figure.querySelector(part)!.getBoundingClientRect().left;
     const spark = document.querySelector("td lf-metric");
     if (!spark?.firstElementChild) throw new Error("missing spark metric");
     return {
       figures: [...document.querySelectorAll("#figures .lf-metric-value")].map(
-        (figure) => [figure.textContent, inOrder(figure)],
+        (figure) => [
+          figure.textContent,
+          inOrder(figure.querySelector("bdi")!),
+          partLeft(figure, "bdi") < partLeft(figure, ".lf-metric-unit"),
+        ],
       ),
       said: spark.textContent,
       inside:
@@ -76,8 +83,9 @@ test("a metric reads in order on a right-to-left phone", async ({
 
   expect(read).toEqual({
     figures: [
-      ["-1,234£", true],
-      ["84\u00a0ms", true],
+      ["-1,234£", true, true],
+      ["84\u00a0ms", true, true],
+      ["-3\u00a0طلب", true, false],
     ],
     said: "no data",
     inside: true,

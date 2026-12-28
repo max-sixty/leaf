@@ -297,7 +297,7 @@ export const Metric = Html.component({
           .class("lf-metric-value")
           .attrs({ "data-lf-tone": tone, "data-lf-none": none })
           .children(
-            shownFigure,
+            h.bdi.children(shownFigure),
             shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
           ),
       ),

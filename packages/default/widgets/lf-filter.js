@@ -225,7 +225,7 @@ function inventory(nodes                       , fields                   ) {
             const cell = cells.length === names.length ? cells[at] : undefined;
             return cell ? (stated(cell) ?? oneLine(cell)) : "";
           }),
-          text: [words, heading, oneLine(line)].join(" "),
+          text: [words, heading, ...cells.map(oneLine)].join(" "),
         });
       }
     }

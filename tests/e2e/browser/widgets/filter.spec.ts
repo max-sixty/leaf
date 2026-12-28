@@ -99,6 +99,21 @@ test("a number typed in Search finds the numbers that start with it", async ({
   }
 });
 
+test("Search finds a date in the cell after a number", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Invoices",
+      '<lf-filter id="bills"><table><thead><tr><th>Total</th><th>Due</th></tr></thead>' +
+        "<tbody><tr><td>64</td><td>2026-12-28</td></tr>" +
+        "<tr><td>80</td><td>2026-12-29</td></tr></tbody></table></lf-filter>",
+    ),
+  );
+  await openPage(page, served.url);
+  await page.getByRole("searchbox", { name: "Search" }).fill("2026-12-28");
+  await expect(page.getByRole("status")).toHaveText("1 of 2");
+  await expect(page.getByText("2026-12-29")).toBeHidden();
+});
+
 test("following a link reveals a row without losing the search", async ({
   page,
   serve,

@@ -55,8 +55,9 @@ Put a new test in the directory of the boundary it crosses. Tag a Firefox-specif
 WebKit-specific regression in `tests/e2e/browser/` `{ tag: "@firefox" }` or
 `{ tag: "@webkit" }`, so `firefox-main` and `webkit-main` run it every four hours on
 `main` and on a pull request that changes its file. Move a test earlier by making it
-cheaper. Both landing gates add the later-tier tests whose own source the change edits
-(`--only-changed` and `test:server:edited`).
+cheaper. Both landing gates add the later-tier tests the change edits: each spec it
+changes or that imports a value from a module it changes (`--only-changed`), and each
+server test file it changes (`test:server:edited`).
 
 Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
 temporary paths and ids but never for instruction text; after an intentional change,
@@ -69,9 +70,9 @@ reproduces a concrete Worker or container failure.
 
 Run the tests that hold the behavior you changed, in any tier, including consumers of a
 changed API, selector or shared primitive in files the change leaves untouched, since
-the pull request's gate selects later-tier tests only by their own edits. Keep to the
-plausible failures the change introduces, and update the tests whose expectation an
-intended change replaces, keeping the guarantees they still protect.
+the pull request's gate selects later-tier tests only by edits to them or to a module a
+spec imports. Keep to the plausible failures the change introduces, and update the tests
+whose expectation an intended change replaces, keeping the guarantees they still protect.
 
 On a host other sessions share, each browser test you run by hand takes time from their
 work. While iterating, run the browser tests you name in Chromium alone, unless the
@@ -83,8 +84,8 @@ nightly selection, with a macOS job beside it, on GitHub's runners, which cost n
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
 pre-commit, Playwright and the server tests don't, which its `package.json` script
 lists. The website's delivery checks (the site build and
-`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing they fail
-(`worker/README.md`, "Local development").
+`leaf-dev site verify website-worker`) run in `publish-site`, which deploys nothing they
+fail, and in a dispatch of `verify-website` (`worker/README.md`, "Local development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
@@ -164,7 +165,7 @@ first.
 
 Four watches hold every test to rules in `browser/AGENTS.md`, and each header says what
 its watch reports and how to fix it. Fix what they report rather than consuming it;
-there is no allowance list.
+there is no per-test allowance list.
 
 - `write_watch.js`: a write that changes nothing, a scroll write that moves nothing.
 - `shift_watch.js`: a box moving without input, typing moving its field, a gesture's
@@ -213,10 +214,10 @@ Use `expect(...)` for a state that becomes stable. Read a transient one once, af
 step that causes it has finished, since an auto-retrying assertion passes on the first
 matching frame whatever the gesture does next. The choice is which step must have
 finished, and each helper's comment says what it waits for: the gesture's own answer
-(`sending` around the gesture with `roundTrip`; `undo` for ⌘Z); a change written behind
-a live page (`told`); the repaints input queued (`rendered`, also between repeated
-presses); or a motion's end (`panelSettled`, `resized`, `scrollSettled` once the scroll
-has started).
+(`sending` around the gesture; `undo` for ⌘Z); a change written behind a live page
+(`told`); the repaints input queued (`rendered`, also between repeated presses) or a new
+window size brings (`resized`); or a motion's end (`panelSettled`, `scrollSettled` once
+the scroll has started).
 
 ## Races
 

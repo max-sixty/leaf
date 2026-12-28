@@ -39,7 +39,9 @@ const MOTION_PROPERTY_RE =
 const NO_MOTION_RE = /^(?:none|0(?:m?s)?)(?:\s*,\s*(?:none|0(?:m?s)?))*$/i;
 const HOVER_PAINT_RE =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke)$/;
-const NO_HOVER_RE = /\bnot\s*\(\s*hover\s*:\s*hover\s*\)|^(?!.*\bnot\b).*hover: none/;
+const NO_HOVER_RE =
+  /\bnot\s*\(\s*hover\s*:\s*hover\s*\)|^(?!.*\bnot\b).*hover\s*:\s*none/;
+const CAN_HOVER_RE = /\(\s*hover\s*(?::\s*hover\s*)?\)/;
 const SIZE_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/;
 const TYPOGRAPHY_RE = /^(?:font|(?:letter-spacing|line-height)$)/;
 const SHADOW_PSEUDO_RE = /^::(?:details-content|placeholder|file-selector-button)\b/;
@@ -828,8 +830,7 @@ const declarationFaults = (
     query.split(",").some((branch) => NO_HOVER_RE.test(branch)),
   );
   const unguarded =
-    hover &&
-    !media.some((query) => query.includes("hover: hover") && !query.includes("not"));
+    hover && !media.some((query) => CAN_HOVER_RE.test(query) && !query.includes("not"));
 
   if (unguarded && HOVER_PAINT_RE.test(name)) {
     if (value !== "none" && value !== "transparent") {

@@ -94,8 +94,8 @@ const chippedQuestion = (
   `<lf-options id="${id}-choice" across>` +
   cards
     .map(
-      ([chips, title, state], n) =>
-        `<lf-option id="${id}-${n}" label="${title}"${state === "selected" ? " selected" : ""}>${chips.map((c) => `<small class="lf-tag">${c}</small>`).join("")}<strong${state === "recommended" ? ' class="lf-recommended"' : ""}>${title}</strong><p>Its consequence.</p></lf-option>`,
+      ([chips, title, attrs], n) =>
+        `<lf-option id="${id}-${n}" label="${title}"${attrs}>${chips.map((c) => `<small class="lf-tag">${c}</small>`).join("")}<strong>${title}</strong><p>Its consequence.</p></lf-option>`,
     )
     .join("") +
   `</lf-options></lf-group>`;
@@ -361,7 +361,7 @@ test("compact options marked across lay in one row and stack when narrow", async
       "compact options across",
       '<lf-group id="compact" label="Disposition"><h2 id="compact-h">Disposition</h2>' +
         '<lf-options id="compact-choice" across closed>' +
-        '<lf-option id="c-refund">Refund</lf-option><lf-option id="c-fix" class="lf-recommended">Fix</lf-option>' +
+        '<lf-option id="c-refund">Refund</lf-option><lf-option id="c-fix" recommended>Fix</lf-option>' +
         '<lf-option id="c-escalate">Escalate to engineering</lf-option><lf-option id="c-close">Close</lf-option>' +
         "</lf-options></lf-group>",
     ),
@@ -402,15 +402,15 @@ test(
         "cards laid across opening with chips",
         "<h1>Heat loss</h1>" +
           chippedQuestion("some", [
-            [[], "Seal the hatch", "recommended"],
+            [[], "Seal the hatch", " recommended"],
             [[], "Glaze the bay", ""],
-            [["risky"], "Insulate the floor", "selected"],
+            [["risky"], "Insulate the floor", " selected"],
           ]) +
           chippedQuestion("all", [
             [
               ["£180", "one afternoon", "needs the installer"],
               "Seal the hatch",
-              "recommended",
+              " recommended",
             ],
             [["£1,180"], "Glaze the bay", ""],
             [["risky"], "Insulate the floor", ""],
@@ -1338,7 +1338,7 @@ test("a question's digits answer it from anywhere in its widget", async ({
     leafPage(
       "question keys",
       `<h1 id="title">Release</h1><lf-group id="ship-ask" label="Ship when?"><lf-options id="ship">` +
-        `<lf-option id="ship-friday" label="Friday">Friday</lf-option>` +
+        `<lf-option id="ship-friday" label="Friday" recommended>Friday</lf-option>` +
         `<lf-option id="ship-wait" label="Wait a week">Wait a week</lf-option>` +
         `</lf-options></lf-group><p id="after">After the question.</p>`,
     ),

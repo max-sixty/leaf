@@ -153,10 +153,14 @@
                   stalled process.
                 </p>
                 <lf-options id="decision-dedupe">
-                  <lf-option id="dedupe-restart" label="Restart with a fresh worker">
-                    <strong class="lf-recommended">Restart with a fresh worker</strong>
-                    Preserve tree-w-5 (atlas/dedupe-attempt), its commits, and comments;
-                    reap w-5 and start a new worker on it.
+                  <lf-option
+                    id="dedupe-restart"
+                    label="Restart with a fresh worker"
+                    recommended
+                  >
+                    <strong>Restart with a fresh worker</strong> Preserve tree-w-5
+                    (atlas/dedupe-attempt), its commits, and comments; reap w-5 and
+                    start a new worker on it.
                   </lf-option>
                   <lf-option id="dedupe-park" label="Park it for tomorrow">
                     <strong>Park it for tomorrow</strong> Keep tree-w-5
@@ -186,9 +190,14 @@
                   proved otherwise.
                 </p>
                 <lf-options id="decision-zero">
-                  <lf-option id="zero-alert" label="Fail and page" for="parser-zero">
-                    <strong class="lf-recommended">Fail and page</strong> Preserve the
-                    export and stop the downstream publish.
+                  <lf-option
+                    id="zero-alert"
+                    label="Fail and page"
+                    recommended
+                    for="parser-zero"
+                  >
+                    <strong>Fail and page</strong> Preserve the export and stop the
+                    downstream publish.
                   </lf-option>
                   <lf-option id="zero-warn" label="Warn and continue" for="parser-zero">
                     <strong>Warn and continue</strong> Record the empty import but
@@ -229,10 +238,10 @@
                 <h3>What should the host do with the schema branch?</h3>
                 <p>I recommend landing it now, while the evidence is current.</p>
                 <lf-options id="decision-schema">
-                  <lf-option id="schema-land" label="Land it now">
-                    <strong class="lf-recommended">Land it now</strong> Merge tree-w-8
-                    (atlas/schema) from w-8. Tests are green, it unblocks the dependent
-                    work, and shadow reads begin before anything depends on it.
+                  <lf-option id="schema-land" label="Land it now" recommended>
+                    <strong>Land it now</strong> Merge tree-w-8 (atlas/schema) from w-8.
+                    Tests are green, it unblocks the dependent work, and shadow reads
+                    begin before anything depends on it.
                   </lf-option>
                   <lf-option id="schema-hold" label="Hold for the backfill">
                     <strong>Hold for the backfill</strong> Keep tree-w-8 (atlas/schema)
@@ -318,9 +327,9 @@ Paste the complete CSV row here. Remove customer_name and billing_email before s
                 <h3>What should the host do with atlas/public-api?</h3>
                 <p>I recommend landing it, since the public contract is ready.</p>
                 <lf-options id="decision-api">
-                  <lf-option id="api-land" label="Land">
-                    <strong class="lf-recommended">Land</strong> Merge tree-w-3
-                    (atlas/public-api) from w-3. The compatibility suite is green.
+                  <lf-option id="api-land" label="Land" recommended>
+                    <strong>Land</strong> Merge tree-w-3 (atlas/public-api) from w-3.
+                    The compatibility suite is green.
                   </lf-option>
                   <lf-option id="api-revise" label="Request changes">
                     <strong>Request changes</strong> Restate this card and start a fresh

@@ -1644,9 +1644,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               >
                 <p>Start with canary clients; expand after the error rate settles.</p>
                 <lf-options id="spec-options">
-                  <lf-option id="so-rewrite" label="Canary clients">
-                    <strong class="lf-recommended">Canary clients</strong> Start with a
-                    small group and compare its error rate before expanding.</lf-option
+                  <lf-option id="so-rewrite" label="Canary clients" recommended>
+                    <strong>Canary clients</strong> Start with a small group and compare
+                    its error rate before expanding.</lf-option
                   >
                   <lf-option id="so-shim" label="All clients"
                     ><strong>All clients</strong> Enable the release for everyone once

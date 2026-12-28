@@ -285,7 +285,20 @@ export const OptionItem =      (
 
    ,
 ) => {
-  const { id, node } = option;
+  const { id, node, recommended } = option;
+  // The recommendation follows the option's name: its title, or, where it has no `label`,
+  // its own words. A labelled card with no title of its own opens with it.
+  const named = !recommended
+    ? null
+    : Object.hasOwn(node.attrs, "label")
+      ? node.children.find(
+          (child)                         =>
+            typeof child !== "string" && child.tag === "strong",
+        )
+      : node;
+  const advised = ({ attrs }               ) => ({
+    class: [attrs.class, "lf-recommended"].filter(Boolean).join(" "),
+  });
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
   const attrs = {
@@ -293,6 +306,7 @@ export const OptionItem =      (
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,
+    ...(named === node && advised(node)),
   };
   const children = [
     // The digit covers the mark while the user is in the question, so it goes once the
@@ -311,7 +325,14 @@ export const OptionItem =      (
       : face.mark === "image"
         ? StaticMark(h, face)
         : null,
-    ...node.children.map((child) => drawSource(h, child)),
+    named === undefined
+      ? h.span.key("recommended").class("lf-recommended").attr("data-lf-gen", "1")
+      : null,
+    ...node.children.map((child) =>
+      named && child === named
+        ? drawSource(h, named, { attrs: advised(named) })
+        : drawSource(h, child),
+    ),
     face.ref ? Reference(h, { option: id, ...face.ref }) : null,
   ];
   return drawSource(h, node, { attrs, children });

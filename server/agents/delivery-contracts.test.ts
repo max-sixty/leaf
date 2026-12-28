@@ -1091,7 +1091,7 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
           );
           const asked = yield* p.agentComment(
             'Which mitigations?\n\n<lf-options id="gm">' +
-              '<lf-option id="m-cap" label="Cap retries"><strong class="lf-recommended">Cap retries</strong> Bound retry load.</lf-option>' +
+              '<lf-option id="m-cap" label="Cap retries" recommended><strong>Cap retries</strong> Bound retry load.</lf-option>' +
               '<lf-option id="m-alert" label="Alert"><strong>Alert</strong></lf-option></lf-options>',
           );
           const chose = yield* p.act("gm", "choose", { value: ["m-cap"] });

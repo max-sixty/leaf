@@ -321,12 +321,6 @@ type OptionEntry = Readonly<{
   ref: GroupRef | null;
 }>;
 
-// Whether the option's name wears the recommendation's chip (`.lf-recommended`), which its
-// mark says too.
-const advised = ({ attrs, children }: SourceElement): boolean =>
-  /(^|\s)lf-recommended(\s|$)/.test(attrs.class ?? "") ||
-  children.some((child) => typeof child !== "string" && advised(child));
-
 const allOptions = (
   { authored }: GroupConfig,
   facts: Pick<GroupFacts, "refs" | "labels">,
@@ -341,7 +335,7 @@ const allOptions = (
       label,
       name: inlineText(label) || id,
       value: optionValue(option),
-      recommended: advised(option),
+      recommended: Object.hasOwn(option.attrs, "recommended"),
       selected: Object.hasOwn(option.attrs, "selected"),
       ref: target ? (facts.refs[target] ?? null) : null,
     };

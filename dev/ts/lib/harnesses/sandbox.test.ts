@@ -5,6 +5,8 @@ import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { REPO_ROOT } from "../repo.ts";
+import { armEnvironment } from "./environment.ts";
 import {
   authoringSandbox,
   authoringSandboxInstructions,
@@ -78,20 +80,40 @@ describe("Seatbelt", () => {
     expect(names.test("/private/tmp/chk.py")).toBe(false);
   });
 
+  it("keeps a child from the hidden directories, before it allows the child's own", () => {
+    const owned = tempDir();
+    const lines = authoringSandbox([owned], ["/host/plugins"], 501, [
+      "/no/such/brew",
+    ]).split("\n");
+    const hidden = lines.indexOf(
+      '(deny file-read* file-write* process-exec* (subpath "/no/such/brew"))',
+    );
+    expect(hidden).toBeGreaterThan(0);
+    expect(hidden).toBeLessThan(
+      lines.indexOf(`(allow file-read-data file-write* (subpath "${owned}"))`),
+    );
+    const spotlight = '(deny mach-lookup (global-name "com.apple.metadata.mds"))';
+    expect(lines).toContain(spotlight);
+    expect(authoringSandbox([owned], [], 501)).not.toContain("mach-lookup");
+  });
+
   it("wraps a program in a launcher that passes its arguments through", async () => {
     const home = tempDir();
     const bin = withSeatbelt();
     const seen = path.join(home, "profile");
-    const launcher = await run(privateProgram("/bin/echo", home, ["/owned"]), {
-      PATH: bin,
-    });
+    const launcher = await run(
+      privateProgram("/bin/echo", home, ["/owned"], ["/kept/out"]),
+      { PATH: bin },
+    );
     expect(path.dirname(launcher)).toBe(home);
     const ran = spawnSync(launcher, ["a b", "$HOME"], {
       encoding: "utf8",
       env: { PROFILE: seen, PATH: "/usr/bin:/bin" },
     });
     expect(ran.stdout).toBe("a b $HOME\n");
-    expect(fs.readFileSync(seen, "utf8")).toContain(`(subpath "${home}")`);
+    const profile = fs.readFileSync(seen, "utf8");
+    expect(profile).toContain(`(subpath "${home}")`);
+    expect(profile).toContain('process-exec* (subpath "/kept/out")');
     const browser = await run(sandboxedBrowser("/bin/echo", home), { PATH: bin });
     expect(spawnSync(browser, ["--headless"], { encoding: "utf8" }).stdout).toBe(
       "--no-sandbox --headless\n",
@@ -105,6 +127,19 @@ describe("Seatbelt", () => {
     );
     expect(await run(sandboxedBrowser("/bin/echo", PATH), { PATH })).toBe("/bin/echo");
   });
+});
+
+it("gives Codex's copy of Leaf the user's cache directory", () => {
+  // Codex starts a plugin's server with only the variables its manifest names.
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, ".codex-plugin", "plugin.json"), "utf8"),
+  ) as { mcpServers: { leaf: { env_vars: Array<string> } } };
+  const child = armEnvironment({}, { base: { XDG_CACHE_HOME: "/the/cache" } });
+  const forwarded = manifest.mcpServers.leaf.env_vars.map((name) => [
+    name,
+    child[name],
+  ]);
+  expect(forwarded).toContainEqual(["XDG_CACHE_HOME", "/the/cache"]);
 });
 
 describe("Bubblewrap", () => {

@@ -62,16 +62,14 @@ export const claudeChild = Effect.fn("sessions.claudeChild")(function* (
     schema,
     tools,
     dirs = [],
+    hidden,
     env = {},
-  }: Pick<
-    ChildOptions,
-    "cwd" | "model" | "payload" | "resume" | "schema" | "tools" | "dirs" | "env"
-  >,
+  }: Omit<ChildOptions, "prompt" | "stderr" | "limit" | "timedOut">,
   args: ReadonlyArray<string>,
   { sandbox = true }: { readonly sandbox?: boolean } = {},
 ) {
   const home = yield* claudeHome(childHome(cwd));
-  const prefix = sandbox ? yield* seatbelt([cwd, home, ...dirs]) : null;
+  const prefix = sandbox ? yield* seatbelt([cwd, home, ...dirs], hidden) : null;
   const instructions = path.join(home, ".claude", "CLAUDE.md");
   if (prefix === null) fsSync.rmSync(instructions, { force: true });
   else fsSync.writeFileSync(instructions, authoringSandboxInstructions(cwd));

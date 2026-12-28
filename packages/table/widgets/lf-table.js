@@ -496,22 +496,20 @@ const Table = Html.component({
                     .children("Done"),
               ),
               // What Done sends and leaves, or once pressed what it sent.
-              h.div
-                .class("lf-table-sum")
-                .children(
-                  answered.length > 0 &&
-                    h.span
-                      .key("answered")
-                      .children(
-                        `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
-                      ),
-                  counted(changed, "changed"),
-                  counted(left.filter(shows), "left"),
-                  counted(
-                    left.filter((row) => !shows(row)),
-                    "hidden",
-                  ),
+              h.div.class("lf-table-sum").children(
+                answered.length > 0 &&
+                  h.span
+                    .key("answered")
+                    .children(
+                      `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
+                    ),
+                counted(changed, "changed"),
+                counted(left.filter(shows), "left"),
+                counted(
+                  left.filter((row) => !shows(row)),
+                  "hidden",
                 ),
+              ),
             ),
           ),
         ),

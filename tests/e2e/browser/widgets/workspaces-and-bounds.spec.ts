@@ -938,9 +938,7 @@ for (const container of [
       await page.getByRole("checkbox", { name: /Ship with changes/ }).focus();
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Space");
-      await expect(
-        page.getByRole("checkbox", { name: /Hold/ }),
-      ).toBeChecked();
+      await expect(page.getByRole("checkbox", { name: /Hold/ })).toBeChecked();
       await scrollSettled(page, scroller);
       const landing = await page.evaluate(() => ({
         option: document.querySelector("#hold-release")!.getBoundingClientRect().bottom,

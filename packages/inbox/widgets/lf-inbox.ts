@@ -578,7 +578,10 @@ const Inbox = Html.component({
                             h.button
                               .attrs(pressAttributes("word", "lf-inbox-back-btn"))
                               .on("click", InboxMessage.BackToQueue())
-                              .children(h.span.attr("aria-hidden", "true").children("← "), "Queue"),
+                              .children(
+                                h.span.attr("aria-hidden", "true").children("← "),
+                                "Queue",
+                              ),
                             h.div
                               .class("lf-inbox-prov-meta")
                               .children(
@@ -594,7 +597,10 @@ const Inbox = Html.component({
                                 ? h.button
                                     .attrs(pressAttributes("commit"))
                                     .on("click", InboxMessage.OpenNext())
-                                    .children("Next", h.span.attr("aria-hidden", "true").children(" →"))
+                                    .children(
+                                      "Next",
+                                      h.span.attr("aria-hidden", "true").children(" →"),
+                                    )
                                 : null,
                               h.button
                                 .attrs(pressAttributes("word"))

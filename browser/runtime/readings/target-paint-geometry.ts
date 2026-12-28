@@ -104,10 +104,10 @@ type ReadPaint = { node: string; target: Element | null } & (
 );
 // A stand holds paint boxes over their targets in the planes of what carries the
 // targets, through the anchored cut frames every box that follows scrolled content
-// stands in (dom/css-anchors.js). Each box that clips a target (`paintClips`) gets a frame
-// cut to its band, inside the frame of the box holding it; the boxes stand in a carrier
-// in the innermost. The window's cuts, a header stuck over the page's top and, for paint
-// stacked above them, the chrome's views, stand in the window's plane, as a frame
+// stands in (dom/css-anchors.js). Each box that cuts a target's paint (`placement`) gets
+// a frame cut to its band, inside the frame of the box holding it; the boxes stand in a
+// carrier in the innermost. The window's cuts, a header stuck over the page's top and, for
+// paint stacked above them, the chrome's views, stand in the window's plane, as a frame
 // fixed where the window holds it. Each other frame is anchored to the scroller whose
 // band it cuts, and each box to its own target, so it follows that target through
 // layout, a transform or a sticky offset as well: a scroll anywhere around a target
@@ -634,12 +634,14 @@ export const drawStands = <Msg, R = never>(
   });
 
 // Where a paint box stands over `surface`, and what cuts it, for paint stacked
-// `aboveSurfaces` (`data-lf-paint-plane`) or under them: `rect` is the surface's box,
-// and `shown` the part of it no cut hides, null where the cuts hide all of it. `levels`
-// are the frames that cut it, outermost first, each with the box `holder` whose band it
-// is, none for the window's. `clips` is the clip walk's cache, shared by a pass that
-// places many. Paint over what `surface` holds (`held`), as words standing in it, is cut
-// by its own band as well.
+// `aboveSurfaces` (`data-lf-paint-plane`) or under them: `rect` is the surface's box, and
+// `shown` the part of it no cut hides, null where the cuts hide all of it. `levels` are
+// the frames that cut the paint, outermost first, each with the box `holder` whose band it
+// is, none for the window's. A box cuts paint only along an axis it can take the surface
+// out of sight on, so a drawing's second ring stays where the user drew it, off the figure
+// or card its first is on. Any other box's edge is taken off `rect` instead. `clips` is
+// the clip walk's cache, shared by a pass that places many. Paint over what `surface`
+// holds (`held`), as words standing in it, is cut by its own band as well.
 export function placement(
   surface: Element,
   aboveSurfaces: boolean,
@@ -647,15 +649,19 @@ export function placement(
   held: boolean = false,
 ) {
   const { left, top, right, bottom } = shownBox(surface);
-  const rect = { left, top, right, bottom };
+  let rect: Box = { left, top, right, bottom };
   const cuts = paintClips(surface, rect, clips, aboveSurfaces, held);
   const levels: Level[] = [];
-  if (cuts.window)
+  let shown: Box = rect;
+  if (cuts.window) {
     levels.push({ band: cuts.window, axes: { x: true, y: true }, holder: null });
-  for (const { box: holder, band, axes } of cuts.bands)
-    levels.push({ band, axes, holder });
-  let shown = rect;
-  for (const { band, axes } of levels) shown = intersect(shown, band, axes);
+    shown = intersect(shown, cuts.window);
+  }
+  for (const { box: holder, band, axes, hides } of cuts.bands) {
+    shown = intersect(shown, band, axes);
+    if (hides.x || hides.y) levels.push({ band, axes: hides, holder });
+    else rect = intersect(rect, band, axes);
+  }
   return {
     rect,
     shown: hasArea(shown) ? shown : null,

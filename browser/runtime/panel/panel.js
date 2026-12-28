@@ -200,9 +200,9 @@
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
  * control the user pressed in a thread stays where it was (browser/AGENTS.md, "The
- * page holds still under the user's aim"). Resolving a thread moves the user on to the next
- * one (`resolveLanding`), a view of its own as tall as what it holds, so its head line
- * stands where that height puts it: the press took the pressed Resolve away, and the
+ * page holds still under the user's aim"). In a `t` or `q` walk, resolving a thread goes
+ * on to the next stop (records/walks.ts, `onward`), a view of its own as tall as what it
+ * holds, so its head line stands where that height puts it: the press took the pressed Resolve away, and the
  * next thread is its result, which the user said is fine. A control
  * that arrives under the pointer takes the next press at once, as the user chose.
  * Rejected: holding such a control inert until the pointer moves; and opening the next
@@ -404,6 +404,7 @@ import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 
 
+
 const IconMessage = UiSchema.TaggedEnum({ PressedIcon: {} });
 
 // Registers the icon's seat with the panel and says whether the panel stands open
@@ -451,6 +452,7 @@ function panelCore({
   threadOpening,
   showElement,
   moveThread,
+  joinWalk,
   supplyClearance,
   resumeDraft,
   messageCommands,
@@ -463,6 +465,7 @@ function panelCore({
     threadOpening,
     showElement,
     moveThread,
+    joinWalk,
   });
   const workLists = createWorkLists({
     commentOn: comment.commentOn,

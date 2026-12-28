@@ -76,7 +76,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { threadsInPanel } from "../records/thread/threads-in-panel.js";
 import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
-import { nextOpenThread } from "./thread-walk.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
@@ -138,6 +137,7 @@ export function createPanelThread({
   threadOpening,
   showElement,
   moveThread,
+  joinWalk,
 }: {
   modes: PageModesService;
   threadActions: ReturnType<typeof createThreadActions>;
@@ -148,6 +148,8 @@ export function createPanelThread({
   // (features/thread-routes.js, `showElement`, `moveThread`).
   showElement: ShowElement;
   moveThread: (id: string, to: "panel" | "page") => void;
+  // Begins the walk of the list a row was opened from, at that row's stop.
+  joinWalk: (list: "threads" | "questions") => void;
 }) {
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
@@ -183,25 +185,16 @@ export function createPanelThread({
     return outlet ? { view, outlet } : null;
   };
 
-  // Resolving a thread moves the user on to the next open one, as `t` comes to them,
-  // standing on its view so `r`, `t` and Escape go on from there; or, with none left,
-  // back as its ‹ goes. The next thread is a fresh opening, as
-  // tall as what it holds (panel.ts's header records why its Resolve doesn't stay under
-  // the pointer). Taking the resolve back, or the log refusing it, opens the thread
-  // again (folding.js, `changeResolution`).
-  function resolveLanding(key: string) {
+  // Resolving a thread outside a walk takes the user back as its ‹ goes, to the list they
+  // opened it from or the page; in one, the walk goes on (records/thread/folding.ts). The
+  // next stop's thread is a fresh opening, as tall as what it holds (panel.ts's header
+  // records why its Resolve doesn't stay under the pointer). Taking the resolve back, or
+  // the log refusing it, opens the thread again (`changeResolution` there).
+  function resolveLanding() {
     const route = panelTop();
-    const next = nextOpenThread(key);
     const mayLand = retainUserIntent();
     return () => {
       if (!mayLand() || panelTop() !== route) return false;
-      // The next thread opens where every route to a thread opens it
-      // (records/thread/destination.js): here, in place of the resolved one, or beside its
-      // passage, where this view goes.
-      if (next)
-        return threadActions
-          .open(next, { part: "thread", intent: mayLand })
-          .then(Boolean);
       goBack();
       return true;
     };
@@ -265,18 +258,18 @@ export function createPanelThread({
 
   // The head line's Resolve and Reopen resolve or reopen the thread as a press of a card's
   // resolution does (records/thread/card.ts, `ResolutionPress`), which reads of the view
-  // the card it resolves or reopens, after holding the view's height: resolving moves on to the
-  // next thread (`resolveLanding`), and the way back reopens the thread here
+  // the card it resolves or reopens, after holding the view's height: resolving outside a
+  // walk goes back (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
   // in the field. A press of Resolve or Reopen and `r` run this one command, which holds
   // the view (box-motion.ts, header).
-  function resolving(key: string, reopen: boolean) {
+  function resolving(reopen: boolean) {
     holdThreadView();
     return {
       node:
         viewContents()?.outlet.querySelector<HTMLElement>(":scope > .lf-page-thread") ??
         null,
-      landing: reopen ? null : resolveLanding(key),
+      landing: reopen ? null : resolveLanding(),
     };
   }
 
@@ -321,15 +314,24 @@ export function createPanelThread({
   // on to the page. It lands in the reply, by a key as by a press, since what the user
   // types after picking a row is an answer (records/thread/focus.js, `openingPart`); a finger
   // lands on the thread, since the keyboard a reply takes would rise over what the user
-  // opened to read, unless it pressed Reply (`reply`), which asks to write.
+  // opened to read, unless it pressed Reply (`reply`), which asks to write. A row of
+  // Threads or Questions begins that list's walk there, so Resolve goes on through it.
   function openRow(key: string, reply: boolean) {
     modes.leaveAll();
     const intent = retainUserIntent();
     const part = coarsePointer.matches && !reply ? "thread" : "reply";
+    const view = panelTop()?.view;
+    const list =
+      view === "threads"
+        ? "threads"
+        : view === "work-list" && panelNow().workListTab === "user"
+          ? "questions"
+          : null;
     void threadActions.open(key, { part, intent }).then((landed) => {
+      if (!landed || !intent()) return;
+      if (list) joinWalk(list);
       const at = panelNodes()?.host;
-      if (!landed || !intent() || (at && renderedUnder(landed, at))) return;
-      if (panelTop()) closePanel();
+      if (!(at && renderedUnder(landed, at)) && panelTop()) closePanel();
     });
   }
 

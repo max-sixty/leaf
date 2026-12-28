@@ -12,7 +12,11 @@
    next place and where focus lands, once the opening has said what becomes of a thread
    the inventory no longer holds (records/thread/destination.js, `leaveMargin`).
 
-   Resolve moves the card on to the next open thread at its passage, the one after the
+   In a walk, Resolve goes on to the walk's next stop, as it does wherever a thread is
+   drawn (records/walks.ts, `onward`), and the card follows the opening there. The rest is
+   for a user in no walk, who opened the card at its passage.
+
+   Resolve then moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
    on it, so the page never moves, unless the next thread is on a part its widget has
    yet to draw, as another minute of a replay: the user then travels to it, and the widget
@@ -29,9 +33,8 @@
    ask still waiting on its answer, and Escape is the key that lets go of a place. Undo
    opens the thread again in the card where it was resolved (records/undo.js, the page's
    reader). The user chose this over closing the card onto its passage whatever else
-   stands there, which leaves the card and the floating panel doing different things, and
-   over moving on to the next open thread on the page, as the panel does, which scrolls
-   the page under the user after each Resolve.
+   stands there, and over moving on to the next open thread on the page, which scrolls
+   the page under a user who asked for none of that.
 
    A step to another thread at the passage, by Resolve, Previous or Next, places the card
    afresh, so a shorter thread brings it back beside its passage, with the controls on

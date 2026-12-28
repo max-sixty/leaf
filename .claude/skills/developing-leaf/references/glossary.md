@@ -320,7 +320,9 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |
 | **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” |
 | **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` |
-| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | |
+| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | `records/walks.ts` |
+| **Stop** | One destination of a walk | `Stop` |
+| **Pips** | The strip at the start of the panel's field that shows a walk's stops, one mark each | `records/walk-pips.ts` |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |
 | **Navigation step** | The history entry a route adds once it lands | `records/history.ts` |

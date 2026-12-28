@@ -385,7 +385,7 @@ parent to another, such as a card between columns, keeps it only as a bound chil
 `focusDestination(element, cause)`. When a press removes the control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
-class. A widget that steps through stops, such as a diff's changes, keeps `WalkStop` on
+class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
 ## Scrolling, sizing, and motion

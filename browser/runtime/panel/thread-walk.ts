@@ -5,11 +5,11 @@
    A thread's stop opens the thread where it is read. A draft's opens where the draft is
    written, or its row in Threads where no box stands for it, with the user on that rather
    than in it, so the next `t` walks on and `c` or Enter acts on the draft. */
-import { Atom, Effect, ListNavigation } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
-import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
+import { closeDraft, standsAtDraft } from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
@@ -17,6 +17,7 @@ import type {
   createThreadDestinations,
   OpenThread,
 } from "../records/thread/destination.js";
+import { NEXT_THREAD } from "../records/thread/folding.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { threadName } from "../records/thread/messages.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
@@ -87,18 +88,12 @@ const stopsAtom = Atom.make((get): readonly ThreadStop[] => {
   return byRenderedOrder([...threads, ...drafts], ({ place }) => place);
 }).pipe(Atom.keepAlive);
 
-const draftStoodOn = (get: AtomRead) =>
-  get(stopsAtom).find(({ key, thread }) => !thread && standsOnDraft(key, get))?.key;
+const draftStoodAt = (get: AtomRead) =>
+  get(stopsAtom).find(({ key, thread }) => !thread && standsAtDraft(key, get))?.key;
 const stopOf = (get: AtomRead, id: string | null | undefined) => {
   const key = id && threadNamed(id, get(threadStateAtom))?.key;
   return key && get(stopsAtom).some((stop) => stop.key === key) ? key : null;
 };
-
-export const NEXT_THREAD = Object.freeze({
-  action: "next-thread",
-  command: "thread.next",
-  tone: "thread" as const,
-});
 
 /** The thread walk but for its arrival, which readers of where it stands need not have. */
 export const THREAD_WALK = {
@@ -115,20 +110,9 @@ export const THREAD_WALK = {
   },
   // A thread's target, with the thread's card beside it, is at the thread, not on it.
   on: (get, at) =>
-    draftStoodOn(get) ??
+    draftStoodAt(get) ??
     (at?.kind === "current-location" ? stopOf(get, at.thread) : null),
 } satisfies Omit<Walk<ThreadStop>, "arrive">;
-
-/** The open thread `t` comes to next from the thread `key`, past any draft or resolved
- *  thread between, or null with no other thread open. */
-export function nextOpenThread(key: string) {
-  const open = readAtom(stopsAtom).filter(
-    (stop) => stop.key === key || (stop.thread && !stop.thread.resolved),
-  );
-  const from = open.findIndex((stop) => stop.key === key);
-  const next = open[ListNavigation.step(from, open.length - 1, 1)];
-  return !next || next.key === key ? null : next.key;
-}
 
 export const createThreadWalk = ({
   openPageThread,

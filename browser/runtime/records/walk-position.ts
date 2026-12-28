@@ -7,6 +7,10 @@
    steps and after Escape, with no stop selected; the user chose that over a strip that
    comes and goes. An open comparison's walk shows while no other applies (`restWalk`).
 
+   A stop that is finished, as a thread is once resolved and a question once answered,
+   leaves the walk, and its pip drops out from where it stood (`left`), so the user sees
+   which one went. The strip closes up at once, as a step redraws it.
+
    A widget says its walk's position by applying `WalkStop` to the stop it landed on. That
    lasts a step's notice (four seconds) at most, and ends sooner with another step, with
    the part, or as focus leaves a stop that held it.
@@ -19,6 +23,7 @@ import {
   Component,
   Effect,
   Equal,
+  FiberSet,
   Layer,
   ListNavigation,
   Mount,
@@ -43,9 +48,11 @@ import {
   onCurrentLocation,
 } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import { motionPlays } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { motionTime } from "../lib/motion-timing.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "./walk-pips.js";
+import { CLICKABLE_PIPS_AT_MOST, type LeftStop, type StopMark } from "./walk-pips.js";
 
 export type WalkPosition = {
   target: unknown;
@@ -64,7 +71,15 @@ type WalkFacts = {
   list?: (() => WalkEnds) | null;
   press?: FieldPress | null;
   jump?: ((index: number) => unknown) | null;
+  onward?: Onward | null;
 };
+/** Read as an act that may put away the stop the user is on begins, and again once it
+ *  has: how the walk then takes them on, and the press that steps it from there, or null
+ *  where it takes them nowhere (walks.ts, `Walks`). */
+export type Onward = () => () => {
+  go: () => boolean | Promise<boolean>;
+  press: FieldPress | null;
+} | null;
 /** A walk's reader of where it stands, which reads what it counts through `get`. */
 export type WalkReader = (get: AtomRead) => WalkPosition | null;
 type Walking = {
@@ -72,6 +87,7 @@ type Walking = {
   read: WalkReader;
   press: FieldPress | null;
   jump: ((index: number) => unknown) | null;
+  onward: Onward | null;
   // The way out of the mode the walk began in, which names it.
   mode: string | null;
 };
@@ -148,6 +164,7 @@ export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom))
     destinations,
     press: walk.press,
     jump: walk.jump,
+    onward: walk.onward,
     mode: walk.mode,
   };
 }
@@ -159,9 +176,9 @@ const resting = createStateAtom<Walking | null>(null);
 export function restWalk(
   key: string,
   read: WalkReader,
-  { press = null, jump = null }: Omit<WalkFacts, "list">,
+  { press = null, jump = null, onward = null }: Omit<WalkFacts, "list">,
 ) {
-  const walk: Walking = { key, read, press, jump, mode: null };
+  const walk: Walking = { key, read, press, jump, onward, mode: null };
   resting.set(walk);
   return () => {
     if (resting.peek() === walk) resting.set(null);
@@ -181,12 +198,27 @@ function endWalk(walk: Walking) {
 }
 
 // The walk the panel shows, compared by value, so news on a stop, or the agent starting
-// or ending its work there, redraws the walk's pips while the user stays at one stop.
-const shown = createStateAtom<WalkReading | null>(null, {
+// or ending its work there, redraws the walk's pips while the user stays at one stop,
+// with the stops that have just left it (`left`).
+type ShownWalk = WalkReading & { readonly left: readonly LeftStop[] };
+const shown = createStateAtom<ShownWalk | null>(null, {
   equals: (a, b) => Equal.equals(a, b),
 });
 /** The walk the panel shows: where it stood as of the last frame (header). */
 export const shownWalk = (get: AtomRead) => get(shown.atom);
+// The stops of `was` that `now` has no more, and those still dropping out. A stop with no
+// standing is never finished: a search's matches change with its words.
+function stopsLeft(was: ShownWalk | null, now: WalkReading): readonly LeftStop[] {
+  if (!motionPlays() || was?.kind !== now.kind || !now.destinations) return [];
+  const stand = new Set(now.destinations);
+  const stops = (was.destinations ?? []).flatMap((key, index, all) => {
+    const stop = was.marks?.[index];
+    if (!stop || stop.mark === "plain") return [];
+    const current = index === was.position - 1;
+    return [{ key, stop, current, before: all[index + 1] ?? null }];
+  });
+  return [...was.left, ...stops].filter(({ key }) => !stand.has(key));
+}
 // Where the walk stands now, which its publication follows.
 const liveWalk = Atom.make((get) => walkPosition(get));
 
@@ -207,13 +239,34 @@ const liveWalk = Atom.make((get) => walkPosition(get));
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const run = yield* FiberSet.makeRuntime();
     let frame = 0;
+    // The stops have dropped out, over the time their pips take (floating-panel.css).
+    const dropped = (gone: readonly LeftStop[]) => {
+      const walk = registry.get(shown.atom);
+      if (walk)
+        shown.set(
+          Object.freeze({
+            ...walk,
+            left: walk.left.filter(({ key }) => !gone.some((stop) => stop.key === key)),
+          }),
+        );
+    };
     const publish = () => {
       try {
         registry.refresh(liveWalk);
         const walk = registry.get(liveWalk);
         if (!walk) retireWalk();
-        shown.set(walk && Object.freeze(walk));
+        const was = registry.get(shown.atom);
+        const left = walk ? stopsLeft(was, walk) : [];
+        const leaving = left.filter((stop) => !was?.left.includes(stop));
+        shown.set(walk && Object.freeze({ ...walk, left }));
+        if (leaving.length)
+          run(
+            Effect.sleep(motionTime("--lf-motion-fold")).pipe(
+              Effect.andThen(Effect.sync(() => dropped(leaving))),
+            ),
+          );
       } finally {
         frame = 0;
       }
@@ -276,7 +329,7 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
 export function beginWalk(
   key: string,
   read: WalkReader,
-  { list = null, press = null, jump = null }: WalkFacts = {},
+  { list = null, press = null, jump = null, onward = null }: WalkFacts = {},
 ) {
   const position = read(readAtom);
   if (!position || position.total <= 0) {
@@ -289,6 +342,7 @@ export function beginWalk(
       read,
       press,
       jump,
+      onward,
       mode: keyReading(readAtom)?.reading.mode?.exit.command ?? null,
     },
     list?.(),
@@ -379,6 +433,7 @@ export const WalkStop = Mount.make(
         read: reading,
         press: null,
         jump: null,
+        onward: null,
         mode: null,
       };
       said = { walk, held: currentLocationIn(readAtom, node) };
@@ -510,7 +565,7 @@ export const walkKeys = ({ id, noun }: { id: string; noun: string }): KeyRow[] =
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `ListNavigation.step` and
-// `"wrap"`; the question walk steps by document position.
+// `"wrap"`, and the page's own walks step in walks.ts.
 export function rowWalk({
   id,
   noun,

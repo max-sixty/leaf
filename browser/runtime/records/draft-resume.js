@@ -265,7 +265,7 @@ export function createWritingResume({
   // The thread walk's way onto a draft it names by context (panel/thread-walk.js): its
   // destination opens on its own record (its box on the page, or its row in Threads when
   // no box stands for it) and stands the user on its frame rather than in an editor
-  // (`standsOnDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
+  // (`standsAtDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
   // It answers whether the user arrived. Opening a draft is no content edit, so it
   // leaves the writing place where it was. Back to such a stop opens it where the user
   // stands (`travel: false`, history.js).

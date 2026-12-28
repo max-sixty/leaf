@@ -861,21 +861,17 @@ test("thread walk pips stay through resolving and switching, and pressing a shif
 
     await press(page, "Escape");
     await sending(page, "resolve second on p0", () => press(page, "r"));
-    await expectPips(pips, "Thread 1 of 3");
+    await expectPips(pips, "Thread 2 of 3");
+    await expect(page.locator(".lf-margin-preview")).toContainText("Sole on p1");
 
     await press(page, "p");
     await expect(viewOf(page, "thread")).toBeVisible();
-    await expectPips(pips, "Thread 1 of 3");
+    await expectPips(pips, "Thread 2 of 3");
     await press(page, "p");
     await expect(page.locator(".lf-margin-preview")).toBeVisible();
-    await expectPips(pips, "Thread 1 of 3");
-
-    await press(page, "t");
     await expectPips(pips, "Thread 2 of 3");
+
     await sending(page, "resolve sole on p1", () => press(page, "r"));
-    await expectPips(pips, "2 threads");
-    await expect(pips.locator(".lf-stop[data-lf-current]")).toHaveCount(0);
-    await pips.locator(".lf-stop-press").last().click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await expectPips(pips, "Thread 2 of 2");
 
@@ -910,6 +906,61 @@ test("thread walk pips stay through resolving and switching, and pressing a shif
     await buttons.first().click();
     await expect(page.locator("#g2")).toBeFocused();
   });
+});
+
+test("a finished stop's pip drops out from where it stood as the walk goes on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Finishing stops",
+      ["one", "two", "three"].map((id) => `<p id="${id}">Passage ${id}.</p>`).join(""),
+    ),
+  );
+  for (const id of ["one", "two", "three"])
+    appendComment(served, `About ${id}?`, { anchor: { element: id } });
+  await floating(page, served.url);
+  const strip = inField(page, ".lf-stops");
+  await fromBody(page, "t");
+  await press(page, "t");
+  await expectPips(strip, "Thread 2 of 3");
+  // Each draw of the strip: its length, and its pips, `x` for one dropping out.
+  const watched = page.evaluate(
+    () =>
+      new Promise<[number, string][]>((done) => {
+        const seen: [number, string][] = [];
+        const read = () => {
+          const at = document.querySelector(".lf-fp-field .lf-stops")!;
+          const pips = [...at.querySelectorAll(".lf-stop")].map((pip) =>
+            pip.closest(".lf-stop-left")
+              ? "x"
+              : pip.hasAttribute("data-lf-current")
+                ? "[]"
+                : "-",
+          );
+          seen.push([Math.round(at.getBoundingClientRect().width), pips.join("")]);
+          if (seen.some(([, one]) => one.includes("x")) && !pips.includes("x"))
+            done(seen);
+          else requestAnimationFrame(read);
+        };
+        read();
+      }),
+  );
+  await sending(page, "the resolve", () => press(page, "r"));
+  const seen = await watched;
+  expect([...new Set(seen.map(([, pips]) => pips))]).toEqual(["-[]-", "-x[]", "-[]"]);
+  // The strip closes up at once and holds its length while the pip drops out.
+  const lengths = seen.filter(([, pips]) => pips !== "-[]-").map(([length]) => length);
+  expect(new Set(lengths).size).toBe(1);
+  await expectPips(strip, "Thread 2 of 2");
+  await expect(page.locator(".lf-margin-preview")).toContainText("About three?");
+  await expectPanelSays(page, "Resolved “About two?”");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sending(page, "the still resolve", () => press(page, "r"));
+  await expectPips(strip, "Thread 1 of 1");
+  await expect(strip.locator(".lf-stop-left")).toHaveCount(0);
 });
 
 test("annotation toggle notices show where no standing words say it and outlast input in their moment", async ({

@@ -423,7 +423,7 @@ for (const [next, threads, keys, expected] of [
       askedThread(CUE_ONE, "Look here.", "Fix this cue?", { element: "one" }),
       ...IN_OPTIONS.map(optionsThread),
     ],
-    ["r", "q", "1", "q", "2"],
+    ["r", "1", "q", "2"],
     [
       ["resolve", IN_OPTIONS[0]],
       ["action", `cut-${IN_OPTIONS[1]}`],
@@ -431,7 +431,7 @@ for (const [next, threads, keys, expected] of [
     ],
   ],
 ] as const)
-  test(`q straight after r goes on to the next question (${next})`, async ({
+  test(`r in the question walk goes on to the next question at once (${next})`, async ({
     page,
     serve,
   }) => {
@@ -442,7 +442,7 @@ for (const [next, threads, keys, expected] of [
     await expectWalkPosition(page, `Question 1 of ${threads.length + 1}`);
 
     const held = await holdMatching(page, () => true);
-    await typedFast(page, "c", "first answer", "Enter", "r", "q", ...keys);
+    await typedFast(page, "c", "first answer", "Enter", "r", ...keys);
     expect(held.pending).toBeGreaterThan(0);
     await held.release();
     await roundTrip(page);
@@ -474,7 +474,6 @@ test("q stops again at a thread whose resolve is undone before the log has it", 
   await expectWalkPosition(page, "Question 1 of 3");
   const held = await holdMatching(page, () => true);
   await page.keyboard.press("r");
-  await page.keyboard.press("q");
   await expectWalkPosition(page, "Question 1 of 2");
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("q");

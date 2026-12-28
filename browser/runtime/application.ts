@@ -341,7 +341,7 @@ export function applicationLayer({
       const travel = yield* AnchorTravel;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get: AtomRead = (atom) => registry.get(atom);
-      const { goTo } = yield* PageNavigation;
+      const { goTo, questions } = yield* PageNavigation;
       const delivery = yield* Delivery;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
@@ -349,6 +349,7 @@ export function applicationLayer({
       const serverClient = yield* ServerClient;
       const errors = yield* Errors;
       const modes = yield* PageModes;
+      const walks = yield* Walks;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
       declareContainerScope((get, container) => {
@@ -449,6 +450,7 @@ export function applicationLayer({
           pendingEntries,
           actions: threadActions,
           undo,
+          onward: walks.onward,
           scope: yield* Effect.scope,
         },
         reaction: { actions: threadActions },
@@ -465,6 +467,8 @@ export function applicationLayer({
         threadOpening: threadDestinations,
         showElement,
         moveThread,
+        joinWalk: (list) =>
+          void walks.join(list === "threads" ? threadWalk : questions),
         supplyClearance,
         resumeDraft: writingResume.resumeDraft,
         messageCommands,

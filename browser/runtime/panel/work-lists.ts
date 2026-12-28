@@ -265,7 +265,7 @@ const emptyListText = (owner: WorkListOwner, get: AtomRead = readAtom) =>
 // list follows the walk rather than standing where it was.
 const walkedStop = (get: AtomRead = readAtom) => {
   const walk = shownWalk(get);
-  return walk?.kind === "work-list" ? walk.target : null;
+  return walk?.kind === "question" ? walk.target : null;
 };
 
 export function createWorkLists({

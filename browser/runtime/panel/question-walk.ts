@@ -175,7 +175,7 @@ const walkOver = (region: Element | null): StandingWalk => {
   });
   const stops = Atom.make((get) => get(seats).filter(({ waits }) => waits));
   return {
-    id: "work-list",
+    id: "question",
     keys: region ? [] : ["q", "Shift+q"],
     press: region ? null : NEXT_QUESTION,
     stops,

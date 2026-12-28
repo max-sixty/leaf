@@ -81,7 +81,7 @@ lf-sample {
 /* A quoted sample's note, "quoted", says it takes no input, and an interactive one's
  * says "sample", since its frame alone reads as the page's own question. It takes the
  * label font (elements.css, `.lf-label`), stated here since a pseudo-element can't wear
- * the class. A live sample wears none: its Reset and Full view mark it. A sample's
+ * the class. A live sample wears none: its Reset and Expand mark it. A sample's
  * `label` draws nothing (lf-sample.js). */
 lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::before {
   content: "quoted";

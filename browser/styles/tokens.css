@@ -1026,7 +1026,8 @@ html:not([data-lf-live]) {
     --lf-mark-ink: Highlight;
     --lf-target-trace-ink: Highlight;
   }
-  :where([class^="lf-"], [class*=" lf-"]) {
+  :where([class^="lf-"]),
+  :where([class*=" lf-"]) {
     --lf-ground: Canvas;
     --lf-card: Canvas;
     --lf-ink: CanvasText;

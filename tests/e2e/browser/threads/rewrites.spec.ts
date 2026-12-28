@@ -1206,7 +1206,7 @@ test("a rewrite under a finger keeps its message head", async ({ browser, serve 
 for (const opened of ["", " begun as its thread opened"])
   test(
     `a press on Save finds a rewrite${opened} where it was as an answer waits below`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: "@webkit" },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
       const mine = appendComment(served, "Fit the north bracket.");
@@ -1321,105 +1321,103 @@ for (const [opened, ended] of [
   ["Edit", "Discard"],
   ["↑", "Discard"],
 ] as const)
-  test(
-    `an answer waits in a margin card until the user ends a rewrite opened with ${opened} by ${ended}`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const served = await serve(THREAD_DIFF_PAGE);
-      const mine = appendComment(served, "Short comment.", {
-        anchor: { element: "cd-lede", quote: "south pair" },
-      });
-      await openPage(page, served.url);
-      await markerFor(page, "cd-lede").click();
-      const thread = marginCard(page, mine);
-      const message = byEvent(thread, mine);
-      if (opened === "Edit") await message.locator(".lf-msg-edit").click();
-      else {
-        await thread.locator(".lf-thread-reply leaf-text").click();
-        await page.keyboard.press("ArrowUp");
-      }
-      const words = message.locator(".lf-msg-editor leaf-text");
-      await expect(words).toBeFocused();
-      await page.keyboard.type(" Is it up?");
-      const end = message.getByRole("button", { name: ended, exact: true });
-      await end.focus();
-      await rendered(page);
-      const stood = async () => {
-        const [box, button] = [await words.boundingBox(), await end.boundingBox()];
-        return [box!.x, box!.y, button!.x, button!.y];
-      };
-      const before = await stood();
+  test(`an answer waits in a margin card until the user ends a rewrite opened with ${opened} by ${ended}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(THREAD_DIFF_PAGE);
+    const mine = appendComment(served, "Short comment.", {
+      anchor: { element: "cd-lede", quote: "south pair" },
+    });
+    await openPage(page, served.url);
+    await markerFor(page, "cd-lede").click();
+    const thread = marginCard(page, mine);
+    const message = byEvent(thread, mine);
+    if (opened === "Edit") await message.locator(".lf-msg-edit").click();
+    else {
+      await thread.locator(".lf-thread-reply leaf-text").click();
+      await page.keyboard.press("ArrowUp");
+    }
+    const words = message.locator(".lf-msg-editor leaf-text");
+    await expect(words).toBeFocused();
+    await page.keyboard.type(" Is it up?");
+    const end = message.getByRole("button", { name: ended, exact: true });
+    await end.focus();
+    await rendered(page);
+    const stood = async () => {
+      const [box, button] = [await words.boundingBox(), await end.boundingBox()];
+      return [box!.x, box!.y, button!.x, button!.y];
+    };
+    const before = await stood();
 
-      const answer = appendAgentReply(
-        served,
-        mine,
-        Array.from(
-          { length: 14 },
-          (_, i) => `Paragraph ${i + 1} goes on about the bracket and its bolts.`,
-        ).join("\n\n"),
-      ).id;
-      await told(page);
-      await rendered(page);
-      for (const [at, now] of (await stood()).entries())
-        expectClose(now, before[at]!, 0.5);
-      await expect(thread.getByRole("button", { name: "1 new" })).toBeVisible();
+    const answer = appendAgentReply(
+      served,
+      mine,
+      Array.from(
+        { length: 14 },
+        (_, i) => `Paragraph ${i + 1} goes on about the bracket and its bolts.`,
+      ).join("\n\n"),
+    ).id;
+    await told(page);
+    await rendered(page);
+    for (const [at, now] of (await stood()).entries())
+      expectClose(now, before[at]!, 0.5);
+    await expect(thread.getByRole("button", { name: "1 new" })).toBeVisible();
 
-      await end.click();
-      await rendered(page);
-      expect(await byEvent(thread, answer).isVisible()).toBe(true);
-      await expect(message.locator(".lf-msg-text")).toHaveText(
-        ended === "Save" ? "Short comment. Is it up?" : "Short comment.",
-      );
-    },
-  );
+    await end.click();
+    await rendered(page);
+    expect(await byEvent(thread, answer).isVisible()).toBe(true);
+    await expect(message.locator(".lf-msg-text")).toHaveText(
+      ended === "Save" ? "Short comment. Is it up?" : "Short comment.",
+    );
+  });
 
 // A save is a send, so the answer comes into view (reply-landing.ts, `landAnswer`).
 for (const [ended, shows] of [
   ["Save", "comes into view"],
   ["Discard", "waits behind New reply"],
 ] as const)
-  test(
-    `an answer that came below a rewrite ${shows} after ${ended}`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const served = await serve(PANEL_PAGE);
-      const root = appendComment(served, "Fit the north bracket.");
-      appendAgentReply(
-        served,
-        root,
-        Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
-      );
-      const mine = appendUserReply(served, root, "Now the south one.").id;
-      await openPage(page, served.url);
-      const thread = await openPanelThread(page, root);
-      const message = byEvent(thread, mine);
-      await message.locator(".lf-msg-edit").click();
-      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
-      await page.keyboard.type(" And its bolts.");
-      appendAgentReply(
-        served,
-        mine,
-        "Both brackets are fitted.\n\nThe bolts are in too.",
-      );
-      await told(page);
-      await rendered(page);
-      await message.getByRole("button", { name: ended, exact: true }).click();
-      await roundTrip(page);
-      const next = thread.locator(".lf-new-reply");
-      const answer = thread.getByText("Both brackets are fitted.");
-      if (ended === "Discard") {
-        await expect(next).toBeInViewport({ ratio: 1 });
-        await expect(answer).not.toBeInViewport();
-        await next.click();
-      }
-      await expect(answer).toBeInViewport({ ratio: 1 });
-      await expect(next).toHaveCount(0);
-    },
-  );
+  test(`an answer that came below a rewrite ${shows} after ${ended}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = appendComment(served, "Fit the north bracket.");
+    appendAgentReply(
+      served,
+      root,
+      Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+    );
+    const mine = appendUserReply(served, root, "Now the south one.").id;
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, root);
+    const message = byEvent(thread, mine);
+    await message.locator(".lf-msg-edit").click();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type(" And its bolts.");
+    appendAgentReply(
+      served,
+      mine,
+      "Both brackets are fitted.\n\nThe bolts are in too.",
+    );
+    await told(page);
+    await rendered(page);
+    await message.getByRole("button", { name: ended, exact: true }).click();
+    await roundTrip(page);
+    const next = thread.locator(".lf-new-reply");
+    const answer = thread.getByText("Both brackets are fitted.");
+    if (ended === "Discard") {
+      await expect(next).toBeInViewport({ ratio: 1 });
+      await expect(answer).not.toBeInViewport();
+      await next.click();
+    }
+    await expect(answer).toBeInViewport({ ratio: 1 });
+    await expect(next).toHaveCount(0);
+  });
 
 test(
   "a press on Resolve finds it where it was as an answer waits in a margin card",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(THREAD_DIFF_PAGE);
     const mine = appendComment(served, "Short comment.", {

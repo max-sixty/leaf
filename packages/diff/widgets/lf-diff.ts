@@ -1445,25 +1445,20 @@ const noteCoordinate = ({ file, side, at }: Note) =>
 /** Hidden-line expansions implied by coordinates targeting lines outside initial hunks. */
 function coordinateExpansions(
   coordinates: Iterable<DiffCoordinate | null>,
-  files: readonly { path: string; file: ParsedFile; record: FileRecord }[],
+  files: readonly SourceFile[],
 ): Map<string, FileExpansion> {
-  const map = new Map<string, LineRange[]>();
+  const parsed = files.flatMap((source) =>
+    "file" in source ? [{ ...source, record: source.file.record }] : [],
+  );
+  const map = new Map<string, FileExpansion>();
   for (const coordinate of coordinates) {
     if (!coordinate || coordinate.file) continue;
-    const owner = findDiffFile(files, coordinate);
+    const owner = findDiffFile(parsed, coordinate);
     if (!owner) continue;
     const found = expansionForLine(owner.file, numbered(owner.file, coordinate));
-    if (!found) continue;
-    const ranges = map.get(owner.path) ?? [];
-    ranges.push(found);
-    map.set(owner.path, ranges);
+    if (found) map.set(owner.path, mergeRanges(map.get(owner.path), [found]));
   }
-  return new Map(
-    [...map.entries()].map(([path, ranges]) => [
-      path,
-      mergeRanges(ranges, EMPTY_EXPANSION),
-    ]),
-  );
+  return map;
 }
 
 // What `derive` last made of each Model, with the props it made it from. One update of
@@ -1487,19 +1482,7 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     ? model.active
     : (files[0]?.path ?? null);
   const needle = needleOf(model.query);
-  const parsedEntries = files.flatMap((source) =>
-    "file" in source
-      ? [{ path: source.path, file: source.file, record: source.file.record }]
-      : [],
-  );
-  const fromNotes = coordinateExpansions(
-    props.notes.map(noteCoordinate),
-    parsedEntries,
-  );
-  const fromThreads = coordinateExpansions(
-    (props.unresolvedDatums ?? []).map(readDiffCoordinate),
-    parsedEntries,
-  );
+  const fromNotes = coordinateExpansions(props.notes.map(noteCoordinate), files);
   const highlighted = new Set(model.highlighted);
   const entries = files.map((source): Entry => {
     const { path } = source;
@@ -1525,11 +1508,8 @@ function derive(props: DiffProps, model: DiffModel): Derived {
             .includes(needle),
         );
     const expanded = mergeRanges(
-      mergeRanges(
-        mergeRanges(model.expanded[path], model.threadExpanded[path]),
-        fromNotes.get(path),
-      ),
-      open && !filtered ? fromThreads.get(path) : undefined,
+      mergeRanges(model.expanded[path], model.threadExpanded[path]),
+      fromNotes.get(path),
     );
     const expKey = fileExpandedKey(parsed?.file ?? null, expanded);
     const drawn = model.rendered[path] ?? null;
@@ -3368,28 +3348,18 @@ function mergeThreadExpanded(
   props: DiffProps,
   current: Record<string, FileExpansion>,
 ): Record<string, FileExpansion> {
-  const datums = props.unresolvedDatums;
-  if (!datums?.length) return current;
   const records = recordsOf(props);
-  if (!records || !("files" in records) || !records.files.length) return current;
-  const parsedEntries = records.files.flatMap((source) =>
-    "file" in source
-      ? [{ path: source.path, file: source.file, record: source.file.record }]
-      : [],
-  );
-  const fromThreads = coordinateExpansions(
+  if (!records || !("files" in records)) return current;
+  const datums = props.unresolvedDatums ?? [];
+  let next = current;
+  for (const [path, ranges] of coordinateExpansions(
     datums.map(readDiffCoordinate),
-    parsedEntries,
-  );
-  let next: Record<string, FileExpansion> | null = null;
-  for (const [path, ranges] of fromThreads) {
+    records.files,
+  )) {
     const merged = mergeRanges(current[path], ranges);
-    if (!Equal.equals(current[path], merged)) {
-      next ??= { ...current };
-      next[path] = merged;
-    }
+    if (!Equal.equals(current[path], merged)) next = { ...next, [path]: merged };
   }
-  return next ?? current;
+  return next;
 }
 
 const keepDiff = (

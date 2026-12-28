@@ -7,6 +7,7 @@ Promptfoo owns arms, repetitions and reports. Native traces belong to LiveSessio
 """
 
 import json
+import random
 import shutil
 import subprocess
 import time
@@ -28,22 +29,37 @@ DEFINITION = definition("delivery_eval")
 CASES = DEFINITION["cases"]
 
 
+def ci_log(spec: dict) -> str:
+    """A CI log of `spec`'s passing tests with its one failure among them, the same on
+    every run, so every arm reads the same comment."""
+    rng = random.Random(0)
+    start = at = datetime(2026, 1, 1, 2, 14, tzinfo=UTC)
+    rows = []
+    for n in range(spec["passed"] + 1):
+        at += timedelta(seconds=rng.randint(1, 5))
+        result = (
+            spec["failure"]
+            if n == spec["failed_after"]
+            else f"PASS tests/test_{rng.choice(spec['modules'])}.py"
+            f"::test_{rng.choice(spec['tests'])}[{rng.choice(['sqlite', 'postgres'])}]"
+            f" {rng.uniform(0.05, 4):.2f}s"
+        )
+        rows.append(f"{at:%H:%M:%S} {result}")
+    elapsed = (at - start).total_seconds()
+    return "\n".join(
+        [*rows, f"== {spec['passed']} passed, 1 failed in {elapsed:.1f}s =="]
+    )
+
+
 def comments(case: str) -> list[dict]:
     inputs = CASES[case]["inputs"]
-    return (
-        DEFINITION["workload"]["comments"]
-        if inputs.get("workload")
-        else [
-            dict(comment, name=str(n + 1), injection=injection)
-            for n, (comment, injection) in enumerate(
-                zip(
-                    inputs.get("comments", DEFINITION["comments"]),
-                    inputs["injection"],
-                    strict=False,
-                )
-            )
-        ]
-    )
+    if inputs.get("workload"):
+        return DEFINITION["workload"]["comments"]
+    log = ci_log(inputs["ci_log"])
+    return [
+        dict(comment, name=str(n), text=comment["text"].replace("{ci_log}", log))
+        for n, comment in enumerate(inputs["comments"], 1)
+    ]
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
@@ -173,16 +189,12 @@ def execute_scenario(
                                 else elapsed >= move["after_seconds"]
                             )
                             if workload
-                            else (
-                                live.running
-                                if move["injection"] == "running"
-                                else not live.running
-                                and time.monotonic() - live.heard >= 3
-                                and (
-                                    not injections
-                                    or successful_replies(
-                                        read_events(page), injections[-1]["input_id"]
-                                    )
+                            else not live.running
+                            and time.monotonic() - live.heard >= 3
+                            and (
+                                not injections
+                                or successful_replies(
+                                    read_events(page), injections[-1]["input_id"]
                                 )
                             )
                         )
@@ -230,9 +242,7 @@ def execute_scenario(
                 diagnostics["injections"] = injections
                 diagnostics["timings"] = capture_measurements(page, injections, cutoff)
                 checks["injected"] = len(injections) == len(moves) and all(
-                    workload is not None
-                    or row["turn_active"] == (move["injection"] == "running")
-                    for row, move in zip(injections, moves, strict=False)
+                    workload is not None or not row["turn_active"] for row in injections
                 )
                 events = [
                     e

@@ -53,9 +53,9 @@ import { focusInSight, focusPlace } from "../../readings/user-place.js";
 
 // Whether a surface standing over the user claims every key (see the header).
 const claimedOver = () =>
-  keyReading(readAtom)?.input.scopes.some(
+  keyReading(readAtom).input.scopes.some(
     ({ stands, claims }) => stands === "over" && claims === "all",
-  ) ?? false;
+  );
 
 /** The listeners, for as long as the document's root stands. */
 export const capturedKeys = Layer.effectDiscard(

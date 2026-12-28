@@ -79,7 +79,9 @@ import {
   under,
   upFrom,
   closestAcross,
+  nativeLayerHolding,
 } from "../lib/shadow-tree.js";
+import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
@@ -126,7 +128,7 @@ import {
 import { scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
-import { scrollersOf } from "./scroll-containers.js";
+import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
 
 
@@ -486,12 +488,28 @@ export function sectionsInView() {
   ];
 }
 
-// Stay beside the control the user let go of while it is visible. Otherwise
-// resume where they read, so Tab after `g g` carries on from the top.
+// Where the user is once a box in the popover or modal dialog holding `from` has scrolled
+// it out of sight: the first thing to start in that box's view, so Tab goes on to a control
+// they see, but nothing Space or Enter would press. The box itself where it shows none.
+function shownInLayer(from         ) {
+  const layer = seenAtRest(from) ? null : nativeLayerHolding(from);
+  const box =
+    layer && [...scrollChainOf(from)].find((at) => under(at, layer) && seenAtRest(at));
+  const lands = (at         ) =>
+    at.getBoundingClientRect().top >= shownBox(box ).top &&
+    seenAtRest(at) &&
+    !closestAcross(at, `${DIRECT_PRESSES}, summary`) &&
+    !stuckBox(at, box);
+  return box && ([...box.querySelectorAll("*")].find(lands) ?? box);
+}
+
+// Stay beside the control the user let go of while it is visible, and in the layer they
+// opened while that shows. Otherwise resume where they read, so Tab after `g g` carries
+// on from the top.
 export function landingPlace(from                 = null) {
   if (from && from !== document.body && !inChrome(from)) {
     const region = readingRegionFor(from) ?? null;
-    const shown = readingBlock(region, blockAt(from) ?? from);
+    const shown = shownInLayer(from) ?? readingBlock(region, blockAt(from) ?? from);
     if (shown) return shown;
     // A widget holding no text block, such as an ask's options, is its own landing.
     if (!holdsWords(from) && seenAtRest(from)) return from;

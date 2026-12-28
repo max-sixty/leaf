@@ -33,7 +33,7 @@ import { actionPress } from "../lib/controls.js";
 import { restArming } from "../lib/rest-arming.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PRESS } from "../lib/keys.js";
 import {
   KeySequence,
@@ -357,12 +357,12 @@ export const CompositionFrame = Html.component({
     const enters = h.reads.onFrame["text.enter"]?.[0];
     const corner = enters === undefined ? props.hint : spell(enters);
     return h.el("leaf-composition-field").children(
-      KeyScopeHere(h, {
+      KeyScopeRows(h, {
         key: "keys:box",
         props: { scope: box },
         onEmit: { Pressed: ({ command }) => FrameMessage.PressedKey({ command }) },
       }),
-      KeyScopeHere(h, {
+      KeyScopeRows(h, {
         key: "keys:frame",
         props: { scope: frame },
         onEmit: {
@@ -373,7 +373,7 @@ export const CompositionFrame = Html.component({
         },
       }),
       mic
-        ? KeyScopeHere(h, {
+        ? KeyScopeRows(h, {
             key: "keys:mic",
             props: { scope: mic },
             onEmit: { Pressed: () => FrameMessage.PressedDictate() },

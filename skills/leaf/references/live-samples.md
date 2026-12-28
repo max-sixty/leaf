@@ -49,8 +49,9 @@ answers inside.
 
 - **The template holds the sample page's content and `<style>`, and nothing outside it
   is drawn in the frame.** Leaf drops anything beside the template inside `<lf-sample>`,
-  without a finding, so labels, instructions and your own controls go outside the
-  sample.
+  without a finding, so instructions and your own controls go outside the sample. What
+  names a part of the sample, such as a row's heading, goes in the template beside that
+  part.
 - **Page-wide settings go on the template**: `class="layout-workspace"` for a Layout
   other than the column, or `data-annotations="page"`. On `<lf-sample>` they do nothing.
 - **Keep the sample in view with what you tell the user to do in it.** With `window`

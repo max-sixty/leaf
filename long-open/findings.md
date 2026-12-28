@@ -1,7 +1,63 @@
 # What a page keeps while it stays open
 
-Measured on 28 December 2026 on `main` at 9ba6126, in Chromium on a Linux cloud machine.
-The runs are still going; the table holds those that have finished.
+Measured on 28 December 2026 on `main` at 9ba6126, in Chromium 161 on a Linux cloud
+machine. Every widget in the brief is through its acts.
+
+## What was found
+
+Almost every widget lets go. Listeners, observers, fibers and nodes
+stop growing after the first few acts, and what the heap still gains an act is V8's
+compiled code: snapshots of the acts that grew most, 60 acts apart, show no more objects
+of any kind. A day of 300 acts costs each widget 0 to 2 MB beyond what the page keeps
+anyway. These are the exceptions.
+
+1. **A screenshot pair kept every image it had ever shown.** `lf-shot` held each decoded
+   capture in a map nothing emptied. With a new 2.5 MB PNG in each save, the tab grew by
+   5.4 MB a save and didn't stop: 238 MB at the start, 501 MB after 48 saves. That is about
+   twice the file, so 300 retakes of a 200 KB screenshot would keep about 120 MB (worked
+   out, not run). Mended on this branch: the same 48 saves level off at 405 MB, where the
+   browser's own image store stops.
+2. **A rendered document taken off the page stays in memory.** Each time a save drops an
+   `lf-text-document` with a preview, 36 nodes and 80 kB stay, 24 MB over a day. The
+   runtime holds it: `queried` in `browser/runtime/dom/reach.ts` is a `Map` of the elements
+   that container queries ask about, and an element leaves it when its size observer
+   reports it gone. The document's Source tab is shut, so it has no size to lose, and the
+   observer never reports. Making `queried` a `WeakMap`, a change of one line since nothing
+   walks it, ended the growth: 370 nodes after 20 removals and after 60. Not on this
+   branch, since the runtime is another session's.
+3. **Each save keeps three more copies of every `<video>` or `<audio>` on the page.** No
+   widget is needed. `motion-playground`, with four videos, gained 2,306 nodes a save, and
+   a plain page with one gained 487 and 0.37 MB, about 110 MB over 300 saves. Chromium
+   never collects a media element that stands in the tree of a document with no window,
+   once that document is dropped; a page without Leaf shows the same. The runtime makes
+   such documents for each save in `authoredDocument` (`features/version.ts`) and
+   `paintedSource` (`features/version-comparison.ts`). A plain page shows that taking the
+   `<body>` out of the document, before or after the video goes in, lets it be collected.
+   So the smallest change is for `paintedSource` to take its body out of the document once
+   it is painted, and for `Versions` to do so to the last revision's as it shows the next,
+   about seven lines. Tried on a plain page with one video, it held the page at 777 nodes
+   after 20 saves and after 50, where today's reached 24,944. It isn't finished: two
+   lookups in `version-comparison.ts` ask that document for an element by id and would have
+   to ask the body instead.
+4. **A thread keeps eight atoms after it is resolved and shut.** Snapshots 40 threads
+   apart put its objects at about 18 kB, the thread's own record included, so 5 MB for a
+   day of 300. The table shows more, 52 kB, but most of the rest is compiled code that the
+   browser lets go of later: the heap stood at 36.7 MB after 200 threads and 36.9 MB
+   after 400. The atoms belong
+   to the runtime (`Atom.keepAlive` families by thread, such as the reply's session and
+   its folds), and no widget adds to them. Smallest change: let a family by thread go
+   idle once its thread is shut and holds no draft. Untried.
+5. **The two lists of the agent's work draw a row for every task that has ended.** A
+   resolved thread is one, so `lf-agent-work` gained 15 nodes, 7 listeners, 3 fibers and
+   29 kB a thread, 8.6 MB for 300 finished in a day, and `lf-work-plan` 14 nodes and 5 kB.
+   Every one is on the page: detached nodes stay at 247. The rows are the content, shut
+   under "Earlier results", so they are left. Drawing them only once the fold opens would
+   end the growth, but find-in-page would no longer reach them, which is a choice for the
+   maintainer.
+
+A page left alone for 24 hours of its own clock kept nothing: with no widget the heap went
+from 15.8 to 17.6 MB, all but 0.1 MB of it in the first 12 hours, and with three
+`lf-metric` ages from 16.8 to 18.3 MB.
 
 ## How it was measured
 
@@ -11,126 +67,245 @@ page was opened, left to settle and read through DevTools after repeated forced
 collections. One act was then repeated 200 times, each finished before the next, with
 readings at 10, 50, 100 and 200.
 
-- **Heap** is `Runtime.getHeapUsage`'s `usedSize`. The first readings are left out of the
-  growth, since a page's first few acts load modules and compile code.
+- **Heap** is `Runtime.getHeapUsage`'s `usedSize`, which leaves out images.
 - **Listeners and nodes** are `Memory.getDOMCounters`, whose node count includes detached
   ones. **Fibers** are counted with `Runtime.queryObjects` on Effect's fiber prototype,
-  as `ResizeObserver`, `MutationObserver`, `IntersectionObserver` and `AbortController`
-  were on theirs.
+  and `ResizeObserver`, `MutationObserver`, `IntersectionObserver` and `AbortController`
+  on theirs. None of those four grew on any page.
 - **Its own** is the growth from 100 to 200 less what the same act keeps on the page with
-  no widget. **A day** is that for 300 acts.
+  no widget. **A day** is that for 300 acts. A few are below zero, since a collection
+  frees compiled code between readings.
 - Effect's query cache keeps an answer nothing uses for five minutes, and 200 acts take
-  one to two, so an answer in it reads as growth here. Where that is the holder, the run
-  was repeated with the page's clock moved on ten minutes, and the row says so.
+  one to two, so an answer in it reads as growth here.
+- A thread was started and answered through the server and resolved the same way, and
+  opened and shut in the panel by pressing.
 
-| On the page | Act | Heap at 0 → 200 (MB) | kB an act, 50–100 | kB an act, 100–200 | Its own (kB) | Listeners / nodes / fibers an act | A day (MB) | What holds it |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `activity` | save beside it | 16.5 → 19.7 | 4.5 | 5.0 | +1.4 | 0 / 0 / 0 | +0.4 |  |
-| `board` | save beside it | 17.2 → 20.0 | 1.5 | 4.7 | +1.0 | 0 / 0 / 0 | +0.3 |  |
-| `chart` | save beside it | 18.1 → 20.9 | 2.8 | 4.5 | +0.9 | 0 / 0 / 0 | +0.3 |  |
-| `code` | save beside it | 18.2 → 21.0 | 3.3 | 3.8 | +0.1 | 0 / 0 / 0 | +0.0 |  |
-| `deck` | save beside it | 19.2 → 22.2 | 2.4 | 4.8 | +1.2 | 0 / 0 / 0 | +0.3 |  |
-| `diagram` | save beside it | 17.3 → 20.3 | 3.7 | 5.2 | +1.5 | 0 / 0 / 0 | +0.5 |  |
-| `dial` | save beside it | 16.4 → 19.6 | 3.0 | 5.3 | +1.6 | 0 / 0 / 0 | +0.5 |  |
-| `draft` | save beside it | 16.5 → 19.8 | 3.2 | 5.0 | +1.3 | 0 / 0 / 0 | +0.4 |  |
-| `alert-review` (page) | save beside it | 25.7 → 29.3 | 3.2 | 4.7 | +1.1 | 0 / 0 / 0 | +0.3 |  |
-| `catch-up` (page) | save beside it | 24.9 → 28.2 | 3.2 | 5.3 | +1.7 | 0 / 0 / 0 | +0.5 |  |
-| `code-comparison` (page) | save beside it | 23.1 → 26.4 | 2.8 | 5.1 | +1.5 | 0 / 0 / 0 | +0.4 |  |
-| `deploy-config` (page) | save beside it | 21.1 → 24.3 | 3.3 | 4.5 | +0.9 | 0 / 0 / 0 | +0.3 |  |
-| `edit-a-draft` (page) | save beside it | 23.0 → 26.5 | 4.1 | 4.7 | +1.1 | 0 / 0 / 0 | +0.3 |  |
-| `heat-loss` (page) | save beside it | 20.1 → 23.4 | 1.9 | 4.8 | +1.2 | 0 / 0 / 0 | +0.4 |  |
-| `ideas-to-implement` (page) | save beside it | 17.8 → 21.2 | 2.4 | 4.9 | +1.2 | 0 / 0 / 0 | +0.4 |  |
-| `incident-report` (page) | save beside it | 20.3 → 23.7 | 3.4 | 5.4 | +1.7 | 0 / 0 / 0 | +0.5 |  |
-| `live-progress` (page) | save beside it | 21.1 → 24.6 | 2.3 | 5.1 | +1.5 | 0 / 0 / 0 | +0.4 |  |
-| `lost-update` (page) | save beside it | 16.9 → 20.1 | 2.7 | 4.7 | +1.0 | 0 / 0 / 0 | +0.3 |  |
-| `motion-playground` (page) | save beside it | 18.2 → 22.3 | 6.1 | 9.0 | +5.3 | 0 / 2306 / -0.03 | +1.6 |  |
-| `motion` (page) | save beside it | 22.3 → 25.2 | 2.6 | 5.0 | +1.3 | 0 / 0 / 0 | +0.4 |  |
-| `orders-store` (page) | save beside it | 24.1 → 27.5 | 3.3 | 4.7 | +1.1 | 0 / 0 / 0 | +0.3 |  |
-| `pr-walkthrough` (page) | save beside it | 28.9 → 32.3 | 1.7 | 6.3 | +2.6 | 0 / 0 / 0 | +0.8 |  |
-| `release-notes` (page) | save beside it | 21.4 → 24.5 | 2.9 | 4.8 | +1.2 | 0 / 0 / 0 | +0.4 |  |
-| `review-parts` (page) | save beside it | 24.6 → 27.9 | 2.5 | 5.1 | +1.5 | 0 / 0 / 0 | +0.4 |  |
-| `filter` | save beside it | 16.5 → 19.5 | 3.7 | 3.6 | -0.1 | 0 / 0 / 0 | -0.0 |  |
-| `gloss` | save beside it | 16.1 → 19.1 | 2.7 | 4.8 | +1.1 | 0 / 0 / 0 | +0.3 |  |
-| `group` | save beside it | 16.1 → 19.3 | 3.9 | 4.9 | +1.3 | 0 / 0 / 0 | +0.4 |  |
-| no widget | save beside it | 15.6 → 18.7 | 4.2 | 3.7 | — | 0 / 0 / 0 | — | Chromium's own store of scripts and its list of the page's requests; no object of Leaf's |
-| `options-settled` | save beside it | 16.7 → 19.7 | 2.2 | 4.5 | +0.8 | 0 / 0 / 0 | +0.2 |  |
-| `options` | save beside it | 17.8 → 21.1 | 2.4 | 4.7 | +1.1 | 0 / 0 / 0 | +0.3 |  |
-| `sample` | save beside it | 16.7 → 19.8 | 3.2 | 5.1 | +1.4 | 0 / 0 / 0 | +0.4 |  |
-| `shot` | save beside it | 17.1 → 20.0 | 2.4 | 4.6 | +0.9 | 0 / 0 / 0 | +0.3 |  |
-| `tabs-side` | save beside it | 19.3 → 22.6 | 3.6 | 5.0 | +1.4 | 0 / 0 / 0 | +0.4 |  |
-| `tabs` | save beside it | 16.6 → 19.6 | 3.6 | 4.6 | +0.9 | 0 / 0 / 0 | +0.3 |  |
-| `text-document` | save beside it | 17.9 → 21.2 | 3.1 | 5.8 | +2.1 | 0 / 0 / 0 | +0.6 |  |
-| `toc` | save beside it | 16.5 → 19.7 | 3.3 | 4.5 | +0.9 | 0 / 0 / 0 | +0.3 |  |
-| `activity` | save its own content | 16.5 → 19.6 | 4.7 | 4.4 | +0.6 | 0 / 0 / 0 | +0.2 |  |
-| `agent-work` | save its own content | 16.0 → 19.1 | 4.3 | 3.9 | +0.1 | 0 / 0 / 0 | +0.0 |  |
-| `board` | save its own content | 17.2 → 20.7 | 2.8 | 6.1 | +2.2 | 0 / 0 / 0 | +0.7 |  |
-| `call-diff` | save its own content | 44.3 → 48.0 | 3.5 | -2.0 | -5.9 | 0 / 0 / 0.03 | -1.8 |  |
-| `chart` | save its own content | 18.1 → 22.8 | 5.6 | 7.1 | +3.3 | 0 / 0.04 / 0 | +1.0 |  |
-| `code` | save its own content | 18.2 → 23.1 | 7.1 | 11.0 | +7.1 | 0 / 0 / 1 | +2.1 | Effect's query cache, one answer a save (`ColorCode`); all gone once the clock moved on ten minutes |
-| `deck` | save its own content | 18.9 → 22.4 | 3.9 | 5.0 | +1.2 | 0 / 0 / 0 | +0.4 |  |
-| `diagram` | save its own content | 17.3 → 21.9 | 4.0 | 6.8 | +2.9 | 0 / 0 / 0 | +0.9 |  |
-| `dial` | save its own content | 16.4 → 20.3 | 4.2 | 5.3 | +1.5 | 0 / 0 / 0 | +0.4 |  |
-| `diff` | save its own content | 19.6 → 24.3 | 4.9 | 7.6 | +3.8 | 0 / 0 / 0 | +1.1 |  |
-| `draft` | save its own content | 16.5 → 20.4 | 2.7 | 5.2 | +1.4 | 0 / 0 / 0 | +0.4 |  |
-| `file-editor` | save its own content | 19.8 → 22.7 | 3.3 | 5.0 | +1.2 | 0 / 0 / 0 | +0.4 |  |
-| `file-tree` | save its own content | 17.2 → 20.9 | 4.5 | 6.1 | +2.2 | 0 / 0 / 0 | +0.7 |  |
-| `filter` | save its own content | 16.5 → 20.1 | 4.7 | 4.0 | +0.2 | 0 / 0 / 0 | +0.1 |  |
-| `gloss` | save its own content | 16.1 → 19.5 | 3.0 | 5.4 | +1.5 | 0 / 0 / 0 | +0.5 |  |
-| `group` | save its own content | 16.1 → 19.7 | 3.2 | 5.7 | +1.8 | 0 / 0 / 0 | +0.6 |  |
-| `inbox` | save its own content | 17.1 → 20.5 | 2.7 | 5.8 | +2.0 | 0 / 0 / 0 | +0.6 |  |
-| `metric` | save its own content | 16.7 → 19.9 | 4.1 | 5.3 | +1.4 | 0 / 0 / 0 | +0.4 |  |
-| `motion` | save its own content | 16.3 → 19.7 | 3.7 | 4.5 | +0.7 | 0 / 0 / 0 | +0.2 |  |
-| `my-work` | save its own content | 17.9 → 21.7 | 2.6 | 6.3 | +2.5 | 0 / 0 / 0 | +0.7 |  |
-| no widget | save its own content | 15.6 → 18.7 | 3.0 | 3.8 | — | 0 / 0 / 0 | — | the same |
-| `options-settled` | save its own content | 16.7 → 20.4 | 3.9 | 5.6 | +1.8 | 0 / 0 / 0 | +0.5 |  |
-| `options` | save its own content | 17.8 → 21.5 | 2.1 | 5.5 | +1.6 | 0 / 0 / 0 | +0.5 |  |
-| `prose-diff` | save its own content | 16.5 → 20.1 | 3.4 | 5.3 | +1.5 | 0 / 0 / 0 | +0.4 |  |
-| `sample` | save its own content | 16.7 → 20.3 | 3.6 | 5.4 | +1.6 | 0 / 0 / 0 | +0.5 |  |
-| `shot` | save its own content | 17.1 → 20.7 | 3.5 | 5.0 | +1.1 | 0 / 0 / 0 | +0.3 |  |
-| `table` | save its own content | 17.5 → 21.4 | 2.6 | 6.4 | +2.5 | 0 / 0 / 0 | +0.8 |  |
-| `tabs-side` | save its own content | 19.5 → 23.2 | 3.9 | 6.2 | +2.3 | 0 / 0 / 0 | +0.7 |  |
-| `tabs` | save its own content | 16.6 → 20.0 | 3.9 | 5.1 | +1.2 | 0 / 0 / 0 | +0.4 |  |
-| `text-document` | save its own content | 17.9 → 22.4 | 3.4 | 7.4 | +3.6 | 0 / 0 / 0 | +1.1 |  |
-| `timeline` | save its own content | 16.6 → 20.6 | 3.0 | 6.0 | +2.1 | 0 / 0 / 0 | +0.6 |  |
-| `toc` | save its own content | 16.5 → 19.8 | 2.9 | 4.5 | +0.6 | 0 / 0 / 0 | +0.2 |  |
-| `trace-compare` | save its own content | 18.4 → 22.1 | 4.6 | 5.5 | +1.7 | 0 / 0 / 0 | +0.5 |  |
-| `trace` | save its own content | 17.1 → 21.1 | 3.5 | 6.2 | +2.4 | 0 / 0 / 0 | +0.7 |  |
-| `work-plan` | save its own content | 16.0 → 19.2 | 3.2 | 5.5 | +1.7 | 0 / 0 / 0 | +0.5 |  |
-| `worktree-diffs` | save its own content | 20.7 → 25.5 | 4.2 | 8.0 | +4.2 | 0 / 0 / 0 | +1.3 |  |
-| `call-diff` | its data changes | 44.1 → 46.7 | -11.4 | 3.9 | +0.3 | 0 / 0 / 0 | +0.1 |  |
-| `diff` | its data changes | 19.5 → 22.1 | 2.8 | 4.0 | +0.4 | 0 / 0 / 0 | +0.1 |  |
-| `file-editor` | its data changes | 19.8 → 21.8 | 2.3 | 3.8 | +0.1 | 0 / 0 / 0 | +0.0 |  |
-| `file-tree` | its data changes | 17.2 → 19.0 | 2.0 | 3.2 | -0.5 | 0 / 0 / 0 | -0.1 |  |
-| `metric` | its data changes | 16.7 → 17.9 | 0.9 | 2.8 | -0.9 | 0 / 0 / 0 | -0.3 |  |
-| `prose-diff` | its data changes | 16.5 → 18.4 | 1.5 | 3.4 | -0.2 | 0 / 0 / 0 | -0.1 |  |
-| `text-document` | its data changes | 18.0 → 20.3 | 1.2 | 4.2 | +0.5 | 0 / 0 / 0 | +0.2 |  |
-| `trace-compare` | its data changes | 18.2 → 20.2 | 1.8 | 4.6 | +1.0 | 0 / 0 / 0 | +0.3 |  |
-| `trace` | its data changes | 17.1 → 19.6 | 2.6 | 5.3 | +1.7 | 0 / 0 / 0 | +0.5 |  |
-| `activity` | open and shut | 16.5 → 22.2 | 5.1 | 8.0 | +6.9 | 0 / 0 / 0 | +2.1 |  |
-| `board` | open and shut | 17.2 → 21.5 | 3.7 | 5.7 | +4.6 | 0 / 0 / 0 | +1.4 |  |
-| `call-diff` | open and shut | 44.2 → 50.1 | 3.9 | -1.6 | -2.7 | 0 / 0 / 0 | -0.8 |  |
-| `chart` | open and shut | 18.1 → 19.7 | 2.1 | 3.0 | +1.9 | 0 / 0 / 0 | +0.6 |  |
-| `code` | open and shut | 18.2 → 23.6 | 4.0 | 6.0 | +4.9 | 0 / 0 / 0 | +1.5 |  |
-| `deck` | open and shut | 19.1 → 24.9 | 6.9 | 5.6 | +4.5 | 0 / 0 / 0 | +1.4 |  |
-| `dial` | open and shut | 16.4 → 21.7 | 1.3 | 6.8 | +5.7 | 0 / 0 / 0 | +1.7 |  |
-| `diff` | open and shut | 19.6 → 24.3 | 4.6 | 5.3 | +4.2 | 0 / 0 / 0 | +1.2 |  |
-| `draft` | open and shut | 16.5 → 24.1 | 1.2 | 6.7 | +5.6 | 0 / 0 / 0 | +1.7 |  |
-| `file-editor` | open and shut | 19.8 → 24.7 | 3.5 | 5.3 | +4.2 | 0 / 0 / 0 | +1.3 |  |
-| `file-tree` | open and shut | 17.2 → 21.4 | 3.4 | 5.4 | +4.3 | 0 / 0 / 0 | +1.3 |  |
-| `filter` | open and shut | 16.5 → 20.5 | 3.4 | 5.2 | +4.1 | 0 / 0 / 0 | +1.2 |  |
-| `gloss` | open and shut | 16.1 → 18.9 | 2.0 | 3.6 | +2.5 | 0 / 0 / 0 | +0.8 |  |
-| `my-work` | open and shut | 18.1 → 24.2 | 4.2 | 7.2 | +6.1 | 0 / 0 / 0 | +1.8 |  |
-| no widget | open and shut | 15.6 → 17.4 | 1.1 | 1.1 | — | 0 / 0 / 0 | — | nothing |
-| `options-settled` | open and shut | 16.7 → 21.9 | 5.2 | 6.6 | +5.5 | 0 / 0 / 0 | +1.7 |  |
-| `shot` | open and shut | 17.1 → 21.6 | 2.5 | 5.0 | +3.9 | 0 / 0 / 0 | +1.2 |  |
-| `tabs-side` | open and shut | 19.2 → 25.4 | 3.9 | 8.0 | +6.9 | 0 / 0 / 0 | +2.1 |  |
-| `tabs` | open and shut | 16.6 → 22.6 | 4.1 | 6.0 | +4.9 | 0 / 0 / 0 | +1.5 | nothing: a heap snapshot after 100 more holds no new object, so this is V8's own bookkeeping |
-| `text-document` | open and shut | 17.9 → 24.6 | 3.4 | 5.9 | +4.8 | 0 / 0 / 0 | +1.4 |  |
-| `timeline` | open and shut | 16.6 → 22.1 | 3.3 | 5.9 | +4.8 | 0 / 0 / 0 | +1.4 |  |
-| `toc` | open and shut | 16.5 → 22.6 | 2.2 | 6.3 | +5.2 | 0 / 0 / 0 | +1.6 |  |
-| `trace-compare` | open and shut | 18.2 → 23.6 | 1.8 | 6.5 | +5.4 | 0 / 0 / 0 | +1.6 |  |
-| `trace` | open and shut | 17.1 → 22.7 | 2.8 | 6.6 | +5.5 | 0 / 0 / 0 | +1.6 |  |
-| `worktree-diffs` | open and shut | 20.7 → 24.9 | 3.5 | 6.6 | +5.5 | 0 / 0 / 0 | +1.7 |  |
-| `diff` | thread opened, answered, resolved | 19.6 → 39.6 | 39.3 | 49.7 | -2.0 | 0 / 0 / 0 | -0.6 |  |
-| no widget | thread opened, answered, resolved | 15.6 → 36.1 | 36.6 | 51.7 | — | 0 / 0 / 0 | — |  |
-| `tabs` | thread opened, answered, resolved | 16.6 → 36.6 | 37.5 | 51.9 | +0.2 | 0 / 0 / 0 | +0.1 |  |
+**Not measured.** `lf-fleet` and `lf-playground`, by the brief, though pages that hold a
+playground were saved. Opening: the widgets with nothing to open (`options`, `sample`,
+`group`, `diagram`, `metric`, `prose-diff`, `table`, `agent-work`, `work-plan`). The
+feature gallery, where one save takes 8 seconds. `lf-call-diff` was opened and saved with
+the whole Worktrunk patch and taken through the other acts with one file of it.
+
+Names with a hyphen that aren't tags are cases: `options-settled`, `tabs-side`,
+`text-source` (a document's code listing), and `hidden-options` (a choice in a shut
+`<details>`). The last two were added to check fault 2, and only saved.
+
+## The readings
+
+| On the page                       | Act                               | Heap at 0 → 200 (MB) | kB an act, 50–100 | kB an act, 100–200 | Its own (kB) | Listeners / nodes / fibers an act | A day (MB) | What holds it                                                                                        |
+| --------------------------------- | --------------------------------- | -------------------- | ----------------- | ------------------ | ------------ | --------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| `activity`                        | save beside it                    | 16.5 → 19.7          | 4.5               | 5.0                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `agent-work`                      | save beside it                    | 16.0 → 19.2          | 3.0               | 5.6                | +1.9         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `board`                           | save beside it                    | 17.2 → 20.0          | 1.5               | 4.7                | +1.0         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `call-diff`                       | save beside it                    | 20.2 → 23.0          | 3.0               | 3.6                | -0.1         | 0 / 0 / 0                         | -0.0       | —                                                                                                    |
+| `chart`                           | save beside it                    | 18.1 → 20.9          | 2.8               | 4.5                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `code`                            | save beside it                    | 18.2 → 21.0          | 3.3               | 3.8                | +0.1         | 0 / 0 / 0                         | +0.0       | —                                                                                                    |
+| `deck`                            | save beside it                    | 19.2 → 22.2          | 2.4               | 4.8                | +1.2         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `diagram`                         | save beside it                    | 17.3 → 20.3          | 3.7               | 5.2                | +1.5         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `dial`                            | save beside it                    | 16.4 → 19.6          | 3.0               | 5.3                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `diff`                            | save beside it                    | 19.6 → 22.5          | 3.9               | 4.6                | +1.0         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `draft`                           | save beside it                    | 16.5 → 19.8          | 3.2               | 5.0                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `alert-review` (page)             | save beside it                    | 25.7 → 29.3          | 3.2               | 4.7                | +1.1         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `catch-up` (page)                 | save beside it                    | 24.9 → 28.2          | 3.2               | 5.3                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `code-comparison` (page)          | save beside it                    | 23.1 → 26.4          | 2.8               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `deploy-config` (page)            | save beside it                    | 21.1 → 24.3          | 3.3               | 4.5                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `diff-thread-gallery` (page)      | save beside it                    | 39.9 → 42.8          | 4.3               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `edit-a-draft` (page)             | save beside it                    | 23.0 → 26.5          | 4.1               | 4.7                | +1.1         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `file-editor` (page)              | save beside it                    | 23.9 → 27.2          | 2.4               | 5.4                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `file-tree` (page)                | save beside it                    | 23.7 → 26.7          | 2.9               | 4.6                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `heat-loss` (page)                | save beside it                    | 20.1 → 23.4          | 1.9               | 4.8                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `ideas-to-implement` (page)       | save beside it                    | 17.8 → 21.2          | 2.4               | 4.9                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `inbox` (page)                    | save beside it                    | 17.3 → 20.6          | 4.7               | 4.9                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `incident-report` (page)          | save beside it                    | 20.3 → 23.7          | 3.4               | 5.4                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `live-progress` (page)            | save beside it                    | 21.1 → 24.6          | 2.3               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `lost-update` (page)              | save beside it                    | 16.9 → 20.1          | 2.7               | 4.7                | +1.0         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `motion-playground` (page)        | save beside it                    | 18.2 → 22.3          | 6.1               | 9.0                | +5.3         | 0 / 2306 / -0.03                  | +1.6       | Chromium, for the copies the runtime makes of `<video>` (fault 3)                                    |
+| `motion` (page)                   | save beside it                    | 22.3 → 25.2          | 2.6               | 5.0                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `orders-store` (page)             | save beside it                    | 24.1 → 27.5          | 3.3               | 4.7                | +1.1         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `payment-retry` (page)            | save beside it                    | 31.0 → 34.8          | 0.6               | 5.7                | +2.0         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `playwright-trace-gallery` (page) | save beside it                    | 17.3 → 20.3          | 3.3               | 4.4                | +0.7         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `pr-walkthrough` (page)           | save beside it                    | 28.9 → 32.3          | 1.7               | 6.3                | +2.6         | 0 / 0 / 0                         | +0.8       | —                                                                                                    |
+| `prose-diff` (page)               | save beside it                    | 18.8 → 21.9          | 3.1               | 4.9                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `release-notes` (page)            | save beside it                    | 21.4 → 24.5          | 2.9               | 4.8                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `review-a-fix` (page)             | save beside it                    | 24.6 → 27.8          | 2.1               | 4.6                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `review-a-plan` (page)            | save beside it                    | 18.4 → 22.2          | 3.0               | 6.1                | +2.4         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| `review-parts` (page)             | save beside it                    | 24.6 → 27.9          | 2.5               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `rust-sort` (page)                | save beside it                    | 22.3 → 25.2          | 3.0               | -1.0               | -4.6         | 0 / 0 / 0                         | -1.4       | —                                                                                                    |
+| `ship-review` (page)              | save beside it                    | 19.6 → 23.4          | 3.4               | 5.2                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `table` (page)                    | save beside it                    | 17.6 → 20.9          | 2.9               | 4.5                | +0.8         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `timeline-clock` (page)           | save beside it                    | 16.7 → 19.7          | 2.2               | 4.9                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `triage-board` (page)             | save beside it                    | 18.5 → 21.6          | 2.1               | 5.0                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `work-review` (page)              | save beside it                    | 22.1 → 25.6          | 5.8               | 5.7                | +2.0         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `worktree-diffs` (page)           | save beside it                    | 27.9 → 30.9          | 3.2               | 4.5                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `file-editor`                     | save beside it                    | 19.7 → 22.7          | 3.1               | 5.3                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `file-tree`                       | save beside it                    | 17.2 → 20.2          | 3.8               | 4.9                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `filter`                          | save beside it                    | 16.5 → 19.5          | 3.7               | 3.6                | -0.1         | 0 / 0 / 0                         | -0.0       | —                                                                                                    |
+| `gloss`                           | save beside it                    | 16.1 → 19.1          | 2.7               | 4.8                | +1.1         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `group`                           | save beside it                    | 16.1 → 19.3          | 3.9               | 4.9                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `inbox`                           | save beside it                    | 17.1 → 20.4          | 1.3               | 5.2                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `metric`                          | save beside it                    | 16.7 → 19.7          | 3.8               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `motion`                          | save beside it                    | 16.3 → 19.3          | 3.0               | 4.9                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `my-work`                         | save beside it                    | 18.0 → 21.4          | 2.9               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| no widget                         | save beside it                    | 15.6 → 18.7          | 4.2               | 3.7                | —            | 0 / 0 / 0                         | —          | compiled code and Chromium's list of requests; no object of Leaf's                                   |
+| `options-settled`                 | save beside it                    | 16.7 → 19.7          | 2.2               | 4.5                | +0.8         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `options`                         | save beside it                    | 17.8 → 21.1          | 2.4               | 4.7                | +1.1         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `prose-diff`                      | save beside it                    | 16.5 → 19.5          | 4.5               | 4.5                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `sample`                          | save beside it                    | 16.7 → 19.8          | 3.2               | 5.1                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `shot`                            | save beside it                    | 17.1 → 20.0          | 2.4               | 4.6                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `table`                           | save beside it                    | 17.6 → 20.9          | 2.2               | 5.7                | +2.0         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `tabs-side`                       | save beside it                    | 19.3 → 22.6          | 3.6               | 5.0                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `tabs`                            | save beside it                    | 16.6 → 19.6          | 3.6               | 4.6                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `text-document`                   | save beside it                    | 17.9 → 21.2          | 3.1               | 5.8                | +2.1         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `timeline`                        | save beside it                    | 16.6 → 19.7          | 3.3               | 5.0                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `toc`                             | save beside it                    | 16.5 → 19.7          | 3.3               | 4.5                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `trace-compare`                   | save beside it                    | 18.2 → 21.2          | 4.0               | 5.0                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `trace`                           | save beside it                    | 17.1 → 20.2          | 3.6               | 5.1                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `work-plan`                       | save beside it                    | 16.0 → 19.1          | 3.2               | 5.2                | +1.5         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `worktree-diffs`                  | save beside it                    | 20.9 → 23.6          | 2.3               | 3.4                | -0.2         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| `activity`                        | save its own content              | 16.5 → 19.6          | 4.7               | 4.4                | +0.6         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `agent-work`                      | save its own content              | 16.0 → 19.1          | 4.3               | 3.9                | +0.1         | 0 / 0 / 0                         | +0.0       | —                                                                                                    |
+| `board`                           | save its own content              | 17.2 → 20.7          | 2.8               | 6.1                | +2.2         | 0 / 0 / 0                         | +0.7       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `call-diff`                       | save its own content              | 44.3 → 48.0          | 3.5               | -2.0               | -5.9         | 0 / 0 / 0.03                      | -1.8       | —                                                                                                    |
+| `chart`                           | save its own content              | 18.1 → 22.8          | 5.6               | 7.1                | +3.3         | 0 / 0.04 / 0                      | +1.0       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `code`                            | save its own content              | 18.2 → 23.1          | 7.1               | 11.0               | +7.1         | 0 / 0 / 1                         | +2.1       | Effect's query cache, one answer a save, gone ten minutes later on the page's clock                  |
+| `deck`                            | save its own content              | 18.9 → 22.4          | 3.9               | 5.0                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `diagram`                         | save its own content              | 17.3 → 21.9          | 4.0               | 6.8                | +2.9         | 0 / 0 / 0                         | +0.9       | —                                                                                                    |
+| `dial`                            | save its own content              | 16.4 → 20.3          | 4.2               | 5.3                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `diff`                            | save its own content              | 19.6 → 24.3          | 4.9               | 7.6                | +3.8         | 0 / 0 / 0                         | +1.1       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `draft`                           | save its own content              | 16.5 → 20.4          | 2.7               | 5.2                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `file-editor`                     | save its own content              | 19.8 → 22.7          | 3.3               | 5.0                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `file-tree`                       | save its own content              | 17.2 → 20.9          | 4.5               | 6.1                | +2.2         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| `filter`                          | save its own content              | 16.5 → 20.1          | 4.7               | 4.0                | +0.2         | 0 / 0 / 0                         | +0.1       | —                                                                                                    |
+| `gloss`                           | save its own content              | 16.1 → 19.5          | 3.0               | 5.4                | +1.5         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `group`                           | save its own content              | 16.1 → 19.7          | 3.2               | 5.7                | +1.8         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `inbox`                           | save its own content              | 17.1 → 20.5          | 2.7               | 5.8                | +2.0         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `metric`                          | save its own content              | 16.7 → 19.9          | 4.1               | 5.3                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `motion`                          | save its own content              | 16.3 → 19.7          | 3.7               | 4.5                | +0.7         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `my-work`                         | save its own content              | 17.9 → 21.7          | 2.6               | 6.3                | +2.5         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| no widget                         | save its own content              | 15.6 → 18.7          | 3.0               | 3.8                | —            | 0 / 0 / 0                         | —          | compiled code and Chromium's list of requests; no object of Leaf's                                   |
+| `options-settled`                 | save its own content              | 16.7 → 20.4          | 3.9               | 5.6                | +1.8         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `options`                         | save its own content              | 17.8 → 21.5          | 2.1               | 5.5                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `prose-diff`                      | save its own content              | 16.5 → 20.1          | 3.4               | 5.3                | +1.5         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `sample`                          | save its own content              | 16.7 → 20.3          | 3.6               | 5.4                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `shot`                            | save its own content              | 17.1 → 20.7          | 3.5               | 5.0                | +1.1         | 0 / 0 / 0                         | +0.3       | three images in rotation here; with a new image each save, fault 1 (mended)                          |
+| `table`                           | save its own content              | 17.5 → 21.4          | 2.6               | 6.4                | +2.5         | 0 / 0 / 0                         | +0.8       | —                                                                                                    |
+| `tabs-side`                       | save its own content              | 19.5 → 23.2          | 3.9               | 6.2                | +2.3         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| `tabs`                            | save its own content              | 16.6 → 20.0          | 3.9               | 5.1                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `text-document`                   | save its own content              | 17.9 → 22.4          | 3.4               | 7.4                | +3.6         | 0 / 0 / 0                         | +1.1       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `text-source`                     | save its own content              | 16.8 → 21.1          | 3.3               | 6.4                | +2.6         | 0 / 0 / 0                         | +0.8       | —                                                                                                    |
+| `timeline`                        | save its own content              | 16.6 → 20.6          | 3.0               | 6.0                | +2.1         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `toc`                             | save its own content              | 16.5 → 19.8          | 2.9               | 4.5                | +0.6         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `trace-compare`                   | save its own content              | 18.4 → 22.1          | 4.6               | 5.5                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `trace`                           | save its own content              | 17.1 → 21.1          | 3.5               | 6.2                | +2.4         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| `work-plan`                       | save its own content              | 16.0 → 19.2          | 3.2               | 5.5                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `worktree-diffs`                  | save its own content              | 20.7 → 25.5          | 4.2               | 8.0                | +4.2         | 0 / 0 / 0                         | +1.3       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `activity`                        | take away and put back (2 saves)  | 16.5 → 21.6          | 5.5               | 7.4                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `agent-work`                      | take away and put back (2 saves)  | 16.0 → 20.5          | 4.6               | 7.2                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `board`                           | take away and put back (2 saves)  | 17.2 → 22.1          | 3.1               | 8.1                | +2.1         | 0 / -0.02 / 0                     | +0.6       | —                                                                                                    |
+| `call-diff`                       | take away and put back (2 saves)  | 20.2 → 25.8          | 5.1               | 3.8                | -2.2         | 0 / 0 / 0                         | -0.7       | —                                                                                                    |
+| `chart`                           | take away and put back (2 saves)  | 18.1 → 24.0          | 5.1               | 8.7                | +2.7         | 0 / 0 / 0                         | +0.8       | —                                                                                                    |
+| `code`                            | take away and put back (2 saves)  | 18.2 → 22.9          | 4.9               | 7.8                | +1.8         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `deck`                            | take away and put back (2 saves)  | 19.2 → 25.5          | 2.4               | 9.5                | +3.5         | 0 / 0 / 0                         | +1.1       | —                                                                                                    |
+| `diagram`                         | take away and put back (2 saves)  | 17.3 → 23.1          | 4.0               | 9.3                | +3.3         | 0 / 0 / 0                         | +1.0       | —                                                                                                    |
+| `dial`                            | take away and put back (2 saves)  | 16.4 → 21.4          | 3.6               | 7.8                | +1.8         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `diff`                            | take away and put back (2 saves)  | 19.6 → 25.5          | 4.9               | 8.8                | +2.8         | 0 / 0 / 0                         | +0.8       | —                                                                                                    |
+| `draft`                           | take away and put back (2 saves)  | 16.5 → 21.6          | 2.6               | 8.0                | +2.0         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `file-editor`                     | take away and put back (2 saves)  | 19.8 → 25.9          | 5.5               | 8.8                | +2.8         | 0 / 0.84 / 0                      | +0.8       | not traced: under one node an act                                                                    |
+| `file-tree`                       | take away and put back (2 saves)  | 17.2 → 22.7          | 3.0               | 9.8                | +3.8         | 0 / 0 / 0                         | +1.1       | —                                                                                                    |
+| `filter`                          | take away and put back (2 saves)  | 16.5 → 21.4          | 3.6               | 7.8                | +1.8         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `gloss`                           | take away and put back (2 saves)  | 16.1 → 20.6          | 4.5               | 6.9                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `group`                           | take away and put back (2 saves)  | 16.1 → 20.7          | 3.7               | 7.4                | +1.4         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `hidden-options`                  | take away and put back (2 saves)  | 17.4 → 23.5          | 2.7               | 6.9                | +0.9         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `inbox`                           | take away and put back (2 saves)  | 17.1 → 21.9          | 2.1               | 9.3                | +3.3         | 0 / 0 / 0                         | +1.0       | —                                                                                                    |
+| `metric`                          | take away and put back (2 saves)  | 16.7 → 21.3          | 3.8               | 7.2                | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `motion`                          | take away and put back (2 saves)  | 16.3 → 21.0          | 5.0               | 6.8                | +0.8         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `my-work`                         | take away and put back (2 saves)  | 18.0 → 24.0          | 5.5               | 4.5                | -1.5         | 0 / 0 / 0                         | -0.5       | —                                                                                                    |
+| no widget                         | take away and put back (2 saves)  | 15.6 → 19.5          | 4.1               | 6.0                | —            | 0 / 0 / 0                         | —          | as above, by the same route                                                                          |
+| `options-settled`                 | take away and put back (2 saves)  | 16.7 → 22.0          | 2.7               | 7.7                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `options`                         | take away and put back (2 saves)  | 17.8 → 24.2          | 4.4               | 8.1                | +2.1         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `prose-diff`                      | take away and put back (2 saves)  | 16.5 → 21.1          | 5.9               | 6.7                | +0.7         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `sample`                          | take away and put back (2 saves)  | 16.7 → 21.3          | 3.8               | 7.3                | +1.3         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `shot`                            | take away and put back (2 saves)  | 17.1 → 22.4          | 4.2               | 8.2                | +2.2         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| `table`                           | take away and put back (2 saves)  | 17.5 → 23.4          | 4.9               | 7.5                | +1.5         | 0 / -0.28 / 0                     | +0.4       | —                                                                                                    |
+| `tabs-side`                       | take away and put back (2 saves)  | 19.3 → 26.0          | 5.6               | 9.8                | +3.8         | 0 / 0 / 0                         | +1.1       | —                                                                                                    |
+| `tabs`                            | take away and put back (2 saves)  | 16.6 → 21.7          | 3.2               | 8.3                | +2.3         | 0 / 0 / 0                         | +0.7       | —                                                                                                    |
+| `text-document`                   | take away and put back (2 saves)  | 17.9 → 39.4          | 80.5              | 86.3               | +80.3        | 0 / 36 / 0                        | +24.1      | the runtime's `queried` map (fault 2)                                                                |
+| `text-source`                     | take away and put back (2 saves)  | 16.8 → 22.1          | 3.9               | 8.0                | +2.0         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `timeline`                        | take away and put back (2 saves)  | 16.6 → 21.8          | 4.3               | 8.1                | +2.1         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `toc`                             | take away and put back (2 saves)  | 16.5 → 21.3          | 4.0               | 7.6                | +1.6         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `trace-compare`                   | take away and put back (2 saves)  | 18.2 → 24.2          | 6.2               | 9.4                | +3.4         | 0 / 0 / 0                         | +1.0       | —                                                                                                    |
+| `trace`                           | take away and put back (2 saves)  | 17.1 → 22.4          | 3.8               | 4.0                | -2.0         | 0 / 0 / 0                         | -0.6       | —                                                                                                    |
+| `work-plan`                       | take away and put back (2 saves)  | 16.0 → 20.4          | 5.2               | 6.8                | +0.8         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `worktree-diffs`                  | take away and put back (2 saves)  | 20.8 → 26.7          | 4.4               | 9.9                | +3.9         | 0 / 0 / 0                         | +1.2       | —                                                                                                    |
+| `call-diff`                       | its data changes                  | 44.1 → 46.7          | -11.4             | 3.9                | +0.3         | 0 / 0 / 0                         | +0.1       | —                                                                                                    |
+| `diff`                            | its data changes                  | 19.5 → 22.1          | 2.8               | 4.0                | +0.4         | 0 / 0 / 0                         | +0.1       | —                                                                                                    |
+| `file-editor`                     | its data changes                  | 19.8 → 21.8          | 2.3               | 3.8                | +0.1         | 0 / 0 / 0                         | +0.0       | —                                                                                                    |
+| `file-tree`                       | its data changes                  | 17.2 → 19.0          | 2.0               | 3.2                | -0.5         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| `metric`                          | its data changes                  | 16.7 → 17.9          | 0.9               | 2.8                | -0.9         | 0 / 0 / 0                         | -0.3       | —                                                                                                    |
+| `prose-diff`                      | its data changes                  | 16.5 → 18.4          | 1.5               | 3.4                | -0.2         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| `text-document`                   | its data changes                  | 18.0 → 20.3          | 1.2               | 4.2                | +0.5         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `trace-compare`                   | its data changes                  | 18.2 → 20.2          | 1.8               | 4.6                | +1.0         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `trace`                           | its data changes                  | 17.1 → 19.6          | 2.6               | 5.3                | +1.7         | 0 / 0 / 0                         | +0.5       | —                                                                                                    |
+| `activity`                        | open and shut                     | 16.5 → 22.2          | 5.1               | 8.0                | +6.9         | 0 / 0 / 0                         | +2.1       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `board`                           | open and shut                     | 17.2 → 21.5          | 3.7               | 5.7                | +4.6         | 0 / 0 / 0                         | +1.4       | —                                                                                                    |
+| `call-diff`                       | open and shut                     | 44.2 → 50.1          | 3.9               | -1.6               | -2.7         | 0 / 0 / 0                         | -0.8       | —                                                                                                    |
+| `chart`                           | open and shut                     | 18.1 → 19.7          | 2.1               | 3.0                | +1.9         | 0 / 0 / 0                         | +0.6       | —                                                                                                    |
+| `code`                            | open and shut                     | 18.2 → 23.6          | 4.0               | 6.0                | +4.9         | 0 / 0 / 0                         | +1.5       | —                                                                                                    |
+| `deck`                            | open and shut                     | 19.1 → 24.9          | 6.9               | 5.6                | +4.5         | 0 / 0 / 0                         | +1.4       | —                                                                                                    |
+| `dial`                            | open and shut                     | 16.4 → 21.7          | 1.3               | 6.8                | +5.7         | 0 / 0 / 0                         | +1.7       | —                                                                                                    |
+| `diff`                            | open and shut                     | 19.6 → 24.3          | 4.6               | 5.3                | +4.2         | 0 / 0 / 0                         | +1.2       | —                                                                                                    |
+| `draft`                           | open and shut                     | 16.5 → 24.1          | 1.2               | 6.7                | +5.6         | 0 / 0 / 0                         | +1.7       | —                                                                                                    |
+| `motion` (page)                   | open and shut                     | 22.2 → 27.0          | 5.0               | 5.1                | +4.0         | 0 / 0 / 0                         | +1.2       | —                                                                                                    |
+| `file-editor`                     | open and shut                     | 19.8 → 24.7          | 3.5               | 5.3                | +4.2         | 0 / 0 / 0                         | +1.3       | —                                                                                                    |
+| `file-tree`                       | open and shut                     | 17.2 → 21.4          | 3.4               | 5.4                | +4.3         | 0 / 0 / 0                         | +1.3       | —                                                                                                    |
+| `filter`                          | open and shut                     | 16.5 → 20.5          | 3.4               | 5.2                | +4.1         | 0 / 0 / 0                         | +1.2       | —                                                                                                    |
+| `gloss`                           | open and shut                     | 16.1 → 18.9          | 2.0               | 3.6                | +2.5         | 0 / 0 / 0                         | +0.8       | —                                                                                                    |
+| `inbox`                           | open and shut                     | 29.5 → 76.9          | 8.7               | 16.4               | +15.3        | 0 / 0 / 0                         | +4.6       | up to 12 pages kept loaded, about 14 MB each: 3 pages took the heap from 30 to 72 MB, then it stayed |
+| `my-work`                         | open and shut                     | 18.1 → 24.2          | 4.2               | 7.2                | +6.1         | 0 / 0 / 0                         | +1.8       | —                                                                                                    |
+| no widget                         | open and shut                     | 15.6 → 17.4          | 1.1               | 1.1                | —            | 0 / 0 / 0                         | —          | as above, by the same route                                                                          |
+| `options-settled`                 | open and shut                     | 16.7 → 21.9          | 5.2               | 6.6                | +5.5         | 0 / 0 / 0                         | +1.7       | —                                                                                                    |
+| `shot`                            | open and shut                     | 17.1 → 21.6          | 2.5               | 5.0                | +3.9         | 0 / 0 / 0                         | +1.2       | —                                                                                                    |
+| `tabs-side`                       | open and shut                     | 19.2 → 25.4          | 3.9               | 8.0                | +6.9         | 0 / 0 / 0                         | +2.1       | —                                                                                                    |
+| `tabs`                            | open and shut                     | 16.6 → 22.6          | 4.1               | 6.0                | +4.9         | 0 / 0 / 0                         | +1.5       | compiled code; a snapshot after 60 more shows no object kept                                         |
+| `text-document`                   | open and shut                     | 17.9 → 24.6          | 3.4               | 5.9                | +4.8         | 0 / 0 / 0                         | +1.4       | —                                                                                                    |
+| `timeline`                        | open and shut                     | 16.6 → 22.1          | 3.3               | 5.9                | +4.8         | 0 / 0 / 0                         | +1.4       | —                                                                                                    |
+| `toc`                             | open and shut                     | 16.5 → 22.6          | 2.2               | 6.3                | +5.2         | 0 / 0 / 0                         | +1.6       | —                                                                                                    |
+| `trace-compare`                   | open and shut                     | 18.2 → 23.6          | 1.8               | 6.5                | +5.4         | 0 / 0 / 0                         | +1.6       | —                                                                                                    |
+| `trace`                           | open and shut                     | 17.1 → 22.7          | 2.8               | 6.6                | +5.5         | 0 / 0 / 0                         | +1.6       | —                                                                                                    |
+| `worktree-diffs`                  | open and shut                     | 20.7 → 24.9          | 3.5               | 6.6                | +5.5         | 0 / 0 / 0                         | +1.7       | —                                                                                                    |
+| `activity`                        | thread opened, answered, resolved | 16.6 → 36.8          | 36.4              | 51.3               | -0.4         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| `agent-work`                      | thread opened, answered, resolved | 16.0 → 42.5          | 65.9              | 80.3               | +28.6        | 7 / 15 / 3                        | +8.6       | the page: a row it draws for each finished task (5)                                                  |
+| `board`                           | thread opened, answered, resolved | 17.3 → 37.4          | 37.8              | 51.9               | +0.2         | 0 / 0 / 0                         | +0.0       | —                                                                                                    |
+| `call-diff`                       | thread opened, answered, resolved | 20.3 → 39.9          | 36.5              | 50.3               | -1.4         | 0 / 0 / 0                         | -0.4       | —                                                                                                    |
+| `chart`                           | thread opened, answered, resolved | 18.1 → 37.9          | 37.5              | 50.4               | -1.3         | 0 / 0 / 0                         | -0.4       | —                                                                                                    |
+| `code`                            | thread opened, answered, resolved | 18.2 → 38.0          | 37.6              | 50.0               | -1.7         | 0 / 0 / 0                         | -0.5       | —                                                                                                    |
+| `deck`                            | thread opened, answered, resolved | 18.9 → 38.6          | 37.6              | 52.4               | +0.7         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `diagram`                         | thread opened, answered, resolved | 17.3 → 37.4          | 38.0              | 50.4               | -1.3         | 0 / 0 / 0                         | -0.4       | —                                                                                                    |
+| `dial`                            | thread opened, answered, resolved | 16.4 → 36.6          | 38.1              | 51.7               | -0.0         | 0 / 0 / 0                         | -0.0       | —                                                                                                    |
+| `diff`                            | thread opened, answered, resolved | 19.6 → 39.6          | 39.3              | 49.7               | -2.0         | 0 / 0 / 0                         | -0.6       | —                                                                                                    |
+| `draft`                           | thread opened, answered, resolved | 16.5 → 36.6          | 37.9              | 50.8               | -0.9         | 0 / 0 / 0                         | -0.3       | —                                                                                                    |
+| `file-editor`                     | thread opened, answered, resolved | 19.8 → 39.5          | 37.5              | 48.4               | -3.3         | 0 / 0 / 0                         | -1.0       | —                                                                                                    |
+| `file-tree`                       | thread opened, answered, resolved | 17.2 → 37.0          | 37.5              | 49.8               | -2.0         | 0 / 0 / 0                         | -0.6       | —                                                                                                    |
+| `filter`                          | thread opened, answered, resolved | 16.5 → 36.7          | 37.6              | 51.9               | +0.2         | 0 / 0 / 0                         | +0.0       | —                                                                                                    |
+| `gloss`                           | thread opened, answered, resolved | 16.1 → 36.4          | 36.0              | 51.7               | -0.1         | 0 / 0 / 0                         | -0.0       | —                                                                                                    |
+| `group`                           | thread opened, answered, resolved | 16.1 → 35.9          | 36.5              | 51.1               | -0.6         | 0 / 0 / 0                         | -0.2       | —                                                                                                    |
+| `inbox`                           | thread opened, answered, resolved | 17.1 → 36.4          | 36.8              | 50.4               | -1.3         | 0 / 0 / 0                         | -0.4       | —                                                                                                    |
+| `metric`                          | thread opened, answered, resolved | 16.7 → 36.8          | 35.6              | 52.8               | +1.1         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `motion`                          | thread opened, answered, resolved | 16.3 → 36.4          | 36.9              | 51.0               | -0.7         | 0 / 0 / 0                         | -0.2       | —                                                                                                    |
+| `my-work`                         | thread opened, answered, resolved | 18.1 → 37.8          | 37.8              | 51.3               | -0.4         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| no widget                         | thread opened, answered, resolved | 15.6 → 36.1          | 36.6              | 51.7               | —            | 0 / 0 / 0                         | —          | the runtime: eight atoms a thread and the thread's record (fault 4)                                  |
+| `options-settled`                 | thread opened, answered, resolved | 16.7 → 36.9          | 37.8              | 50.7               | -1.0         | 0 / 0 / 0                         | -0.3       | —                                                                                                    |
+| `options`                         | thread opened, answered, resolved | 18.1 → 37.8          | 38.3              | 52.7               | +1.0         | 0 / 0 / 0                         | +0.3       | —                                                                                                    |
+| `prose-diff`                      | thread opened, answered, resolved | 16.5 → 36.5          | 36.8              | 51.5               | -0.3         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| `sample`                          | thread opened, answered, resolved | 16.7 → 36.7          | 37.7              | 51.4               | -0.3         | 0 / 0 / 0                         | -0.1       | —                                                                                                    |
+| `shot`                            | thread opened, answered, resolved | 17.1 → 36.5          | 38.4              | 50.4               | -1.3         | 0 / 0 / 0                         | -0.4       | —                                                                                                    |
+| `table`                           | thread opened, answered, resolved | 17.5 → 37.7          | 37.7              | 52.9               | +1.2         | 0 / 0 / 0                         | +0.4       | —                                                                                                    |
+| `tabs-side`                       | thread opened, answered, resolved | 19.4 → 38.6          | 37.5              | 52.2               | +0.5         | 0 / 0 / 0                         | +0.2       | —                                                                                                    |
+| `tabs`                            | thread opened, answered, resolved | 16.6 → 36.6          | 37.5              | 51.9               | +0.2         | 0 / 0 / 0                         | +0.1       | —                                                                                                    |
+| `text-document`                   | thread opened, answered, resolved | 17.9 → 37.8          | 37.7              | 50.7               | -1.1         | 0 / 0 / 0                         | -0.3       | —                                                                                                    |
+| `timeline`                        | thread opened, answered, resolved | 16.6 → 37.1          | 38.3              | 55.3               | +3.5         | 0 / 0 / 0                         | +1.1       | —                                                                                                    |
+| `toc`                             | thread opened, answered, resolved | 16.5 → 36.8          | 36.8              | 52.2               | +0.4         | 0 / 0 / 0                         | +0.1       | —                                                                                                    |
+| `trace-compare`                   | thread opened, answered, resolved | 18.4 → 38.1          | 37.8              | 50.6               | -1.1         | 0 / 0 / 0                         | -0.3       | —                                                                                                    |
+| `trace`                           | thread opened, answered, resolved | 17.1 → 37.3          | 37.3              | 51.2               | -0.5         | 0 / 0 / 0                         | -0.2       | —                                                                                                    |
+| `work-plan`                       | thread opened, answered, resolved | 16.0 → 37.7          | 41.6              | 56.4               | +4.7         | 0 / 14 / 0                        | +1.4       | the page: a row it draws for each finished task (5)                                                  |
+| `worktree-diffs`                  | thread opened, answered, resolved | 20.8 → 40.6          | 38.0              | 49.9               | -1.9         | 0 / 0 / 0                         | -0.6       | —                                                                                                    |

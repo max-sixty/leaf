@@ -1,5 +1,6 @@
 /** Page search (`annotations/composing/page-search.ts`) as the page changes under it. */
 import type { Page } from "playwright/test";
+import { openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
 import {
@@ -452,3 +453,30 @@ test(
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(300);
   },
 );
+
+test("Escape on an input method's word leaves the words before it", async ({
+  page,
+  serve,
+}) => {
+  const { field, status } = await searching(page, (await serve(NOTES)).url);
+  const ime = await openDevtools(page);
+  const compose = (text: string) =>
+    ime.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await compose("に");
+  await expect(field).toHaveValue("needleに");
+  await ime.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Escape",
+    code: "Escape",
+    windowsVirtualKeyCode: 229,
+  });
+  await compose("");
+  await expect(field).toHaveValue("needle");
+  await expect(status).toHaveText("1 of 5");
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+});

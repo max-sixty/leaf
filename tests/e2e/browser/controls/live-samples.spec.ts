@@ -286,7 +286,9 @@ test("tab walks into and out of a full view sample", async ({
   const edge = sample.locator(".lf-sample-frame");
   const ringInk = await tokenColour(page, "--lf-ok");
 
+  await expect(sample.locator(".lf-sample-view")).toHaveRole("group");
   await sample.getByRole("button", { name: "Expand", exact: true }).click();
+  await expect(sample.locator(".lf-sample-view")).toHaveRole("dialog");
   const view = sample.locator("dialog.lf-sample-view");
   await expect(
     sample.getByRole("button", { name: "Collapse", exact: true }),

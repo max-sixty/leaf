@@ -396,7 +396,6 @@ const CloseRef = Html.ref("PageMap.close", "button");
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
   label: "Find an action, status or location in Page Map",
-  placeholder: "Find…",
 });
 
 /** Hand the user back to `land`, else to their reading position, as the map closes

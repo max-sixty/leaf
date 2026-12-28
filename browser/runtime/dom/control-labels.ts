@@ -1,5 +1,6 @@
 import { keepFieldKeys } from "../base/field-keys.js";
 import { coarsePointer } from "../base/pointer.js";
+import { composingKey } from "../lib/keys.js";
 import { labelledBy } from "../lib/shadow-tree.js";
 import { labelWords } from "../lib/words.js";
 
@@ -10,6 +11,9 @@ import { labelWords } from "../lib/words.js";
 export function asSearchField<T extends HTMLElement>(field: T): T {
   field.enterKeyHint = "search";
   keepFieldKeys(field, { prevented: "stays" });
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && composingKey(event)) event.preventDefault();
+  });
   field.addEventListener("change", () => {
     if (coarsePointer.matches) field.blur();
   });

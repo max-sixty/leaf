@@ -6,7 +6,7 @@
    that reading (state-atom.js, `until`). */
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { currentLocationIn, pressedAt } from "../dom/focus.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 
@@ -82,6 +82,7 @@ const parts = (get           ) =>
 /** Whether `node` stands in the panel. */
 export const underPanel = (node             ) =>
   node !== null && parts().some((part) => renderedUnder(node, part));
-/** Whether the user stands in the panel. */
+/** Whether the user stands in the panel, by focus or by a press the browser gave no
+ *  focus, as Safari gives a button's none (dom/focus.ts, `pressedAt`). */
 export const inPanel = (get           = readAtom) =>
-  parts(get).some((part) => currentLocationIn(get, part));
+  parts(get).some((part) => currentLocationIn(get, part)) || underPanel(get(pressedAt));

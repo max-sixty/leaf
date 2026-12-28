@@ -67,6 +67,7 @@
 
 :where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input:is([type="checkbox"], [type="radio"]))) {
   appearance: none;
+  print-color-adjust: exact;
   width: var(--lf-choice-mark);
   height: var(--lf-choice-mark);
   border: 1px solid color-mix(in oklab, var(--lf-muted) 75.0%, var(--lf-card));

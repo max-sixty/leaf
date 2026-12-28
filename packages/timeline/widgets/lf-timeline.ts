@@ -477,6 +477,8 @@ type TimelineUpdate = Component.Update<
 >;
 
 const stepCount = (count: number) => (count === 1 ? "1 step" : `${count} steps`);
+const stepPlace = ({ steps, start }: TimelineReading, index: number) =>
+  `Step ${index + 1} of ${steps.length} · ${elapsed(steps[index]!.time, start)}`;
 
 function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   const reading = readTimeline($.props);
@@ -494,7 +496,7 @@ function selectStep($: TimelineUpdate, target: number, announce: boolean) {
     .map((index) => describe(reading, reading.events[index]!))
     .join("; ");
   const announced = step.run(
-    Announce.make({ words: `Step ${target + 1} of ${count}. ${events}` }),
+    Announce.make({ words: `${stepPlace(reading, target)}. ${events}` }),
   );
   return $.model.focusedStep !== null
     ? announced
@@ -548,7 +550,7 @@ export const Timeline = Html.component({
       ? timelineLayout(reading, model.ruler.width, model.ruler.font)
       : null;
     const position = step
-      ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(step.time, reading.start)}`
+      ? stepPlace(reading, current)
       : reading.steps.length
         ? stepCount(reading.steps.length)
         : "No events";

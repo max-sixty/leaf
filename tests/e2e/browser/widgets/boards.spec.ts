@@ -931,7 +931,7 @@ test("a mouse on a card's words selects them", async ({ page, serve }) => {
     3,
   );
   await expect(page.locator(".lf-lift")).toHaveCount(0);
-  await expect(page.locator("#sprint")).not.toHaveAttribute("style", /hand/);
+  await expect(page.locator("#card-heater")).not.toHaveAttribute("style", /hand/);
   await page.mouse.up();
 
   await dragGrip(page, "#card-heater", "#col-done");
@@ -1797,4 +1797,26 @@ test("a printed board keeps every column on the paper", async ({ page, serve }) 
   expect(await page.locator("#b").evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(
     0,
   );
+});
+
+test("a card in hand restyles none of the cards beside it", async ({ page, serve }) => {
+  const served = await serve(BOARD_PAGE);
+  await openPage(page, served.url);
+  const card = page.locator("#sprint lf-card").first();
+  const grip = await centre(card.locator(".lf-grip"));
+  await card.hover();
+  await page.mouse.move(...grip);
+  await page.mouse.down();
+  await page.mouse.move(grip[0] + 40, grip[1] + 60, { steps: 4 });
+  await expect(card).toHaveClass(/lf-inhand/);
+  await rendered(page);
+  const places = await page
+    .locator("#sprint lf-card")
+    .evaluateAll((cards) =>
+      cards.map((each) => getComputedStyle(each).getPropertyValue("--lf-hand-x")),
+    );
+  expect(places.length).toBeGreaterThan(1);
+  expect(places[0]).not.toBe("");
+  expect(places.slice(1).filter(Boolean)).toEqual([]);
+  await page.mouse.up();
 });

@@ -836,15 +836,17 @@ const TrackCards = Mount.makeStream(
         let latest                          ;
         let dragging = false;
         let returning                    ;
+        let pressed                     = null;
         const follow = ({ clientX, clientY }              ) => {
-          host.style.setProperty("--lf-hand-x", `${clientX}px`);
-          host.style.setProperty("--lf-hand-y", `${clientY}px`);
+          pressed?.style.setProperty("--lf-hand-x", `${clientX}px`);
+          pressed?.style.setProperty("--lf-hand-y", `${clientY}px`);
         };
         const heard = listenEvents       ((_send, signal) => {
           host.addEventListener(
             "pointerdown",
             ({ target, pointerType, timeStamp, isPrimary }) => {
               if (!isPrimary) return;
+              pressed = (target           ).closest             ("lf-card");
               rested = pointerType === "touch" ? timeStamp + FINGER_REST_MS : 0;
               if (!(target           ).closest(`[${Sortable.handle}]`)) refuse();
             },

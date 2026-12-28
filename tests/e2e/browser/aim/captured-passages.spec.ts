@@ -14,8 +14,16 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
-import { openPage, select, sending } from "../../harness/waits.ts";
-import { boxOf } from "../widgets/helpers.ts";
+import {
+  openPage,
+  rendered,
+  select,
+  sending,
+  waitForRevision,
+  wordBox,
+} from "../../harness/waits.ts";
+import { widgetFixture } from "../projection/helpers.ts";
+import { boxOf, pageWidgets } from "../widgets/helpers.ts";
 import {
   anchorsInPage,
   COMMENT_FIELD,
@@ -190,6 +198,104 @@ test("a selection across editing cells sends its quote without claiming a place"
   expect(await anchorsInPage.call("resolved", page, event.anchor)).toBeNull();
   await expect(await openPanelThread(page, event.id)).toContainText(words);
 });
+
+test(
+  "a drag over two parts of a widget marks the words of both",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const [one, two] = [
+      '<p id="d1">First opaque words.</p>',
+      '<p id="d2">Second opaque words.</p>',
+    ];
+    const source = leafPage(
+      "Widget parts",
+      `<h1>Parts</h1><p id="lead">The lead stands outside.</p><lf-plain id="plain">${one}${two}</lf-plain>` +
+        '<lf-group id="ask"><h2>Which one?</h2><lf-options id="picks">' +
+        '<lf-option id="a"><strong>Drop it</strong> Editing continues.</lf-option>' +
+        '<lf-option id="b"><strong>Keep it</strong> Costs memory.</lf-option></lf-options></lf-group>' +
+        '<p id="wall">Painted <lf-suggestion id="swap"><lf-old>red</lf-old>' +
+        "<lf-new>blue</lf-new></lf-suggestion> before opening.</p>",
+    );
+    const served = await serve(source, {
+      files: pageWidgets(
+        {
+          "lf-plain": {
+            description: "Draws its authored children and nothing of its own.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "markup",
+            example: '<lf-plain id="example"><p>Words.</p></lf-plain>',
+          },
+        },
+        { "lf-plain.js": widgetFixture("authored-wrapper") },
+      ),
+    });
+    await openPage(page, served.baseUrl);
+    const drag = async (from: string, first: string, to: string, last: string) => {
+      // A press on words already selected picks them up instead of selecting anew.
+      await page.evaluate(() => getSelection()!.removeAllRanges());
+      const start = await wordBox(page.locator(from), first);
+      const end = await wordBox(page.locator(to), last);
+      await select(
+        page,
+        [start.x + 1, start.y + start.height / 2],
+        [end.right - 1, end.y + end.height / 2],
+      );
+      await rendered(page);
+    };
+    const marked = () =>
+      page.evaluate(() =>
+        [...(CSS.highlights.get("lf-mark") ?? [])]
+          .map((range) => range.toString().trim())
+          .filter(Boolean),
+      );
+
+    for (const [name, from, first, to, last, words] of [
+      ["prose into a widget", "#lead", "outside", "#d1", "First", "outside. First"],
+      ["one option into the next", "#a", "continues", "#b", "Keep", "continues. Keep"],
+      [
+        "over a suggestion",
+        "#wall",
+        "Painted",
+        "#wall",
+        "before",
+        "Painted redblue before",
+      ],
+      ["within a suggestion's old words", "#wall", "red", "#wall", "red", "red"],
+    ] as const)
+      await test.step(name, async () => {
+        await drag(from, first, to, last);
+        const passage = (await anchorsInPage.call("selectedPassage", page))!;
+        expect(passage.quote).toBe(words);
+        expect(
+          (await anchorsInPage.call("resolved", page, passage.anchor))?.exact,
+        ).toBe(true);
+      });
+
+    await drag("#d1", "First", "#d2", "words.");
+    await writeField(page.locator(COMMENT_FIELD), "Say both once.");
+    await sending(page, "the comment on both parts", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    const { anchor } = await lastComment(served);
+    expect(anchor).toEqual({
+      element: "plain",
+      quote: "First opaque words. Second opaque words.",
+      prefix: "",
+      suffix: "",
+    });
+    await expect.poll(marked).toEqual(["First opaque words.", "Second opaque words."]);
+
+    await test.step("the parts change places", async () => {
+      await served.publish(2, source.replace(one + two, two + one), "Swap the parts");
+      await waitForRevision(page, 2);
+      await expect.poll(marked).toEqual([]);
+      expect(await anchorsInPage.call("resolved", page, anchor)).toMatchObject({
+        element: "plain",
+        passage: false,
+      });
+    });
+  },
+);
 
 for (const authored of [null, "-1", "0"]) {
   test(`code's reach stop leaves selection and marks with their owners (tabindex ${authored})`, async ({

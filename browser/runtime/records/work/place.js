@@ -44,7 +44,7 @@
      among the names threads.ts's header keeps public for a package that draws its own
      markers.
    A region's reading also says whether its markup asks the user something (`asks`): its
-   Source holds a widget declaring `awaits`, which a widget can read before the first
+   Source holds a widget declaring `question`, which a widget can read before the first
    reading lists the question. It searches that Source as it is asked.
    Which part of the page holds a widget is what the author's markup settles, so the
    page's widgets and Questions rows are filed under each Source element above them,
@@ -200,7 +200,7 @@ export function readWork(
 
 // Whether `source` is a widget that asks the user something, or holds one.
 const asksIn = ({ tag, attrs, children }               )          =>
-  Boolean(attrs.id && registry[tag]?.awaits) ||
+  Boolean(attrs.id && registry[tag]?.question) ||
   children.some((child) => typeof child !== "string" && asksIn(child));
 
 const NOWHERE = Object.freeze({ source: null, context: null, node: null });

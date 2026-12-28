@@ -96,7 +96,7 @@ import {
   type ThreadReading,
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
-import { threadAnswers } from "./answers.js";
+import { answerIn, threadAnswers } from "./answers.js";
 import { followEnd } from "../../dom/scrolling.js";
 import { keepThreadLanding } from "./reply-landing.js";
 import {
@@ -630,11 +630,9 @@ const CardWork = Mount.makeStream(
                   settle();
                 }
                 if (panel || !boxed(next)) {
-                  const said = model.messages.filter(({ progress }) => !progress);
-                  const last = said.findLastIndex(({ author }) => author === "user");
-                  const answer = said[last + 1];
+                  const answer = answerIn(model.messages);
                   if (answer)
-                    landAnswer(node, transcriptMessage(transcript()!, answer.key));
+                    landAnswer(node, transcriptMessage(transcript()!, answer));
                 }
               }
               follow();

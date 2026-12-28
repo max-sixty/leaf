@@ -26,12 +26,13 @@ const EscapeProbe = Html.component({
           h,
           {
             title: "In escape operation",
+            at: "host",
             rows: [
               {
                 id: "probe.escape",
                 title: "Apply operation",
-                decision: true,
-                contextKeys: ["Escape"],
+                answer: true,
+                keys: ["Escape"],
                 message: Message.Applied(),
               },
             ],

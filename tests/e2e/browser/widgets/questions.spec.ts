@@ -56,7 +56,7 @@ test.use({ watchShifts: false });
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 
 const CURRENT_QUESTION =
-  "main [data-lf-question]:not([data-lf-question] [data-lf-question])";
+  "main [data-lf-in-question]:not([data-lf-in-question] [data-lf-in-question])";
 
 const SHOT_BEFORE = solidSvg(600, 300, "#d2dceb");
 const SHOT_AFTER = solidSvg(600, 300, "#ebd7cd");
@@ -109,7 +109,7 @@ const SEATED_VERBS = {
     unit: "widget",
   },
 };
-const SEATED_AWAITS = { value: "settle", when: { asks: [true] } };
+const SEATED_QUESTION = { answer: "settle", when: { asks: [true] } };
 
 const strictlyIncreasing = (nums: readonly number[]) =>
   nums.every((n, i) => i === 0 || n > nums[i - 1]!);
@@ -143,7 +143,7 @@ async function walkDownToSugRefill(page: Page) {
   await resized(page, 900, 400);
   await page.keyboard.press("q");
   await expect(page.locator("#live-question-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await scrollSettled(page);
@@ -151,7 +151,7 @@ async function walkDownToSugRefill(page: Page) {
   expect(was).toBeGreaterThan(0);
 
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-in-question", "1");
   const rect = await page.evaluate(() => {
     const r = document.getElementById("sug-refill")!.getBoundingClientRect();
     return [r.width, r.height] as const;
@@ -749,7 +749,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   const walked: Array<string | undefined> = [];
   for (const expected of [...QUESTIONS_IN_ORDER, QUESTIONS_IN_ORDER[0]]) {
     await page.keyboard.press("q");
-    await expect(page.locator(`#${expected}[data-lf-question]`)).toHaveCount(1);
+    await expect(page.locator(`#${expected}[data-lf-in-question]`)).toHaveCount(1);
     await expect(page.locator(CURRENT_QUESTION)).toHaveCount(1);
     await expectQuestionsAnswered(page, "1/5");
     walked.push(await page.evaluate(() => document.activeElement?.id));
@@ -758,7 +758,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
 
   for (const expected of [...QUESTIONS_IN_ORDER].reverse()) {
     await page.keyboard.press("Shift+q");
-    await expect(page.locator(`#${expected}[data-lf-question]`)).toHaveCount(1);
+    await expect(page.locator(`#${expected}[data-lf-in-question]`)).toHaveCount(1);
     await expect(page.locator(CURRENT_QUESTION)).toHaveCount(1);
     await expectQuestionsAnswered(page, "1/5");
   }
@@ -768,7 +768,9 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
       (ids) =>
         ids.filter((id) => {
           const ask = document.getElementById(id)!;
-          return ask.hasAttribute("tabindex") && !ask.hasAttribute("data-lf-question");
+          return (
+            ask.hasAttribute("tabindex") && !ask.hasAttribute("data-lf-in-question")
+          );
         }),
       [...QUESTIONS_IN_ORDER],
     ),
@@ -788,7 +790,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
     .click();
   await expectQuestionsAnswered(page, "2/5");
   await page.keyboard.press("q");
-  await expect(page.locator("#t-baffles-decision[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#t-baffles-decision[data-lf-in-question]")).toHaveCount(1);
   await expect(page.locator("#t-baffles-decision")).toBeFocused();
   await expectQuestionsAnswered(page, "2/5");
 });
@@ -813,11 +815,11 @@ test("a question arrival starts with the context that frames it", async ({
   await page.keyboard.press("q");
   await expect(page.locator("#storage-decision")).toBeFocused();
   await expect(page.locator("#storage-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await expect(page.locator("#storage-options")).not.toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await scrollSettled(page);
@@ -908,7 +910,7 @@ test("a widget digit shadows only the matching question alias", async ({
             attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
             content: "empty",
             verbs: SEATED_VERBS,
-            awaits: SEATED_AWAITS,
+            question: SEATED_QUESTION,
           },
         },
         { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe") },
@@ -1166,12 +1168,12 @@ test("the question walk starts from where the user is", async ({ page, serve }) 
     .locator("#refill-was")
     .evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-in-question", "1");
   await scrollSettled(page);
   await (await panelTab(page, "Questions")).click();
   await page.keyboard.press("q");
   await expect(page.locator("#t-baffles-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
 });
@@ -1184,7 +1186,7 @@ test("the ring is one box around the whole change", async ({ page, serve }) => {
 
   expect(
     await page.evaluate(() =>
-      [...document.querySelectorAll("main [data-lf-question]")].map((e) => ({
+      [...document.querySelectorAll("main [data-lf-in-question]")].map((e) => ({
         what: e.id || e.tagName,
         fragments: e.getClientRects().length,
         ring: getComputedStyle(e).outlineStyle === "solid",
@@ -1220,7 +1222,7 @@ test("the walk travels to a question a page left boxless", async ({ page, serve 
 
   expect(
     await page.evaluate(() =>
-      [...document.querySelectorAll("main [data-lf-question]")].map(
+      [...document.querySelectorAll("main [data-lf-in-question]")].map(
         (e) => e.id || e.tagName,
       ),
     ),
@@ -1231,7 +1233,7 @@ test("the walk travels to a question a page left boxless", async ({ page, serve 
       ["lf-old", "lf-new"].map((tag) => {
         const slot = document.querySelector(`#sug-refill ${tag}`)!;
         return (
-          slot.hasAttribute("data-lf-question") &&
+          slot.hasAttribute("data-lf-in-question") &&
           getComputedStyle(slot).outlineStyle === "solid"
         );
       }),
@@ -1274,10 +1276,10 @@ test("a commented question does not wear its ring on the runtime's own note", as
   await expectCommentNotes(page, "#sug-refill", 1);
   await page.keyboard.press("q");
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-in-question", "1");
   expect(
     await page.evaluate(() =>
-      [...document.querySelectorAll("[data-lf-question]")].map(
+      [...document.querySelectorAll("[data-lf-in-question]")].map(
         (e) => e.id || e.tagName,
       ),
     ),
@@ -1300,7 +1302,7 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
             attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
             content: "markup",
             verbs: SEATED_VERBS,
-            awaits: SEATED_AWAITS,
+            question: SEATED_QUESTION,
             example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
           },
         },

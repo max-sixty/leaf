@@ -1,6 +1,6 @@
 # A page can pass the render check while a judge still finds tiny text at 900px and
 # phone defects. Each context authors one ordinary page from a complete task's
-# request, and `page_defects.py` lists the defects a user would notice at three widths
+# request, and `page-defects.ts` lists the defects a user would notice at three widths
 # beside what `page check` reported and what the author did about it. A defect can
 # be a wrong fact, which the final checks don't report; the supplied-facts paragraph
 # in page-authoring.md, "Show what a claim rests on", covers that case.
@@ -16,9 +16,9 @@ metadata:
 vars:
   prompt: file://document/request.md
 assert:
-  - type: python
+  - type: javascript
     metric: no-noticeable-defect
-    value: file://../dev/leaf_dev/page_defects.py
+    value: file://../dev/ts/commands/_eval/page-defects.ts
 variants:
   dashboard:
     vars:

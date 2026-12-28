@@ -6,7 +6,7 @@ the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its C
 the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
-- **What a declaration may hold**: `$keys`, `$verbs` and `$awaits` in
+- **What a declaration may hold**: `$keys`, `$verbs` and `$question` in
   `browser/registry.json`.
 - **Widgets** (`/runtime/effect-widget.js`): `browser/runtime/effect-widget.ts`, and
   `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
@@ -144,7 +144,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
-| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                 |
+| A question that waits on the user        | `question`, without which the widget is never on their Questions list               |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
@@ -366,11 +366,11 @@ click elsewhere. Where the widget is the page's one tool, use `at: "host"` and w
 `<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
 on the widget's own words.
 
-In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
-question's thread, where the row's `contextKeys` work too. Where the widget draws a
-recommended answer, give the element that holds the answer's name the class
-`lf-recommended`, which adds the “recommended” chip that Questions shows.
+In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
+`chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
+Questions and the question's thread. Draw each digit with `keys.badge`. Give a recommended
+answer's name the class `lf-recommended`, which adds the “recommended” chip that Questions
+shows.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from
@@ -468,7 +468,8 @@ or `"reply"`. Leaf draws each part there, in the page's tree with the rest of th
 where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
 `Open` with one to show. Once you have drawn what one asks for, pass its `token` in
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`.
+show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
+`leaf --root` is a whole one to copy from.
 
 ## Themes, styling, and Leaf's chrome
 

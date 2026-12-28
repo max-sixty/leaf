@@ -1,7 +1,7 @@
 /* A question's answers as the widget asking it offers them, for a surface that answers it
    away from the widget, as Questions does (`choicesOf`), and a press of one from there.
 
-   A widget's answers are the rows of its keys it marks `decision` (effect-widget.ts,
+   A widget's answers are the rows of its keys it marks `answer` (effect-widget.ts,
    `withKeys`), which it knows from the same Model that draws their controls. Each drawing
    of the question, on the page or in a thread's message, offers them with `OfferAnswers`
    under the question's name (state/work/source.ts, `questionScope`) for as long as
@@ -11,13 +11,17 @@
    A press there names the drawing (`of`) and the answer, and only that drawing hears it,
    so a key pressed or an answer given anywhere else wakes no question. The drawing sends
    the message the answer's control sends on a click, so the answer is the widget's,
-   recorded as a press there would be. The keys that answer the question where the user is
-   in it are the keyboard's (dom/keyboard/key-scopes.ts, `KeyScopeRows`). */
+   recorded as a press there would be.
+
+   Each answer has a digit, 1–9 in the widget's order, which gives it wherever the user is
+   in the question. It keeps that digit as a revision adds or drops others, and one that
+   arrives takes the first digit no answer standing has. */
 import {
   Atom,
   Command,
   Component,
   Effect,
+  Html,
   Queue,
   Schema,
   Stream,
@@ -29,31 +33,52 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import { InlineSchema, inlineText } from "../../lib/inline.js";
 import { questionScope } from "../../state/work/source.js";
-import { SayRan } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import type { Question, Task } from "../../state/semantic-application.js";
 
 /** One answer as the widget offers it now: the press that gives it (`command`), its words,
- *  the keys that give it wherever the user is in the question (`contextKeys`), whether it
- *  can be given now, and whether the page advises it, the user has given it, and it
- *  commits the answer the user has composed, as a group's Done does. */
+ *  whether it can be given now, and whether the page advises it, the user has given it, and
+ *  it commits the answer the user has composed, as a group's Done does. */
 const OfferedAnswer = Schema.Struct({
   command: Schema.String,
   title: InlineSchema,
   description: Schema.optional(InlineSchema),
-  keys: Schema.Array(Schema.String),
   available: Schema.Boolean,
   recommended: Schema.Boolean,
   chosen: Schema.Boolean,
   commits: Schema.Boolean,
 });
 
-/** The answers one drawing of a question (`of`) offers now, each one a press gives. */
+/** The answers one drawing of a question (`of`) offers now, each one a press gives, and
+ *  the heading `?` lists them under. */
 const Offer = Schema.Struct({
   question: Schema.String,
   of: Schema.String,
+  title: Schema.NullOr(Schema.String),
   answers: Schema.Array(OfferedAnswer),
 });
 type Offer = typeof Offer.Type;
+const rowOf = (
+  { command, title, description, available }: typeof OfferedAnswer.Type,
+  keys: readonly string[],
+) => ({
+  command,
+  title: inlineText(title),
+  ...(description && { description: inlineText(description) }),
+  keys,
+  does: available ? ("runs" as const) : ("unavailable" as const),
+});
+
+// The commands in the order their digits count: those of `held` that stand keep theirs,
+// and each that came since takes the place of one that has gone, or else the next.
+const numbered = ({ answers }: Offer, held: readonly string[]) => {
+  const commands = answers.map(({ command }) => command);
+  const arrived = commands.filter((command) => !held.includes(command));
+  const kept = held.map((command) =>
+    commands.includes(command) ? command : (arrived.shift() ?? command),
+  );
+  return [...kept, ...arrived];
+};
 
 /** Which answer of which drawing a press gives. */
 type AnswerAddress = { question: string; of: string; command: string };
@@ -105,18 +130,19 @@ export const pressAnswer = (to: AnswerAddress) =>
 const OfferMessage = UiSchema.TaggedEnum({
   Changed: {},
   Heard: { command: Schema.String, of: Schema.String },
+  Keyed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 });
 const OfferEvents = UiSchema.TaggedEnum({
-  /** The user gave the answer `command` from away from the widget. */
-  Pressed: { command: Schema.String, binding: Schema.Null },
+  /** The user gave the answer `command`, by its digit or from away from the widget. */
+  Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 });
 
-/** Offers `offer` for as long as the view draws it, and tells the view each press of one of
- *  its answers. It draws nothing. */
-export const OfferAnswers = Component.define({
+/** Offers `offer` and its digits for as long as the view draws it, and tells the view each
+ *  press of one of its answers. It draws nothing. */
+export const OfferAnswers = Html.component({
   name: "OfferAnswers",
   props: Schema.Struct({ offer: Offer }),
-  model: Schema.Null,
+  model: Schema.Struct({ digits: Schema.Array(Schema.String) }),
   message: OfferMessage,
   events: OfferEvents,
   reads: {
@@ -129,11 +155,15 @@ export const OfferAnswers = Component.define({
           : undefined,
     },
   },
-}).logic({
-  init: () => null,
+}).make({
+  init: ($) => ({ digits: numbered($.props.offer, []) }),
   onPropsChange: () => OfferMessage.Changed(),
   update: {
-    Changed: ($) => $.run(Reoffered.make({ offer: $.props.offer })),
+    Changed: ($) =>
+      $.evolve({ digits: numbered($.props.offer, $.model.digits) }).run(
+        Reoffered.make({ offer: $.props.offer }),
+      ),
+    Keyed: ($, pressed) => $.emit(OfferEvents.Pressed(pressed)),
     // The drawing named gives the answer, and says it ran as a key's answer does
     // (dom/keyboard/key-scopes.ts, `SayRan`).
     Heard: ($, { command, of }) => {
@@ -143,19 +173,9 @@ export const OfferAnswers = Component.define({
               (each) => each.command === command && each.available,
             )
           : undefined;
-      const description = inlineText(answer?.description);
       return answer
         ? $.emit(OfferEvents.Pressed({ command, binding: null })).run(
-            SayRan.make({
-              row: {
-                command,
-                title: inlineText(answer.title),
-                ...(description && { description }),
-                keys: answer.keys,
-                does: "runs",
-              },
-              binding: null,
-            }),
+            SayRan.make({ row: rowOf(answer, []), binding: null }),
           )
         : $.model;
     },
@@ -182,6 +202,17 @@ export const OfferAnswers = Component.define({
       }),
     ),
   ],
+  view: (h, { digits }) => {
+    const { question, of, title, answers } = h.props.offer;
+    const rows = answers.map((answer) => {
+      const digit = digits.indexOf(answer.command) + 1;
+      return rowOf(answer, digit <= 9 ? [String(digit)] : []);
+    });
+    return KeyScopeRows(h, {
+      props: { scope: { scope: question, of, title, stands: "around", rows } },
+      onEmit: { Pressed: OfferMessage.Keyed },
+    });
+  },
 });
 
 /** The answers a question's question offers, for a surface that answers it away from

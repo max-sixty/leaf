@@ -1672,7 +1672,7 @@ test("a rendered continuation click edits the exact source position", async ({
   }
 });
 
-test("a draft in a question takes no digits and answers from its controls", async ({
+test("a draft's digits open, save and discard it, and stay text in its editor", async ({
   page,
   serve,
 }) => {
@@ -1691,14 +1691,11 @@ test("a draft in a question takes no digits and answers from its controls", asyn
 
   await page.keyboard.press("q");
   await expect(page.locator("#note-decision")).toBeFocused();
-  await expect(edit).not.toHaveAttribute("aria-keyshortcuts", /\d/);
-  await page.keyboard.press("1");
-  await rendered(page);
-  await expect(editor).toHaveCount(0);
+  await expect(edit).toHaveAttribute("aria-keyshortcuts", "1");
   await page.keyboard.press("Tab");
   await expect(edit).toBeFocused();
   await expect(tools).toHaveCSS("opacity", "1");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("1");
   await expect(editor).toBeFocused();
   await expect(tools).toHaveCSS("opacity", "0");
 
@@ -1706,12 +1703,22 @@ test("a draft in a question takes no digits and answers from its controls", asyn
   await page.keyboard.type("12");
   const saved = "Keep **these** digits: 12";
   await expectVal(editor, saved);
-  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.keyboard.press("Tab");
+  await expect(draftControl(page, "save", "note")).toBeFocused();
+  await page.keyboard.press("2");
   await roundTrip(page);
   await expect(editor).toHaveCount(0);
-  await expect(page.locator("#note .lf-draft-body")).toHaveText(
-    "Keep these digits: 12",
-  );
+  const body = page.locator("#note .lf-draft-body");
+  await expect(body).toHaveText("Keep these digits: 12");
+  expect(await actionValues(served)).toEqual([saved]);
+
+  await page.keyboard.press("1");
+  await expect(editor).toBeFocused();
+  await writeField(editor, "Lose these");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("3");
+  await expect(editor).toHaveCount(0);
+  await expect(body).toHaveText("Keep these digits: 12");
   expect(await actionValues(served)).toEqual([saved]);
 });
 

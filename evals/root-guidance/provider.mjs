@@ -4,8 +4,7 @@
  * the words of the root text that most decided it, which a reader of a failure looks
  * for first.
  */
-import { MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask, evalHarness } from "../../dev/leaf_dev/ask.mjs";
+import { ask, evalHarness, MODELS } from "../../dev/ts/lib/harnesses/ask.ts";
 
 const frame = (text) =>
   `You are an agent working in the Leaf repository for its maintainer. The text between the markers is every instruction you have about Leaf.\n\n=== INSTRUCTIONS ===\n${text}\n=== END INSTRUCTIONS ===\n`;

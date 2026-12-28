@@ -559,8 +559,8 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   );
   const { "lf-options": options } = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, "packages/default/registry.json"), "utf8"),
-  ) as { "lf-options": { awaits: Record<string, unknown> } };
-  delete options.awaits["receipt"];
+  ) as { "lf-options": { question: Record<string, unknown> } };
+  delete options.question["receipt"];
   const served = await serve(single, {
     files: { "page/registry.json": JSON.stringify({ "lf-options": options }) },
   });

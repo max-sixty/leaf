@@ -33,7 +33,7 @@ const KEYBOARD_HINT_REGISTRY = {
         unit: "widget",
       },
     },
-    awaits: { value: "settle", when: { asks: [true] } },
+    question: { answer: "settle", when: { asks: [true] } },
   },
 };
 
@@ -376,7 +376,7 @@ test("an unavailable command keeps its key beside an enabled sibling", async ({
   ).toHaveCount(0);
 });
 
-test("a question's answers take the digits and keys their widget gives", async ({
+test("a question's answers take digits in order, beside the keys their widget gives", async ({
   page,
   serve,
 }) => {
@@ -393,11 +393,9 @@ test("a question's answers take the digits and keys their widget gives", async (
 
   await page.keyboard.press("9");
   await expect(result).toHaveText("Action 9 applied");
-  await page.keyboard.press("F10");
-  await expect(result).toHaveText("Action 10 applied");
   await page.keyboard.press("F12");
   await rendered(page);
-  await expect(result).toHaveText("Action 10 applied");
+  await expect(result).toHaveText("Action 9 applied");
 
   await page.keyboard.press("Tab");
   await expect(
@@ -418,18 +416,15 @@ test("a question's answers take the digits and keys their widget gives", async (
   await page.getByRole("button", { name: "Replace answers" }).click();
   await page.locator("#question").focus();
   await rendered(page);
-  await page.keyboard.press("1");
+  await page.keyboard.press("2");
   await rendered(page);
   await expect(result).toHaveText("Action 11 applied");
-  await page.keyboard.press("2");
+  await page.keyboard.press("1");
   await expect(result).toHaveText("Replacement applied");
-  expect((await availableCommands(page))["probe.replacement"]).toEqual(["2"]);
-  await page.keyboard.press("F10");
-  await rendered(page);
-  await expect(result).toHaveText("Replacement applied");
+  expect((await availableCommands(page))["probe.replacement"]).toEqual(["1"]);
 });
 
-test("an answer by Escape runs by its key and from the reference", async ({
+test("an answer by Escape runs by its key in its widget and from the reference", async ({
   page,
   serve,
 }) => {
@@ -440,10 +435,15 @@ test("an answer by Escape runs by its key and from the reference", async ({
   await openPage(page, served.url);
 
   const result = page.locator("#probe output");
+  const button = page
+    .locator("#probe")
+    .getByRole("button", { name: "Apply operation", exact: true });
   await page.keyboard.press("q");
   await expect(page.locator("#question")).toBeFocused();
-  expect((await availableCommands(page))["probe.escape"]).toEqual(["Escape"]);
+  expect((await availableCommands(page))["probe.escape"]).toEqual(["1"]);
 
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(result).toHaveText("Applied 1");
 
@@ -455,14 +455,7 @@ test("an answer by Escape runs by its key and from the reference", async ({
   await expect(referenceAction).toHaveCount(1);
   await referenceAction.click();
   await expect(result).toHaveText("Applied 2");
-  await expect(page.locator("#question")).toBeFocused();
-
-  await page.keyboard.press("Tab");
-  await expect(
-    page
-      .locator("#probe")
-      .getByRole("button", { name: "Apply operation", exact: true }),
-  ).toBeFocused();
+  await expect(button).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(result).toHaveText("Applied 3");
 });

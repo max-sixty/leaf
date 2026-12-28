@@ -901,9 +901,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
       ...(displayed && {
         tabindex: "0",
         role: "group",
-        "aria-label": quoted
-          ? "Captured image"
-          : "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
+        "aria-label": "Captured image",
       }),
     });
   const canvas =
@@ -1136,9 +1134,6 @@ function drawRecording(drawing: Drawing) {
                   tabindex: quoted ? "-1" : "0",
                   role: "group",
                   "aria-label": "Recording timeline",
-                  "aria-description": quoted
-                    ? undefined
-                    : "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
                 }),
           )
         : null,

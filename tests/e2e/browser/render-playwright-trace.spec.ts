@@ -333,7 +333,7 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
   expect(numX).toBeLessThan(unitX);
 });
 
-test("the key list names a recording's steps as its buttons do", async ({
+test("the key list says a recording's keys, as its buttons do, and its parts don't", async ({
   page,
   serve,
 }) => {
@@ -341,7 +341,12 @@ test("the key list names a recording's steps as its buttons do", async ({
     sources: { recording: recorded() },
   });
   await openPage(page, served.url);
-  await timelineOf(page.locator("#journey")).focus();
+  const timeline = timelineOf(page.locator("#journey"));
+  await expect(timeline).toHaveAccessibleDescription("");
+  await expect(
+    page.getByRole("group", { name: "Captured image", exact: true }),
+  ).toBeVisible();
+  await timeline.focus();
   await page.keyboard.press("?");
   const listed = (name: string) =>
     page.locator(`.lf-command-reference [data-lf-command="trace.${name}"]`);

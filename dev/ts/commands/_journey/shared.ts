@@ -34,17 +34,13 @@ import { WholePageStateSchema } from "../../../../server/commands/page-state.ts"
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
-import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
+import { localNowIso } from "../../../../server/platform/refusals.ts";
 import { type EventRecord, readEvents } from "../../../../server/records/events.ts";
 import {
   type ObservationInstant,
   readObservations,
 } from "../../../../server/records/observations.ts";
-import {
-  buildThreads,
-  isAnswer,
-  loggedFragment,
-} from "../../../../server/records/threads.ts";
+import { buildThreads, loggedFragment } from "../../../../server/records/threads.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { PageServices, pageUrl } from "../../../../server/serving/service-record.ts";
 import {
@@ -56,13 +52,7 @@ import {
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
 import { loadRevision, RevisionCache } from "../../../../server/source/revisions.ts";
-import {
-  canonicalPath,
-  EVENTS_FILE,
-  isAbsentError,
-  OBSERVATIONS_ARCHIVE_DIR,
-  OBSERVATIONS_FILE,
-} from "../../../../server/storage/files.ts";
+import { canonicalPath } from "../../../../server/storage/files.ts";
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
 import { armCommit, armEnvironment, copyWorkingTree, PAYLOAD } from "../../lib/arms.ts";
 import {
@@ -91,6 +81,7 @@ import {
   type SampleRow,
   type SessionRecordsLoader,
 } from "../../lib/page-timings.ts";
+import { copyPageLogs, successfulReplies } from "../../lib/page-logs.ts";
 import { runChecked } from "../../lib/process.ts";
 import {
   type ContentPart,
@@ -98,6 +89,7 @@ import {
   type PhaseRecord,
 } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { prepareReviewPage } from "../../lib/visits.ts";
 
 // ============================================================================
 // Constants & scenario definitions
@@ -343,17 +335,6 @@ export const turnFailed = (replies: ReadonlyArray<EventRecord>): boolean =>
 const threadsOf = (events: ReadonlyArray<EventRecord>) =>
   buildThreads(events, { within: new Map() });
 
-/** Successful agent answers to `responds`, folded through `buildThreads` so edits appear. */
-const successfulReplies = (
-  events: ReadonlyArray<EventRecord>,
-  responds: string,
-): Array<EventRecord> =>
-  [...threadsOf(events).values()].flatMap((thread) =>
-    thread.turns
-      .filter((turn) => isAnswer(turn) && turn.responds === responds)
-      .map((turn) => thread.msgs.find((message) => message.id === turn.id) ?? turn),
-  );
-
 export const deploymentAnswer = (
   events: ReadonlyArray<EventRecord>,
   forEvent: string,
@@ -561,39 +542,6 @@ export const checkoutVersion = Effect.fn("journey.checkoutVersion")(function* ()
   return changed.trim() ? `${commit}+working-tree` : commit;
 });
 
-/** Prepare the shared release-review starting page in the state home `state`. */
-export const prepareReviewPage = Effect.fn("journey.prepareReviewPage")(function* (
-  state: string,
-  pageDir: string,
-) {
-  const env = cleanEnv({ XDG_STATE_HOME: state });
-  yield* runLeaf(env, ["page", "init", "--package", "reading", pageDir]);
-  fsSync.copyFileSync(
-    path.join(REPO_ROOT, "examples", "triage-board.html"),
-    path.join(pageDir, "index.html"),
-  );
-  const note = ["--text", "Release triage for review."];
-  yield* runLeaf(env, ["page", "stamp", pageDir, ...note]);
-});
-
-/** Copy `events.jsonl`, `observations.jsonl`, and `observations/` into `evidence`. */
-export const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
-  pageDir: string,
-  evidence: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  for (const name of [EVENTS_FILE, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR]) {
-    yield* fs
-      .copy(path.join(pageDir, name), path.join(evidence, name), { overwrite: true })
-      .pipe(
-        Effect.catchIf(isAbsentError, () => Effect.void),
-        Effect.catch((err) =>
-          Console.error(`Failed to copy ${name} to evidence: ${errorMessage(err)}`),
-        ),
-      );
-  }
-});
-
 /** Post `step`'s comment (`COMMENTS`), or `text` on the page as a whole. */
 export const postComment = (client: PageClient, step: string, text?: string) => {
   const [section, words] = COMMENTS[step] ?? [];
@@ -779,7 +727,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
       yield* Console.error(`The run's evidence is in ${evidence}`);
     }),
   );
-  yield* prepareReviewPage(paths.state, paths.page);
+  yield* prepareReviewPage(REPO_ROOT, paths.state, paths.page);
 
   return { ...paths, env, leaf } satisfies Isolation;
 });

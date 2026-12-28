@@ -19,7 +19,8 @@
      arrival's place.
    - `parked`: what the user last let go of. It stands until they arrive somewhere, or
      press, wheel or touch the page, so Escape and the walk again return to the stop
-     they left. A thread with no place on the page is kept until the user scrolls. */
+     they left. A thread with no place on the page stands by the block they were
+     reading. */
 import {
   Atom,
   AtomRegistry,
@@ -51,7 +52,6 @@ import { focused, onCurrentLocation } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers,           } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
-import { scrollChoices } from "../dom/scrolling.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { selectedPanel } from "../lib/controls.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -171,9 +171,6 @@ function currentLocationOrigin(get           = readAtom)                    {
 
 
 
-
-
-
 const parked = createStateAtom               (null);
 const flight = createStateAtom               (null);
 
@@ -188,10 +185,10 @@ function parkingAt(get          , node         )                            {
   const place = walkPlace(get, node);
   if (place ? !seenAtRest(place) : !thread)
     return !place && inChrome(node) ? undefined : null;
+  const by = place ?? pageReadingBlock() ?? document.body;
   return {
-    node: new WeakRef(node),
-    place: place && new WeakRef(place),
-    scrolls: scrollChoices(),
+    node: new WeakRef(place ? node : by),
+    place: new WeakRef(by),
     thread,
     question,
   };
@@ -207,21 +204,16 @@ function parkedOrigin(get          )                    {
   get(scrollSettled);
   get(resized);
   const { thread, question } = at;
-  if (at.place) {
-    const place = at.place.deref();
-    if (!place?.isConnected || !seenAtRest(place)) return null;
-    const node = at.node.deref();
-    return {
-      node: node?.isConnected ? node : place,
-      place,
-      kind: "at",
-      thread,
-      question,
-    };
-  }
-  if (at.scrolls !== scrollChoices()) return null;
-  const block = pageReadingBlock();
-  return { node: block, place: block, kind: "at", thread, question };
+  const place = at.place.deref();
+  if (!place?.isConnected || !seenAtRest(place)) return null;
+  const node = at.node.deref();
+  return {
+    node: node?.isConnected ? node : place,
+    place,
+    kind: "at",
+    thread,
+    question,
+  };
 }
 
 /** Where a walk pressed now starts. */

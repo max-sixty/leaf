@@ -1767,7 +1767,8 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: var(--lf-ok);
   --lf-entry-tint: var(--lf-ok-wash);
 }
-/* A thread's comment boxes, the anchored comment box's field (`.lf-response-control`, response.css) and its
+/* A thread's comment boxes, a field that is its own face (`data-lf-focus-face=""`), as a
+   package's is, the anchored comment box's field (`.lf-response-control`, response.css) and its
    choices share their frame and focus paint. Other uses of the editor plumbing, such
    as option entry, supply their own face. Containers place comment boxes; they do not
    supply a second frame. A field shows its words' focus, and not its buttons': it
@@ -1775,13 +1776,15 @@ input[data-lf-voice="leaf"]::placeholder {
    field reads the host's own `:focus`, which a shadow host matches, not its
    `:focus-visible`, which a host never does. */
 .lf-comment-box leaf-composition-field > .lf-compose-field,
+.lf-compose-field[data-lf-focus-face=""],
 .lf-response-control,
 .lf-response-face {
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus) {
+.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus),
+.lf-compose-field[data-lf-focus-face=""]:has(> leaf-text:focus) {
   --lf-ring-at: 0px;
   border-color: transparent;
 }

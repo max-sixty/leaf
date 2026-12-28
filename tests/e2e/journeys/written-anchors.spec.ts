@@ -165,8 +165,17 @@ test.describe("shipped logs", () => {
       const widgets = elements.filter((one) => one.thread && one.id);
       expect(widgets.length > 0).toBe(shipped.some(carriesWidget));
 
+      // A page whose own widget draws its threads shows each one there, and none in the
+      // panel.
+      const drawsOwn = (await page.locator(".lf-primary-part").count()) > 0;
       const detached: string[] = [];
       for (const { id, anchor, resolved } of threads) {
+        if (drawsOwn) {
+          await expect(
+            page.locator(`.lf-primary-part[data-lf-thread="${id}"]`),
+          ).not.toHaveCount(0);
+          continue;
+        }
         const view = await openPanelThread(page, id);
         if (await view.locator(".lf-thread-quote-head[data-lf-detached]").count())
           detached.push(id);

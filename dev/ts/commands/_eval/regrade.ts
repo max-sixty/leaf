@@ -159,11 +159,15 @@ const comparisonOf = ({ diagnostics }: ResponseMetadata): Comparison => {
   return diagnostics.comparison;
 };
 
+export const UNLIKE_TASKS = "Compared samples have different saved task inputs.";
+
 /** The saved task is the contract; unlike tasks are not comparable. */
-const savedComparison = (samples: ReadonlyArray<ResponseMetadata>): Comparison => {
+export const savedComparison = (
+  samples: ReadonlyArray<ResponseMetadata>,
+): Comparison => {
   const [first, ...others] = samples.map(comparisonOf);
   if (others.some((other) => !isDeepStrictEqual(other, first))) {
-    throw new Error("Compared samples have different saved task inputs.");
+    throw new Error(UNLIKE_TASKS);
   }
   return first!;
 };

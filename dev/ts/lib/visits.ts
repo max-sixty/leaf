@@ -283,6 +283,24 @@ export const prepareArmSource = Effect.fn("visits.prepareArmSource")(function* (
   });
 }, Effect.mapError(asUserError));
 
+/** Build the release-review page that harness journeys and the delivery eval start from,
+ *  with `armDir`'s own launcher under the state home `stateDir`. */
+export const prepareReviewPage = Effect.fn("visits.prepareReviewPage")(function* (
+  armDir: string,
+  stateDir: string,
+  pageDir: string,
+) {
+  const leaf = (...args: ReadonlyArray<string>) => runArmLeaf(armDir, stateDir, args);
+  yield* leaf("page", "init", "--package", "reading", pageDir);
+  yield* tryUser(() =>
+    fs.copyFileSync(
+      path.join(REPO_ROOT, "examples", "triage-board.html"),
+      path.join(pageDir, "index.html"),
+    ),
+  );
+  yield* leaf("page", "stamp", pageDir, "--text", "Release triage for review.");
+});
+
 /** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */
 export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   armDir: string,

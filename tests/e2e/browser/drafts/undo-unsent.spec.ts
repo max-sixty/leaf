@@ -45,6 +45,7 @@ import {
   draftTexts,
   expectPanelSays,
   fieldPress,
+  lostError,
   press,
   restarting,
   tellOfEdits,
@@ -686,7 +687,7 @@ for (const logged of [false, true])
         await held.next();
       }
       await restarting(page, () => page.reload());
-      const said = page.locator(".lf-fp-error-line");
+      const said = lostError(page);
       if (logged)
         await expect(said).toContainText("Not undone: Replied “Make it five.”");
       else await expect(said).toHaveCount(0);
@@ -733,7 +734,7 @@ for (const [act, control, lands, named] of [
     if (lands === "the act and its undo") await undoLands();
     await restarting(page, () => page.reload());
     await roundTrip(page);
-    const said = page.locator(".lf-fp-error-line");
+    const said = lostError(page);
     if (named) {
       await expect(said).toContainText(named);
       expect(await taken(served)).toEqual([]);

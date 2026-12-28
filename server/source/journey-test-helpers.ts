@@ -2,7 +2,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, type Layer, Path, type Scope } from "effect";
 import { Delivery } from "../agents/delivery";
-import { runProcess, writeFiles } from "../commands/cli-test-helpers";
+import { runMainCli, runProcess, writeFiles } from "../commands/cli-test-helpers";
 import { checkPageStatic } from "../pages/page-check";
 import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
@@ -59,6 +59,7 @@ type StrMap = Readonly<Record<string, string | undefined>>;
 type Obj = Record<string, unknown>;
 type Finding = StructuredFinding | SourceFinding;
 interface CliOpts {
+  /** Where the command runs, in a process of its own. */
   readonly cwd?: string;
   readonly stateHome?: string;
   readonly env?: StrMap;
@@ -72,6 +73,8 @@ const bindCli = (base: CliOpts) => {
       ? { XDG_STATE_HOME: o.stateHome, XDG_CONFIG_HOME: `${o.stateHome}/config` }
       : {};
     const env = { ...SESSIONLESS_ENV, ...xdg, ...base.env, ...ex?.env };
+    if (o.cwd === undefined && o.launcher === undefined)
+      return runMainCli(args, { env });
     return runProcess(o.launcher ?? BIN_LEAF, args, {
       ...(o.cwd ? { cwd: o.cwd } : {}),
       env,
@@ -273,7 +276,7 @@ export const withTempDir = <A, E>(
 const makePageCtx = (init: InitializedPageContext, env?: StrMap) => {
   const stateHome = init.path.join(init.dir, "state");
   const p = init.pageDir;
-  const cli = bindCli({ cwd: init.dir, stateHome, ...(env ? { env } : {}) });
+  const cli = bindCli({ stateHome, ...(env ? { env } : {}) });
   const ra = (id: string, text: string, ex: string[]) =>
     ["thread", "reply", p, id].concat(ex, "--text", text);
   return {

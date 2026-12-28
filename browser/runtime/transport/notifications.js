@@ -42,9 +42,10 @@
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
-     the notice offers a press, which those words don't. The folded icon's peek covers
-     part of the page and shows no press of its own, so it leaves out what the user watched
-     happen, as a thread closes where they resolved it.
+     the notice offers a press, which those words don't. On the folded icon's peek, a
+     passing notice covers part of the page and draws no separate press beside its words
+     (news acts via `peekPress`), so it leaves out what the user watched happen, as a
+     thread closes where they resolved it.
    - Anything else is a notice on every surface: why a press did nothing ("No open
      threads"), what a press did out of sight ("Draft kept", "Link copied"), which
      gesture ⌘Z took back, and what changed while the user was away ("3 changes since
@@ -56,8 +57,10 @@
 
    The user chose a notice's press, so a Resolve that moves the
    panel on leaves something there offering to take it back, over a notice of text
-   alone, whose subject only the panel's own controls reach. There is no second surface
-   for news, so nothing floats in a corner to become a stale pointer target. A failure
+   alone, whose subject only the panel's own controls reach. Passing notices use the open
+   field and appear on `.lf-fp-peek` only while folded (the same pill also carries
+   waiting revisions and staying errors while the page field is covered; `panel/panel.ts`,
+   `peekProps`). A failure
    is no news: it goes through errors.js, which keeps it until the user has dealt with
    it. One that lost nothing, whose press can be made again, is a notice, as a refused
    copy is (transport/copy-control.js).

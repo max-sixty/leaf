@@ -540,15 +540,19 @@ for (const where of ["page", "reply", "passage"] as const) {
       }
       const held = where === "reply" ? [box, page.locator(PANEL_THREAD)] : [box];
       const stands = await Promise.all(held.map((part) => part.boundingBox()));
-      const ready = page.locator(".lf-fp-ready");
+      const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
       await expect(ready).toHaveCount(0);
 
+      await page.clock.install();
       await saveSource(served, page, version(LIVE_V2, "two"));
+      // Stays quiet during quick comments, then peeks once held past NOTICE_MS (4 s).
+      await expect(ready).toHaveCount(0);
+      await page.clock.fastForward(4000);
       await expect(ready).toContainText("A newer page is ready");
-      const line = await ready.elementHandle();
+      const pill = await ready.elementHandle();
 
       await saveSource(served, page, version(LIVE_V3, "three"));
-      expect(await line!.evaluate((node) => node.isConnected)).toBe(true);
+      expect(await pill!.evaluate((node) => node.isConnected)).toBe(true);
       expect(await Promise.all(held.map((part) => part.boundingBox()))).toEqual(stands);
       expect(
         await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
@@ -565,6 +569,111 @@ for (const where of ["page", "reply", "passage"] as const) {
       await expect(box).toBeFocused();
       await expect(box).toHaveJSProperty("value", "For the lesson I also want");
       await expect(box).toHaveJSProperty("selectionStart", 22);
+    },
+  );
+}
+
+test("version ready while searching in a list peeks after 4 s and reloads on Open latest", async ({
+  page,
+  serve,
+}) => {
+  const version = (source: string, mark: string) => executableRevision(source, mark);
+  const served = await serve(version(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  await openThreads(page);
+  await page.keyboard.press("/");
+  const search = page.locator("input.lf-fp-search");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("day");
+
+  const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
+  await page.clock.install();
+  await saveSource(served, page, version(LIVE_V2, "two"));
+  await expect(ready).toHaveCount(0);
+  await page.clock.fastForward(4000);
+  await expect(ready).toContainText("A newer page is ready");
+
+  const reloaded = page.waitForEvent("load");
+  await latestPress(page).click();
+  await reloaded;
+  await waitUntilReady(page);
+  expect(
+    await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+  ).toBe("two");
+  await expect(ready).toHaveCount(0);
+});
+
+for (const layout of ["expanded", "bottom-seat", "top-seat"] as const) {
+  test(
+    `waiting revision peek stays inside the viewport and clear of the head on a tall thread (${layout})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const seatBar =
+        layout === "expanded"
+          ? ""
+          : `<div id="seat-bar" style="position:fixed;${layout === "top-seat" ? "top:8px" : "bottom:8px"};inset-inline:0;display:flex;justify-content:flex-end;padding-inline:12px"><lf-icon id="icon-seat"></lf-icon></div>`;
+      const version = (source: string, mark: string) =>
+        executableRevision(source.replace("<body>", `<body>${seatBar}`), mark);
+
+      const served = await serve(version(LIVE_V1, "one"));
+      const root = served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Long thread opening for tall-panel headroom check.",
+      });
+      for (let i = 1; i <= 20; i += 1) {
+        served.appendEvent({
+          kind: "reply",
+          author: i % 2 === 1 ? "agent" : "user",
+          ...(i % 2 === 1 ? { agent: "Codex" } : {}),
+          parent: root.id,
+          text: `Turn ${i}. ${LIVE_READING} ${LIVE_READING}`,
+        });
+      }
+
+      const viewport = { width: 1200, height: layout === "expanded" ? 900 : 800 };
+      await page.setViewportSize(viewport);
+      await openPage(page, served.baseUrl);
+      await openPanelThread(page, root.id);
+      if (layout === "expanded") {
+        await page.locator(".lf-fp-head-expand").click();
+        await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
+          "data-lf-expanded",
+          "",
+        );
+      } else if (layout === "top-seat") {
+        await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
+          "data-lf-flipped",
+          "",
+        );
+      }
+
+      await panelField(page).click();
+      await page.keyboard.type("Keep open while rev 2 arrives");
+      await page.clock.install();
+      await saveSource(served, page, version(LIVE_V2, "two"));
+      await page.clock.fastForward(4000);
+
+      const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
+      await expect(ready).toContainText("A newer page is ready");
+      await rendered(page);
+
+      const peek = await ready.boundingBox();
+      const card = await page.locator(".lf-fp-card").boundingBox();
+      const head = await page.locator(".lf-fp-head").boundingBox();
+      expect(peek).not.toBeNull();
+      expect(card).not.toBeNull();
+      expect(head).not.toBeNull();
+      expect(peek!.y).toBeGreaterThanOrEqual(0);
+      expect(peek!.y + peek!.height).toBeLessThanOrEqual(viewport.height);
+      expect(peek!.x).toBeGreaterThanOrEqual(0);
+      expect(peek!.x + peek!.width).toBeLessThanOrEqual(viewport.width);
+      if (layout === "top-seat") {
+        expect(peek!.y).toBeGreaterThanOrEqual(card!.y + card!.height - 0.5);
+      } else {
+        expect(peek!.y + peek!.height).toBeLessThanOrEqual(head!.y + 0.5);
+      }
     },
   );
 }
@@ -587,11 +696,15 @@ test("Open latest takes the reload a new Leaf owes while the user writes", async
     });
   };
 
+  await page.clock.install();
   await page.route("**/api/**", anotherLeaf);
   await page.route("**/registry.json", anotherLeaf);
   try {
     await served.postEvent({ kind: "comment", revision: 1, text: "Wake." });
-    await expect(page.locator(".lf-fp-ready")).toContainText("Leaf updated");
+    await page.clock.fastForward(4000);
+    await expect(
+      page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]'),
+    ).toContainText("Leaf updated");
   } finally {
     await page.unroute("**/api/**", anotherLeaf);
     await page.unroute("**/registry.json", anotherLeaf);
@@ -728,7 +841,8 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
     "utf8",
   );
   await told(page);
-  await expect(waits).toHaveText("A newer page is ready");
+  await expect(waits).toContainText("A newer page is ready");
+  await expect(latestPress(page)).toBeVisible();
   await expect(words).toBeFocused();
   expect(
     await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),

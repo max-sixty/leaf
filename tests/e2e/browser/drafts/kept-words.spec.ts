@@ -48,6 +48,7 @@ import {
   expectPanelSays,
   heardDraft,
   heardDraftSettled,
+  lostError as lost,
   pageComment,
   press,
   restarting,
@@ -73,7 +74,6 @@ interface OutageSession {
 }
 
 const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
-const lost = (page: Page) => page.locator(".lf-fp-error-line");
 const FIRST = "About the first passage.";
 const SECOND = "Then a second thought.";
 const NOT_SENT = "Not sent. Kept as a draft";
@@ -789,6 +789,17 @@ test.describe("kept unsent words and acts across outages", () => {
         await leftBehind(user, port, "North");
         const reopened = await reopen();
         await expect(lost(reopened)).toContainText("Not sent: Chose “North”");
+        await expect(
+          reopened.locator('.lf-fp-field leaf-text[data-lf-says="error"]'),
+        ).toHaveCount(1);
+        // Typing in the page field moves the staying error to .lf-fp-peek without passing it.
+        const box = await pageComment(reopened);
+        await reopened.keyboard.type("checking");
+        await expect(
+          reopened.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="error"]'),
+        ).toContainText("Not sent: Chose “North”");
+        await writeField(box, "");
+        await reopened.keyboard.press("Escape");
         await expect(reopened.locator("#north")).not.toHaveAttribute("selected", "");
         expect(await actsOf(served)).toEqual([]);
         await pick(reopened, "north");
@@ -832,7 +843,7 @@ test.describe("kept unsent words and acts across outages", () => {
         await expect(lost(p)).toContainText("Not sent: Chose “North”");
         await expect(p.locator("#south")).toHaveAttribute("selected", "");
         await resized(p, 390, 400);
-        await lost(p).locator("span").first().click();
+        await lost(p).getByRole("button", { name: "Show" }).click();
         await expect(lost(p)).toHaveCount(0);
         await expect(p.locator("#where")).toBeInViewport();
         await (await panelControl(p, "errors")).click();
@@ -995,6 +1006,10 @@ test.describe("kept unsent words and acts across outages", () => {
         await leftBehind(user, port, "Moved to Done");
         const p = await reopen();
         const words = "Not sent: “Heater” · Moved to Done";
+        await expect(p.locator(".lf-floating-panel")).toHaveAttribute(
+          "data-lf-rest",
+          "mark",
+        );
         await expect(lost(p)).toContainText(words);
         await restarting(p, () => p.reload());
         await expect(lost(p)).toContainText(words);

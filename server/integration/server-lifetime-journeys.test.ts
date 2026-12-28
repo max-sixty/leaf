@@ -18,6 +18,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
+import { runLeaf } from "../agents/journeys-test-helpers";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
@@ -425,7 +426,7 @@ describe("integration/server-lifetime-journeys", () => {
 
           // 1. server start spawns detached server with Leaf-Server & runtime.path, and busy --port leaves running server & claim intact.
           const pOwn = yield* initPage(p.join(dir, "own"), envFor("starter"));
-          const startedOwn = yield* runScrubbed(leafBin, ["server", "start", pOwn], {
+          const startedOwn = yield* runLeaf(["server", "start", pOwn], {
             env: envFor("starter"),
           });
           assert.strictEqual(
@@ -466,8 +467,7 @@ describe("integration/server-lifetime-journeys", () => {
               ),
               (s) => Effect.promise(() => s.stop(true)),
             );
-            const refusedBusy = yield* runScrubbed(
-              leafBin,
+            const refusedBusy = yield* runLeaf(
               ["server", "start", pOwn, "--port", String(busyServer.port!)],
               { env: envFor("starter") },
             );
@@ -485,7 +485,7 @@ describe("integration/server-lifetime-journeys", () => {
           }).pipe(
             Effect.provide(makeFastLayer(envFor("starter"))),
             Effect.ensuring(
-              runScrubbed(leafBin, ["server", "stop", pOwn], {
+              runLeaf(["server", "stop", pOwn], {
                 env: envFor("starter"),
               }).pipe(Effect.ignore),
             ),
@@ -493,7 +493,7 @@ describe("integration/server-lifetime-journeys", () => {
 
           // 2. Flag forwarding, cross-session --lifetime persistent refusal (start & run), and in-place upgrades/reuses.
           const pFlags = yield* initPage(p.join(dir, "flags"), envFor("session-a"));
-          const sA = yield* runScrubbed(leafBin, ["server", "start", pFlags], {
+          const sA = yield* runLeaf(["server", "start", pFlags], {
             env: envFor("session-a"),
           });
           assert.strictEqual(sA.exitCode, 0, sA.stdout + sA.stderr);
@@ -504,8 +504,7 @@ describe("integration/server-lifetime-journeys", () => {
 
             // Both `server start` and `server run` with `--lifetime persistent` refuse another live session's page before stopping.
             for (const sub of ["start", "run"] as const) {
-              const ref = yield* runScrubbed(
-                leafBin,
+              const ref = yield* runLeaf(
                 ["server", sub, "--lifetime", "persistent", pFlags],
                 { env: envFor("session-b") },
               );
@@ -524,8 +523,7 @@ describe("integration/server-lifetime-journeys", () => {
             }
 
             // Owning session upgrades to persistent in place, keeping port.
-            const up = yield* runScrubbed(
-              leafBin,
+            const up = yield* runLeaf(
               ["server", "start", "--lifetime", "persistent", pFlags],
               { env: envFor("session-a") },
             );
@@ -535,8 +533,7 @@ describe("integration/server-lifetime-journeys", () => {
             assert.strictEqual(Number(new URL(upOut.url).port), portA);
 
             // Changing --host keeps port & persistent.
-            const rehost = yield* runScrubbed(
-              leafBin,
+            const rehost = yield* runLeaf(
               ["server", "start", "--host", "devbox.corp.example", pFlags],
               { env: envFor("session-a") },
             );
@@ -547,8 +544,7 @@ describe("integration/server-lifetime-journeys", () => {
 
             // Changing --port keeps host & persistent.
             const pinnedPort = freeLoopbackPort();
-            const repinned = yield* runScrubbed(
-              leafBin,
+            const repinned = yield* runLeaf(
               ["server", "start", "--port", String(pinnedPort), pFlags],
               { env: envFor("session-a") },
             );
@@ -559,8 +555,7 @@ describe("integration/server-lifetime-journeys", () => {
             const pinnedSvc = (yield* pageServices.readService(pFlags))!;
 
             // Repeating the active --port reuses the server without restarting.
-            const reused = yield* runScrubbed(
-              leafBin,
+            const reused = yield* runLeaf(
               ["server", "start", "--port", String(pinnedPort), pFlags],
               { env: envFor("session-a") },
             );
@@ -571,11 +566,9 @@ describe("integration/server-lifetime-journeys", () => {
             );
 
             // Invalid --port 0 is refused before stopping.
-            const badPort = yield* runScrubbed(
-              leafBin,
-              ["server", "start", "--port", "0", pFlags],
-              { env: envFor("session-a") },
-            );
+            const badPort = yield* runLeaf(["server", "start", "--port", "0", pFlags], {
+              env: envFor("session-a"),
+            });
             assert.notStrictEqual(badPort.exitCode, 0);
             assert.include(JSON.parse(badPort.stdout).error, "--port");
             assert.strictEqual(
@@ -585,7 +578,7 @@ describe("integration/server-lifetime-journeys", () => {
           }).pipe(
             Effect.provide(makeFastLayer(envFor("session-a"))),
             Effect.ensuring(
-              runScrubbed(leafBin, ["server", "stop", pFlags], {
+              runLeaf(["server", "stop", pFlags], {
                 env: envFor("session-a"),
               }).pipe(Effect.ignore),
             ),
@@ -606,7 +599,7 @@ describe("integration/server-lifetime-journeys", () => {
             }),
           ).pipe(Effect.provide(makeFastLayer(envFor())));
           yield* Effect.gen(function* () {
-            const first = yield* runScrubbed(leafBin, ["server", "start", pNarrow], {
+            const first = yield* runLeaf(["server", "start", pNarrow], {
               env: envFor(),
             });
             assert.strictEqual(first.exitCode, 0, first.stdout + first.stderr);
@@ -614,8 +607,7 @@ describe("integration/server-lifetime-journeys", () => {
               (yield* PageServices.use((s) => s.readService(pNarrow)))?.bind,
               "::",
             );
-            const restated = yield* runScrubbed(
-              leafBin,
+            const restated = yield* runLeaf(
               ["server", "start", "--host", "localhost", pNarrow],
               { env: envFor() },
             );
@@ -631,7 +623,7 @@ describe("integration/server-lifetime-journeys", () => {
           }).pipe(
             Effect.provide(makeFastLayer(envFor())),
             Effect.ensuring(
-              runScrubbed(leafBin, ["server", "stop", pNarrow], { env: envFor() }).pipe(
+              runLeaf(["server", "stop", pNarrow], { env: envFor() }).pipe(
                 Effect.ignore,
               ),
             ),
@@ -774,7 +766,7 @@ describe("integration/server-lifetime-journeys", () => {
             CLAUDE_PID: String(second.pid),
           };
           const { server: srv } = yield* startLeaf(["server", "run", pTake], firstEnv);
-          const takeRes = yield* runScrubbed(leafBin, ["page", "claim", pTake], {
+          const takeRes = yield* runLeaf(["page", "claim", pTake], {
             env: secondEnv,
           });
           assert.strictEqual(takeRes.exitCode, 0, takeRes.stdout + takeRes.stderr);
@@ -981,9 +973,7 @@ await watchExited;
             }).pipe(
               Effect.provide(makeFastLayer(wEnv)),
               Effect.ensuring(
-                runScrubbed(leafBin, ["server", "stop", pWatch], { env: wEnv }).pipe(
-                  Effect.ignore,
-                ),
+                runLeaf(["server", "stop", pWatch], { env: wEnv }).pipe(Effect.ignore),
               ),
             );
           }
@@ -1028,7 +1018,7 @@ await watchExited;
               p.join(dir, `wait-init-${String(changed)}`),
               env,
             );
-            const started = yield* runScrubbed(leafBin, ["server", "start", page], {
+            const started = yield* runLeaf(["server", "start", page], {
               env,
             });
             assert.strictEqual(started.exitCode, 0, started.stdout + started.stderr);
@@ -1067,7 +1057,7 @@ await watchExited;
               const initArgs = changed
                 ? ["page", "init", "--package", extraArg, page]
                 : ["page", "init", page];
-              const rev = yield* runScrubbed(leafBin, initArgs, { env });
+              const rev = yield* runLeaf(initArgs, { env });
               assert.strictEqual(rev.exitCode, 0, rev.stdout + rev.stderr);
 
               const layerAfter = yield* readLayerRecord(page);
@@ -1104,9 +1094,7 @@ await watchExited;
             }).pipe(
               Effect.provide(makeFastLayer(env)),
               Effect.ensuring(
-                runScrubbed(leafBin, ["server", "stop", page], { env }).pipe(
-                  Effect.ignore,
-                ),
+                runLeaf(["server", "stop", page], { env }).pipe(Effect.ignore),
               ),
             );
           }
@@ -1120,7 +1108,7 @@ await watchExited;
               CLAUDE_PID: String(process.pid),
             };
             const page = yield* initPage(p.join(dir, `svc-${state}`), otherEnv);
-            const started = yield* runScrubbed(leafBin, ["server", "start", page], {
+            const started = yield* runLeaf(["server", "start", page], {
               env: otherEnv,
             });
             assert.strictEqual(started.exitCode, 0, started.stdout + started.stderr);
@@ -1135,8 +1123,7 @@ await watchExited;
                 CLAUDE_CODE_SESSION_ID: "caller",
                 CLAUDE_PID: String(process.pid),
               };
-              const res = yield* runScrubbed(
-                leafBin,
+              const res = yield* runLeaf(
                 ["page", "init", "--package", extraArg, page],
                 { env: callerEnv },
               );
@@ -1164,7 +1151,7 @@ await watchExited;
             }).pipe(
               Effect.provide(makeFastLayer(otherEnv)),
               Effect.ensuring(
-                runScrubbed(leafBin, ["server", "stop", page], { env: otherEnv }).pipe(
+                runLeaf(["server", "stop", page], { env: otherEnv }).pipe(
                   Effect.ignore,
                 ),
               ),
@@ -1178,7 +1165,7 @@ await watchExited;
             CLAUDE_PID: String(process.pid),
           };
           const pRef = yield* initPage(p.join(dir, "refused-revendor"), refEnv);
-          const startedRef = yield* runScrubbed(leafBin, ["server", "start", pRef], {
+          const startedRef = yield* runLeaf(["server", "start", pRef], {
             env: refEnv,
           });
           assert.strictEqual(
@@ -1207,11 +1194,9 @@ await watchExited;
             );
             const brokenArg = `./${p.relative(process.cwd(), brokenOverlay)}`;
 
-            const res = yield* runScrubbed(
-              leafBin,
-              ["page", "init", "--package", brokenArg, pRef],
-              { env: refEnv },
-            );
+            const res = yield* runLeaf(["page", "init", "--package", brokenArg, pRef], {
+              env: refEnv,
+            });
             assert.strictEqual(res.exitCode, 1);
             const parsed = JSON.parse(res.stdout) as {
               readonly findings: ReadonlyArray<{ readonly code: string }>;
@@ -1220,9 +1205,7 @@ await watchExited;
             assert.deepStrictEqual(yield* readHeaders(), before);
           }).pipe(
             Effect.ensuring(
-              runScrubbed(leafBin, ["server", "stop", pRef], { env: refEnv }).pipe(
-                Effect.ignore,
-              ),
+              runLeaf(["server", "stop", pRef], { env: refEnv }).pipe(Effect.ignore),
             ),
           );
 
@@ -1284,8 +1267,7 @@ await watchExited;
               );
               assert.strictEqual(r1.status, 200);
 
-              const reinit = yield* runScrubbed(
-                leafBin,
+              const reinit = yield* runLeaf(
                 ["page", "init", "--package", projectArg, page],
                 { env },
               );
@@ -1318,9 +1300,7 @@ await watchExited;
             }).pipe(
               Effect.provide(makeFastLayer(env)),
               Effect.ensuring(
-                runScrubbed(leafBin, ["server", "stop", page], { env }).pipe(
-                  Effect.ignore,
-                ),
+                runLeaf(["server", "stop", page], { env }).pipe(Effect.ignore),
               ),
             );
           }
@@ -1440,9 +1420,7 @@ await watchExited;
           }).pipe(
             Effect.provide(makeFastLayer(piEnv)),
             Effect.ensuring(
-              runScrubbed(leafBin, ["server", "stop", pSwap], { env: piEnv }).pipe(
-                Effect.ignore,
-              ),
+              runLeaf(["server", "stop", pSwap], { env: piEnv }).pipe(Effect.ignore),
             ),
           );
         });

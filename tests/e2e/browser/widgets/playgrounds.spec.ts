@@ -5905,13 +5905,13 @@ const distinctPictures = async (page: Page, pictures: Locator) => {
 
 const PRESET_DISTINCTION_CASES = [
   {
-    name: "pictures frame what distinguishes every option instead of a partial change beside it",
+    name: "pictures combine two changes across a wide row when neither separates every option alone",
     style: ".row { display: flex; gap: 360px; }",
     presets: [
       "edge=firm&amp;fill=none",
+      "edge=firm&amp;fill=ink",
+      "edge=soft&amp;fill=none",
       "edge=soft&amp;fill=ink",
-      "edge=soft&amp;fill=blue",
-      "edge=soft&amp;fill=violet",
     ],
     expected: 4,
   },
@@ -5945,6 +5945,18 @@ const PRESET_DISTINCTION_CASES = [
       "edge=firm&amp;fill=none",
       "edge=soft&amp;fill=ink",
       "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 4,
+  },
+  {
+    name: "a tinted tall wrapper does not hide a distinguishing child lower down",
+    style:
+      '.row { padding-top: 900px; } #early { display: none; } #pick[data-lf-playground-field-edge="soft"] .row { background: #fdf3dc; }',
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=none",
+      "edge=soft&amp;fill=ink",
       "edge=soft&amp;fill=blue",
     ],
     expected: 4,

@@ -138,7 +138,7 @@ import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
+import { KEY_SCOPE, keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
@@ -1167,10 +1167,7 @@ export function createMarginProjection({
   };
   // Whether the user is in the element carrying the key scope `name`, as the keyboard
   // reads where they are (dom/keyboard/key-location.ts).
-  const userIn = (get: AtomRead, name: string) => {
-    const { on, around } = get(keyLocation);
-    return on.includes(name) || around.some((at) => "scope" in at && at.scope === name);
-  };
+  const userIn = (get: AtomRead, name: string) => locatedIn(get(keyLocation), name);
   // The card's step, where the user stands to take it: in the card, in the cluster it
   // hangs from, or nowhere, as after a press on its target.
   function keyboardRung(get: AtomRead, { atFocus = true } = {}) {

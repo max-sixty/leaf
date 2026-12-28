@@ -26,10 +26,10 @@ import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline
 import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>` and `<section>` (work-list cards).
+// Walk stops in the panel's lists span `<button>` and `<div>` (work-list cards).
 // Both share one ref name so `HtmlCommand.focus` resolves any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
-export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
+export const PanelRowCardRef = Html.ref(ROW_REF_NAME, "div");
 export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 export const keepsFocus = { preventDefault: "always" } as const;

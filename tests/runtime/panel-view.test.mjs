@@ -33,7 +33,7 @@ import {
 } from "/runtime/annotations/composing/page-search.js";
 import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
-import { pressesOn } from "/runtime/panel/presses.js";
+import { DoPress, pressesOn } from "/runtime/panel/presses.js";
 import {
   LATEST_VERSION_COMMAND,
   VERSIONS_COMPARE_COMMAND,
@@ -123,7 +123,6 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
-  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 
@@ -1618,6 +1617,67 @@ test("each press of Threads' notice settles the list through the panel's host an
     assert.deepEqual(settles, [false, false]);
     assert.equal(document.activeElement, row("t-3"));
     assert.equal(row("t-3")?.getAttribute("tabindex"), "0");
+  } finally {
+    root.close();
+    props.dispose();
+    host.remove();
+  }
+});
+
+test("peek renders waiting revisions and staying errors with clickable presses", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const pressed = [];
+  const props = createStateAtom(
+    baseProps({
+      field: pageField,
+      peek: { kind: "ready", words: "A newer page is ready" },
+    }),
+  );
+  const view = Component.provide(
+    FloatingPanelView(share(props.atom), shownAnew(props.atom)),
+    Layer.merge(
+      channels,
+      DoPress.toLayer(
+        Effect.succeed(({ press }) => Effect.sync(() => pressed.push(press._tag))),
+      ),
+    ),
+  );
+  const root = mountChrome(view, host, Atom.make({}));
+  try {
+    await settled();
+    const peek = host.querySelector(".lf-fp-peek");
+    assert.equal(peek?.hasAttribute("data-lf-shown"), true);
+    assert.equal(peek?.getAttribute("data-lf-kind"), "ready");
+    assert.match(peek?.textContent ?? "", /A newer page is ready/);
+    peek?.querySelector("button.lf-compose-press")?.click();
+    peek?.querySelector("[data-lf-voice]")?.click();
+    await settled();
+    assert.deepEqual(pressed, ["PressedReady", "PressedReady"]);
+
+    props.set(
+      baseProps({
+        field: pageField,
+        peek: {
+          kind: "error",
+          id: 7,
+          words: "Not sent: Chose “North”",
+          action: "show",
+        },
+      }),
+    );
+    await settled();
+    assert.equal(peek?.getAttribute("data-lf-kind"), "error");
+    assert.match(peek?.textContent ?? "", /Not sent: Chose “North”/);
+    peek?.querySelector("button.lf-compose-press")?.click();
+    peek?.querySelector("[data-lf-voice]")?.click();
+    await settled();
+    assert.deepEqual(pressed, [
+      "PressedReady",
+      "PressedReady",
+      "PressedError",
+      "PressedError",
+    ]);
   } finally {
     root.close();
     props.dispose();

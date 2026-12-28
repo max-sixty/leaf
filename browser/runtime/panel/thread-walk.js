@@ -31,7 +31,7 @@ import {
 import { threadTurn } from "../records/thread/workflow.js";
 
 
-import { isNews } from "../state/thread/model.js";
+import { isNews } from "../lib/thread-readings.js";
 import { panelRow } from "./panel-state.js";
 
 

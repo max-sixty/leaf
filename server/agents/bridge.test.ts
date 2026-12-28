@@ -15,7 +15,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { runMainCli } from "../commands/cli-test-helpers";
+import { runMainProcess } from "../commands/cli-test-helpers";
 import { startDetached } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { openFileDescriptor } from "../platform/fs-ops";
@@ -657,7 +657,7 @@ await Effect.runPromise(
           if (address !== undefined) {
             yield* BRIDGE_ADDRESS.write(home.bridgePath(key, "json"), address);
           }
-          const ran = yield* runMainCli(["_bridge-run", "--version"], {
+          const ran = yield* runMainProcess(["_bridge-run", "--version"], {
             env: { ...env, HTTP_PROXY: undefined, http_proxy: undefined },
           });
           assert.strictEqual(ran.exitCode, 1);

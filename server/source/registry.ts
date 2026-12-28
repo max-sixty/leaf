@@ -1400,28 +1400,6 @@ export const visualParts = (
   };
 };
 
-export const matchesWhen = (
-  attrs: Readonly<Record<string, string>>,
-  when: AwaitingCondition | undefined | null,
-): boolean => {
-  if (when === undefined || when === null) return true;
-  for (const [attr, values] of Object.entries(when)) {
-    const matched = values.some((value) =>
-      typeof value === "boolean"
-        ? Object.hasOwn(attrs, attr) === value
-        : attrs[attr] === value,
-    );
-    if (!matched) return false;
-  }
-  return true;
-};
-
-export const holdsFor = (
-  attrs: Readonly<Record<string, string>>,
-  rule: true | { readonly when: AwaitingCondition } | undefined,
-): boolean =>
-  rule === undefined ? false : rule === true ? true : matchesWhen(attrs, rule.when);
-
 /** Owner tag -> outcome -> member tags retired by that outcome. */
 export const retirementSlots = (
   registry: ComposedRegistry,
@@ -1436,12 +1414,6 @@ export const retirementSlots = (
   }
   return slots;
 };
-
-/** Whether this occurrence quotes its descendants. */
-export const exhibits = (
-  attrs: Readonly<Record<string, string>>,
-  entry: Pick<ElementDeclaration, "exhibit"> | undefined,
-): boolean => holdsFor(attrs, entry?.exhibit);
 
 // --- Composition stamps (run strictly AFTER validation) ---
 

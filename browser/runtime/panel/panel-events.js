@@ -70,9 +70,9 @@ export const PANEL_EVENTS = {
   PressedUndo: { key: Schema.String },
   PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
-  // field's end, one on the notice at the folded icon, and Open latest on the line
-  // over the row; and the open thread's reply box: a send, which the panel lands, and ↑
-  // to the user's message `id`.
+  // field's end, one on the peek's passing notice, and Open latest on the peek; and the
+  // open thread's reply box: a send, which the panel lands, and ↑ to the user's message
+  // `id`.
   PageEdited: { value: Schema.String },
   PageSent: { raw: Schema.String, lands: Schema.Boolean },
   PressedSave: {},

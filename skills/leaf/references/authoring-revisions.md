@@ -18,6 +18,10 @@ After a compaction, or on a page another session wrote, read all of `leaf page s
 A widget's entry in the page reference says how it keeps the user's answer and presents it
 once the question is settled.
 
+Make each edit in a way that fails when the text it looks for isn't in the file, as a
+patch does. A script's `replace` that finds nothing says nothing, and your reply then
+tells the user of a change that isn't there.
+
 ## Stamp several authored files together
 
 When the HTML and its modules must change together, save `source.digest` from `leaf page

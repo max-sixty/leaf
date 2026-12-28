@@ -44,6 +44,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
+import { labelWords } from "/runtime/lib/words.js";
 import {
   ANY,
   bare,
@@ -147,7 +148,7 @@ const Watch = Mount.makeStream(
 
 const elements = (nodes: readonly SourceNode[]) =>
   nodes.filter((node): node is SourceElement => typeof node !== "string");
-const oneLine = (node: SourceNode) => sourceText(node).replace(/\s+/gu, " ").trim();
+const oneLine = (node: SourceNode) => labelWords(sourceText(node));
 
 // A cell's value is the one its `<data>` states, or else its words.
 const stated = (node: SourceElement): string | undefined =>

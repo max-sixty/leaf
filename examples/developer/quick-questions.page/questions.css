@@ -1,0 +1,135 @@
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 31rem) minmax(0, 48rem);
+  justify-content: center;
+  gap: 4rem;
+  padding: 2.75rem 2.5rem 6rem;
+}
+.sessions h1 {
+  margin-block: 0 1.25rem;
+}
+.sessions article {
+  padding-block: 0.875rem;
+  border-block-start: 1px solid var(--lf-rule);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+}
+.sessions .state {
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+}
+.sessions h2 {
+  margin: 0;
+  color: var(--lf-ink);
+  font: var(--lf-font-title);
+}
+.sessions .yours {
+  color: var(--lf-ok-ink);
+}
+.sessions p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media (width < 68rem) {
+  .board {
+    grid-template-columns: minmax(0, 40rem);
+    padding-inline: 1.25rem;
+    gap: 2rem;
+  }
+}
+
+lf-quick-questions {
+  display: block;
+  container-type: inline-size;
+  --top-outer: var(--lf-top);
+}
+@scope (lf-quick-questions) {
+  .ask {
+    position: sticky;
+    top: var(--top-outer);
+    z-index: 1;
+    padding-block: 0.5rem;
+    background: var(--lf-ground);
+  }
+  .frame {
+    --lf-compose-action-foot: calc(
+      (1.3125rem + 16px - var(--lf-symbol-action-face)) / 2
+    );
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+  }
+  .entries {
+    --lf-top: calc(var(--top-outer) + 3.5rem);
+    isolation: isolate;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .entry {
+    padding-block: 0.875rem 0.625rem;
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  .place {
+    display: block;
+    padding-inline-start: 3px;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .asked {
+    --lf-font-message: 600 0.9375rem/1.45 var(--lf-sans);
+  }
+  .title {
+    margin: 0;
+    padding: 0.25rem 3px;
+    font: 600 0.9375rem/1.45 var(--lf-sans);
+  }
+  /* A name, the first lines and the top of the next, with a line for More below them, from
+   * the moment the question is asked. */
+  .entry:not(.open) > .answer {
+    display: grid;
+    grid-template-rows: var(--words) 1.75rem;
+    justify-items: start;
+    --words: 5rem;
+  }
+  .entry:not(.open) .words {
+    inline-size: 100%;
+    overflow: clip;
+    mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  }
+  .more {
+    margin-inline-start: -0.5rem;
+  }
+  .foot {
+    display: flex;
+    margin-inline-start: -0.5rem;
+  }
+  @container (width >= 36rem) {
+    .entry {
+      display: grid;
+      grid-template: auto auto 1fr / minmax(0, 2fr) minmax(0, 3fr);
+      column-gap: 1.5rem;
+    }
+    .entry > * {
+      grid-column: 1;
+    }
+    .place {
+      grid-row: 1;
+    }
+    .asked {
+      grid-row: 2;
+    }
+    .foot {
+      grid-row: 3;
+      align-self: start;
+    }
+    .entry > .answer {
+      grid-area: 1 / 2 / -1;
+    }
+    .entry:not(.open) > .answer {
+      --words: 6.25rem;
+    }
+  }
+}

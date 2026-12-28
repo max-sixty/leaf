@@ -73,6 +73,7 @@ import { builtIn, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
+  fragmentShown,
   fragmentTarget,
   elementOf,
   revealAddressed,
@@ -140,7 +141,7 @@ import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 
 
-import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
+import { scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
 
@@ -258,7 +259,6 @@ export function createVersionContinuity({
     }
     return {
       page: standing(null),
-      partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
       regions,

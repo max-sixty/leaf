@@ -24,7 +24,7 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
-import { clippedContents } from "../dom/geometry.js";
+import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
   builtIn,
@@ -1438,6 +1438,18 @@ export function fragmentAddress(
     place: addressedElement(element, keyed.key),
   };
 }
+
+/** Whether a fragment names a key its widget hasn't been asked for since it was drawn. */
+export const fragmentUnasked = (address                                    ) =>
+  address !== null &&
+  address.key !== null &&
+  !answers.get(address.element)?.has(address.key);
+/** Whether the page shows the place a fragment names. A widget's key names no shown place
+ *  until the widget draws its part and shows it: a file view keeps an unselected file's
+ *  node hidden until found, so a node existing is not the widget having drawn it. A
+ *  traversal and a load ask the widget for the part only where this is false. */
+export const fragmentShown = (address                                    ) =>
+  Boolean(address?.place && showsContents(address.place));
 
 // The page element a fragment names: for a widget's key, the part the widget has drawn
 // for it, else the widget itself, so a reader that needs only an element lands on the

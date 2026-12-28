@@ -196,7 +196,13 @@ import {
 import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
-import { anchorForRange, resolveAnchor } from "../readings/anchor-resolution.js";
+import {
+  anchorForRange,
+  fragmentAddress,
+  fragmentShown,
+  fragmentUnasked,
+  resolveAnchor,
+} from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
 import {
   authoredScope,
@@ -399,6 +405,7 @@ function readRecord(
     selection: unnamed(readSelection(), open),
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
+    partShown: fragmentShown(fragmentAddress(location.hash)),
     folded: Boolean(
       location.hash &&
       document
@@ -1140,11 +1147,13 @@ export function mountHistory({
         });
         let placed = Boolean(claim) && (await work) !== false;
         if (!mayReturn()) return;
+        // A widget drawn since can't say whether the page still showed its part.
+        const unasked = record?.partShown && fragmentUnasked(fragmentAddress(url.hash));
         work = undefined;
         mayReturn.handoff(() => {
           work = returnToFragment(url, mayReturn)?.();
         });
-        if (work !== undefined) placed = (await work) !== false || placed;
+        if (work !== undefined) placed = ((await work) !== false && !unasked) || placed;
         if (!mayReturn()) return;
         if (!placed && record?.page && placesPage(record.page))
           restorePlace(record.page, null, mayReturn);

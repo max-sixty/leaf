@@ -71,6 +71,7 @@ import {
   addressedElement,
   addressedFocus,
   fragmentAddress,
+  fragmentShown,
   fragmentTarget,
   resolveAnchor,
   revealAddressed,
@@ -198,14 +199,6 @@ export function scrollToFragment(element: LandingTarget) {
     ...(alignment && { alignment }),
   });
 }
-
-// Whether the page shows the place a fragment names (readings/anchor-resolution.js,
-// `fragmentAddress`). A widget's key names no shown place until the widget draws its
-// part and shows it: a file view keeps an unselected file's node hidden until found,
-// so a node existing is not the widget having drawn it. A traversal and a load ask the
-// widget for the part only where this is false.
-export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
-  Boolean(address?.place && showsContents(address.place));
 
 // The box `at` stands in that the browser skips while it is out of view, or null,
 // read from the box's style rather than from whether it is skipped now: the boxes

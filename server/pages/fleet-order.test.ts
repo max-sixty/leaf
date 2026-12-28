@@ -438,7 +438,7 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
           [answered, replied],
           [answered, replied, other],
         ]),
-        `${CHANGED}- Asks: 2 questions answered\n` +
+        `${CHANGED}- Asks: 2 questions left the queue\n` +
           '- Read: new messages in "an untitled thread"\n' +
           '- Other: a question asked, "untitled"\n',
       );

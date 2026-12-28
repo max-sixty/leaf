@@ -188,7 +188,7 @@ import {
   nextSweepStop,
 
 
-  sweepStopAnswered,
+  sweepStopLeft,
   sessionKey,
   sessionPlace,
   steppingOrder,
@@ -1697,11 +1697,11 @@ function renderSweep(
         .class("lf-fleet-sweep-count")
         .children(`${sweep.index + 1} of ${sweep.stops.length}`),
       h.span.class("lf-fleet-sweep-text").attr("title", words).children(words),
-      sweepStopAnswered(stop, pages)
+      sweepStopLeft(stop, pages)
         ? h.span
-            .class("lf-fleet-sweep-answered")
+            .class("lf-fleet-sweep-left")
             .attr("data-lf-voice", "leaf")
-            .children("✓ Answered")
+            .children("Left queue")
         : null,
       h.div.class("lf-fleet-sweep-actions").children(
         step("previous", "Previous question", FleetMessage.StepSweep({ delta: -1 })),

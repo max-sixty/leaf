@@ -367,13 +367,13 @@ const newQuestions = (before: Waiting = NOTHING_WAITING, row: ServedLivePage) =>
  *  let it judge whether the order still stands. */
 function whatChanged(before: Waiting = NOTHING_WAITING, row: ServedLivePage): string {
   const after = waitingOn(row);
-  const answered = before.questions.filter((id) => !after.questions.includes(id));
+  const left = before.questions.filter((id) => !after.questions.includes(id));
   return [
     ...newQuestions(before, row).map(
       ({ title }) => `a question asked, "${clip(title || "untitled", 90)}"`,
     ),
-    ...(answered.length
-      ? [`${answered.length} question${answered.length > 1 ? "s" : ""} answered`]
+    ...(left.length
+      ? [`${left.length} question${left.length > 1 ? "s" : ""} left the queue`]
       : []),
     ...row.unread_threads
       .filter(({ last_unread }) => !before.unread.includes(last_unread))

@@ -1050,12 +1050,11 @@ export function sweepStops(
   return stops;
 }
 
-/** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's Questions, or its agent's window stopped waiting. */
-export function sweepStopAnswered(
-  stop           ,
-  pages                      ,
-)          {
+/** Whether a Sweep's stop has left the queue since the Sweep began: its question left
+ *  the page's Questions, or its agent's window stopped waiting. The listing doesn't say
+ *  why, and a question also leaves when a task gates it or its agent withdraws it, so
+ *  this isn't an answer. */
+export function sweepStopLeft(stop           , pages                      )          {
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
   if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);

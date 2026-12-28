@@ -682,9 +682,9 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  .lf-fleet-sweep-answered {
+  .lf-fleet-sweep-left {
     flex: none;
-    color: var(--lf-ok-ink);
+    color: var(--lf-muted);
   }
 
   .lf-fleet-sweep-actions {

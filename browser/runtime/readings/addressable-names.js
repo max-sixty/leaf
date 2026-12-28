@@ -41,12 +41,12 @@ import {
   named,
   saysInlineWith,
   saysWith,
-  SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
 import { excerptInline, inlineText, joinInline,             } from "../lib/inline.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
+import { childOf, openingTitle } from "../lib/element-title.js";
 import { addressableWord } from "../lib/element-word.js";
 import { builtIn, upFrom } from "../lib/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
@@ -107,8 +107,9 @@ export const kindWord = (node                             ) =>
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names a question's
-// element by the same rule off the document (server/source/passages.ts, `elementName`),
-// and `tests/name_cases.json` holds both to the same cases.
+// element by the same rule off the document (server/source/passages.ts, `elementName`).
+// Both find the caption with lib/element-title.js, and `tests/name_cases.json` holds each
+// form of markup to the same cases.
 //
 // Rejected: naming any element by a leading heading, looked for inside a <header> or
 // past an eyebrow, which names a `div` by where a heading happens to stand; and titling
@@ -129,52 +130,26 @@ const bareWords = (child      ) =>
   (child instanceof Element && child.getAttribute(AUTHORED) === "text")
     ? (child.textContent ?? "")
     : null;
-// The first child of `node` the author wrote whose tag is in `wanted`, or null. Leaf's
-// chrome, which only a drawn element holds, is passed over.
-const childOf = (node          , wanted                     )                  =>
-  (drawn(node)
-    ? [...builtIn(node, "children")].find(
-        (at) => wanted.has(at.localName) && !uiInside(at, node),
-      )
-    : node.children.find(
-        (at)                      => typeof at !== "string" && wanted.has(at.tag),
-      )) ?? null;
-// What the author put first in `node`, past blank text: words, or an element.
-function firstIn(node          )                           {
-  if (!drawn(node))
-    return node.children.find((at) => typeof at !== "string" || at.trim()) ?? null;
-  for (const child of node.childNodes) {
+// The children the author wrote. Leaf's chrome, which only a drawn element holds, is
+// passed over.
+function* childrenOf(node          )                               {
+  if (!drawn(node)) return yield* node.children;
+  for (const child of builtIn(node, "childNodes")) {
     const words = bareWords(child);
-    if (words?.trim()) return words;
-    if (words === null && child instanceof Element && !uiInside(child, node))
-      return child;
+    if (words !== null) yield words;
+    else if (child instanceof Element && !uiInside(child, node)) yield child;
   }
-  return null;
 }
-const tagsIn = (selector        )                      => new Set(selector.split(", "));
-export const HEADING_TAGS = tagsIn(HEADING);
-const SUMMARY_TAGS = tagsIn(SUMMARY);
-const CAPTION_TAGS = tagsIn(CAPTIONS);
-const SECTION_TAGS = tagsIn("section, article");
+const NAMEABLE = { tagOf, childrenOf };
+const CAPTION_TAGS                      = new Set(CAPTIONS.split(", "));
 const isGroup = (tag        ) =>
   registeredTag(tag) && registry[tag]?.["reading-role"] === "group";
+const titleOf = (node          ) => openingTitle(NAMEABLE, node, isGroup(tagOf(node)));
 /** The caption that names plain markup or a `reading-role: group` element by that
- * rule, or null: a disclosure's first <summary>, an hgroup's heading, or the heading a
- * section, article, or group opens with, alone or in an <hgroup>. Finding it reads the
- * element's children as they stand. */
+ * rule, or null (lib/element-title.js, `openingTitle`). Finding it reads the element's
+ * children as they stand. */
 export const leadingTitle = (container         ) =>
-  openingTitle(container)                  ;
-function openingTitle(node          )                  {
-  const tag = tagOf(node);
-  if (tag === "details") return childOf(node, SUMMARY_TAGS);
-  if (tag === "hgroup") return childOf(node, HEADING_TAGS);
-  // Any other widget's name is its `label` alone.
-  if (!SECTION_TAGS.has(tag) && !isGroup(tag)) return null;
-  const first = firstIn(node);
-  if (!first || typeof first === "string") return null;
-  if (tagOf(first) === "hgroup") return openingTitle(first);
-  return HEADING_TAGS.has(tagOf(first)) ? first : null;
-}
+  titleOf(container)                  ;
 /** Whether the registry registers elements of `tag`, as it does each widget's. */
 export const registeredTag = (tag        ) =>
   isElementName(tag) && Object.hasOwn(registry, tag);
@@ -221,9 +196,7 @@ const namingInline = (naming                         )         =>
 // leading title.
 function addressableNaming(get          , node          )                          {
   const declared = declaredName(node);
-  return declared
-    ? { words: declared }
-    : namedBy(get, drawn(node) ? leadingTitle(node) : openingTitle(node));
+  return declared ? { words: declared } : namedBy(get, titleOf(node));
 }
 // A name read from the words of `by`, or null where it holds none.
 const namedBy = (
@@ -253,7 +226,7 @@ export const addressableName = (node                             ) =>
 export const LABEL_WORDS = 60;
 // A drawn element's own caption.
 const captionOf = (element         ) =>
-  childOf(element, CAPTION_TAGS)                  ;
+  childOf(NAMEABLE, element, CAPTION_TAGS)                  ;
 // The elements whose `alt` HTML says stands for them.
 const PICTURED = new Set(["area", "img", "input"]);
 // A form control's caption is its <label>.
@@ -308,7 +281,10 @@ const ownNamingOf = (get          , node          )                          => 
   if (drawn(node)) followOwn(get, node);
   return (
     addressableNaming(get, node) ??
-    namedBy(get, drawn(node) ? captionOf(node) : childOf(node, CAPTION_TAGS)) ??
+    namedBy(
+      get,
+      drawn(node) ? captionOf(node) : childOf(NAMEABLE, node, CAPTION_TAGS),
+    ) ??
     accessibleNaming(get, node)
   );
 };

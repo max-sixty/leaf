@@ -47,7 +47,7 @@ import {
   Walks,
 } from "../records/walks.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
-import { isNews } from "../state/thread/model.js";
+import { isNews } from "../lib/thread-readings.js";
 
 
 

@@ -5,7 +5,8 @@
    are not authored markup. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
-import { holdsForAttrs } from "../state/registry.js";
+import { holdsFor } from "../lib/declared-fact.js";
+import { openingTitle, titleWords } from "../lib/element-title.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
@@ -38,39 +39,12 @@ type MarkSpec = {
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
-const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const LAYOUTS = new Set(["column", "workspace"]);
 
-// A heading's words as its name reads them, less a popover's and a tag chip's
-// (readings/passages.js, `named`).
-const namedText = (node: MarkableElement | string, root: boolean): string => {
-  if (typeof node === "string") return node;
-  if (
-    !root &&
-    (Object.hasOwn(node.attrs, "popover") ||
-      (node.attrs.class ?? "").split(/\s+/).includes("lf-tag"))
-  )
-    return "";
-  return node.children.map((child) => namedText(child, false)).join("");
-};
-
-const openingGroupHeading = (node: MarkableElement): MarkableElement | null => {
-  for (const child of node.children) {
-    if (typeof child === "string") {
-      if (child.trim()) return null;
-      continue;
-    }
-    if (child.tag === "hgroup") {
-      return (
-        child.children.find(
-          (grand): grand is MarkableElement =>
-            typeof grand !== "string" && HEADING_TAGS.has(grand.tag),
-        ) ?? null
-      );
-    }
-    return HEADING_TAGS.has(child.tag) ? child : null;
-  }
-  return null;
+const MARKABLE = {
+  tagOf: (node: MarkableElement) => node.tag,
+  attrsOf: (node: MarkableElement) => node.attrs,
+  childrenOf: (node: MarkableElement) => node.children,
 };
 
 /** Accessible name for a `reading-role` element: its `label` attribute, falling back to
@@ -80,8 +54,8 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   const label = node.attrs.label?.trim();
   if (label) return label;
   if (roleValue !== "group") return "";
-  const heading = openingGroupHeading(node);
-  return heading ? namedText(heading, true).replace(/\s+/g, " ").trim() : "";
+  const heading = openingTitle(MARKABLE, node, true);
+  return heading ? titleWords(MARKABLE, heading).replace(/\s+/g, " ").trim() : "";
 };
 
 // The Layouts a class attribute names, each without the `layout-` prefix.
@@ -101,7 +75,7 @@ const authoredInert = (
   attrs: Readonly<Record<string, string>>,
   content: boolean,
 ): "flow" | "content" | null => {
-  if (key === "space" && holdsForAttrs(attrs, declaration?.flow)) return "flow";
+  if (key === "space" && holdsFor(attrs, declaration?.flow)) return "flow";
   return content ? null : "content";
 };
 
@@ -116,10 +90,7 @@ const ownMarks = (
   for (const [key, rawMark] of Object.entries(KERNEL_MARKS)) {
     const mark = rawMark as MarkSpec;
     if (surface === "message" && !mark.message) continue;
-    const declared = holdsForAttrs(
-      attrs,
-      declaration?.[key as keyof WidgetDeclaration],
-    );
+    const declared = holdsFor(attrs, declaration?.[key as keyof WidgetDeclaration]);
     const authored = mark.authored;
     const inert = authored ? authoredInert(key, declaration, attrs, content) : null;
     if (inert === "flow") continue;

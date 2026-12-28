@@ -43,7 +43,8 @@ import {
 import { threadLeading, threadWord } from "../records/thread/workflow.js";
 import { shortAgo } from "../state/clock.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { isNews, lastChange, newestFirst } from "../state/thread/model.js";
+import { isNews } from "../lib/thread-readings.js";
+import { lastChange, newestFirst } from "../state/thread/model.js";
 
 type ThreadRecord = ThreadCollection["threads"][number];
 

@@ -14,17 +14,9 @@ export const isThreadEvent = (
 
 // A gesture that hands a thread to the agent: a message (words or a reaction), or
 // the user rewriting words of theirs (server/records/threads.ts, `exchange`).
-// `tests/turn_cases.json` holds this and `turnMessage` to the server's reading.
+// `tests/turn_cases.json` holds this to the turns the server folds.
 export const isTurnEvent = (event         ) =>
   isThreadEvent(event) || event.kind === "edit";
-
-// The message a turn shows on: a rewrite's message, else its own
-// (server/records/threads.ts, `turnMessage`).
-export const turnMessage = (turn
-
-
-
- )         => (turn.kind === "edit" && turn.message ? turn.message : turn.id);
 
 export const threadForAttempt = (
   event                                         ,

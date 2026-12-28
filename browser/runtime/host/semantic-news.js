@@ -20,7 +20,7 @@
 
    New agent content is the server's `unread` reading, the same one the floating panel
    paints: a version is news the first time this tab sees it unread in a thread that
-   announces its words (state/thread/model.js, `announces`), and never once the user has
+   announces its words (lib/thread-readings.js, `announces`), and never once the user has
    taken it in, here or in another tab, nor once this tab has seen it read. Words that
    reach a resolved thread wait unannounced, and are news if the thread reopens while
    they are still unread. An undo of the resolve or reply that marked a message read
@@ -33,7 +33,7 @@
    tab, or a revision that took the last question away. The list is the one the panel's
    badge counts (state/work-list-api.js, `questionsCountAtom`), and its words are its empty
    view's. */
-import { announces } from "../state/thread/model.js";
+import { announces } from "../lib/thread-readings.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";

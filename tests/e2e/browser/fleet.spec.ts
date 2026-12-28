@@ -643,7 +643,9 @@ test("a launch request stands in the list until its answer is resolved", async (
   await expect(empty).toHaveCount(0);
 
   await undo(page);
-  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText(new RegExp(`^${PROMPT}`));
+  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText(
+    new RegExp(`^${PROMPT}`),
+  );
 
   await page.mouse.move(900, 400);
   await page.getByRole("button", { name: "New session" }).blur();
@@ -1270,7 +1272,8 @@ test.describe("parks from two places", () => {
       const FILM = "Cut the film";
       const POLES = "Mount the poles";
       const pages = [listed("a".repeat(32), FILM), listed("b".repeat(32), POLES)];
-      const rows = (on: Page) => on.locator("lf-fleet .lf-fleet-band .lf-fleet-row-shell");
+      const rows = (on: Page) =>
+        on.locator("lf-fleet .lf-fleet-band .lf-fleet-row-shell");
       const press = async (on: Page, name: "Park" | "Unpark", title: string) => {
         const menu = await openRowMenu(on, rows(on).filter({ hasText: title }), title);
         await menu.getByRole("button", { name, exact: true }).click();
@@ -1898,7 +1901,8 @@ test.describe("the summary", () => {
     '<lf-fleet id="fleet" source="fleet-order" answers="fleet-answers" sessions="fleet-sessions"></lf-fleet>',
     { layout: "workspace" },
   );
-  const SAYS = "Eleven of 14 poles are fitted. The rest need a longer bracket, for £18.";
+  const SAYS =
+    "Eleven of 14 poles are fitted. The rest need a longer bracket, for £18.";
 
   const summaryOf = (page: Page) => {
     const view = page.getByRole("region", { name: "Summary" });
@@ -1906,7 +1910,8 @@ test.describe("the summary", () => {
       view,
       ask: textField(view, { name: "Question", exact: true }),
       entry: (title: string) => view.getByRole("article").filter({ hasText: title }),
-      question: (words: string) => view.getByRole("listitem").filter({ hasText: words }),
+      question: (words: string) =>
+        view.getByRole("listitem").filter({ hasText: words }),
     };
   };
 

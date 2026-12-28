@@ -361,7 +361,9 @@ export const Summary = Html.component({
               questions: event.threads.map(({ id, key, title, resolved, turns }) => {
                 // What the agent said of its progress stays only while it is the last
                 // thing it said.
-                const said = turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
+                const said = turns.filter(
+                  (turn, at) => !turn.ephemeral || !turns[at + 1],
+                );
                 const heads = turns[0]?.author === "agent" && title !== null;
                 const replies = heads ? said : said.slice(1);
                 return {
@@ -400,82 +402,83 @@ export const Summary = Html.component({
           .attr("tabindex", "-1")
           .pipe(asReadingRegion({ name: "fleet-summary" }))
           .children(
-            h.div.class("lf-fleet-board").onMount(reader).children(
-              h.div
-                .key("entries")
-                .class("lf-fleet-entries")
-                .children(
-                  entries.length
-                    ? entries.map(session)
-                    : h.p
-                        .class("lf-fleet-entries-empty")
-                        .children("No session needs you or is working."),
-                ),
-                  h.div
-                    .key("ask")
-                    .class("lf-fleet-ask")
-                    .children(
-                      h.div
-                        .class("lf-fleet-ask-frame")
-                        .attr("data-lf-focus-face", "")
-                        .children(
-                          WidgetField(h, {
-                            key: "ask",
-                            props: {
-                              widget,
-                              verb: "question",
-                              name: "question",
-                              label: "Question",
-                              hint: "Ask about any of this…",
-                              sends: "ask",
-                            },
-                            onEmit: {
-                              Edited: ({ value }) => Message.Wrote({ text: value }),
-                              RequestedSend: () => Message.Asked(),
-                            },
-                          }),
-                        ),
-                    ),
-                  withKeys(
-                    h,
-                    {
-                      title: "On a question",
-                      rows: [
-                        {
-                          id: "fleet.summary.reply",
-                          title: "Reply to the question",
-                          keys: ["c"],
-                          message: Message.WantedReply(),
-                        },
-                      ],
-                    },
-                    (asked) =>
-                      asked
-                        .scope(h.div)
-                        .key("questions")
-                        .class("lf-fleet-questions")
-                        .children(
-                          h.ol
-                            .key("standing")
-                            .class("lf-fleet-asked-list")
-                            .children(standing.map(question)),
-                          earlier.length
-                            ? h.div.key("earlier").children(
-                                word("lf-fleet-word", Message.Unfolded())
-                                  .attr("aria-expanded", model.earlier ? "true" : "false")
-                                  .children(
-                                    counted(earlier.length, "resolved question"),
-                                  ),
-                                model.earlier
-                                  ? h.ol
-                                      .class("lf-fleet-asked-list")
-                                      .children(earlier.map(question))
-                                  : null,
-                              )
-                            : null,
-                        ),
+            h.div
+              .class("lf-fleet-board")
+              .onMount(reader)
+              .children(
+                h.div
+                  .key("entries")
+                  .class("lf-fleet-entries")
+                  .children(
+                    entries.length
+                      ? entries.map(session)
+                      : h.p
+                          .class("lf-fleet-entries-empty")
+                          .children("No session needs you or is working."),
                   ),
-            ),
+                h.div
+                  .key("ask")
+                  .class("lf-fleet-ask")
+                  .children(
+                    h.div
+                      .class("lf-fleet-ask-frame")
+                      .attr("data-lf-focus-face", "")
+                      .children(
+                        WidgetField(h, {
+                          key: "ask",
+                          props: {
+                            widget,
+                            verb: "question",
+                            name: "question",
+                            label: "Question",
+                            hint: "Ask about any of this…",
+                            sends: "ask",
+                          },
+                          onEmit: {
+                            Edited: ({ value }) => Message.Wrote({ text: value }),
+                            RequestedSend: () => Message.Asked(),
+                          },
+                        }),
+                      ),
+                  ),
+                withKeys(
+                  h,
+                  {
+                    title: "On a question",
+                    rows: [
+                      {
+                        id: "fleet.summary.reply",
+                        title: "Reply to the question",
+                        keys: ["c"],
+                        message: Message.WantedReply(),
+                      },
+                    ],
+                  },
+                  (asked) =>
+                    asked
+                      .scope(h.div)
+                      .key("questions")
+                      .class("lf-fleet-questions")
+                      .children(
+                        h.ol
+                          .key("standing")
+                          .class("lf-fleet-asked-list")
+                          .children(standing.map(question)),
+                        earlier.length
+                          ? h.div.key("earlier").children(
+                              word("lf-fleet-word", Message.Unfolded())
+                                .attr("aria-expanded", model.earlier ? "true" : "false")
+                                .children(counted(earlier.length, "resolved question")),
+                              model.earlier
+                                ? h.ol
+                                    .class("lf-fleet-asked-list")
+                                    .children(earlier.map(question))
+                                : null,
+                            )
+                          : null,
+                      ),
+                ),
+              ),
           ),
     );
   },

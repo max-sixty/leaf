@@ -7,10 +7,7 @@
         "why": "Two questions block the fitting",
         "summary": "Eleven of 14 poles have their baffles. The last three are too thick for the bracket, and a longer one costs £18 and ships on Wednesday if you say yes.",
         "waiting": {
-          "questions": [
-            "fitting:w:0",
-            "fitting:w:1"
-          ],
+          "questions": ["fitting:w:0", "fitting:w:1"],
           "unread": []
         }
       },
@@ -20,10 +17,7 @@
         "why": "Importer waits on a column name",
         "summary": "It reads the new survey files and its tests pass. It needs a name for the weight column, and whether to keep the old one for a month.",
         "waiting": {
-          "questions": [
-            "release:w:0",
-            "schema:w:0"
-          ],
+          "questions": ["release:w:0", "schema:w:0"],
           "unread": []
         }
       },
@@ -34,10 +28,7 @@
         "summary": "All 63 paper sheets are typed up. Nine have a date nobody could read, listed at the end of the file.",
         "waiting": {
           "questions": [],
-          "unread": [
-            "notes:m0",
-            "notes:m1"
-          ]
+          "unread": ["notes:m0", "notes:m1"]
         }
       },
       {

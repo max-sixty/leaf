@@ -764,10 +764,10 @@ lf-fleet {
   .lf-fleet-summary {
     position: absolute;
     inset: 0;
+    font: var(--lf-font-widget);
     container: lf-fleet-summary / inline-size;
     overflow-y: auto;
     background: var(--lf-ground);
-    font: var(--lf-font-body);
     outline: none;
   }
 
@@ -870,13 +870,13 @@ lf-fleet {
   }
 
   .lf-fleet-asked {
-    --lf-font-message: 600 0.9375rem/1.45 var(--lf-sans);
+    --lf-font-message: var(--lf-font-goal);
   }
 
   .lf-fleet-asked-title {
     margin: 0;
     padding: 0.25rem 3px;
-    font: 600 0.9375rem/1.45 var(--lf-sans);
+    font: var(--lf-font-goal);
   }
 
   /* A name, the first lines and the top of the next, with a line for More below them,

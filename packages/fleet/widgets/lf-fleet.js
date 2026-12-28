@@ -1943,8 +1943,7 @@ const Fleet = Html.component({
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
       return $.evolve(showing($.model, pageKey, { target, thread, focus: true }));
     },
-    ShowSummary: ($) =>
-      $.evolve(showing($.model, SUMMARY)).run(FocusSummary.make({})),
+    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(FocusSummary.make({})),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -2404,7 +2403,10 @@ const Fleet = Html.component({
         .attrs(pressAttributes("row", "lf-fleet-row"))
         .attr("data-lf-pill", "")
         .attr("disabled", exhibit ? "" : undefined)
-        .attr("data-lf-soft", onSummary && model.focusSurface === "page" ? "" : undefined)
+        .attr(
+          "data-lf-soft",
+          onSummary && model.focusSurface === "page" ? "" : undefined,
+        )
         .attr("aria-current", onSummary ? "page" : undefined)
         .on("click", FleetMessage.ShowSummary())
         .children(
@@ -2685,10 +2687,10 @@ const Fleet = Html.component({
                             onSummary
                               ? "Summary"
                               : selected
-                              ? selected.title
-                              : loading
-                                ? "Fleet"
-                                : `Fleet (${pages.length})`,
+                                ? selected.title
+                                : loading
+                                  ? "Fleet"
+                                  : `Fleet (${pages.length})`,
                           ),
                         h.span.attr("aria-hidden", "true").children(" ▾"),
                       ),

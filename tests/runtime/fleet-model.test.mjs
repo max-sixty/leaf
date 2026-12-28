@@ -563,7 +563,10 @@ test("a row shows the agent's reason until what waits on the user there changes"
     null,
   );
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
-  assert.equal(agentSays("why", page.page_key, order, { questions: [], unread: [] }), null);
+  assert.equal(
+    agentSays("why", page.page_key, order, { questions: [], unread: [] }),
+    null,
+  );
   assert.equal(agentSays("why", "other", order, read), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.

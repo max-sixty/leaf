@@ -4517,6 +4517,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
+  const queue = document.createElement("section");
+  queue.id = "queue-1";
+  document.body.append(queue);
   const identity = Object.freeze({
     id: "scoped-widget",
     tag: "lf-plan",
@@ -4553,12 +4556,12 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       Layer.succeed(
         PageNavigation,
         /** @type {any} */ ({
-          openWork: (id, caller) => {
-            calls.push(["openWork", id, caller]);
+          goTo: (id, from) => {
+            calls.push(["goTo", id, from]);
             return Promise.resolve(true);
           },
-          nextQuestion: (within, caller) => {
-            calls.push(["nextQuestion", within, caller]);
+          nextWithin: (region) => {
+            calls.push(["nextWithin", region]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4640,8 +4643,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
-      ["openWork", "work-1", identity],
-      ["nextQuestion", "queue-1", identity],
+      ["goTo", "work-1", identity],
+      ["nextWithin", queue],
       [
         "navigateToDatum",
         identity,
@@ -4651,6 +4654,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ],
     ]);
   } finally {
+    queue.remove();
     restore();
   }
 });
@@ -4712,8 +4716,8 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       PageNavigation,
       /** @type {any} */ ({
-        openWork: (id, caller) => {
-          calls.push(["openWork", id, caller]);
+        goTo: (id, from) => {
+          calls.push(["goTo", id, from]);
           return Promise.resolve(true);
         },
       }),
@@ -4743,7 +4747,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
-    ["openWork", "work-2", identity],
+    ["goTo", "work-2", identity],
   ]);
 });
 

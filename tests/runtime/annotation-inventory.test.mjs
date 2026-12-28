@@ -196,7 +196,7 @@ test("a press on a package's reading runs its own target's reading", () => {
   const inventory = inventoryOf();
   const act = createItemActs({
     openThread() {},
-    goToQuestion: () => Promise.resolve(false),
+    goTo: () => Promise.resolve(false),
     resumeDraft: () => Promise.resolve(),
   });
   try {

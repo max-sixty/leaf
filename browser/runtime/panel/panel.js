@@ -272,6 +272,7 @@ import {
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 
+
 import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -348,7 +349,6 @@ import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
-
 
 
 import {                 } from "../records/history.js";
@@ -449,7 +449,7 @@ function panelCore({
   modes,
   threadActions,
   read: { firstUnread },
-  workListActions,
+  goTo,
   withdraw,
   threadOpening,
   showElement,
@@ -470,7 +470,7 @@ function panelCore({
   });
   const workLists = createWorkLists({
     commentOn: comment.commentOn,
-    workListActions,
+    goTo,
     withdraw,
   });
   const field = createField({

@@ -163,7 +163,7 @@ import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { leaveMargin } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
-import { questionNodeHere } from "../../records/questions/view.js";
+import { questionNodeHere } from "../../features/question-view.js";
 import {
   createStateAtom,
   followKeys,
@@ -330,7 +330,7 @@ export function createMarginProjection({
   const openOwner = () => options().owner;
 
   // Where the page's current location selects a margin entry: a question's at the question
-  // the user is in (records/questions/view.js, `questionNodeHere`), and a comment's where
+  // the user is in (features/question-view.js, `questionNodeHere`), and a comment's where
   // the thread they are in stands, as drawn, which lags focus across a press
   // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the
   // reading, not to focus or a particular feature's control: the rail draws it on the

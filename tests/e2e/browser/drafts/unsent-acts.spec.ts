@@ -40,9 +40,10 @@ async function react(page: Page, root: string, message: string, emoji: string) {
   const at = view.locator(`.lf-msg[data-lf-message="${message}"]`);
   await at.hover();
   await at.locator(".lf-react-trigger").click();
-  const mark = reactionOn(at.locator(".lf-react-strip"), emoji);
-  await mark.click();
-  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  const palette = at.locator(".lf-react-palette");
+  await reactionOn(palette, emoji).click();
+  await expect(palette).toHaveCount(0);
+  await expect(reactionOn(at, emoji)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
 }
 // The page opened again, with a signal, once `act` was done without one.

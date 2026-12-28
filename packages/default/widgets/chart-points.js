@@ -634,26 +634,14 @@ export function unwritten(value        ) {
   }
 }
 
-// Where `at` falls along `run`, sorted along `local`: the index of its first point
-// there or beyond.
-function seek(run         , local             , at        ) {
-  let lo = 0;
-  for (let hi = run.length; lo < hi;) {
-    const mid = (lo + hi) >>> 1;
-    if ((run[mid]         )[local] < at) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 /** The point in the target series nearest `from` along the chart's axis, in its
  * own facet, so a key crossing facets keeps its place. */
 export function cross(reading         , from       , series        ) {
   const run = reading.series[series];
   if (!run) return from;
   const local = reading.axis === "x" ? "px" : "py";
-  const lo = seek(run, local, from[local]);
-  const [before, after] = [run[lo - 1], run[lo]];
+  const before = run.findLast((point) => point[local] < from[local]);
+  const after = run.find((point) => point[local] >= from[local]);
   if (!before) return after ?? from;
   if (!after) return before;
   return from[local] - before[local] <= after[local] - from[local] ? before : after;

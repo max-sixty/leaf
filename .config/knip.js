@@ -42,7 +42,6 @@ export default {
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
-    "tests/render-check.ts",
     "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).

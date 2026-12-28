@@ -20,7 +20,7 @@ import {
 } from "./screens";
 import { renderPage, type RenderReading, renderRevision } from "./version";
 
-export interface BrowserPageCheckRequest {
+interface BrowserPageCheckRequest {
   readonly url: string;
   readonly pageDir: string;
   readonly render: boolean;

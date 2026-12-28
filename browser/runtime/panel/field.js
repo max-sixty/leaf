@@ -826,8 +826,8 @@ export function createField({
       event.preventDefault();
       event.stopPropagation();
     };
-    // A press while a mode stands, when the field takes no words, ends the page modes and
-    // enters the editor, which ends Go-to (page-keys/go-to-sequence.ts).
+    // A press while a mode stands, when the field takes no words, enters the editor, which
+    // ends the mode (application.ts; page-keys/go-to-sequence.ts for Go-to).
     const enterPressed = (event            ) => {
       const act = taken;
       taken = null;
@@ -837,7 +837,6 @@ export function createField({
         if (!editor) return;
         // The page's field stays drawn where the panel rests folded, which the mode held up.
         if (pressedEditor(event, PAGE_BOX)) openPageField();
-        else modes.leaveAll();
         focusDestination(editor, "press");
       }
     };

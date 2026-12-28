@@ -1491,6 +1491,10 @@ const WATCH_READING = {
 // outside its body, as the <head> Leaf writes a tab's title into. A node since taken off
 // the page stood in the page's.
 const DOCUMENTS = `${MESSAGE_BODY}, ${LEAF_SURFACE}`;
+/** Whether `node` is Leaf's own, rather than the page's or what a message's writer put
+ *  in it. */
+export const leafOwn = (node      ) =>
+  Boolean(closestAcross(node, DOCUMENTS)?.matches(LEAF_SURFACE));
 const readingDocument = (node      )                 => {
   const at = closestAcross(node, DOCUMENTS);
   if (at) return at.matches(MESSAGE_BODY) ? at : null;

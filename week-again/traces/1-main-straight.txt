@@ -1,0 +1,53 @@
+  trace webkit 0: ok 489→489 film 489 in leaf-text.[Reply]
+     2564 focusin body.
+     8256 card places: keeps its top; focus in the box false, box value undefined, messages drawn 0, card top 0
+     8479 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 329
+     8543 focusin leaf-text.
+     8651 card places: keeps its top; focus in the box true, box value "", messages drawn 2, card top 329
+     8698 card places: keeps its top; focus in the box true, box value "", messages drawn 2, card top 329
+     8852 card places: keeps its top; focus in the box true, box value "", messages drawn 2, card top 329
+     9286 card places: keeps its line; focus in the box true, box value "I", messages drawn 2, card top 329
+     9297 card places: keeps its line; focus in the box true, box value "I", messages drawn 2, card top 329
+     9330 card places: keeps its line; focus in the box true, box value "I", messages drawn 2, card top 329
+     9410 card places: keeps its line; focus in the box true, box value "I ", messages drawn 2, card top 329
+     9464 card places: keeps its line; focus in the box true, box value "I t", messages drawn 2, card top 329
+     9538 card places: keeps its line; focus in the box true, box value "I th", messages drawn 2, card top 329
+     9610 card places: keeps its line; focus in the box true, box value "I thi", messages drawn 2, card top 329
+     9694 card places: keeps its line; focus in the box true, box value "I thin", messages drawn 2, card top 329
+     9761 card places: keeps its line; focus in the box true, box value "I think", messages drawn 2, card top 329
+     9834 card places: keeps its line; focus in the box true, box value "I think ", messages drawn 2, card top 329
+     9914 card places: keeps its line; focus in the box true, box value "I think s", messages drawn 2, card top 329
+     10011 card places: keeps its line; focus in the box true, box value "I think so", messages drawn 2, card top 329
+     10121 card places: keeps its line; focus in the box true, box value "I think so,", messages drawn 2, card top 329
+     10217 card places: keeps its line; focus in the box true, box value "I think so, ", messages drawn 2, card top 329
+     10308 card places: keeps its line; focus in the box true, box value "I think so, b", messages drawn 2, card top 329
+     10401 card places: keeps its line; focus in the box true, box value "I think so, bu", messages drawn 2, card top 329
+     10494 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 329
+     10575 card places: keeps its line; focus in the box true, box value "I think so, but ", messages drawn 2, card top 329
+     10647 card places: keeps its line; focus in the box true, box value "I think so, but a", messages drawn 2, card top 329
+     10786 card places: keeps its line; focus in the box true, box value "I think so, but as", messages drawn 2, card top 329
+     10888 card places: keeps its line; focus in the box true, box value "I think so, but ask", messages drawn 2, card top 329
+     10958 card places: keeps its line; focus in the box true, box value "I think so, but ask ", messages drawn 2, card top 329
+     11051 card places: keeps its line; focus in the box true, box value "I think so, but ask A", messages drawn 2, card top 329
+     11126 card places: keeps its line; focus in the box true, box value "I think so, but ask An", messages drawn 2, card top 329
+     11186 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana", messages drawn 2, card top 329
+     11255 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana ", messages drawn 2, card top 329
+     11326 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana f", messages drawn 2, card top 329
+     11408 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana fi", messages drawn 2, card top 329
+     11470 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana fir", messages drawn 2, card top 329
+     11553 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana firs", messages drawn 2, card top 329
+     11623 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 329
+     12098 send() posts the message
+     12137 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 329
+     12139 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 329
+     12143 send() returned; startSending masks the draft
+     12156 card places: keeps its top; focus in the box true, box value "", messages drawn 2, card top 329
+     12171 focusin div.lf-page-thread lf-ui
+     12267 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 329
+     12278 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 329
+     12328 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 329
+     12437 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 329
+     12479 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 329
+| reply {"straight":true} | webkit |
+|---|---|
+| trace | 0 of 1 |

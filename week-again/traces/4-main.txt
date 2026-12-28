@@ -1,0 +1,68 @@
+  trace chromium 0: FAIL 701→582 on div.lf-fp-view[]
+     4008 focusin body.
+     7746 card places: keeps its top; focus in the box false, box value undefined, messages drawn 0, card top 0
+     7827 card places: keeps its top; focus in the box false, box value undefined, messages drawn 1, card top 330
+     7847 focusin leaf-text.
+     7884 card places: keeps its top; focus in the box true, box value "", messages drawn 1, card top 330
+     7927 card places: keeps its top; focus in the box true, box value "", messages drawn 1, card top 330
+     7943 card places: keeps its top; focus in the box true, box value "", messages drawn 1, card top 330
+     8518 card places: keeps its line; focus in the box true, box value "M", messages drawn 1, card top 330
+     8543 card places: keeps its line; focus in the box true, box value "M", messages drawn 1, card top 330
+     8593 card places: keeps its line; focus in the box true, box value "M", messages drawn 1, card top 330
+     8672 card places: keeps its line; focus in the box true, box value "Mo", messages drawn 1, card top 330
+     8725 card places: keeps its line; focus in the box true, box value "Mov", messages drawn 1, card top 330
+     8824 card places: keeps its line; focus in the box true, box value "Move", messages drawn 1, card top 330
+     8905 card places: keeps its line; focus in the box true, box value "Move ", messages drawn 1, card top 330
+     8973 card places: keeps its line; focus in the box true, box value "Move i", messages drawn 1, card top 330
+     9045 card places: keeps its line; focus in the box true, box value "Move it", messages drawn 1, card top 330
+     9106 card places: keeps its line; focus in the box true, box value "Move it ", messages drawn 1, card top 330
+     9207 card places: keeps its line; focus in the box true, box value "Move it t", messages drawn 1, card top 330
+     9336 card places: keeps its line; focus in the box true, box value "Move it to", messages drawn 1, card top 330
+     9376 card places: keeps its line; focus in the box true, box value "Move it to ", messages drawn 1, card top 330
+     9513 card places: keeps its line; focus in the box true, box value "Move it to T", messages drawn 1, card top 330
+     9605 card places: keeps its line; focus in the box true, box value "Move it to Tu", messages drawn 1, card top 330
+     9678 card places: keeps its line; focus in the box true, box value "Move it to Tue", messages drawn 1, card top 330
+     9761 card places: keeps its line; focus in the box true, box value "Move it to Tues", messages drawn 1, card top 330
+     9837 card places: keeps its line; focus in the box true, box value "Move it to Tuesd", messages drawn 1, card top 330
+     9909 card places: keeps its line; focus in the box true, box value "Move it to Tuesda", messages drawn 1, card top 330
+     9987 card places: keeps its line; focus in the box true, box value "Move it to Tuesday", messages drawn 1, card top 330
+     10032 card places: keeps its line; focus in the box true, box value "Move it to Tuesday ", messages drawn 1, card top 330
+     10084 card places: keeps its line; focus in the box true, box value "Move it to Tuesday t", messages drawn 1, card top 330
+     10143 card places: keeps its line; focus in the box true, box value "Move it to Tuesday th", messages drawn 1, card top 330
+     10215 card places: keeps its line; focus in the box true, box value "Move it to Tuesday the", messages drawn 1, card top 330
+     10291 card places: keeps its line; focus in the box true, box value "Move it to Tuesday then", messages drawn 1, card top 330
+     10344 send() posts the message
+     10355 card places: keeps its line; focus in the box true, box value "Move it to Tuesday then", messages drawn 1, card top 330
+     10360 card places: keeps its line; focus in the box true, box value "Move it to Tuesday then", messages drawn 1, card top 330
+     10366 send() returned; startSending masks the draft
+     10380 card places: keeps its top; focus in the box true, box value "", messages drawn 1, card top 330
+     10389 focusin div.lf-page-thread lf-ui
+     10495 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10535 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10551 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10579 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10619 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10623 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10674 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10675 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10687 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10698 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     10762 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     13006 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     13006 holds? place=margin answers=true moves=false inside=true gestured=false
+     13007 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     13105 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 330
+     13134 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 330
+     15285 focusin button.lf-symbol-action lf-msg-control lf-msg-edit lf-ui lf-ui-face
+     15491 focusin leaf-text.
+     15520 card places: keeps its top; focus in the box true, box value undefined, messages drawn 3, card top 330
+     16243 card places: keeps its top; focus in the box true, box value undefined, messages drawn 3, card top 330
+     17749 focusin button.lf-symbol-action lf-margin-preview-expand lf-thread-move lf-ui lf-ui-face
+     17823 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 330
+     17969 focusin div.lf-fp-view
+     19511 holds? place=panel answers=true moves=true inside=false gestured=false
+  main chromium 0: FAIL 701→582 on div.lf-fp-view[]
+| panelNews {} | chromium |
+|---|---|
+| trace | 1 of 1 |
+| main | 1 of 1 |

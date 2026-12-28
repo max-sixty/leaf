@@ -1,0 +1,16 @@
+  main chromium 0: FAIL {"top":754,"h":120,"foot":784,"hidden":90}
+     22675 at rest, editing: scrollTop 110 of 110, content 418, field in, words 0 letters 120px, message 176px
+     22727 insertBefore lf-msg-meta ⟵ " "
+     22727 insertBefore lf-msg-meta ⟵ lf-edited
+     22737 insertBefore lf-msg-control-room ⟵ lf-msg-controls
+     22738 removeChild lf-msg-control-room ⟵ lf-msg-controls
+     22739 removeChild lf-msg lf-ui ⟵ lf-msg-body
+     22739 insertBefore lf-msg lf-ui ⟵ lf-msg-body
+     22752 insertBefore lf-msg-text ⟵ p
+     22752 insertBefore lf-msg-text ⟵ "
+"
+     22759 draw [+#text +lf-edited +lf-msg-controls -lf-msg-controls -lf-msg-body +lf-msg-body]: scrollTop 0 of 110, content 418, field gone, words 195 letters 120px, message 176px
+     22773 scroll event: scrollTop 0 of 110, content 418, field gone, words 195 letters 120px, message 176px
+| phoneEdit {"phone":true,"long":true} | chromium |
+|---|---|
+| main | 1 of 1 |

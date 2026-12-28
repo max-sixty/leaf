@@ -1,0 +1,19 @@
+  main webkit 0: FAIL {"top":590,"h":120,"foot":609,"hidden":101}
+     28602 at rest, editing: scrollTop 205 of 206, content 418, field in, words 0 letters 120px, message 176px
+     28687 insertBefore lf-msg-meta ⟵ " "
+     28687 insertBefore lf-msg-meta ⟵ lf-edited
+     28717 insertBefore lf-msg-control-room ⟵ lf-msg-controls
+     28717 removeChild lf-msg-control-room ⟵ lf-msg-controls
+     28718 removeChild lf-msg lf-ui ⟵ lf-msg-body
+     28718 insertBefore lf-msg lf-ui ⟵ lf-msg-body
+     28727 before a write of 205: scrollTop 82 of 86, content 298, field gone, words 0 letters 0px, message 56px
+     28727 after the write: scrollTop 86 of 86, content 298, field gone, words 0 letters 0px, message 56px
+     28728   by standAgain@/16e5036c358e82fb/revisions/1aa772c1bc0549e2/runtime/records/thread/answers.js: < drawing@/16e5036c358e82fb/revisions/1aa772c1bc0549e2/runtime/records/thread/answers.js:367 < run@/16e5036c358e82fb/revisions/1aa772c1bc0549e2/runtime/records/thread/card.js:613:32 < @/16e5036c358e82fb/revisions/1aa772c1bc0549e2/vendor/effect-ui.js:25:6198
+     28728 insertBefore lf-msg-text ⟵ p
+     28728 insertBefore lf-msg-text ⟵ "
+"
+     28734 draw [+#text +lf-edited +lf-msg-controls -lf-msg-controls -lf-msg-body +lf-msg-body]: scrollTop 86 of 206, content 418, field gone, words 195 letters 120px, message 176px
+     28749 scroll event: scrollTop 86 of 206, content 418, field gone, words 195 letters 120px, message 176px
+| phoneEdit {"phone":true,"long":true} | webkit |
+|---|---|
+| main | 1 of 1 |

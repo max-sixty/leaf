@@ -1,0 +1,15 @@
+  mend chromium 0: ok {"top":740,"h":24,"foot":784,"hidden":0}
+     12087 at rest, editing: scrollTop 14 of 14, content 322, field in, words 0 letters 24px, message 80px
+     12148 insertBefore lf-msg-meta ⟵ " "
+     12148 insertBefore lf-msg-meta ⟵ lf-edited
+     12149 insertBefore lf-msg-control-room ⟵ lf-msg-controls
+     12149 removeChild lf-msg-control-room ⟵ lf-msg-controls
+     12150 removeChild lf-msg lf-ui ⟵ lf-msg-body
+     12150 insertBefore lf-msg lf-ui ⟵ lf-msg-body
+     12152 insertBefore lf-msg-text ⟵ p
+     12152 insertBefore lf-msg-text ⟵ "
+"
+     12164 draw [+#text +lf-edited +lf-msg-controls -lf-msg-controls -lf-msg-body +lf-msg-body]: scrollTop 14 of 14, content 322, field gone, words 26 letters 24px, message 80px
+| phoneEdit {"phone":true} | chromium |
+|---|---|
+| mend | 0 of 1 |

@@ -1,0 +1,7 @@
+  new chromium 0: FAIL {"top":754,"h":120,"foot":784,"hidden":90}
+     24653 at rest, editing: scrollTop 110 of 110, content 418, field in, words 0 letters 120px, message 176px
+     24745 draw [+#text +lf-edited +lf-msg-controls -lf-msg-controls -lf-msg-body +lf-msg-body]: scrollTop 0 of 110, content 418, field gone, words 195 letters 120px, message 176px
+     24765 scroll event: scrollTop 0 of 110, content 418, field gone, words 195 letters 120px, message 176px
+| phoneEdit {"phone":true,"long":true} | chromium |
+|---|---|
+| new | 1 of 1 |

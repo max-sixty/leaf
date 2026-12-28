@@ -1,0 +1,31 @@
+  trace chromium 0: ok 4 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],le
+     2181 focusin body.
+     4103 boxField is floating#1 userIn=false arriving=false
+     4175 boxStands true on floating#1 placed=right-start
+     4407 arrival begins, field floating#1
+     4407 arrival ready: stands=true field=floating#1 seat=home
+     4441 focusin leaf-text.lf-ui lf-response-control
+     4445 inField true
+     4448 handoff landed=[object HTMLElement] on floating#1; focus now leaf-text
+     4448 arrival ends; held=true arriving=false
+     5123 boxField is none userIn=null arriving=false
+     5123 boxStands false on none placed=right-start
+     5123 inField false
+     5148 focusin p.
+     6026 focusin button.lf-symbol-action lf-fp-icon lf-ui lf-ui-face
+     6294 focusin leaf-text.
+     6553 focusin summary.lf-diff-head lf-disclosure-marker
+     6793 arrival begins, field none
+     6803 boxField is floating#2 userIn=false arriving=true
+     6818 seat in-diff
+     6820 boxField is none userIn=false arriving=true
+     6830 boxField is in-diff#3 userIn=false arriving=true
+     6830 boxStands true on in-diff#3 placed=null
+     6837 arrival ready: stands=true field=in-diff#3 seat=in-diff
+     6845 focusin leaf-text.lf-ui lf-response-control
+     6846 inField true
+     6847 handoff landed=[object HTMLElement] on in-diff#3; focus now leaf-text
+     6849 arrival ends; held=true arriving=false
+| diffBox {"leave":false,"max":60} | chromium |
+|---|---|
+| trace | 0 of 1 |

@@ -1,0 +1,10 @@
+  new webkit 0: FAIL {"top":590,"h":120,"foot":609,"hidden":101}
+     35327 at rest, editing: scrollTop 205 of 206, content 418, field in, words 0 letters 120px, message 176px
+     35582 before a write of 205: scrollTop 82 of 86, content 298, field gone, words 0 letters 0px, message 56px
+     35583 after the write: scrollTop 86 of 86, content 298, field gone, words 0 letters 0px, message 56px
+     35584   by standAgain@/a0a8b94a92293841/revisions/6eac0b423e3559bd/runtime/records/thread/answers.js: < drawing@/a0a8b94a92293841/revisions/6eac0b423e3559bd/runtime/records/thread/answers.js:367 < run@/a0a8b94a92293841/revisions/6eac0b423e3559bd/runtime/records/thread/card.js:611:32 < @/a0a8b94a92293841/revisions/6eac0b423e3559bd/vendor/effect-ui.js:25:6198
+     35597 draw [+#text +lf-edited +lf-msg-controls -lf-msg-controls -lf-msg-body +lf-msg-body]: scrollTop 86 of 206, content 418, field gone, words 195 letters 120px, message 176px
+     35632 scroll event: scrollTop 86 of 206, content 418, field gone, words 195 letters 120px, message 176px
+| phoneEdit {"phone":true,"long":true} | webkit |
+|---|---|
+| new | 1 of 1 |

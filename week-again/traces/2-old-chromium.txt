@@ -1,0 +1,8 @@
+  old chromium 0: ok {"top":645,"h":120,"foot":784,"hidden":0}
+     22515 at rest, editing: scrollTop 0 of 0, content 418, field in, words 0 letters 120px, message 176px
+     22573 draw [-#text +#text]: scrollTop 0 of 0, content 418, field in, words 0 letters 120px, message 176px
+     22648 draw [+lf-msg-controls -lf-msg-controls -lf-msg-body +lf-msg-body +P +#text]: scrollTop 0 of 0, content 418, field gone, words 192 letters 120px, message 176px
+     22664 draw [+#text +lf-edited]: scrollTop 0 of 0, content 418, field gone, words 195 letters 120px, message 176px
+| phoneEdit {"phone":true,"long":true} | chromium |
+|---|---|
+| old | 0 of 1 |

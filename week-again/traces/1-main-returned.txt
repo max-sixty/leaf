@@ -1,0 +1,49 @@
+  trace chromium 0: FAIL 490→402 film 490,402 in leaf-text.[Reply]
+     925 focusin body.
+     1137 card places: keeps its top; focus in the box false, box value undefined, messages drawn 0, card top 0
+     1202 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     1206 focusin leaf-text.
+     1211 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     1218 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     1280 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     1282 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     1353 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     2550 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     2563 card places: keeps its top; focus in the box false, box value undefined, messages drawn 2, card top 330
+     2576 focusin leaf-text.
+     2591 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     2634 card places: keeps its line; focus in the box true, box value "I think so, but", messages drawn 2, card top 330
+     3563 card places: keeps its line; focus in the box true, box value "I think so, but ", messages drawn 2, card top 330
+     3632 card places: keeps its line; focus in the box true, box value "I think so, but a", messages drawn 2, card top 330
+     3698 card places: keeps its line; focus in the box true, box value "I think so, but as", messages drawn 2, card top 330
+     3750 card places: keeps its line; focus in the box true, box value "I think so, but ask", messages drawn 2, card top 330
+     3810 card places: keeps its line; focus in the box true, box value "I think so, but ask ", messages drawn 2, card top 330
+     3873 card places: keeps its line; focus in the box true, box value "I think so, but ask A", messages drawn 2, card top 330
+     3943 card places: keeps its line; focus in the box true, box value "I think so, but ask An", messages drawn 2, card top 330
+     4008 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana", messages drawn 2, card top 330
+     4068 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana ", messages drawn 2, card top 330
+     4127 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana f", messages drawn 2, card top 330
+     4198 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana fi", messages drawn 2, card top 330
+     4255 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana fir", messages drawn 2, card top 330
+     4336 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana firs", messages drawn 2, card top 330
+     4402 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 330
+     4865 send() posts the message
+     4877 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 330
+     4879 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 330
+     4886 send() returned; startSending masks the draft
+     4887 card places: keeps its line; focus in the box true, box value "I think so, but ask Ana first", messages drawn 2, card top 330
+     4920 focusin div.lf-page-thread lf-ui
+     4988 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 330
+     5007 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5020 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5030 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5041 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5059 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5061 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5069 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5079 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5090 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+     5102 card places: keeps its top; focus in the box false, box value undefined, messages drawn 3, card top 242
+| reply {} | chromium |
+|---|---|
+| trace | 1 of 1 |

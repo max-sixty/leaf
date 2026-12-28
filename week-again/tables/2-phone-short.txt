@@ -1,0 +1,41 @@
+  old chromium 2: ok {"top":741,"h":24,"foot":784,"hidden":0}
+  old chromium 0: ok {"top":741,"h":24,"foot":784,"hidden":0}
+  old chromium 1: ok {"top":741,"h":24,"foot":784,"hidden":0}
+  old chromium 3: ok {"top":741,"h":24,"foot":784,"hidden":0}
+  old firefox 0: ok {"top":573,"h":21,"foot":612,"hidden":0}
+  old firefox 1: ok {"top":573,"h":21,"foot":612,"hidden":0}
+  old firefox 2: ok {"top":573,"h":21,"foot":612,"hidden":0}
+  old webkit 0: ok {"top":566,"h":24,"foot":609,"hidden":0}
+  old firefox 3: ok {"top":573,"h":21,"foot":612,"hidden":0}
+  old webkit 1: ok {"top":566,"h":24,"foot":609,"hidden":0}
+  old webkit 2: ok {"top":566,"h":24,"foot":609,"hidden":0}
+  old webkit 3: ok {"top":566,"h":24,"foot":609,"hidden":0}
+  new chromium 0: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  new chromium 1: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  new chromium 2: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  new chromium 3: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  new firefox 1: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  new firefox 0: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  new firefox 2: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  new webkit 0: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  new firefox 3: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  new webkit 1: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  new webkit 2: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  new webkit 3: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  main chromium 0: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  main chromium 1: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  main chromium 2: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  main chromium 3: ok {"top":754,"h":24,"foot":784,"hidden":0}
+  main firefox 0: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  main firefox 1: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  main firefox 2: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  main firefox 3: ok {"top":594,"h":21,"foot":612,"hidden":3}
+  main webkit 0: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  main webkit 1: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  main webkit 2: ok {"top":590,"h":24,"foot":609,"hidden":5}
+  main webkit 3: ok {"top":590,"h":24,"foot":609,"hidden":5}
+| phoneEdit {"phone":true} | chromium | firefox | webkit |
+|---|---|---|---|
+| old | 0 of 4 | 0 of 4 | 0 of 4 |
+| new | 0 of 4 | 0 of 4 | 0 of 4 |
+| main | 0 of 4 | 0 of 4 | 0 of 4 |

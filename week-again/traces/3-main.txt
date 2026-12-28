@@ -1,0 +1,38 @@
+  trace chromium 0: FAIL 1 Tabs; row summary.lf-diff-head.lf-disclosure-marker[]; after c on summary.lf-diff-head.lf-disclosure-marker[]; boxes leaf-text#lf-comment-field.lf-response-control[Comment on kiln/ramp.py · file],leaf-text.[Comment on the page]; hol
+     1121 focusin body.
+     2829 boxField is floating#1 userIn=false arriving=false
+     2880 boxStands true on floating#1 placed=right-start
+     3131 arrival begins, field floating#1
+     3131 arrival ready: stands=true field=floating#1 seat=home
+     3157 focusin leaf-text.lf-ui lf-response-control
+     3159 inField true
+     3161 handoff landed=[object HTMLElement] on floating#1; focus now leaf-text
+     3161 arrival ends; held=true arriving=false
+     3826 focusin summary.lf-diff-head lf-disclosure-marker
+     3828 inField false
+     4075 boxField is none userIn=null arriving=false
+     4075 boxStands false on none placed=right-start
+     4079 arrival begins, field none
+     4100 boxField is floating#2 userIn=false arriving=true
+     4100 boxStands true on floating#2 placed=right-start
+     4107 seat in-diff
+     4107 boxStands false on floating#2 placed=right-start
+     4113 boxField is none userIn=false arriving=true
+     4117 arrival ready: stands=true field=none seat=in-diff
+     4117 arrival ends; held=false arriving=true
+     4128 boxField is in-diff#3 userIn=false arriving=true
+     4128 boxStands true on in-diff#3 placed=null
+     5187 boxField is none userIn=null arriving=false
+     5187 boxStands false on none placed=null
+     5187 seat home
+     5610 arrival begins, field none
+     5623 boxField is floating#4 userIn=false arriving=true
+     5676 boxStands true on floating#4 placed=top-start
+     5677 arrival ready: stands=true field=floating#4 seat=home
+     5699 focusin leaf-text.lf-ui lf-response-control
+     5700 inField true
+     5704 handoff landed=[object HTMLElement] on floating#4; focus now leaf-text
+     5704 arrival ends; held=true arriving=false
+| diffBox {} | chromium |
+|---|---|
+| trace | 1 of 1 |

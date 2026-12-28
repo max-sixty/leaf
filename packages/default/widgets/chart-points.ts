@@ -44,9 +44,8 @@
  * together and say the same, as a dot drawn on a line's own data, are one reading.
  * Each mark still picks its own points by its own rule, and a pick of any of them reads
  * as the first mark's point. Two points that say different things at one place are
- * both read. A datum keeps its point across drawings by its mark, its facet and its
- * channels' values, so a resize that drops other data leaves the reader where they
- * were.
+ * both read. A datum keeps its point across drawings by its name (`names`), so a resize
+ * that drops other data leaves the reader where they were.
  *
  * Which marks say their values: every mark with Plot's `tip` option or a `title` channel
  * (whose SVG `<title>` `chart-drawing.ts` removes); when no mark sets either, every
@@ -119,6 +118,7 @@ type Sources = { [key: string]: Channel | true | undefined };
 type Format = { [key: string]: unknown };
 type Row = { label?: string | null; value?: unknown };
 type Drawn = {
+  mark: string;
   values: Values;
   scales: Scales;
   fx: unknown;
@@ -172,7 +172,7 @@ export type Reading = {
   series: Point[][];
   frames: Frame[];
   axis: "x" | "y";
-  named?: Map<string, Point>;
+  named?: Map<string, Point | null>;
   rendered: Map<number | undefined, Rendered>[];
 };
 type Render = (
@@ -187,6 +187,7 @@ type Drawable = Mark & {
   facet?: unknown;
   facetAnchor?: unknown;
   format: Format;
+  ariaLabel?: unknown;
   frameAnchor?: string;
   dx?: number;
   dy?: number;
@@ -357,6 +358,7 @@ export function readPoints(
       frames.push(frame);
       const { channels } = values;
       const drawn: Drawn = {
+        mark: String(mark.ariaLabel ?? ""),
         values,
         scales,
         fx: index.fx,
@@ -471,18 +473,15 @@ export function nearest({ frames }: Reading, x: number, y: number) {
   return best?.same ?? best;
 }
 
-/* What names a point's datum across drawings: its mark, its facet and the values of its
- * channels, as the data says them rather than as a drawing places them. It is one token
- * a reader can read, the mark's place among the marks that say their values and then
- * each value under its channel's name, `;` between them: "0;x=2026-05-11;y=26", a time
- * as its ISO date, with its time of day where it has one. A name or value keeps its own
- * characters but whitespace, `%`, `;` and `=`, which it writes as a URI does. So the
- * token is the datum's name wherever it is kept, as the id of a comment on it
- * (lf-chart.js), and an agent reading the comment reads the datum in it.
- *
- * Every value names the datum, a measure included, so a datum whose value changes is
- * another datum, as a stacked segment is once a segment below it changes, and a
- * redraw's own data is the same data. */
+/* What names a point's datum across drawings is one token a reader can read, `;` between
+ * its entries. A point goes by where it stands: its kind of mark, the names and times on
+ * its axes, its series, and the column it measures, as in "line;x=2026-05-11;y=hours".
+ * So it keeps its name as its number changes. Where that names two points, or a mark
+ * measures both axes, it goes by the mark's place among the marks that say their values
+ * and then every value, "0;x=3;y=26", so it is another datum once one changes, and no
+ * comment passes to a neighbour. A time is its ISO date, with its time of day where it
+ * has one. A name or value keeps its own characters but whitespace, `%`, `;` and `=`,
+ * which it writes as a URI does. */
 
 /** A value as its datum's token writes it. */
 export function written(value: unknown) {
@@ -500,15 +499,6 @@ export function written(value: unknown) {
           ? JSON.stringify(value)
           : String(value);
   return said.replace(/[%;=\s\p{Cc}]/gu, encodeURIComponent);
-}
-
-/** The datum's entries after its mark: its facets, then each channel's value. */
-function* entries({ i, drawn }: Point) {
-  if (drawn.fx != null) yield `fx=${written(drawn.fx)}`;
-  if (drawn.fy != null) yield `fy=${written(drawn.fy)}`;
-  const { channels } = drawn.values;
-  for (const key in channels)
-    yield `${written(key)}=${written(channels[key]?.value[i])}`;
 }
 
 /** The shape Plot drew for a point's datum where its mark fills a box for each datum,
@@ -570,28 +560,63 @@ export function runOf({ rendered }: Reading, { order, i, drawn }: Point) {
   return null;
 }
 
-/** The token naming a point's datum, kept on it once read. */
-export const datumOf = (point: Point) =>
-  (point.datum ??= [String(point.order), ...entries(point)].join(";"));
-
-/** The point of `reading` holding the datum `datum` names, if it draws it. The first
- * ask of a drawing names each of its points (`datumOf`), one pass, so each ask after it
- * is one lookup however the points stand. Of two points with one name, the first
- * drawn holds it. */
-export function datumPoint(reading: Reading, datum: string) {
-  if (!reading.named) {
-    reading.named = new Map();
-    for (const point of reading.points) {
-      const name = datumOf(point);
-      if (!reading.named.has(name)) reading.named.set(name, point);
-    }
+// A point's two names: by where it stands, or null where both its axes measure, as in a
+// scatter, or neither places it; and by all its values.
+function namesOf({ i, order, drawn }: Point): [string | null, string] {
+  const { fx, fy, mark, scales, values } = drawn;
+  const facets = Object.entries({ fx, fy })
+    .filter(([, value]) => value != null)
+    .map(([key, value]) => `${key}=${written(value)}`);
+  const stands = [written(mark), ...facets];
+  const whole = [String(order), ...facets];
+  // The column each measuring axis reads.
+  const measured = new Map<string, string | undefined>();
+  let placed = facets.length > 0;
+  for (const [key, channel] of Object.entries(values.channels)) {
+    const { scale, label, value } = channel!;
+    const entry = `${written(key)}=${written(value[i])}`;
+    whole.push(entry);
+    const axis = scale === "x" || scale === "y";
+    const type = (scale && scales[scale]?.type) || "";
+    if (key === "z" || PLACES.has(type) || CATEGORIES.has(type)) {
+      stands.push(entry);
+      placed ||= axis;
+    } else if (axis) measured.set(scale, label);
   }
-  return reading.named.get(datum) ?? null;
+  for (const [axis, label] of measured)
+    if (label) stands.push(`${axis}=${written(label)}`);
+  return [placed && measured.size < 2 ? stands.join(";") : null, whole.join(";")];
 }
+
+// The points of a drawing by name, read in one pass at the first ask. A point goes by
+// where it stands only where no other point does, and is found by all its values either
+// way, the first drawn of two that say the same.
+function names(reading: Reading) {
+  if (reading.named) return reading.named;
+  const named = (reading.named = new Map<string, Point | null>());
+  const each = reading.points.map((point) => [point, ...namesOf(point)] as const);
+  for (const [point, stands] of each)
+    if (stands) named.set(stands, named.has(stands) ? null : point);
+  for (const [point, stands, whole] of each) {
+    point.datum = stands && named.get(stands) ? stands : whole;
+    if (!named.has(whole)) named.set(whole, point);
+  }
+  return named;
+}
+
+/** The token naming a point's datum. */
+export const datumOf = (reading: Reading, point: Point) => (
+  names(reading),
+  point.datum!
+);
+
+/** The point of `reading` holding the datum `datum` names, if it draws it. */
+export const datumPoint = (reading: Reading, datum: string) =>
+  names(reading).get(datum) ?? null;
 
 /** A datum's token in words, for a datum the chart no longer draws: its title where it
  * has one, as its tooltip said it, and otherwise each value after its axis or the
- * author's name for it: "frontend, x 2026-05-11, y 26". */
+ * author's name for it: "frontend, x 2026-05-11, y hours". */
 export const datumWords = (datum: string) => {
   const entries = datum
     .split(";")

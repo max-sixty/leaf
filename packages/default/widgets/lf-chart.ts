@@ -60,14 +60,7 @@ import {
   pointWords,
   TEXT,
 } from "./chart-drawing.js";
-import {
-  cross,
-  datumOf,
-  datumWords,
-  sayPoint,
-  shapeOf,
-  unwritten,
-} from "./chart-points.js";
+import { cross, datumWords, sayPoint, shapeOf, unwritten } from "./chart-points.js";
 import type { Margins } from "./chart-drawing.js";
 import type { Point, PlotBundle, Reading } from "./chart-points.js";
 
@@ -391,8 +384,8 @@ const ChartSurface = Mount.makeStream(
             find: (id) => {
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
-              const point = at && POINT + datumOf(at) === id ? at : plot?.datum(id);
-              return point && plot?.partAt(point);
+              const point = plot?.datum(id);
+              return point && plot?.partAt(point, id);
             },
             at: (target) => {
               if (!drawing) return null;
@@ -523,7 +516,7 @@ const ChartSurface = Mount.makeStream(
               next = drawn(wider);
             }
             const again = (point: Point | null) =>
-              point && next.datum(POINT + datumOf(point));
+              point && next.datum(before!.idOf(point));
             at = again(at);
             place = again(place);
             away = again(away);

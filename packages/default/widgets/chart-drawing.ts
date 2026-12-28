@@ -359,6 +359,10 @@ export class ChartDrawing {
     return this.nodes.reading;
   }
 
+  idOf(point: Point) {
+    return POINT + datumOf(this.reading, point);
+  }
+
   datum(id: string) {
     return id.startsWith(POINT)
       ? datumPoint(this.reading, id.slice(POINT.length))
@@ -392,8 +396,7 @@ export class ChartDrawing {
 
   // A point as a part: the shape Plot drew for its datum, or a ring of the chart's own,
   // drawn for the points a comment or a series' ends need.
-  partAt(point: Point): Part {
-    const id = POINT + datumOf(point);
+  partAt(point: Point, id = this.idOf(point)): Part {
     let element = shapeOf(this.reading, point) ?? this.#rings.get(id);
     if (!element) this.#rings.set(id, (element = this.#ring(point)));
     return { id, element, label: pointWords(point) };

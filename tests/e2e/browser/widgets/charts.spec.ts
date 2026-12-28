@@ -224,7 +224,7 @@ const POINTS_PAGE = leafPage(
 );
 
 const POINT_IDS = {
-  "p-line": "point:0;stroke=frontend;x=2026-05-11;y=21;z=frontend",
+  "p-line": "point:line;stroke=frontend;x=2026-05-11;z=frontend;y=hours",
   "p-dots": "point:0;x=3;y=8412",
   "p-bins": "point:0;x1=10;y1=0;x2=20;y2=3",
 } as const;

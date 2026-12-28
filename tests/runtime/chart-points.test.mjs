@@ -151,7 +151,8 @@ test("a value whose column a chart doesn't know is said without Plot's name for 
     fill: /** @param {any} d */ (d) => d.team,
     channels: { note: /** @param {any} d */ (d) => d.team },
   });
-  const [point] = read({ marks: [dot] }).points;
+  const dots = read({ marks: [dot] });
+  const [point] = dots.points;
   assert.ok(point);
   assert.deepEqual([...(lines(point) ?? [])].sort(), [
     "8",
@@ -161,10 +162,7 @@ test("a value whose column a chart doesn't know is said without Plot's name for 
     "x Mon",
     "y 8",
   ]);
-  assert.equal(
-    datumWords(datumOf(point)),
-    "sorting, blue team, note blue team, x Mon, y 8, 8",
-  );
+  assert.equal(datumWords(datumOf(dots, point)), "sorting, blue team, x Mon");
   assert.deepEqual(
     only([
       Plot.areaY(rows, {
@@ -658,12 +656,12 @@ test("a redraw finds the datum the reader was on, wherever the data moved it", (
   const on = before.points.find((point) => said(point)?.name === "x 2");
   assert.ok(on);
   const after = read({ marks: [Plot.lineY(rows([2, 3]), { x: "x", y: "y" })] });
-  assert.deepEqual(said(datumPoint(after, datumOf(on))), {
+  assert.deepEqual(said(datumPoint(after, datumOf(before, on))), {
     name: "x 2",
     detail: ["y 20"],
   });
   const gone = read({ marks: [Plot.lineY(rows([3]), { x: "x", y: "y" })] });
-  assert.equal(datumPoint(gone, datumOf(on)), null);
+  assert.equal(datumPoint(gone, datumOf(before, on)), null);
   // Two readings at one place are two data across drawings too.
   const together = (/** @type {string} */ by) =>
     read({
@@ -678,9 +676,11 @@ test("a redraw finds the datum the reader was on, wherever the data moved it", (
       ],
     });
   for (const by of ["title", "fill"]) {
-    const two = together(by).points[1];
+    const drawing = together(by);
+    const two = drawing.points[1];
     assert.ok(two);
-    assert.deepEqual(said(datumPoint(together(by), datumOf(two))), said(two), by);
+    const found = datumPoint(together(by), datumOf(drawing, two));
+    assert.deepEqual(said(found), said(two), by);
   }
 });
 
@@ -703,13 +703,13 @@ test("a datum's name is one token of its values that finds it in the next drawin
   const [day, moment] = line.points;
   assert.ok(day && moment);
   assert.equal(
-    datumOf(day),
-    "0;stroke=back%20end%3B%20ops;x=2026-05-04;y=31;z=back%20end%3B%20ops",
+    datumOf(line, day),
+    "line;stroke=back%20end%3B%20ops;x=2026-05-04;z=back%20end%3B%20ops;y=hours",
   );
-  assert.equal(datumOf(moment).split(";")[2], "x=2026-06-01T14:00:00Z");
+  assert.equal(datumOf(line, moment).split(";")[2], "x=2026-06-01T14:00:00Z");
   // Each series' points are found by where they stand, the series coming first.
-  assert.equal(datumPoint(line, datumOf(moment)), moment);
-  assert.equal(datumWords(datumOf(day)), "back end; ops, x 2026-05-04, y 31");
+  assert.equal(datumPoint(line, datumOf(line, moment)), moment);
+  assert.equal(datumWords(datumOf(line, day)), "back end; ops, x 2026-05-04, y hours");
   // A channel an author names with a space keeps the token one token.
   const named = read({
     marks: [
@@ -722,14 +722,14 @@ test("a datum's name is one token of its values that finds it in the next drawin
   });
   const [heavy] = named.points;
   assert.ok(heavy);
-  assert.equal(datumOf(heavy), "0;body%20mass=3;x=1;y=2");
-  assert.equal(datumPoint(named, datumOf(heavy)), heavy);
-  assert.equal(datumWords(datumOf(heavy)), "body mass 3, x 1, y 2");
-  // A titled point goes by its title, as its tooltip does.
+  assert.equal(datumOf(named, heavy), "0;body%20mass=3;x=1;y=2");
+  assert.equal(datumPoint(named, datumOf(named, heavy)), heavy);
+  assert.equal(datumWords(datumOf(named, heavy)), "body mass 3, x 1, y 2");
+  // A point named by its values goes by its title, as its tooltip does.
   const titled = read({
     marks: [
-      Plot.barY([{ day: "Sat", sum: 910 }], {
-        x: "day",
+      Plot.dot([{ day: "Sat", hours: 6, sum: 910 }], {
+        x: "hours",
         y: "sum",
         title: (d) => `${d.day}\n$${d.sum}`,
       }),
@@ -737,7 +737,7 @@ test("a datum's name is one token of its values that finds it in the next drawin
   });
   const [saturday] = titled.points;
   assert.ok(saturday);
-  assert.equal(datumWords(datumOf(saturday)), "Sat, $910");
+  assert.equal(datumWords(datumOf(titled, saturday)), "Sat, $910");
   const bins = read({
     marks: [
       Plot.rectY(
@@ -746,18 +746,44 @@ test("a datum's name is one token of its values that finds it in the next drawin
       ),
     ],
   });
-  assert.deepEqual(bins.points.map(datumOf), [
-    "0;x1=0;y1=0;x2=10;y2=2",
-    "0;x1=10;y1=0;x2=20;y2=3",
-  ]);
+  assert.deepEqual(
+    bins.points.map((point) => datumOf(bins, point)),
+    ["0;x1=0;y1=0;x2=10;y2=2", "0;x1=10;y1=0;x2=20;y2=3"],
+  );
   // A token that names no datum the drawing holds, or holds more than it names, finds
   // nothing.
   const [first] = bins.points;
   assert.ok(first);
-  assert.equal(datumPoint(bins, datumOf(first)), first);
+  assert.equal(datumPoint(bins, datumOf(bins, first)), first);
   assert.equal(datumPoint(bins, "0;x1=0;y1=0;x2=10"), null);
   assert.equal(datumPoint(bins, "1;x1=0;y1=0;x2=10;y2=2"), null);
-  assert.equal(datumPoint(bins, `${datumOf(first)};z=1`), null);
+  assert.equal(datumPoint(bins, `${datumOf(bins, first)};z=1`), null);
+});
+
+test("a point goes by where it stands while its number changes, and by all its values where that names two", () => {
+  // The point of `after` that a comment on the last point of `before` stands on.
+  /** @param {any} before @param {any} after */
+  const moved = (before, after) => {
+    const from = read({ marks: before });
+    const found = datumPoint(read({ marks: after }), datumOf(from, from.points.at(-1)));
+    return found && [found.drawn.mark, found.i];
+  };
+  const [mon, wed, more] = [
+    { day: "Mon", n: 3, goal: 5 },
+    { day: "Wed", n: 25.8, goal: 30 },
+    { day: "Wed", n: 26.4, goal: 30 },
+  ];
+  /** @param {any[]} rows @param {any} [y] */
+  const bars = (rows, y = "n") => Plot.barY(rows, { x: "day", y });
+  assert.deepEqual(moved([bars([mon, wed])], [bars([more, mon])]), ["bar", 0]);
+  assert.equal(moved([bars([mon, wed])], [bars([mon])]), null);
+  assert.equal(moved([bars([mon, wed])], [bars([mon, wed], "goal")]), null);
+  /** @param {any[]} rows @param {any} x */
+  const dots = (rows, x) => Plot.dot(rows, { x, y: "n" });
+  assert.equal(moved([dots([mon, wed], "goal")], [dots([mon, more], "goal")]), null);
+  // Of two on Wednesday, one that leaves never hands its comment to the other.
+  assert.equal(moved([dots([more, wed], "day")], [dots([more], "day")]), null);
+  assert.deepEqual(moved([dots([more, wed], "day")], [dots([wed], "day")]), ["dot", 0]);
 });
 
 test("a bar, a bin and a cell are the shape Plot drew for them, and a dot or vertex none", () => {

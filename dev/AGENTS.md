@@ -24,16 +24,10 @@ Each mechanism has one home, so a new tool starts from the one that exists:
   or a file path. Only the CLI and tests import a command module.
 
 A command is named for what it examines, so the code a new tool needs may sit in a
-command whose name doesn't suggest it, or in a shared module (page directories in
-`dev/ts/lib/page-fixtures.ts` and `page_fixtures.py`, the browser in
-`dev/ts/lib/browser.ts` and `browser.py`, subprocesses in `dev/ts/lib/process.ts`,
-arms in `dev/ts/lib/arms.ts` and `arms.py`, visits and catalogue states in
-`dev/ts/lib/visits.ts` and `dev/ts/lib/states/`, a Leaf page of captures in
-`dev/ts/lib/gallery.ts` and `gallery.py`). Before writing a mechanism, search `dev/`,
-`evals/` and `server/` by
-the calls it has to make (the widget whose markup it writes, the library it draws or
-measures with) rather than by name, and move what you find into a module both tools
-import.
+command whose name doesn't suggest it, or in a shared module. Before writing a
+mechanism, search `dev/`, `evals/` and `server/` by the calls it has to make (the widget
+whose markup it writes, the library it draws or measures with) rather than by name, and
+move what you find into a module both tools import.
 
 ## Experiments
 

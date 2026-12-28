@@ -10,7 +10,6 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { letGo } from "/runtime/readings/let-go.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { startScroll } from "/runtime/dom/scrolling.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
 import { onward, restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
@@ -37,6 +36,7 @@ async function walking(t, names, more = {}) {
   document.body.innerHTML = `<main>${names
     .map((name) => `<p id="${name}" tabindex="0">${name}</p>`)
     .join("")}</main>`;
+  drawAt(document.body, 100);
   /** @type {string[]} */
   const said = [];
   const scope = Scope.makeUnsafe();
@@ -260,9 +260,11 @@ test("a thread with no place on the page is where the next press starts until th
   inSurface();
   letGo();
   assert.equal(parkedAt(), "g2");
-  // A scroll, a press on the page, or arriving anywhere on it, ends it.
-  startScroll(document.documentElement);
+  // Losing sight of what they were reading, a press on the page, or arriving anywhere on
+  // it, ends it.
+  drawAt(document.body, -500);
   assert.equal(parkedAt(), null);
+  drawAt(document.body, 100);
   focusDestination(view, "move");
   letGo();
   pressPage();

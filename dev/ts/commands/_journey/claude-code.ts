@@ -52,7 +52,15 @@ import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../../server/agents/hook-transport.ts";
 import { isTurnOpen } from "../../../../server/agents/sessions.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
-import { userError } from "../../lib/cli.ts";
+import { MODELS } from "../../lib/arms.ts";
+import { checkFlag, requireValue, userError } from "../../lib/errors.ts";
+import { holdsWithin } from "../../lib/harnesses/child.ts";
+import {
+  claudeEnvironment,
+  claudeHome,
+  listProcesses,
+  sendSignal,
+} from "../../lib/harnesses/sandbox.ts";
 import { runProcess } from "../../lib/process.ts";
 import {
   claudeCodeDebugRecords,
@@ -66,27 +74,21 @@ import {
 import {
   type AnsweringTarget,
   attempt,
-  checkFlag,
   type ContextRecord,
   forkSummary,
-  holdsWithin,
   type Isolation,
   type IsolationPaths,
   type JourneyEffect,
   type LeafState,
   lineFork,
-  listProcesses,
   makeTerminal,
-  MODELS,
   postComment,
-  requireValue,
-  sendSignal,
   SLEEP,
   type User,
   USER_TURN,
   withIsolated,
 } from "./shared.ts";
-import { claudeEnvironment, claudeHome, withUserAt } from "./website.ts";
+import { withUserAt } from "./website.ts";
 
 const FOLLOW_UP =
   "Hand this to a fork too and carry on: which card would they ask about last, " +

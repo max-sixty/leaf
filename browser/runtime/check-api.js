@@ -172,9 +172,6 @@ export { pendingRestoration, reloadAt } from "./records/history.js";
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 
 
-// The hold of the user's place, over a reading region the suite stands itself.
-export { holdUserPlace } from "./readings/user-place.js";
-export { registerReadingRegion } from "./readings/reading-regions.js";
 export { heldQuestion, placeOf } from "./records/current-target.js";
 export { walkOrigin } from "./records/walks.js";
 export { walkPosition, widgetPlace } from "./records/walk-position.js";

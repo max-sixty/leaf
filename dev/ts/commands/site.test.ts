@@ -32,10 +32,10 @@ import { startWebsiteServer } from "../../../worker/server/http.ts";
 import { SITE_MANIFEST } from "../../../worker/server/manifest.ts";
 import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
+import { answered } from "../lib/page-client.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { AgentProfile, type BrowserSession, cleanEnv } from "./_journey/shared.ts";
 import {
-  answered,
   codexHome,
   installCodexPlugin,
   makeBrowserEnd,

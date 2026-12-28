@@ -105,6 +105,7 @@ import {
 } from "./reading-regions.js";
 import { followingItsEnd } from "./bounds.js";
 import {
+  SCROLL_SLACK,
   aimedTop,
   moveScrollerBy,
   pageScroller,
@@ -872,6 +873,13 @@ export function placeOffset(view              , region                       = n
   const box = region ? effectiveScroller(region) : pageScroller;
   const band = landingBand(box);
   return landmark && band ? landmark.top() - band.top : null;
+}
+// Whether `box` has moved the line a place named from the landing edge it was read at,
+// which scroll anchoring keeps it at.
+export function leftPlace(view              , box         ) {
+  const line = drawnPlace(view[DRAWN_PLACE] ?? view[LINE_BLOCKS]?.[1]);
+  const band = landingBand(box);
+  return !line || !band || Math.abs(line.top() - band.top) > SCROLL_SLACK;
 }
 
 export const hasLandmark = (reading                                 ) =>

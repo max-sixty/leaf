@@ -21,8 +21,8 @@
         "controls": [false]
       }
     },
-    "awaits": {
-      "value": "choose",
+    "question": {
+      "answer": "choose",
       "submits": true,
       "when": {
         "settled": [false]

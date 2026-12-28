@@ -913,7 +913,7 @@ const build = Effect.gen(function* () {
           required: ["id"],
         },
         content: "none",
-        awaits: { when: { active: [true] }, value: "set" },
+        question: { when: { active: [true] }, answer: "set" },
         verbs: {
           set: { unit: "widget", record: { kind: "value", attr: "value" } },
         },

@@ -412,10 +412,10 @@ test("the question walk lands on a suggestion the reveal just opened", async ({
   const served = await serve(COLLAPSED_PAGE);
   await openPage(page, served.url);
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-now[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-now[data-lf-in-question]")).toHaveCount(1);
   await page.keyboard.press("q");
   await expect(page.locator("#later")).toHaveAttribute("open", "");
-  await expect(page.locator("#sug-boxes[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-boxes[data-lf-in-question]")).toHaveCount(1);
   await expect(marginBtn(page, "sug-boxes", "accept")).toBeVisible();
 });
 

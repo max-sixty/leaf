@@ -257,7 +257,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
               },
             },
           },
-          awaits: { value: "approve" },
+          question: { answer: "approve" },
         },
       };
       const plan = (budget: string) =>

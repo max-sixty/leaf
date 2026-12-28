@@ -26,7 +26,8 @@
      arrival's place.
    - `parked`: what the user last let go of. It stands until they arrive somewhere, or
      press, wheel or touch the page, so Escape and the walk again return to the stop
-     they left. A thread with no place on the page is kept until the user scrolls. */
+     they left. A thread with no place on the page stands by the block they were
+     reading. */
 import {
   Atom,
   AtomRegistry,
@@ -58,7 +59,6 @@ import { focused, onCurrentLocation, pressedAt } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers, type Step } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
-import { scrollChoices } from "../dom/scrolling.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { selectedPanel } from "../lib/controls.js";
@@ -178,10 +178,7 @@ function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
 
 type Parked = Readonly<{
   node: WeakRef<Element>;
-  // Null for a thread with no place on the page, which `scrolls`, the scrolls chosen by
-  // then, keeps instead.
-  place: WeakRef<Element> | null;
-  scrolls: number;
+  place: WeakRef<Element>;
   thread: string | null;
   question: string | null;
 }>;
@@ -200,10 +197,10 @@ function parkingAt(get: AtomRead, node: Element): Parked | null | undefined {
   const place = walkPlace(get, node);
   if (place ? !seenAtRest(place) : !thread)
     return !place && inChrome(node) ? undefined : null;
+  const by = place ?? pageReadingBlock() ?? document.body;
   return {
-    node: new WeakRef(node),
-    place: place && new WeakRef(place),
-    scrolls: scrollChoices(),
+    node: new WeakRef(place ? node : by),
+    place: new WeakRef(by),
     thread,
     question,
   };
@@ -219,21 +216,16 @@ function parkedOrigin(get: AtomRead): WalkOrigin | null {
   get(scrollSettled);
   get(resized);
   const { thread, question } = at;
-  if (at.place) {
-    const place = at.place.deref();
-    if (!place?.isConnected || !seenAtRest(place)) return null;
-    const node = at.node.deref();
-    return {
-      node: node?.isConnected ? node : place,
-      place,
-      kind: "at",
-      thread,
-      question,
-    };
-  }
-  if (at.scrolls !== scrollChoices()) return null;
-  const block = pageReadingBlock();
-  return { node: block, place: block, kind: "at", thread, question };
+  const place = at.place.deref();
+  if (!place?.isConnected || !seenAtRest(place)) return null;
+  const node = at.node.deref();
+  return {
+    node: node?.isConnected ? node : place,
+    place,
+    kind: "at",
+    thread,
+    question,
+  };
 }
 
 /** Where a walk pressed now starts. */

@@ -922,9 +922,13 @@ summary {
 }
 .lf-primary-part[data-lf-kind="reply"] {
   padding-block-start: 28px;
-  /* Its ring goes round the box, below the room it keeps for the notice. */
+  /* It shows its focus on the box, as the box shows its own. */
   &::after {
-    inset-block-start: 25px;
+    outline: none;
+  }
+  &:focus-visible .lf-compose-field {
+    outline: var(--lf-focus-ring);
+    border-color: transparent;
   }
 }
 .lf-primary-news {
@@ -1370,7 +1374,7 @@ button.lf-thread-news {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lf-msg-head time {
+:is(.lf-msg-head, .lf-thread-working-head) time {
   color: var(--lf-muted);
 }
 .lf-msg-head :is(.lf-edited, .lf-msg-kept) {

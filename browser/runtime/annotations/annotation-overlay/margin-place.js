@@ -113,7 +113,7 @@ import { findThreadEntry, threadReading } from "../../features/margin-model.js";
 
 /** Picks the margin row whose threads represent a target's thread ids: the row already
  *  shown if it still belongs to the target, otherwise the first unseated row holding any
- *  of `threadIds`. Shared by keyboard arrivals (`threadEntryAt`) and post-settlement
+ *  of `threadIds`. Shared by keyboard arrivals (`arrivedEntry`) and post-settlement
  *  advancement (`advanceCardIntent`). */
 export function pickThreadEntryForTarget(
   inventory                  ,

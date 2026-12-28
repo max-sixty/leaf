@@ -1672,7 +1672,7 @@ test("a rendered continuation click edits the exact source position", async ({
   }
 });
 
-test("a draft in a question takes no digits and answers from its controls", async ({
+test("a draft's digits open, save and discard it, and stay text in its editor", async ({
   page,
   serve,
 }) => {
@@ -1691,14 +1691,11 @@ test("a draft in a question takes no digits and answers from its controls", asyn
 
   await page.keyboard.press("q");
   await expect(page.locator("#note-decision")).toBeFocused();
-  await expect(edit).not.toHaveAttribute("aria-keyshortcuts", /\d/);
-  await page.keyboard.press("1");
-  await rendered(page);
-  await expect(editor).toHaveCount(0);
+  await expect(edit).toHaveAttribute("aria-keyshortcuts", "1");
   await page.keyboard.press("Tab");
   await expect(edit).toBeFocused();
   await expect(tools).toHaveCSS("opacity", "1");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("1");
   await expect(editor).toBeFocused();
   await expect(tools).toHaveCSS("opacity", "0");
 
@@ -1706,12 +1703,22 @@ test("a draft in a question takes no digits and answers from its controls", asyn
   await page.keyboard.type("12");
   const saved = "Keep **these** digits: 12";
   await expectVal(editor, saved);
-  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.keyboard.press("Tab");
+  await expect(draftControl(page, "save", "note")).toBeFocused();
+  await page.keyboard.press("2");
   await roundTrip(page);
   await expect(editor).toHaveCount(0);
-  await expect(page.locator("#note .lf-draft-body")).toHaveText(
-    "Keep these digits: 12",
-  );
+  const body = page.locator("#note .lf-draft-body");
+  await expect(body).toHaveText("Keep these digits: 12");
+  expect(await actionValues(served)).toEqual([saved]);
+
+  await page.keyboard.press("1");
+  await expect(editor).toBeFocused();
+  await writeField(editor, "Lose these");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("3");
+  await expect(editor).toHaveCount(0);
+  await expect(body).toHaveText("Keep these digits: 12");
   expect(await actionValues(served)).toEqual([saved]);
 });
 
@@ -3997,6 +4004,38 @@ test("Mod+s saves in an open draft and leaves the browser shortcut outside", asy
   await expect(draft).toBeFocused();
   await expect(draft.locator(".lf-draft-body")).toHaveText("Saved with Mod+s.");
   expect(await actionValues(served)).toEqual(["Saved with Mod+s."]);
+});
+
+test("a save keeps the draft where it stood as the page moves under it", async ({
+  page,
+  serve,
+}) => {
+  await serveDraft(
+    serve,
+    page,
+    "Draft kept still",
+    `<h1>Draft</h1>${"<p>Before the letter.</p>".repeat(60)}` +
+      `<lf-draft id="note"><pre>${"One line of it.\n\n".repeat(20)}</pre></lf-draft>`,
+  );
+  const draft = page.locator("#note");
+  const editor = draft.locator("leaf-text");
+  await draftControl(page, "edit", "note").click();
+  await writeField(editor, "A letter as short as this.\n\n".repeat(20));
+  await editor.press("End");
+  // Safari on an iPhone moves the page as the editor goes. This moves it as far.
+  await page.evaluate(() => {
+    const { removeChild } = Node.prototype;
+    Node.prototype.removeChild = function <T extends Node>(child: T) {
+      const gone = removeChild.call(this, child) as T;
+      if (child instanceof Element && child.localName === "leaf-text")
+        scrollBy({ top: -300, behavior: "instant" });
+      return gone;
+    };
+  });
+  const stood = await boxOf(draft);
+  await sending(page, "the save", () => page.keyboard.press("Meta+s"));
+  await expect(editor).toHaveCount(0);
+  expectNear((await boxOf(draft)).y, stood.y, 1);
 });
 
 test("a drag holds the draft preview until release", async ({ page, serve }) => {

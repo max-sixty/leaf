@@ -3,7 +3,7 @@
  * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
  * HTML says what each part is:
  * - The form with a submit button holds the choices. It is sent, and asked for in Questions,
- *   where the server reads the same fact off the markup (`awaits.submits`,
+ *   where the server reads the same fact off the markup (`question.submits`,
  *   `../registry.json`). Any other form sets the scene: what is set there is recorded
  *   (`tune`), which wakes nobody, and never sent.
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
@@ -2161,24 +2161,24 @@ export const Playground = Html.component({
     const { attributes, properties } = appearanceOf(model.fields);
 
     // Each submit button answers the playground's question by its digit in the form's
-    // order. Questions offers it too where the user would send nothing there that they
-    // haven't seen: an answer whose form starts empty, or an action with no fields.
+    // order. Questions offers them too where the user would send nothing there that they
+    // haven't seen: answers whose form starts empty, and actions with no fields. It offers
+    // all of them or none, so their digits stay in one order.
     const own = model.fields.filter((field) => field.sent);
     const empty =
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
+    const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
     const undo = wayBack(props, model, own[0]?.form ?? 0);
     const rows: DrawnRow<Msg>[] = submits.map((node, button): DrawnRow<Msg> => {
-      const digit = button < 9 ? [String(button + 1)] : [];
-      const answers = Boolean(node.attrs.name);
       const chosen = node === sender && stands;
       const { says = sourceText(node).trim(), shut = false } =
         model.buttons[button] ?? {};
       return {
         id: button ? `playground.choose-${button + 1}` : "playground.choose",
-        ...((answers ? empty : !own.length) && !shut
-          ? { contextKeys: digit, decision: true, commits: !answers }
-          : { keys: digit }),
+        ...(offered
+          ? { answer: true, commits: !node.attrs.name }
+          : { keys: button < 9 ? [String(button + 1)] : [] }),
         title: says,
         chosen,
         when: ready && !shut,

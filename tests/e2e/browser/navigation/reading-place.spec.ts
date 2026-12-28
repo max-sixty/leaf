@@ -183,7 +183,10 @@ test("the edge holds the part of a tall picture it cuts", async ({ page, serve }
   for (const id of ["figured", "inline"]) {
     await resized(page, 1000, 700);
     await scrollSettled(page);
-    await scrollBy(page, (await topOf(page, id)) + 300);
+    await page.mouse.move(300, 200);
+    await page.mouse.wheel(0, (await topOf(page, id)) + 300);
+    await expect.poll(async () => Math.round(await topOf(page, id))).toBe(-300);
+    await scrollSettled(page);
     await resized(page, 800, 700);
     await scrollSettled(page);
     expect(Math.abs((await topOf(page, id)) + 300), id).toBeLessThanOrEqual(2);
@@ -3674,13 +3677,5 @@ ${context}
     await expect(page.locator('#items [data-item="a"][data-part="2"]')).toBeAttached();
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBeLessThan(50);
-  });
-
-  test("a box put back keeps the reader's first scroll", async ({ page, serve }) => {
-    const served = await serve(
-      leafPage("A box put back", "<h1>Box</h1><section></section><aside></aside>"),
-    );
-    await openPage(page, served.url);
-    expect(await reading.call("putBoxBack", page)).toBe(260);
   });
 });

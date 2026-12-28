@@ -11,8 +11,9 @@ its Back, and leaving the browser and coming back.
 
 ## The phone
 
-It is already up, with your pages on it: `~/round/links` on its machine holds their
-addresses. `dev/leaf-dev phone --help` says how to drive it. It ends five minutes after
+It is already up, with your pages on it. Open `http://127.0.0.1:8900/`, the message in
+which Claude sent you their links, and go from page to page as a person does, by a link
+and Back. `dev/leaf-dev phone --help` says how to drive the phone. It ends five minutes after
 your last command and an hour after it opened, so begin at once, and copy pictures off it
 as you take them. Run `touch ~/round/over` there when you finish with it.
 

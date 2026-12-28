@@ -6,18 +6,14 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
-import { asUserError } from "../../lib/cli.ts";
+import { MODELS } from "../../lib/arms.ts";
+import { asUserError, requireValue } from "../../lib/errors.ts";
+import { stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
 import { runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { prepareReviewPage } from "../../lib/visits.ts";
 import { claudeCodeEnvironment, makeClaudeCode } from "./claude-code.ts";
-import {
-  makeIsolationPaths,
-  makeLeafState,
-  MODELS,
-  prepareReviewPage,
-  requireValue,
-  stopLeftRunning,
-} from "./shared.ts";
+import { makeIsolationPaths, makeLeafState } from "./shared.ts";
 
 const RECORD = path.join(REPO_ROOT, ".tmp", "journey-session.json");
 
@@ -55,7 +51,7 @@ export const sessionCommand = Command.make(
     yield* Effect.scoped(
       Effect.gen(function* () {
         const leaf = yield* makeLeafState(env, place.page);
-        yield* prepareReviewPage(place.state, place.page);
+        yield* prepareReviewPage(REPO_ROOT, place.state, place.page);
         const cc = makeClaudeCode(place, leaf);
         fsSync.mkdirSync(path.dirname(RECORD), { recursive: true });
         fsSync.writeFileSync(RECORD, JSON.stringify({ pane: cc.pane, root }));

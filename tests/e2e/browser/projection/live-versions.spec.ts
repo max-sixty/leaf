@@ -33,6 +33,7 @@ import {
   compareWith,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   executableRevision,
   expectPanelSays,
@@ -57,6 +58,7 @@ interface LiveProbeWindow extends Window {
   __leafRevisionMark?: string;
   leafRanFirst?: boolean;
   engineGaveUp?: boolean;
+  __cover?: (height: number) => void;
   retainedComment?: Element | null;
   heldReply?: Element | null;
 }
@@ -677,6 +679,58 @@ for (const layout of ["expanded", "bottom-seat", "top-seat"] as const) {
     },
   );
 }
+
+test(
+  "a newer page is said once a phone's keyboard has gone, and moves nothing meanwhile",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(executableRevision(LIVE_V1, "one"));
+    const root = served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: `${LIVE_READING} `.repeat(30),
+    });
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    await openPage(page, served.baseUrl);
+    const cover = async (height: number) => {
+      await page.evaluate((by) => (window as LiveProbeWindow).__cover!(by), height);
+      await rendered(page);
+    };
+    await openPanelThread(page, root.id);
+    await panelField(page).tap();
+    await cover(340);
+    await page.keyboard.type("Half a reply");
+    const parts = [".lf-fp-card", ".lf-fp-head", ".lf-fp-field"];
+    const standing = () =>
+      Promise.all(parts.map((part) => page.locator(part).boundingBox()));
+    const typing = await standing();
+    expect(typing[0]).toMatchObject({ y: 14, height: 844 - 340 - 28 });
+
+    await page.clock.install();
+    await saveSource(served, page, executableRevision(LIVE_V2, "two"));
+    await page.clock.fastForward(4000);
+    const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
+    await expect(ready).toHaveCount(1);
+    await expect(ready).toBeHidden();
+    expect(await standing()).toEqual(typing);
+
+    // Android's Back puts the keyboard away with the caret still in the reply.
+    await cover(0);
+    await expect(ready).toBeInViewport({ ratio: 1 });
+    await expect(ready).toContainText("A newer page is ready");
+    const pill = (await ready.boundingBox())!;
+    expect(pill.y + pill.height).toBeLessThanOrEqual((await standing())[0]!.y);
+    await cover(340);
+    await expect(ready).toBeHidden();
+    expect(await standing()).toEqual(typing);
+  },
+);
 
 test("Open latest takes the reload a new Leaf owes while the user writes", async ({
   page,

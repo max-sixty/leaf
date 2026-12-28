@@ -1717,7 +1717,7 @@ function summaryView(
   const { observeSummary } = commands.read;
   const html = row.summary.text || row.summary.label ? summaryWords(row.summary) : null;
   const checkpoint = h.div.class("lf-summary-checkpoint");
-  return h.section
+  return h.div
     .key(`summary:${row.id}`)
     .class("lf-thread-checkpoint")
     .attr("data-lf-summary-id", row.id)

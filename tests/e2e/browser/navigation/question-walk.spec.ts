@@ -2205,6 +2205,51 @@ test("q goes on through a goal from the question its steps are about", async ({
   }
 });
 
+test("q goes on past a question whose answer the agent dropped", async ({
+  page,
+  serve,
+}) => {
+  const asks = ["ship", "tell", "wait"].map(
+    (id) =>
+      `<lf-group id="${id}-ask" label="${id}?"><h2 id="${id}-h">${id}?</h2>` +
+      `<lf-options id="${id}"><lf-option id="${id}-yes">Yes</lf-option>` +
+      `<lf-option id="${id}-no">No</lf-option></lf-options></lf-group>`,
+  );
+  const served = await serve(leafPage("three questions", asks.join("")));
+  const answer = await served.postEvent({
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget: "ship",
+    verb: "choose",
+    detail: { value: ["ship-yes"] },
+    answered: true,
+  });
+  served.appendEvent({
+    kind: "pickup",
+    author: "page",
+    events: [answer.id],
+    phase: "failed",
+    failure: "turn_failed",
+    session: "s",
+    turn: "turn-1",
+  });
+  await openPage(page, served.url);
+  const at = page.locator("lf-group:focus-within");
+  for (const [key, id] of [
+    ["q", "ship-ask"],
+    ["q", "tell-ask"],
+    ["q", "wait-ask"],
+    ["q", "ship-ask"],
+    ["Shift+q", "wait-ask"],
+    ["Shift+q", "tell-ask"],
+    ["Shift+q", "ship-ask"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(at).toHaveId(id);
+  }
+});
+
 test("travel to an answered question clears the Questions view that would cover it", async ({
   page,
   serve,

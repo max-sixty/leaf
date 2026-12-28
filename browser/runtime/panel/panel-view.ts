@@ -115,7 +115,7 @@ import {
 } from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { panelNodes, standIcon, standView } from "./panel-nodes.js";
+import { PANEL_SCOPE, panelNodes, standIcon, standView } from "./panel-nodes.js";
 import { standsFor } from "../dom/press.js";
 import { declareView } from "./thread.js";
 import { StandPageBox } from "./field.js";
@@ -506,7 +506,6 @@ const WALK_ROWS: readonly KeyRow[] = walkKeys({
   id: "panel.floating.rows",
   noun: "Row",
 });
-const PANEL_SCOPE = "panel";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live: boolean): KeyRow["does"] => (live ? "runs" : "unavailable");
 // Versions' rows the digits show, 1 to 9, in their order.

@@ -22,6 +22,7 @@ import {
   openPage,
   panelControl,
   panelMenu,
+  panelSettled,
   panelTab,
   panelView,
   putPreviewAway,
@@ -34,6 +35,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { appendComment } from "../threads/support.ts";
+import { commandsRan } from "../floating-panel/helpers.ts";
 import { CONTROL_LABEL_PAGE, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -1011,6 +1013,112 @@ test("the menu opens the reference on the keys of the editor the user left", asy
   await (await panelMenu(page)).locator('.lf-fp-item[data-lf-row="keyboard"]').click();
   await expect(reference.locator('[data-lf-command="file.save"]')).toHaveCount(1);
 });
+
+const PLACES_PAGE = leafPage(
+  "places with commands",
+  `<h1 id="t">Places</h1>
+<p id="p1">The first passage under discussion.</p>
+<p id="p2">The second passage under discussion.</p>
+<lf-group id="ask" label="Which map?"><h2>Which map?</h2><lf-options id="map">
+<lf-option id="street">Street map</lf-option><lf-option id="trail">Trail map</lf-option>
+</lf-options></lf-group>
+<lf-group id="which" label="Which branches?"><h2>Which branches?</h2>
+<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>
+<tbody><tr id="alpha"><td>alpha</td></tr><tr id="beta"><td>beta</td></tr></tbody></table></lf-table></lf-group>
+<lf-diff id="patch"><pre>
+diff --git a/a.py b/a.py
+--- a/a.py
++++ b/a.py
+@@ -1,2 +1,2 @@
+ one
+-two
++three
+</pre></lf-diff>
+<dialog id="dialog"><button id="inside">Inside</button></dialog>`,
+);
+
+for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
+  test(
+    `the menu's search, opened by ${route}, runs a command where the user stood`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(PLACES_PAGE);
+      for (const element of ["p1", "beta"])
+        appendComment(served, `On ${element}`, { anchor: { element } });
+      await openPage(page, served.url);
+      const openMenu = async () => {
+        if (route === "a click") return void (await panelMenu(page));
+        if (route === "the icon's key") await page.keyboard.press("o");
+        else {
+          await page.keyboard.press("g");
+          const icon = page.locator('.lf-go-to-hint[data-lf-hint-code="o"]');
+          await expect(icon).toBeVisible();
+          await page.keyboard.press("o");
+        }
+        await panelSettled(page, true, "threads");
+        await page.keyboard.press("ArrowRight");
+        await panelSettled(page, true, "menu");
+      };
+      const runs = async (words: string, command: string) => {
+        await openMenu();
+        const search = page.getByRole("combobox", { name: "Search menu" });
+        if (route === "a click") await search.click();
+        await expect(search).toBeFocused();
+        await page.keyboard.type(words);
+        const last = page.locator(`${panelView("menu")} .lf-fp-item`).last();
+        await expect(last).toHaveText(`Search commands for “${words}”`);
+        await last.click();
+        const found = page.locator(
+          `.lf-command-reference-command[data-lf-command="${command}"]`,
+        );
+        await expect(found).toBeVisible();
+        await commandsRan.call("record", page);
+        await found.click();
+        await expect(page.locator(".lf-command-reference")).toBeHidden();
+        await expect
+          .poll(() => commandsRan.call("said", page))
+          .toEqual([[command, null]]);
+      };
+      const option = page.locator("#street .lf-pick");
+
+      await test.step("a thread's card, drawn again beside its passage", async () => {
+        await page.keyboard.press("t");
+        await expect(
+          page.locator(".lf-margin-thread-body .lf-page-thread"),
+        ).toBeFocused();
+        await sending(page, "the resolve", () =>
+          runs("resolve", "thread.resolution.resolve"),
+        );
+      });
+      await test.step("a table's row, which the user is put back on", async () => {
+        await page.locator("#beta").focus();
+        await runs("previous row", "table.previous");
+        await expect(page.locator("#alpha")).toBeFocused();
+      });
+      await test.step("a diff's line", async () => {
+        await page.locator("#patch .lf-diff-line-comment").first().focus();
+        await runs("next hunk", "diff.next-hunk");
+      });
+      await test.step("a button in a dialog of the page's", async () => {
+        const dialog = page.locator("#dialog");
+        await dialog.evaluate((el) => (el as HTMLDialogElement).show());
+        await page.locator("#inside").focus();
+        await runs("reactions", "reaction.open");
+        await page.keyboard.press("Escape");
+        await dialog.evaluate((el) => (el as HTMLDialogElement).close());
+      });
+      await test.step("an option of a question", async () => {
+        await option.focus();
+        await runs("Something else", "option.write");
+        await expect(page.locator("#map .lf-options-write leaf-text")).toBeFocused();
+      });
+      if (route !== "a click") return;
+      await test.step("a field in a widget, which keeps a key's letters", async () => {
+        await page.keyboard.type("Neither");
+        await sending(page, "the answer", () => runs("answer", "text.send"));
+      });
+    },
+  );
 
 test("the reference lists what the user is on then the page then the browser", async ({
   page,

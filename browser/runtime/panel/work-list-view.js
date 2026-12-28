@@ -82,7 +82,7 @@ import {
   PanelAge,
   PanelRowRef,
   walkRow,
-  PanelRowSectionRef,
+  PanelRowCardRef,
   VoiceWord,
 } from "./panel-helpers.js";
 
@@ -166,7 +166,7 @@ const planStepView =      (
     );
 
 const planCardView =      (h                           , goal          ) =>
-  h.section
+  h.div
     .key(goal.key)
     .class("lf-fp-plan")
     .children(
@@ -485,7 +485,7 @@ const workListItemView =      (
     item.prompt && h.p.key("prompt").class("lf-fp-prompt").children(item.prompt);
   const asked = () =>
     message && askedMessage(h, message.threadKey, message.messageKey, drawn);
-  const place = h.section
+  const place = h.div
     .key(key)
     .class("lf-fp-work-item")
     .attrs({
@@ -531,7 +531,7 @@ const workListItemView =      (
         show,
       );
     return place
-      .ref(PanelRowSectionRef.at(`card:${key}`))
+      .ref(PanelRowCardRef.at(`card:${key}`))
       .attrs({
         ...walkRow(`card:${key}`, stop === `card:${key}`),
         "data-lf-card": "",

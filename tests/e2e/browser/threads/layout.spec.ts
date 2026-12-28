@@ -46,6 +46,7 @@ import {
   expectClose,
   LANDING_WORDS,
   longDiffThread,
+  marginCard,
   markerFor,
   THREAD_DIFF_PAGE,
 } from "./support.ts";
@@ -257,6 +258,24 @@ test("a card's head line keeps its height in large type", async ({ page, serve }
   await rendered(page);
   await markerFor(page, "h-how").click();
   await namedInPlace(page, served, root);
+});
+
+test("a page's columns for its own sections leave a card's thread whole", async ({
+  page,
+  serve,
+}) => {
+  const columns =
+    "<style>section:not(.plain) { display: grid; grid-template-columns: 1fr 1fr; }</style>";
+  const served = await serve(PANEL_PAGE.replace("</head>", `${columns}</head>`));
+  const root = appendComment(served, "Is the workshop room accessible?", {
+    anchor: { element: "h-how" },
+  });
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await markerFor(page, "h-how").click();
+  const thread = await marginCard(page, root).boundingBox();
+  const card = await page.locator(".lf-margin-preview-list").boundingBox();
+  expect(thread!.width).toBeGreaterThan(card!.width * 0.9);
 });
 
 test("a later message copies its markdown from the card's edge", async ({

@@ -59,11 +59,18 @@ def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
 def _write_single_page_manifest(site: Path) -> None:
     manifest = {
         "release": "0" * 64,
+        "scope": "1.1",
+        "drafts_format": "drafts",
+        "routes": {"layer": [], "session": [], "files": []},
         "pages": {
             "/": {
                 "directory": "page",
                 "assets": f"/_leaf-release/{'0' * 64}/root",
                 "kind": "example",
+                "layer": "layer",
+                "state": "/_leaf/state/root.json",
+                "states": {},
+                "revisions": [],
                 "title": "Hosted eval page",
                 "description": "Hosted agent reply evaluation.",
                 "image": "/media/card.png",

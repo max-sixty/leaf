@@ -12,7 +12,15 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
+import {
+  AGENT_PATHS,
+  AgentAnswerSchema,
+  type AgentAnswer,
+  type AgentFail,
+  type AgentStart,
+} from "../server/protocol";
 import type { Env } from "./index";
 import { askSession } from "./routing";
 
@@ -24,22 +32,34 @@ interface AgentTaskParams {
   sourceId: string;
 }
 
-// What the container answers on `/_leaf/agent/{start,fail}` (`worker/server/http.ts`).
-// The Worker reads only the status, to log it.
-type AgentResult =
-  | { status: "settled" }
-  | { status: "started"; thread: string }
-  | { status: "appended"; event: string };
-
-// The failures the Worker reports. The container writes the third, `turn_failed`, from
-// its own reading of a turn it followed, so a failure answer claiming a turn was observed
-// comes only from the code that observed it.
-type WorkerFailure = "rate_limited" | "startup_failed";
+const decodeAgentAnswer = Schema.decodeUnknownSync(AgentAnswerSchema);
 
 type AgentAsk =
-  | { action: "start"; event: string }
-  | { action: "fail"; event: string; failure: WorkerFailure }
+  | ({ action: "start" } & AgentStart)
+  | ({ action: "fail" } & AgentFail)
   | { action: "prewarm" };
+
+// A request to the session object that ended without an answer.
+class AgentRequestLostError extends Schema.TaggedError<
+  AgentRequestLostError,
+  { readonly brand: unique symbol }
+>()("AgentRequestLostError", { cause: Schema.Defect() }) {}
+
+// An answer that refuses what was asked, or that the Worker can't read.
+class AgentAnswerError extends Schema.TaggedError<
+  AgentAnswerError,
+  { readonly brand: unique symbol }
+>()("AgentAnswerError", {
+  message: Schema.String,
+  cause: Schema.optionalKey(Schema.Defect()),
+}) {}
+
+class RateLimiterError extends Schema.TaggedError<
+  RateLimiterError,
+  { readonly brand: unique symbol }
+>()("RateLimiterError", { cause: Schema.Defect() }) {}
+
+type AgentTaskError = AgentRequestLostError | AgentAnswerError | RateLimiterError;
 
 // Every leaf-agent record. Callers project the fields they log, and never spread an
 // AgentTaskParams, whose sourceId is the client's IP.
@@ -67,8 +87,8 @@ export function agentLog(
 function measuredAgentOperation<A>(
   event: string,
   params: AgentTaskParams,
-  operation: Effect.Effect<A, unknown>,
-): Effect.Effect<A, unknown> {
+  operation: Effect.Effect<A, AgentTaskError>,
+): Effect.Effect<A, AgentTaskError> {
   return Effect.gen(function* () {
     agentLog(`${event}_started`, params);
     const [elapsed, outcome] = yield* Effect.timed(Effect.result(operation));
@@ -81,53 +101,68 @@ function measuredAgentOperation<A>(
       durationMs,
       error: errorName(outcome.failure),
     });
-    return yield* Effect.fail(outcome.failure);
+    return yield* outcome.failure;
   });
 }
 
-function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
+/** The container's answer to `ask` about the page at `route`, where it took it. */
+function agentAnswer(
+  env: Env,
+  containerId: string,
+  route: string,
+  { action, ...body }: AgentAsk,
+): Effect.Effect<Response, AgentRequestLostError | AgentAnswerError> {
   const root = route === "/" ? "" : route;
-  return new Request(`http://container${root}/_leaf/agent/${action}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  return Effect.tryPromise({
+    try: () =>
+      askSession(
+        env,
+        containerId,
+        new Request(`http://container${root}${AGENT_PATHS[action]}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      ),
+    catch: (cause) => new AgentRequestLostError({ cause }),
+  }).pipe(
+    Effect.filterOrFail(
+      (response) => response.ok,
+      ({ status }) =>
+        new AgentAnswerError({ message: `website agent ${action} returned ${status}` }),
+    ),
+  );
 }
 
 // An upload can stop the container under a request, which the edge sees only as a lost
 // one, so that request goes once more, to the container that replaces it. One container
 // starts one turn for a comment, and a comment gets one failure, however often either is
 // asked for (`attach` and `failureAnswer` in `worker/server/agent.ts`). An
-// answer that says the start failed is final.
+// answer that says the start failed is final. The Worker reads only an answer's status,
+// to log it.
 function askContainer(
   env: Env,
   params: AgentTaskParams,
-  ask: AgentAsk,
-): Effect.Effect<AgentResult["status"], unknown> {
-  return Effect.tryPromise({
-    try: () => askSession(env, params.containerId, agentRequest(params.route, ask)),
-    catch: (error) => error,
-  }).pipe(
-    Effect.tapError((error) =>
+  ask: Exclude<AgentAsk, { action: "prewarm" }>,
+): Effect.Effect<AgentAnswer["status"], AgentRequestLostError | AgentAnswerError> {
+  return agentAnswer(env, params.containerId, params.route, ask).pipe(
+    Effect.tapErrorTag("AgentRequestLostError", ({ cause }) =>
       Effect.sync(() =>
         agentLog("container_request_lost", params, {
           action: ask.action,
-          error: errorName(error),
+          error: errorName(cause),
         }),
       ),
     ),
-    Effect.retry({ times: 1 }),
+    Effect.retry({ times: 1, while: ({ _tag }) => _tag === "AgentRequestLostError" }),
     Effect.flatMap((response) =>
       Effect.tryPromise({
-        try: async () => {
-          if (!response.ok) {
-            throw new Error(
-              `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
-            );
-          }
-          return ((await response.json()) as AgentResult).status;
-        },
-        catch: (error) => error,
+        try: async () => decodeAgentAnswer(await response.json()).status,
+        catch: (cause) =>
+          new AgentAnswerError({
+            message: `website agent ${ask.action} gave an unreadable answer`,
+            cause,
+          }),
       }),
     ),
   );
@@ -136,7 +171,7 @@ function askContainer(
 function runAgentTask(
   env: Env,
   params: AgentTaskParams,
-): Effect.Effect<AgentResult["status"], unknown> {
+): Effect.Effect<AgentAnswer["status"], AgentTaskError> {
   return Effect.gen(function* () {
     const allowed = yield* measuredAgentOperation(
       "capacity_reservation",
@@ -148,7 +183,7 @@ function runAgentTask(
               key: params.sourceId,
             })
           ).success,
-        catch: (error) => error,
+        catch: (cause) => new RateLimiterError({ cause }),
       }),
     );
     if (allowed) {
@@ -183,23 +218,11 @@ export async function prewarmContainer(
   reference: string,
   route: string,
 ): Promise<void> {
-  const prewarm = Effect.tryPromise({
-    try: async () => {
-      const response = await askSession(
-        env,
-        containerId,
-        agentRequest(route, { action: "prewarm" }),
-      );
-      if (!response.ok) {
-        throw new Error(`container prewarm returned ${response.status}`);
-      }
-    },
-    catch: (error) => error,
-  });
-
   await Effect.runPromise(
     Effect.gen(function* () {
-      const [elapsed, outcome] = yield* Effect.timed(Effect.result(prewarm));
+      const [elapsed, outcome] = yield* Effect.timed(
+        Effect.result(agentAnswer(env, containerId, route, { action: "prewarm" })),
+      );
       const durationMs = Math.round(Duration.toMillis(elapsed));
       if (Result.isFailure(outcome)) {
         leafAgentLog("container_prewarm_failed", {

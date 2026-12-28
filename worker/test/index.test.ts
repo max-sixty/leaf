@@ -58,6 +58,7 @@ const MANIFEST = {
       image: "/media/0000000000000001.png",
       kind: "product",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/root.json",
       states: { "1": "/_leaf/state/root.json" },
       title: "leaf",
@@ -69,6 +70,7 @@ const MANIFEST = {
       image: "/media/0000000000000002.png",
       kind: "product",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/examples.json",
       states: { "1": "/_leaf/state/examples.json" },
       title: "leaf examples",
@@ -80,6 +82,7 @@ const MANIFEST = {
       image: "/examples/media/0000000000000003.jpg",
       kind: "example",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/examples--triage-board--r2.json",
       states: {
         "1": "/_leaf/state/examples--triage-board--r1.json",
@@ -94,6 +97,7 @@ const MANIFEST = {
       image: "/media/0000000000000004.png",
       kind: "product",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/how-it-works.json",
       states: { "1": "/_leaf/state/how-it-works.json" },
       title: "how leaf works",
@@ -105,6 +109,7 @@ const MANIFEST = {
       image: "/media/0000000000000005.png",
       kind: "product",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/extending.json",
       states: { "1": "/_leaf/state/extending.json" },
       title: "Extending Leaf",
@@ -116,6 +121,7 @@ const MANIFEST = {
       image: "/media/0000000000000006.png",
       kind: "product",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/using.json",
       states: { "1": "/_leaf/state/using.json" },
       title: "Using a Leaf page",
@@ -127,6 +133,7 @@ const MANIFEST = {
       image: "/media/0000000000000007.png",
       kind: "product",
       layer: LAYER,
+      revisions: [],
       state: "/_leaf/state/pages.json",
       states: { "1": "/_leaf/state/pages.json" },
       title: "Writing a Leaf page",
@@ -3360,7 +3367,7 @@ describe("website page agent", () => {
         body: JSON.stringify({ root: publication.root, identity: prepared.identity }),
       });
       expect(committed.status).toBe(204);
-      const drafts = { store: "store-1", version: 1, drafts: {} };
+      const drafts = { store: "store-1", version: 1, drafts: {}, cancelled: {} };
       const saved = await ask("/drafts", {
         method: "PUT",
         body: JSON.stringify({ root: publication.root, replaces: null, drafts }),

@@ -23,7 +23,7 @@ import { shellQuote } from "../../server/platform/util";
 import { type EventRecord, parseEvents } from "../../server/records/events";
 import { EVENTS_FILE, pluginRoot } from "../../server/storage/files";
 import { CROWDED } from "./agent";
-import { AGENT_START_PATH } from "./manifest";
+import { AGENT_PATHS } from "./protocol";
 import {
   BASIC_PAGE_HTML,
   type FakePageStoreHandle,
@@ -313,7 +313,7 @@ const makeContainers = Effect.fnUntraced(function* (options: {
     };
     const eventId = body.event.id;
     const startRes = yield* Effect.tryPromise(() =>
-      fetch(`${run.pageUrl}${AGENT_START_PATH}`, {
+      fetch(`${run.pageUrl}${AGENT_PATHS.start}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ event: eventId }),

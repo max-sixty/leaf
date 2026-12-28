@@ -1,15 +1,23 @@
 /**
- * Shared manifest schema, public route resolution, social link-card metadata,
- * and structured `leaf-agent` logging for the hosted website server.
+ * Reading the site manifest, public route resolution, social link-card metadata,
+ * hosted page request contexts, and structured `leaf-agent` logging for the hosted
+ * website server.
  */
 import { Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { writeFdLine } from "../../server/platform/fs-ops";
 import { RefusedError } from "../../server/platform/refusals";
+import type { PageRequestContext } from "../../server/serving/context";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
 import { canonicalPath } from "../../server/storage/files";
 import { SITE_MANIFEST } from "./constants";
+import {
+  AGENT_ROOT,
+  type SiteManifest,
+  SiteManifestSchema,
+  type SitePage,
+} from "./protocol";
 import { revisionPath } from "../../server/source/page-paths";
 
 export { SITE_MANIFEST };
@@ -20,30 +28,6 @@ export const WEBSITE_AGENT_SESSION = "leaf-website-agent";
 export const PUBLICATION = { agent: WEBSITE_AGENT } as const;
 export const PORT = 8080;
 export const FAULT_DETAIL_LIMIT = 500;
-
-export const AGENT_START_PATH = "/_leaf/agent/start";
-export const AGENT_FAIL_PATH = "/_leaf/agent/fail";
-export const AGENT_PREWARM_PATH = "/_leaf/agent/prewarm";
-
-const SitePageEntrySchema = Schema.Struct({
-  directory: Schema.String,
-  assets: Schema.String,
-  kind: Schema.Literals(["product", "example"]),
-  layer: Schema.optionalKey(Schema.String),
-  revisions: Schema.optionalKey(Schema.Array(Schema.String)),
-  title: Schema.String,
-  description: Schema.String,
-  image: Schema.String,
-});
-
-export type SitePageEntry = typeof SitePageEntrySchema.Type;
-
-const SiteManifestSchema = Schema.Struct({
-  release: Schema.String,
-  pages: Schema.Record(Schema.String, SitePageEntrySchema),
-});
-
-export type SiteManifest = typeof SiteManifestSchema.Type;
 
 const SiteManifestJsonSchema = Schema.fromJsonString(SiteManifestSchema);
 
@@ -65,13 +49,15 @@ export const readSiteManifest = Effect.fn("manifest.readSiteManifest")(function*
   );
 });
 
+export const serverIdOf = ({ release }: SiteManifest): string => `website-${release}`;
+
 /** One published route: URL root (`""` for `/`) paired with its canonical directory. */
 type PageRoute = readonly [pageRoot: string, pageDir: string];
 
 /** Sort manifest page entries longest URL root first and resolve their directories. */
 export const pageRoutes = Effect.fn("manifest.pageRoutes")(function* (
   siteRoot: string,
-  pages: Readonly<Record<string, SitePageEntry>>,
+  pages: Readonly<Record<string, SitePage>>,
 ) {
   const pathService = yield* Path.Path;
   const sorted = Object.entries(pages).sort(([a], [b]) => b.length - a.length);
@@ -96,7 +82,7 @@ export const publishedPage = (
       inside = "/";
     } else if (pathname.startsWith(`${pageRoot}/`)) {
       inside = pathname.slice(pageRoot.length);
-      if (!PAGE_RESOURCE_RE.test(inside) && !inside.startsWith("/_leaf/agent/")) {
+      if (!PAGE_RESOURCE_RE.test(inside) && !inside.startsWith(AGENT_ROOT)) {
         continue;
       }
     } else {
@@ -112,7 +98,7 @@ export const publishedPage = (
  * page path, or `null` when no manifest page owns the prefix.
  */
 export const releasedPath = (
-  pages: Readonly<Record<string, SitePageEntry>>,
+  pages: Readonly<Record<string, SitePage>>,
   pathname: string,
 ): string | null => {
   for (const [root, page] of Object.entries(pages)) {
@@ -131,13 +117,10 @@ const namesEffectUi = (html: string): boolean => html.includes("/effect-ui.js");
  * resources itself.
  */
 export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")(
-  function* (source: PageSource, page: SitePageEntry, revision: number) {
-    const published = new Set(page.revisions ?? []);
+  function* (source: PageSource, page: SitePage, revision: number) {
+    const published = new Set(page.revisions);
     if (published.size === 0) return null;
-    if (page.layer !== undefined) {
-      const layer = yield* source.layerFor(revision);
-      if (layer.identity !== page.layer) return null;
-    }
+    if ((yield* source.layerFor(revision)).identity !== page.layer) return null;
     const current = yield* source.executingFor(revision);
     const currentEffectUi = namesEffectUi(current.document.html);
     const revNames = yield* source.revisionNames;
@@ -159,7 +142,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
 /** Compose OpenGraph and Twitter card `<meta data-lf-runtime>` elements for one page. */
 export const siteMetadata = (
   pageRoot: string,
-  page: Pick<SitePageEntry, "title" | "description" | "image">,
+  page: Pick<SitePage, "title" | "description" | "image">,
 ): string => {
   const properties: Readonly<Record<string, string>> = {
     "og:type": "website",
@@ -176,6 +159,41 @@ export const siteMetadata = (
       .join("") +
     runtimeElement("meta", { name: "twitter:card", content: "summary_large_image" })
   );
+};
+
+/** The context a hosted page's own routes run in, whether to answer a visitor or to
+ * capture the answers the page store keeps. */
+export const hostedPageRequest = (
+  manifest: SiteManifest,
+  publicRoot: string,
+  request: Pick<
+    PageRequestContext,
+    | "source"
+    | "liveSamples"
+    | "requestUrl"
+    | "runtime"
+    | "shutdownSignal"
+    | "dispatch"
+    | "noteEventFindings"
+    | "onFault"
+  >,
+): PageRequestContext => {
+  const page = manifest.pages[publicRoot]!;
+  const pageRoot = publicRoot === "/" ? "" : publicRoot;
+  return {
+    ...request,
+    ownerSource: request.source,
+    pageRoot,
+    ownerRoot: pageRoot,
+    pageScope: "",
+    isSample: false,
+    keyed: false,
+    release: manifest.release,
+    serverId: serverIdOf(manifest),
+    token: "",
+    extraHead: siteMetadata(pageRoot, page),
+    assetRoot: (revision) => publishedRevisionRoot(request.source, page, revision),
+  };
 };
 
 // --- Structured `leaf-agent` boundary logging & fault formatting ---

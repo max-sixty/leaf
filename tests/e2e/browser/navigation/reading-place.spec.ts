@@ -1662,6 +1662,51 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       },
     );
 
+  for (const hidden of [true, false])
+    test(
+      `back goes to the place where the block read is gone (hidden since=${hidden})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const lines = (id: string) =>
+          times(30, (n) => `<p id="${id}-${n}">${id} ${n}.</p>`);
+        const plan = (read: string) =>
+          leafPage(
+            "Plan",
+            '<h1>Plan</h1><p><a href="#place">Place</a></p><section><lf-tabs id="views">' +
+              '<lf-tab id="one" label="One"><p>One.</p></lf-tab><lf-tab id="two" label="Two">' +
+              `${lines("before")}<p id="place">The place.</p></lf-tab></lf-tabs></section>` +
+              `${lines("between")}${read}${lines("after")}<p id="end">End.</p>${lines("last")}`,
+          );
+        const served = await serve(
+          plan(
+            '<section id="read"><p>Read here.</p><p><a href="#end">End</a></p></section>',
+          ),
+        );
+        await openPage(page, served.baseUrl);
+        const place = page.locator("#place");
+        await page.getByRole("link", { name: "Place" }).click();
+        await expect(place).toBeInViewport();
+        await scrollSettled(page);
+        const landed = (await place.boundingBox())!.y;
+        await page
+          .locator("#read")
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await scrollSettled(page);
+        await page.getByRole("link", { name: "End" }).click();
+        await expect(page.locator("#end")).toBeInViewport();
+        if (hidden) await page.getByRole("tab", { name: "One" }).click();
+        await page.locator("#last-9").scrollIntoViewIfNeeded();
+        await served.publish(2, plan(""), "without the block read");
+        await waitForRevision(page, 2);
+
+        await page.goBack();
+        await expect(place).toBeVisible();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        expect(Math.abs((await place.boundingBox())!.y - landed)).toBeLessThan(12);
+      },
+    );
+
   test("a trip that puts a thread away leaves an entry naming none", async ({
     page,
     serve,

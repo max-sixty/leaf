@@ -131,7 +131,8 @@
  * `<details>` closed since, or a widget's part it draws in another state, the page shows
  * it again first (readings/anchor-resolution.js, `revealFragment`), all but a `<details>`
  * that stood closed as the user left (`folded`). The entry's record then returns the user
- * to where they were, or, for an entry without one, the browser's saved offset does. Back
+ * to where they were, or, where that can't be found, to the place itself. An entry with
+ * no record, whose place showed already, returns to the browser's saved offset. Back
  * and Forward restore that place after the view is shown, so the next command reads the
  * returned place from the browser. A record is where the user was, never a reading of
  * where they are now; a newer gesture cancels a delayed return, and what it names that
@@ -180,11 +181,11 @@ import { placeOf } from "./current-target.js";
 import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
-import { targetShown } from "../readings/landing-scroll.js";
+import { landTarget, targetShown } from "../readings/landing-scroll.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import {
   capturePlace,
-  hasLandmark,
+  placeNode,
   rawOffsetFits,
   readingBlock,
   restorePlace,
@@ -629,7 +630,7 @@ function messageEnds(
 // Whether a record can place the page itself: a landmark it can find again, its start,
 // or a raw offset read in this scroller at this width and revision (readings/reading-place.js).
 const placesPage = (page              ) =>
-  Boolean(page.start) || hasLandmark(page) || rawOffsetFits(page, pageScroller);
+  page.start || page.end || placeNode(page) || rawOffsetFits(page, pageScroller);
 
 let writing = false;
 function write(
@@ -1105,8 +1106,10 @@ export function mountHistory({
         });
         if (work) await work;
         if (!mayReturn()) return;
+        const place = fragmentTarget(url.hash);
         if (record?.page && placesPage(record.page))
           restorePlace(record.page, null, mayReturn);
+        else if (place && (record || work)) landTarget(place, { block: "start" });
         else event.scroll();
         // Firefox and WebKit may apply the traversal after this placement and move
         // the page as they do (above), even while the thread view below is still

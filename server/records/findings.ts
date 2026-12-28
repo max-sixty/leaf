@@ -917,7 +917,7 @@ const CHECK_TEMPLATES = {
         readonly page: string;
       },
     ) =>
-      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, write them into the user's text and ` +
+      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
       (v.marked
         ? `mark it \`restated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
         : "mark it `restated`"),

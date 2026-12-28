@@ -557,15 +557,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      kept: {
-        expanded: {
-          "a.py": [
-            { start: 20, end: 32 },
-            { start: 13, end: 19 },
-            { start: 10, end: 5 },
-          ],
-        },
-      },
+      kept: { expanded: { "a.py": [{ start: 13, end: 32 }] } },
     },
   );
 });

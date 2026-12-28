@@ -1255,13 +1255,8 @@ const DiffProps = Schema.Struct({
 // the tab (`Kept`, extending-leaf.md, "Where a widget keeps its state"), so a diff that
 // mounts again, on reload or in a thread view closed and opened again, comes back as
 // they left it. The first draw starts from what the tab kept of each (`kept`).
-function keptFolds(kept         )                          {
-  return isObject(kept)
-    ? Object.fromEntries(
-        Object.entries(kept).filter(([, open]) => typeof open === "boolean"),
-      )
-    : {};
-}
+const FoldRecord = Schema.Record(Schema.String, Schema.Boolean);
+const decodeFolds = Schema.decodeUnknownOption(FoldRecord);
 const LineRangeSchema = Schema.Struct({
   start: Schema.Number,
   end: Schema.Number,
@@ -1269,17 +1264,6 @@ const LineRangeSchema = Schema.Struct({
 const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema));
 const decodeExpanded = Schema.decodeUnknownOption(ExpandedRecord);
 const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
-
-function keptExpanded(kept         )                                       {
-  const decoded = Option.getOrNull(decodeExpanded(kept));
-  if (!decoded) return {};
-  const result                                       = {};
-  for (const [path, ranges] of Object.entries(decoded)) {
-    const merged = mergeRanges(ranges, EMPTY_EXPANSION);
-    if (merged.length) result[path] = merged;
-  }
-  return result;
-}
 
 const Unit = Schema.Literals(["hunk", "file"]);
 /** A stop of a walk, numbered so one step tells itself from the next. */
@@ -1317,7 +1301,7 @@ const DiffModel = Schema.Struct({
   query: Schema.String,
   hold: Schema.String,
   active: Schema.NullOr(Schema.String),
-  folds: Schema.Record(Schema.String, Schema.Boolean),
+  folds: FoldRecord,
   expanded: ExpandedRecord,
   threadExpanded: ExpandedRecord,
   rendered: Schema.Record(Schema.String, RenderingSchema),
@@ -3368,8 +3352,8 @@ export const Diff = Html.component({
     query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
     hold: "",
     active: typeof props.kept?.active === "string" ? props.kept.active : null,
-    folds: keptFolds(props.kept?.folds),
-    expanded: keptExpanded(props.kept?.expanded),
+    folds: Option.getOrElse(decodeFolds(props.kept?.folds), () => ({})),
+    expanded: Option.getOrElse(decodeExpanded(props.kept?.expanded), () => ({})),
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
     highlighted: [],

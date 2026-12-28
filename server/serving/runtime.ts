@@ -309,8 +309,14 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const inCopy = pathService.join(rootDir, "dist", "kernel");
-  const inCache = pathService.join(compiledFolder(rootDir) ?? rootDir, "dist", "kernel");
-  const kernelDir = (yield* fs.exists(inCache)) ? inCache : inCopy;
+  const inCache = pathService.join(
+    compiledFolder(rootDir) ?? rootDir,
+    "dist",
+    "kernel",
+  );
+  // A sandbox may refuse to read the cache.
+  const cached = yield* fs.exists(inCache).pipe(Effect.orElseSucceed(() => false));
+  const kernelDir = cached ? inCache : inCopy;
   const text = yield* fs
     .readFileString(pathService.join(kernelDir, "kernel.json"))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));

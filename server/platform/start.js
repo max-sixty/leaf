@@ -1,4 +1,4 @@
 // What `bin/leaf` runs.
-import { compiledStart } from "./compiled";
+import { runCompiled } from "./compiled";
 
-await import(compiledStart() ?? "../main.ts");
+if (!(await runCompiled())) await import("../main.ts");

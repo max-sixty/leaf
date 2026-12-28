@@ -20,36 +20,40 @@ export const compiledFolder = (root: string) => {
   if (installed === undefined) return undefined;
   const cache = Bun.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
   const name = `${installed.ino}-${installed.birthtimeMs}`;
-  return path.join(cache, "leaf/compiled", name);
+  return path.resolve(cache, "leaf/compiled", name);
 };
 
 /**
- * The compiled `start.js` of the copy this module is in, once there is one. The first
- * command to ask starts the build in the background, and commands run from source until
- * it is done, or for as long as this copy is installed where it fails.
+ * Run what was compiled from the copy this module is in, or return `false` where nothing
+ * is yet. The first command to ask starts the build in the background, and commands run
+ * from source until it is done, or for as long as this copy is installed where it fails.
  */
-export const compiledStart = () => {
+export const runCompiled = async () => {
   const folder = compiledFolder(path.resolve(import.meta.dirname, "../.."));
-  if (folder === undefined) return undefined;
+  if (folder === undefined) return false;
   const start = path.join(folder, "server/platform/start.js");
-  if (fs.existsSync(start)) return start;
+  if (fs.existsSync(start)) {
+    await import(start);
+    return true;
+  }
   try {
     fs.mkdirSync(path.dirname(folder), { recursive: true });
     fs.mkdirSync(folder);
   } catch {
     // Another command started the build, or a sandbox lets this one write nothing there.
-    return undefined;
+    return false;
   }
+  const build = path.join(import.meta.dirname, "build.ts");
   Bun.spawn(
     [
       process.execPath,
       "--no-install",
       "--no-env-file",
       "--config=/dev/null",
-      path.join(import.meta.dirname, "build.ts"),
-      folder,
+      build,
+      "cached",
     ],
     { detached: true, stdio: ["ignore", "ignore", "ignore"] },
   ).unref();
-  return undefined;
+  return false;
 };

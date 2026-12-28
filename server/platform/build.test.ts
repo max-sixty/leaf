@@ -2,14 +2,17 @@ import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { DateTime } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { DateTime, Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ServingRuntime } from "../serving/runtime";
 import { compiledFolder } from "./compiled";
 
 const checkout = path.resolve(import.meta.dirname, "../..");
 const homes: Array<string> = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -43,16 +46,14 @@ const install = (place = "plugins/cache/leaf/leaf/local") => {
   homes.push(home);
   const root = path.join(home, place);
   copyInto(root);
+  const env = {
+    ...process.env,
+    XDG_CACHE_HOME: path.join(home, "cache"),
+    XDG_STATE_HOME: path.join(home, "state"),
+  };
   const run = (args: ReadonlyArray<string>, input = "") =>
     new Promise<{ code: number | null; out: string }>((resolve) => {
-      const child = spawn(path.join(root, "bin", "leaf"), args, {
-        cwd: home,
-        env: {
-          ...process.env,
-          XDG_CACHE_HOME: path.join(home, "cache"),
-          XDG_STATE_HOME: path.join(home, "state"),
-        },
-      });
+      const child = spawn(path.join(root, "bin", "leaf"), args, { cwd: home, env });
       let out = "";
       for (const stream of [child.stdout, child.stderr]) {
         stream.on("data", (chunk: Buffer) => (out += chunk.toString()));
@@ -65,11 +66,10 @@ const install = (place = "plugins/cache/leaf/leaf/local") => {
   /** The folder of what is compiled from the copy now at `root`. */
   const folder = () => path.join(compiled, path.basename(compiledFolder(root)!));
   const built = () =>
-    vi.waitUntil(
-      () => fs.existsSync(path.join(folder(), "server/platform/start.js")),
-      { timeout: 60_000 },
-    );
-  return { built, compiled, folder, home, leaf, root, run };
+    vi.waitUntil(() => fs.existsSync(path.join(folder(), "server/platform/start.js")), {
+      timeout: 60_000,
+    });
+  return { built, compiled, env, folder, home, leaf, root, run };
 };
 
 const listed = { code: 0, out: '{"pages":[]}\n' };
@@ -110,7 +110,7 @@ describe("an installed copy", () => {
     "compiles once for several first commands, and runs that from then on",
     { tags: ["integration"] },
     async () => {
-      const { built, compiled, folder, home, leaf, root } = install();
+      const { built, compiled, env, folder, home, leaf, root } = install();
 
       const first = await Promise.all([0, 1, 2, 3].map(() => leaf("page", "list")));
       expect(first).toEqual([listed, listed, listed, listed]);
@@ -120,7 +120,16 @@ describe("an installed copy", () => {
         "start.js",
         "start.js.jsc",
       ]);
-      expect(fs.readdirSync(path.join(folder(), "dist"))).toEqual(["kernel"]);
+
+      // A page loads the joined browser files from there too.
+      vi.stubEnv("XDG_CACHE_HOME", env.XDG_CACHE_HOME);
+      const serving = ServingRuntime.make(root).pipe(Effect.provide(BunServices.layer));
+      const files = (await Effect.runPromise(serving)).resources(
+        new Map(),
+        new Uint8Array(),
+        new Map(),
+      );
+      expect([...files.keys()].join("\n")).toContain("/runtime/bundle-");
 
       fs.writeFileSync(
         path.join(root, "server/main.ts"),
@@ -161,27 +170,37 @@ describe("an installed copy", () => {
     expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
   });
 
-  it("runs from source where a build failed, and starts no other", async () => {
-    const { folder, leaf } = install();
+  it("runs from source where the build fails", async () => {
+    const { env, folder, leaf, root } = install();
+    // Bun makes no bytecode of a script that awaits at its top level.
+    fs.appendFileSync(path.join(root, "server/main.ts"), "await 0;\n");
     fs.mkdirSync(folder(), { recursive: true });
+    const build = path.join(root, "server/platform/build.ts");
+    expect(spawnSync(process.execPath, [build, "cached"], { env }).status).not.toBe(0);
 
     expect(await leaf("page", "list")).toEqual(listed);
-
-    expect(fs.readdirSync(folder())).toEqual([]);
   });
 
-  it.skipIf(process.getuid?.() === 0)(
-    "runs from source and says nothing where it can't write",
-    async () => {
-      const { home, leaf } = install();
-      const cache = path.join(home, "cache");
-      fs.mkdirSync(cache, { mode: 0o555 });
+  it.skipIf(process.getuid?.() === 0).each([
+    ["write to", 0o555],
+    ["read", 0o000],
+  ])("runs from source where a sandbox can't %s the cache", async (_, mode) => {
+    const { home, leaf } = install();
+    const cache = path.join(home, "cache");
+    fs.mkdirSync(cache, { mode });
+    const page = path.join(home, "page");
 
-      expect(await leaf("page", "list")).toEqual(listed);
+    expect(await leaf("page", "list")).toEqual(listed);
+    const started = [
+      await leaf("page", "init", page),
+      await leaf("server", "start", page, "--lifetime", "persistent"),
+      await leaf("server", "stop", page),
+    ];
 
-      expect(fs.readdirSync(cache)).toEqual([]);
-    },
-  );
+    expect(started.map(({ code }) => code)).toEqual([0, 0, 0]);
+    fs.chmodSync(cache, 0o755);
+    expect(fs.readdirSync(cache)).toEqual([]);
+  });
 
   it("compiles nothing of a checkout, whose source changes in place", async () => {
     const { compiled, leaf } = install("work/leaf");

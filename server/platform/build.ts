@@ -4,10 +4,10 @@
  * short one takes. It also joins the browser runtime's modules (`join-runtime.ts`), so a
  * page served to a phone opens sooner.
  *
- * An installed copy's first command runs this with the folder of the user's cache to
- * write to (`compiled.ts`), since bytecode serves only the Bun that made it (another
- * reads the JavaScript instead). leaf.page's image and a pull request's CI run it with
- * none, and it writes into the copy it is in, over `start.js`.
+ * An installed copy's first command runs `build.ts cached`, which writes to a folder of
+ * the user's cache (`compiled.ts`), since bytecode serves only the Bun that made it
+ * (another reads the JavaScript instead). leaf.page's image and a pull request's CI run
+ * it with no argument, and it writes into the copy it is in, over `start.js`.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -15,19 +15,18 @@ import { compiledFolder } from "./compiled";
 import { joinRuntime } from "./join-runtime";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const cached = process.argv[2];
+const cached = process.argv[2] === "cached" ? compiledFolder(root) : undefined;
 const to = cached ?? root;
-const copyLink = "copy";
 
 if (cached !== undefined) {
-  fs.symlinkSync(root, path.join(cached, copyLink));
-  const beside = path.dirname(cached);
-  for (const folder of fs.readdirSync(beside).map((name) => path.join(beside, name))) {
-    const link = path.join(folder, copyLink);
-    // Its copy of Leaf has been updated or removed.
-    if (!fs.existsSync(link) || compiledFolder(fs.readlinkSync(link)) !== folder)
+  // Drop what was compiled from copies that have been updated or removed since.
+  const all = path.dirname(cached);
+  for (const link of fs.globSync("*/copy", { cwd: all })) {
+    const folder = path.join(all, path.dirname(link));
+    if (compiledFolder(fs.readlinkSync(path.join(all, link))) !== folder)
       fs.rmSync(folder, { recursive: true, force: true });
   }
+  fs.symlinkSync(root, path.join(cached, "copy"));
 }
 
 // leaf.page's image comes with the copy its pages were published with.
@@ -37,8 +36,11 @@ if (!fs.existsSync(kernel)) {
   await joinRuntime(kernel);
 }
 
-const { outputs } = await Bun.build({
+const platform = path.join(to, "server/platform");
+await Bun.build({
   entrypoints: [path.join(root, "server/main.ts")],
+  outdir: platform,
+  naming: "start.js.tmp",
   target: "bun",
   format: "cjs",
   bytecode: true,
@@ -48,16 +50,9 @@ const { outputs } = await Bun.build({
   // A folder as deep as every module of Leaf's that finds its files from its own.
   define: { "import.meta.dirname": JSON.stringify(import.meta.dirname) },
 });
-const platform = path.join(to, "server/platform");
-fs.mkdirSync(platform, { recursive: true });
-// `start.js` last and whole, since commands run it from the moment it is there.
-for (const [kind, file] of [
-  ["bytecode", "start.js.jsc"],
-  ["entry-point", "start.js"],
-] as const) {
-  const output = outputs.find((each) => each.kind === kind);
-  if (!output) throw new Error(`Bun made no ${kind}, as for a module with import.meta`);
-  const made = path.join(platform, `${file}.tmp`);
-  fs.writeFileSync(made, new Uint8Array(await output.arrayBuffer()), { flush: true });
-  fs.renameSync(made, path.join(platform, file));
-}
+// `start.js` last, since commands run it from the moment it is there.
+for (const file of ["start.js.jsc", "start.js"])
+  fs.renameSync(
+    path.join(platform, file.replace("start.js", "start.js.tmp")),
+    path.join(platform, file),
+  );

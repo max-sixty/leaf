@@ -1573,7 +1573,9 @@ test(
         (i) => `<label style="display:block"><input type="checkbox"> Pick ${i}</label>`,
       )}</dialog><dialog id="buttons">${list(
         "presses",
-        (i) => `<li><button onclick="this.dataset.hit = ''">Press ${i}</button></li>`,
+        (i) =>
+          `<button style="display:block;height:40px" onclick="this.dataset.hit = ''">` +
+          `Press ${i}</button><p style="margin:0;height:20px">About ${i}</p>`,
       )}</dialog>${list(
         "pane",
         (i) => `<label style="display:block"><input type="checkbox"> Page ${i}</label>`,

@@ -45,14 +45,13 @@ import { coarsePointer } from "../../base/pointer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { sameFields } from "../../base/snapshot.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { landAtReading } from "../../dom/focus-layers.js";
+import { closeNativeLayer, landAtReading } from "../../readings/let-go.js";
 import type { NavigationStep } from "../../dom/arrival-plan.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { closeNativeLayer } from "../../dom/layer-stack.js";
 import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
 import {
   pageModeHandBack,

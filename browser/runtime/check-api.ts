@@ -124,7 +124,8 @@ export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
-export { handBack, releaseFocus } from "./dom/focus-layers.js";
+export { releaseFocus } from "./dom/focus-layers.js";
+export { closeNativeLayer, handBack } from "./readings/let-go.js";
 export { ringBox } from "./dom/focus-box.js";
 export { fieldCaret, takesLetters, tabStops, typesText } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
@@ -182,7 +183,7 @@ export { walkPosition, widgetPlace } from "./records/walk-position.js";
 export { conversationsAbout, partOver } from "./records/thread/placement.js";
 // Every anchor placed again as the page stands, as a draw that can move one asks.
 export { placeAgain } from "./records/thread/anchor-placement.js";
-export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
+export { nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";

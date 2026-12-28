@@ -43,7 +43,7 @@ to work through, since most sites it counts are one read as the user acts.
    still worth its size.
 3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
    for going to a question or task; then sending, read marks, undo and Resume writing as
-   Layers; letting go without functions handed down.
+   Layers.
 4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
    window is one fiber.
 5. **The margin.** A floating placement as one fiber.

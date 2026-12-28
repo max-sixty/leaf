@@ -66,7 +66,7 @@ import {
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import {                readAtom } from "../base/state-atom.js";
 import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
-import { handBack } from "../dom/focus-layers.js";
+import { handBack } from "../readings/let-go.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { stepFocus } from "../dom/keyboard/bindings.js";
 

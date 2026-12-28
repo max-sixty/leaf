@@ -19,7 +19,7 @@ import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused, focusLost } from "../../dom/focus.js";
-import { landAtReading } from "../../dom/focus-layers.js";
+import { landAtReading } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
 import {

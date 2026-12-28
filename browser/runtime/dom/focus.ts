@@ -378,7 +378,7 @@ function arrive(read: AtomRead, place: Place) {
   moved(read);
 }
 /** Record that focus moved with no arrival to say so, as a let-go does
- *  (focus-layers.ts, `landAtReading`). */
+ *  (readings/let-go.ts, `landAtReading`). */
 export const arriveWhereFocusIs = (pressed: Press | null = null) =>
   arrive(readAtom, put(browserAt(), "move", { pressed }));
 

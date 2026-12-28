@@ -39,7 +39,7 @@ import {
   type WordPart,
   wordsText,
 } from "../base/voice.js";
-import { letGo } from "../dom/focus-layers.js";
+import { letGo } from "../readings/let-go.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";

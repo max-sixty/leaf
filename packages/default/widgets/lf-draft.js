@@ -252,7 +252,6 @@ const DraftMessage = UiSchema.TaggedEnum({
 });
 
 
-
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
 const readingOf = (state                         ) => {
   const edit = state?.edit;
@@ -406,6 +405,10 @@ const HostDraft = Mount.makeStream(
         const arming = restArming(() => host, {
           arm: () => send(DraftMessage.KeptTools()),
         });
+        const open = (at              , arrive         ) => {
+          const words = opening(args.id, args.fresh);
+          send(DraftMessage.AskedToOpen({ ...words, at, arrive }));
+        };
         const openAt = (
           event            ,
           body                    ,
@@ -417,16 +420,8 @@ const HostDraft = Mount.makeStream(
             if (aim !== body && !(allowSelected && aim === null)) return;
           }
           event.preventDefault();
-          const at = body
-            ? caretAt(body, args.fresh.over, event.clientX, event.clientY)
-            : null;
-          send(
-            DraftMessage.AskedToOpen({
-              ...opening(args.id, args.fresh),
-              at,
-              arrive: true,
-            }),
-          );
+          const { clientX, clientY } = event;
+          open(body && caretAt(body, args.fresh.over, clientX, clientY), true);
         };
         host.addEventListener(
           "mousedown",
@@ -531,17 +526,10 @@ const HostDraft = Mount.makeStream(
         );
         const resume = () =>
           args.available
-            ? {
-                where: host,
-                input: () => editor,
-                open: () => {
-                  const at = null;
-                  const words = opening(args.id, args.fresh);
-                  send(DraftMessage.AskedToOpen({ ...words, at, arrive: false }));
-                },
-              }
+            ? { where: host, input: () => editor, open: () => open(null, false) }
             : null;
-        const watch = (input               ) => {
+        const watch = () => {
+          const input = editor;
           standing?.();
           standing = edit.watch(
             (text, payload) => {
@@ -603,14 +591,14 @@ const HostDraft = Mount.makeStream(
               if (history?.text === nextEditor.value) nextEditor.adopt(history);
               history = null;
               editor = nextEditor;
-              watch(editor);
+              watch();
             }
           } else {
             if (editor) {
               history = editor.held;
               editor = null;
             }
-            if (!standing || was.editing) watch(null);
+            if (!standing || was.editing) watch();
             if (was.editing && next.fold !== null) fold(next.fold);
             const { over: saved } = next.fresh;
             if (saved !== was.fresh.over && saved === next.submitted && history)
@@ -961,6 +949,7 @@ function answerWords(value         ) {
     throw new Error("A draft answer must be Markdown text");
   return inlineFromHtml(renderMarkdown(value, {})) || "Empty";
 }
+
 
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // returns to the draft itself, where Enter copies and Tab reaches Edit without pinning

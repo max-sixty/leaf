@@ -22,7 +22,7 @@ export default function setup(): () => void {
   process.env["XDG_CONFIG_HOME"] = isolatedConfig;
   if (process.platform === "linux") {
     const realCache =
-      process.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
+      Bun.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
     process.env["PLAYWRIGHT_BROWSERS_PATH"] ??= path.join(realCache, "ms-playwright");
   }
   process.env["XDG_CACHE_HOME"] = path.join(isolatedRoot, "cache");

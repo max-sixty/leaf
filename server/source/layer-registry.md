@@ -39,13 +39,13 @@ the rest of the layer only where it uses it:
   or inspect the page. One that doesn't parse is refused, and the refusal names the
   file. Commands that only read the page go on working.
 - **Modules** are read when a selection changes, and by `leaf package check` and
-  `leaf package install`. One that doesn't parse is refused, and so are a widget module
-  that nothing loads and an import that isn't a module's plain URL, such as a bare name
-  or one with a query. Leaf reads a module's imports for nothing else. Leaf's own suite
-  checks the modules of the packages it ships, so no page command reads those. Serving
-  and exporting don't check a module's code. `page check` reports what is wrong in the
-  packages copied into the page and in the page's own widgets, and that alone doesn't
-  fail the check.
+  `leaf package install`. One that doesn't parse is refused. So are a widget module that
+  nothing loads, and an import of a layer file that isn't a script or JSON, or that has
+  a query or fragment on its path. An import by bare name, such as `lodash`, or from
+  another site is left to the browser. Leaf's own suite checks the modules of the
+  packages it ships, so no page command reads those. Serving and exporting don't check a
+  module's code. `page check` reports what is wrong in the packages copied into the page
+  and in the page's own widgets, and that alone doesn't fail the check.
 
 Where a package is gone or its registry is broken, hooks skip that page and go on with
 the session's others, and the prompt hook tells the agent what broke and how to repair

@@ -56,8 +56,8 @@ WebKit-specific regression in `tests/e2e/browser/` `{ tag: "@firefox" }` or
 `{ tag: "@webkit" }`, so `firefox-main` and `webkit-main` run it every four hours on
 `main` and on a pull request that changes its file. Move a test earlier by making it
 cheaper. Both landing gates add the later-tier tests the change edits: each spec it
-changes or that imports a value from a module it changes (`--only-changed`), and each
-server test file it changes (`test:server:edited`).
+changes or that imports a value from a module it changes, directly or through other
+modules (`--only-changed`), and each server test file it changes (`test:server:edited`).
 
 Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
 temporary paths and ids but never for instruction text; after an intentional change,
@@ -71,9 +71,9 @@ reproduces a concrete Worker or container failure.
 Run the tests that hold the behavior you changed, in any tier, including consumers of a
 changed API, selector or shared primitive in files the change leaves untouched, since
 the pull request's gate selects later-tier tests only by edits to them or to a module a
-spec imports, and none for an edit in `tests/in_page/`. Keep to the plausible failures
-the change introduces, and update the tests whose expectation an intended change
-replaces, keeping the guarantees they still protect.
+spec imports, directly or through others, and none for an edit in `tests/in_page/`. Keep
+to the plausible failures the change introduces, and update the tests whose expectation
+an intended change replaces, keeping the guarantees they still protect.
 
 On a host other sessions share, each browser test you run by hand takes time from their
 work. While iterating, run the browser tests you name in Chromium alone, unless the

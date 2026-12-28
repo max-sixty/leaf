@@ -20,7 +20,8 @@ import {
 } from "../../../../server/render/probes.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
 import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
-import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
+import type { PageStateSnapshot } from "../../lib/page-client.ts";
 import { checkFlag, type JourneyServices } from "../_journey/shared.ts";
 import {
   activationUrl,
@@ -35,7 +36,7 @@ import {
   startupReading,
   waitForHostNetwork,
 } from "../_journey/website.ts";
-import { SITE } from "./common.ts";
+import { builtRelease } from "./common.ts";
 
 const PAGES: ReadonlyArray<readonly [routePath: string, activate: boolean]> = [
   ["/", true],
@@ -203,7 +204,7 @@ async function passiveActivation(
     passive.headers()["leaf-session"] === "passive",
     `${stateUrl} left the edge before interaction`,
   );
-  return activationUrl(url, await readJson(passive));
+  return activationUrl(url, (await passive.json()) as PageStateSnapshot);
 }
 
 async function checkActivated(
@@ -686,17 +687,6 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
 
   return { running: warmProfile, stopped: stoppedProfile };
 });
-
-/** The release `leaf-dev site build` last built. */
-export const builtRelease = (
-  siteDir: string = SITE,
-): Effect.Effect<string, CliError.UserError> =>
-  tryUser(() => {
-    const manifest = JSON.parse(
-      fs.readFileSync(path.join(siteDir, SITE_MANIFEST), "utf8"),
-    ) as { readonly release: string };
-    return manifest.release;
-  });
 
 /** Run one release pass against `origin`, including stopped-container recall locally. */
 const runVerification = Effect.fn("site.verify.runVerification")(function* (

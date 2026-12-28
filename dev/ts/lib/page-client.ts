@@ -6,8 +6,8 @@
 import { Effect } from "effect";
 import type { CliError } from "effect/cli";
 import kernelRegistry from "../../../browser/runtime/kernel-registry.json";
+import type { ServedEvent, ServedState } from "../../../browser/types/contract.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
-import type { HeldServerState } from "../../../server/render/readiness.ts";
 import { userError } from "./cli.ts";
 
 const KERNEL_KINDS = kernelRegistry.$events.kinds as Readonly<
@@ -17,9 +17,9 @@ const KERNEL_KINDS = kernelRegistry.$events.kinds as Readonly<
   >
 >;
 
-export type PageStateSnapshot = HeldServerState & {
-  readonly active: { readonly revision: number };
-  readonly [key: string]: unknown;
+/** What `/api/state` serves for a page that has a revision. */
+export type PageStateSnapshot = ServedState & {
+  readonly active: NonNullable<ServedState["active"]>;
 };
 
 /** Served page API client keyed by the page's `?t=` host token. */
@@ -30,7 +30,7 @@ export interface PageClient {
   readonly state: Effect.Effect<PageStateSnapshot, CliError.UserError>;
   readonly post: (
     event: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<Record<string, unknown>, CliError.UserError>;
+  ) => Effect.Effect<ServedEvent, CliError.UserError>;
 }
 
 export const makePageClient = (url: string): PageClient => {
@@ -54,7 +54,7 @@ export const makePageClient = (url: string): PageClient => {
 
   const post = Effect.fn("pageClient.post")(function* (
     event: Readonly<Record<string, unknown>>,
-  ): Effect.fn.Return<Record<string, unknown>, CliError.UserError> {
+  ): Effect.fn.Return<ServedEvent, CliError.UserError> {
     const payload: Record<string, unknown> = { ...event };
     const kind = typeof payload["kind"] === "string" ? payload["kind"] : "";
     const contract = KERNEL_KINDS[kind];
@@ -78,8 +78,7 @@ export const makePageClient = (url: string): PageClient => {
             `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,
           );
         }
-        return ((await res.json()) as { readonly event: Record<string, unknown> })
-          .event;
+        return ((await res.json()) as { readonly event: ServedEvent }).event;
       },
       catch: (e) => userError(errorMessage(e), e),
     });

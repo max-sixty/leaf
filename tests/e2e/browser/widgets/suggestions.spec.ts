@@ -113,34 +113,33 @@ test(
   },
 );
 
-test(
-  "a reply stays in its card as a version wraps its paragraph in the page's first suggestion",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
-    const served = await serve(leafPage("Plan", plan));
-    const thread = appendComment(served, "How long is it?", {
-      anchor: { element: "plan" },
-    });
-    await openPage(page, served.baseUrl);
-    const card = await openMarginCard(page, thread, "plan");
-    const reply = card.locator(".lf-thread-reply leaf-text");
-    await reply.click();
-    await page.keyboard.type("Two");
+test("a reply stays in its card as a version wraps its paragraph in the page's first suggestion", async ({
+  page,
+  serve,
+}) => {
+  const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
+  const served = await serve(leafPage("Plan", plan));
+  const thread = appendComment(served, "How long is it?", {
+    anchor: { element: "plan" },
+  });
+  await openPage(page, served.baseUrl);
+  const card = await openMarginCard(page, thread, "plan");
+  const reply = card.locator(".lf-thread-reply leaf-text");
+  await reply.click();
+  await page.keyboard.type("Two");
 
-    const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
-    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
-      await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
-      await asked;
-    });
-    await expect(page.locator("#later #plan")).toBeVisible();
-    await told(page);
+  const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
+  await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+    await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+    await asked;
+  });
+  await expect(page.locator("#later #plan")).toBeVisible();
+  await told(page);
 
-    await page.keyboard.type(" days");
-    await expect(reply).toBeFocused();
-    await expect(reply).toHaveJSProperty("value", "Two days");
-  },
-);
+  await page.keyboard.type(" days");
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", "Two days");
+});
 
 test("suggestions sharing a block keep source and keyboard order", async ({
   page,

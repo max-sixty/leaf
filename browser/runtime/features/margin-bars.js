@@ -213,10 +213,7 @@ export function barLane(target         , rect     ) {
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
   const pane = shownBand(scrollerFor(target)) ?? box;
   const left = target.matches(":dir(rtl)")
-    ? Math.min(
-        Math.max(box.right + room.right, edge.right) + CLEAR,
-        pane.right - BAR,
-      )
+    ? Math.min(Math.max(box.right + room.right, edge.right) + CLEAR, pane.right - BAR)
     : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, pane.left);
   return { left, right: left + BAR };
 }

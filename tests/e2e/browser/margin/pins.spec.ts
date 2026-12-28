@@ -1244,7 +1244,9 @@ test.describe("pin seating, folding, and controls", () => {
     const expectQueuedInRail = async (p: Page) => {
       const row = rowFor(p, "eu-west-ask");
       await expect(row).toHaveAttribute("data-lf-place", "rail");
-      await expect(row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).toBeVisible();
+      await expect(
+        row.locator('.lf-margin-marker[data-lf-kinds="sent"]'),
+      ).toBeVisible();
     };
     const questionBar = (p: Page) =>
       p.locator('.lf-question-bar[data-lf-for="eu-west-ask"]');

@@ -310,12 +310,7 @@ export const railChoices =                  (entry              ) =>
 // Status-only margin kinds (`Queued`, `Delivered`, `Stale`, `Working`):
 // drawn in the open desktop right rail and omitted when a row would fall back to
 // pinning over content off-rail (phone, narrow panes, workspaces, wide cards).
-const STATUS_KINDS = new Set      ([
-  "sent",
-  "pickup",
-  "waiting",
-  "activity",
-]);
+const STATUS_KINDS = new Set      (["sent", "pickup", "waiting", "activity"]);
 /** Whether `entry` carries only status/attention readings that draw in the open desktop
  *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
  *  threads, drafts, changes, and package readings still pin off-rail. */

@@ -596,7 +596,9 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
     await dispatchResizes(page);
     await expect(marker).toBeFocused();
     await expect(marker).toHaveAttribute("tabindex", "-1");
-    await expect(page.locator('.lf-margin-marker[tabindex="0"]:visible')).toHaveCount(0);
+    await expect(page.locator('.lf-margin-marker[tabindex="0"]:visible')).toHaveCount(
+      0,
+    );
   });
 
   await recordPickup(page, served, [choice]);

@@ -685,7 +685,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const items = choice?.items ?? [];
         return {
           relation: relation(choice, reading.opener === id),
-          selected: reading.commentSelected && choice?.kind === "comment" ? "" : undefined,
+          selected:
+            reading.commentSelected && choice?.kind === "comment" ? "" : undefined,
           face: {
             unread: unreadIn(items) > 0,
             unreadOnUser: unreadOnUser(items),

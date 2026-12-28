@@ -53,9 +53,10 @@ import {
   confirmingResizeNotices,
   consumeBrowserErrors,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey, panelSays } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "../threads/support.ts";
-import { displayed, pageWidgets, widgetFixture } from "./helpers.ts";
+import { displayed, pageWidgets } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1478,7 +1479,7 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
             outputs: { text: { contract: "text-document" } },
           },
         },
-        { "lf-note-source.js": widgetFixture("breakable-note.js") },
+        { "lf-note-source.js": widgetFixture("breakable-note") },
       ),
     },
   );

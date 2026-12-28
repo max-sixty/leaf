@@ -78,7 +78,7 @@ type PaintItem = {
   held?: boolean;
   anchor?: Anchor | null;
   plane?: string;
-  cut?: boolean;
+  cut?: boolean | "block";
   style?: Readonly<Record<string, string>>;
 } & (
   | { target?: null; rect: StandRect }
@@ -298,7 +298,8 @@ function readItems(
   const targets = new Set<Element>();
   const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;
-    const { cut: framed = true } = item;
+    const { cut = true } = item;
+    const framed = cut !== false;
     if (!item.target) {
       const placed = { surface: null, levels: [] };
       return {
@@ -338,6 +339,13 @@ function readItems(
           band: band ?? { left: 0, top: 0, right: 0, bottom: 0 },
           axes: { x: false, y: true },
         })),
+      };
+    else if (cut === "block")
+      placed = {
+        ...placed,
+        levels: placed.levels
+          .filter(({ axes }) => axes.y)
+          .map((level) => ({ ...level, axes: { x: false, y: true } })),
       };
     // Capture each holder's reading, and the anchor carrying its frame, with the
     // level it positions, each read once a pass.
@@ -421,7 +429,9 @@ const PaintAtom = Schema.declare((u): u is Atom.Atom<SetPaint> => Atom.isAtom(u)
  *  anchored, and hides once its target is scrolled out of sight (`position-visibility:
  *  var(--lf-anchor-visible)`, tokens.css); it still passes under the sticky headers
  *  declared over its target (dom/geometry.js, `headerCuts`), as every box following
- *  scrolled content does. A box with no target stands where the window holds it. An
+ *  scrolled content does. `cut: "block"` is for a box standing off its target's side, as a
+ *  margin bar does: the frames cut it above and below alone, so a table that scrolls
+ *  sideways leaves the bar beside it. A box with no target stands where the window holds it. An
  *  item's `style` is the rest of what the pass read for its box, written with where it
  *  stands, as a mark's turn or the corners it rounds. It reads every box's geometry and
  *  anchor before it writes any, and the names those anchors need before it gives any,

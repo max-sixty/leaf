@@ -612,14 +612,6 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
         QUESTION,
       ),
       tile(
-        "h-entry",
-        "Same press, in the margin",
-        "Thin green border on the matching icon",
-        question,
-        ".lf-margin-face[data-lf-target-selected]",
-        { shift: [-90, 0] },
-      ),
-      tile(
         "h-version",
         "Versions · displayed revision",
         "The row for the version on display",

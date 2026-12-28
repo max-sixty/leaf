@@ -508,6 +508,15 @@ export const ReadUnsent = Command.make(
   ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
 );
 
+const OpenOnWords = Mount.make(
+  "OpenOnUnsentWords",
+  { args: { group: Schema.String, offered: Schema.Boolean } },
+  (_row             , { group, offered }) =>
+    Effect.sync(() =>
+      offered && unsent(group).text ? OptionsMessage.Revealed() : Component.noop,
+    ),
+);
+
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
 export const StandOnPick = Command.make(
@@ -795,7 +804,8 @@ export const Options = Html.component({
         Kept.set({ id, name: "settledOpen", scope: $.props.scope }, open),
       );
     },
-    // Find in page reaching a settled group's collapsed option opens the group.
+    // Find in page or Resume writing reaching what a settled group folds opens it, and so
+    // do words the user has yet to send.
     Revealed: ($) => {
       if ($.model.open || !groupConfig($.props).settled) return $.model;
       const id = groupConfig($.props).id;
@@ -872,7 +882,7 @@ export const Options = Html.component({
                     ].filter(Boolean),
                     changes,
                     toggled: OptionsMessage.ToggledSettled(),
-                  })
+                  }).onMount(OpenOnWords({ group: groupId, offered }))
                 : null,
               ...renderGroupChildren(
                 h,
@@ -907,7 +917,7 @@ export const Options = Html.component({
                     .attrs(offerAttributes("div", "lf-options-write"))
                     .attr("part", "cell write")
                     .attr("data-lf-focus-face", "")
-                    .attr("hidden", collapsed ? "" : undefined)
+                    .attr("hidden", collapsed ? "until-found" : undefined)
                     // The field's digit, ahead of its editor.
                     .children(
                       keys.badge(KeyBadge(h).key("write"), "option.write"),

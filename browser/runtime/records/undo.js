@@ -1074,10 +1074,11 @@ export function createUndo({
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given.some(Boolean)) settleSent(event.attempt);
-    const gave = boxes.find(
-      (_, i) => given[i] && given[i].attempt !== held[i]?.attempt,
+    const next = resumeWritingPlace()?.context;
+    const resumes = boxes.some(
+      (box, i) =>
+        box === next && given[i]?.attempt !== held[i]?.attempt && !shownIn(box),
     );
-    const resumes = gave && !shownIn(gave) && resumeWritingPlace()?.context === gave;
     const notice = (words        ) =>
       notify(inlineWords(words), {
         holds: true,

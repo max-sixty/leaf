@@ -5,12 +5,11 @@
  * each row where the columns no longer fit.
  *
  * A mark's face shows how a row's answer stands, in the user-answer green of
- * `tokens.css` ("Leaf's own marks"). The agent's proposal is a solid green ring filled
- * with `--lf-ok-tint` (the maintainer's choice over a dashed blue ring), named once in
- * the header and beside each mark when a row stacks, with no check so nobody takes it
- * for a confirmed choice. The user's answer is a filled green disc with a check. A
- * changed row wears `--lf-ok-wash` and keeps the proposal ring, fainter, where the
- * agent put it. */
+ * `tokens.css` ("Leaf's own marks"). The agent's proposal is a green ring (the
+ * maintainer's choice over a dashed blue one), named once in the header and beside each
+ * mark when a row stacks. Only the user's answer fills a mark: a green disc with a check.
+ * A changed row wears `--lf-ok-wash` and keeps the proposal ring where the agent put
+ * it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -116,7 +115,6 @@ th.lf-table-answer {
     margin-inline-end: 3px;
     border: 1.5px solid var(--lf-ok);
     border-radius: 50%;
-    background: var(--lf-ok-tint);
     vertical-align: -1px;
   }
   & > .lf-key-badge {
@@ -162,14 +160,9 @@ th.lf-table-answer {
 }
 .lf-table-mark[data-lf-proposed]::before {
   border-color: var(--lf-ok);
-  background: var(--lf-ok-tint);
 }
-tr[data-lf-row="changed"] > .lf-table-answer > [data-lf-proposed]::before {
-  opacity: 0.55;
-}
-.lf-table-mark[aria-checked="true"]::before,
-.lf-table-mark[aria-checked="true"][data-lf-proposed]::before {
-  border: 1.5px solid var(--lf-ok);
+.lf-table-mark[aria-checked="true"]::before {
+  border-color: var(--lf-ok);
   background: var(--lf-ok);
 }
 .lf-table-check {
@@ -190,27 +183,25 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr[data-lf-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   }
-  .lf-table-mark:hover:not([aria-disabled="true"])::before {
-    border-color: var(--lf-ok);
-  }
-  .lf-table-mark[data-lf-proposed]:hover:not(
-      [aria-disabled="true"],
-      [aria-checked="true"]
-    )::before {
-    border-color: var(--lf-ok-ink);
-    opacity: 1;
+  /* Ink, as on an option's mark, since a green ring is a proposal. */
+  .lf-table-mark:hover:not([aria-disabled="true"], [aria-checked="true"])::before {
+    border-color: var(--lf-ink);
   }
 }
-/* A forced palette drops the tint fill, so a dashed Highlight ring keeps proposals
- * distinct from unproposed rows. */
+/* A forced palette draws every ring in one colour, so a proposal's is dashed. It drops the
+ * answer's fill too, so that one is drawn in the palette's own colours. */
 @media (forced-colors: active) {
   .lf-table-key::before,
   .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
     border-style: dashed;
-    border-color: Highlight;
   }
-  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
-    border-width: 2px;
+  .lf-table-mark[aria-checked="true"]::before {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+  .lf-table-check {
+    color: Canvas;
   }
 }
 

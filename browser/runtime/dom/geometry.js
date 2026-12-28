@@ -699,13 +699,15 @@ function footCover(
 ) {
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
-  const { bottom } = layoutWindow();
-  const shown = aboveKeyboard(windowHeight());
-  let top = shown;
+  const { offsetTop, height } = layoutRoom();
+  let top = offsetTop + height;
   for (const box of boxes)
-    if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
+    if (
+      box.top + box.bottom > 2 * offsetTop + height &&
+      (!across || overlapsAcross(box, across))
+    )
       top = Math.min(top, box.top);
-  return bottom - top + clear;
+  return layoutWindow().bottom - top + clear;
 }
 // How far a scroll of `box` by `by`, in its scroll offset and down positive, carries
 // `node` before `node` first stops riding it, in the same measure: the whole scroll for

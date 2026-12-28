@@ -194,13 +194,7 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
 .lf-sample-exhibit[data-lf-holds-keys] > .lf-sample-frame {
   border-color: var(--lf-ok);
   box-shadow: 0 0 0 1px var(--lf-ok);
-}
-@media (forced-colors: active) {
-  .lf-sample-exhibit[data-lf-holds-keys] > .lf-sample-frame {
-    forced-color-adjust: none;
-    border-color: Highlight;
-    box-shadow: 0 0 0 1px Highlight;
-  }
+  forced-color-adjust: none;
 }
 /* A window sample keeps its outer height rather than its page's, and scrolls inside.
  * Three quarters of the viewport leaves its Reset and the containing page's

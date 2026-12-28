@@ -824,6 +824,8 @@ test("motion recordings share native playback and a sticky transport", async ({
   expect(Math.abs(box.y - top)).toBeLessThanOrEqual(1);
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect((await boxOf(time)).y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(600 / 10);
   await time.press("Home");
   expect(await readMoments()).toEqual([0, 0]);
 

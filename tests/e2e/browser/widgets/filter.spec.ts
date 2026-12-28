@@ -702,6 +702,45 @@ test("a range of numbers is dragged, moved, pressed, typed, and cleared", async 
   await duration.reads("2", "11", "11 of 11");
 });
 
+test("a range reads a number as each language writes it", async ({ page, serve }) => {
+  const rows = [
+    ["Ada", "$12.50", "12,50 €"],
+    ["Bo", "$1,240.00", "1.240,00 €"],
+    ["Cy", "$3,118.50", "3.118,50 €"],
+  ].map((cells) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`);
+  const served = await serve(
+    leafPage(
+      "Prices",
+      '<lf-filter id="runs" numbers="Price:$, Preis:€"><table>' +
+        "<thead><tr><th>Name</th><th>Price</th><th>Preis</th></tr></thead>" +
+        `<tbody>${rows.join("")}</tbody></table></lf-filter>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await new Bars(page, "Preis, €").reads("12.50", "3,118.50", "3 of 3");
+
+  const price = new Bars(page, "Price, $");
+  const from = price.field.getByRole("textbox", { name: "from" });
+  for (const [typed, read, left] of [
+    ["1,200.50", "1,200.50", 2],
+    ["1.250,50", "1,250.50", 1],
+    ["1 200,50", "1,200.50", 2],
+    ["1.250", "1,250.00", 1],
+    ["12,6", "12.60", 2],
+    ["1,20,000", "120,000.00", 0],
+    ["۱٬۲۰۰٫۵", "1,200.50", 2],
+    ["１２５０", "1,250.00", 1],
+    ["1,2K", "1,200.00", 2],
+  ] as const) {
+    await from.click();
+    await page.keyboard.insertText(typed);
+    await page.keyboard.press("Enter");
+    await price.reads(read, "3,118.50", left ? `${left} of 3` : "No matches");
+  }
+  // The field writes each number it took its own way.
+  await consumeBrowserErrors(page, { code: "words-left-screen" });
+});
+
 test("a range keeps the bars it covers and no other rows", async ({ page, serve }) => {
   // Style Duration narrow from initial load rather than injecting a stylesheet mid-test,
   // which shifts `span.lf-filter-range` passively once `Reset`'s input rendering closes.

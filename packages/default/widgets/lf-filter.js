@@ -286,8 +286,8 @@ const numberIn = (value        , unit        ) => {
     ? Number(Number(digits).toFixed(PRECISE))
     : null;
 };
-const decimalsIn = (value        ) =>
-  Math.min(PRECISE, /\.(\d+)/u.exec(value)?.[1]?.length ?? 0);
+const decimalsIn = (value        , unit        ) =>
+  Math.min(PRECISE, /\.(\d+)/u.exec(bare(value, unit))?.[1]?.length ?? 0);
 
 
 
@@ -606,7 +606,7 @@ const Filter = Html.component({
       const values = numbersAt(entries, fi);
       if (unit === undefined || !values.length) return [];
       const decimals = Math.max(
-        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "")),
+        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "", unit)),
       );
       const left = numbersAt(without(fi), fi);
       return {

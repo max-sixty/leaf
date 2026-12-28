@@ -1,8 +1,22 @@
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import {
+  Cause,
+  ConfigProvider,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  References,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { runLeafCommand } from "../platform/cli-presenter";
 import { leafServerSpawnSpec } from "../platform/detached";
+import { STDERR_APART_ENV } from "../platform/refusals";
+import { SignalExit } from "../platform/run-main";
 import { STDIN_PIPED_ENV } from "../platform/util";
 import { pluginRoot } from "../storage/files";
+import { leafCli } from "./leaf";
 
 const utf8Encoder = new TextEncoder();
 
@@ -82,21 +96,82 @@ export const runProcess = (
     return { exitCode, stdout, stderr };
   });
 
-const runMain = Effect.fnUntraced(function* (
+/** The platform, with every child starting from `env`, as from a real process's own. */
+export const servicesWithEnv = (env: Readonly<Record<string, string | undefined>>) =>
+  Layer.effect(
+    ChildProcessSpawner.ChildProcessSpawner,
+    Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
+      ChildProcessSpawner.make((c) =>
+        real.spawn(
+          ChildProcess.isStandardCommand(c)
+            ? ChildProcess.make(c.command, c.args, {
+                ...c.options,
+                env: { ...env, ...c.options.env },
+                extendEnv: true,
+              })
+            : c,
+        ),
+      ),
+    ),
+  ).pipe(Layer.provideMerge(BunServices.layer));
+
+/**
+ * Run a `leaf` command as `server/main.ts` does, in this process, which saves starting
+ * Bun and loading Leaf. A test whose subject is the process itself, such as its working
+ * directory, its own stdin or a signal, uses `runMainProcess`, as does any command that
+ * writes to its descriptors itself (`leaf hook`).
+ */
+export const runMainCli = (
+  args: ReadonlyArray<string>,
+  options?: { readonly env?: Readonly<Record<string, string | undefined>> },
+) =>
+  Effect.gen(function* () {
+    const env = { [STDIN_PIPED_ENV]: "0", [STDERR_APART_ENV]: "0", ...options?.env };
+    const out: Array<string> = [];
+    const err: Array<string> = [];
+    const leaf = yield* Effect.promise(() => leafCli(args[0]));
+    const exitCode = yield* runLeafCommand(leaf.command, args, {
+      stderrApart: options?.env?.[STDERR_APART_ENV] !== "0",
+      onFinish: leaf.options.onFinish,
+      writeStdout: (line) => Effect.sync(() => void out.push(`${line}\n`)),
+      writeStderr: (line) => Effect.sync(() => void err.push(`${line}\n`)),
+    }).pipe(
+      Effect.map((result) => result.exitCode),
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Effect.sync(() => {
+            err.push(Cause.pretty(cause));
+            return 1;
+          }),
+      ),
+      Effect.provideService(References.LogToStderr, true),
+      // The command makes its own services, sharing none the test has made.
+      Effect.provideService(Layer.CurrentMemoMap, yield* Layer.makeMemoMap),
+      Effect.provide(
+        Layer.mergeAll(
+          servicesWithEnv(env),
+          ConfigProvider.layer(
+            ConfigProvider.fromEnvRecord({ ...process.env, ...env }),
+          ),
+          Layer.succeed(SignalExit, {
+            setExitCode: () => Effect.void,
+            receivedSignal: Effect.undefined,
+          }),
+        ),
+      ),
+    );
+    return { exitCode, stdout: out.join(""), stderr: err.join("") };
+  });
+
+/** Run a `leaf` command in a process of its own. */
+export const runMainProcess = Effect.fnUntraced(function* (
   args: ReadonlyArray<string>,
   options?: Parameters<typeof runProcess>[2],
 ) {
   const leaf = leafServerSpawnSpec(yield* pluginRoot(), yield* Path.Path, args);
   return yield* runProcess(leaf.command, leaf.args, options);
 });
-
-export const runMainCli = (
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string | undefined;
-    readonly env?: Record<string, string | undefined>;
-  },
-) => runMain(args, { cwd: options?.cwd, env: options?.env });
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
@@ -106,7 +181,7 @@ export const runMainCliWithStdin = (
     readonly env?: Record<string, string | undefined>;
   },
 ) =>
-  runMain(args, {
+  runMainProcess(args, {
     cwd: options?.cwd,
     env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
     stdin,

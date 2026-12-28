@@ -833,12 +833,6 @@ lf-fleet {
     z-index: 1;
     padding-block: 0.5rem;
     background: var(--lf-ground);
-  }
-
-  .lf-fleet-ask-frame {
-    border: 1px solid var(--lf-border);
-    border-radius: var(--lf-r);
-    background: var(--lf-card);
     --lf-compose-action-foot: calc(
       (1.3125rem + 16px - var(--lf-symbol-action-face)) / 2
     );

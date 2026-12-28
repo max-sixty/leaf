@@ -182,8 +182,9 @@ Friday"`, and Undo names the press by it in every tab. Without one, Undo says on
 `recorded “ask”`, with the verb's name.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's draft, so half-typed words survive a reload and its keys, errors and Send are
-Leaf's. The widget needs an `id`:
+verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
+and ring are Leaf's. `framed: false` leaves the last two to a box round it. The widget
+needs an `id`:
 
 ```js
 import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";

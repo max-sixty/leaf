@@ -1561,7 +1561,12 @@ const LandOnFoldToggle = Command.make(
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the
 // work runs, as a title being generated is.
-function faceView(h             , face         , arrived         , surface        ) {
+export function faceView   (
+  h           ,
+  face         ,
+  arrived         ,
+  surface        ,
+) {
   const words = h.div.class("lf-thread-working-words");
   return h.div
     .key(`face:${face.id}`)

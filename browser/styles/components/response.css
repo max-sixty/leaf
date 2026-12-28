@@ -545,7 +545,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-comment-box leaf-composition-field > .lf-compose-field {
   font: var(--lf-font-message);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text {
+.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text,
+.lf-compose-field[data-lf-focus-face=""] > leaf-text {
   padding: var(--lf-compose-pad-block) var(--lf-compose-pad-inline-start);
   border: 0;
   border-radius: 0;

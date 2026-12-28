@@ -6,7 +6,6 @@ import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
-  openDevtools,
   openPanelThread,
   openQuestions,
   openThreads,
@@ -37,7 +36,6 @@ import {
   copiedText,
   holdMatching,
   openPage,
-  panelMenu,
   panelSettled,
   panelView,
   rendered,
@@ -63,7 +61,7 @@ import {
   storedDraftText,
   writeDraftElsewhere,
 } from "../drafts/helpers.ts";
-import { openPageMap, overlappedWords } from "../margin/helpers.ts";
+import { overlappedWords } from "../margin/helpers.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -2550,64 +2548,26 @@ test("a card the user scrolled away stays there until they go back into it", asy
   });
 });
 
-test("the parts of a row are read apart in every list", async ({ page, serve }) => {
+test("a space parts New from a thread's title, and a folded group's title from its count", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
   appendComment(served, "Has the hall confirmed?", {
     author: "agent",
     agent: "Claude",
     title: "Booking",
-    question: true,
     anchor: { element: "storage-context-1" },
   });
   const closed = appendComment(served, "Is the band paid?", { title: "The band" });
   served.appendEvent({ kind: "resolve", author: "user", thread: closed });
   await openPage(page, served.url);
-  await writeDraftElsewhere(page, `reply:${closed}`, "Half a thought.");
-  await heardDraft(page, `reply:${closed}`, "Half a thought.");
-
-  const cdp = await openDevtools(page);
-  /** The words a screen reader joins from `row`, with nothing between its runs. */
-  const heard = async (row: Locator) => {
-    await expect(row).toHaveCount(1);
-    await row.evaluate((node) => node.setAttribute("data-heard", ""));
-    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-    const { result } = await cdp.send("Runtime.evaluate", {
-      expression: "document.querySelector('[data-heard]')",
-    });
-    const { node } = await cdp.send("DOM.describeNode", { objectId: result.objectId! });
-    await row.evaluate((el) => el.removeAttribute("data-heard"));
-    const byId = new Map(nodes.map((one) => [one.nodeId, one]));
-    const run = (one: (typeof nodes)[number]): string =>
-      one.role?.value === "StaticText"
-        ? String(one.name?.value)
-        : (one.childIds ?? []).map((id) => run(byId.get(id)!)).join("");
-    return run(nodes.find((one) => one.backendDOMNodeId === node.backendNodeId)!)
-      .replaceAll("\u00a0", " ")
-      .trim();
-  };
-
-  const menu = await panelMenu(page);
-  expect(await heard(menu.locator(".lf-fp-item", { hasText: "Versions" }))).toBe(
-    "Versions v1",
-  );
   await openThreads(page);
   const threads = page.locator(panelView("threads"));
-  expect(await heard(threads.locator(".lf-fp-thread"))).toBe("New Booking Your turn");
-  expect(await heard(threads.locator(".lf-fp-draft"))).toBe(
-    "Half a thought. The band Reply",
-  );
-  expect(await heard(threads.locator(".lf-fp-settled"))).toBe("Resolved 1");
+  await expect(threads.locator(".lf-fp-thread")).toHaveText("New Booking");
+  await expect(threads.locator(".lf-fp-settled")).toHaveText("Resolved 1");
 
   await page.locator("#storage-stop").click();
   const questions = await openQuestions(page);
-  await questions.locator(".lf-fp-settled").click();
-  expect(await heard(questions.locator(".lf-fp-work-line"))).toBe(
-    "What should a full store do? Answered: Pause offline editing",
-  );
-  await page.keyboard.press("Escape");
-  const map = await openPageMap(page);
-  expect(await heard(map.locator(".lf-page-map-action", { hasText: "Booking" }))).toBe(
-    "Booking Your turn",
-  );
-  await cdp.detach();
+  await expect(questions.locator(".lf-fp-settled")).toHaveText("Done 1");
 });

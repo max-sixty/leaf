@@ -4,12 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Exit, Layer } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { Cause, Effect, Exit, Fiber, Layer } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import {
   ASSETS_LOCK,
   cloneAssets,
+  pinnedAssets,
   publishAssets,
   rawPrefix,
   stageAssets,
@@ -26,26 +27,25 @@ const makeTempDir = (): string => {
   return dir;
 };
 
-const savedGitEnv: Array<readonly [string, string | undefined]> = [];
-
-const setGitRedirect = (remote: string, repository: string) => {
-  const vars: Readonly<Record<string, string>> = {
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `url.${pathToFileURL(remote).href}.insteadOf`,
-    GIT_CONFIG_VALUE_0: `https://github.com/${repository}.git`,
-  };
-  for (const [k, v] of Object.entries(vars)) {
-    savedGitEnv.push([k, Bun.env[k]]);
-    Bun.env[k] = v;
+/** Have git read `remote` for `repository` on GitHub, under any other `settings`. */
+const setGitRedirect = (
+  remote: string,
+  repository: string,
+  settings: Readonly<Record<string, string>> = {},
+) => {
+  const entries = Object.entries({
+    ...settings,
+    [`url.${pathToFileURL(remote).href}.insteadOf`]: `https://github.com/${repository}.git`,
+  });
+  vi.stubEnv("GIT_CONFIG_COUNT", String(entries.length));
+  for (const [index, [key, value]] of entries.entries()) {
+    vi.stubEnv(`GIT_CONFIG_KEY_${index}`, key);
+    vi.stubEnv(`GIT_CONFIG_VALUE_${index}`, value);
   }
 };
 
 afterEach(() => {
-  while (savedGitEnv.length > 0) {
-    const [k, prev] = savedGitEnv.pop()!;
-    if (prev === undefined) delete Bun.env[k];
-    else Bun.env[k] = prev;
-  }
+  vi.unstubAllEnvs();
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
@@ -69,6 +69,113 @@ const readPublishedTree = (remote: string, revision: string) =>
     }
     return out;
   });
+
+describe("leaf-assets download", () => {
+  it("shares one complete download of each pin between checkouts", async () => {
+    const dir = makeTempDir();
+    const repository = "fixture/assets";
+    const cache = path.join(dir, "cache", "leaf-dev", "leaf-assets");
+    vi.stubEnv("XDG_CACHE_HOME", path.join(dir, "cache"));
+    const checkout = (name: string, revision: string): string => {
+      const root = path.join(dir, name);
+      fs.mkdirSync(path.join(root, ".config"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, ASSETS_LOCK),
+        JSON.stringify({ repository, revision }),
+      );
+      return root;
+    };
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const remote = path.join(dir, "remote");
+        yield* git(["init", "--initial-branch=main", remote], dir);
+        yield* setPublisherIdentity(remote);
+        const image = path.join(remote, "example.png");
+        const pinnedImage = Buffer.from("pinned image\0\xff", "latin1");
+        const caption = '{"caption":"pinned"}\n';
+        fs.writeFileSync(image, pinnedImage);
+        fs.writeFileSync(path.join(remote, "caption.json"), caption);
+        fs.writeFileSync(
+          path.join(remote, ".gitattributes"),
+          "*.png filter=unavailable\n",
+        );
+        yield* git(["add", "-A"], remote);
+        yield* git(["commit", "-m", "Pinned image"], remote);
+        const pin = yield* git(["rev-parse", "HEAD"], remote);
+        fs.writeFileSync(image, "later image");
+        yield* git(["commit", "-am", "Move the head"], remote);
+        const head = yield* git(["rev-parse", "HEAD"], remote);
+
+        // A person's own git settings change no byte of the assets.
+        const attributes = path.join(dir, "global-attributes");
+        fs.writeFileSync(attributes, "*.png filter=unavailable\n");
+        setGitRedirect(remote, repository, {
+          "core.attributesFile": attributes,
+          "core.autocrlf": "true",
+          "filter.unavailable.required": "true",
+          "filter.unavailable.smudge": "missing-asset-filter",
+        });
+
+        const source = checkout("source", pin);
+        const sibling = checkout("sibling", pin);
+
+        // Interrupt a download once it has unpacked one file and holds the rest.
+        const bin = path.join(dir, "bin");
+        const unpacking = path.join(dir, "unpacking");
+        fs.mkdirSync(bin);
+        fs.writeFileSync(
+          path.join(bin, "tar"),
+          `#!/bin/sh\necho partial >"$4/example.png"\n: >"${unpacking}"\nexec sleep 600\n`,
+          { mode: 0o755 },
+        );
+        const ownPath = Bun.env["PATH"];
+        vi.stubEnv("PATH", `${bin}${path.delimiter}${ownPath}`);
+        const interrupted = yield* Effect.forkChild(pinnedAssets(source));
+        while (!fs.existsSync(unpacking)) {
+          const ended = interrupted.pollUnsafe();
+          if (ended !== undefined) return expect(ended).toBe("still downloading");
+          yield* Effect.sleep("20 millis");
+        }
+        yield* Fiber.interrupt(interrupted);
+        vi.stubEnv("PATH", ownPath);
+        expect(fs.readdirSync(cache)).toEqual([`${pin}.lock`]);
+
+        const trace = path.join(dir, "git-trace");
+        vi.stubEnv("GIT_TRACE", trace);
+        const [first, second] = yield* Effect.all(
+          [pinnedAssets(source), pinnedAssets(sibling)],
+          { concurrency: "unbounded" },
+        );
+        expect([first, second]).toEqual([path.join(cache, pin), path.join(cache, pin)]);
+        const fetches = fs
+          .readFileSync(trace, "utf8")
+          .split("\n")
+          .filter((line) => line.includes("built-in: git fetch "));
+        expect(fetches).toHaveLength(1);
+        expect(fetches[0]).toContain(pin);
+        expect(fs.readdirSync(first).sort()).toEqual([
+          ".gitattributes",
+          "caption.json",
+          "example.png",
+        ]);
+        expect(fs.readFileSync(path.join(first, "example.png"))).toEqual(pinnedImage);
+        expect(fs.readFileSync(path.join(first, "caption.json"), "utf8")).toBe(caption);
+
+        const ahead = yield* pinnedAssets(checkout("ahead", head));
+        expect(fs.readFileSync(path.join(ahead, "example.png"), "utf8")).toBe(
+          "later image",
+        );
+        expect(fs.readFileSync(path.join(first, "example.png"))).toEqual(pinnedImage);
+
+        const missing = "0".repeat(40);
+        const refused = yield* Effect.flip(pinnedAssets(checkout("missing", missing)));
+        expect(refused.message).toMatch(new RegExp(`could not fetch .* at ${missing}`));
+        expect(fs.existsSync(path.join(cache, missing))).toBe(false);
+      }).pipe(Effect.provide(TestLayer)),
+    );
+  });
+});
 
 describe("leaf-assets publication", () => {
   it("keeps what others published since its pin and retries rejected pushes", async () => {

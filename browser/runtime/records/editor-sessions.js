@@ -175,6 +175,17 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+/** Whether a user standing at `node` is writing there, with or without words yet. They
+ *  are in a box of Leaf's until a send accepted or a discard ends their writing there,
+ *  though the caret stays, so the version that answers what they sent shows at once; and
+ *  they are again once it holds a draft, as an Undo gives them their words back. They
+ *  are in any other field while they stand in it. */
+export const writingAt = (get          , node                ) => {
+  const session = sessionAt(node);
+  return session === null
+    ? typesText(node)
+    : get(engagedAtom).has(session) || activeDraft(get, session) !== null;
+};
 /** What the user has in hand, which has to stand where it is until they let go:
  *  `"press"` while they press or hold something in a widget; else the node with focus
  *  where it is in an open list, menu or dialog, or in a box they are writing in, its
@@ -184,9 +195,7 @@ export const engagedAtom                                 = engagements;
 export const inHandAtom = Atom.make((get) => {
   if (pressHeld(get) || dragHeld(get)) return "press";
   const at = focused(get);
-  const session = sessionAt(at);
-  const writing = session === null ? typesText(at) : get(engagedAtom).has(session);
-  return writing || nativeLayerHolding(at) ? at : null;
+  return writingAt(get, at) || nativeLayerHolding(at) ? at : null;
 });
 
 

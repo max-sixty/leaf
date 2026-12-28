@@ -360,8 +360,8 @@ const writeFromElsewhere = (
   };
 };
 
-/** How far an editor is scrolled: where its top line starts in the text, and the pixels
- * past that line's top, since a file shown afresh only guesses the heights above it. */
+/** How far an editor is scrolled: where a line starts in the text, and the pixels from
+ * that line's top, since a file shown afresh only guesses the heights above it. */
 type Scroll = { from: number; by: number };
 /** What the editor holds of one file while another is open (`suspend`). */
 export type KeptFile = { state: EditorState; scroll: Scroll };
@@ -483,11 +483,10 @@ export function createEditor(
       ...(readonly ? { tabindex: "0" } : {}),
     }),
   ];
-  const scrolled = (): Scroll => {
-    const { scrollTop } = view.scrollDOM;
-    const { from, top } = view.lineBlockAtHeight(scrollTop);
-    return { from, by: scrollTop - top };
-  };
+  // The scroll as it stands by the line at `from`, the view's top line unless given.
+  const scrolledBy = (
+    from = view.lineBlockAtHeight(view.scrollDOM.scrollTop).from,
+  ): Scroll => ({ from, by: view.scrollDOM.scrollTop - view.lineBlockAt(from).top });
   const state = (value: string) =>
     EditorState.create({
       doc: value,
@@ -570,10 +569,18 @@ export function createEditor(
     return language.reconfigure(ready || []);
   };
   // One transaction, since CodeMirror holds the view's top line in place through one and
-  // loses it through two in a frame.
+  // loses it through two in a frame. While the user types, the line they are in is held,
+  // once CodeMirror has measured: a scroll any sooner falls inside the hold Leaf takes on
+  // the user's place (user-place.js), which then moves the page to undo it.
   const adopt = (value: string, how?: Parameters<typeof writeFromElsewhere>[2]) => {
-    if (value !== view.state.doc.toString())
-      view.dispatch(writeFromElsewhere(view.state, value, how));
+    if (value === view.state.doc.toString()) return;
+    const { from, height } = view.lineBlockAt(view.state.selection.main.head);
+    const { by } = scrolledBy(from);
+    view.dispatch(writeFromElsewhere(view.state, value, how));
+    if (view.hasFocus && by < height && -by < view.scrollDOM.clientHeight)
+      requestAnimationFrame(() =>
+        placeScroll(view, { from: view.state.selection.main.head, by }),
+      );
   };
   let destroyed = false;
   const view = new LeafEditorView({ state: state(text), parent });
@@ -616,7 +623,7 @@ export function createEditor(
     },
     get place(): Place {
       const { anchor, head } = view.state.selection.main;
-      return { anchor, head, ...scrolled() };
+      return { anchor, head, ...scrolledBy() };
     },
     set place({ anchor, head, ...scroll }: Place) {
       const end = view.state.doc.length;
@@ -667,7 +674,7 @@ export function createEditor(
     // Everything the editor holds of one file, its text, selection, undo history and
     // scroll, for `resume` to put back when the reader returns to that file.
     suspend(): KeptFile {
-      return { state: view.state, scroll: scrolled() };
+      return { state: view.state, scroll: scrolledBy() };
     },
     // Show another file, as `suspend` or `keep` gave it. It is no edit, so it reports no
     // change.

@@ -444,6 +444,7 @@ test("Undo brings back a line the reader was typing in as another save took it o
 
 for (const [doing, at] of [
   ["type in", "above the window"],
+  ["type in", "in view above it"],
   ["read", "above the window"],
 ] as const)
   test(`the line they ${doing} stays where it is as a save adds lines ${at}`, async ({

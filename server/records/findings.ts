@@ -846,7 +846,11 @@ const CHECK_TEMPLATES = {
       `Leaf's reading of the page's files finds ${formatQuoted(v.quote)}` +
       (!v.found ? " nowhere" : ` ${v.found} times`) +
       (v.element ? ` in #${v.element}` : "") +
-      ", so unless the page as drawn shows it once, the thread stands " +
+      (v.found
+        ? ", so unless"
+        : "; if your message says that you wrote those words, your edit missed: make it, " +
+          "and correct the message. Unless") +
+      " the page as drawn shows it once, the thread stands " +
       (v.element
         ? `on #${v.element} as a whole, with the quote above its messages`
         : "in Threads, on no passage"),

@@ -31,7 +31,7 @@ import {
   workState,
 } from "../records/activity";
 import { type EventMap, type EventRecord, loggedIds } from "../records/events";
-import { PLACEMENTS } from "../records/findings";
+import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
@@ -310,23 +310,6 @@ export const agentFindings = {
       "advice",
       `#${element} drew no part ${formatQuoted(part)} when the page was last drawn, so the thread stands on the whole visual until the visual draws that part; it drew ${drew.join(", ")}`,
       { element, part, drew },
-    ),
-  unplacedQuote: (
-    quote: string,
-    found: number,
-    element: string | null,
-  ): StructuredFinding =>
-    makeStructuredFinding(
-      "unplaced-quote",
-      "advice",
-      `Leaf's reading of the page's files finds ${formatQuoted(quote)}` +
-        (found === 0 ? " nowhere" : ` ${found} times`) +
-        (element ? ` in #${element}` : "") +
-        ", so unless the page as drawn shows it once, the thread stands " +
-        (element
-          ? `on #${element} as a whole, with the quote above its messages`
-          : "in Threads, on no passage"),
-      { quote, found, element },
     ),
   supersededReply: (event: string, held: string): StructuredFinding =>
     makeStructuredFinding(
@@ -1060,7 +1043,9 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
       }
     }
     if (copies !== 1) {
-      findings.push(agentFindings.unplacedQuote(target.quote ?? "", copies, on));
+      findings.push(
+        makeCheckFinding("unplaced-quote", "", { element: on, quote, found: copies }),
+      );
     }
   }
   return {

@@ -1749,14 +1749,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* held.hook("UserPromptSubmit", { prompt: "go" });
         for (const [passage, found] of [
-          ["We wait for sign-off.", "2 times"],
-          ["We wait for nobody.", "nowhere"],
+          ["We wait for sign-off.", "2 times, so unless"],
+          [
+            "We wait for nobody.",
+            "nowhere; if your message says that you wrote those words, your edit missed: " +
+              "make it, and correct the message. Unless",
+          ],
         ] as const) {
           yield* checkAsks(held, "Who signs?", { passage });
           assert.include(
             yield* held.hook("PostToolBatch"),
-            `> Who signs?\nLeaf's reading of the page's files finds '${passage}' ${found}, ` +
-              "so unless the page as drawn shows it once, the thread stands in Threads, " +
+            `> Who signs?\nLeaf's reading of the page's files finds '${passage}' ${found} ` +
+              "the page as drawn shows it once, the thread stands in Threads, " +
               "on no passage.\nIt is yours",
           );
         }

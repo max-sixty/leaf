@@ -614,21 +614,6 @@ export const datumOf = (reading: Reading, point: Point) => (
 export const datumPoint = (reading: Reading, datum: string) =>
   names(reading).get(datum) ?? null;
 
-/** A datum's token in words, for a datum the chart no longer draws: its title where it
- * has one, as its tooltip said it, and otherwise each value after its axis or the
- * author's name for it: "frontend, x 2026-05-11, y hours". */
-export const datumWords = (datum: string) => {
-  const entries = datum
-    .split(";")
-    .slice(1)
-    .map((entry) => entry.split("=").map(unwritten) as [string, string?]);
-  const title = entries.find(([key]) => key === "title")?.[1];
-  const words = title
-    ? title.split("\n")
-    : entries.map(([key, value = ""]) => `${readerName(key)} ${value}`.trim());
-  return [...new Set(words)].filter(Boolean).join(", ");
-};
-
 // A value as its token wrote it, back in its own characters. A token an agent wrote
 // by hand may hold a `%` that writes nothing, and reads as it stands.
 export function unwritten(value: string) {

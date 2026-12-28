@@ -60,7 +60,7 @@ import {
   pointWords,
   TEXT,
 } from "./chart-drawing.js";
-import { cross, datumWords, sayPoint, shapeOf, unwritten } from "./chart-points.js";
+import { cross, sayPoint, shapeOf, unwritten } from "./chart-points.js";
 import type { Margins } from "./chart-drawing.js";
 import type { Point, PlotBundle, Reading } from "./chart-points.js";
 
@@ -407,15 +407,13 @@ const ChartSurface = Mount.makeStream(
               if (point) select(point, "placed");
             },
             label: (id) =>
-              id.startsWith(POINT)
-                ? datumWords(id.slice(POINT.length))
-                : id.startsWith(AXIS)
-                  ? axisName(id.slice(AXIS.length))
-                  : id.startsWith(LEGEND)
-                    ? `legend, ${unwritten(id.slice(LEGEND.length))}`
-                    : id.startsWith(TEXT)
-                      ? unwritten(id.slice(TEXT.length))
-                      : null,
+              id.startsWith(AXIS)
+                ? axisName(id.slice(AXIS.length))
+                : id.startsWith(LEGEND)
+                  ? `legend, ${unwritten(id.slice(LEGEND.length))}`
+                  : id.startsWith(TEXT)
+                    ? unwritten(id.slice(TEXT.length))
+                    : null,
           },
         });
         yield* Effect.addFinalizer(() =>

@@ -5,7 +5,6 @@ import {
   cross,
   datumOf,
   datumPoint,
-  datumWords,
   nearest,
   readPoints,
   sayPoint,
@@ -151,8 +150,7 @@ test("a value whose column a chart doesn't know is said without Plot's name for 
     fill: /** @param {any} d */ (d) => d.team,
     channels: { note: /** @param {any} d */ (d) => d.team },
   });
-  const dots = read({ marks: [dot] });
-  const [point] = dots.points;
+  const [point] = read({ marks: [dot] }).points;
   assert.ok(point);
   assert.deepEqual([...(lines(point) ?? [])].sort(), [
     "8",
@@ -162,7 +160,6 @@ test("a value whose column a chart doesn't know is said without Plot's name for 
     "x Mon",
     "y 8",
   ]);
-  assert.equal(datumWords(datumOf(dots, point)), "sorting, blue team, x Mon");
   assert.deepEqual(
     only([
       Plot.areaY(rows, {
@@ -709,7 +706,6 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumOf(line, moment).split(";")[2], "x=2026-06-01T14:00:00Z");
   // Each series' points are found by where they stand, the series coming first.
   assert.equal(datumPoint(line, datumOf(line, moment)), moment);
-  assert.equal(datumWords(datumOf(line, day)), "back end; ops, x 2026-05-04, y hours");
   // A channel an author names with a space keeps the token one token.
   const named = read({
     marks: [
@@ -724,20 +720,6 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.ok(heavy);
   assert.equal(datumOf(named, heavy), "0;body%20mass=3;x=1;y=2");
   assert.equal(datumPoint(named, datumOf(named, heavy)), heavy);
-  assert.equal(datumWords(datumOf(named, heavy)), "body mass 3, x 1, y 2");
-  // A point named by its values goes by its title, as its tooltip does.
-  const titled = read({
-    marks: [
-      Plot.dot([{ day: "Sat", hours: 6, sum: 910 }], {
-        x: "hours",
-        y: "sum",
-        title: (d) => `${d.day}\n$${d.sum}`,
-      }),
-    ],
-  });
-  const [saturday] = titled.points;
-  assert.ok(saturday);
-  assert.equal(datumWords(datumOf(titled, saturday)), "Sat, $910");
   const bins = read({
     marks: [
       Plot.rectY(

@@ -82,8 +82,9 @@ phase, the `true` here. Leaf keeps a press in Select mode from every other liste
 after a tap `at` would then name no cell, or the last one.
 
 `at` and `find` may return null. Where `find` does, as for a part drawn only on another
-day, the comment's mark stands at the picture's top under the name that `label(id)`
-gives, until `reveal(id)` draws the part as the user opens the comment.
+day, the comment's mark stands at the picture's top until `reveal(id)` draws the part as
+the user opens the comment. It goes by the name that `label(id)` gives or, without one,
+the name the part had when they commented.
 
 A part's record holds:
 

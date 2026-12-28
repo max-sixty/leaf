@@ -1353,13 +1353,14 @@ export function resolveAnchor(
       });
     // A declared part the visual draws only in another state stands in for the whole
     // visual, as a lazy datum does, until travel reveals it or the visual draws it. It
-    // keeps the name its visual gives it there.
+    // keeps the name its visual gives it there, or else the one the comment was made
+    // with.
     return admitsVisualPart(section, anchor.part) && drawsAbsentParts(section)
       ? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),
-            label: visualPartLabel(section, anchor.part),
+            label: visualPartLabel(section, anchor.part) ?? anchor.shown?.label ?? null,
           }),
           exact: false,
           status: "fallback",

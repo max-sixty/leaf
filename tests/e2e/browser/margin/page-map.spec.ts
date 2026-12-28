@@ -1196,7 +1196,7 @@ for (const later of [false, true]) {
   const turns = later ? "after its press" : "in its press";
   test(
     `a Page Map disclosure that turns ${turns} lands on the row it opens and keeps the user as it closes`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: later ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(
         leafPage("Map disclosure", '<p id="target">Review.</p>'),
@@ -1226,81 +1226,73 @@ for (const later of [false, true]) {
   );
 }
 
-test(
-  "a Page Map disclosure's row that arrives after the user goes to the search leaves them there",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage("Map disclosure", '<p id="target">Review.</p>'),
-    );
-    await openPage(page, served.url);
-    await marginPageMap.call("offerDisclosure", page, true);
-    const dialog = await openMapDialog(page);
-    const search = mapSearch(dialog);
-    await mapButton(dialog, "Expand choices").click();
-    await search.click();
-    await expect(search).toBeFocused();
-    await marginPageMap.call("settleDisclosure", page);
-    await expect(mapButton(dialog, "Revealed choice")).toBeVisible();
-    await rendered(page);
-    await expect(search).toBeFocused();
-  },
-);
+test("a Page Map disclosure's row that arrives after the user goes to the search leaves them there", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Map disclosure", '<p id="target">Review.</p>'));
+  await openPage(page, served.url);
+  await marginPageMap.call("offerDisclosure", page, true);
+  const dialog = await openMapDialog(page);
+  const search = mapSearch(dialog);
+  await mapButton(dialog, "Expand choices").click();
+  await search.click();
+  await expect(search).toBeFocused();
+  await marginPageMap.call("settleDisclosure", page);
+  await expect(mapButton(dialog, "Revealed choice")).toBeVisible();
+  await rendered(page);
+  await expect(search).toBeFocused();
+});
 
-test(
-  "Page Map keys stand at its own scope",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PAGE_MAP_PAGE, { events: PAGE_MAP_EVENTS });
-    await openPage(page, served.url);
-    const dialog = await openMapDialog(page);
-    const search = mapSearch(dialog);
-    await expect(search).toBeFocused();
-    await search.fill("Map note 12");
-    await page.keyboard.press("ArrowDown");
-    await expect(
-      dialog.locator("button.lf-page-map-action:visible").first(),
-    ).toBeFocused();
-    await page.keyboard.press("w");
-    await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
-    await page.keyboard.press("/");
-    await expect(search).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeVisible();
-    await expect(search).toHaveValue("");
-    await page.keyboard.press("Escape");
+test("Page Map keys stand at its own scope", async ({ page, serve }) => {
+  const served = await serve(PAGE_MAP_PAGE, { events: PAGE_MAP_EVENTS });
+  await openPage(page, served.url);
+  const dialog = await openMapDialog(page);
+  const search = mapSearch(dialog);
+  await expect(search).toBeFocused();
+  await search.fill("Map note 12");
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    dialog.locator("button.lf-page-map-action:visible").first(),
+  ).toBeFocused();
+  await page.keyboard.press("w");
+  await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(search).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("going back under the Page Map lands where going back does", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(NOTED_PAGE);
+  await openPage(page, served.url);
+  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+
+  const back = async (mapping: boolean) => {
+    await pushHashes(page);
+    await focusInPage.call("releaseFocus", page);
+    if (mapping) await openMapDialog(page);
+    await page.goBack();
+    await page.waitForURL(/#first$/);
     await expect(dialog).toBeHidden();
-  },
-);
+    await rendered(page);
+    return page.evaluate(() => [
+      location.hash,
+      scrollY,
+      document.activeElement?.tagName ?? null,
+      document.activeElement?.className ?? null,
+    ]);
+  };
 
-test(
-  "going back under the Page Map lands where going back does",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(NOTED_PAGE);
-    await openPage(page, served.url);
-    const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
-
-    const back = async (mapping: boolean) => {
-      await pushHashes(page);
-      await focusInPage.call("releaseFocus", page);
-      if (mapping) await openMapDialog(page);
-      await page.goBack();
-      await page.waitForURL(/#first$/);
-      await expect(dialog).toBeHidden();
-      await rendered(page);
-      return page.evaluate(() => [
-        location.hash,
-        scrollY,
-        document.activeElement?.tagName ?? null,
-        document.activeElement?.className ?? null,
-      ]);
-    };
-
-    const plain = await back(false);
-    expect(await back(true)).toEqual(plain);
-  },
-);
+  const plain = await back(false);
+  expect(await back(true)).toEqual(plain);
+});
 
 test("navigation preserves search words for plain reopen while overflow opens clear", async ({
   page,
@@ -1549,132 +1541,129 @@ test(
   },
 );
 
-test(
-  "a thread row in a map over options lands on its marker, then its thread",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openHearing(page, serve, [THREAD_ON_P2]);
-    const { dialog } = await mapOverOptions(page);
-    await page.keyboard.press("End");
-    await expect(dialog.locator(".lf-page-map-action:focus")).toContainText(
-      THREAD_ON_P2.text,
-    );
+test("a thread row in a map over options lands on its marker, then its thread", async ({
+  page,
+  serve,
+}) => {
+  await openHearing(page, serve, [THREAD_ON_P2]);
+  const { dialog } = await mapOverOptions(page);
+  await page.keyboard.press("End");
+  await expect(dialog.locator(".lf-page-map-action:focus")).toContainText(
+    THREAD_ON_P2.text,
+  );
+  await heard(page);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".lf-margin-preview :focus")).toHaveCount(1);
+  expect(await heard(page)).toEqual([
+    ["marker", "return"],
+    ["thread", "move"],
+  ]);
+});
+
+test("a thread card hands on the user it held once its close has drawn", async ({
+  page,
+  serve,
+}) => {
+  const onTitle = "Is this the right title?";
+  await openHearing(page, serve, [THREAD_ON_P2, commentOn("t", onTitle)]);
+  const card = page.locator(".lf-margin-preview");
+  const close = card.locator(".lf-margin-preview-close");
+  const marker = page.locator('[data-lf-margin-for="p2"] > .lf-margin-marker');
+  const opened = async (open: () => Promise<void>) => {
+    await open();
+    await expect(card.locator(":focus")).toHaveCount(1);
+    await heard(page);
+  };
+  const byKey = async () => {
+    await marker.focus();
+    await page.keyboard.press("Enter");
+  };
+  const byPointer = () => marker.click();
+
+  await test.step("Close, keyed or pressed, hands back to the marker", async () => {
+    await opened(byKey);
+    await close.focus();
     await heard(page);
     await page.keyboard.press("Enter");
-    await expect(dialog).toBeHidden();
-    await expect(page.locator(".lf-margin-preview :focus")).toHaveCount(1);
-    expect(await heard(page)).toEqual([
+    await expect(marker).toBeFocused();
+    expect(await heard(page)).toEqual([["marker", "return"]]);
+
+    await opened(byPointer);
+    await close.click();
+    await expect(marker).toBeFocused();
+    expect(await heardLandings(page)).toEqual([["marker", "return"]]);
+  });
+
+  await test.step("Escape lets the user go", async () => {
+    await opened(byKey);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("body")).toBeFocused();
+    expect(await heard(page)).toEqual([[null, "move"]]);
+  });
+
+  await test.step("another thread's marker lands in the thread it opens", async () => {
+    await opened(byPointer);
+    await page.locator('[data-lf-margin-for="t"] > .lf-margin-marker').click();
+    await expect(card).toContainText(onTitle);
+    await expect(card.locator(":focus")).toHaveCount(1);
+    const moves = await heard(page);
+    expect(moves.at(-1)).toEqual(["thread", "move"]);
+    expect(moves).not.toContainEqual(["marker", "return"]);
+  });
+
+  await test.step("the marker pressed as the card fades keeps the card", async () => {
+    await close.click();
+    await expect(card).toBeHidden();
+    await opened(byPointer);
+    // A card closed before it has begun to fade in goes with no fade to hold.
+    await expect(card).toHaveCSS("opacity", "1");
+    await card.evaluate((node) =>
+      node.addEventListener("transitionrun", (event) => {
+        if (
+          (event as TransitionEvent).propertyName === "opacity" &&
+          (node as HTMLElement).inert
+        )
+          for (const fade of node.getAnimations()) fade.pause();
+      }),
+    );
+    await close.click();
+    await expect
+      .poll(() =>
+        card.evaluate((node) =>
+          node.getAnimations().some((fade) => fade.playState === "paused"),
+        ),
+      )
+      .toBe(true);
+    await marker.click();
+    await expect(card.locator(":focus")).toHaveCount(1);
+    expect(await heardLandings(page)).toEqual([
       ["marker", "return"],
       ["thread", "move"],
     ]);
-  },
-);
-
-test(
-  "a thread card hands on the user it held once its close has drawn",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const onTitle = "Is this the right title?";
-    await openHearing(page, serve, [THREAD_ON_P2, commentOn("t", onTitle)]);
-    const card = page.locator(".lf-margin-preview");
-    const close = card.locator(".lf-margin-preview-close");
-    const marker = page.locator('[data-lf-margin-for="p2"] > .lf-margin-marker');
-    const opened = async (open: () => Promise<void>) => {
-      await open();
-      await expect(card.locator(":focus")).toHaveCount(1);
-      await heard(page);
-    };
-    const byKey = async () => {
-      await marker.focus();
-      await page.keyboard.press("Enter");
-    };
-    const byPointer = () => marker.click();
-
-    await test.step("Close, keyed or pressed, hands back to the marker", async () => {
-      await opened(byKey);
-      await close.focus();
-      await heard(page);
-      await page.keyboard.press("Enter");
-      await expect(marker).toBeFocused();
-      expect(await heard(page)).toEqual([["marker", "return"]]);
-
-      await opened(byPointer);
-      await close.click();
-      await expect(marker).toBeFocused();
-      expect(await heardLandings(page)).toEqual([["marker", "return"]]);
-    });
-
-    await test.step("Escape lets the user go", async () => {
-      await opened(byKey);
-      await page.keyboard.press("Escape");
-      await expect(page.locator("body")).toBeFocused();
-      expect(await heard(page)).toEqual([[null, "move"]]);
-    });
-
-    await test.step("another thread's marker lands in the thread it opens", async () => {
-      await opened(byPointer);
-      await page.locator('[data-lf-margin-for="t"] > .lf-margin-marker').click();
-      await expect(card).toContainText(onTitle);
-      await expect(card.locator(":focus")).toHaveCount(1);
-      const moves = await heard(page);
-      expect(moves.at(-1)).toEqual(["thread", "move"]);
-      expect(moves).not.toContainEqual(["marker", "return"]);
-    });
-
-    await test.step("the marker pressed as the card fades keeps the card", async () => {
-      await close.click();
-      await expect(card).toBeHidden();
-      await opened(byPointer);
-      // A card closed before it has begun to fade in goes with no fade to hold.
-      await expect(card).toHaveCSS("opacity", "1");
-      await card.evaluate((node) =>
-        node.addEventListener("transitionrun", (event) => {
-          if (
-            (event as TransitionEvent).propertyName === "opacity" &&
-            (node as HTMLElement).inert
-          )
-            for (const fade of node.getAnimations()) fade.pause();
-        }),
-      );
-      await close.click();
-      await expect
-        .poll(() =>
-          card.evaluate((node) =>
-            node.getAnimations().some((fade) => fade.playState === "paused"),
-          ),
-        )
-        .toBe(true);
-      await marker.click();
-      await expect(card.locator(":focus")).toHaveCount(1);
-      expect(await heardLandings(page)).toEqual([
-        ["marker", "return"],
-        ["thread", "move"],
-      ]);
-      await expect(card).toBeVisible();
-      await expect(card).not.toHaveAttribute("inert", "");
-    });
-  },
-);
+    await expect(card).toBeVisible();
+    await expect(card).not.toHaveAttribute("inert", "");
+  });
+});
 
 // Four further actions fold the thread among the cluster's hidden options; five fold it
 // past them, into the Page Map's overflow.
 for (const details of [4, 5]) {
-  test(
-    `a walked card on an option of a cluster of ${details} closes onto its More`,
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      await openHearing(page, serve, [THREAD_ON_P2]);
-      await marginPageMap.call("offerActs", page, details);
-      const card = page.locator(".lf-margin-preview");
-      await page.locator("main h1").click();
-      await page.keyboard.press("t");
-      await expect(card).toContainText(THREAD_ON_P2.text);
-      const cluster = page.locator('[data-lf-margin-for="p2"]');
-      await expect(cluster.locator(".lf-margin-options")).toBeVisible();
-      await heard(page);
-      await card.locator(".lf-margin-preview-close").click();
-      await expect(cluster.locator("> .lf-margin-more")).toBeFocused();
-      expect(await heardLandings(page)).toEqual([["toggle", "return"]]);
-    },
-  );
+  test(`a walked card on an option of a cluster of ${details} closes onto its More`, async ({
+    page,
+    serve,
+  }) => {
+    await openHearing(page, serve, [THREAD_ON_P2]);
+    await marginPageMap.call("offerActs", page, details);
+    const card = page.locator(".lf-margin-preview");
+    await page.locator("main h1").click();
+    await page.keyboard.press("t");
+    await expect(card).toContainText(THREAD_ON_P2.text);
+    const cluster = page.locator('[data-lf-margin-for="p2"]');
+    await expect(cluster.locator(".lf-margin-options")).toBeVisible();
+    await heard(page);
+    await card.locator(".lf-margin-preview-close").click();
+    await expect(cluster.locator("> .lf-margin-more")).toBeFocused();
+    expect(await heardLandings(page)).toEqual([["toggle", "return"]]);
+  });
 }

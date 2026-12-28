@@ -300,16 +300,19 @@ test("undo takes back the answer just sent and numbers keep the user in the ques
   });
 });
 
-test("Escape from words sent or half typed leaves the question's digits answering", async ({
+test("words sent or left half typed leave the question's keys answering", async ({
   page,
   serve,
 }) => {
   const served = await openQ(page, serve);
-  const { field } = optGroup(page, "jobs");
+  const { group, field } = optGroup(page, "jobs");
   const question = page.locator("#jobs-decision");
   await submitWords(page, field, "Insulate the battery");
-  await expect(field).toBeFocused();
-  await page.keyboard.press("Escape");
+  await expect(group).toBeFocused();
+  await page.keyboard.press("q");
+  await expect(page.locator("#bracket-decision")).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "");
+  await page.keyboard.press("Shift+Q");
   await expect(question).toBeFocused();
   await sending(page, "the pick", () => page.keyboard.press("2"));
   await page.keyboard.press("4");
@@ -427,7 +430,7 @@ test(
       await roundTrip(page);
       await expect(own).toHaveText(["Ask the neighbours"]);
       await expect(field).toHaveJSProperty("value", "");
-      await expect(name === "jobs" ? field : group).toBeFocused();
+      await expect(group).toBeFocused();
     }
     await expectQuestionsAnswered(page, "1/3");
   },
@@ -848,11 +851,11 @@ for (const across of [false, true] as const) {
 }
 
 test(
-  "pressing Send by keyboard or pointer puts the user back in the field",
+  "pressing Send by keyboard or pointer leaves the user on the question",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await openQ(page, serve, QUESTION_PAGE, true);
-    const { form, field, own } = optGroup(page, "jobs");
+    const { group, form, field, own } = optGroup(page, "jobs");
     const send = form.locator(".lf-compose-submit");
 
     await test.step("keyboard Space on Send", async () => {
@@ -862,7 +865,7 @@ test(
         page.keyboard.press("Space"),
       );
       await expect(own).toHaveCount(1);
-      await expect(field).toBeFocused();
+      await expect(group).toBeFocused();
     });
 
     await test.step("pointer click on Send that takes no focus", async () => {
@@ -876,7 +879,8 @@ test(
       );
       await sending(page, "the pressed send", () => send.click());
       await expect(own).toHaveCount(2);
-      await expect(field).toBeFocused();
+      await expect(group).toBeFocused();
+      await page.keyboard.press("4");
       await page.keyboard.type("Then the council");
       await expect(field).toHaveJSProperty("value", "Then the council");
     });

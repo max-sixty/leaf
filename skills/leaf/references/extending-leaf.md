@@ -241,9 +241,9 @@ the third argument of each `draft`, or every row shows the same words. Omit it o
 where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
-only where the verb declares `words: true` for words beside what it records. A verb with
-`record: { kind: "body" }` keeps the undone words for Resume writing (`g i`) instead.
+answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
+for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
+didn't send them only if it declares `words: true` for words beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
 `watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from

@@ -25,6 +25,12 @@
    visit". A comparison with a visit follows that row, so coming back to a newer
    revision marks what changed since they left.
 
+   What the user did themselves is no news to them, so whichever of these the arrival
+   finds is compared as the log stood then (`through`), with their edits and answers up to
+   it. What they do after coming back is a change since it. The log doesn't say when a
+   visit ended, since a revision is `seen` once, so anything logged while they were away
+   counts as part of it too.
+
    When the user comes back, by a load, a return to a hidden tab once its first
    refreshed reading is in, or focus returning to the window, to a revision newer than
    any they saw, a notice says how much changed since the version they last saw ("3
@@ -217,12 +223,13 @@ export const sinceSeenLayer = ({
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
           const left = missed ? latestSeen : lastVisit;
-          const since                      =
+          const last                      =
             versionAt(latestSeen, versions) ??
             (left && {
               ...left,
               visit: missed ? "your last visit" : "an earlier visit",
             });
+          const since = last && { ...last, through: read(runtimeAtoms.seq) };
           sawLast(since);
           const compared = read(selectedBaseAtom);
           if (

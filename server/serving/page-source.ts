@@ -148,7 +148,7 @@ export interface PageSource {
   ) => Effect.Effect<Readonly<Record<string, unknown>>>;
   readonly viewComparison: (
     revision: number,
-    throughSeq: number,
+    throughSeq?: number,
   ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
     { readonly listing: PageListingPayload },
@@ -631,7 +631,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const viewComparison = (
     revision: number,
-    throughSeq: number,
+    throughSeq?: number,
   ): Effect.Effect<ServedViewResponse, PageSourceError> =>
     withMoment(({ events, activation }) =>
       Effect.gen(function* () {
@@ -647,7 +647,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           });
         }
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return yield* servedView(loaded.reading, events, revision, throughSeq);
+        return servedView(loaded.reading, events, revision, throughSeq);
       }),
     );
 

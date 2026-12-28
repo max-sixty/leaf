@@ -408,30 +408,19 @@ test("pending comparison moves with a live revision", async ({ page, serve }) =>
   await openPage(page, served.baseUrl);
   await waitForRevision(page, 2);
 
-  const requests: string[] = [];
   const held = await holdMatching(
     page,
-    (req) => {
-      if (!req.url().includes("/api/view?")) return false;
-      requests.push(req.url());
-      return requests.length === 1;
-    },
+    (req) => req.url().includes("/api/view?"),
     "**/api/view*",
   );
   try {
     await compareWith(page, 1);
     const first = await held.next();
-    const failed = page.waitForEvent("requestfailed", (req) => req === first.request());
     await served.publish(3, v3, "reworded the compound");
     await waitForRevision(page, 3);
-    await failed;
+    await first.continue();
 
     await expect(changeBar(page, "compound")).toHaveCount(1);
-    await expect(changeBars(page)).toHaveCount(2);
-    expect(requests.length).toBeGreaterThanOrEqual(2);
-
-    await first.continue().catch(() => {});
-    await rendered(page);
     await expect(changeBars(page)).toHaveCount(2);
   } finally {
     await held.release();

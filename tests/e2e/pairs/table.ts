@@ -1,5 +1,5 @@
 /** Prints the pairs a run played as a table, and then each fault:
- *  `node tests/e2e/pairs/table.ts [.tmp/pairs/chromium.jsonl …]`. */
+ *  `bun tests/e2e/pairs/table.ts [.tmp/pairs/chromium.jsonl …]`. */
 import fs from "node:fs";
 import path from "node:path";
 import { faults as faultsIn, type Outcome, waited } from "./matrix.ts";

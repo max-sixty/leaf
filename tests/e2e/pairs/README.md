@@ -12,7 +12,7 @@ From a clean checkout, with this folder's branch fetched as `PAIRS`:
     pnpm install --frozen-lockfile && uv run --frozen leaf-dev setup; rm -rf .tmp/pairs
     for p in pairs pairs-firefox pairs-webkit; do pnpm exec playwright test --config \
       .config/playwright.config.ts --project=$p --trace off --fully-parallel --workers=4; done
-    node tests/e2e/pairs/table.ts
+    bun tests/e2e/pairs/table.ts
 
 On four CPUs, Chromium's 6,500 pairs take about four hours, and each of the others about
 as long. `PAIRS_ROW` and `PAIRS_COLUMN` are patterns that play some, and a later play of a

@@ -521,6 +521,61 @@ test("a reload puts the reader back in the file's text, where they type on", asy
   await onDisk(...LONG.with(69, "Line 70. Four persons."));
 });
 
+test("a reload reopens the file the reader had open, unless the address names another", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><h2 id="other">Other</h2><p><a id="go-a" href="#notes:a">One</a> <a id="go-b" href="#notes:b">Two</a> <a id="go-other" href="#other">Other</a></p>` +
+        `<lf-file-editor id="notes" source="a b"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  for (const name of ["a", "b"]) {
+    const file = path.join(isolatedSession.dir, `${name}.md`);
+    fs.writeFileSync(file, `${LONG.join("\n")}\n`, "utf8");
+    await runLeaf(["file", "bind", served.pageDir, name, file], isolatedSession.env);
+  }
+  await openPage(page, served.baseUrl);
+  page.on("dialog", (dialog) => dialog.accept());
+  const open = page.locator("#notes .lf-file-editor-name");
+  await page.locator("#go-a").click();
+  await page.locator("#go-b").click();
+  await expect(open).toHaveText("b.md");
+  await page.locator("#go-other").click();
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  await page.locator("#notes .cm-line", { hasText: "Line 70." }).click();
+  await page.keyboard.press("End");
+  await page.route("**/api/files/*", failPost);
+  await page.keyboard.type(" Four per");
+  await expect(page.locator("#notes .lf-file-editor-status")).toContainText(
+    "Not saved",
+  );
+  const mine = page.locator("#notes .cm-line", { hasText: "Line 70. Four per" });
+  const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(open).toHaveText("b.md");
+  await expect(page.locator("#notes .cm-content")).toBeFocused();
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
+  await page.keyboard.type("sons.");
+  await expect(mine).toHaveText("Line 70. Four persons.");
+
+  // Back, from another page, to the entry whose address names the first file.
+  await page.goto("about:blank");
+  await page.evaluate(() => history.go(-3));
+  await page.waitForURL(/#notes:a$/);
+  await waitUntilReady(page);
+  await expect(open).toHaveText("a.md");
+  await consumeBrowserErrors(page, NO_ANSWER);
+});
+
 test("a version with a changed script leaves the reader at the lines they were reading", async ({
   isolatedSession,
   page,

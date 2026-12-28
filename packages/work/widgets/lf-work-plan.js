@@ -243,10 +243,7 @@ const WorkPlan = Html.component({
                     .class("lf-plan-delivery")
                     .attr("data-lf-voice", next.voice)
                     .children(
-                      h.span
-                        .attr("role", "img")
-                        .attr("aria-label", `Handed to ${agent}`)
-                        .children("→ "),
+                      h.span.attr("aria-hidden", "true").children("→ "),
                       next.voice === "agent" ? `${agent} · ` : null,
                       next.text,
                     ),

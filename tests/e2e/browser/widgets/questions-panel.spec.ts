@@ -1441,7 +1441,9 @@ test("work views follow the same answer and its delivery", async ({
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
   await card.getByRole("button", { name: "Staff only" }).click();
   await expect(card.locator(".lf-fp-handoff")).toBeVisible();
-  await expect(shared.locator(".lf-plan-transfer")).toContainText("Staff only");
+  const transfer = shared.locator(".lf-plan-transfer");
+  await expect(transfer).toContainText("Staff only");
+  await expect(transfer).toMatchAriaSnapshot(`- text: Staff only Queued for Claude`);
   await expect(agent).toContainText("Staff only");
   await expect(mine.getByRole("button")).toHaveCount(0);
 

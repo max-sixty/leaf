@@ -426,6 +426,27 @@ test("the page's rules for its own details and code stop at those widgets draw",
   await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
 });
 
+test("a printed worktree's evidence stands clear of the next worktree", async ({
+  page,
+  serve,
+}) => {
+  const tree = (n: number) =>
+    `<lf-worktree id="tree-${n}" label="Tree ${n}" path="/work/${n}" status="changed" files="1" additions="1" deletions="1">` +
+    `<p>${"Evidence. ".repeat(60)}</p></lf-worktree>`;
+  const served = await serve(
+    leafPage(
+      "Trees",
+      `<h1>Trees</h1><lf-worktree-diffs id="trees">${[1, 2, 3].map(tree).join("")}</lf-worktree-diffs>`,
+    ),
+    { packages: ["diff"] },
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  for (const box of ["#tree-1", "#tree-1 .lf-worktree-disclosure"])
+    await expect(page.locator(box)).toHaveCSS("display", "block");
+  await expect(page.locator("#tree-1 p")).toBeVisible();
+});
+
 test("a closed file says how many notes it holds", async ({ page, serve }) => {
   await openPage(page, (await serve(notedDiffPage())).url);
   const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });
@@ -3491,6 +3512,49 @@ test("comments on code open with their starts beside the line numbers", async ({
     }, starts);
     expect(start!).toBeGreaterThanOrEqual(numbers!);
   }
+});
+
+test("a listener hears whether a call was added or removed, and no tree drawing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Calls",
+      '<h1 id="title">Calls</h1><lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch"><pre>\ndiff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const call = (label: string, status: string) => ({
+    key: label,
+    label,
+    status,
+    children: [],
+  });
+  await served.setData("calls", {
+    mode: "diff",
+    from: "a",
+    to: "b",
+    trees: [
+      {
+        entry: "main",
+        tree: {
+          ...call("main()", "same"),
+          children: [
+            call("charge()", "added"),
+            call("refund()", "removed"),
+            call("log()", "same"),
+          ],
+        },
+      },
+    ],
+  });
+  await openPage(page, served.url);
+
+  await expect(page.locator("#calls .lf-call-group-body")).toMatchAriaSnapshot(
+    "- text: + charge() − refund() log()",
+  );
 });
 
 test("a comment on a call says so once its capture no longer has the call", async ({

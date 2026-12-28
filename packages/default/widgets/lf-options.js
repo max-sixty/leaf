@@ -843,7 +843,7 @@ export const Options = Html.component({
     const drawnOptions                = options.map((option, index) => {
       const kept = asking && picked.has(option.id);
       const checked = picked.has(option.id) && !kept;
-      const word = checked ? SELECTED : kept ? KEPT : OPEN[multiple ? "any" : "one"];
+      const word = kept ? KEPT : OPEN[multiple ? "any" : "one"];
       return {
         option,
         filteredOut: visibleKeys !== null && !visibleKeys.has(option.node.key),
@@ -910,7 +910,11 @@ export const Options = Html.component({
                     checked: !asking,
                     kept: asking,
                     delivered: delivered && !asking,
-                    name: `${asking ? KEPT : SELECTED}: ${inlineText(name)}`,
+                    name: asking
+                      ? `${KEPT}: ${inlineText(name)}`
+                      : offered
+                        ? inlineText(name)
+                        : `${SELECTED}: ${inlineText(name)}`,
                     available: canChoose,
                     ref: null,
                   },

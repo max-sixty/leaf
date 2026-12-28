@@ -30,14 +30,14 @@
  *   Reading-column pages (`layout-column`, without `layout-workspace`) start as the row
  *   while workspaces and custom-layout pages start folded to the icon; `.` folds and
  *   unfolds, and either stays as it was left across pages (`keptRest`). A press on the
- *   folded icon opens Threads over the fold, which putting it away returns to. Words a
- *   finger selects unfold it while they stand, unless the user folds it over them
- *   (panel-state.js, `unfoldsToOffer`).
- *   Once the page presents, its status tooltip keeps the explanation it opened for
- *   one pointer or focus exposure, so news and aging words cannot move text being
- *   read. The next exposure, including a return from a hidden tab, reads the current
- *   status. The icon's tone, counts and accessible name stay live, and notices
- *   answering a gesture show immediately.
+ *   folded icon opens Threads over the fold, which putting it away returns to. Unsent
+ *   words the page holds, and words a finger selects, unfold it while they stand,
+ *   unless the user folds it over them (panel-state.js, `foldedOver`). Once the page
+ *   presents, its status tooltip keeps the explanation it opened for one pointer or
+ *   focus exposure, so news and aging words cannot move text being read. The next
+ *   exposure, including a return from a hidden tab, reads the current status. The
+ *   icon's tone, counts and accessible name stay live, and notices answering a gesture
+ *   show immediately.
  * - **The row**: the comment field, and at its end the icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
@@ -327,7 +327,9 @@ import {
   panelShows,
   panelTop,
   panelTrail,
+  putRowAway,
   selectWorkListTab,
+  takeUpWords,
   type SearchMode,
 } from "./panel-state.js";
 import {
@@ -703,11 +705,12 @@ function panelCore({
       // Entering the editable page comment field stands the row for writing, and puts
       // away a view over it, so bare `Comment…` stands alone over the page (matching
       // `g C`). A row the user keeps unfolded stands for writing only while they are in
-      // it or it holds words, so one they left empty isn't open once a seat takes it.
+      // it, so one they left empty isn't open once a seat takes it.
       const pageBox = fieldEditor(".lf-fp-box");
-      if (node && node === pageBox && !pageBox.readOnly) clearPanelRow();
-      else if (!underPanel(node) && keptRest(read) === "row" && !hasFieldDraft(read))
-        doneWriting();
+      if (node && node === pageBox && !pageBox.readOnly) {
+        takeUpWords();
+        clearPanelRow();
+      } else if (!underPanel(node) && keptRest(read) === "row") doneWriting();
       if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
@@ -718,7 +721,7 @@ function panelCore({
         (panelTrail(read).length > 0 || panelRow(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panelTrail(read).length > 0 ? closePanel() : doneWriting()),
+      () => (panelTrail(read).length > 0 ? closePanel() : putRowAway()),
       () => viewIsLaunched(panelTop(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------

@@ -1674,7 +1674,7 @@ test("worktrees keep what the reader opened through revisions, a rebuild and a r
   const overview = page.locator("#trees .lf-worktree-overview");
   for (const words of ["3 worktrees", "2 files", "+2", "−2", "1 not counted"])
     await expect(overview).toContainText(words);
-  await expect(page.locator("#empty")).toContainText("No worktrees supplied");
+  await expect(page.locator("#empty")).toHaveText("No worktrees");
 
   const row = page.locator("#drafts .lf-worktree-disclosure");
   const summary = row.locator(":scope > summary");

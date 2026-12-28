@@ -1608,6 +1608,12 @@ function keptWalk(props           , model           )            {
 
 
 
+// The line of a file's rows that a numbered coordinate names.
+const drawnLine = ({ rows }           , coordinate                       ) =>
+  findDiffLine(
+    rows.filter((row) => row.kind === "line"),
+    coordinate,
+  );
 function placeNotes(notes                 , entries                  )              {
   return notes.map((note) => {
     const { node, file, side, at } = note;
@@ -1615,19 +1621,7 @@ function placeNotes(notes                 , entries                  )          
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
     const loaded = entry?.rendering != null && entry.error === null && entry.textual;
-    const lines = (entry?.rendering?.rows ?? []).filter(
-      (row)                 => row.kind === "line",
-    );
-    const line = loaded
-      ? findDiffLine(
-          lines.map((row) => ({
-            ...row,
-            oldLine: row.oldLine ?? undefined,
-            newLine: row.newLine ?? undefined,
-          })),
-          coordinate,
-        )
-      : null;
+    const line = loaded ? drawnLine(entry.rendering, coordinate) : null;
     const unmatched = !entry || (loaded && !line);
     return {
       node,
@@ -3256,12 +3250,7 @@ const numberedIn = (entry       , coordinate                       ) => {
 
 // The line of a file's current rows that a numbered coordinate names.
 const lineOf = (entry       , coordinate                       ) =>
-  entry.current && entry.rendering
-    ? findDiffLine(
-        entry.rendering.rows.filter((row) => row.kind === "line"),
-        coordinate,
-      )
-    : null;
+  entry.current && entry.rendering ? drawnLine(entry.rendering, coordinate) : null;
 
 // What the last trip to this diff came to (`WidgetReveal`): the row or the file that
 // shows its place, once the file is shown, its fold stands open and its current rows are

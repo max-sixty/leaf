@@ -24,8 +24,9 @@
      need the widget to describe each answer to Leaf.
    - The question leads. A recorded answer stays in place with the delivery
      status of the update that exact answer created, while it is owed. On the row of a
-     question on the page they stand at the end of its first line, in room it keeps
-     before the answer too, so an answer moves no row.
+     question on the page they stand at the end of its first line, where its place stood,
+     so a row grows only where the question reaches into their room. Rejected: keeping that
+     room before the answer, which wrapped many questions that would fit on one line.
    - Running line on agent rows: an agent line shows its running step under its name (one
      line per step, wrapping with the text). Chosen over showing name and stage alone, which hid
      the work until opened and showed only the newest running item in page status.
@@ -380,8 +381,7 @@ const workListItemView = <Msg>(
     const body = message ? asked() : prompt;
     const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
     // A question on the page is one press, which goes to it: its words, and at the line's
-    // end its place, or once answered the answer, cut to that room so the row keeps its
-    // height.
+    // end its place, or once answered the answer.
     const end = said.length ? said : item.where && drawInline(h, item.where);
     const press =
       item.onPage &&
@@ -399,8 +399,7 @@ const workListItemView = <Msg>(
               .on("click", PanelEvents.PressedShow({ key }))
               .children(
                 h.span.children(words),
-                " ",
-                h.span.class("lf-fp-work-place").children(end),
+                end && [" ", h.span.class("lf-fp-work-place").children(end)],
               ),
             {
               key: `card:${key}`,

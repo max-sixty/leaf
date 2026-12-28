@@ -1867,10 +1867,6 @@
       margin-block-start: 8px;
     }
   }
-  /* A scrollbar coming or going rewraps no question, so it changes no row's height. */
-  .lf-fp-view[data-lf-route="work-list"] {
-    scrollbar-gutter: stable;
-  }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }
@@ -2009,13 +2005,13 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
-  /* The press of a question on the page: its words, and in a room of their own that it
-     keeps while empty, its place or its answer, so neither an answer nor what the agent
-     then does about it changes how the words wrap. Its face reaches past them on each
-     side, and their first edge stays the card's. */
+  /* The press of a question on the page: its words, and at their line's end its place or
+     its answer. An empty end takes no room from the words, so an answer rewraps only a
+     question that reaches into its room. The face reaches past the words on each side, and
+     their first edge stays the card's. */
   .lf-fp-work-go {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 34%;
+    grid-template-columns: minmax(0, 1fr) fit-content(34%);
     column-gap: var(--lf-sp-2);
     align-items: baseline;
     width: calc(100% + 8px);
@@ -2026,11 +2022,6 @@
       margin: 0;
       color: var(--lf-muted);
       font: var(--lf-font-small);
-      text-align: end;
-      /* Its line, whose baseline the words stand on, before anything stands there. */
-      &:empty::before {
-        content: "\200b";
-      }
     }
   }
   /* On phone-width panels, drop the place label below the title so two 44px touch
@@ -2050,9 +2041,6 @@
     }
     .lf-fp-work-go {
       grid-template-columns: minmax(0, 1fr);
-      > .lf-fp-work-place {
-        text-align: start;
-      }
     }
   }
   .lf-fp-work-head > button {

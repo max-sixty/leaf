@@ -289,8 +289,11 @@ export const observations = ({ explorations, tasks }: Records, evidence: Evidenc
   if (explorations.length === 0) return null;
   const samples = tasks.flatMap((task) => task.samples);
   const attempts = explorations.map(
-    ({ anchor, found, run, sample: name, unscored }) => {
-      const sample = samples.findLast((other) => other.sample === name);
+    ({ anchor, found, run, sample: name, savedRun, unscored }) => {
+      const sample =
+        samples.find(
+          (other) => other.sample === name && other.runs.includes(savedRun),
+        ) ?? samples.find((other) => other.sample === name);
       const observed = (found?.observations ?? []).map((observation, index) => {
         const { impact, kind, next, steps, summary, viewport } = observation;
         const id = `${anchor}-observation-${index + 1}`;

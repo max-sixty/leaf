@@ -12,13 +12,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Array as Arr, Effect, FileSystem, Schema } from "effect";
-import { readLayerPackagesRaw } from "../../../../server/source/layer.ts";
+import { imageSize } from "image-size";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { readLayerPackagesRaw } from "../../../../server/source/layer.ts";
 import { MEDIA_TYPES } from "../../../../server/source/urls.ts";
 import { runArmLeaf } from "../../lib/arms.ts";
 import { asUserError, decodeJson, tryUser } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
-import { readImageSize } from "../../lib/image-size.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Sample } from "./eval-records.ts";
 import { digest, sampleAnchor, savedPhase, sortedBy } from "./report-data.ts";
@@ -90,11 +90,22 @@ const screenFiles = (
   return sortedBy(numbered, ({ index }) => [index]).map(({ file }) => file);
 };
 
-/** A captured image as the page serves it. An SVG states no pixel size. */
+/** A captured image as the page serves it, with pixel dimensions where stated. */
 export interface Capture {
   readonly src: string;
   readonly size: { readonly width: number; readonly height: number } | null;
 }
+
+const imageDimensions = (file: string): Capture["size"] => {
+  const bytes = fs.readFileSync(file);
+  try {
+    const { width, height } = imageSize(bytes);
+    return width > 0 && height > 0 ? { width, height } : null;
+  } catch (error) {
+    if (path.extname(file).toLowerCase() === ".svg") return null;
+    throw error;
+  }
+};
 
 const MediaSchema = Schema.Struct({
   files: Schema.Array(Schema.Struct({ source: Schema.String, path: Schema.String })),
@@ -110,8 +121,7 @@ const registerMedia = Effect.fn("evalReport.registerMedia")(function* (
     const media = yield* decodeJson(MediaSchema, added, "leaf page media");
     yield* tryUser(() => {
       for (const { path: src, source } of media.files) {
-        const drawn = path.extname(source).toLowerCase() === ".svg";
-        captures.set(source, { src, size: drawn ? null : readImageSize(source) });
+        captures.set(source, { src, size: imageDimensions(source) });
       }
     });
   }

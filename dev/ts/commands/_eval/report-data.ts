@@ -531,10 +531,12 @@ export const readExplorations = (runs: ReadonlyArray<string>) =>
   judgments(runs, "discovery").map(({ assertion, result, run }) => {
     const { metadata, output } = assertion.metadata?.judge ?? {};
     const found = output as Exploration | null | undefined;
+    const saved = result.testCase!.metadata!.saved![0]!;
     return {
       run,
       anchor: `discovery-${digest(result.id)}`,
-      sample: result.testCase!.metadata!.saved![0]!.sample!,
+      sample: saved.sample!,
+      savedRun: saved.run,
       unscored: assertion.reason || result.error || "No observation output returned.",
       found: found && {
         ...found,

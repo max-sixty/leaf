@@ -42,8 +42,7 @@ import {
 } from "./report-html.ts";
 import { type Evidence, filesIn, isImage } from "./report-io.ts";
 import { judgeEvidence } from "./report-overview.ts";
-
-const UNLIKE = "Compared samples have different saved task inputs.";
+import { UNLIKE_TASKS } from "./regrade.ts";
 
 /** The images a judge of one output left in its evidence directory. */
 export const judgeImages = ({ metadata }: AssertionResult): ReadonlyArray<string> =>
@@ -142,7 +141,7 @@ const pairSections = (
     }
     const samples = outputs.map(({ sample }) => sample);
     if (sharedComparison(samples) === undefined) {
-      return markup`<p>${title}: ${UNLIKE} The recorded judgment is retained in the raw results.</p>`;
+      return markup`<p>${title}: ${UNLIKE_TASKS} The recorded judgment is retained in the raw results.</p>`;
     }
     for (const sample of samples) compared.add(sample);
     return pairSection(
@@ -364,7 +363,7 @@ export const taskTab = (
   }
   return markup`<lf-tab id="${anchor}-view" label="${title}" group="Saved outputs">
     <section id="${anchor}"><h2>${title}</h2>
-    ${unlike && markup`<p>${UNLIKE} Each output retains its own request and viewport.</p>`}
+    ${unlike && markup`<p>${UNLIKE_TASKS} Each output retains its own request and viewport.</p>`}
     ${judged.length > 0 && markup`<p>Pairwise judgments (per pair and persona): ${outcomeTally(judged)}</p>`}
     ${tabGroup(`${anchor}-arms`, tabs)}</section></lf-tab>`;
 };

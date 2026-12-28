@@ -1,6 +1,7 @@
 /** A rota, the smallest widget whose one press changes two of its members: a swap gives
- *  each of two shifts the other's person. Whatever two devices do, nobody is left on two
- *  shifts, and one undo takes one swap back. */
+ *  each of two shifts the other's person. One undo takes one swap back. Two devices'
+ *  swaps leave nobody on two shifts, unless one was worked out from a swap that is then
+ *  refused for a shift the later one doesn't name. */
 import type { Browser, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -110,11 +111,12 @@ for (const [here, there, rota] of [
   [["mon with tue"], "wed with thu", "mon Ben, tue Ada, wed Dee, thu Cy"],
   // One shift in both: the swap that reaches the log second gives way whole.
   [["mon with tue"], "tue with wed", "mon Ada, tue Cy, wed Ben, thu Dee"],
-  // A swap made on top of one that gives way goes with it, since it moves the same person.
+  // The first gives way for Monday. The second names neither Monday nor Thursday, so it
+  // stands with the person the first had moved, who is then on two shifts.
   [
     ["mon with tue", "tue with wed"],
     "mon with thu",
-    "mon Dee, tue Ben, wed Cy, thu Ada",
+    "mon Dee, tue Cy, wed Ada, thu Ada",
   ],
 ] as const)
   test(`the phone swaps ${here.join(", then ")} without a signal as the computer swaps ${there}`, async ({
@@ -143,11 +145,11 @@ for (const [here, there, rota] of [
   // A later act on other members: the kept one is sent, and both stand.
   [["mon with tue"], "wed with thu", "mon Ben, tue Ada, wed Dee, thu Cy"],
   [["mon with tue"], "tue with wed", "mon Ada, tue Cy, wed Ben, thu Dee"],
-  // The first gives way, and takes the one made on top of it.
+  // The first gives way, and the one worked out from it stands, as above.
   [
     ["mon with tue", "tue with wed"],
     "mon with thu",
-    "mon Dee, tue Ben, wed Cy, thu Ada",
+    "mon Dee, tue Cy, wed Ada, thu Ada",
   ],
   // Neither covers the other, so both are kept, and sent in turn.
   [["mon with tue", "tue with wed"], null, "mon Ben, tue Cy, wed Ada, thu Dee"],

@@ -1354,23 +1354,12 @@ export function createSemanticApplication({
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over
     // that rewrite names only the one between — leave the ledger into `settled`. Returns
     // the dependent attempts.
-    dependents(
-      attempt: string,
-      ledger: Immutable<typeof initial>["unresolved"],
-    ): readonly string[] {
+    refuse(attempt: string) {
       const refused = entry(attempt);
       if (!refused) return [];
+      const prior = publisher.peek();
+      const ledger = prior.unresolved;
       const gone = [refused.localId];
-      // An act was made over what the page drew of each member it sets, which leaves out
-      // one the user had taken back by then.
-      const restsOn = (item: Immutable<LedgerEntry>, one: Immutable<LedgerEntry>) =>
-        item.order > one.order &&
-        !ledger.some(
-          ({ undoes, order }) => undoes === one.event.attempt && order < item.order,
-        ) &&
-        item.parts.some(({ coordinate }) =>
-          one.parts.some((part) => part.coordinate === coordinate),
-        );
       const dependents: string[] = [];
       for (let grew = true; grew;) {
         grew = false;
@@ -1378,22 +1367,13 @@ export function createSemanticApplication({
           if (
             item.event.attempt !== attempt &&
             !dependents.includes(item.event.attempt) &&
-            (gone.some((id) => namesEvent(item.event, id)) ||
-              ledger.some((one) => gone.includes(one.localId) && restsOn(item, one)))
+            gone.some((id) => namesEvent(item.event, id))
           ) {
             dependents.push(item.event.attempt);
             gone.push(item.localId);
             grew = true;
           }
       }
-      return dependents;
-    },
-    // Refuse `attempt`, and with it what goes with it.
-    refuse(attempt: string) {
-      if (!entry(attempt)) return [];
-      const prior = publisher.peek();
-      const ledger = prior.unresolved;
-      const dependents = this.dependents(attempt, ledger);
       const dropped = new Set([attempt, ...dependents]);
       const left = ledger.filter((item) => dropped.has(item.event.attempt));
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));

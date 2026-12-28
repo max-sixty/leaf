@@ -822,7 +822,7 @@ export const UndoKeys = Html.component({
 // instead (records/drafts.js, `tellUnsent`). A later act that sets every one of its
 // `places`, the parts of a widget whose state the act set, stands instead of it. One whose
 // verb is `unsent` wakes nobody, so that page sends it if its places and widget are as they
-// were (`over`), and no act it was made on top of went unsent.
+// were (`over`).
 const Unsent = Schema.Struct({
   attempt: Schema.String,
   // The attempt of the act an undo takes back.
@@ -979,7 +979,6 @@ const unsentLayer = (show                                             , post    
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
         void afterPresentation(() => {
           const read           = (atom) => registry.get(atom);
-          const unsent = new Set        ();
           const settle = async (one         , at        ) => {
             const { attempt, undoes, widget, places, words } = one;
             const held = undoes && own.events.find((event) => event.attempt === undoes);
@@ -1000,21 +999,13 @@ const unsentLayer = (show                                             , post    
             const later = [...left.slice(at + 1), ...here].some(
               (other) => other && !other.undoes && covers(other, one),
             );
-            const rests = places.some((place) => unsent.has(place));
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
-            if (
-              one.typed &&
-              one.over === overIn(read, act) &&
-              !later &&
-              !rests &&
-              !wakes
-            ) {
+            if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
               const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
               if (await post(event                  )) return;
               run(Effect.ignore(browser.set(attempt, one)));
             }
-            for (const place of undoes ? [] : places) unsent.add(place);
             const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,

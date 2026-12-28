@@ -333,6 +333,18 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
   expect(numX).toBeLessThan(unitX);
 });
 
+test("a step along a recording says where it landed", async ({ page, serve }) => {
+  await openPage(page, (await serveGallery(serve)).url);
+  const live = page.locator(".lf-live");
+  await page.getByRole("button", { name: "First capture" }).click();
+  await expect(live).toHaveText(/^Step 1 of \d+\. .+ · [\d.]+ s\s*$/);
+  await page.getByRole("button", { name: "Next capture" }).click();
+  await expect(live).toHaveText(/^Step 2 of \d+\. .+ · [\d.]+ s\s*$/);
+  await page.getByRole("group", { name: "Recording timeline" }).focus();
+  await page.keyboard.press("End");
+  await expect(live).toHaveText(/^Step (\d+) of \1\. .+ · [\d.]+ s\s*$/);
+});
+
 test("the key list says a recording's keys, as its buttons do, and its parts don't", async ({
   page,
   serve,

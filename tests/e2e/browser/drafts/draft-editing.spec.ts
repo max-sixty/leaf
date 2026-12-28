@@ -3226,27 +3226,43 @@ test("letters taken back stand over what the save they were begun from replaced"
   expect((await leftOut(served)).at(-1)).toEqual([]);
 });
 
-test("undoing a save under a closed letter's unsent edit offers its words", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(emailPage("Open Monday."));
-  await openPage(page, served.baseUrl);
-  const editor = page.locator("#email leaf-text");
-  await writeField(await openEdit(page, "email"), "Open Tuesday.");
-  await saveLetter(page);
-  await writeField(await openEdit(page, "email"), "Open Friday.");
-  await page.reload();
-  await waitUntilReady(page);
-  await expectVal(editor, "Open Friday.");
-  await page.locator("#email leaf-text").press("Escape");
-  await expect(editor).toHaveCount(0);
-  await undo(page);
-  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
-  await expect(fieldPress(page).locator(".lf-compose-press-word")).toHaveText(
-    "Resume writing",
-  );
-});
+for (const devices of ["one device", "two devices"] as const)
+  test(`Resume writing never joins a letter taken back to an unsent one (${devices})`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(emailPage("Open Monday."));
+    await openPage(page, served.baseUrl);
+    const writer =
+      devices === "one device"
+        ? page
+        : await openPage(await browser.newPage(), served.baseUrl);
+    const editor = page.locator("#email leaf-text");
+    const letter = page.locator("#email .lf-draft-body");
+    await writeField(await openEdit(page, "email"), "Open Tuesday.");
+    await saveLetter(page);
+    await expect(writer.locator("#email .lf-draft-body")).toHaveText("Open Tuesday.");
+    await writeField(await openEdit(writer, "email"), "Open Friday.");
+    await heardDraft(page, "widget:edit:email", "Open Friday.");
+    if (writer === page) {
+      await page.reload();
+      await waitUntilReady(page);
+      await editor.press("Escape");
+    }
+    await expect(editor).toHaveCount(0);
+    await undo(page);
+    await expect(letter).toHaveText("Open Monday.");
+    await expectPanelSays(page, "Undone: Edited the draft");
+    await expect(fieldPress(page)).toHaveCount(0);
+
+    await press(page, "g", "i");
+    await expectVal(editor, "Open Friday.");
+    await saveLetter(page);
+    await expect(letter).toHaveText("Open Friday.");
+    await press(page, "g", "i");
+    await expectVal(editor, "Open Tuesday.");
+  });
 
 test("typing in Edit leaves the words an undo took back to Resume writing", async ({
   page,

@@ -201,8 +201,11 @@ export function createWritingResume({
     const undone = loadDraft(ctx);
     const box = undoneFrom(ctx);
     if (undone && box) {
-      giveBackWords(box, undone.text, undone.payload);
-      clearDraft(ctx);
+      // Unsent words in the box come first, alone, and these go on waiting.
+      if (!loadDraft(box)?.text) {
+        giveBackWords(box, undone.text, undone.payload);
+        clearDraft(ctx);
+      }
       return resumeDraft(box, route);
     }
     const selection = route.caret ?? savedWritingSelection(ctx) ?? atEnd(ctx);

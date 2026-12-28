@@ -229,6 +229,7 @@ import {
   threadDraft,
   undoneDraft,
   undoneDrafts,
+  undoneFrom,
   widgetDraft,
 } from "./drafts.js";
 import {
@@ -1084,9 +1085,14 @@ export function createUndo({
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given.some(Boolean)) settleSent(event.attempt);
     const next = resumeWritingPlace()?.context;
+    // Words that wait behind an unsent edit aren't what Resume writing opens.
+    const behind = next && undoneFrom(next) && given[0]?.text;
     const resumes = boxes.some(
       (box, i) =>
-        box === next && given[i]?.attempt !== held[i]?.attempt && !shownIn(box),
+        box === next &&
+        given[i]?.attempt !== held[i]?.attempt &&
+        !behind &&
+        !shownIn(box),
     );
     const notice = (words        ) =>
       notify(inlineWords(words), {

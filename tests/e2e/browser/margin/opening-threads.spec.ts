@@ -1616,6 +1616,8 @@ for (const [move, source, block, from, key, to] of [
       await expect(markerFor(page, block)).toBeVisible();
       const card = page.locator(".lf-margin-preview .lf-page-thread");
       await page.locator(from).click();
+      // Safari on a Mac gives a pressed radio button no focus.
+      await page.locator(from).focus();
       await expect(card).toHaveCount(0);
       await page.keyboard.press(key);
       if (to) await expect(page.locator(to)).toBeFocused();

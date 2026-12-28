@@ -606,6 +606,15 @@ describe("agents/thread: capture & quoting", () => {
         (yield* pTitled.comment("x", { quote: "risk: low Backfill first" }))[0].anchor
           ?.element,
       ).toBe("backfill-first");
+      const [acrossOptions] = yield* pTitled.comment("x", {
+        quote: "Ship dark. effort: med",
+      });
+      expect(acrossOptions.anchor).toEqual({
+        element: "plan-choice",
+        quote: "Ship dark. effort: med",
+        prefix: "low risk: med Flag first",
+        suffix: "risk: low Backfill first",
+      });
       expect(yield* pTitled.unplaced("Backfill cutover plan")).toBe(0);
 
       const pPopover = yield* makeTestPage({

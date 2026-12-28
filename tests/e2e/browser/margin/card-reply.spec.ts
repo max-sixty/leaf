@@ -2126,6 +2126,27 @@ test("card scrollbar room matches fitting vs scrolling transcripts without oscil
         expect(reading.under).toBeLessThanOrEqual(0);
       });
 
+      await test.step("a fold opened in a message's list leaves its controls where they stood", async () => {
+        const transcript = await openTranscript([
+          LONG_THREAD_ROOT,
+          {
+            ...LONG_THREAD[1]!,
+            text: `${"The measure of the card. ".repeat(30)}\n\n- <details><summary>The log</summary>\n\n  ${"A line of the log.\n\n  ".repeat(60)}</details>`,
+          },
+        ]);
+        const end = () =>
+          transcript
+            .locator(".lf-msg-controls")
+            .last()
+            .evaluate((node) => node.getBoundingClientRect().right);
+        const stood = await end();
+        await transcript.locator("summary").click();
+        await expect
+          .poll(async () => (await readClearance(transcript)).scrolls)
+          .toBe(true);
+        expectNear(await end(), stood, 0.5);
+      });
+
       await test.step("a scrolling card gives its scrollbar room without flipping", async () => {
         const transcript = await openTranscript(LONG_THREAD);
         const reading = await readClearance(transcript);

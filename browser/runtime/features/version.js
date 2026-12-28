@@ -157,7 +157,10 @@ import {
   paintedSource,
 } from "./version-comparison.js";
 
-import { createVersionContinuity } from "./version-continuity.js";
+import {
+  createVersionContinuity,
+
+} from "./version-continuity.js";
 
 
 
@@ -827,8 +830,6 @@ export const revisionWaits = Atom.make((get) => {
 
 
 
-
-
 /** Version travel and live revisions for as long as the document's root stands: each
  *  state's admission of a newer revision (`prepareActivation`), which state application
  *  commits (host/state-application.js); the reads a revision kept out asks for as its
@@ -847,9 +848,10 @@ export class Versions extends Context.Service                           ()(
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;
-        const continuity = createVersionContinuity({
+        const continuity = yield* createVersionContinuity({
           serverClient,
           edited,
+          get: (atom) => registry.get(atom),
           signal: yield* Effect.abortSignal,
         });
         yield* tellComparison({

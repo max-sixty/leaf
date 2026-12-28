@@ -74,7 +74,7 @@ const enclosingElement = (
 
 /**
  * Non-overlapping spans of collapsed `quote` inside `passages.text[lo..hi]`
- * that do not cross a fence.
+ * that do not cross a wall.
  */
 const occurrences = (
   passages: Passages,
@@ -89,14 +89,8 @@ const occurrences = (
   let at = slice.indexOf(wanted, lo);
   while (at !== -1) {
     const end = at + wanted.length;
-    let crossedFence = false;
-    for (const fence of passages.fences) {
-      if (at < fence && fence < end) {
-        crossedFence = true;
-        break;
-      }
-    }
-    if (!crossedFence) found.push({ start: at, end });
+    if (![...passages.walls].some((wall) => at < wall && wall < end))
+      found.push({ start: at, end });
     at = slice.indexOf(wanted, end);
   }
   return found;

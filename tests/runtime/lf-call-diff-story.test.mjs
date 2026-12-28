@@ -113,8 +113,8 @@ test("a location's press travels to its line in the linked diff, taking focus th
           to: {
             reference: "for",
             datum: key,
-            success: "Opened app.py:2 in the exact patch",
-            missing: "app.py:2 is not present in the exact patch",
+            success: "Opened app.py:2.",
+            missing: "app.py:2 is not in the patch.",
             focus: true,
           },
         }),

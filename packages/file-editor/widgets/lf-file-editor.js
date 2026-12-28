@@ -350,9 +350,7 @@ export const KeepWords = Command.make(
       const kept = keptIn(id, binding);
       for (const document of [HERE, ...from]) delete kept[document];
       if (words) kept[HERE] = words;
-      const { save, clear } = draft(id, "file", binding);
-      if (Object.keys(kept).length) save("", kept);
-      else clear();
+      draft(id, "file", binding).save("", kept);
       return Component.noop;
     }),
 );

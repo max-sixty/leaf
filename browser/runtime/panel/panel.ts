@@ -361,7 +361,6 @@ import type {
   ShowElement,
 } from "../records/thread/destination.js";
 import type { PageModesService } from "../dom/page-modes.js";
-import type { createReadTracking } from "../records/thread/read.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {
@@ -390,7 +389,6 @@ export type PanelOptions = {
   threadActions: ReturnType<typeof createThreadActions>;
   goTo: Context.Service.Shape<typeof PageNavigation>["goTo"];
   withdraw: ReturnType<typeof createUndo>["withdraw"];
-  read: Pick<ReturnType<typeof createReadTracking>, "firstUnread">;
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
   threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
@@ -448,7 +446,6 @@ function panelCore({
   comment,
   modes,
   threadActions,
-  read: { firstUnread },
   goTo,
   withdraw,
   threadOpening,
@@ -466,7 +463,6 @@ function panelCore({
     threadOpening,
     showElement,
     moveThread,
-    firstUnread,
   });
   const workLists = createWorkLists({
     commentOn: comment.commentOn,

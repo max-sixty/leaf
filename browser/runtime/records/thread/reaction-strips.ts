@@ -39,11 +39,11 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
-import type { createThreadActions } from "./actions.js";
 import type { MessageReading } from "./messages.js";
+import type { ThreadActs } from "./actions.js";
 
 export type ReactionCommands = {
-  actions: Pick<ReturnType<typeof createThreadActions>, "setReaction">;
+  actions: Pick<ThreadActs, "setReaction">;
   // What the thread `thread` names holds back, shown once a reaction is pressed
   // (thread-card.ts).
   pressed?: (thread: string) => void;

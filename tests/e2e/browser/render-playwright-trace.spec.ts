@@ -333,6 +333,27 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
   expect(numX).toBeLessThan(unitX);
 });
 
+test("the key list says a recording's keys, as its buttons do, and its parts don't", async ({
+  page,
+  serve,
+}) => {
+  const { served } = await tracePage(serve, trace("journey"), {
+    sources: { recording: recorded() },
+  });
+  await openPage(page, served.url);
+  const timeline = timelineOf(page.locator("#journey"));
+  await expect(timeline).toHaveAccessibleDescription("");
+  await expect(
+    page.getByRole("group", { name: "Captured image", exact: true }),
+  ).toBeVisible();
+  await timeline.focus();
+  await page.keyboard.press("?");
+  const listed = (name: string) =>
+    page.locator(`.lf-command-reference [data-lf-command="trace.${name}"]`);
+  await expect(listed("previous")).toContainText("Previous capture");
+  await expect(listed("next")).toContainText("Next capture");
+});
+
 test("trace tree remembers each checkpoint's scroll and keeps a browser-opened match", async ({
   browser,
   serve,
@@ -664,6 +685,9 @@ test("trace initial moment uses capture order and skips unavailable targets", as
   );
   await switchRadio(widget, "Stream 1");
   await expect(loc(widget, "position")).toHaveText("No recorded points");
+  await expect(loc(widget, "metadata").locator("> .lf-trace-note")).toHaveText(
+    "Each stream has its own clock",
+  );
   await expect(timelineOf(widget)).toHaveCount(0);
   await switchRadio(widget, "Stream 2");
   await expect(momentRow(widget, "Review begins")).toHaveAttribute(

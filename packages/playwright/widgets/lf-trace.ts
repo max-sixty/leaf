@@ -859,8 +859,8 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
   return {
     bar,
     steps: [
-      keyed("previous", "ArrowLeft", "previous timeline point", back),
-      keyed("next", "ArrowRight", "next timeline point", on),
+      keyed("previous", "ArrowLeft", "previous capture", back),
+      keyed("next", "ArrowRight", "next capture", on),
     ],
     onTimeline: [
       keyed("zoom-in", "=", "zoom the timeline in", zoomIn),
@@ -901,9 +901,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
       ...(displayed && {
         tabindex: "0",
         role: "group",
-        "aria-label": quoted
-          ? "Captured image"
-          : "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
+        "aria-label": "Captured image",
       }),
     });
   const canvas =
@@ -1064,13 +1062,10 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
             ),
           h.lazy(TreeRows, saved, model.treeOpen, origin, reading),
         ),
-      h.p
-        .class("lf-trace-note")
-        .children(
-          point
-            ? `Step ${position + 1} of ${scope.points.length}`
-            : "Nothing recorded.",
-        ),
+      point &&
+        h.p
+          .class("lf-trace-note")
+          .children(`Step ${position + 1} of ${scope.points.length}`),
       call &&
         phase && [
           h.p
@@ -1136,9 +1131,6 @@ function drawRecording(drawing: Drawing) {
                   tabindex: quoted ? "-1" : "0",
                   role: "group",
                   "aria-label": "Recording timeline",
-                  "aria-description": quoted
-                    ? undefined
-                    : "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
                 }),
           )
         : null,

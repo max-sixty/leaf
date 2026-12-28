@@ -1752,12 +1752,14 @@ test("a request about a row leaves the list where the user pressed", async ({
     agent: null,
     sessions: Array.from({ length: 30 }, (_, n) => running(`chat-${n}`, `Survey ${n}`)),
   });
-  await listPages(
-    page,
-    Array.from({ length: 30 }, (_, n) =>
+  const perches = { session: "perches", name: "Perches" };
+  await listPages(page, [
+    listed("d".repeat(32), "Gate perch", perches),
+    listed("e".repeat(32), "Hedge perch", perches),
+    ...Array.from({ length: 30 }, (_, n) =>
       listed(n.toString(16).padStart(32, "0"), `Feeder ${String(n).padStart(2, "0")}`),
     ),
-  );
+  ]);
   await openPage(page, served.url);
 
   const filter = page.getByRole("searchbox", { name: "Filter pages" });
@@ -1765,16 +1767,18 @@ test("a request about a row leaves the list where the user pressed", async ({
   const rows = page.locator("lf-fleet .lf-fleet-row-shell:not(.lf-fleet-request)");
   const requests = page.locator("lf-fleet .lf-fleet-request");
 
+  // The row pressed and every row under it.
+  const tops = async () => (await boxes(rows)).map(({ top }) => Math.round(top));
   const holdsStill = async (
     entry: Locator,
     press: () => Promise<void>,
     what: string,
     says: string,
   ) => {
-    const before = (await entry.boundingBox())!.y;
+    const before = await tops();
     await sending(page, what, press);
     await expect(entry).toContainText(says);
-    expect(Math.abs((await entry.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+    expect(await tops()).toEqual(before);
     await expect(filter).toHaveValue("e");
   };
 
@@ -1783,6 +1787,12 @@ test("a request about a row leaves the list where the user pressed", async ({
     name: "End session",
   });
   await holdsStill(feeder, () => end.click(), "the end request", "End requested");
+
+  const perch = rows.filter({ hasText: "Gate perch" });
+  const close = (await openRowMenu(page, perch, "Gate perch")).getByRole("button", {
+    name: "Close page",
+  });
+  await holdsStill(perch, () => close.click(), "the close request", "Close requested");
 
   const survey = rows.filter({ hasText: "Survey 20" });
   await survey.scrollIntoViewIfNeeded();
@@ -1799,7 +1809,7 @@ test("a request about a row leaves the list where the user pressed", async ({
   // Press into the framed page to leave the sidebar while keeping the filter (unlike
   // `leaveSidebar`, whose Escape would clear the filter first).
   await page.mouse.click(900, 400);
-  await expect(requests).toHaveCount(2);
+  await expect(requests).toHaveCount(3);
 });
 
 test("a ring turns on a working session whose counts look like any other", async ({

@@ -946,14 +946,26 @@ const lineCounts = (h                      , added        , removed        ) => 
 
 /** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
  *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
- *  A page's row beneath its session's draws no mark, and a second line only to say what
- *  the user asked of the page. */
-function rowLines(h                      , row          ) {
+ *  A page's row beneath its session's (`beneath`) draws no mark and is one line, whose
+ *  subtitle, what the user asked of the page, stands after its title. How many lines a
+ *  row has goes by its place alone, so nothing a row comes to say moves the rows under
+ *  it. */
+function rowLines(h                      , row          , beneath = false) {
   const { mark, title, unread = 0, counters = [], subtitle, ts, changes = [] } = row;
   const age = liveAge(h, ts);
   const open = changes.filter(({ landed }) => !landed);
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
+  const words =
+    subtitle &&
+    h.span
+      .class("lf-fleet-sub-text")
+      .attr(
+        "data-lf-voice",
+        subtitle.voice === "interface" ? undefined : subtitle.voice,
+      )
+      .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
+      .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
   return [
     h.div.class("lf-fleet-row-main").children(
       mark === null
@@ -963,6 +975,7 @@ function rowLines(h                      , row          ) {
             .attr("data-lf-mark-kind", mark)
             .attr("aria-hidden", "true"),
       h.span.class("lf-fleet-row-title").children(title),
+      beneath ? words : null,
       unread > 0
         ? h.span
             .key("unread")
@@ -978,26 +991,16 @@ function rowLines(h                      , row          ) {
           .children(counter.text),
       ),
     ),
-    subtitle === null
+    beneath
       ? null
       : h.div
           .class("lf-fleet-row-sub")
           .attr("data-lf-unmarked", mark === null ? "" : undefined)
           .children(
-            h.span
-              .class("lf-fleet-sub-text")
-              .attr(
-                "data-lf-voice",
-                subtitle.voice === "interface" ? undefined : subtitle.voice,
-              )
-              .attr(
-                "data-lf-tone",
-                subtitle.tone === "default" ? undefined : subtitle.tone,
-              )
-              .children(subtitle.text, subtitle.dated && age ? [" ", age] : null),
+            words,
             added > 0 || removed > 0
               ? h.span.class("lf-fleet-sub-end").children(lineCounts(h, added, removed))
-              : subtitle.dated
+              : subtitle?.dated
                 ? null
                 : age?.attr("class", "lf-fleet-sub-end"),
           ),
@@ -1235,13 +1238,13 @@ function drawRow(
 ) {
   const { lines, place, unparks, press, meta, lead, ts = null, items, acts } = row;
   const { title, changes = [] } = lines;
+  const drawn = rowLines(h, lines, place === "beneath");
   const active = Boolean(press?.own) && selectedKey === key;
   const popoverOpen = popoverKey === key;
   const popId = h.id("pop", key);
   const label = `Details and actions for ${title}`;
   const face = () => {
-    if (!press)
-      return h.div.class("lf-fleet-row lf-fleet-unpaged").children(rowLines(h, lines));
+    if (!press) return h.div.class("lf-fleet-row lf-fleet-unpaged").children(drawn);
     const { page, attention, held, own, says } = press;
     const age = liveAge(h, ts);
     const button = rowPress(
@@ -1249,7 +1252,7 @@ function drawRow(
       key,
       attention,
       FleetMessage.SelectPage({ pageKey: page.page_key, target: null, thread: null }),
-      rowLines(h, lines),
+      drawn,
       exhibit,
     )
       .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)

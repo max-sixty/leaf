@@ -195,7 +195,7 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
     file === "browser/runtime/lib/syntax-languages.js" ||
     (/\.(js|py)$/.test(file) &&
       existsSync(path.join(repoRoot, file.replace(/\.(js|py)$/, ".ts"))));
-  // The in-page callers a test imports stay searchable (.rgignore).
+  // The in-page callers `leaf_dev` imports stay searchable (.rgignore).
   const isHidden = (file) => isGenerated(file) && !file.endsWith(".py");
 
   const attrLines = execFileSync(

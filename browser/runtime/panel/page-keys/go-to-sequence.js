@@ -28,7 +28,7 @@ import { Margin } from "../../annotations/overlay.js";
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 
-import { letGo } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";

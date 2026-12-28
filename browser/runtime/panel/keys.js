@@ -38,7 +38,7 @@ import { getService } from "../base/document-context.js";
 import {                readAtom } from "../base/state-atom.js";
 import {               landingNode } from "../dom/arrival-plan.js";
 import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
-import { letGo } from "../dom/focus-layers.js";
+import { letGo } from "../readings/let-go.js";
 import { focusElement, typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { GO_TO_OPEN,                            } from "../dom/keyboard/key-reading.js";

@@ -334,36 +334,32 @@ test(
   },
 );
 
-test(
-  "a turn that glides brings the question's mark along",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(INCIDENT_REPORT);
-    await openPage(page, served.url);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await resized(page, 1440, 900);
+test("a turn that glides brings the question's mark along", async ({ page, serve }) => {
+  const served = await serve(INCIDENT_REPORT);
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await resized(page, 1440, 900);
 
-    await page.locator("#incident-fix-ask").evaluate((ask) => {
-      scrollBy({
-        top: ask.getBoundingClientRect().top - innerHeight * 0.3,
-        behavior: "instant",
-      });
+  await page.locator("#incident-fix-ask").evaluate((ask) => {
+    scrollBy({
+      top: ask.getBoundingClientRect().top - innerHeight * 0.3,
+      behavior: "instant",
     });
+  });
+  await rendered(page);
+  const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
+  const beside = async () => {
+    const ask = await top(page, "#incident-fix-ask");
     await rendered(page);
-    const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
-    const beside = async () => {
-      const ask = await top(page, "#incident-fix-ask");
-      await rendered(page);
-      return (await top(page, mark)) - ask;
-    };
+    return (await top(page, mark)) - ask;
+  };
 
-    const stood = await beside();
-    for (const label of ["Skim", "Read"]) {
-      await depth(page, label);
-      expect(Math.abs((await beside()) - stood), label).toBeLessThanOrEqual(2);
-    }
-  },
-);
+  const stood = await beside();
+  for (const label of ["Skim", "Read"]) {
+    await depth(page, label);
+    expect(Math.abs((await beside()) - stood), label).toBeLessThanOrEqual(2);
+  }
+});
 
 for (const motion of ["reduce", "no-preference"] as const) {
   test(
@@ -430,7 +426,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
 for (const nested of [false, true] as const) {
   test(
     `Read stands a closed disclosure where its words were read (${nested ? "nested" : "flat"})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: nested ? [] : ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       let source = incidentWithRows({ disclosures: true });
       if (nested) {

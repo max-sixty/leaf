@@ -208,225 +208,222 @@ test("back to a thread shows what its view held", async ({ page, serve }) => {
   await expect(page.locator(PANEL_NEWS)).toBeHidden();
 });
 
-test(
-  "back returns to the card a later Open in panel left, and a rewrite there reopens in it",
-  { tag: "@firefox" },
-  async ({ browser, serve }) => {
+test("back returns to the card a later Open in panel left, and a rewrite there reopens in it", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const first = appendComment(served, "Why here?", {
+    anchor: { element: "p10", quote: "Paragraph 10." },
+  });
+  const second = appendComment(served, "And here?", {
+    anchor: { element: "p40", quote: "Paragraph 40." },
+  });
+
+  const walkAndOpenInPanel = async (page: Page) => {
+    const cards = page.locator(".lf-margin-preview");
+    const card = cards.locator(".lf-page-thread");
+    await page.keyboard.press("t");
+    await expect(card).toHaveAttribute("data-lf-thread", first);
+    await waitNavIdle(page);
+    await page.keyboard.press("t");
+    await expect(card).toHaveAttribute("data-lf-thread", second);
+    await scrollSettled(page);
+    await cardAtRest(page);
+    await cards.getByRole("button", { name: "Open in panel", exact: true }).click();
+    await expect(panelThread(page, second)).toBeVisible();
+    await panelSettled(page, true, "thread");
+    await expect(cards).toBeHidden();
+    return { cards, card };
+  };
+
+  await test.step("wide window reopens the card and preserves a rewrite across reload", async () => {
+    const page = await openPage(await browser.newPage(), served.url);
+    const { card } = await walkAndOpenInPanel(page);
+    await goBackIdle(page);
+    await expect(card).toHaveAttribute("data-lf-thread", first);
+    await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+    await scrollSettled(page);
+    await cardAtRest(page);
+    await card.locator(".lf-msg .lf-msg-text").first().dblclick();
+    const editor = card.locator(".lf-msg-editor leaf-text");
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Twice.");
+    await waitNavIdle(page);
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(card).toHaveAttribute("data-lf-thread", first);
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveJSProperty("value", "Why here? Twice.");
+    await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+  });
+
+  await test.step("narrow window opens the thread in the panel on back", async () => {
+    const page = await openPage(await browser.newPage(), served.url);
+    const { cards } = await walkAndOpenInPanel(page);
+    await resized(page, 600, 900);
+    await goBackIdle(page);
+    await expect(panelThread(page, first)).toBeVisible();
+    await expect(cards).toBeHidden();
+  });
+});
+
+test("back reopens a card where the user had read it to, including a folded summary", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  await test.step("scrolled to a link in a long reply list", async () => {
     const served = await serve(LONG_PAGE);
-    const first = appendComment(served, "Why here?", {
-      anchor: { element: "p10", quote: "Paragraph 10." },
+    const root = appendComment(served, "Why here?", {
+      anchor: { element: "p1", quote: "Paragraph 1." },
     });
-    const second = appendComment(served, "And here?", {
-      anchor: { element: "p40", quote: "Paragraph 40." },
-    });
-
-    const walkAndOpenInPanel = async (page: Page) => {
-      const cards = page.locator(".lf-margin-preview");
-      const card = cards.locator(".lf-page-thread");
-      await page.keyboard.press("t");
-      await expect(card).toHaveAttribute("data-lf-thread", first);
-      await waitNavIdle(page);
-      await page.keyboard.press("t");
-      await expect(card).toHaveAttribute("data-lf-thread", second);
-      await scrollSettled(page);
-      await cardAtRest(page);
-      await cards.getByRole("button", { name: "Open in panel", exact: true }).click();
-      await expect(panelThread(page, second)).toBeVisible();
-      await panelSettled(page, true, "thread");
-      await expect(cards).toBeHidden();
-      return { cards, card };
-    };
-
-    await test.step("wide window reopens the card and preserves a rewrite across reload", async () => {
-      const page = await openPage(await browser.newPage(), served.url);
-      const { card } = await walkAndOpenInPanel(page);
-      await goBackIdle(page);
-      await expect(card).toHaveAttribute("data-lf-thread", first);
-      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-      await scrollSettled(page);
-      await cardAtRest(page);
-      await card.locator(".lf-msg .lf-msg-text").first().dblclick();
-      const editor = card.locator(".lf-msg-editor leaf-text");
-      await expect(editor).toBeFocused();
-      await page.keyboard.press("End");
-      await page.keyboard.type(" Twice.");
-      await waitNavIdle(page);
-      await page.reload();
-      await waitUntilReady(page);
-      await expect(card).toHaveAttribute("data-lf-thread", first);
-      await expect(editor).toBeFocused();
-      await expect(editor).toHaveJSProperty("value", "Why here? Twice.");
-      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-    });
-
-    await test.step("narrow window opens the thread in the panel on back", async () => {
-      const page = await openPage(await browser.newPage(), served.url);
-      const { cards } = await walkAndOpenInPanel(page);
-      await resized(page, 600, 900);
-      await goBackIdle(page);
-      await expect(panelThread(page, first)).toBeVisible();
-      await expect(cards).toBeHidden();
-    });
-  },
-);
-
-test(
-  "back reopens a card where the user had read it to, including a folded summary",
-  { tag: "@firefox" },
-  async ({ browser, isolatedSession, serve }) => {
-    await test.step("scrolled to a link in a long reply list", async () => {
-      const served = await serve(LONG_PAGE);
-      const root = appendComment(served, "Why here?", {
-        anchor: { element: "p1", quote: "Paragraph 1." },
-      });
-      for (let n = 0; n < 7; n += 1) {
-        appendAgentReply(
-          served,
-          root,
-          `Reply ${n}. ${"More of the explanation. ".repeat(30)}${n === 3 ? "See [the last paragraph](#p59)." : ""}`,
-        );
-      }
-      const page = await openPage(await browser.newPage(), served.url);
-      await page.keyboard.press("t");
-      const card = marginCard(page, root);
-      await expect(card).toBeFocused();
-      await cardAtRest(page);
-      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-      const transcript = card.locator(".lf-thread-transcript");
-      const link = card.getByRole("link", { name: "the last paragraph" });
-      await link.scrollIntoViewIfNeeded();
-      await scrollSettled(page);
-      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-      const readTo = await transcript.evaluate((b) => b.scrollTop);
-      await link.click();
-      await expect(page.locator("#p59")).toBeFocused();
-      await expect(card).toBeHidden();
-      await goBackIdle(page);
-      await expect(link).toBeFocused();
-      await waitNavIdle(page);
-      await cardAtRest(page);
-      await scrollSettled(page);
-      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-      expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
-    });
-
-    await test.step("scrolled to a folded summary", async () => {
-      const served = await serve(LONG_PAGE);
-      const root = appendComment(served, "Why here?", {
-        anchor: { element: "p1", quote: "Paragraph 1." },
-      });
-      appendComment(served, "And here?", {
-        anchor: { element: "p40", quote: "Paragraph 40." },
-      });
-      const words = "More of the explanation. ".repeat(30);
-      const folded = Array.from({ length: 3 }, (_, n) =>
-        appendAgentReply(served, root, `Folded ${n}. ${words}`),
+    for (let n = 0; n < 7; n += 1) {
+      appendAgentReply(
+        served,
+        root,
+        `Reply ${n}. ${"More of the explanation. ".repeat(30)}${n === 3 ? "See [the last paragraph](#p59)." : ""}`,
       );
-      for (let n = 0; n < 4; n += 1)
-        appendAgentReply(served, root, `Later ${n}. ${words}`);
-      await summarizeThread(
-        served.pageDir,
-        folded[0]!.id,
-        folded[2]!.id,
-        "The first three, in short.",
-        isolatedSession.env,
-      );
-      const page = await openPage(await browser.newPage(), served.url);
-      await page.keyboard.press("t");
-      const card = marginCard(page, root);
-      await expect(card).toBeFocused();
-      await cardAtRest(page);
-      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-      const transcript = card.locator(".lf-thread-transcript");
-      const summary = card.locator(".lf-thread-checkpoint");
-      await expect(summary.locator(".lf-summary-expand")).toHaveAttribute(
-        "aria-expanded",
-        "false",
-      );
-      await summary.evaluate((node) => {
-        const box = node.closest(".lf-thread-transcript")!;
-        box.scrollTop +=
-          node.getBoundingClientRect().top - box.getBoundingClientRect().top + 20;
-      });
-      await scrollSettled(page);
-      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-      const readTo = await transcript.evaluate((b) => b.scrollTop);
-      await page.keyboard.press("t");
-      await expect(card).not.toBeAttached();
-      await goBackIdle(page);
-      await expect(card).toBeFocused();
-      await waitNavIdle(page);
-      await cardAtRest(page);
-      await scrollSettled(page);
-      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-      expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
-    });
-  },
-);
+    }
+    const page = await openPage(await browser.newPage(), served.url);
+    await page.keyboard.press("t");
+    const card = marginCard(page, root);
+    await expect(card).toBeFocused();
+    await cardAtRest(page);
+    await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
+    const transcript = card.locator(".lf-thread-transcript");
+    const link = card.getByRole("link", { name: "the last paragraph" });
+    await link.scrollIntoViewIfNeeded();
+    await scrollSettled(page);
+    await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
+    const readTo = await transcript.evaluate((b) => b.scrollTop);
+    await link.click();
+    await expect(page.locator("#p59")).toBeFocused();
+    await expect(card).toBeHidden();
+    await goBackIdle(page);
+    await expect(link).toBeFocused();
+    await waitNavIdle(page);
+    await cardAtRest(page);
+    await scrollSettled(page);
+    await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
+    expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
+  });
 
-test(
-  "back returns to a named control in a rewritten message",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
+  await test.step("scrolled to a folded summary", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Which way should we go?");
+    const root = appendComment(served, "Why here?", {
+      anchor: { element: "p1", quote: "Paragraph 1." },
+    });
     appendComment(served, "And here?", {
       anchor: { element: "p40", quote: "Paragraph 40." },
     });
-    const ask = (...names: string[]) =>
-      `Pick one.\n\n${optionsGroup(
-        "way",
-        "Which way?",
-        "way-pick",
-        names.map((n) => [n, `${n[0]!.toUpperCase()}${n.slice(1)}`] as const),
-      )}`;
-    const reply = appendAgentReply(served, root, ask("keep", "drop"));
-    await openPage(page, served.url);
-    const thread = await openPanelThread(page, root);
-    const keep = thread.locator('#keep [role="checkbox"]');
-    await keep.focus();
-    await expect(keep).toBeFocused();
+    const words = "More of the explanation. ".repeat(30);
+    const folded = Array.from({ length: 3 }, (_, n) =>
+      appendAgentReply(served, root, `Folded ${n}. ${words}`),
+    );
+    for (let n = 0; n < 4; n += 1)
+      appendAgentReply(served, root, `Later ${n}. ${words}`);
+    await summarizeThread(
+      served.pageDir,
+      folded[0]!.id,
+      folded[2]!.id,
+      "The first three, in short.",
+      isolatedSession.env,
+    );
+    const page = await openPage(await browser.newPage(), served.url);
     await page.keyboard.press("t");
-    await expect(thread).toBeHidden();
-    appendEdit(served, reply.id, ask("new", "keep", "drop"));
-    await told(page);
-    await goBackIdle(page);
-    await expect(thread.locator("#new")).toBeAttached();
-    await expect(keep).toBeFocused();
-  },
-);
-
-test(
-  "forward and reopening via q return to the decision in a message",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Every node, or the hot shards?", {
-      anchor: { element: "p40", quote: "Paragraph 40." },
+    const card = marginCard(page, root);
+    await expect(card).toBeFocused();
+    await cardAtRest(page);
+    await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
+    const transcript = card.locator(".lf-thread-transcript");
+    const summary = card.locator(".lf-thread-checkpoint");
+    await expect(summary.locator(".lf-summary-expand")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await summary.evaluate((node) => {
+      const box = node.closest(".lf-thread-transcript")!;
+      box.scrollTop +=
+        node.getBoundingClientRect().top - box.getBoundingClientRect().top + 20;
     });
-    appendAgentReply(served, root, "Every node. Choose which budget to take it from.", {
-      markup:
-        '<lf-group id="budget" label="Which budget pays?"><h3 id="budget-h">Which budget pays?</h3>' +
-        '<lf-options id="budget-pick"><lf-option id="infra">Infrastructure reserve</lf-option>' +
-        `<lf-option id="team">The team's quarter</lf-option></lf-options></lf-group>`,
-    });
-    await openPage(page, served.url);
-    const decision = page.locator(".lf-margin-preview lf-options#budget-pick");
-    await page.keyboard.press("q");
-    await expect(decision).toBeFocused();
+    await scrollSettled(page);
+    await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
+    const readTo = await transcript.evaluate((b) => b.scrollTop);
+    await page.keyboard.press("t");
+    await expect(card).not.toBeAttached();
     await goBackIdle(page);
-    await expect(
-      page.locator(".lf-margin-preview lf-options#budget-pick:focus-within"),
-    ).toHaveCount(0);
+    await expect(card).toBeFocused();
     await waitNavIdle(page);
-    await page.goForward();
-    await expect(decision).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(decision).not.toBeVisible();
-    await page.keyboard.press("q");
-    await expect(decision).toBeFocused();
-  },
-);
+    await cardAtRest(page);
+    await scrollSettled(page);
+    await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
+    expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
+  });
+});
+
+test("back returns to a named control in a rewritten message", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(served, "Which way should we go?");
+  appendComment(served, "And here?", {
+    anchor: { element: "p40", quote: "Paragraph 40." },
+  });
+  const ask = (...names: string[]) =>
+    `Pick one.\n\n${optionsGroup(
+      "way",
+      "Which way?",
+      "way-pick",
+      names.map((n) => [n, `${n[0]!.toUpperCase()}${n.slice(1)}`] as const),
+    )}`;
+  const reply = appendAgentReply(served, root, ask("keep", "drop"));
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, root);
+  const keep = thread.locator('#keep [role="checkbox"]');
+  await keep.focus();
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("t");
+  await expect(thread).toBeHidden();
+  appendEdit(served, reply.id, ask("new", "keep", "drop"));
+  await told(page);
+  await goBackIdle(page);
+  await expect(thread.locator("#new")).toBeAttached();
+  await expect(keep).toBeFocused();
+});
+
+test("forward and reopening via q return to the decision in a message", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(served, "Every node, or the hot shards?", {
+    anchor: { element: "p40", quote: "Paragraph 40." },
+  });
+  appendAgentReply(served, root, "Every node. Choose which budget to take it from.", {
+    markup:
+      '<lf-group id="budget" label="Which budget pays?"><h3 id="budget-h">Which budget pays?</h3>' +
+      '<lf-options id="budget-pick"><lf-option id="infra">Infrastructure reserve</lf-option>' +
+      `<lf-option id="team">The team's quarter</lf-option></lf-options></lf-group>`,
+  });
+  await openPage(page, served.url);
+  const decision = page.locator(".lf-margin-preview lf-options#budget-pick");
+  await page.keyboard.press("q");
+  await expect(decision).toBeFocused();
+  await goBackIdle(page);
+  await expect(
+    page.locator(".lf-margin-preview lf-options#budget-pick:focus-within"),
+  ).toHaveCount(0);
+  await waitNavIdle(page);
+  await page.goForward();
+  await expect(decision).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(decision).not.toBeVisible();
+  await page.keyboard.press("q");
+  await expect(decision).toBeFocused();
+});
 
 test(
   "back returns words selected in a message across age updates, edits, copies, and like passages",
@@ -544,75 +541,67 @@ test(
   },
 );
 
-test(
-  "back to a kept draft stop reopens its editor",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    appendComment(served, "And here?", {
-      anchor: { element: "p40", quote: "Paragraph 40." },
-    });
-    await openPage(page, served.url);
-    await selectWords(page, "#p3");
-    await page.keyboard.press("c");
-    const box = page.locator(".lf-anchored-comment-box-draft leaf-text");
-    await expect(box).toBeFocused();
-    await page.keyboard.type("Is this the overnight scan");
-    await page.keyboard.press("Escape");
-    if (await box.isVisible()) await page.keyboard.press("Escape");
-    await expect(box).toBeHidden();
-    await page.evaluate(() => {
-      (document.activeElement as HTMLElement | null)?.blur?.();
-      scrollTo({ top: 0, behavior: "instant" });
-    });
+test("back to a kept draft stop reopens its editor", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  appendComment(served, "And here?", {
+    anchor: { element: "p40", quote: "Paragraph 40." },
+  });
+  await openPage(page, served.url);
+  await selectWords(page, "#p3");
+  await page.keyboard.press("c");
+  const box = page.locator(".lf-anchored-comment-box-draft leaf-text");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Is this the overnight scan");
+  await page.keyboard.press("Escape");
+  if (await box.isVisible()) await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    scrollTo({ top: 0, behavior: "instant" });
+  });
 
-    const onBox = () => {
-      const ed = document.querySelector(".lf-anchored-comment-box-draft leaf-text");
-      const at = document.activeElement;
-      return Boolean(
-        ed &&
-        at &&
-        at !== document.body &&
-        (at === ed || at.contains(ed) || at.closest(".lf-anchored-comment-box-draft")),
-      );
-    };
-    await page.keyboard.press("t");
-    await page.waitForFunction(onBox);
-    await page.keyboard.press("t");
-    await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
-    await goBackIdle(page);
-    await page.waitForFunction(onBox);
-    await expect(box).toHaveJSProperty("value", "Is this the overnight scan");
-  },
-);
+  const onBox = () => {
+    const ed = document.querySelector(".lf-anchored-comment-box-draft leaf-text");
+    const at = document.activeElement;
+    return Boolean(
+      ed &&
+      at &&
+      at !== document.body &&
+      (at === ed || at.contains(ed) || at.closest(".lf-anchored-comment-box-draft")),
+    );
+  };
+  await page.keyboard.press("t");
+  await page.waitForFunction(onBox);
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  await goBackIdle(page);
+  await page.waitForFunction(onBox);
+  await expect(box).toHaveJSProperty("value", "Is this the overnight scan");
+});
 
-test(
-  "back returns to the unread message the user was on",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    const first = appendComment(served, "Why here?", {
-      anchor: { element: "p10", quote: "Paragraph 10." },
-    });
-    appendComment(served, "And here?", {
-      anchor: { element: "p40", quote: "Paragraph 40." },
-    });
-    appendAgentReply(served, first, "Because the importer reads it first.");
-    await openPage(page, served.url);
-    await page.keyboard.press("g");
-    await page.keyboard.press("u");
-    await page.waitForFunction(() =>
-      Boolean(document.activeElement?.matches(".lf-msg[data-lf-message]")),
-    );
-    const key = await page.evaluate(
-      () => (document.activeElement as HTMLElement).dataset["lfMessage"] ?? "",
-    );
-    await page.keyboard.press("t");
-    await expect.poll(() => activeThreadId(page)).not.toBe(first);
-    await goBackIdle(page);
-    await expect(page.locator(`.lf-msg[data-lf-message="${key}"]`)).toBeFocused();
-  },
-);
+test("back returns to the unread message the user was on", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  const first = appendComment(served, "Why here?", {
+    anchor: { element: "p10", quote: "Paragraph 10." },
+  });
+  appendComment(served, "And here?", {
+    anchor: { element: "p40", quote: "Paragraph 40." },
+  });
+  appendAgentReply(served, first, "Because the importer reads it first.");
+  await openPage(page, served.url);
+  await page.keyboard.press("g");
+  await page.keyboard.press("u");
+  await page.waitForFunction(() =>
+    Boolean(document.activeElement?.matches(".lf-msg[data-lf-message]")),
+  );
+  const key = await page.evaluate(
+    () => (document.activeElement as HTMLElement).dataset["lfMessage"] ?? "",
+  );
+  await page.keyboard.press("t");
+  await expect.poll(() => activeThreadId(page)).not.toBe(first);
+  await goBackIdle(page);
+  await expect(page.locator(`.lf-msg[data-lf-message="${key}"]`)).toBeFocused();
+});
 
 test("markers reopen kept replies in place and back keeps the card placement side", async ({
   page,

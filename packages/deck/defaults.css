@@ -211,6 +211,14 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       overflow-clip-margin: 12px;
     }
 
+    /* A sliding card's transform moves its box by fractions of a pixel each frame, and
+       Firefox counts each as a scroll anchoring adjustment until it turns anchoring off
+       for the page. While a move is in flight, the page anchors on the deck or the
+       content around it, which the slide leaves still. */
+    :scope:is(lf-deck)[data-lf-deck-moving] > :is([data-lf-view], .lf-deck-end) {
+      overflow-anchor: none;
+    }
+
     :scope:is(lf-deck) > .lf-deck-bar {
       grid-column: 1;
       grid-row: 1;

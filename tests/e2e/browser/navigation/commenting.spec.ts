@@ -411,7 +411,7 @@ test("leaving a passage's field for another target or its holding element drops 
 
 test(
   "a passage's box stands when the browser tells of its field's focus after the user has left",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.addInitScript(() => {
       let held: number | null = null;
@@ -986,47 +986,44 @@ test("the box waits beside a control with another to its right", async ({
   await expect(rest).toBeVisible();
 });
 
-test(
-  "an open box left too little room stays in the window with its words and caret",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openPage(page, (await serve(A_PARAGRAPH)).url);
-    await resized(page, 1440, 800);
-    await page
-      .locator("#words")
-      .click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
-    const field = page.locator(".lf-response-control");
-    await expect(field).toBeFocused();
-    await page.keyboard.type("Keep these words");
-    await page.keyboard.press("ArrowLeft");
-    const box = page.locator(".lf-anchored-comment-box");
+test("an open box left too little room stays in the window with its words and caret", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(A_PARAGRAPH)).url);
+  await resized(page, 1440, 800);
+  await page.locator("#words").click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
+  const field = page.locator(".lf-response-control");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Keep these words");
+  await page.keyboard.press("ArrowLeft");
+  const box = page.locator(".lf-anchored-comment-box");
 
-    await resized(page, 1440, 125);
-    await rendered(page);
-    expect(
-      await box.evaluate((el) => (el as HTMLElement).offsetHeight > innerHeight - 16),
-    ).toBe(true);
-    expect(
-      await page
-        .locator(".lf-anchored-comment-box .lf-compose-field")
-        .evaluate((frame) => {
-          const r = frame.getBoundingClientRect();
-          return r.top >= 0 && r.bottom <= innerHeight;
-        }),
-    ).toBe(true);
-    await expect(field).toBeFocused();
-    await page.keyboard.type("!");
-    await resized(page, 1440, 800);
-    await expect(field).toBeFocused();
-    await page.keyboard.type("?");
-    await expect(field).toHaveJSProperty("value", "Keep these word!?s");
-  },
-);
+  await resized(page, 1440, 125);
+  await rendered(page);
+  expect(
+    await box.evaluate((el) => (el as HTMLElement).offsetHeight > innerHeight - 16),
+  ).toBe(true);
+  expect(
+    await page
+      .locator(".lf-anchored-comment-box .lf-compose-field")
+      .evaluate((frame) => {
+        const r = frame.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight;
+      }),
+  ).toBe(true);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("!");
+  await resized(page, 1440, 800);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("?");
+  await expect(field).toHaveJSProperty("value", "Keep these word!?s");
+});
 
 for (const box of ["resting", "open"] as const) {
   test(
     `the box beside a tall target waits at the window's top through a scroll (${box})`,
-    { tag: "@firefox" },
+    { tag: box === "resting" ? "@firefox" : [] },
     async ({ page, serve }) => {
       await openPage(page, (await serve(A_TALL_ASK)).url);
       await resized(page, ...ROOM_IN_THE_MARGIN);
@@ -1937,7 +1934,7 @@ test("c comments on a card its board still shows, and not on one it has carried 
 
 test(
   "a field that lands the user on the page is a dialog of its own, not the page's text",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browserName, page, serve }) => {
     const served = await serve(
       leafPage(

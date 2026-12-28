@@ -685,6 +685,9 @@ test("trace initial moment uses capture order and skips unavailable targets", as
   );
   await switchRadio(widget, "Stream 1");
   await expect(loc(widget, "position")).toHaveText("No recorded points");
+  await expect(loc(widget, "metadata").locator("> .lf-trace-note")).toHaveText(
+    "Each stream has its own clock",
+  );
   await expect(timelineOf(widget)).toHaveCount(0);
   await switchRadio(widget, "Stream 2");
   await expect(momentRow(widget, "Review begins")).toHaveAttribute(

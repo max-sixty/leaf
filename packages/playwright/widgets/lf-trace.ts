@@ -1062,13 +1062,10 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
             ),
           h.lazy(TreeRows, saved, model.treeOpen, origin, reading),
         ),
-      h.p
-        .class("lf-trace-note")
-        .children(
-          point
-            ? `Step ${position + 1} of ${scope.points.length}`
-            : "Nothing recorded.",
-        ),
+      point &&
+        h.p
+          .class("lf-trace-note")
+          .children(`Step ${position + 1} of ${scope.points.length}`),
       call &&
         phase && [
           h.p

@@ -12,7 +12,6 @@
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row. */
 import {
-  doneWriting,
   panelAtom,
   panelRow,
   panelSearch,
@@ -20,6 +19,7 @@ import {
   panelThread,
   panelTop,
   panelTrail,
+  putRowAway,
 } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
 import {
@@ -98,7 +98,7 @@ export function createPanelKeys(
     const top = panelTop(get);
     if (!top)
       return panelRow(get).overFold
-        ? step("panel.popover.close", "close comment field", leaving(doneWriting))
+        ? step("panel.popover.close", "close comment field", leaving(putRowAway))
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns

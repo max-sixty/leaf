@@ -90,6 +90,18 @@ export function stateOf          (
   });
 }
 
+/** A state atom that goes back to `initial` whenever the reading `on` changes. */
+export const stateUntil =    (on                    , initial   )                 =>
+  stateOf(
+    Atom.writable      (
+      (get) => {
+        get(on);
+        return initial;
+      },
+      (ctx, next) => ctx.setSelf(next),
+    ),
+  );
+
 /* Invalidations: how a reading through `get` follows a fact read where it stands rather
    than held in an atom. Most are the browser's, such as the page's selection, a field's
    words and caret, the layers it has open, or what changed beneath a node; a few are

@@ -209,6 +209,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
     hasText: "Snoozed",
   });
   await expect(snoozedToggle).toBeVisible();
+  await expect(snoozedToggle).toHaveAccessibleName("Snoozed 1");
   await snoozedToggle.click();
   await rows.filter({ hasText: "Enable zstd block compression?" }).click();
   await page.getByRole("button", { name: "Unsnooze" }).click();
@@ -240,7 +241,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   await expect(badge).toHaveText("2");
   await expect(provenance).toContainText("Left queue");
 
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(frameLoc.locator("#dec-timeout")).toBeVisible();
   await expect(frameLoc.locator("#dec-timeout")).toBeFocused();
 
@@ -398,7 +399,7 @@ test("a double tap that opens a question answers nothing in it", async ({
       return options !== null && options.y < y && y < options.y + options.height;
     })
     .toBe(true);
-  await page.getByRole("button", { name: "← Queue" }).tap();
+  await page.getByRole("button", { name: "Queue", exact: true }).tap();
 
   await page.touchscreen.tap(spot.x + 60, y);
   await page.touchscreen.tap(spot.x + 60, y);

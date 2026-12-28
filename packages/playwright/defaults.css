@@ -615,6 +615,13 @@ lf-trace-bookmark {
   .lf-trace-stage {
     min-block-size: 0;
   }
+  .lf-trace-metadata,
+  .lf-trace-tree[open] {
+    block-size: auto;
+  }
+  .lf-trace-tree:not([open]) {
+    display: none;
+  }
   .lf-trace-heading {
     position: static;
   }

@@ -375,7 +375,12 @@ test("paper keeps the file's words and drops the editor's controls", async ({
   const { served } = await setupBound(serve, ses, {
     title: "Printed files",
     body: `<h1>Printed files</h1>${NOTES_BODY}<lf-file-editor id="missing-file" source="missing"></lf-file-editor>`,
-    files: { notes: ["work/notes.md", "Words worth printing.\n"] },
+    files: {
+      notes: [
+        "work/notes.md",
+        `Words worth printing.\n${"line\n".repeat(80)}The end.\n`,
+      ],
+    },
   });
   await openPage(page, served.baseUrl);
   const bound = page.locator("#notes-file");
@@ -387,6 +392,13 @@ test("paper keeps the file's words and drops the editor's controls", async ({
   await expect(retry).toBeHidden();
   await expect(bound.getByText("notes.md", { exact: true })).toBeVisible();
   await expect(words).toBeVisible();
+  const [scroller, last] = [
+    bound.locator(".cm-scroller"),
+    bound.locator(".cm-line", { hasText: "The end." }),
+  ];
+  await expect(last).toHaveCount(1);
+  const [frame, end] = [await scroller.boundingBox(), await last.boundingBox()];
+  expect(end!.y + end!.height).toBeLessThanOrEqual(frame!.y + frame!.height + 1);
 });
 
 test("file editor uses package typography and the inherited focus ring", async ({

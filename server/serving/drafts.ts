@@ -158,6 +158,15 @@ const generations = (record: {
   ...(record.parts ?? []).map((part) => part.attempt),
 ];
 
+/** `record` without the words of each part the log holds. */
+const withoutSent = <R extends Pick<StoredDraftRecord, "text" | "parts">>(
+  record: R,
+  admitted: ReadonlySet<string>,
+): R =>
+  record.parts
+    ? { ...record, ...withoutParts(record, (attempt) => admitted.has(attempt)) }
+    : record;
+
 /** Take out each draft the log holds, and the words of each part of one that it holds. */
 const evictAdmitted = (
   stored: MutableDraftsStore,
@@ -167,11 +176,7 @@ const evictAdmitted = (
   for (const [context, record] of Object.entries(stored.drafts)) {
     if (admitted.has(record.attempt)) delete stored.drafts[context];
     else if (generations(record).some((attempt) => admitted.has(attempt)))
-      stored.drafts[context] = {
-        ...record,
-        ...withoutParts(record, (attempt) => admitted.has(attempt)),
-        version,
-      };
+      stored.drafts[context] = { ...withoutSent(record, admitted), version };
     else continue;
     stored.version = version;
   }
@@ -368,9 +373,12 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
       }
       if (written) {
         if ("settled" in record) delete working.drafts[context];
-        else working.drafts[context] = { ...record, version: working.version };
+        else
+          working.drafts[context] = {
+            ...withoutSent(record, admitted),
+            version: working.version,
+          };
       }
-      evictAdmitted(working, admitted);
 
       return [
         written || addedCount > 0 || changed,

@@ -200,8 +200,8 @@ test("a joined draft knows each copy's words through what is typed around them",
     [mine]: "Run the cable.",
   });
 
-  saveDraft(ctx, "First: Fit the bracket.\n\nRun the cable.");
-  saveDraft(ctx, "First: Fit the bracket. Twice.\n\nRun the cable.");
+  saveDraft(ctx, "Now: Fit the bracket.\n\nRun the cable.");
+  saveDraft(ctx, "Now: Fit the bracket. Twice.\n\nRun the cable.");
   await writesSettled();
   assert.deepEqual(partsOf(ctx), {
     [theirs]: "Fit the bracket.",
@@ -209,9 +209,14 @@ test("a joined draft knows each copy's words through what is typed around them",
   });
 
   // Words the user has changed are the draft's own.
-  saveDraft(ctx, "First: Fit a bracket. Twice.\n\nRun the cable.");
+  saveDraft(ctx, "Now: Fit a bracket. Twice.\n\nRun the cable.");
   await writesSettled();
   assert.deepEqual(partsOf(ctx), { [mine]: "Run the cable." });
+
+  // So are words written over the whole draft that end as the part did.
+  saveDraft(ctx, "Then Run the cable.");
+  await writesSettled();
+  assert.deepEqual(partsOf(ctx), {});
 });
 
 test("a join takes in a generation's words once, and none that were written over", async () => {

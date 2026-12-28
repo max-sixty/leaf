@@ -2,33 +2,16 @@
 
    Two copies of a draft that meet become one text (`../records/drafts.ts`, `adopt`),
    under an attempt the log knows nothing of. So a joined draft lists its parts: each
-   generation that went into it, and where its words stand in the text. Once the log holds
-   one, the server takes just those words out (`server/serving/drafts.ts`). A part can hold
-   others, as a draft joined twice does. One whose words the user has since changed is no
-   longer a part, and its words are the draft's own. */
+   generation that went into it, and where its words stand in the text. The browser moves
+   the parts as the user writes around them, and drops one whose own words they change.
+   Once the log holds a part, the server takes just its words out
+   (`server/serving/drafts.ts`). A part can hold others, as a draft joined twice does. */
 
 export type JoinedPart = Readonly<{ attempt: string; start: number; end: number }>;
 export type Parted = Readonly<{
   text: string;
   parts?: readonly JoinedPart[] | undefined;
 }>;
-
-/** The parts of `was` that stand unchanged in `text`, a later writing of the same draft:
- *  those outside the stretch where the two differ. */
-export const partsIn = (text: string, { text: was, parts }: Parted): JoinedPart[] => {
-  if (!parts?.length) return [];
-  let ahead = 0;
-  while (ahead < was.length && was[ahead] === text[ahead]) ahead += 1;
-  const rest = Math.min(was.length, text.length - ahead);
-  let after = 0;
-  while (after < rest && was.at(-1 - after) === text.at(-1 - after)) after += 1;
-  const by = text.length - was.length;
-  return parts.flatMap((part) => {
-    if (part.end <= ahead) return [part];
-    if (part.start < was.length - after) return [];
-    return [{ ...part, start: part.start + by, end: part.end + by }];
-  });
-};
 
 /** `draft` without the words of each part whose attempt is `gone`, or the blank line or
  *  space that set them apart. */

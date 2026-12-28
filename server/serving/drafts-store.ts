@@ -13,8 +13,8 @@ export const AttemptSchema = Schema.String.check(Schema.isMinLength(1)).check(
 export const DraftPartsSchema = Schema.Array(
   Schema.Struct({
     attempt: AttemptSchema,
-    start: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-    end: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
+    start: Schema.Natural,
+    end: Schema.Natural,
   }),
 );
 

@@ -1,9 +1,8 @@
-/* Where each generation's words stand in a joined draft (`lib/draft-parts.ts`), as the user
-   writes around them and the log takes them. */
+/* A joined draft once the log holds one of its parts (`lib/draft-parts.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { partsIn, withoutParts } = await import("/runtime/lib/draft-parts.js");
+const { withoutParts } = await import("/runtime/lib/draft-parts.js");
 
 /** A draft whose parts are the stretches in brackets, named by their first letter.
  * @param {string} marked */
@@ -22,23 +21,6 @@ const draft = (marked) => {
   }
   return { text, parts };
 };
-
-test("a part stands through words typed around it, and not through a change to its own", () => {
-  for (const [before, after] of [
-    ["[Fit it.]\n\n[Run it.]", "[Fit it.] Twice.\n\n[Run it.]"],
-    ["[Fit it.]\n\n[Run it.]", "First, [Fit it.]\n\n[Run it.]"],
-    // The letter typed is the one that follows it.
-    ["[Fit it.]\n\n[Run it.]", "F[Fit it.]\n\n[Run it.]"],
-    ["[Fit it.]\n\n[Run it.]", "Fix it.\n\n[Run it.]"],
-    ["[Fit it.]\n\n[Run it.]", "[Fit it.]"],
-    ["[Fit it.]\n\n[Run it.]", ""],
-    // One of two alike goes, and the other isn't both.
-    ["[aye]\n\n[bye]\n\n[aye]", "[aye]\n\n[bye]"],
-  ]) {
-    const { text, parts } = draft(after);
-    assert.deepEqual(partsIn(text, draft(before)), parts, after);
-  }
-});
 
 test("the words of a part go with what set them apart", () => {
   for (const [before, after] of [

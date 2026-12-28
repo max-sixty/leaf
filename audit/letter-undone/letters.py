@@ -11,15 +11,14 @@ It draws shorter histories than the player does, mostly about the letter, and ad
   or comes back between other steps);
 - a rule, "a save that says nothing": Save or Escape closed the letter's editor, the letter
   doesn't show words that the editor held, and the page didn't say they weren't saved;
-- a rule, "another device's undo hid words that were written over", which the player
-  otherwise passes by as a known find.
+- a stop at "another device's undo, then written over", which the player otherwise passes by
+  as a known find. It goes by what the page last said, which can miss the typing device's own
+  undo, so read the history's log for who undid.
 """
 
 import os
 import random
 import sys
-import time
-from contextlib import suppress
 
 sys.path.insert(0, os.environ["PLAYER"])
 if "--leaf" in sys.argv:
@@ -34,10 +33,26 @@ import mixed_play
 from mixed_acts import No
 from mixed_play import Play, Stop, words_in
 
-MARKS = "typed?: true" in (mixed_play.mixed_leaf.COPIES[0] / "packages/default/widgets/lf-draft.ts").read_text()
+MARKS = (
+    "typed?: true"
+    in (
+        mixed_play.mixed_leaf.COPIES[0] / "packages/default/widgets/lf-draft.ts"
+    ).read_text()
+)
 WEIGHTS = {
-    "act": 6, "both": 9, "dropped": 2, "refused": 2, "agent": 1, "undo": 5, "trouble": 1,
-    "reload": 3, "rest": 1, "resume": 5, "edit": 4, "savings": 6, "away": 4,
+    "act": 6,
+    "both": 9,
+    "dropped": 2,
+    "refused": 2,
+    "agent": 1,
+    "undo": 5,
+    "trouble": 1,
+    "reload": 3,
+    "rest": 1,
+    "resume": 5,
+    "edit": 4,
+    "savings": 6,
+    "away": 4,
 }
 OTHERS = ["one", "many", "said", "chart", "table"]
 
@@ -52,15 +67,31 @@ def generate(seed):
     parts = ["letter", rng.choice(OTHERS)]
     rng.shuffle(parts)
     steps = [
-        [rng.choices(list(WEIGHTS), list(WEIGHTS.values()))[0], [rng.randrange(10**6) for _ in range(24)]]
+        [
+            rng.choices(list(WEIGHTS), list(WEIGHTS.values()))[0],
+            [rng.randrange(10**6) for _ in range(24)],
+        ]
         for _ in range(rng.randint(4, 8))
     ]
-    return {"player": "letters", "seed": seed, "setup": {"devices": devices, "parts": parts, "hot": "dr"}, "steps": steps}
+    return {
+        "player": "letters",
+        "seed": seed,
+        "setup": {"devices": devices, "parts": parts, "hot": "dr"},
+        "steps": steps,
+    }
 
 
 mixed.generate = generate
 
-NOT_SAVED = ("not saved", "not sent", "changed elsewhere", "rewritten", "kept as a draft", "wait for", "draft kept")
+NOT_SAVED = (
+    "not saved",
+    "not sent",
+    "changed elsewhere",
+    "rewritten",
+    "kept as a draft",
+    "wait for",
+    "draft kept",
+)
 
 
 def editing(d):
@@ -68,13 +99,21 @@ def editing(d):
 
 
 def shown(d):
-    return d.js("() => document.querySelector('#dr .lf-draft-body')?.dataset.lfSourceWords ?? null")
+    return d.js(
+        "() => document.querySelector('#dr .lf-draft-body')?.dataset.lfSourceWords ?? null"
+    )
 
 
 def offered(self, words):
     """Whether the letter's draft holds the words as an unsent edit, which Edit opens on."""
     base = self.leaf.url.partition("?")[0]
-    kept = self.devices[0].page.request.get(f"{base}api/drafts").json()["drafts"].get("widget:edit:dr") or {}
+    kept = (
+        self.devices[0]
+        .page.request.get(f"{base}api/drafts")
+        .json()["drafts"]
+        .get("widget:edit:dr")
+        or {}
+    )
     beside, text = kept.get("payload") or {}, kept.get("text") or ""
     # Before the branch a draft was unsent where it was `typed`; on it, where it isn't `undone`.
     unsent = "typed" in beside if MARKS else beside.get("undone") != text
@@ -113,7 +152,19 @@ def judged(self, d, how, act):
         self.count_as("Escape closed the letter on words that Edit gives back")
         return
     self.count_as("a save that says nothing")
-    raise Stop("a save that says nothing", how, d.name, "the box held", text, "the letter shows", now, "drafts", self.drafts(), "said", news)
+    raise Stop(
+        "a save that says nothing",
+        how,
+        d.name,
+        "the box held",
+        text,
+        "the letter shows",
+        now,
+        "drafts",
+        self.drafts(),
+        "said",
+        news,
+    )
 
 
 def closed(self, d, how):
@@ -125,7 +176,12 @@ def closed(self, d, how):
         d.key("Escape")
 
 
-was_send, was_leave, was_undo, was_something = Play.send, Play.leave, Play.undo, Play.something
+was_send, was_leave, was_undo, was_something = (
+    Play.send,
+    Play.leave,
+    Play.undo,
+    Play.something,
+)
 
 
 def send(self, d, place, thing, entry):
@@ -136,7 +192,9 @@ def send(self, d, place, thing, entry):
 
 def leave(self, d, place, thing, p, how):
     if place == "letter" and how == "leave":
-        return judged(self, d, "Escape", lambda: was_leave(self, d, place, thing, p, how))
+        return judged(
+            self, d, "Escape", lambda: was_leave(self, d, place, thing, p, how)
+        )
     return was_leave(self, d, place, thing, p, how)
 
 
@@ -159,13 +217,22 @@ def step_resume(self, p):
     d.quiet()
     d.key("g")
     d.key("i")
-    if not acts.waits(self, d, lambda: (d.view()["place"] or "").startswith("letter"), 20):
+    if not acts.waits(
+        self, d, lambda: (d.view()["place"] or "").startswith("letter"), 20
+    ):
         raise No("nothing resumed in the letter")
     self.say(d.name, "resumes writing in the letter, on", repr(editing(d)))
     self.count_as("resumed the letter")
     how = p.of(["type", "type", "save", "save", "escape", "stay"])
     if how == "type":
-        self.write(d, "letter", "dr", p, quick=True, ending=p.of(["send", "send", "leave", "stay", "reload"]))
+        self.write(
+            d,
+            "letter",
+            "dr",
+            p,
+            quick=True,
+            ending=p.of(["send", "send", "leave", "stay", "reload"]),
+        )
     elif how in ("save", "escape"):
         self.say(d.name, "presses", how)
         closed(self, d, how)
@@ -217,8 +284,19 @@ was_lost = known.lost
 def lost(h, word, entry):
     why = was_lost(h, word, entry)
     if why and entry["kind"] == "letter":
-        h.say("known:", word, "typed on", entry["device"], "is nowhere:", why, "| undone by", sorted(getattr(h, "undoers", ())))
-        if why.startswith("an undone edit") and entry["device"] not in getattr(h, "undoers", ()):
+        h.say(
+            "known:",
+            word,
+            "typed on",
+            entry["device"],
+            "is nowhere:",
+            why,
+            "| undone by",
+            sorted(getattr(h, "undoers", ())),
+        )
+        if why.startswith("an undone edit") and entry["device"] not in getattr(
+            h, "undoers", ()
+        ):
             entry["trouble"] = "another device's undo, then written over"
             return None
     return why

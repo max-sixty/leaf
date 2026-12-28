@@ -82,8 +82,8 @@ and CSS.
 ### Checking before handoff
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
-it refuses what the presses record. So try whatever appears only after an answer
-yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
+it refuses what the presses record. So try whatever appears only after an answer with
+`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` advice too.
 
 ## Widget components and lifecycle
 

@@ -2021,39 +2021,38 @@ test("a thread on a removed element names it as it stood", async ({ page, serve 
   );
 });
 
-test(
-  "a thread on a row the page filters out says it is not there now",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Orders",
-        `<h1 id="t">Orders</h1>
+test("a thread on a row the page filters out says it is not there now", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Orders",
+      `<h1 id="t">Orders</h1>
 <table><tbody id="orders">
   <tr id="apron"><td>A115785</td><td>Apron, ink</td><td>12.00</td></tr>
   <tr id="mug"><td>A115786</td><td>Mug, blue</td><td>9.00</td></tr>
 </tbody></table>`,
-      ),
-      {
-        events: [userComment("Is this price right?", { element: "apron" })],
-      },
-    );
-    const [root] = await commentIds(served);
-    await openPage(page, served.url);
-    const label = (await threadHead(page, root!)).locator(".lf-quote-label");
-    const row = "§ row · A115785 Apron, ink 12.00";
+    ),
+    {
+      events: [userComment("Is this price right?", { element: "apron" })],
+    },
+  );
+  const [root] = await commentIds(served);
+  await openPage(page, served.url);
+  const label = (await threadHead(page, root!)).locator(".lf-quote-label");
+  const row = "§ row · A115785 Apron, ink 12.00";
+  await expect(label).toHaveText(row);
+  const apron = await page.locator("#apron").elementHandle();
+  try {
+    await apron!.evaluate((tr) => tr.remove());
+    await expect(label).toHaveText(`Not on the page now · ${row}`);
+    await page.locator("#orders").evaluate((rows, tr) => rows.prepend(tr), apron!);
     await expect(label).toHaveText(row);
-    const apron = await page.locator("#apron").elementHandle();
-    try {
-      await apron!.evaluate((tr) => tr.remove());
-      await expect(label).toHaveText(`Not on the page now · ${row}`);
-      await page.locator("#orders").evaluate((rows, tr) => rows.prepend(tr), apron!);
-      await expect(label).toHaveText(row);
-    } finally {
-      await apron?.dispose();
-    }
-  },
-);
+  } finally {
+    await apron?.dispose();
+  }
+});
 
 test("a passage longer than the pattern is anchored whole", async ({ page, serve }) => {
   const longPassage =

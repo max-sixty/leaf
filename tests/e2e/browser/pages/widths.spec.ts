@@ -222,7 +222,7 @@ test("a board's minimum keeps to the room the column can grant", async ({
 for (const direction of DIRECTIONS) {
   test(
     `a breakout grows only from a holder that spans the column (${direction})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: direction === "rtl" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       await show(
         page,

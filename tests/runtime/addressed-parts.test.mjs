@@ -41,7 +41,7 @@ import {
   visualParts,
 } from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { handBack } from "/runtime/dom/focus-layers.js";
+import { handBack } from "/runtime/readings/let-go.js";
 
 // A page widget as travel names it.
 const widgetOf = (/** @type {Element} */ element) => ({

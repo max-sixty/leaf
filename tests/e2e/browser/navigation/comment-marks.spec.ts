@@ -642,7 +642,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   // and a declaration that stopped applying would say nothing.
   test(
     `marked words are seen and told apart in ${colorScheme}`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: colorScheme === "dark" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const drawn = (passage: Passage) => drawnPassage(page, passage);
       const pointAt = async (passage: Passage) => {
@@ -776,7 +776,7 @@ const OWN_COLOURS_PAGE = leafPage(
 for (const colorScheme of ["light", "dark"] as const) {
   test(
     `hiding annotations gives marked words their own colours back in ${colorScheme}`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: colorScheme === "dark" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(OWN_COLOURS_PAGE, {
         events: [

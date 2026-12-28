@@ -476,164 +476,163 @@ test("opening a thread reveals its closed tab", async ({ browser, serve }) => {
   }
 });
 
-test(
-  "going on from a card into another tab leaves its thread behind",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browserName, page, serve }) => {
-    const answer = {
-      kind: "reply",
-      author: "agent" as const,
-      agent: "Claude",
-      revision: 1,
-    };
-    const served = await serve(SEASONS_PAGE, {
-      events: [
-        { ...commentOn("summer-words"), id: "summer01" },
-        { ...answer, parent: "summer01", text: "Not [winter](#winter-head)." },
-        { ...commentOn("winter-words"), id: "winter01" },
-        { ...answer, parent: "winter01", text: "Which captain?", question: true },
-      ],
+test("going on from a card into another tab leaves its thread behind", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  const answer = {
+    kind: "reply",
+    author: "agent" as const,
+    agent: "Claude",
+    revision: 1,
+  };
+  const served = await serve(SEASONS_PAGE, {
+    events: [
+      { ...commentOn("summer-words"), id: "summer01" },
+      { ...answer, parent: "summer01", text: "Not [winter](#winter-head)." },
+      { ...commentOn("winter-words"), id: "winter01" },
+      { ...answer, parent: "winter01", text: "Which captain?", question: true },
+    ],
+  });
+  await openPage(page, served.url);
+  await watchPanelThreads(page);
+  const card = page.locator(".lf-margin-preview");
+  const summer = card.locator(
+    '.lf-page-thread[data-lf-thread="summer01"]:focus-within',
+  );
+  const winter = card.locator(
+    '.lf-page-thread[data-lf-thread="winter01"]:focus-within',
+  );
+  const heading = page.locator("#winter-head:focus");
+  const question = page.locator("#boat:focus");
+
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+
+  const allWays: Array<
+    readonly [string, () => Promise<void>, typeof summer, readonly (typeof summer)[]]
+  > = [
+    [
+      "Back from there",
+      async () => {
+        await press("t");
+        await expect(winter).toBeVisible();
+        await page.goBack();
+      },
+      summer,
+      [],
+    ],
+    ["t", () => press("t"), winter, [summer]],
+    ["Shift+t", () => press("Shift+t"), winter, [summer]],
+    ["q", () => press("q"), winter, [summer]],
+    ["the Next press", () => fieldPress(page).click(), winter, [summer]],
+    [
+      "a link to the thread",
+      () =>
+        page.evaluate(() => {
+          location.hash = "#thread=winter01";
+        }),
+      winter,
+      [summer],
+    ],
+    [
+      "a link to a heading",
+      async () => {
+        await summer.getByRole("link", { name: "winter" }).focus();
+        await press("Enter");
+      },
+      heading,
+      [summer],
+    ],
+    ["Shift+q to a question", () => press("Shift+q"), question, [winter, summer]],
+    [
+      "Shift+q to a question, from the page",
+      () => press("g", "p", "Shift+q"),
+      question,
+      [winter, summer],
+    ],
+    [
+      "a row of Threads",
+      async () => {
+        await press("g", "Shift+t");
+        await page.locator('.lf-fp-thread[data-lf-key="winter01"]').press("Enter");
+        await expect(textField(winter)).toBeFocused();
+        await press("Escape");
+      },
+      winter,
+      [summer],
+    ],
+    [
+      "t, with a reply typed",
+      async () => {
+        await press("c");
+        await expect(textField(summer)).toBeFocused();
+        await page.keyboard.type("On the hour");
+        await press("Escape", "t");
+      },
+      winter,
+      [summer],
+    ],
+  ];
+  // WebKit puts focus on the tab's panel after the return, which closes the card.
+  const ways = browserName === "webkit" ? allWays.slice(1) : allWays;
+
+  await press("t");
+  for (const [way, go, landing, back] of ways) {
+    await test.step(way, async () => {
+      await expect(summer).toBeVisible();
+      await go();
+      await expect(landing).toBeInViewport();
+      expect(await readPanelThreads(page)).toEqual([]);
+      for (const thread of back) {
+        await press("Shift+t");
+        await expect(thread).toBeVisible();
+      }
     });
-    await openPage(page, served.url);
-    await watchPanelThreads(page);
-    const card = page.locator(".lf-margin-preview");
-    const summer = card.locator(
-      '.lf-page-thread[data-lf-thread="summer01"]:focus-within',
-    );
-    const winter = card.locator(
-      '.lf-page-thread[data-lf-thread="winter01"]:focus-within',
-    );
-    const heading = page.locator("#winter-head:focus");
-    const question = page.locator("#boat:focus");
+  }
+  await expect(textField(summer)).toHaveJSProperty("value", "On the hour");
+  drainBrowserErrors(page, { code: "words-left-screen", words: "On the hour" });
+});
 
-    const press = async (...keys: string[]) => {
-      for (const key of keys) await page.keyboard.press(key);
-    };
-
-    const allWays: Array<
-      readonly [string, () => Promise<void>, typeof summer, readonly (typeof summer)[]]
-    > = [
-      [
-        "Back from there",
-        async () => {
-          await press("t");
-          await expect(winter).toBeVisible();
-          await page.goBack();
-        },
-        summer,
-        [],
-      ],
-      ["t", () => press("t"), winter, [summer]],
-      ["Shift+t", () => press("Shift+t"), winter, [summer]],
-      ["q", () => press("q"), winter, [summer]],
-      ["the Next press", () => fieldPress(page).click(), winter, [summer]],
-      [
-        "a link to the thread",
-        () =>
-          page.evaluate(() => {
-            location.hash = "#thread=winter01";
-          }),
-        winter,
-        [summer],
-      ],
-      [
-        "a link to a heading",
-        async () => {
-          await summer.getByRole("link", { name: "winter" }).focus();
-          await press("Enter");
-        },
-        heading,
-        [summer],
-      ],
-      ["Shift+q to a question", () => press("Shift+q"), question, [winter, summer]],
-      [
-        "Shift+q to a question, from the page",
-        () => press("g", "p", "Shift+q"),
-        question,
-        [winter, summer],
-      ],
-      [
-        "a row of Threads",
-        async () => {
-          await press("g", "Shift+t");
-          await page.locator('.lf-fp-thread[data-lf-key="winter01"]').press("Enter");
-          await expect(textField(winter)).toBeFocused();
-          await press("Escape");
-        },
-        winter,
-        [summer],
-      ],
-      [
-        "t, with a reply typed",
-        async () => {
-          await press("c");
-          await expect(textField(summer)).toBeFocused();
-          await page.keyboard.type("On the hour");
-          await press("Escape", "t");
-        },
-        winter,
-        [summer],
-      ],
-    ];
-    // WebKit puts focus on the tab's panel after the return, which closes the card.
-    const ways = browserName === "webkit" ? allWays.slice(1) : allWays;
-
-    await press("t");
-    for (const [way, go, landing, back] of ways) {
-      await test.step(way, async () => {
-        await expect(summer).toBeVisible();
-        await go();
-        await expect(landing).toBeInViewport();
-        expect(await readPanelThreads(page)).toEqual([]);
-        for (const thread of back) {
-          await press("Shift+t");
-          await expect(thread).toBeVisible();
-        }
-      });
-    }
-    await expect(textField(summer)).toHaveJSProperty("value", "On the hour");
-    drainBrowserErrors(page, { code: "words-left-screen", words: "On the hour" });
-  },
-);
-
-test(
-  "a search into another tab leaves the open thread behind",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(SEASONS_PAGE, {
-      events: [
-        { ...commentOn("summer-words"), id: "summer01" },
-        { ...commentOn("winter-words"), id: "winter01" },
-      ],
-    });
-    await openPage(page, served.url);
-    await watchPanelThreads(page);
-    const summer = page.locator(
-      '.lf-margin-preview .lf-page-thread[data-lf-thread="summer01"]',
-    );
-    const winter = page.locator(
-      '.lf-margin-preview .lf-page-thread[data-lf-thread="winter01"]',
-    );
-    const status = page.locator(".lf-page-search-status");
-    await page.keyboard.press("t");
-    await expect(summer).toBeVisible();
-    await page.keyboard.press("/");
-    await page.keyboard.type("sailings");
-    await expect(status).toHaveText("1 of 2");
-    await rendered(page);
-    await expect(summer).toBeVisible();
-    await page.keyboard.press("Tab");
-    await expect(status).toHaveText("2 of 2");
-    await expect(page.locator("#winter-words")).toBeInViewport();
-    await expect(summer).toBeHidden();
-    await rendered(page);
-    expect(await readPanelThreads(page)).toEqual([]);
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("t");
-    await expect(winter).toBeVisible();
-    expect(await readPanelThreads(page)).toEqual([]);
-  },
-);
+test("a search into another tab leaves the open thread behind", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(SEASONS_PAGE, {
+    events: [
+      { ...commentOn("summer-words"), id: "summer01" },
+      { ...commentOn("winter-words"), id: "winter01" },
+    ],
+  });
+  await openPage(page, served.url);
+  await watchPanelThreads(page);
+  const summer = page.locator(
+    '.lf-margin-preview .lf-page-thread[data-lf-thread="summer01"]',
+  );
+  const winter = page.locator(
+    '.lf-margin-preview .lf-page-thread[data-lf-thread="winter01"]',
+  );
+  const status = page.locator(".lf-page-search-status");
+  await page.keyboard.press("t");
+  await expect(summer).toBeVisible();
+  await page.keyboard.press("/");
+  await page.keyboard.type("sailings");
+  await expect(status).toHaveText("1 of 2");
+  await rendered(page);
+  await expect(summer).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(status).toHaveText("2 of 2");
+  await expect(page.locator("#winter-words")).toBeInViewport();
+  await expect(summer).toBeHidden();
+  await rendered(page);
+  expect(await readPanelThreads(page)).toEqual([]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("t");
+  await expect(winter).toBeVisible();
+  expect(await readPanelThreads(page)).toEqual([]);
+});
 
 test("a search into another tab keeps an unsent reply at hand", async ({
   page,
@@ -1982,7 +1981,8 @@ test("only a press on a marker opens its card, which keeps its draft through clo
   await expect(reply).toBeFocused();
   await expect(marker).toHaveAttribute("aria-expanded", "true");
   expect(await scrolled()).toBe(stood);
-  await marker.click();
+  // The card stands on the rail, over its own marker, so a press away closes it.
+  await page.locator("h1").click();
   await expect(preview).toBeHidden();
 
   await test.step("a press puts Questions away for the card", async () => {

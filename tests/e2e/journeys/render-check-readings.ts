@@ -27,7 +27,7 @@ import type * as Rest from "../../in_page/rest.ts";
 import type * as RestoreCases from "../../in_page/restore_cases.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import type * as WidgetAudit from "../../in_page/widget_audit.ts";
-import { startNearWorkProbe, waitUntilReadyProbe } from "../browser/check/helpers.ts";
+import { startNearWork } from "../browser/check/helpers.ts";
 import { pageAtRest } from "../browser/navigation/helpers.ts";
 import { openDevtools } from "../harness/actions.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -603,7 +603,7 @@ export async function resizeFindings(
   };
 
   await leftAlone(page);
-  await startNearWorkProbe(page);
+  await startNearWork(page);
   // A sample can hold its child's growth while visible; this warmup trip releases any
   // held height so the baseline and return trip compare settled layouts at each width.
   await resized(page, widths.at(-1)!, 900);
@@ -1532,7 +1532,7 @@ export async function arrivalFindings(
 
     try {
       await page.goto(url, { waitUntil: "load" });
-      await waitUntilReadyProbe(page);
+      await waitUntilReady(page);
     } catch {
       return [
         "[arrivals] the page never came up unarranged, so nothing could be arranged — " +
@@ -1548,7 +1548,7 @@ export async function arrivalFindings(
       notices.length = 0;
       try {
         await page.reload({ waitUntil: "load" });
-        await waitUntilReadyProbe(page);
+        await waitUntilReady(page);
       } catch {
         found.push(
           `[${restored}] the page never finished coming up — ` +

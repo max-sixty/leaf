@@ -1,0 +1,27 @@
+diff --git a/packages/default/widgets/chart-drawing.ts b/packages/default/widgets/chart-drawing.ts
+index 7cb425331c..24fedd07ad 100644
+--- a/packages/default/widgets/chart-drawing.ts
++++ b/packages/default/widgets/chart-drawing.ts
+@@ -23,7 +23,7 @@
+  * box goes to the axis, since the box takes the pointer and the reach doesn't. Rules
+  * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
+  * whole chart's. */
+-import type { Dimensions, PlotOptions, RenderFunction } from "@observablehq/plot";
++import type { Dimensions, PlotOptions, RenderFunction, ScaleOptions } from "@observablehq/plot";
+ import { inBaseLayer } from "/runtime/lib/base-layer.js";
+ import { keeps } from "/runtime/lib/keeps.js";
+ import {
+@@ -129,7 +129,12 @@ function drawOptions(
+       "state the chart's height as data-height on the element rather than in the options: the page holds that box before the chart draws",
+     );
+   refuseNaN(spec.marks);
+-  return { ...spec, width, height };
++  // A time written with no zone is the time the author read, so a `utc` scale keeps it.
++  const inUtc = (scale: ScaleOptions = {}) =>
++    scale.type === "utc" && !scale.transform && !scale.interval
++      ? { ...scale, transform: (at: unknown) => (/T[\d:.]+$/.test(String(at)) ? `${at}Z` : at) }
++      : scale;
++  return { ...spec, x: inUtc(spec.x), y: inUtc(spec.y), width, height };
+ }
+
+ /* Plot reads some of a mark's options, such as its offsets, margins and insets, as one

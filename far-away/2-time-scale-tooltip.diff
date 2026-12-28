@@ -1,0 +1,45 @@
+diff --git a/packages/default/widgets/chart-points.ts b/packages/default/widgets/chart-points.ts
+index b333d2533c..7e446b6a4e 100644
+--- a/packages/default/widgets/chart-points.ts
++++ b/packages/default/widgets/chart-points.ts
+@@ -367,11 +367,14 @@ export function readPoints(
+         left: tx + dimensions.marginLeft,
+         bottom: ty + dimensions.height - dimensions.marginBottom,
+         // As Plot's tip reads them: its title alone where the mark has one.
+-        sources: tipSources.call(
+-          this,
+-          "title" in values ? { title: channels.title } : channels,
++        sources: asDrawn(
++          tipSources.call(
++            this,
++            "title" in values ? { title: channels.title } : channels,
++            scales,
++          ) as Sources,
+           scales,
+-        ) as Sources,
++        ),
+         format: this.format,
+         rows: tipRows,
+       };
+@@ -433,6 +436,21 @@ export function readPoints(
+   };
+ }
+
++// Plot's tip writes each date in UTC, and a `time` scale's axis in the reader's zone, so
++// that scale's moments are set to read in UTC as the axis reads them. Days stay days.
++const asDrawn = (sources: Sources, scales: Scales): Sources =>
++  Object.fromEntries(
++    Object.entries(sources).map(([key, source]) => {
++      if (!source || source === true || scales[source.scale ?? ""]?.type !== "time")
++        return [key, source];
++      const value = Array.from(source.value);
++      const day = value.every((at) => !(at instanceof Date) || +at % 864e5 === 0);
++      const drawn = (at: unknown) =>
++        at instanceof Date ? new Date(+at - at.getTimezoneOffset() * 6e4) : at;
++      return [key, day ? source : { ...source, value: value.map(drawn) }];
++    }),
++  );
++
+ // The series a mark's datum is drawn in: its z, or the category its colour names.
+ function seriesOf({ channels }: Values, scales: Scales) {
+   if (channels.z) return channels.z.value;

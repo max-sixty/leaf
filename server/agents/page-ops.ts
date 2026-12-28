@@ -945,7 +945,6 @@ const drawnPart = (
     return Result.succeed(agentFindings.uncheckedPart(element, part));
   }
   const drew = visual.parts.map(({ id }) => id);
-  // A visual needn't list every kind of part it draws: a chart leaves out its points.
   const kind = part.slice(0, part.indexOf(":") + 1);
   const listsKind = drew.some((id) => id.startsWith(kind));
   if (drew.includes(part) || (visual.whole && !listsKind)) {

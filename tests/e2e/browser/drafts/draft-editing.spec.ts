@@ -3134,6 +3134,49 @@ test("Resume writing opens each letter taken back on its own, newest first", asy
   }
 });
 
+test("letters taken back stand over what the save they were begun from replaced", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.baseUrl);
+  await writeField(await openEdit(page, "email"), "Open Tuesday.");
+  await saveLetter(page);
+  for (const words of ["Open Friday.", "Open Sunday."]) {
+    await writeField(await openEdit(page, "email"), words);
+    await saveLetter(page);
+    await undo(page);
+  }
+  await undo(page);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await press(page, "g", "i");
+  await expectVal(page.locator("#email leaf-text"), "Open Sunday.");
+  await saveLetter(page);
+  expect((await leftOut(served)).at(-1)).toEqual([]);
+});
+
+test("undoing a save under a closed letter's unsent edit offers its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.baseUrl);
+  const editor = page.locator("#email leaf-text");
+  await writeField(await openEdit(page, "email"), "Open Tuesday.");
+  await saveLetter(page);
+  await writeField(await openEdit(page, "email"), "Open Friday.");
+  await page.reload();
+  await waitUntilReady(page);
+  await expectVal(editor, "Open Friday.");
+  await page.locator("#email leaf-text").press("Escape");
+  await expect(editor).toHaveCount(0);
+  await undo(page);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await expect(fieldPress(page).locator(".lf-compose-press-word")).toHaveText(
+    "Resume writing",
+  );
+});
+
 test("typing in Edit leaves the words an undo took back to Resume writing", async ({
   page,
   serve,

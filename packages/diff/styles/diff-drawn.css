@@ -229,6 +229,11 @@
     --lf-diff-r-end: 0px;
     --lf-diff-actions: var(--lf-diff-action-h);
     --lf-diff-head-h: var(--lf-diff-head-line);
+    contain-intrinsic-block-size: auto
+      calc(var(--lf-diff-head-h) + 2px + var(--lf-diff-body-h, 0px));
+  }
+  .lf-diff-file:not([hidden]) {
+    content-visibility: auto;
   }
   .lf-diff-run-start {
     margin-top: var(--lf-diff-gap);

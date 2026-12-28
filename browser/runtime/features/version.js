@@ -176,13 +176,10 @@ const versionedHeadNode = (node         ) =>
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
     node.localName === "link");
 
-// The page's own sheets a revision waits for: those it links, and a `<style>` with what
-// it imports, unless that comes from another site. One with `disabled` or another `type`
+// The page's own sheets a revision waits for. A link with `disabled` or another `type`
 // never settles, and an `onload` could apply its sheet early.
 const PAGE_SHEET =
-  ':scope > :is(link[rel~="stylesheet" i][href^="/"]:not([href^="//"]), style):not([data-lf-runtime], [disabled], [onload], [type]:not([type="text/css" i]))';
-const IMPORTS_ELSEWHERE = /@import\b[^;]*\/\//i;
-
+  ':scope > link[rel~="stylesheet" i][href^="/"]:not([href^="//"], [data-lf-runtime], [disabled], [onload], [type]:not([type="text/css" i]))';
 
 
 
@@ -243,18 +240,6 @@ function rawSourceTemplate(html        )                {
   return html.slice(open.index + open[0].length, html.lastIndexOf("</template>"));
 }
 
-// Firefox draws a `<style>` from the sheet it made of an earlier one with the same text,
-// and in a document parsed apart what that sheet imports never loads. So a style's text
-// ends with a space there (`authoredDocument`) and never in the page. `drawnHead` is a
-// head node as the page draws it, and `draws` whether `held` is one drawn from `written`.
-const drawnHead =                    (written   )    => {
-  const node = document.importNode(written, true);
-  if (node.localName === "style") node.textContent = node.textContent.trim();
-  return node;
-};
-const draws = (held         , written         ) =>
-  drawnHead(held).isEqualNode(drawnHead(written));
-
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
  *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
@@ -268,10 +253,7 @@ async function authoredDocument(url        , signal              ) {
   );
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
-  const parsed = new DOMParser().parseFromString(
-    html.replace(/<\/style/gi, " $&"),
-    "text/html",
-  );
+  const parsed = new DOMParser().parseFromString(html, "text/html");
   if (!parsed.body) throw new Error(`${url} holds no authored document`);
   const tpl = parsed.body.querySelector                     (
     ":scope > template#lf-source",
@@ -395,11 +377,11 @@ function activateHead(
 ) {
   const leaving = [...authoredHeadNodes];
   const next = [...doc.head.children].filter(versionedHeadNode).map((node) => {
-    const at = leaving.findIndex((held) => draws(held, node));
+    const at = leaving.findIndex((held) => held.isEqualNode(node));
     if (at >= 0) return leaving.splice(at, 1)[0] ;
     const sheet = sheets.get(node);
     keeps(sheet, "media", node.getAttribute("media"));
-    return sheet ?? drawnHead(node);
+    return sheet ?? document.importNode(node, true);
   });
   for (const node of leaving) node.remove();
   orderChildren(document.head, next);
@@ -899,10 +881,10 @@ export class Versions extends Context.Service                           ()(
 
                  = null;
         const serviceScope = yield* Effect.scope;
-        const loadSheet = Effect.fn(function* (written           ) {
+        const loadSheet = Effect.fn(function* (link                 ) {
           const sheet = yield* Effect.acquireRelease(
             Effect.sync(() => {
-              const sheet = drawnHead(written);
+              const sheet = document.importNode(link, true);
               sheet.media = "not all";
               document.head.append(sheet);
               return sheet;
@@ -914,22 +896,18 @@ export class Versions extends Context.Service                           ()(
             for (const ended of ["load", "error"])
               sheet.addEventListener(ended, () => resume(Effect.void), { once: true });
           });
-          return [written, sheet]         ;
+          return [link, sheet]         ;
         });
         const loadRevision = Effect.fn(function* (url        ) {
           const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];
-          const written = [...doc.head.querySelectorAll           (PAGE_SHEET)];
+          const links = [...doc.head.querySelectorAll                 (PAGE_SHEET)];
           const [sheets] = yield* Effect.all(
             [
               Effect.forEach(
-                written.filter(
-                  (sheet) =>
-                    !IMPORTS_ELSEWHERE.test(sheet.textContent) &&
-                    !held.some((node) => draws(node, sheet)),
-                ),
+                links.filter((link) => !held.some((node) => node.isEqualNode(link))),
                 loadSheet,
                 { concurrency: "unbounded" },
               ),

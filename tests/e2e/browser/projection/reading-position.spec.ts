@@ -489,11 +489,7 @@ for (const [label, head, carded] of [
   );
 }
 
-async function openSheetEditsPage(
-  page: Page,
-  serve: ServeFixture,
-  sheet = '<link rel="stylesheet" href="/page/style.css">',
-) {
+async function openSheetEditsPage(page: Page, serve: ServeFixture) {
   const icon = '<svg class="icon" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>';
   const files = {
     "page/style.css": `${ICON_SIZE} p { color: rgb(1, 0, 0); }`,
@@ -507,7 +503,9 @@ async function openSheetEditsPage(
         (_, n) => `<p id="line-${n}">${icon} Line ${n}.</p>`,
       ).join(""),
       {
-        head: `${sheet}<style>#line-0 { margin-top: 0; }</style>`,
+        head:
+          '<link rel="stylesheet" href="/page/style.css">' +
+          "<style>#line-0 { margin-top: 0; }</style>",
       },
     ),
     { files },
@@ -602,26 +600,6 @@ test(
     await expect(links).toHaveCount(1);
     expect(await links.getAttribute("media")).toBeNull();
     expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(4, 0, 0)"]);
-  },
-);
-
-test(
-  "revision draws with the sheet its style imports and shows no frame without it",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await openSheetEditsPage(
-      page,
-      serve,
-      '<style>@import url("/page/style.css");</style>',
-    );
-    fs.writeFileSync(
-      path.join(served.pageDir, "page", "style.css"),
-      `${ICON_SIZE} p { color: rgb(2, 0, 0); }`,
-      "utf8",
-    );
-    await told(page);
-    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(2, 0, 0)");
-    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(2, 0, 0)"]);
   },
 );
 

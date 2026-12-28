@@ -332,17 +332,9 @@ html:not([data-lf-interactive]) [data-lf-view] {
     }
   }
 }
-@media (forced-colors: active) {
-  lf-toc .lf-toc-rows::before,
-  lf-toc .lf-toc-window,
-  lf-toc .lf-toc-marker,
-  lf-toc li::after {
-    forced-color-adjust: none;
-    --lf-border: CanvasText;
-    --lf-muted: CanvasText;
-    --lf-toc-mark: CanvasText;
-    --lf-ground: Canvas;
-    --lf-ok: Highlight;
-    --lf-warn: Mark;
-  }
+lf-toc .lf-toc-rows::before,
+lf-toc .lf-toc-window,
+lf-toc .lf-toc-marker,
+lf-toc li::after {
+  forced-color-adjust: none;
 }

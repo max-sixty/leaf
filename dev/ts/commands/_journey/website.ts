@@ -63,7 +63,12 @@ import {
   type JsonRecord,
 } from "../../lib/harnesses/child.ts";
 import { codexHome, installCodexPlugin } from "../../lib/harnesses/sandbox.ts";
-import { makePageClient, type PageStateSnapshot } from "../../lib/page-client.ts";
+import {
+  answered,
+  makePageClient,
+  type PageStateSnapshot,
+  readState,
+} from "../../lib/page-client.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -110,7 +115,6 @@ export const WRANGLER_SERVER = path.join(
   "wrangler_server.mjs",
 );
 
-const STATE_RESET_RETRIES = 5;
 const ADMISSION_LIMIT_S = 120;
 
 // ============================================================================
@@ -185,37 +189,6 @@ export async function loadPresented(
   }
   await awaitPresentation(page, url, failures);
   return [failures, response];
-}
-
-interface SimpleApiResponse {
-  ok(): boolean;
-  status(): number;
-  headers(): Record<string, string>;
-  text(): Promise<string>;
-  json(): Promise<unknown>;
-}
-
-export async function answered<R extends SimpleApiResponse>(
-  response: R,
-  url: string,
-): Promise<R> {
-  if (!response.ok()) {
-    const body = (await response.text()).trim().slice(0, 400);
-    throw userError(`${url} returned ${response.status()}: ${body}`);
-  }
-  return response;
-}
-
-export async function readState(
-  request: Playwright.APIRequestContext,
-  url: string,
-  headers?: Readonly<Record<string, string>>,
-): Promise<Playwright.APIResponse> {
-  const res = await request.get(url, {
-    ...(headers ? { headers: { ...headers } } : {}),
-    maxRetries: STATE_RESET_RETRIES,
-  });
-  return answered(res, url);
 }
 
 const DELIVERY_HEADERS = new Set([

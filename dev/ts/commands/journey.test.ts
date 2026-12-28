@@ -1940,7 +1940,7 @@ describe("HTTP transport diagnostics", () => {
           `
 import * as http from "node:http";
 import * as pw from "playwright";
-import { readState } from "${path.join(REPO_ROOT, "dev/ts/commands/_journey/website.ts")}";
+import { readState } from "${path.join(REPO_ROOT, "dev/ts/lib/page-client.ts")}";
 
 let stateAttempts = 0;
 const server = http.createServer((req, res) => {

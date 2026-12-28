@@ -249,6 +249,40 @@ export const admitLogEvents = (
     yield* runArmRecords(armDir, pageDir, { events: lines, logPath });
   });
 
+/** Build `source` into `pageDir` with `armDir`'s own launcher and records, under the state
+ *  home `stateDir`. The page selects `extraPackages` after the source's own. */
+export const prepareArmSource = Effect.fn("visits.prepareArmSource")(function* (
+  armDir: string,
+  stateDir: string,
+  source: string,
+  pageDir: string,
+  extraPackages: ReadonlyArray<string> = [],
+) {
+  const runLeaf: LeafRunner = (args, inputText) =>
+    runArmLeaf(
+      armDir,
+      stateDir,
+      args,
+      inputText !== undefined ? { stdin: inputText } : {},
+    );
+  yield* refreshComposition(source);
+  const fixture = yield* readFixture(source, {
+    runtime: armDir,
+    runLeaf,
+    extraPackages,
+  });
+  yield* preparePage(pageDir, fixture, runLeaf, {
+    missingMedia: (dir, docs) => armMissingMedia(armDir, dir, docs),
+    admitEvents: (dir, events, opts) =>
+      runArmRecords(armDir, dir, {
+        events,
+        logPath: opts.log,
+        stamped: opts.stamped,
+        acknowledge: opts.acknowledge,
+      }),
+  });
+}, Effect.mapError(asUserError));
+
 /** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */
 export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   armDir: string,
@@ -260,28 +294,7 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   const run = Effect.runPromiseWith(services);
   const stateDir = path.join(scratch, "state");
   const pageDir = path.join(scratch, "page");
-  const runLeaf: LeafRunner = (args, inputText) =>
-    runArmLeaf(
-      armDir,
-      stateDir,
-      args,
-      inputText !== undefined ? { stdin: inputText } : {},
-    );
-
-  yield* refreshComposition(source);
-  const fixture = yield* readFixture(source, { runtime: armDir, runLeaf }).pipe(
-    Effect.mapError(asUserError),
-  );
-  yield* preparePage(pageDir, fixture, runLeaf, {
-    missingMedia: (dir, docs) => armMissingMedia(armDir, dir, docs),
-    admitEvents: (dir, events, opts) =>
-      runArmRecords(armDir, dir, {
-        events,
-        logPath: opts.log,
-        stamped: opts.stamped,
-        acknowledge: opts.acknowledge,
-      }),
-  }).pipe(Effect.mapError(asUserError));
+  yield* prepareArmSource(armDir, stateDir, source, pageDir);
 
   const runContext = {
     source: "developer",

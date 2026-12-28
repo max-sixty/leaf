@@ -206,11 +206,7 @@ tr[data-lf-row="changed"] > .lf-table-answer {
 @media (forced-colors: active) {
   .lf-table-key::before,
   .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
-    border-style: dashed;
-    border-color: Highlight;
-  }
-  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
-    border-width: 2px;
+    border: 2px dashed var(--lf-ok);
   }
 }
 

@@ -7,14 +7,18 @@ import re
 import subprocess
 from pathlib import Path
 
+import click
+import pytest
+
 from leaf_dev import ROOT
-from leaf_dev.page_fixtures import copy_page_logs
+from leaf_dev.page_fixtures import admit_events, copy_page_logs
 from leaf_dev.page_io import (
     IDENTITY_VARIABLES,
     OBSERVATIONS_ARCHIVE_DIR,
     append_observations,
     launcher,
     now_iso,
+    read_events,
     read_observations,
     run_server_bridge,
     take_session_lane,
@@ -153,10 +157,28 @@ def test_media_refs_discovers_assets_from_unlinked_page_css(tmp_path):
     assert found == [asset_name]
 
 
+def test_admit_stops_at_an_unstamped_revision_and_acknowledges_when_asked(tmp_path):
+    """`admit_events` hands its flags to the bridge and names the log in a refusal."""
+    env = _clean_leaf_env(tmp_path / "state")
+    page = tmp_path / "page"
+    _init_stamped_page(page, env)
+    log = tmp_path / "seed.jsonl"
+    seed = [
+        {"kind": "comment", "author": "user", "revision": revision, "text": "Why?"}
+        | {"id": f"c{revision}", "anchor": {"element": "p"}}
+        for revision in (1, 2)
+    ]
+    assert admit_events(ROOT, page, seed, log=log, env=env, stamped=True) == 1
+    assert [event["kind"] for event in read_events(page)][-1] == "comment"
+    assert admit_events(ROOT, page, [], log=log, env=env, acknowledge=True) == 0
+    assert read_events(page)[-1]["kind"] == "ack"
+    stray = {"kind": "resolve", "author": "user", "id": "r", "thread": "absent"}
+    with pytest.raises(click.ClickException, match=f'admitting {log}: .*event "r"'):
+        admit_events(ROOT, page, [stray], log=log, env=env)
+
+
 def test_read_events_skips_non_object_json_lines(tmp_path):
     """Non-object JSON lines in events.jsonl are skipped, matching the server reader."""
-    from leaf_dev.page_io import read_events
-
     (tmp_path / "events.jsonl").write_text(
         '42\n["not-an-object"]\n{"kind": "ack", "through": 1}\n',
         encoding="utf-8",

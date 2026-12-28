@@ -949,7 +949,7 @@ test("a pick is taken under the bar a screen reader scrolled it to", async ({
   await roundTrip(page);
 });
 
-test("autofocus deck lands on first card with live shortcuts", async ({
+test("autofocus deck lands on first card with live shortcuts and badges", async ({
   browser,
   page,
   serve,
@@ -968,21 +968,18 @@ test("autofocus deck lands on first card with live shortcuts", async ({
   await openPage(page, served.url);
   await expect(page.locator("#store-ask")).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(0);
-  // The card's options and the deck's Next name their keys on arrival, Next in its
-  // tooltip rather than on the bar.
+  // Both card option badges and deck forward badge are live on arrival.
   await expectKeyFaces(page.locator("#store-yes .lf-key-badge"), "1");
-  const next = page.locator("lf-deck .lf-deck-forward");
-  await expect(next).toHaveAttribute("aria-keyshortcuts", "ArrowRight");
-  await expect(page.locator("lf-deck .lf-deck-bar .lf-key-badge")).toHaveCount(0);
+  await expectKeyFaces(page.locator("lf-deck .lf-deck-forward > .lf-key-badge"), "→");
 
   // Shortcuts work on the first keystroke without clicking first.
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#notes-ask")).toBeFocused();
 
-  // Escape lets go to body, where the arrows no longer step the deck.
+  // Escape lets go to body and clears the live binding badges.
   await page.keyboard.press("Escape");
   await expect(page.locator("body")).toBeFocused();
-  await expect(next).not.toHaveAttribute("aria-keyshortcuts");
+  await expectKeyFaces(page.locator("lf-deck .lf-deck-forward > .lf-key-badge"), "");
 
   // An addressed fragment arrival yields autofocus to the fragment.
   const fragmentPage = await openPage(await browser.newPage(), `${served.url}#after`);

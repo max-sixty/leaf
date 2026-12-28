@@ -38,6 +38,7 @@ import {
   holdRoutes,
   openPage,
   pressDraftControl,
+  refuse,
   rendered,
   resized,
   roundTrip,
@@ -3051,6 +3052,51 @@ test("one undo shows the letter another device's save replaced", async ({
   await undo(page);
   for (const device of [page, other])
     await expect(device.locator("#email .lf-draft-body")).toHaveText("Open Tuesday.");
+});
+
+test("a letter's words taken back unsent outlive their tab", async ({
+  context,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  const first = await openPage(await context.newPage(), served.baseUrl);
+  await context.route("**/api/{event,draft}", refuse);
+  await writeField(await openEdit(first, "email"), "Open Tuesday.");
+  await pressDraftControl(first, "save", "email");
+  const letter = first.locator("#email .lf-draft-body");
+  await expect(letter).toHaveText("Open Tuesday.");
+  await first.keyboard.press("ControlOrMeta+z");
+  await expect(letter).toHaveText("Open Monday.");
+  await first.close();
+  takeBrowserErrors(first);
+  await context.unroute("**/api/{event,draft}", refuse);
+
+  const page = await openPage(await context.newPage(), served.baseUrl);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await expect(page.locator("#email leaf-text")).toHaveCount(0);
+  await press(page, "g", "i");
+  await expectVal(page.locator("#email leaf-text"), "Open Tuesday.");
+});
+
+test("words another device takes back wait beside a letter typed over them", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.baseUrl);
+  const other = await openPage(await browser.newPage(), served.baseUrl);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday.");
+  await saveLetter(page);
+  await writeField(await openEdit(page, "email"), "Open Friday.");
+  await heardDraft(other, "widget:edit:email", "Open Friday.");
+  await undo(other);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await expectVal(editor, "Open Friday.");
+  await saveLetter(page);
+  await press(page, "g", "i");
+  await expectVal(editor, "Open Tuesday.");
 });
 
 test("typing in Edit leaves the words an undo took back to Resume writing", async ({

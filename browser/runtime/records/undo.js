@@ -483,8 +483,8 @@ const wordsBox = (get          , event           ) => {
   const words = actionWrote(get, event);
   return words && (words.sent || words.wrote.length) ? words.ctx : null;
 };
-// An edit kept in `ctx` and begun from what the undo takes back holds those words
-// already, so it stays as it is, over what stands `now`. A rewrite begun from one still
+// An edit kept in `ctx` and begun from what the undo takes back stays as it is, over what
+// stands `now`. A rewrite begun from one still
 // being sent names it by its pending id.
 function moveEditOver(
   ctx        ,
@@ -528,11 +528,14 @@ function settleActionWords(
     // What the action said beside its words goes back beside them.
     const { value: _value, ...beside } = event.detail                           ;
     if (event.attempt) settleSent(event.attempt);
-    if ([ctx, undoneDraft(ctx)].some((each) => moveEditOver(each, { id: text }, over)))
-      return;
+    moveEditOver(ctx, { id: text }, over);
+    const undone = undoneDraft(ctx);
+    // An edit going on from them may hold them still, and one waiting stands for them.
+    if (activeDraftRecord(ctx)?.text.includes(text)) return;
+    if (moveEditOver(undone, { id: text }, over)) return;
     // A box that Resume writing opens stays as it is until the user asks for them.
     const box = firstEditorForContext(ctx);
-    const to = box && !box.resume ? ctx : undoneDraft(ctx);
+    const to = box && !box.resume ? ctx : undone;
     giveBackWords(to, text, { ...beside, over });
     return;
   }

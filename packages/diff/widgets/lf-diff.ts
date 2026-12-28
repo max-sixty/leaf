@@ -163,6 +163,7 @@ import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   applyPatch,
   hydratePartialDiff,
@@ -2392,7 +2393,7 @@ function fileNoted(h: H, count: number) {
   return h.span
     .class("lf-diff-noted")
     .attr("data-lf-gen", "1")
-    .children(`${count} ${count === 1 ? "note" : "notes"}`);
+    .children(counted(count, "note"));
 }
 
 // A file's entry: its row, a disclosure or a metadata line, beside its comment
@@ -2545,7 +2546,7 @@ const placeOf = ({ key: _, heads: __, ...place }: FileWalk) => place;
 // which apply only while the user is in it.
 function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   const total = derived.entries.length;
-  const all = `${total} file${total === 1 ? "" : "s"}`;
+  const all = counted(total, "file");
   const shown = derived.shown.length;
   const folds = derived.shown.filter((entry) => entry.textual);
   const expand = folds.some((entry) => !entry.open);

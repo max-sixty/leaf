@@ -8,6 +8,7 @@
  * Playwright records no time for the input itself: the Action checkpoint is taken just
  * before it is sent. */
 import { seconds } from "/runtime/lib/time-axis.js";
+import { capitalized } from "/runtime/lib/words.js";
 import type { SourceNode } from "/runtime/effect-widget.js";
 import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
 import type { TimelineMarks } from "./timeline.js";
@@ -90,7 +91,7 @@ export const inputName = ({ method, input }: RecordedAction) => {
       : method === "keyboardUp"
         ? `Key up ${input.key}`
         : `Press ${input.key}`;
-  return INPUT_NAMES[method] ?? method.charAt(0).toUpperCase() + method.slice(1);
+  return INPUT_NAMES[method] ?? capitalized(method);
 };
 const inputWord = (call: Call) =>
   !call.input?.key

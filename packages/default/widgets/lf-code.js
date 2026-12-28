@@ -60,6 +60,7 @@ import {
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -348,7 +349,7 @@ function drawRow(
   if (elided) {
     const count = row.to - from + 1;
     return [
-      drawn.attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`).children(
+      drawn.attr("data-lf-elided", counted(count, "line")).children(
         quiet,
         noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
       ),
@@ -494,7 +495,7 @@ export const Code = Html.component({
     const hasNotes = notes.length > 0;
     const notesLabel = notesShown
       ? "Hide notes"
-      : `Show ${notes.length} note${notes.length === 1 ? "" : "s"}`;
+      : `Show ${counted(notes.length, "note")}`;
 
     const rowsOfKeys                  = [
       {

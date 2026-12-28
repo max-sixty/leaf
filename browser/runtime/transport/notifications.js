@@ -383,8 +383,8 @@ const Said = UiAtom.share(
   { name: "Notifications.said" },
 );
 /** The page's live region, which the chrome draws (document-root.js): the latest
- *  announcement, in a node of its own for each, so a screen reader hears words said
- *  again as a fresh arrival. */
+ *  announcement. NVDA with Chrome often says nothing of words that equal the last ones,
+ *  so every other announcement ends in a no-break space. */
 export const LiveRegion = Html.component({
   name: "LiveRegion",
   model: Schema.Null,
@@ -399,7 +399,7 @@ export const LiveRegion = Html.component({
       .attr("aria-live", "polite")
       .children(
         h.reads.said
-          ? [h.span.key(String(h.reads.said.said)).children(h.reads.said.words)]
-          : [],
+          ? h.reads.said.words + (h.reads.said.said % 2 ? "" : "\u00a0")
+          : "",
       ),
 });

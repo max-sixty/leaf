@@ -30,25 +30,27 @@ import {
   askedAgain,
   evaluateProbe,
   firstLine,
-  type HeldServerState,
   installWindowErrors,
   observeOutputs,
   oneFrame,
   outputValues,
-  PageNotReadyError,
   type PlaywrightOpError,
-  ProbeTimeoutError,
   RENDER_VIEWPORT,
   rendered,
   scopedRenderPage,
-  SERVED_TIMEOUT_MS,
-  setPageProbeTimeout,
   startNearWork,
   tryPlaywright,
   type Viewport,
   waitForProbe,
   waitUntilReady,
 } from "./probes";
+import {
+  type HeldServerState,
+  PageNotReadyError,
+  ProbeTimeoutError,
+  SERVED_TIMEOUT_MS,
+  setPageProbeTimeout,
+} from "./readiness";
 import {
   type ArrangementChange,
   arrangementChanges,
@@ -324,7 +326,7 @@ export const renderPage = <T = void>(
         if (readyStateOutcome.failure._tag === "PageNotReadyError") {
           unready = readyStateOutcome.failure;
         } else {
-          return yield* readyStateOutcome.failure;
+          return yield* Effect.fail(readyStateOutcome.failure);
         }
       }
 

@@ -102,11 +102,18 @@ afterEach(() => {
   }
 });
 
+const EMPTY_MANIFEST = {
+  scope: "1.1",
+  drafts_format: "drafts",
+  routes: { layer: [], session: [], files: [] },
+  pages: {},
+};
+
 const makeRelease = (root: string, release: string, count: number): string => {
   fs.mkdirSync(path.join(root, "_leaf"), { recursive: true });
   fs.writeFileSync(
     path.join(root, SITE_MANIFEST),
-    JSON.stringify({ release, pages: {} }),
+    JSON.stringify({ ...EMPTY_MANIFEST, release }),
     "utf8",
   );
   for (let i = 0; i < count; i++) {
@@ -120,7 +127,9 @@ describe("site carry", () => {
     const dir = makeTempDir();
     const assets = makeRelease(path.join(dir, "new"), "new-release", 2);
     const live = makeRelease(path.join(dir, "live"), "live-release", 2);
-    await Effect.runPromise(carryRelease(assets, live, 10));
+    await Effect.runPromise(
+      carryRelease(assets, live, 10).pipe(Effect.provide(BunServices.layer)),
+    );
 
     const carried = path.join(assets, "_leaf", "releases", "live-release");
     expect(fs.readFileSync(path.join(carried, "file-0.txt"), "utf8")).toBe(
@@ -129,10 +138,29 @@ describe("site carry", () => {
     expect(
       JSON.parse(fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8")),
     ).toEqual({
+      ...EMPTY_MANIFEST,
       release: "new-release",
-      pages: {},
       carried: "/_leaf/releases/live-release",
     });
+  });
+
+  it("refuses a live release whose manifest the Worker couldn't read", async () => {
+    const dir = makeTempDir();
+    const assets = makeRelease(path.join(dir, "new"), "new-release", 1);
+    const live = makeRelease(path.join(dir, "live"), "live-release", 1);
+    const before = fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8");
+    fs.writeFileSync(
+      path.join(live, SITE_MANIFEST),
+      JSON.stringify({ release: "live-release", pages: {} }),
+      "utf8",
+    );
+
+    const exit = await Effect.runPromiseExit(
+      carryRelease(assets, live, 10).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(Exit.isFailure(exit)).toBe(true);
+    expect(fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8")).toBe(before);
+    expect(fs.existsSync(path.join(assets, "_leaf", "releases"))).toBe(false);
   });
 
   it("refuses when combined releases exceed Cloudflare's file limit and leaves assets intact", async () => {
@@ -142,7 +170,9 @@ describe("site carry", () => {
     const before = fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8");
 
     const exit = await Effect.runPromiseExit(
-      carryRelease(assets, live, fileCount(assets) + fileCount(live) - 1),
+      carryRelease(assets, live, fileCount(assets) + fileCount(live) - 1).pipe(
+        Effect.provide(BunServices.layer),
+      ),
     );
     expect(Exit.isFailure(exit)).toBe(true);
     expect(fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8")).toBe(before);
@@ -921,10 +951,15 @@ console.log(JSON.stringify(response));
       path.join(site, SITE_MANIFEST),
       JSON.stringify({
         release,
+        scope: "1.1",
+        drafts_format: "drafts",
+        routes: { layer: [], session: [], files: [] },
         pages: {
           "/examples/heat-loss": {
             directory: "page",
             assets: `/_leaf-release/${release}/examples--heat-loss`,
+            layer: "layer",
+            state: "/_leaf/state/examples--heat-loss.json",
             states: {},
             revisions: [],
             kind: "example",

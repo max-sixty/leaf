@@ -181,6 +181,7 @@ describe("commands/page-list", () => {
             );
           }
           yield* SERVICE.write(pathService.join(persistent, SERVICE_FILE), {
+            page: persistent,
             host: "127.0.0.1",
             bind: "127.0.0.1",
             port: 59101,
@@ -224,6 +225,7 @@ describe("commands/page-list", () => {
             "<html><head><title>Fresh Page</title></head></html>",
           );
           yield* SERVICE.write(pathService.join(fresh, SERVICE_FILE), {
+            page: fresh,
             host: "127.0.0.1",
             bind: "127.0.0.1",
             port: 59102,

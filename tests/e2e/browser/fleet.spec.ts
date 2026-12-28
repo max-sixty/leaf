@@ -23,7 +23,9 @@ import {
   roundTrip,
   sending,
   waitUntilReady,
+  holdMatching,
 } from "../harness/waits.ts";
+import { takeBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
 const FLEET = leafPage(
@@ -498,6 +500,114 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(repo).toHaveValue("");
   await expect(harness).toHaveValue("");
   await page.keyboard.press("Escape");
+});
+
+test("a launch taken back before the server refuses it stays closed", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(FLEET, ON_FLEET)).url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const row = page.locator(".lf-fleet-row", { hasText: PROMPT });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  const held = await holdMatching(page, () => true);
+  try {
+    await page.keyboard.press("Enter");
+    const route = await held.next();
+    await expect(row).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(row).toHaveCount(0);
+    const answered = page.waitForResponse("**/api/event");
+    await route.fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+    await answered;
+  } finally {
+    await held.release();
+  }
+  await rendered(page);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Not saved/)).toHaveCount(0);
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+});
+
+test("a launch the page can't take leaves the dialog open on its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  // A document whose server couldn't read the log has no state to act on.
+  await page.route("**/api/**", refuse);
+  await page.route(
+    (url) => url.href === page.url(),
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+        `$1${JSON.stringify({ status: 500, headers: {}, body: { error: "No log." } })}$2`,
+      );
+      await route.fulfill({ response, body });
+    },
+    { times: 1 },
+  );
+  await page.reload({ waitUntil: "commit" });
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  const start = dialog.getByRole("button", { name: "Start session" });
+  await start.click();
+  await start.click();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  await page.unroute("**/api/**", refuse);
+  await page.reload({ waitUntil: "commit" });
+  await waitUntilReady(page);
+  await sending(page, "the launch", () => start.click());
+  await expect(dialog).toBeHidden();
+  expect(await requested(served, "launch")).toHaveLength(1);
+  takeBrowserErrors(page);
+});
+
+test("a launch whose undo is refused stands, and its words don't wait to go again", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const row = page.locator(".lf-fleet-row", { hasText: PROMPT });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  const held = await holdMatching(page, () => true);
+  try {
+    await page.keyboard.press("Enter");
+    const launch = await held.next();
+    await expect(row).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(row).toHaveCount(0);
+    await launch.continue();
+    await (
+      await held.next()
+    ).fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+  } finally {
+    await held.release();
+  }
+  await expect(row).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", "");
+  expect(await requested(served, "launch")).toHaveLength(1);
 });
 
 test("a launch request stands in the list until its answer is resolved", async ({
@@ -1009,106 +1119,104 @@ const question = (id: string, asks: string) =>
     .join("") +
   "</lf-options></lf-group>";
 
-test(
-  "a Sweep puts the user on each question it names, and keeps the loaded pages",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const film = await serve(leafPage("Cut the film", question("cut", "Which cut?")));
-    const poles = await serve(
-      leafPage(
-        "Mount the poles",
-        `${question("ladder", "Which ladder?")}<details id="more"><summary>More</summary>${question("pole", "Which pole?")}</details>`,
-      ),
-    );
-    const served = await serve(FLEET, ON_FLEET);
-    // As the server lists a question: by its widget, aimed at the group asking it.
-    const asking = (id: string) => [
+test("a Sweep puts the user on each question it names, and keeps the loaded pages", async ({
+  page,
+  serve,
+}) => {
+  const film = await serve(leafPage("Cut the film", question("cut", "Which cut?")));
+  const poles = await serve(
+    leafPage(
+      "Mount the poles",
+      `${question("ladder", "Which ladder?")}<details id="more"><summary>More</summary>${question("pole", "Which pole?")}</details>`,
+    ),
+  );
+  const served = await serve(FLEET, ON_FLEET);
+  // As the server lists a question: by its widget, aimed at the group asking it.
+  const asking = (id: string) => [
+    {
+      id: `widget:${id}`,
+      kind: "widget",
+      title: id,
+      target: `${id}-ask`,
+      thread: null,
+    },
+  ];
+  const [first, second, third] = sessionPages({
+    "Cut the film": {},
+    "Mount the poles": {},
+    "Sweep the floor": {},
+  });
+  await listPages(page, [
+    { ...first, url: film.baseUrl, questions: asking("cut") },
+    { ...second, url: poles.baseUrl, questions: asking("pole") },
+    third,
+  ]);
+  await openPage(page, served.url);
+  const active = page.locator('lf-fleet iframe[data-lf-active="1"]');
+  const framed = active.contentFrame();
+  await expect(framed.locator("#cut-1")).toBeVisible();
+  const loaded = await active.elementHandle();
+
+  // From another page's row, the Sweep goes into the page it names, still loaded...
+  await page.keyboard.press("k");
+  await expect(shownRow(page).last()).toContainText("Sweep the floor");
+  await page.keyboard.press("s");
+  const strip = page.getByRole("region", { name: "Sweep" });
+  await expect(strip).toContainText("Cut the film · cut");
+  await expect(framed.locator("#cut-ask")).toBeFocused();
+  expect(await loaded?.evaluate((frame) => frame.isConnected)).toBe(true);
+  await page.keyboard.press("1");
+  await expect(framed.locator('#cut-1 [aria-checked="true"]')).toBeVisible();
+
+  // ...and into one it has yet to load, opening the fold its question stands in.
+  await strip.getByRole("button", { name: "Next question" }).click();
+  await expect(framed.locator("#pole-ask")).toBeFocused();
+
+  // The page's later news leaves the fold as the user puts it.
+  const fold = framed.locator("#more");
+  await fold.locator("summary").click();
+  await expect(fold).not.toHaveAttribute("open");
+  await framed.locator("#ladder-1").click();
+  await expect(framed.locator('#ladder-1 [aria-checked="true"]')).toBeVisible();
+  await expect(fold).not.toHaveAttribute("open");
+});
+
+test("a Sweep started from a row puts the user on a loaded page's thread", async ({
+  page,
+  serve,
+}) => {
+  const floor = await serve(leafPage("Sweep the floor", '<p id="floor">Floor.</p>'), {
+    events: [
       {
-        id: `widget:${id}`,
-        kind: "widget",
-        title: id,
-        target: `${id}-ask`,
-        thread: null,
+        kind: "comment",
+        author: "agent",
+        id: "f1002001",
+        revision: 1,
+        text: "Wax it?",
+        title: "Wax",
+        anchor: { section: "", element: "floor" },
+        question: true,
       },
-    ];
-    const [first, second, third] = sessionPages({
-      "Cut the film": {},
-      "Mount the poles": {},
-      "Sweep the floor": {},
-    });
-    await listPages(page, [
-      { ...first, url: film.baseUrl, questions: asking("cut") },
-      { ...second, url: poles.baseUrl, questions: asking("pole") },
-      third,
-    ]);
-    await openPage(page, served.url);
-    const active = page.locator('lf-fleet iframe[data-lf-active="1"]');
-    const framed = active.contentFrame();
-    await expect(framed.locator("#cut-1")).toBeVisible();
-    const loaded = await active.elementHandle();
-
-    // From another page's row, the Sweep goes into the page it names, still loaded...
-    await page.keyboard.press("k");
-    await expect(shownRow(page).last()).toContainText("Sweep the floor");
-    await page.keyboard.press("s");
-    const strip = page.getByRole("region", { name: "Sweep" });
-    await expect(strip).toContainText("Cut the film · cut");
-    await expect(framed.locator("#cut-ask")).toBeFocused();
-    expect(await loaded?.evaluate((frame) => frame.isConnected)).toBe(true);
-    await page.keyboard.press("1");
-    await expect(framed.locator('#cut-1 [aria-checked="true"]')).toBeVisible();
-
-    // ...and into one it has yet to load, opening the fold its question stands in.
-    await strip.getByRole("button", { name: "Next question" }).click();
-    await expect(framed.locator("#pole-ask")).toBeFocused();
-
-    // The page's later news leaves the fold as the user puts it.
-    const fold = framed.locator("#more");
-    await fold.locator("summary").click();
-    await expect(fold).not.toHaveAttribute("open");
-    await framed.locator("#ladder-1").click();
-    await expect(framed.locator('#ladder-1 [aria-checked="true"]')).toBeVisible();
-    await expect(fold).not.toHaveAttribute("open");
-  },
-);
-
-test(
-  "a Sweep started from a row puts the user on a loaded page's thread",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const floor = await serve(leafPage("Sweep the floor", '<p id="floor">Floor.</p>'), {
-      events: [
-        {
-          kind: "comment",
-          author: "agent",
-          id: "f1002001",
-          revision: 1,
-          text: "Wax it?",
-          title: "Wax",
-          anchor: { section: "", element: "floor" },
-          question: true,
-        },
-      ],
-    });
-    const served = await serve(FLEET, ON_FLEET);
-    const [asking, quiet] = sessionPages({
-      "Sweep the floor": {},
-      "Cut the film": {},
-    });
-    const wax = { id: "f1002001", kind: "message", title: "Wax", target: null };
-    await listPages(page, [
-      { ...asking, url: floor.baseUrl, questions: [{ ...wax, thread: wax.id }] },
-      quiet,
-    ]);
-    await openPage(page, served.url);
-    const framed = page.locator('lf-fleet iframe[data-lf-active="1"]').contentFrame();
-    await expect(framed.locator("#floor")).toBeVisible();
-    await page.keyboard.press("j");
-    await expect(shownRow(page).last()).toContainText("Cut the film");
-    await page.keyboard.press("s");
-    await expect(framed.locator(".lf-page-thread")).toBeFocused();
-  },
-);
+    ],
+  });
+  const served = await serve(FLEET, ON_FLEET);
+  const [asking, quiet] = sessionPages({
+    "Sweep the floor": {},
+    "Cut the film": {},
+  });
+  const wax = { id: "f1002001", kind: "message", title: "Wax", target: null };
+  await listPages(page, [
+    { ...asking, url: floor.baseUrl, questions: [{ ...wax, thread: wax.id }] },
+    quiet,
+  ]);
+  await openPage(page, served.url);
+  const framed = page.locator('lf-fleet iframe[data-lf-active="1"]').contentFrame();
+  await expect(framed.locator("#floor")).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(shownRow(page).last()).toContainText("Cut the film");
+  await page.keyboard.press("s");
+  await expect(framed.locator(".lf-page-thread")).toBeFocused();
+});
 
 test.describe("parks from two places", () => {
   // A park another device made moves the rows with no input here.

@@ -58,11 +58,21 @@ import {
   PUBLIC_IMMUTABLE_ASSET_HEADERS,
   sampleCorsHeaders,
 } from "../../server/serving/http-policy";
+import { SITE_MANIFEST } from "../server/constants";
+import {
+  blobDigest,
+  HEALTH_PATH,
+  SiteManifestSchema,
+  STORE_PATHS,
+  type DraftsAnswer,
+  type SiteManifest,
+  type SitePage,
+} from "../server/protocol";
 import {
   deliverDocumentAnswer,
   PageStore,
   prepareStateDelivery,
-  readPageDrafts,
+  readDraftsSave,
   readPublication,
   readPublicationCommit,
   sha256Hex,
@@ -96,8 +106,6 @@ import {
   sessionFromCookie,
   sessionReference,
   type PageRoute,
-  type SitePage,
-  type SiteManifest,
 } from "./routing";
 
 export interface Env {
@@ -174,6 +182,24 @@ const SETTLING_MS = 5 * 60 * 1000;
 interface AcceptedEvent {
   event: Event;
   needsReply: boolean;
+}
+
+// Why a container did not come to answer, in the platform's words, which the visitor's
+// response and the log give. The exit code is there where its process ran and exited.
+class ContainerStartError extends Schema.TaggedError<
+  ContainerStartError,
+  { readonly brand: unique symbol }
+>()("ContainerStartError", {
+  message: Schema.String,
+  exitCode: Schema.optionalKey(Schema.Finite),
+}) {}
+
+function startError(cause: unknown): ContainerStartError {
+  const code = exitCode(cause);
+  return new ContainerStartError({
+    message: errorDetail(cause),
+    ...(code !== undefined && { exitCode: code }),
+  });
 }
 
 /** The session object's name for itself, which its container's outbound requests carry. */
@@ -284,25 +310,27 @@ export class VisitorSession extends DurableObject<Env> {
       });
     }
     const path = new URL(request.url).pathname;
-    if (request.method === "GET" && path === "/records") {
+    if (request.method === "GET" && path === STORE_PATHS.records) {
       return this.pages.records(manifest);
     }
-    if (request.method === "PUT" && path === "/prepare") {
+    if (request.method === "PUT" && path === STORE_PATHS.prepare) {
       const publication = readPublication(await request.json());
       return Response.json(await this.pages.prepare(publication, manifest));
     }
-    const blob = /^\/blobs\/([0-9a-f]{64})$/.exec(path);
-    if (blob !== null && request.method === "PUT") {
-      await this.pages.saveBlob(blob[1], await request.arrayBuffer());
+    const digest = blobDigest(path);
+    if (digest !== null && request.method === "PUT") {
+      await this.pages.saveBlob(digest, await request.arrayBuffer());
       return new Response(null, { status: 204 });
     }
-    if (request.method === "PUT" && path === "/publication") {
+    if (request.method === "PUT" && path === STORE_PATHS.publication) {
       this.pages.publish(readPublicationCommit(await request.json()));
       return new Response(null, { status: 204 });
     }
-    if (request.method === "PUT" && path === "/drafts") {
-      const drafts = readPageDrafts(await request.json());
-      return Response.json({ drafts: this.pages.saveDrafts(drafts, manifest) });
+    if (request.method === "PUT" && path === STORE_PATHS.drafts) {
+      const save = readDraftsSave(await request.json());
+      return Response.json({
+        drafts: this.pages.saveDrafts(save, manifest),
+      } satisfies DraftsAnswer);
     }
     return new Response("unknown page storage operation", { status: 404 });
   }
@@ -328,19 +356,19 @@ export class VisitorSession extends DurableObject<Env> {
     );
   }
 
-  private startEffect(): Effect.Effect<void, unknown> {
+  private startEffect(): Effect.Effect<void, ContainerStartError> {
     const self = this;
     const container = this.ctx.container!;
     return Effect.gen(function* () {
       const { release } = yield* Effect.tryPromise({
         try: async () => (await heldReleases(self.env)).own,
-        catch: (error) => error,
+        catch: startError,
       });
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
       yield* Effect.promise(() => self.stay());
       yield* Effect.tryPromise({
         try: () => self.routeOutbound(),
-        catch: (error) => error,
+        catch: startError,
       });
       const attemptStart = Effect.gen(function* () {
         container.start({
@@ -352,7 +380,7 @@ export class VisitorSession extends DurableObject<Env> {
         self.watch();
         yield* Effect.tryPromise({
           try: () => container.setInactivityTimeout(CONTAINER_IDLE_MS),
-          catch: (error) => error,
+          catch: startError,
         });
         yield* self.readyEffect();
       });
@@ -367,7 +395,7 @@ export class VisitorSession extends DurableObject<Env> {
               ({ now, output }) => now + Duration.toMillis(output) < placing,
             ),
           ),
-          while: (error) => !container.running && exitCode(error) === undefined,
+          while: (error) => !container.running && error.exitCode === undefined,
         }),
         Effect.tapError(() => self.destroyIfRunning()),
       );
@@ -387,19 +415,19 @@ export class VisitorSession extends DurableObject<Env> {
   // Resolve once the container's server answers its health route
   // (`worker/server/http.ts`), which `start` returns before; reject
   // with the runtime's reason once the container has stopped.
-  private readyEffect(): Effect.Effect<void, unknown> {
+  private readyEffect(): Effect.Effect<void, ContainerStartError> {
     const container = this.ctx.container!;
     return Effect.gen(function* () {
       const health = yield* Effect.try({
         try: () => container.getTcpPort(CONTAINER_PORT),
-        catch: (error) => error,
+        catch: startError,
       });
       const deadline = (yield* Clock.currentTimeMillis) + CONTAINER_READY_MS;
       const probe = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
         yield* Effect.tryPromise({
           try: async () => {
-            const answer = await health.fetch("http://container/health", {
+            const answer = await health.fetch(`http://container${HEALTH_PATH}`, {
               signal: AbortSignal.timeout(Math.max(deadline - now, 1)),
             });
             await answer.body?.cancel();
@@ -407,7 +435,7 @@ export class VisitorSession extends DurableObject<Env> {
               throw new Error(`the container's health route answered ${answer.status}`);
             }
           },
-          catch: (error) => error,
+          catch: startError,
         });
       }).pipe(
         Effect.catch((error) =>
@@ -416,8 +444,11 @@ export class VisitorSession extends DurableObject<Env> {
             : Effect.promise(() =>
                 container.monitor().then(
                   () =>
-                    Object.assign(new Error("the container exited"), { exitCode: 0 }),
-                  (reason: unknown) => reason,
+                    new ContainerStartError({
+                      message: "the container exited",
+                      exitCode: 0,
+                    }),
+                  startError,
                 ),
               ).pipe(Effect.flatMap(Effect.fail)),
         ),
@@ -614,11 +645,15 @@ function lostAttempt(
   error: unknown,
   status: number,
 ): Attempt {
-  const detail = error instanceof Error ? error.message : String(error);
+  const detail = errorDetail(error);
   return {
     response: new Response(`${summary}: ${detail}`, { status }),
     failure: { source, detail },
   };
+}
+
+function errorDetail(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 // The exit code the runtime gives a container's process that ran and exited.
@@ -634,7 +669,7 @@ function logContainerStop(reason: unknown): void {
     component: "leaf-container",
     event: "container_stopped",
     ...(reason !== null && {
-      detail: reason instanceof Error ? reason.message : String(reason),
+      detail: errorDetail(reason),
     }),
   });
 }
@@ -669,9 +704,7 @@ export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
         } catch (error) {
           // A handler that throws reaches the container as a connection closed without
           // a response, so answer with the store's reason for the container to log.
-          return new Response(error instanceof Error ? error.message : String(error), {
-            status: 500,
-          });
+          return new Response(errorDetail(error), { status: 500 });
         }
       case MODEL_HOST:
         // A turn asks the model something every few seconds, so one that runs on after
@@ -890,12 +923,14 @@ async function heldReleases(env: Env): Promise<HeldReleases> {
   return held;
 }
 
+const decodeSiteManifest = Schema.decodeUnknownSync(SiteManifestSchema);
+
 async function readManifest(env: Env, root: string): Promise<HeldRelease> {
   const response = await env.ASSETS.fetch(
-    new Request(`https://leaf.page${root}/_leaf/site.json`),
+    new Request(`https://leaf.page${root}/${SITE_MANIFEST}`),
   );
   if (!response.ok) throw new Error(`site manifest returned ${response.status}`);
-  return { ...((await response.json()) as SiteManifest), root };
+  return { ...decodeSiteManifest(await response.json()), root };
 }
 
 /** Whether some edges may still run the version before this one. */

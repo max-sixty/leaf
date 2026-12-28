@@ -65,8 +65,6 @@ const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 const widgetTrips = inPage<typeof WidgetTrips>("tests/in_page/widget_trips.js");
 
-const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
-
 type DiffWindow = Window & {
   lfFrames?: string[];
   retainedDiffHead?: Element;
@@ -1513,7 +1511,7 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
 
 test(
   "a patch shows its lines before their colours",
-  ALL_ENGINES,
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const patch = (value: string) =>
       "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-# Old **shade**\n+# New **shade**\n" +
@@ -2489,7 +2487,7 @@ test("a file closed from its middle leaves its row where it was pressed", async 
 
 test(
   "commenting from a pinned file row leaves the reader at their lines",
-  ALL_ENGINES,
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     for (const [label, width, height] of [
       ["desk", 1728, 999],

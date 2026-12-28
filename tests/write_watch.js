@@ -340,6 +340,9 @@
     // CodeMirror's GutterElement.setMarkers restates its class as marker sets
     // change, including when the resulting gutter class remains the same.
     (what, node) => what === "class" && is(node, "div.cm-gutterElement"),
+    // Where a file opens scrolled, CodeMirror places line numbers and the caret by the
+    // heights it guesses, then by those it measures, which can agree, in one task.
+    (what, node) => what === "style" && is(node, "div.cm-gutterElement, div.cm-cursor"),
     // CodeMirror's syncGutters reinserts the gutter beside unchanged content when
     // its editor view updates.
     (what, node) => what === "children" && is(node, "lf-file-editor div.cm-scroller"),

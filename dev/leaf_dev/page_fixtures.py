@@ -144,15 +144,6 @@ def layer_media(manifest: Path) -> Path | None:
     return media if media.is_dir() else pinned_copy(media)
 
 
-@functools.cache
-def example_media() -> Path:
-    """The media the example catalog's pages share, content-addressed as
-    `leaf page media` names them (examples/AGENTS.md, "Media")."""
-    media = layer_media(DEFAULT_PACKAGES)
-    assert media is not None
-    return media
-
-
 def media_manifest(source: Path) -> Path | None:
     """The directory manifest that owns shared `media/` for `source` (ignoring per-file
     `<stem>.layer.json` package sidecars so an example in a subdirectory still resolves

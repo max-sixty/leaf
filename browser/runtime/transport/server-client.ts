@@ -21,7 +21,7 @@
    stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
-   and runs once neither holds (`reloadOnceIdle`), if the server still has a document to give
+   and runs once neither holds (`reloadDue`), if the server still has a document to give
    (`documentServed`): where it has gone, the page stays as it is, offline, and owes the
    reload again when another delivery next answers. A server updated under the page, or a package
    installed under its server, still takes the page's gestures, draft writes and pasted
@@ -66,20 +66,19 @@
    disposable log, not the page that embeds it. */
 
 import {
+  AsyncResult,
   Atom,
   AtomRegistry,
   type Cause,
   Context,
   Effect,
-  FiberHandle,
-  FiberSet,
   Latch,
   Layer,
   Queue,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { Faults, unhandledRunner } from "../base/effect-runtime.js";
+import { Faults } from "../base/effect-runtime.js";
 import { midUse } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic } from "./traffic.js";
@@ -89,9 +88,8 @@ import { Errors } from "./errors.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
-import { createStateAtom } from "../base/state-atom.js";
 import { inSample } from "../base/sample-port.js";
-import { executeHttp } from "./http.js";
+import { executeHttp, type HttpError, received } from "./http.js";
 import type {
   BrowserCommand,
   ServedChange,
@@ -319,6 +317,7 @@ const encoder = new window.TextEncoder();
 // request; a gesture's body is far smaller.
 const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
+const NO_SERVER = "no agent or server is available in an interactive export";
 
 // How long a request may go unanswered before it ends on time alone, where no failed news
 // stream ends it first. It is no shorter than the hosted deploy gate's 120-second
@@ -351,15 +350,15 @@ export type ServerClientService = Readonly<{
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
   documentHeaders: (headers?: HeadersInit) => Headers;
-  requestJson: <T>(url: string, init: RequestInit, what: string) => Promise<T>;
-  requestJsonEffect: <T>(
+  requestJson: <T>(
     url: string,
     init: RequestInit,
     what: string,
-  ) => Effect.Effect<T, unknown>;
+  ) => Effect.Effect<T, HttpError | RequestError | LayerRefused>;
   sameLayer: (identity: string) => boolean;
   admitResponse: (response: Response) => boolean;
   admitReading: (response: Response) => boolean;
+  sessionActiveAtom: Atom.Atom<boolean>;
   sessionIsActive: () => boolean;
   onSessionActive: (listener: () => void) => () => void;
   writeLaunchesAgent: () => boolean;
@@ -367,22 +366,32 @@ export type ServerClientService = Readonly<{
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
   abandonRequests: Effect.Effect<unknown>;
-  postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
-  uploadMedia: (file: Blob) => Promise<string>;
+  postEvent: (
+    event: BrowserCommand,
+  ) => Effect.Effect<
+    EventAnswer,
+    EventPostError | HttpError | RequestLost | Cause.TimeoutError
+  >;
+  uploadMedia: (
+    file: Blob,
+  ) => Effect.Effect<string, EventPostError | HttpError | RequestError>;
   reportPageError: (reason: unknown, context?: string) => void;
   reportCarried: (reason: unknown, context?: string) => void;
 }>;
 
-// The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to be done (`midUse`), and while it is too soon after the last reload, until
-// Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
-// and either way for what they did to be answered (`reloadOnceIdle`). The floating panel says
-// that it waits (`reloadOwedAtom`).
-const owedReload = createStateAtom<"waiting" | "taken" | null>(null);
-const tooSoon = createStateAtom(false);
-export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make(
-  (get) => get(owedReload.atom) !== null,
+// The reload onto another delivery, or null where the page owes none: `resting` while it
+// may be too soon after the last reload (`sinceReload`) and `waiting` after, both for the
+// user to be done (`midUse`), until Open latest makes it `taken` (`takeReload`, which
+// says whether there was one to take); each for what they did to be answered
+// (`reloadDue`); and `reloading` once the page asks the browser for it. The floating
+// panel says that it waits (`reloadOwedAtom`).
+const reloadAtom = Atom.make<"resting" | "waiting" | "taken" | "reloading" | null>(
+  null,
 );
+export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make((get) => {
+  const reload = get(reloadAtom);
+  return reload !== null && reload !== "reloading";
+});
 
 export class ServerClient extends Context.Service<ServerClient, ServerClientService>()(
   "leaf/ServerClient",
@@ -397,20 +406,29 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const notifications = yield* Notifications;
       const interactionLog = yield* InteractionLog;
 
-      const runProbe = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-        Effect.map(unhandledRunner),
+      const sessionActive = Atom.make(!config.delivery.release);
+      const agentStopped = Atom.make(false);
+      // Whether Leaf has asked the browser to reload the page, and whether the page's
+      // `beforeunload` has taken that word (`takeLeafUnload`).
+      const unload = Atom.make<"asked" | "taken" | null>(null);
+      yield* Atom.mount(sessionActive);
+      yield* Atom.mount(agentStopped);
+      yield* Atom.mount(unload);
+      yield* Atom.mount(reloadAtom);
+      // The panel can still read the atom as this layer closes, which keeps its value.
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => registry.set(reloadAtom, null)),
       );
-      const runReload = yield* FiberHandle.makeRuntime<
-        AtomRegistry.AtomRegistry,
-        never,
-        void
-      >().pipe(Effect.map(unhandledRunner));
-      const runPromise = yield* FiberSet.makeRuntimePromise();
-      const sessionActive = createStateAtom(!config.delivery.release, { registry });
       const channel =
         config.delivery.release && !inSample
-          ? new window.BroadcastChannel(
-              `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
+          ? yield* Effect.acquireRelease(
+              Effect.sync(
+                () =>
+                  new window.BroadcastChannel(
+                    `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
+                  ),
+              ),
+              (opened) => Effect.sync(() => opened.close()),
             )
           : null;
 
@@ -452,10 +470,6 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             }),
           ).pipe(Effect.orElseSucceed(() => undefined));
 
-      let unloadAsked = false;
-      let leafReloading = false;
-      let layerReloading = false;
-      let agentStopped = false;
       // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
       // on it anew.
       const answersFail = yield* Latch.make(false);
@@ -471,58 +485,8 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const reportedErrors = new Set();
 
       function reloadDocument() {
-        unloadAsked = true;
-        leafReloading = true;
+        registry.set(unload, "asked");
         location.reload();
-      }
-
-      const busy = Atom.make(
-        (get) =>
-          ((midUse(get) || get(tooSoon.atom)) && get(owedReload.atom) !== "taken") ||
-          get(sendingAtom).length > 0,
-      );
-
-      // Reloads once the user is done (`midUse`) and the last reload wasn't too recent, or
-      // they have taken the reload, and nothing they did is still being sent, or at once
-      // where none of these holds, read as each move is delivered, once the script that
-      // made it has ended, so focus a script passes through on its way to another editor
-      // ends nothing. It asks for the document then, and asks again if the user went back
-      // to something meanwhile.
-      const reloadOnceIdle = (wait: number) =>
-        Effect.gen(function* () {
-          if (wait > 0)
-            yield* Effect.sync(() => tooSoon.set(false)).pipe(
-              Effect.delay(wait),
-              Effect.forkChild({ startImmediately: true }),
-            );
-          yield* Atom.toStream(busy).pipe(
-            Stream.filter(() => !registry.get(busy)),
-            Stream.mapEffect(() => documentServed),
-            Stream.filter(() => !registry.get(busy)),
-            Stream.take(1),
-            Stream.runForEach((served) =>
-              Effect.sync(() => {
-                owedReload.set(null);
-                // The next answer from another delivery owes the reload again.
-                layerReloading = served;
-                if (!served) return;
-                // Say what is about to happen before it happens. The user is looking at a
-                // page whose Leaf or packages have moved out from under it, and a tab that
-                // reloads itself with nothing said is a page that appears to have lost
-                // their place for no reason.
-                notify("Leaf updated — reloading");
-                reloadDocument();
-              }),
-            ),
-          );
-        });
-
-      function reloadNow(wait = 0) {
-        if (layerReloading) return;
-        layerReloading = true;
-        owedReload.set("waiting");
-        tooSoon.set(wait > 0);
-        runReload(reloadOnceIdle(wait));
       }
 
       // How long before a document that came by a reload may reload onto another release.
@@ -532,26 +496,44 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         const [arrival] = performance.getEntriesByType(
           "navigation",
         ) as PerformanceNavigationTiming[];
-        return arrival?.type === "reload" ? 10_000 - performance.now() : 0;
+        return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
       }
+      const rested = Atom.make(Effect.suspend(() => Effect.sleep(sinceReload())));
+
+      const reloadDue = Atom.make((get) => {
+        const reload = get(reloadAtom);
+        if (reload === null || reload === "reloading") return false;
+        if (reload !== "taken" && midUse(get)) return false;
+        if (reload === "resting" && !AsyncResult.isSuccess(get(rested))) return false;
+        return get(sendingAtom).length === 0;
+      });
+
+      const oweReload = (reload: "resting" | "waiting") => {
+        if (registry.get(reloadAtom) === null) registry.set(reloadAtom, reload);
+      };
+
+      // Opened by an answer from another layer or runtime, and closed once the source has
+      // been asked whether it moved on, so answers that come meanwhile share one probe.
+      const foreign = yield* Latch.make(false);
+      yield* foreign.await.pipe(
+        Effect.andThen(sourceMovedOn),
+        Effect.flatMap((moved) =>
+          Effect.sync(() => {
+            if (moved) oweReload("waiting");
+            // The answers stay refused, which is the offline reading this page already knows
+            // how to hold: authored content stays readable and the feed keeps asking, so
+            // the page rejoins the log by itself once the server is back on this delivery.
+            else if (moved === false) holdWaiting("Leaf is updating");
+          }),
+        ),
+        Effect.ignoreCause({ log: "Unhandled" }),
+        Effect.andThen(foreign.close),
+        Effect.forever,
+        Effect.forkScoped,
+      );
 
       function reloadDelivery() {
-        if (layerReloading) return;
-        runProbe(
-          Effect.gen(function* () {
-            const moved = yield* sourceMovedOn;
-            if (moved === undefined) return;
-            if (!moved) {
-              // The answers stay refused, which is the offline reading this page already knows
-              // how to hold: authored content stays readable and the feed keeps asking, so
-              // the page rejoins the log by itself once the server is back on this delivery.
-              holdWaiting("Leaf is updating");
-              return;
-            }
-            reloadNow();
-          }),
-          { onlyIfMissing: true },
-        );
+        if (registry.get(reloadAtom) === null) foreign.openUnsafe();
       }
 
       function documentHeaders(headers?: HeadersInit) {
@@ -566,8 +548,8 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       }
 
       function activateSession(broadcast: boolean) {
-        const activated = !sessionActive.peek();
-        sessionActive.set(true);
+        const activated = !registry.get(sessionActive);
+        registry.set(sessionActive, true);
         if (broadcast && activated) channel?.postMessage({ active: true });
       }
 
@@ -578,9 +560,11 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         const mode = response.headers.get("Leaf-Session");
         if (mode === "active") activateSession(true);
         if (mode !== null)
-          agentStopped =
+          registry.set(
+            agentStopped,
             mode === "passive" ||
-            response.headers.get("Leaf-State-Source") === "durable";
+              response.headers.get("Leaf-State-Source") === "durable",
+          );
       }
 
       function observeKey(response: Response) {
@@ -600,7 +584,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         // probe that would settle a layer is this release's own asset, gone once the edge
         // has moved on.
         if (!sameRelease(response)) {
-          reloadNow(sinceReload());
+          oweReload("resting");
           return false;
         }
         const identity = response.headers.get("Leaf-Layer");
@@ -618,7 +602,8 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         // Failure responses still name session activation and its public reference. Their
         // status and error body belong to the caller, not to successful-payload admission.
         if (!response.ok) return true;
-        if (layerReloading || !sameDelivery(response, ofThisLayer)) return false;
+        if (registry.get(reloadAtom) !== null || !sameDelivery(response, ofThisLayer))
+          return false;
         holdWaiting(null);
         return true;
       }
@@ -628,11 +613,10 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       // The JSON a response carries, failing with the server's own words where it refused.
       // A body lost on its way fails as a lost request does, with the browser's error.
-      const jsonOf = <T>(response: Response, what: string): Effect.Effect<T, unknown> =>
-        Effect.tryPromise({
-          try: () => response.text(),
-          catch: (error) => error,
-        }).pipe(Effect.flatMap((text) => parsedJson<T>(response, text, what)));
+      const jsonOf = <T>(response: Response, what: string) =>
+        received(() => response.text()).pipe(
+          Effect.flatMap((text) => parsedJson<T>(response, text, what)),
+        );
 
       const request = <A, E>(
         url: string,
@@ -652,19 +636,43 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         Effect.orElseSucceed(() => false),
       );
 
-      const requestJsonEffect = <T>(url: string, init: RequestInit, what: string) =>
-        request(url, init, (response) =>
-          admitResponse(response)
-            ? jsonOf<T>(response, what)
-            : Effect.fail(
-                new LayerRefused({
-                  message: `Leaf's layer changed while requesting ${what}`,
-                }),
-              ),
-        );
+      // Reloads once the reload is due, read as each move is delivered, once the script
+      // that made it has ended, so focus a script passes through on its way to another
+      // editor ends nothing. It asks for the document then, and asks again if the user went
+      // back to something meanwhile.
+      yield* Atom.toStream(reloadDue).pipe(
+        Stream.filter(() => registry.get(reloadDue)),
+        Stream.mapEffect(() => documentServed),
+        Stream.filter(() => registry.get(reloadDue)),
+        Stream.runForEach((served) =>
+          Effect.sync(() => {
+            // The next answer from another delivery owes the reload again.
+            registry.set(reloadAtom, served ? "reloading" : null);
+            if (!served) return;
+            // Say what is about to happen before it happens. The user is looking at a
+            // page whose Leaf or packages have moved out from under it, and a tab that
+            // reloads itself with nothing said is a page that appears to have lost
+            // their place for no reason.
+            notify("Leaf updated — reloading");
+            reloadDocument();
+          }),
+        ),
+        Effect.ignoreCause({ log: "Unhandled" }),
+        Effect.forkScoped({ startImmediately: true }),
+      );
 
       const requestJson = <T>(url: string, init: RequestInit, what: string) =>
-        runPromise(requestJsonEffect<T>(url, init, what));
+        request(
+          url,
+          init,
+          Effect.fnUntraced(function* (response) {
+            if (!admitResponse(response))
+              return yield* new LayerRefused({
+                message: `Leaf's layer changed while requesting ${what}`,
+              });
+            return yield* jsonOf<T>(response, what);
+          }),
+        );
 
       // The state an answer carries, completed from what its request named, or null where it
       // carries none this document can read: another Leaf's, or a malformed one, which is
@@ -684,13 +692,11 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         }
       };
 
-      const postEventEffect = (
-        event: BrowserCommand,
-      ): Effect.Effect<EventAnswer, unknown> =>
+      const postEvent: ServerClientService["postEvent"] = (event) =>
         Effect.gen(function* () {
           if (config.offlineInteractive)
             return yield* new EventPostError({
-              message: "no agent or server is available in an interactive export",
+              message: NO_SERVER,
             });
           const held = heldReading();
           return yield* Effect.acquireUseRelease(
@@ -760,28 +766,24 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       const uploadMedia = (file: Blob) =>
         config.offlineInteractive
-          ? Promise.reject(
-              new Error("no agent or server is available in an interactive export"),
-            )
-          : runPromise(
-              Effect.acquireUseRelease(
-                Effect.sync(() => traffic.count("sends")),
-                () =>
-                  request(
-                    urlFor("api/media"),
-                    {
-                      method: "POST",
-                      headers: { "Content-Type": file.type },
-                      body: file,
-                    },
-                    (response) => {
-                      admitResponse(response);
-                      return jsonOf<ServedMediaResponse>(response, "image upload");
-                    },
-                  ),
-                () => Effect.sync(() => traffic.count("acked")),
-              ).pipe(Effect.map(({ path }) => path)),
-            );
+          ? Effect.fail(new EventPostError({ message: NO_SERVER }))
+          : Effect.acquireUseRelease(
+              Effect.sync(() => traffic.count("sends")),
+              () =>
+                request(
+                  urlFor("api/media"),
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": file.type },
+                    body: file,
+                  },
+                  (response) => {
+                    admitResponse(response);
+                    return jsonOf<ServedMediaResponse>(response, "image upload");
+                  },
+                ),
+              () => Effect.sync(() => traffic.count("acked")),
+            ).pipe(Effect.map(({ path }) => path));
 
       function reportPageError(reason: unknown, context: string = "") {
         if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
@@ -795,7 +797,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
           Effect.runPromise(
-            postEventEffect({
+            postEvent({
               kind: "error",
               text,
               ...(runtime.currentRevision != null && {
@@ -814,10 +816,12 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         if (!reported) reportPageError(reason, context);
       }
 
-      const onMessage = (event: MessageEvent<{ active?: boolean }>) => {
-        if (event.data?.active === true) activateSession(false);
-      };
-      channel?.addEventListener("message", onMessage);
+      channel?.addEventListener(
+        "message",
+        (event: MessageEvent<{ active?: boolean }>) => {
+          if (event.data?.active === true) activateSession(false);
+        },
+      );
 
       // Any `error` event that reaches the window, a package's plain `Event` among them.
       const onError = (e: Event & Partial<ErrorEvent>) => {
@@ -843,8 +847,9 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const onRejection = (e: PromiseRejectionEvent) => {
         reportPageError(e.reason);
       };
-      window.addEventListener("error", onError);
-      window.addEventListener("unhandledrejection", onRejection);
+      const signal = yield* Effect.abortSignal;
+      window.addEventListener("error", onError, { signal });
+      window.addEventListener("unhandledrejection", onRejection, { signal });
       // The faults Leaf's own code meets (base/effect-runtime.js, `Faults`), each under
       // the name of what failed, once however many carriers reached it.
       const faults = yield* Faults;
@@ -856,39 +861,30 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         Effect.forkScoped,
       );
 
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          window.removeEventListener("error", onError);
-          window.removeEventListener("unhandledrejection", onRejection);
-          channel?.removeEventListener("message", onMessage);
-          channel?.close();
-          sessionActive.dispose();
-        }),
-      );
       return {
         pageUrl: urlFor,
         takeLeafUnload: () => {
-          const asked = unloadAsked;
-          unloadAsked = false;
+          const asked = registry.get(unload) === "asked";
+          if (asked) registry.set(unload, "taken");
           return asked;
         },
-        leafReloads: () => leafReloading,
+        leafReloads: () => registry.get(unload) !== null,
         reloadDocument,
-        deliveryReloading: () => layerReloading,
+        deliveryReloading: () => registry.get(reloadAtom) !== null,
         takeReload: () => {
-          if (owedReload.peek() === null) return false;
-          owedReload.set("taken");
-          return true;
+          const owed = registry.get(reloadOwedAtom);
+          if (owed) registry.set(reloadAtom, "taken");
+          return owed;
         },
         documentHeaders,
         requestJson,
-        requestJsonEffect,
         sameLayer,
         admitResponse,
         admitReading,
-        sessionIsActive: () => sessionActive.peek(),
+        sessionActiveAtom: sessionActive,
+        sessionIsActive: () => registry.get(sessionActive),
         onSessionActive: (listener: () => void) =>
-          registry.subscribe(sessionActive.atom, (active) => {
+          registry.subscribe(sessionActive, (active) => {
             if (!active) return;
             try {
               listener();
@@ -896,10 +892,10 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
               reportCarried(error, "Session activation listener failed");
             }
           }),
-        writeLaunchesAgent: () => agentStopped,
+        writeLaunchesAgent: () => registry.get(agentStopped),
         whileAnswering,
         abandonRequests: answersFail.release,
-        postEventEffect,
+        postEvent,
         uploadMedia,
         reportPageError,
         reportCarried,

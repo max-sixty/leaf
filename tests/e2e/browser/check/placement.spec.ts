@@ -530,7 +530,7 @@ test("an item its content holds past the column is told to drop its minimum", as
   });
   expect(past.filter((f) => f["item"] && f["kind"])).toEqual([]);
 
-  const words = await worded(past.map(asFinding));
+  const words = worded(past.map(asFinding));
   const said = (at: string) => words.find((f) => f.at === at)!.text;
   expect(said("<div id=flexed>")).toMatch(/min-width: 0.*data-width="wide"/s);
   expect(said("<div id=sized>")).not.toContain("min-width: 0");

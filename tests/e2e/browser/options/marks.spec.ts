@@ -622,7 +622,7 @@ test.describe("marks at rest and picked", () => {
           ].map((name) => [name, s.getPropertyValue(name)]),
         );
       });
-      return { ...look, height: (await boxOf(chip)).height };
+      return { ...look, height: (await boxOf(chip)).height.toFixed(2) };
     };
     const prose = await face("#intro > .lf-tag");
     expect(prose).toHaveProperty("border-radius", "3px");

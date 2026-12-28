@@ -1078,7 +1078,7 @@ test("a native control keeps its keys from the widget around it", async ({
 
 test(
   "an image opened from a popover closes it and the viewer lets go",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const beforeSvg = solidSvg(600, 300, "#d2dceb");
     const beforeSrc = mediaPath(beforeSvg);

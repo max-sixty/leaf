@@ -1798,6 +1798,30 @@ test("switching tabs while typing leaves the toolbar away", async ({
   );
 });
 
+test("a draft the page lays out as a block keeps its height under the pointer", async ({
+  page,
+  serve,
+}) => {
+  // Away from Leaf's own grid, what the draft holds beside its words takes room in its
+  // box, so taking any of it away as the pointer arrives would move the page below.
+  const served = await serve(
+    leafPage(
+      "Steps",
+      '<h1>Steps</h1><lf-draft id="note"><pre>Bake for 50 minutes.</pre></lf-draft>' +
+        '<p id="below">Then eat it.</p>',
+      { head: "<style>lf-draft { display: block; }</style>" },
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("h1").hover();
+  const tools = page.locator("#note .lf-draft-tools");
+  await expect(tools).toHaveCSS("opacity", "0");
+  const before = await boxOf(page.locator("#below"));
+  await page.locator("#note").hover();
+  await expect(tools).toHaveCSS("opacity", "1");
+  expect(await boxOf(page.locator("#below"))).toEqual(before);
+});
+
 test("typing puts the toolbar away until the pointer moves over the draft", async ({
   page,
   serve,
@@ -2169,6 +2193,73 @@ test(
     await consumeBrowserErrors(page, httpErrorConsole(400));
   },
 );
+
+test("a save taken back before the server refuses it leaves no failed save", async ({
+  page,
+  serve,
+}) => {
+  await serveDraft(
+    serve,
+    page,
+    "Taken back",
+    oneDraft("Taken back", "taken", "Original words."),
+  );
+  const draft = page.locator("#taken");
+  const editor = await openEdit(page, "taken");
+  await writeField(editor, "Changed words.");
+  const held = await holdMatching(page, () => true);
+  try {
+    await pressDraftControl(page, "save", "taken");
+    const route = await held.next();
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Changed words.");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Original words.");
+    await writeField(await openEdit(page, "taken"), "Other words.");
+    await route.fulfill({
+      status: 400,
+      json: { ok: false, final: true, error: "refused first edit" },
+    });
+  } finally {
+    await held.release();
+  }
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+  await rendered(page);
+  await expect(draftControl(page, "save", "taken")).toHaveAccessibleName("Save");
+  await expectVal(editor, "Other words.");
+  await expect(page.getByText(/Not saved/)).toHaveCount(0);
+});
+
+test("a save whose undo is refused stands", async ({ page, serve }) => {
+  await serveDraft(
+    serve,
+    page,
+    "Still saved",
+    oneDraft("Still saved", "saved", "Original words."),
+  );
+  const draft = page.locator("#saved");
+  await writeField(await openEdit(page, "saved"), "Changed words.");
+  const held = await holdMatching(page, () => true);
+  try {
+    await pressDraftControl(page, "save", "saved");
+    const save = await held.next();
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Changed words.");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Original words.");
+    await save.continue();
+    await (
+      await held.next()
+    ).fulfill({
+      status: 400,
+      json: { ok: false, final: true, error: "refused undo" },
+    });
+  } finally {
+    await held.release();
+  }
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+  await expect(draft.locator(".lf-draft-body")).toHaveText("Changed words.");
+  await expectVal(await openEdit(page, "saved"), "Changed words.");
+  await expect(draftControl(page, "save", "saved")).toHaveAccessibleName("Save");
+});
 
 test("draft controls survive hiding annotations and Escape saves", async ({
   context,

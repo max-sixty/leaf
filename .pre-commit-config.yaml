@@ -30,7 +30,7 @@ repos:
         args: [--fix]
       - id: ruff-format
   # The JavaScript each TypeScript module compiles to (build/typescript.mjs), and the
-  # Python a test calls an in-page module through, written before dependency-cruiser
+  # Python `leaf_dev` calls an in-page module through, written before dependency-cruiser
   # reads the runtime graph and ty reads the callers.
   - repo: local
     hooks:
@@ -45,7 +45,7 @@ repos:
         language: system
         entry: node build/typescript.mjs --check
         pass_filenames: false
-        files: '^(browser|packages)/.*\.js$|^(tests|dev/leaf_dev)/in_page/.*\.(js|py)$'
+        files: '^(browser|packages|tests/in_page)/.*\.js$|^dev/leaf_dev/in_page/.*\.(js|py)$'
   # Formatter for repository files. `oxfmt.config.ts` ignores compiled `.js` outputs
   # so they keep their 1:1 stripped lines.
   - repo: local

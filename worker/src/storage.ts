@@ -9,8 +9,8 @@
  * bytes; an interrupted upload retains at most one successor until that page retries.
  * This owner never interprets the log, computes widget state or infers activity.
  * A page's drafts store is a record of its own, the store of record, which the server
- * replaces whole with each write before it answers the write (`saveDrafts`,
- * `saveDrafts` in `worker/server/storage.ts`). A save names the store and
+ * replaces whole with each write before it answers the write (`saveDrafts`, and
+ * `holdDrafts` in `worker/server/storage.ts`). A save names the store and
  * version it replaces, and is taken only over that, so a save that arrives late, as
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
@@ -56,12 +56,22 @@
 import * as Sse from "effect/encoding/Sse";
 import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
-import type {
-  ServedDraftsResponse,
-  ServedNewsEvent,
-  ServedState,
-} from "../../browser/types/contract.js";
-import { hex, type SiteManifest } from "./routing";
+import type { ServedNewsEvent, ServedState } from "../../browser/types/contract.js";
+import type { DraftsStore } from "../../server/serving/drafts-store";
+import {
+  DigestSchema,
+  DraftsSaveSchema,
+  PagePublicationSchema,
+  PublicationCommitSchema,
+  STORE_RECORDS_FILE,
+  type DraftsSave,
+  type PagePublication,
+  type PrepareAnswer,
+  type PublicationCommit,
+  type SiteManifest,
+  type StoreRecords,
+} from "../server/protocol";
+import { hex } from "./routing";
 
 // The lowercase hex SHA-256 of `bytes`: a chunk's name, a publication's identity,
 // and the container-response body integrity check (`index.ts`).
@@ -69,58 +79,22 @@ export async function sha256Hex(bytes: BufferSource): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 
-const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
-const chunks = Schema.Array(digest);
-const file = Schema.Struct({ chunks, modified: Schema.Finite });
-const publicationSchema = Schema.Struct({
-  root: Schema.String,
-  record: Schema.Record(Schema.String, Schema.mutableKey(file)),
-  responses: Schema.Record(
-    Schema.String,
-    Schema.mutableKey(
-      Schema.Struct({
-        headers: Schema.Record(Schema.String, Schema.String),
-        chunks,
-      }),
-    ),
-  ),
-});
-
-export type PagePublication = typeof publicationSchema.Type;
-const draftsSchema = Schema.Struct({
-  root: Schema.String,
-  replaces: Schema.NullOr(
-    Schema.Struct({ store: Schema.String, version: Schema.Finite }),
-  ),
-  drafts: Schema.Struct({
-    store: Schema.String,
-    version: Schema.Finite,
-    drafts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
-    cancelled: Schema.optionalKey(Schema.Record(Schema.String, Schema.Literal(true))),
-  }),
-});
-type PageDrafts = typeof draftsSchema.Type;
-type StoredDrafts = ServedDraftsResponse & Pick<PageDrafts["drafts"], "cancelled">;
+// A field either end sends that the other doesn't know is a fault, not something to drop.
 const strictOptions = { onExcessProperty: "error" } as const;
-const decodeDigest = Schema.decodeUnknownSync(digest);
-const decodePageDrafts = Schema.decodeUnknownSync(draftsSchema, strictOptions);
-export function readPageDrafts(value: unknown): PageDrafts {
-  return decodePageDrafts(value);
-}
+const decodeDigest = Schema.decodeUnknownSync(DigestSchema);
+export const readPublication = Schema.decodeUnknownSync(
+  PagePublicationSchema,
+  strictOptions,
+);
+export const readPublicationCommit = Schema.decodeUnknownSync(
+  PublicationCommitSchema,
+  strictOptions,
+);
+export const readDraftsSave = Schema.decodeUnknownSync(DraftsSaveSchema, strictOptions);
+
 type WebsitePages = Pick<SiteManifest, "release" | "drafts_format"> & {
   pages: Record<string, unknown>;
 };
-const commitSchema = Schema.Struct({ root: Schema.String, identity: digest });
-type PublicationCommit = typeof commitSchema.Type;
-const decodePublicationCommit = Schema.decodeUnknownSync(commitSchema, strictOptions);
-export function readPublicationCommit(value: unknown): PublicationCommit {
-  return decodePublicationCommit(value);
-}
-
-const decodePublication = Schema.decodeUnknownSync(publicationSchema, strictOptions);
-export function readPublication(value: unknown): PagePublication {
-  return decodePublication(value);
-}
 
 function responseIdentity(path: string): string {
   const address = new URL(path, "https://leaf.page/");
@@ -266,7 +240,7 @@ export class PageStore {
   async prepare(
     publication: PagePublication,
     manifest: WebsitePages,
-  ): Promise<{ identity: string; missing: string[] }> {
+  ): Promise<PrepareAnswer> {
     this.checkRoot(publication.root, manifest);
     // JSON's replacer sorts every object while preserving array order. Normalize
     // response addresses by the same rule used to store and serve them.
@@ -373,7 +347,7 @@ export class PageStore {
   /** Take a page's drafts store where the one held is the one it `replaces`, and
    * answer with the store held once it has: the one saved, or the one that turned
    * it away. */
-  saveDrafts(value: PageDrafts, manifest: WebsitePages): StoredDrafts | null {
+  saveDrafts(value: DraftsSave, manifest: WebsitePages): DraftsStore | null {
     this.checkRoot(value.root, manifest);
     const held = this.drafts(value.root, manifest);
     const replaces = value.replaces;
@@ -389,10 +363,10 @@ export class PageStore {
       manifest.drafts_format,
       JSON.stringify(value.drafts),
     );
-    return value.drafts as StoredDrafts;
+    return value.drafts;
   }
 
-  private drafts(root: string, manifest: WebsitePages): StoredDrafts | null {
+  private drafts(root: string, manifest: WebsitePages): DraftsStore | null {
     const rows = this.storage.sql
       .exec<{ drafts: string }>(
         "SELECT drafts FROM leaf_drafts WHERE root = ? AND format = ?",
@@ -400,7 +374,7 @@ export class PageStore {
         manifest.drafts_format,
       )
       .toArray();
-    return rows.length ? (JSON.parse(rows[0].drafts) as StoredDrafts) : null;
+    return rows.length ? (JSON.parse(rows[0].drafts) as DraftsStore) : null;
   }
 
   records(manifest: WebsitePages): Response {
@@ -431,7 +405,7 @@ export class PageStore {
           manifest.drafts_format,
         )
         .toArray()
-        .map(({ root, drafts }) => [root, JSON.parse(drafts)]),
+        .map(({ root, drafts }) => [root, JSON.parse(drafts) as DraftsStore]),
     );
     const names = [
       ...new Set(
@@ -452,8 +426,10 @@ export class PageStore {
         await writer.close();
       };
       await add(
-        "records.json",
-        new TextEncoder().encode(JSON.stringify({ records, drafts })),
+        STORE_RECORDS_FILE,
+        new TextEncoder().encode(
+          JSON.stringify({ records, drafts } satisfies StoreRecords),
+        ),
       );
       for (const name of names) {
         const bytes = this.blob(name);

@@ -37,6 +37,8 @@ export const CARET_KEYS = [
 export const selectsAll = (event               ) =>
   event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
 export const TEXT_BOX = `textarea, ${TEXT_FIELD}`;
+// What can take typed words, which `takesWords` (focus-targets.ts) judges.
+export const WORD_FIELD = `${TEXT_BOX}, input, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]`;
 
 // What the platform puts in the tab order without being asked, which is what a layout
 // keeps clear of and what "does this box already hold a stop" asks about. A disclosure's

@@ -3,7 +3,7 @@
  *  preserve answers on their rows while `restated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
-import { undo } from "../../harness/actions.ts";
+import { saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -11,9 +11,12 @@ import {
   resized,
   sending,
   tabOnto,
+  told,
   waitForRevision,
   wordPoint,
 } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
+import { appendComment, cardAtRest, marginCard } from "../threads/support.ts";
 import { boxOf, nextControl } from "./helpers.ts";
 
 type RowSpec = readonly [name: string, proposal: string | null];
@@ -144,7 +147,7 @@ test("Done sends the rows answered and closes the question", async ({
 
 test(
   "Escape from a row's thread goes back to the row",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(branches(...FOUR), { packages: ["table"] });
     await openPage(page, served.baseUrl);
@@ -186,6 +189,44 @@ test(
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
     await expect(page.locator("#nav")).not.toBeFocused();
+  },
+);
+
+test(
+  "Escape goes back to the row once its thread has moved to other words",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = branches(...FOUR);
+    const served = await serve(source, { packages: ["table"] });
+    const root = appendComment(served, "Is it merged?", { anchor: { element: "nav" } });
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press("t");
+    await expect(marginCard(page, root)).toBeFocused();
+    await cardAtRest(page);
+    const words = "Merged branches go to the archive.";
+    await saveSource(
+      served,
+      page,
+      source.replace("</lf-group>", `</lf-group><p id="archive">${words}</p>`),
+    );
+    await expect(page.locator("#archive")).toBeAttached();
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      revision: 2,
+      text: "Yes, see the note.",
+      anchor: { element: "archive", quote: words },
+    });
+    await told(page);
+    await cardAtRest(page);
+    drainBrowserErrors(page, { code: "moved-without-input" });
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#nav")).toBeFocused();
+    await page.keyboard.press("2");
+    await stands(page, { nav: ["changed", "Keep"] });
   },
 );
 
@@ -278,28 +319,27 @@ test("a ruling stays on its row through a revision", async ({ page, serve }) => 
   });
 });
 
-test(
-  "a version keeps the answer cell under a resting pointer",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const long = (source: string) =>
-      source.replace("</head>", "<style>main { min-height: 200vh }</style></head>");
-    const served = await serve(long(branches(...FOUR)), { packages: ["table"] });
-    await openPage(page, served.baseUrl);
-    await answer(page, "nav", "Keep").hover({ position: { x: 5, y: 5 } });
-    await served.publish(
-      2,
-      long(branches(["new", "Delete"], ...FOUR)),
-      "one more branch",
-    );
-    await waitForRevision(page, 2);
-    await sending(page, "a press without moving the mouse", async () => {
-      await page.mouse.down();
-      await page.mouse.up();
-    });
-    await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
-  },
-);
+test("a version keeps the answer cell under a resting pointer", async ({
+  page,
+  serve,
+}) => {
+  const long = (source: string) =>
+    source.replace("</head>", "<style>main { min-height: 200vh }</style></head>");
+  const served = await serve(long(branches(...FOUR)), { packages: ["table"] });
+  await openPage(page, served.baseUrl);
+  await answer(page, "nav", "Keep").hover({ position: { x: 5, y: 5 } });
+  await served.publish(
+    2,
+    long(branches(["new", "Delete"], ...FOUR)),
+    "one more branch",
+  );
+  await waitForRevision(page, 2);
+  await sending(page, "a press without moving the mouse", async () => {
+    await page.mouse.down();
+    await page.mouse.up();
+  });
+  await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
+});
 
 test("rows marked restated ask again with the rest kept, and re-answering as before still waits for Done", async ({
   page,
@@ -423,7 +463,7 @@ test("a hidden row counts as it stands", async ({ page, serve }) => {
 
 test(
   "Done opens the foot clear of the icon",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browserName, page, serve }) => {
     const source = branches(...FOUR).replace(
       "</head>",

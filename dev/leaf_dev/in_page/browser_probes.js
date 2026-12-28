@@ -1,4 +1,4 @@
-/* Compiled from browser_probes.ts by build/typescript.mjs; edit that file. */ /* Browser-side settlement, scrolling, focus, and PNG canvas helpers shared by
+/* Compiled from browser_probes.ts by build/typescript.mjs; edit that file. */ /* Browser-side settlement, focus, and PNG canvas helpers shared by
    `dev/ts/lib/browser.ts` and `dev/ts/commands/_placement/`. */
 
 
@@ -19,8 +19,6 @@
 
 
 
-let scrollHeld                                        = null;
-
 /** Whether document `:hover` has caught up to the element under the resting pointer. */
 export function hoverCaughtUp()          {
   const at = Reflect.get(globalThis, "__lfPointer")
@@ -40,32 +38,6 @@ export function hoverCaughtUp()          {
   }
   const control = under instanceof HTMLLabelElement ? under.control : null;
   return !under || ends.some((n) => under === n || control === n);
-}
-
-/** Reset the consecutive-frame scroll stability tracker before polling `scrollStill`. */
-export function resetScrollStill()       {
-  scrollHeld = null;
-}
-
-/** Whether `selector` (or the document scroller) has held one scroll offset on `axis`
- *  for 3 animation frames. */
-export function scrollStill(
-  selector                = null,
-  axis            = "y",
-)          {
-  const box = selector ? document.querySelector(selector) : document.scrollingElement;
-  if (!box) return false;
-  const at = axis === "x" ? box.scrollLeft : box.scrollTop;
-  scrollHeld =
-    scrollHeld && scrollHeld.at === at
-      ? { at, frames: scrollHeld.frames + 1 }
-      : { at, frames: 0 };
-  return scrollHeld.frames >= 3;
-}
-
-/** Last scroll-stability reading held by `scrollStill`, for timeout diagnostics. */
-export function scrollStillState()                                        {
-  return scrollHeld;
 }
 
 /** Wait two animation frames. */

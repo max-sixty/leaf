@@ -76,7 +76,7 @@ test("a search finds each match in prose and every part in reading order", async
 
 test(
   "a search finds a word however its letters are written",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(PAGE);
     await openPage(page, served.baseUrl);

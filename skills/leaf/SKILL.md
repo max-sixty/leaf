@@ -201,10 +201,10 @@ page state <page>` prints an error in it as `source.error`. Check again after a 
 that adds what only a browser can fail to draw, such as a chart or a script.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
-back doesn't take it out. So before you serve the page, try its controls on a copy of its
-directory: `leaf server start <copy> --lifetime persistent`, then `leaf server stop
-<copy>`. Once the user has the page, save a revision before trying its controls on a copy:
-they are waiting, and a fault takes one more save.
+back doesn't take it out. So try its controls on a copy of its directory: `leaf server
+start <copy> --lifetime persistent`, then `leaf server stop <copy>`. Once the user has the
+page, save a revision before trying its controls on a copy: they are waiting, and a fault
+takes one more save.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,

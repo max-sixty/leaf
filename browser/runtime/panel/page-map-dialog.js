@@ -35,7 +35,7 @@ import { elementRef, noop, registered, strictRef } from "../lib/effect-helpers.j
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
-import { handBack } from "../dom/focus-layers.js";
+import { handBack } from "../readings/let-go.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";

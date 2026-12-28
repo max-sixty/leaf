@@ -2,7 +2,7 @@
 
 As of December 2026, a Claude cloud machine (Ubuntu 24.04 as root, 4 CPUs, 15 GB of
 memory) runs a builder's whole loop from a fresh clone: setup, lint, `pnpm run check`,
-the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
+the server tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
 `leaf page check --render`, and authoring evals with Claude as author and judge.
 
 Before building or testing, run `uv run --frozen leaf-dev setup`, which takes about two
@@ -11,6 +11,8 @@ session on the repository shares GitHub's runners.
 
 ## What a builder meets there
 
+- **Bun.** The machine's is older than Leaf needs, and the network refuses `bun.sh`. Before
+  setup, run `npm install -g bun@latest`.
 - **Browsers.** The network refuses Playwright's download host, so `leaf-dev setup` takes
   Chromium, Firefox and WebKit from Playwright's container image on `mcr.microsoft.com`,
   after printing Playwright's failed downloads.

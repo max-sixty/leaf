@@ -27,7 +27,6 @@ import {
   pagePath,
   readFirstNews,
   setVisibility,
-  takeWaitLease,
   widgetFixture,
 } from "./helpers.ts";
 
@@ -295,7 +294,7 @@ test("a presence read crossing freshness returns to the current lease", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const releaseInitial = await takeWaitLease(served.pageDir);
+  const releaseInitial = await served.takeWaitLease();
   try {
     await page.addInitScript(COUNT_ASKS);
     await openPage(page, served.baseUrl);
@@ -306,7 +305,7 @@ test("a presence read crossing freshness returns to the current lease", async ({
     await page.route("**/api/state*", async (route) => {
       if (pagePath(route.request().url()) !== "/api/state" || crossed.length)
         return route.continue();
-      const releaseTemp = await takeWaitLease(served.pageDir);
+      const releaseTemp = await served.takeWaitLease();
       let response;
       try {
         const whole = await fetchWholeState<{ listening?: boolean; reading: string }>(

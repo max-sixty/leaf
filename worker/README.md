@@ -13,6 +13,7 @@ The pieces this runbook names:
 | `worker/src/index.ts`                              | The Cloudflare Worker: edge pages, routing to containers, the edge's log records |
 | `worker/src/agent.ts`, `worker/src/model-proxy.ts` | The hosted agent's dispatch and its outbound OpenAI handler                      |
 | `worker/server/`                                   | The Bun/Effect adapter each container runs in front of Leaf's server             |
+| `worker/server/protocol.ts`                        | What the Worker and the container send each other, and the site manifest         |
 | `worker/wrangler.toml`                             | Production (`leaf-website`) and the `dev` environment (`leaf-website-dev`)       |
 | `worker/Dockerfile`                                | The container image                                                              |
 | `.github/workflows/publish-site.yaml`              | The only production deploy                                                       |

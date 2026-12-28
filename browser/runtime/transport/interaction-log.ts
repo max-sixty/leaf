@@ -281,7 +281,7 @@ export class InteractionLog extends Context.Service<
           (response) => Effect.succeed({ status: response.status, ok: response.ok }),
         );
 
-      const flushOnce = (): Effect.Effect<void, unknown> =>
+      const flushOnce = () =>
         Effect.suspend(() => {
           const { count, body } = batch(0, 100_000);
           if (!count) return Effect.void;
@@ -289,7 +289,7 @@ export class InteractionLog extends Context.Service<
           return Effect.gen(function* () {
             // Tied to the document: if the page leaves first, the closeout sends the
             // oldest of these entries again, and the 64 KiB a page may keep in flight
-            // past leaving stays free for the user's gestures (`postEventEffect`,
+            // past leaving stays free for the user's gestures (`postEvent`,
             // server-client.js).
             const response = yield* post(body, false);
             if (response.status >= 400 && response.status < 500) {

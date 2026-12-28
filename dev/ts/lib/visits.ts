@@ -31,7 +31,7 @@ import {
   formatConsoleFinding,
   type RenderFinding,
 } from "../../../server/render/findings.ts";
-import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import {
   armEntries,

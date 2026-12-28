@@ -409,7 +409,9 @@ test("a column on a child of main measures main as its shell", async ({
     const left = main.getBoundingClientRect().left + main.clientLeft;
     return [left, left + main.clientWidth] as const;
   });
-  expect(shell[1] - shell[0]).toBeLessThan(1200);
+  // Each edge holds a gutter: 40px where `::-webkit-scrollbar` sets the bar's width, and
+  // none in Firefox, whose bars there take no room.
+  expect([1120, 1200]).toContain(shell[1] - shell[0]);
   expect(room).toEqual([shell[0] + 24, shell[1] - 24]);
   expect(prose![1] - prose![0]).toBe(720);
   expect(prose![0]).toBeGreaterThan(room![0]);

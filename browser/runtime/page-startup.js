@@ -56,7 +56,6 @@ import { arrive, beginArrival, mountHistory } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
-import { entryView } from "./records/views.js";
 import {
   createThreadAddress,
   urlThreadId,
@@ -196,9 +195,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
         mountHistory({
           followFragment: (url) =>
             threadAddress.follow(url) ?? anchorTravel.followFragment(url),
-          returnToFragment: anchorTravel.returnToFragment,
           returnUnder: anchorTravel.returnUnder,
-          view: entryView,
           thread: {
             claim: threadAddress.claim,
             open: () => read(openThreadAtom),

@@ -1439,17 +1439,33 @@ export function fragmentAddress(
   };
 }
 
-/** Whether a fragment names a key its widget hasn't been asked for since it was drawn. */
-export const fragmentUnasked = (address: ReturnType<typeof fragmentAddress>) =>
-  address !== null &&
-  address.key !== null &&
-  !answers.get(address.element)?.has(address.key);
 /** Whether the page shows the place a fragment names. A widget's key names no shown place
  *  until the widget draws its part and shows it: a file view keeps an unselected file's
- *  node hidden until found, so a node existing is not the widget having drawn it. A
- *  traversal and a load ask the widget for the part only where this is false. */
+ *  node hidden until found, so a node existing is not the widget having drawn it. */
 export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
-  Boolean(address?.place && showsContents(address.place));
+  Boolean(
+    address?.place &&
+    showsContents(address.place) &&
+    !address.place.matches("details:not([open])"),
+  );
+
+/** Shows the place a fragment names, or answers null where the page shows it already: a
+ *  key's part is asked of its widget, and what holds the place opens. Moves no
+ *  scroller. */
+export function revealFragment(
+  fragment: string,
+  mayReveal: () => boolean,
+): Promise<unknown> | null {
+  const named = fragmentAddress(fragment);
+  if (!named || fragmentShown(named)) return null;
+  const widget = { id: named.id, scope: PAGE_OUTPUT_SCOPE };
+  const trip =
+    named.key === null
+      ? null
+      : revealAddressed(named.element, widget, named.key, mayReveal);
+  const open = () => reveal(fragmentTarget(fragment), mayReveal).ready;
+  return trip ? trip.then(open) : open();
+}
 
 // The page element a fragment names: for a widget's key, the part the widget has drawn
 // for it, else the widget itself, so a reader that needs only an element lands on the

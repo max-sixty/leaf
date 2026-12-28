@@ -75,11 +75,10 @@ import {
   fragmentAddress,
   fragmentShown,
   fragmentTarget,
+  revealFragment,
   elementOf,
-  revealAddressed,
 } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
-import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   elementById,
   focusInPage,
@@ -259,6 +258,7 @@ export function createVersionContinuity({
     }
     return {
       page: standing(null),
+      partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
       regions,
@@ -1116,16 +1116,15 @@ export function createVersionContinuity({
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
     // (records/views.js, as a root view holder's open panel), and that is display state, not a
-    // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. A URL
-    // naming a widget's key asks the widget to draw the key's part (`revealAddressed`)
-    // where the page doesn't show it once widgets upgrade (anchor-travel.js,
-    // `fragmentShown`), and on a reload or a traversal only where the user left it
-    // showing (`partShown`), as the restored offset was read over. The answer counts as a deferred
-    // arrival, and a fresh URL lands on the part once it is drawn, or on the widget where
-    // it draws none. A fragment followed once the page is here is travel's
-    // (anchor-travel.js, `followFragment`), as is Back or Forward to one the page has
-    // hidden since (`returnToFragment`); both read the same destination and reveal it the
-    // same way.
+    // destination. A reload or history traversal returns to its entry's record instead
+    // (records/history.js), and input during the arrival ends it. A URL naming a widget's
+    // key asks the widget to draw the key's part (`revealFragment`) where the page doesn't
+    // show it once widgets upgrade, and on a reload or a traversal only where the user left
+    // it showing (`partShown`), as the restored offset was read over. The answer counts as
+    // a deferred arrival, and a fresh URL lands on the part once it is drawn, or on the
+    // widget where it draws none. A fragment followed once the page is here is travel's
+    // (anchor-travel.js, `followFragment`), and Back or Forward to one the page has hidden
+    // since is history's (records/history.js); all read the same destination.
     const arrivedAt = url.hash;
     let aimedAt: Element | false | null = null;
     let drawing: PromiseLike<unknown> | null = null;
@@ -1146,16 +1145,10 @@ export function createVersionContinuity({
       if (first && aimedAt && location.hash === arrivedAt) retarget();
       if (
         address?.key != null &&
-        !fragmentShown(address) &&
         !drawing &&
         (aimedAt || restoration?.record?.partShown)
       ) {
-        const trip = revealAddressed(
-          address.element,
-          { id: address.id, scope: PAGE_OUTPUT_SCOPE },
-          address.key,
-          intent,
-        );
+        const trip = revealFragment(arrivedAt, intent);
         if (trip) drawing = deferredArrival(trip.then(land));
       }
       land();

@@ -14,9 +14,9 @@ directly:
   ([layer-registry.md](layer-registry.md)).
 - **What only a browser can see**, by the browser runs below.
 
-A check reports a finding's code and values, and one table per area holds the words for
-each code: `records/findings.ts`, `render/format-finding.ts`, and `source/registry.ts`
-for a layer's findings. A finding either refuses the input, or lets it through and is
+A check reports a finding's code and values, and one table per area holds the words,
+such as `records/findings.ts`, `render/format-finding.ts`, and `source/registry.ts` for
+a layer's findings. A finding either refuses the input, or lets it through and is
 printed as advice with the command's result.
 
 ## Static validation
@@ -27,9 +27,10 @@ Keep a new check that way, and put anything that needs a browser under "Browser
 validation". These are the decisions behind its rules:
 
 - **Page code may be any script**, classic or module, inline or a file. Its local
-  imports are under `/page/`, and anything on another server is named by its http(s) URL
-  and loaded as written. Delivery holds the page's scripts back until the runtime has
-  read the page and has started listening for errors.
+  imports are under `/page/` or `/widgets/` or in `$public-modules`, and anything on
+  another server is named by its http(s) URL and loaded as written. Delivery holds the
+  page's scripts back until the runtime has read the page and has started listening for
+  errors.
 - **What belongs to delivery can't be authored**: the runtime, the theme, the page's
   identity, and declarations about the whole document (`<base>`, an http-equiv `<meta>`,
   an import map). A message can't hold those declarations either, because it is drawn in
@@ -73,13 +74,13 @@ A browser run needs a browser on the host, and Leaf never downloads one. Where t
 none, every browser check is skipped with a note and changes no exit status, since the
 page reports the same errors whenever a browser draws it.
 
-**Page code, and the page's picture.** Plain `page check` also runs every page once in a
-browser, at its reader's window, and fails on whatever the runtime would post as an
-`error` event. The same run saves one picture, the window as the page opens. Most faults
-a reader meets first, such as a chart with no line, break no rule that a check states,
-and the author sees them there before serving the page. A message that places a widget
-only its module can judge (`pages/drawing.ts`) is run the same way, with no picture,
-before it posts and before the command takes the page's lock.
+**Page code, and the page's pictures.** Plain `page check` also runs every page once in
+a browser, at its reader's window, and fails on whatever the runtime would post as an
+`error` event. The same run saves pictures of the page as it opens, at that width and a
+phone's. Most faults a reader meets first, such as a chart with no line, break no rule
+that a check states, and the author sees them there before serving the page. A message
+that places a widget only its module can judge (`pages/drawing.ts`) is run the same way,
+with no picture, before it posts and before the command takes the page's lock.
 
 A gate that fails leaves the later ones to run wherever the page can still be drawn, so
 one check names every fault it can see. It stops at the markup only where the page can't
@@ -114,7 +115,7 @@ fetch and compile what it likes. Local or hosted shells may embed a served page 
 frame, at the page's address or by a link that carries the key.
 
 No other website can reach a local page's server. Two things keep it out
-(`checkKeyAuthorization` in `serving/security.ts`):
+(`makePageHttpApp` in `serving/page-server.ts`):
 
 - **The key's cookie** says whose browser asks. On framed loopback arrivals
   (`Sec-Fetch-Dest` of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server

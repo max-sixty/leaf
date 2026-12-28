@@ -272,7 +272,6 @@ test("a shot lets go of the captures an agent has replaced", async ({
       },
     });
   });
-  await page.clock.install();
   await openPage(page, served.baseUrl);
   save(served, source.replace(BEFORE.src, next[0].src).replace(AFTER.src, next[1].src));
   await told(page);
@@ -287,8 +286,6 @@ test("a shot lets go of the captures an agent has replaced", async ({
       ),
     );
   };
-  expect(await held()).toEqual([true, true, true, true]);
-  await page.clock.fastForward("10:00");
   await expect.poll(held).toEqual([false, false, false, false]);
 });
 

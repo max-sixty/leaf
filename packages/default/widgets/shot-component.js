@@ -104,7 +104,7 @@ import {
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -285,15 +285,6 @@ function inspectCapture(sources         , metadata          , images        )   
     widths,
   };
 }
-/** A capture's image, decoded once for its frames and every reading of its pixels. */
-class LoadImage extends Query.Service           ()("lf-shot/LoadImage", {
-  args: { source: Schema.String },
-  success: strictRef(
-    (value         )                            => value instanceof HTMLImageElement,
-  ),
-  error: Schema.String,
-  staleTime: "Infinity",
-}) {}
 /** The pair the markup names, decoded and checked against its facts. */
 class LoadCapture extends Query.Service             ()("lf-shot/LoadCapture", {
   args: { sources: Sources, metadata: Metadata },
@@ -330,51 +321,39 @@ function maskDataUrl(blob      ) {
   });
 }
 
-const loadPair = ({ before, after }         ) =>
-  Effect.all([LoadImage.get({ source: before }), LoadImage.get({ source: after })], {
-    concurrency: "unbounded",
-  });
+const loadPair = ({ before, after }         )                  =>
+  Promise.all([loadImage(before), loadImage(after)]);
 export const shotQueries = Layer.mergeAll(
   LoadCapture.toLayer(({ sources, metadata }) =>
-    loadPair(sources).pipe(
-      Effect.mapError(() => "a screenshot didn't load"),
-      Effect.flatMap((images) =>
-        attempt(async () => inspectCapture(sources, metadata, images)),
-      ),
-    ),
+    attempt(async () => {
+      const images = await loadPair(sources).catch(() => {
+        throw new Error("a screenshot didn't load");
+      });
+      return inspectCapture(sources, metadata, images);
+    }),
   ),
   ReadDifference.toLayer(({ sources }) =>
     Effect.promise(() => Promise.allSettled(loads)).pipe(
-      Effect.andThen(loadPair(sources)),
-      Effect.flatMap((images) =>
+      Effect.andThen(
         inTurn(async () => {
-          const reading = compareImages(...images);
+          const reading = compareImages(...(await loadPair(sources)));
           return { ...reading, description: describeDifference(reading) };
         }),
       ),
     ),
   ),
   DrawMask.toLayer(({ sources }) =>
-    loadPair(sources).pipe(
-      Effect.flatMap((images) =>
-        inTurn(async () => {
-          const { width, height, data } = compareImagePixels(...images);
-          const canvas = new OffscreenCanvas(width, height);
-          canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-          const url = await maskDataUrl(
-            await canvas.convertToBlob({ type: "image/png" }),
-          );
-          const image = document.createElement("img");
-          image.src = url;
-          await image.decode();
-          return { url, paper: paperOf(images[1]) };
-        }),
-      ),
-    ),
-  ),
-).pipe(
-  Layer.provideMerge(
-    LoadImage.toLayer(({ source }) => attempt(() => loadImage(source))),
+    inTurn(async () => {
+      const images = await loadPair(sources);
+      const { width, height, data } = compareImagePixels(...images);
+      const canvas = new OffscreenCanvas(width, height);
+      canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+      const url = await maskDataUrl(await canvas.convertToBlob({ type: "image/png" }));
+      const image = document.createElement("img");
+      image.src = url;
+      await image.decode();
+      return { url, paper: paperOf(images[1]) };
+    }),
   ),
 );
 

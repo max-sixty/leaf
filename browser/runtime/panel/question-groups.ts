@@ -23,11 +23,11 @@ import {
   type CurrentWorkListItem as WorkListItem,
   type PlanStep,
 } from "../state/work-list-api.js";
-import { asksQuestion, itemNoun } from "../state/work-lists.js";
-import { isTask, type Question } from "../state/work/source.js";
+import { hasSource, isTask, type Question } from "../state/work/source.js";
 import type { ServedSubject } from "../../types/contract.js";
 import { workListTitleWith } from "./work-list-title.js";
 
+type WorkRecord = WorkListItem["record"];
 type Stop =
   | { kind: "question"; id: string; thread: string | null; question: Question }
   | { kind: "thread"; id: string; thread: string; message: string | null }
@@ -43,56 +43,50 @@ type Grouping = "place" | "kind" | "plan";
 type Carrying = ReadonlyMap<string, readonly string[]>;
 const NO_CARDS: Carrying = new Map();
 
-const NOUNS = Object.freeze({
-  thread: "Thread",
-  subject: "Update",
-});
 // What a stop is called: a question by its widget's own word, else by where it is arrived
 // at, but a task the agent opened itself is a Task rather than the Update a subject's
 // stop otherwise is.
-const nounOf = (item: WorkListItem, stop: Stop) =>
-  asksQuestion(item)
-    ? questionWord(item.record)
-    : stop.kind === "subject" && itemNoun(item) === "task"
-      ? "Task"
-      : stop.kind === "question"
-        ? questionWord(stop.question)
-        : NOUNS[stop.kind];
+const nounOf = (record: WorkRecord, stop: Stop) =>
+  !isTask(record)
+    ? questionWord(record)
+    : stop.kind === "thread"
+      ? "Thread"
+      : record.source.kind === "task"
+        ? "Task"
+        : "Update";
 
-// Where an item of either list, or one that is done, is arrived at: a question by its
+// Where a question or task, open or done, is arrived at: a question by its
 // own id, but in a thread only a widget's answered by its controls, since a question
 // asked in words is arrived at, like anything else there, by the thread it stands in;
 // or else where its subject stands (`subjectPlace`), as an action
 // handed back is arrived at on the widget it was made on and the agent's own task at
 // its element.
-const stopOf = (item: WorkListItem): Stop =>
-  asksQuestion(item) && (item.thread === null || item.record.source.kind === "widget")
-    ? {
-        kind: "question",
-        id: item.id,
-        thread: item.thread,
-        question: item.record,
-      }
-    : item.thread !== null
-      ? {
-          kind: "thread",
-          id: item.thread,
-          thread: item.thread,
-          message: answeredInWords(item.record) ? item.record.message : null,
-        }
-      : {
-          kind: "subject",
-          id: item.subject.kind === "page" ? item.subject.kind : item.subject.id,
-          subject: item.subject,
-          thread: null,
-        };
+function stopOf(record: WorkRecord): Stop {
+  const { id, thread } = record;
+  if (!isTask(record) && (thread === null || hasSource(record, "widget")))
+    return { kind: "question", id, thread, question: record };
+  if (thread !== null)
+    return {
+      kind: "thread",
+      id: thread,
+      thread,
+      message: answeredInWords(record) ? record.message : null,
+    };
+  const { subject } = record.source;
+  return {
+    kind: "subject",
+    id: subject.kind === "page" ? subject.kind : subject.id,
+    subject,
+    thread: null,
+  };
+}
 
-// An item as the walk reads it: where it is arrived at, the key the walk's position
+// A record as the walk reads it: where it is arrived at, the key the walk's position
 // names that stop by, and the word By kind groups it under. A question card reads the
 // same, so it knows when the walk stands on it.
-export function questionStop(item: WorkListItem): QuestionStop {
-  const stop = stopOf(item);
-  return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(item, stop) };
+export function questionStop(record: WorkRecord): QuestionStop {
+  const stop = stopOf(record);
+  return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(record, stop) };
 }
 
 // Questions' groupings, in the order its chooser offers them, and the one the user chose.
@@ -176,7 +170,7 @@ const seatPlaceAtom = Atom.family((key: PlaceKey) =>
 );
 /** Where `item` is arrived at, and where that stands on the page. */
 export function seatOf(get: AtomRead, item: WorkListItem): Seat {
-  const stop = questionStop(item);
+  const stop = questionStop(item.record);
   return { stop, ...get(seatPlaceAtom(placeKey(stop))) };
 }
 
@@ -348,7 +342,7 @@ export function questionGroupsWith(
  *  its place on the page, a widget in a thread the page draws no passage for, or the
  *  message that asks it. */
 export const arrivesAtWith = (get: AtomRead, item: WorkListItem) => {
-  const stop = stopOf(item);
+  const stop = stopOf(item.record);
   return (
     Boolean(seatOf(get, item).place) ||
     (stop.kind === "thread" && Boolean(stop.message)) ||

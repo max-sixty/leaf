@@ -45,7 +45,7 @@ import { selectedPanel } from "../../lib/controls.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { questionPlace, readWork } from "../../records/work/place.js";
 import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
-import { questionNodeHere } from "../../records/questions/view.js";
+import { questionNodeHere } from "../../features/question-view.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`questionPlace`'s context), or null

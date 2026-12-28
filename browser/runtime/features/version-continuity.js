@@ -139,20 +139,21 @@ import { runtime } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 
-
 import { scrollToFragment } from "./anchor-travel.js";
+import {
+  captureQuestionCurrentLocation,
+  restoreQuestionCurrentLocation,
+} from "./question-view.js";
 
 // Semantic reading position preserved across authored-document replacement.
 
 
 
 export function createVersionContinuity({
-  host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
   serverClient,
   edited,
   signal,
 }
-
 
 
 

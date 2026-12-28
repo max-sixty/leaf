@@ -3,10 +3,9 @@
 import { Context } from "/vendor/effect-ui.js";
 import type { AnchorTravel } from "../features/anchor-travel.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
-import type { createThreadActions } from "../records/thread/actions.js";
+import type { Walk } from "../records/walks.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 
-type ThreadActionMethods = ReturnType<typeof createThreadActions>;
 type DispatchMethods = ReturnType<typeof createCommandDispatch>;
 
 export class CommandDispatch extends Context.Service<
@@ -23,12 +22,12 @@ export class PageNavigation extends Context.Service<
   Readonly<{
     navigateToDatum: Context.Service.Shape<typeof AnchorTravel>["navigateToDatum"];
     restoreSelection: Context.Service.Shape<typeof AnchorTravel>["restoreSelection"];
-    openWork: (
-      id: string,
-      caller: WidgetIdentity,
-    ) => Promise<boolean | undefined> | ReturnType<ThreadActionMethods["open"]>;
-    // The walk within the element the address `within` names, read from where `caller`
-    // is drawn as `elementById` reads it; an address that names nothing walks nowhere.
-    nextQuestion: (within: string, caller: WidgetIdentity) => Promise<boolean>;
+    /** Goes to the question or task `id` names, answering whether the user arrived.
+     *  `from` is the widget that asked, where one did. */
+    goTo: (id: string, from?: WidgetIdentity) => Promise<boolean>;
+    /** Steps to the next question waiting on the user inside `region`. */
+    nextWithin: (region: Element) => Promise<boolean>;
+    /** The walk `q` steps. */
+    questions: Walk;
   }>
 >()("leaf/PageNavigation") {}

@@ -1054,7 +1054,7 @@ test("a lost save answer cannot bring cancelled words back", async ({
   await cancelDraft(current);
   await untilDraftSettled(current, "widget:edit:draft-ops");
   const newer = "A new edit in the other tab.";
-  await writeDraftElsewhere(current, "widget:edit:draft-ops", newer, { typed: true });
+  await writeDraftElsewhere(current, "widget:edit:draft-ops", newer);
   let sentinel = "A reply in the same drafts reading as the new edit.";
   await writeDraftElsewhere(current, "reply:sentinel", sentinel);
 
@@ -1073,7 +1073,7 @@ test("a lost save answer cannot bring cancelled words back", async ({
   );
 
   const latest = "Words saved after the server answered the retry.";
-  await writeDraftElsewhere(current, "widget:edit:draft-ops", latest, { typed: true });
+  await writeDraftElsewhere(current, "widget:edit:draft-ops", latest);
   sentinel = "The stale tab read the latest draft before it heard the retry answer.";
   await writeDraftElsewhere(current, "reply:sentinel", sentinel);
   await heardDraft(stale, "reply:sentinel", sentinel);
@@ -1678,6 +1678,38 @@ test("a letter typed on one device outlasts an edit another took back offline", 
   await expect(typing).toHaveCount(0);
   await expect(await box(phone)).toHaveJSProperty("value", both);
   takeBrowserErrors(laptop);
+});
+
+test("a letter typed on outlasts a save of it that another device took back", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  const laptop = await openPage(await browser.newPage(), served.url);
+  const phone = await openPage(await browser.newPage(), served.url);
+  const context = "widget:edit:draft-ops";
+  const letter = laptop.locator("#draft-ops .lf-draft-body");
+
+  await draftControl(phone, "edit", "draft-ops").click();
+  const typing = phone.locator("#draft-ops leaf-text");
+  await writeField(typing, "Typed on the phone.");
+  await heardDraft(laptop, context, "Typed on the phone.");
+  await phone.context().setOffline(true);
+  await phone.keyboard.type(" And typed on.");
+  await draftControl(laptop, "edit", "draft-ops").click();
+  await pressDraftControl(laptop, "save", "draft-ops");
+  await expect(letter).toHaveText("Typed on the phone.");
+  await laptop.keyboard.press("ControlOrMeta+z");
+  await expect(letter).not.toHaveText("Typed on the phone.");
+  await phone.context().setOffline(false);
+
+  const both = "Typed on the phone. And typed on.";
+  await heardDraft(laptop, context, both);
+  await expect(typing).toHaveJSProperty("value", both);
+  await expect(typing).toBeFocused();
+  await pressDraftControl(phone, "save", "draft-ops");
+  await expect(letter).toHaveText(both);
+  takeBrowserErrors(phone);
 });
 
 test("a tab gives its words to a store that replaced its own", async ({

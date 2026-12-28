@@ -50,7 +50,7 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
-import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import {
   documentContextFor,

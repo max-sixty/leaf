@@ -134,7 +134,7 @@ export default {
       comment:
         "Only the boot entry may import the runtime application composition root; " +
         "runtime owners and the public widget boundary reach it through Effect services " +
-        "(host/app-services.js, records/thread/actions.js's ThreadActions).",
+        "(records/app-services.js, records/thread/actions.js's ThreadActions).",
       severity: "error",
       from: { path: owners },
       to: { path: isModule("application.js") },

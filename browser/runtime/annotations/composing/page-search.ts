@@ -60,7 +60,6 @@ import {
   takeHandBack,
   type PageMode,
 } from "../../dom/page-modes.js";
-import { AnchorTravel } from "../../features/anchor-travel.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { keepsOnEach } from "../../lib/keeps.js";
 import { holds } from "../../lib/rect.js";
@@ -106,6 +105,7 @@ import {
   selectKeys,
   SelectMode,
 } from "./select-mode.js";
+import { AnchorTravel } from "../../records/app-services.js";
 
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";

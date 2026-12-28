@@ -58,7 +58,7 @@ import { ThreadActions } from "../../records/thread/actions.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
-import { ThreadsHere, threadsHereAtom } from "../../records/thread/thread-keys.js";
+import { threadsHereAtom } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
@@ -82,6 +82,7 @@ import {
   offeredWords,
   pressSelecting,
 } from "./page-selection.js";
+import { ThreadDestinations } from "../../records/app-services.js";
 
 /** The page's own comment field, the floating panel's, which the panel opens. */
 export class PageField extends Context.Service
@@ -368,7 +369,7 @@ export const commentLayer = PressComment.toLayer(
         return draft === null ? Effect.void : keep(draft);
       }),
     );
-    const here = yield* ThreadsHere;
+    const here = yield* ThreadDestinations;
     const acting = {
       comment: yield* CommentBox,
       field: yield* PageField,
@@ -432,7 +433,7 @@ function letBoxRest(comment         , next                           ) {
 export const showWhereCommentGoes = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const here = yield* ThreadsHere;
+    const here = yield* ThreadDestinations;
     const comment = yield* CommentBox;
     const reach = reachFrom(here);
     const shown = shownFrom(here);

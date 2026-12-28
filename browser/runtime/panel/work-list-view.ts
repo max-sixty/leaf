@@ -111,9 +111,9 @@ export interface PlanStepProps {
   readonly detail: readonly VoiceWord[] | null;
   readonly steps: readonly PlanStepProps[];
 }
-type WorkListReading = Atom.Type<ReturnType<typeof createWorkLists>["list"]>;
+type WorkListReading = Atom.Type<Effect.Success<typeof createWorkLists>["list"]>;
 type Listed = Extract<WorkListReading, { kind: "list" }>;
-type WorkListItem = ReturnType<ReturnType<typeof createWorkLists>["item"]>;
+type WorkListItem = ReturnType<Effect.Success<typeof createWorkLists>["item"]>;
 type AnsweredWords = Extract<WorkListItem["answers"], { kind: "answered" }>["ending"];
 type PlanCard = Exclude<Listed["groups"][number]["items"][number], WorkListItem>;
 type WorkSummary = Extract<WorkListReading, { kind: "summary" }>["summary"];

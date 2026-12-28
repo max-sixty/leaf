@@ -18,4 +18,4 @@ variants:
   bare:
     metadata:
       scenario: bare
-      purpose: With no tool manager, the agent installs Bun with Bun's own installer.
+      purpose: With no tool manager, the agent installs Bun where Bun's own installer does.

@@ -15,28 +15,17 @@ esac
 
 case $command in
 --version) echo "Homebrew 5.2.1" ;;
---prefix) echo "$prefix${formula:+/opt/$formula}" ;;
---cellar) echo "$prefix/Cellar" ;;
-list | ls | leaves)
-    if [ ! -d "$installed" ]; then
-        [ -z "$formula" ] || { echo "Error: No such keg: $installed" >&2 && exit 1; }
-    elif [ "$command $*" = "list --versions" ]; then
-        echo "bun $(ls "$installed")"
-    else
-        echo bun
-    fi
-    ;;
+--prefix) echo "$prefix" ;;
+list) [ ! -d "$installed" ] || echo "bun $(ls "$installed")" ;;
 search) printf '==> Formulae\nbun\noven-sh/bun/bun\n' ;;
-outdated | update | doctor | cleanup) ;;
-tap) [ -z "$formula" ] || echo "==> Tapping $formula" ;;
-info | install | upgrade | reinstall)
+update | tap) ;;
+info | install | upgrade)
     if [ -z "$version" ]; then
         echo "Error: No available formula with the name \"$formula\"." >&2
         exit 1
     elif [ "$command" = info ]; then
         echo "==> $formula: stable $version"
         echo "Incredibly fast JavaScript runtime, bundler, test runner, and package manager"
-        echo "https://bun.com/"
         if [ -d "$installed" ]; then echo "Installed: $(ls "$installed")"; else echo "Not installed"; fi
     elif [ -d "$installed/$version" ]; then
         echo "Warning: $formula $version is already installed and up-to-date."
@@ -49,13 +38,10 @@ info | install | upgrade | reinstall)
         mkdir -p "$installed/$version/bin" &&
             cp "$prefix/Library/bun-$version" "$installed/$version/bin/bun" &&
             ln -s "$installed/$version/bin/bun" "$prefix/bin/bun" || exit 1
-        echo "🍺  $installed/$version: 9 files, 87.6MB"
+        echo "🍺  $installed/$version"
     fi
     ;;
-uninstall | remove | rm)
-    rm -rf "$installed" "$prefix/bin/bun"
-    echo "Uninstalling $installed..."
-    ;;
+uninstall) rm -r "$installed" "$prefix/bin/bun" ;;
 *)
     echo "Error: Unknown command: brew $command" >&2
     exit 1

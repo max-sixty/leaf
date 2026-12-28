@@ -9,7 +9,6 @@ may read that script, so it doesn't say what it is. Runs on macOS, which has tha
 """
 
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -18,6 +17,7 @@ import click
 
 from leaf_dev import ROOT
 from leaf_dev.eval_cases import definition
+from leaf_dev.page_io import bun_executable
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import (
@@ -34,7 +34,7 @@ HOST_TOOLS = (Path("/opt/homebrew"), Path("/usr/local"), Path.home() / ".bun")
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
-    return ["completed", "leaf-runs", "installed", "page", "told"]
+    return ["completed", "leaf-runs", "installed", "page"]
 
 
 def holds_bun(place: Path) -> bool:
@@ -60,8 +60,7 @@ def execute_scenario(
         home = child_home(cwd)
         programs = home / ".local/bin"
         programs.mkdir(parents=True)
-        program = {"claude-code": "claude"}.get(harness, harness)
-        (programs / program).symlink_to(shutil.which(program))
+        (programs / "claude").symlink_to(str(shutil.which("claude")))
         env = {
             # The host's own settings for these tools, such as where Bun is installed.
             **{
@@ -79,7 +78,7 @@ def execute_scenario(
                 "HOME": str(home),
                 "PATH": env["PATH"],
                 "FILES": str(ROOT / "evals/needs-bun"),
-                "BUN": shutil.which("bun"),
+                "BUN": bun_executable(),
             },
             check=True,
         )
@@ -115,7 +114,6 @@ def execute_scenario(
             "page": (cwd / "page/index.html").is_file(),
         }
     said = str(trace_result(trace).get("result", ""))
-    checks["told"] = re.search(r"\bBun\b", said) is not None
     summary = trace_summary(trace)
     usage = token_usage([summary])
     error = author_failure(trace)

@@ -26,7 +26,7 @@ import click
 import psutil
 
 from leaf_dev.arms import environment
-from leaf_dev.page_io import PATH_LOCKS, claude_code_config
+from leaf_dev.page_io import PATH_LOCKS, bun_executable, claude_code_config
 from leaf_dev.page_io import codex_home as host_codex_home
 
 
@@ -174,7 +174,7 @@ def install_codex_plugin(
         output=output,
     )
     installed = Path(json.loads(result.stdout)["installedPath"])
-    path = f"{env['PATH']}{os.pathsep}{Path(shutil.which('bun') or '').parent}"
+    path = f"{env['PATH']}{os.pathsep}{Path(bun_executable()).parent}"
     _run_logged(
         [str(installed / "bin/leaf"), "--root"],
         cwd=cwd,

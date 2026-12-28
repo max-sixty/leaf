@@ -29,10 +29,9 @@ Server, or a hook or Codex transcript that names a new turn, and takes the harne
 id, if any. The agent's acknowledgement of a delivery opens one too, since it proves the
 agent is running even if its prompt hook failed, but not where the harness names its own
 turns. A Stop or Interrupt hook, transcript or host closes a turn. A turn id that has
-closed never reopens. A command acts in its session's turn, even one a subagent ran. Ask
-`isSessionLive`, `isTurnOpen` and `isTurnClosed` (`sessions.ts`) about the record rather
-than reading its stamps. Whether a turn is running now is `claimantTurn`'s to say
-(`records/activity.ts`), since an interrupted turn can still read open.
+closed never reopens. A command acts in its session's turn, even one a subagent ran.
+Whether a turn is running now is `claimantTurn`'s to say (`records/activity.ts`), since
+an interrupted turn can still read open.
 
 A page has at most one **claim** (`claims.ts`), which names the session and generation
 that receive its input. `leaf server start` from an agent harness, `leaf page claim`,
@@ -297,9 +296,6 @@ the agent hears of it. A `leaf wait` that names one page ends when that page is 
 One that covers all the session's pages ends once none of them is left to watch, as does
 a watch between turns, which wakes nobody. A stopped server isn't lost: stopping is the
 agent's choice, so a wait goes on watching the page.
-
-A session that ends has neither finished its work nor stopped its pages, so its tasks
-and its services stay as they were.
 
 ### Which Leaf runs a session
 

@@ -70,9 +70,9 @@ and are made on the revision already live.
 
 ## Browser validation
 
-A browser run needs a browser on the host, and Leaf never downloads one. Where there is
-none, every browser check is skipped with a note and changes no exit status, since the
-page reports the same errors whenever a browser draws it.
+A browser run needs a browser on the host. Where there is none, every browser check is
+skipped with a note and changes no exit status, since the page reports the same errors
+whenever a browser draws it.
 
 **Page code, and the page's pictures.** Plain `page check` also runs every page once in
 a browser, at its reader's window, and fails on whatever the runtime would post as an
@@ -100,12 +100,9 @@ implementation.
 - It checks each output that a widget publishes against its data contract, and names the
   module that published a bad one.
 - A decision the user made earlier may be drawn in place of what the revision authors,
-  and that alone doesn't refuse the revision. An agent that wants a fresh answer marks
-  the element `restated`.
+  and that alone doesn't refuse the revision.
 - It doesn't check another live Leaf page inside a frame, which has checks of its own,
   and draws a stand-in there.
-- The probes and the runtime they read come from the Leaf running the command, so the
-  two always match.
 - It saves screens for the author to look at, except of a page that never got ready.
 
 ## Delivery policy

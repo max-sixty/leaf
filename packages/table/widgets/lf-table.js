@@ -382,7 +382,10 @@ const Table = Html.component({
             .attrs(offerAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
             .attr("aria-checked", row.ruling === answer ? "true" : "false")
-            .attr("aria-label", `${answer}: ${row.name}${recommended ? ", recommended" : ""}`)
+            .attr(
+              "aria-label",
+              `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
+            )
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(

@@ -73,7 +73,6 @@ import {
   BOARD_CARD_MESSAGES,
   BOARD_CARD_TAGS,
   BoardCardShare,
-  CardChoiceReport,
   CardFace,
 } from "./lf-card.js";
 
@@ -383,62 +382,32 @@ const markOf = ({ card, to, placement, pointer }      ) => {
 
 // ---------- Per-card share scope & childMany slot ----------
 
-const CardSlotEvent = UiSchema.TaggedEnum({
+const CardMessage = UiSchema.TaggedEnum({
   ...BOARD_CARD_MESSAGES,
-  ChoiceChanged: { card: Schema.String, choice: Schema.NullOr(Choice) },
-});
-
-const ScopeMsg = UiSchema.TaggedEnum({
-  ...BOARD_CARD_MESSAGES,
-  Collected: { reports: Schema.Array(CardChoiceReport) },
+  Showed: { choice: Schema.NullOr(Choice) },
 });
 
 const BoardCardScope = Html.component({
   name: "BoardCard",
-  props: Schema.Struct({
-    cardId: Schema.String,
-    face: Schema.NullOr(CardFace),
-  }),
+  props: Schema.Struct({ face: Schema.NullOr(CardFace) }),
   model: Schema.Null,
-  message: ScopeMsg,
-  events: CardSlotEvent,
+  message: CardMessage,
+  events: CardMessage,
   shares: {
     key: BoardCardShare,
     schema: Schema.NullOr(CardFace),
     value: ({ props }) => props.face,
     receives: BOARD_CARD_TAGS,
     collects: {
-      schema: CardChoiceReport,
-      onChange: (reports) => ScopeMsg.Collected({ reports }),
+      schema: Schema.NullOr(Choice),
+      onChange: ([choice = null]) => CardMessage.Showed({ choice }),
     },
   },
 }).make({
   init: () => null,
-  update: ($, msg) => {
-    if (msg._tag !== "Collected") return $.emit(msg);
-    const match = msg.reports.find((r) => r.id === $.props.cardId);
-    return $.emit(
-      CardSlotEvent.ChoiceChanged({
-        card: $.props.cardId,
-        choice: match?.choice ?? null,
-      }),
-    );
-  },
+  update: ($, message) => $.emit(message),
   parts: () => ({}),
 });
-
-const wrapBoardCardScope = (
-  h                                   ,
-  cardId        ,
-  face                 ,
-  content               ,
-) =>
-  BoardCardScope(h, {
-    key: "scope",
-    props: { cardId, face },
-    onEmit: (event) => event,
-    view: content         ,
-  });
 
 const BoardCardSlot = Html.component({
   name: "BoardCardSlot",
@@ -450,23 +419,27 @@ const BoardCardSlot = Html.component({
     hand: Schema.UndefinedOr(Schema.String),
   }),
   model: Schema.Null,
-  message: CardSlotEvent,
-  events: CardSlotEvent,
+  message: CardMessage,
+  events: CardMessage,
 }).make({
   init: () => null,
-  update: ($, msg) => $.emit(msg),
+  update: ($, message) => $.emit(message),
   view: (h) => {
     const { cardId, node, face, wears, hand } = h.props;
-    return wrapBoardCardScope(h, cardId, face, () =>
-      drawSource(h, node, {
-        attrs: {
-          role: "listitem",
-          class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
-          [Sortable.item]: cardId,
-          "data-lf-hand": hand,
-        },
-      }),
-    );
+    return BoardCardScope(h, {
+      key: "scope",
+      props: { face },
+      onEmit: (message) => message,
+      view: () =>
+        drawSource(h, node, {
+          attrs: {
+            role: "listitem",
+            class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
+            [Sortable.item]: cardId,
+            "data-lf-hand": hand,
+          },
+        }),
+    });
   },
 });
 
@@ -603,6 +576,18 @@ function buildFaces(
   return faces;
 }
 
+const drawnBoard = (props       , model       ) => {
+  const board = parseBoard(props.children, model.choices);
+  const { drag, landed } = model;
+  return {
+    ...board,
+    placement: drag
+      ? drawn(drag)
+      : placementOf(props, board.columns, board.cards, landed),
+    mark: drag && markOf(drag),
+  };
+};
+
 // ---------- Board component ----------
 
 export const Board = Html.component({
@@ -611,13 +596,9 @@ export const Board = Html.component({
   model: BoardModel,
   message: BoardMessage,
   children: ({ model, props }) => {
-    const { columns, cards } = parseBoard(props.children, model.choices);
-    const placement =
-      (model.drag && drawn(model.drag)) ??
-      placementOf(props, columns, cards, model.landed);
+    const { columns, cards, placement, mark } = drawnBoard(props, model);
     const faces = buildFaces(props, model, columns, cards, placement);
     const byId = new Map(cards.map((card) => [card.id, card]));
-    const mark = model.drag && markOf(model.drag);
     const wears = (cardId        ) =>
       cardId === model.drag?.card
         ? `lf-lift${model.drag.pointer ? " lf-inhand" : ""}`
@@ -640,10 +621,10 @@ export const Board = Html.component({
           wears: wears(cardId),
           hand: hand(cardId),
         }),
-        onEmit: (event)          =>
-          event._tag === "ChoiceChanged"
-            ? BoardMessage.CardChoice({ card: event.card, choice: event.choice })
-            : event,
+        onEmit: (message, card)          =>
+          message._tag === "Showed"
+            ? BoardMessage.CardChoice({ card, choice: message.choice })
+            : message,
       }),
     };
   },
@@ -760,13 +741,8 @@ export const Board = Html.component({
       $.model.rtl === rtl ? $.model : $.evolve({ rtl }),
   },
   view: (h, model) => {
-    const props = h.props;
-    const { columns, cards } = parseBoard(props.children, model.choices);
-    const placement =
-      (model.drag && drawn(model.drag)) ??
-      placementOf(props, columns, cards, model.landed);
+    const { columns, cards, placement, mark } = drawnBoard(h.props, model);
     const cardIds = new Set(cards.map((card) => card.id));
-    const mark = model.drag && markOf(model.drag);
 
     const columnViews = columns.map((column) => {
       const order = placement

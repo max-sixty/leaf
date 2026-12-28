@@ -73,13 +73,6 @@ export const CardFace = Schema.Struct({
 });
 export type CardFace = typeof CardFace.Type;
 
-/** What a card reports up to its enclosing `BoardCardShare` scope. */
-export const CardChoiceReport = Schema.Struct({
-  id: Schema.String,
-  choice: Schema.NullOr(Choice),
-});
-export type CardChoiceReport = typeof CardChoiceReport.Type;
-
 /** What a card sends its board, as fields by tag, which the board's own messages
  *  carry too. `PressedStep`'s `crosses`: whether a row step past the column's end
  *  continues into the column the step points at, which stands there only where the
@@ -105,7 +98,7 @@ export const BoardCardShare = Component.sharedKey({
   schema: Schema.NullOr(CardFace),
   message: BoardCardMessage,
   receives: BOARD_CARD_TAGS,
-  reports: CardChoiceReport,
+  reports: Schema.NullOr(Choice),
 });
 
 // The two ways to grab the card, as the grip's description.
@@ -237,10 +230,7 @@ export const Card = Html.component({
     face: {
       provider: BoardCardShare,
       optional: true,
-      report: (_model, props): CardChoiceReport => ({
-        id: props.id ?? "",
-        choice: props.choice?.value ?? null,
-      }),
+      report: (_model, props) => props.choice?.value ?? null,
     },
   },
 }).make({

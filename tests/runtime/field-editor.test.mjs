@@ -197,8 +197,14 @@ test("a fence is left by typing its marks, or by Return on its blank last line",
     ["one undo takes Return back", "```⏎a⏎⏎↶", "```\na\n"],
     ["one undo takes the closing marks back", "```⏎a```↶", "```\na``"],
   ]) {
-    const field = await draftField("");
-    assert.equal(field.type(keys), expected, name);
+    const comment = await draftField("");
+    assert.equal(comment.type(keys), expected, name);
+    const draft = await draftField("", 0, true);
+    assert.equal(
+      draft.type(keys.replaceAll("⏎", "↵")),
+      expected,
+      `${name}, in a draft`,
+    );
   }
 });
 

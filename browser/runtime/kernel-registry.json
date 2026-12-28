@@ -11,7 +11,7 @@
     "prefixes": ["/runtime/lib/"]
   },
   "$public-styling": {
-    "description": "The `--lf-*` custom properties and non-idiom `lf-*` classes that bundled packages and pages may rely on, alongside the idiom classes `browser/registry.json` declares and the `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`). `tests/model/test_theme_tokens.py` holds bundled packages, taught examples, and shipped references to this list.",
+    "description": "The `--lf-*` custom properties and non-idiom `lf-*` classes that bundled packages and pages may rely on, alongside the idiom classes `browser/registry.json` declares and the `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`). `server/source/theme-tokens.test.ts` holds bundled packages, taught examples, and shipped references to this list.",
     "properties": [
       "--lf-accent",
       "--lf-accent-tint",

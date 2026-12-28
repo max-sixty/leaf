@@ -1,5 +1,5 @@
 /* What tests/e2e/browser/render-controls.spec.ts and
-   tests/journeys/test_render_controls.py do inside the page. */
+   tests/e2e/journeys/sample-practice.spec.ts do inside the page. */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { newStop, seenStop } from "../../dev/leaf_dev/in_page/focus_rings.js";
 import { closeNativeLayer, showNativeLayer } from "/runtime/check-api.js";
@@ -183,8 +183,7 @@ export function startupFailure(index: number): Promise<string> {
   return failure();
 }
 
-// What a sample's own script does with Leaf's moves in tests/journeys/test_render_controls.py,
-// run in the sample's page. The page's script logs each focus it sees as
+// What a sample's own script does with Leaf's moves, run in the sample's page. The page's script logs each focus it sees as
 // `iconFocusEvents`.
 const byId = (id: string) => {
   const element = document.getElementById(id);

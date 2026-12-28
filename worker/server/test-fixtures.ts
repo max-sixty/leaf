@@ -13,15 +13,24 @@ import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
+import { DRAFTS_RECORD } from "../../server/serving/drafts";
+import type { DraftsStore } from "../../server/serving/drafts-store";
 import { NoopWakeLayer } from "../../server/serving/serving-test-helpers";
 import { sha256Hex } from "../../server/storage/state-home";
+import { AgentLog, SITE_MANIFEST, formatAgentLogLines } from "./manifest";
 import {
-  AgentLog,
-  SITE_MANIFEST,
+  blobDigest,
+  type DraftsAnswer,
+  type DraftsSave,
+  type PagePublication,
+  type PrepareAnswer,
+  type PublicationCommit,
   type SiteManifest,
-  type SitePageEntry,
-  formatAgentLogLines,
-} from "./manifest";
+  type SitePage,
+  STORE_PATHS,
+  STORE_RECORDS_FILE,
+  type StoreRecords,
+} from "./protocol";
 
 export const BASIC_PAGE_HTML = `<!doctype html>
 <html lang="en">
@@ -218,7 +227,7 @@ export const writeTestManifest = Effect.fn("test.writeTestManifest")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const manifestPages: Record<string, SitePageEntry> = {};
+  const manifestPages: Record<string, SitePage> = {};
   for (const [route, cfg] of Object.entries(pages)) {
     const key =
       route === "/" ? "root" : route.replace(/^\/+/, "").replaceAll("/", "--");
@@ -226,8 +235,10 @@ export const writeTestManifest = Effect.fn("test.writeTestManifest")(function* (
       directory: cfg.directory,
       assets: `/_leaf-release/${release}/${key}`,
       kind: cfg.kind,
-      ...(cfg.layer !== undefined ? { layer: cfg.layer } : {}),
-      revisions: cfg.revisions ? [...cfg.revisions] : [],
+      layer: cfg.layer ?? "no-published-layer",
+      state: `/_leaf/state/${key}.json`,
+      states: {},
+      revisions: cfg.revisions ?? [],
       title: `The ${route} page`,
       description: `What a user does at ${route}.`,
       image: "/media/card.png",
@@ -235,6 +246,9 @@ export const writeTestManifest = Effect.fn("test.writeTestManifest")(function* (
   }
   const manifest: SiteManifest = {
     release,
+    scope: "1.1",
+    drafts_format: DRAFTS_RECORD.format,
+    routes: { layer: [], session: [], files: [] },
     pages: manifestPages,
   };
   const target = pathService.join(siteRoot, SITE_MANIFEST);
@@ -245,34 +259,16 @@ export const writeTestManifest = Effect.fn("test.writeTestManifest")(function* (
 
 // --- In-process Durable Object PageStore fixture ---
 
-export interface FakeStoredPublication {
-  readonly root: string;
-  readonly record: Record<
-    string,
-    { readonly chunks: ReadonlyArray<string>; readonly modified: number }
-  >;
-  readonly responses: Record<
-    string,
-    {
-      readonly headers: Readonly<Record<string, string>>;
-      readonly chunks: ReadonlyArray<string>;
-    }
-  >;
-}
-
 export interface FakePageStoreState {
   release: string;
   fail: boolean;
   lose: boolean;
   corruptTarOnce: boolean;
   readonly blobs: Map<string, Uint8Array>;
-  readonly staged: Map<
-    string,
-    { identity: string; publication: FakeStoredPublication }
-  >;
-  readonly committed: Map<string, FakeStoredPublication>;
-  readonly publications: Array<FakeStoredPublication>;
-  readonly drafts: Map<string, Record<string, unknown>>;
+  readonly staged: Map<string, { identity: string; publication: PagePublication }>;
+  readonly committed: Map<string, PagePublication>;
+  readonly publications: Array<PagePublication>;
+  readonly drafts: Map<string, DraftsStore>;
   /** Optional gate invoked on `/publication` (for deterministic race tests). */
   onCommitGate?: (() => Promise<void>) | undefined;
   /** Optional gate invoked on `/prepare` (for deterministic race tests). */
@@ -324,7 +320,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               return new Response("simulated store failure", { status: 500 });
             }
 
-            if (req.method === "GET" && url.pathname === "/records") {
+            if (req.method === "GET" && url.pathname === STORE_PATHS.records) {
               if (state.corruptTarOnce) {
                 state.corruptTarOnce = false;
                 return new Response(
@@ -335,10 +331,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
                   },
                 );
               }
-              const records: Record<
-                string,
-                Record<string, { chunks: ReadonlyArray<string>; modified: number }>
-              > = {};
+              const records: Record<string, PagePublication["record"]> = {};
               const needed = new Set<string>();
               for (const [root, pub] of state.committed) {
                 records[root] = pub.record;
@@ -348,7 +341,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               }
               const draftsObj = Object.fromEntries(state.drafts.entries());
               const manifestBytes = new TextEncoder().encode(
-                JSON.stringify({ records, drafts: draftsObj }),
+                JSON.stringify({ records, drafts: draftsObj } satisfies StoreRecords),
               );
               const entries: Array<{
                 header: { name: string; size: number; type: "file" };
@@ -356,7 +349,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               }> = [
                 {
                   header: {
-                    name: "records.json",
+                    name: STORE_RECORDS_FILE,
                     size: manifestBytes.byteLength,
                     type: "file",
                   },
@@ -377,7 +370,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               });
             }
 
-            if (req.method === "PUT" && url.pathname === "/prepare") {
+            if (req.method === "PUT" && url.pathname === STORE_PATHS.prepare) {
               if (state.stallPrepareBody) {
                 return new Response(
                   new ReadableStream({
@@ -389,7 +382,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
                 );
               }
               if (state.onPrepareGate) await state.onPrepareGate();
-              const pub = (await req.json()) as FakeStoredPublication;
+              const pub = (await req.json()) as PagePublication;
               const identity = sha256Hex(JSON.stringify(pub));
               state.staged.set(pub.root, { identity, publication: pub });
               const missing = new Set<string>();
@@ -403,12 +396,14 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
                   if (!state.blobs.has(digest)) missing.add(digest);
                 }
               }
-              return Response.json({ identity, missing: [...missing] });
+              return Response.json({
+                identity,
+                missing: [...missing],
+              } satisfies PrepareAnswer);
             }
 
-            const blobMatch = /^\/blobs\/([0-9a-f]{64})$/.exec(url.pathname);
-            if (req.method === "PUT" && blobMatch !== null) {
-              const digest = blobMatch[1]!;
+            const digest = blobDigest(url.pathname);
+            if (req.method === "PUT" && digest !== null) {
               const bytes = new Uint8Array(await req.arrayBuffer());
               if (sha256Hex(bytes) !== digest) {
                 return new Response("digest mismatch", { status: 400 });
@@ -417,9 +412,9 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               return new Response(null, { status: 204 });
             }
 
-            if (req.method === "PUT" && url.pathname === "/publication") {
+            if (req.method === "PUT" && url.pathname === STORE_PATHS.publication) {
               if (state.onCommitGate) await state.onCommitGate();
-              const body = (await req.json()) as { root: string; identity: string };
+              const body = (await req.json()) as PublicationCommit;
               const staged = state.staged.get(body.root);
               if (staged === undefined || staged.identity !== body.identity) {
                 return new Response("not staged", { status: 400 });
@@ -430,19 +425,15 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               return new Response(null, { status: 204 });
             }
 
-            if (req.method === "PUT" && url.pathname === "/drafts") {
-              const body = (await req.json()) as {
-                root: string;
-                replaces: { store: string; version: number } | null;
-                drafts: Record<string, unknown>;
-              };
+            if (req.method === "PUT" && url.pathname === STORE_PATHS.drafts) {
+              const body = (await req.json()) as DraftsSave;
               const held = state.drafts.get(body.root) ?? null;
               const matches =
                 body.replaces === null
                   ? held === null
                   : held !== null &&
-                    held["store"] === body.replaces.store &&
-                    held["version"] === body.replaces.version;
+                    held.store === body.replaces.store &&
+                    held.version === body.replaces.version;
               if (matches) {
                 state.drafts.set(body.root, body.drafts);
               }
@@ -450,7 +441,9 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
                 state.lose = false;
                 return new Response("simulated lost response", { status: 502 });
               }
-              return Response.json({ drafts: state.drafts.get(body.root) ?? null });
+              return Response.json({
+                drafts: state.drafts.get(body.root) ?? null,
+              } satisfies DraftsAnswer);
             }
 
             return new Response("unknown store route", { status: 404 });

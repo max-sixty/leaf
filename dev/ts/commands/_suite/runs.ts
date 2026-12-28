@@ -1,6 +1,6 @@
 /**
  * Run a selection of the Python tests in a snapshot checkout and read JUnit XML
- * outcomes (`leaf-dev suite flake`, `bugback`, `profile`).
+ * outcomes (`leaf-dev suite flake`).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,9 +16,6 @@ export interface Outcome {
   readonly result: ResultKind;
   readonly message: string;
 }
-export interface JunitCase extends Outcome {
-  readonly time: number;
-}
 
 // xdist's `loadgroup` appends `@<group>` to the node id of a test in an xdist_group.
 const XDIST_GROUP = /@[^@\]]+$/;
@@ -30,7 +27,7 @@ export const relativeTo = (root: string, target: string): string => {
   return rel.startsWith("..") ? target : rel;
 };
 
-export const git = (cwd: string, ...args: ReadonlyArray<string>) =>
+const git = (cwd: string, ...args: ReadonlyArray<string>) =>
   runChecked("git", ["-C", cwd, ...args], { cwd });
 
 /** Run a command with stdout and stderr combined into `outPath`, returning its status.
@@ -180,13 +177,13 @@ export const runSelection = Effect.fn(function* (
 });
 
 /** Parse a pytest JUnit XML report into cases grouped by pytest node id. */
-export const junitCases = (reportPath: string): Map<string, Array<JunitCase>> => {
+const junitCases = (reportPath: string): Map<string, Array<Outcome>> => {
   const { DOMParser } = new Window();
   const doc = new DOMParser().parseFromString(
     fs.readFileSync(reportPath, "utf8"),
     "text/xml",
   );
-  const tests = new Map<string, Array<JunitCase>>();
+  const tests = new Map<string, Array<Outcome>>();
   for (const tc of doc.querySelectorAll("testcase")) {
     const cls = tc.getAttribute("classname");
     const name = tc.getAttribute("name") ?? "";
@@ -199,7 +196,6 @@ export const junitCases = (reportPath: string): Map<string, Array<JunitCase>> =>
     const cases = tests.get(nodeid) ?? [];
     tests.set(nodeid, cases);
     cases.push({
-      time: Number(tc.getAttribute("time") ?? 0),
       result: bad
         ? bad.tagName === "failure"
           ? "failed"
@@ -214,5 +210,5 @@ export const junitCases = (reportPath: string): Map<string, Array<JunitCase>> =>
 };
 
 /** One outcome from a test's cases: a failed call's stands over its teardown's error. */
-const junitOutcome = (cases: ReadonlyArray<JunitCase>): Outcome =>
+const junitOutcome = (cases: ReadonlyArray<Outcome>): Outcome =>
   cases.find((c) => c.result === "failed" || c.result === "error") ?? cases.at(-1)!;

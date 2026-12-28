@@ -12,7 +12,11 @@ import path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command } from "effect/cli";
 import { readEnv } from "../../../../server/platform/util.ts";
-import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/manifest.ts";
+import {
+  readSiteManifest,
+  SITE_MANIFEST,
+  SITE_ORIGIN,
+} from "../../../../worker/server/manifest.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { runChecked, runCheckedBytes } from "../../lib/process.ts";
 import { assetSite, SITE } from "./common.ts";
@@ -139,7 +143,8 @@ export const fileCount = (tree: string): number => {
 
 /**
  * Move the `live` release's asset tree into `assets` and record it in `_leaf/site.json`.
- * Refuses when the combined file count exceeds `maxFiles`, leaving `assets` untouched.
+ * Refuses a combined file count over `maxFiles`, and a `live` manifest of another shape,
+ * leaving `assets` untouched.
  */
 export const carryRelease = Effect.fn("site.carry.carryRelease")(function* (
   assets: string,
@@ -152,10 +157,9 @@ export const carryRelease = Effect.fn("site.carry.carryRelease")(function* (
       `the two releases hold ${count.toLocaleString("en-US")} files, and Cloudflare takes ${maxFiles.toLocaleString("en-US")}`,
     );
   }
-  const liveManifest = JSON.parse(
-    fs.readFileSync(path.join(live, SITE_MANIFEST), "utf8"),
-  ) as { readonly release: string };
-  const carried = `/_leaf/releases/${liveManifest.release}`;
+  // The Worker reads this manifest too, and answers nothing where it can't.
+  const { release } = yield* readSiteManifest(live).pipe(Effect.mapError(asUserError));
+  const carried = `/_leaf/releases/${release}`;
   const destination = path.join(assets, ...carried.replace(/^\/+/, "").split("/"));
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.renameSync(live, destination);

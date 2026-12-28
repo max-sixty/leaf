@@ -32,6 +32,7 @@ import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/file
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
 import { pageReading } from "./page-inputs";
+import type { PageSourceError } from "./page-source";
 import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
 
@@ -149,7 +150,7 @@ export const startListingPublisher = Effect.fn(
   readonly url: string;
   readonly readListing: Effect.Effect<
     { readonly listing: PageListingPayload },
-    unknown
+    PageSourceError
   >;
   readonly onMoved?: Effect.Effect<void> | undefined;
   readonly onFileChange?:
@@ -196,7 +197,7 @@ export const startListingPublisher = Effect.fn(
   let lastListing: PageListingPayload | null = null;
   let titledFor: readonly [string, string] | null = null;
 
-  const runRefresh = (fileChanged: boolean): Effect.Effect<void, unknown> =>
+  const runRefresh = (fileChanged: boolean): Effect.Effect<void, PageSourceError> =>
     Effect.gen(function* () {
       const scanFiles =
         fileChanged ||

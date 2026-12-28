@@ -23,7 +23,7 @@ cap fires go without a macOS run).
 - **`test-macos` cap.** Moving tests adds to `tests/e2e/journeys/`, which has no per-test
   budget; its budget is the scheduled `test-macos` job's `gtimeout` cap. Check that
   job's duration against the cap and run `leaf-dev suite profile` on its
-  `pytest-results-*` artifact. When nearing the cap, open one pull request cutting
+  `test-results-*` artifact. When nearing the cap, open one pull request cutting
   repeated setup (such as per-test browser launches) and cases `tests/AGENTS.md` lets
   go (**Removing a test another covers**; **Fixtures** on second-engine cases), naming
   the worker-minutes saved and coverage given up per cut.

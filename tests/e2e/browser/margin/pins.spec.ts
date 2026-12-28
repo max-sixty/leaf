@@ -1451,6 +1451,36 @@ test.describe("pin seating, folding, and controls", () => {
     ).toEqual([]);
   });
 
+  test("a pin under the pointer keeps beside its words as they move", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Held pin",
+        `<details id="more"><summary>What to bring</summary><p>${"Boots, a map and a torch. ".repeat(20)}</p></details>` +
+          '<p id="about">Rosa brings the soup.</p>',
+      ),
+      { events: [commentOn("about")] },
+    );
+    await openPage(page, served.url);
+    await resized(page, 700, 800);
+    const pin = rowFor(page, "about");
+    await expect(pin).toHaveAttribute("data-lf-place", "pin");
+    await marginsLaidOut(page);
+    const apart = async () =>
+      (await pin.boundingBox())!.y - (await page.locator("#about").boundingBox())!.y;
+    const before = await apart();
+    const words = (await page.locator("#about").boundingBox())!.y;
+    await pin.locator(".lf-margin-marker").hover();
+    await page.locator("#more > summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#more")).toHaveAttribute("open", "");
+    await marginsLaidOut(page);
+    expect((await page.locator("#about").boundingBox())!.y).toBeGreaterThan(words + 20);
+    expect(await apart()).toBeCloseTo(before, 0);
+  });
+
   test("a pin keeps clear of a control's focus box face", async ({ page, serve }) => {
     const source = leafPage(
       "Workspace choice pin",

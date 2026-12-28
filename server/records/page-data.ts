@@ -280,7 +280,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
       const candidate = yield* readPageCandidate(tx.pageDir);
       if (candidate === null) {
         return yield* new RefusedError({
-          reason: `no layer.json in ${tx.pageDir}; run \`leaf page init\` first`,
+          reason: `no layer.json in ${tx.pageDir}; run \`leaf page init ${tx.pageDir}\` first`,
         });
       }
       const registry = candidate.registry;

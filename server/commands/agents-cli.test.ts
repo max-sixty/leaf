@@ -1881,7 +1881,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.notStrictEqual(refused.exitCode, 0, refused.stdout);
       assert.include(
         refused.stdout + refused.stderr,
-        "add `--package diagram` to `leaf page init`",
+        "run `leaf page init <page>` with `--package diagram`",
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );

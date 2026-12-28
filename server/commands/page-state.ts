@@ -1268,7 +1268,10 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 
   if (activationError !== null) {
     yield* noteFindings(
-      makeCheckFinding("source-not-activated", "", { error: activationError }),
+      makeCheckFinding("source-not-activated", "", {
+        page: resolvedPageDir,
+        error: activationError,
+      }),
     );
   }
 

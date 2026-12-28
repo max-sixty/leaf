@@ -222,7 +222,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           const layerRec = yield* readLayerRecord(pageDir).pipe(withServices);
           if (layerRec === null) {
             return yield* new RefusedError({
-              reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+              reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
             });
           }
           const preview = yield* pageServices

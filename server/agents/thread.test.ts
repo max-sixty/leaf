@@ -580,7 +580,7 @@ describe("agents/thread", () => {
         ]) {
           const { message } = yield* Effect.flip(post);
           assert.include(message, "has no layer.json");
-          assert.include(message, "run `leaf page init`");
+          assert.include(message, `run \`leaf page init ${pageDir}\``);
         }
         assert.deepStrictEqual(yield* events, before);
       }),

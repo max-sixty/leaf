@@ -1250,7 +1250,7 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   const candidate = yield* readPageCandidate(pageDir);
   if (candidate === null) {
     return yield* new RefusedError({
-      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init\` first`,
+      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
     });
   }
   // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.

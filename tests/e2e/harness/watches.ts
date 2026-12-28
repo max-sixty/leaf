@@ -31,8 +31,8 @@ const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
 export const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
 const WINDOW_ERRORS_SOURCE_PATH = path.join(PROBE_ROOT, "init.js");
 
-const MODULE_LOAD_FAILED =
-  /^\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”/;
+const LOAD_FAILED =
+  /^\[JavaScript Warning: "Loading failed for the (?:module|<script>) with source “([^”]+)”/;
 const MODULE_TYPE_REFUSED =
   /^\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a disallowed MIME type/;
 const FORCED_LAYOUT =
@@ -660,7 +660,7 @@ export function createWatchedBrowser(
         const problem = consoleFinding(message);
         const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
         if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);
-        const cutMatch = MODULE_LOAD_FAILED.exec(message.text());
+        const cutMatch = LOAD_FAILED.exec(message.text());
         if (
           problem !== null &&
           (!cutMatch ||

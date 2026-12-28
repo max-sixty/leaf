@@ -2421,7 +2421,7 @@ test(
     const unroute = await answerAsAnotherRuntime(page);
     const scripts = await holdMatching(page, () => true, "**/held.js");
     await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
-    const interrupted = (await scripts.next()).request().url();
+    await scripts.next();
     await expect(page.locator("#town")).toHaveValue("Paris");
     await page.locator("#town").click();
     await page.reload({ waitUntil: "commit" });
@@ -2431,11 +2431,6 @@ test(
     await unroute();
     await expect(page.locator("#town")).toHaveValue("Paris");
     await expectDraft(page, TYPED_KEPT);
-    // Firefox logs the script its departing document stopped loading.
-    drainBrowserErrors(
-      page,
-      `Loading failed for the <script> with source “${interrupted}”`,
-    );
   },
 );
 

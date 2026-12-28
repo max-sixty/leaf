@@ -21,6 +21,7 @@ import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   compose,
+  draftControl,
   expectPanelSays,
   oneFrame,
   openPage,
@@ -28,6 +29,7 @@ import {
   rendered,
   resized,
   scrollSettled,
+  sending,
   told,
   waitForRevision,
   waitUntilReady,
@@ -1326,6 +1328,37 @@ test("removals stand in the part of the page they left, each at its own gap", as
     }
     expect(tops[0]).not.toBe(tops[1]);
   });
+});
+
+const LABELS = leafPage(
+  "Labels",
+  '<h1 id="t">Labels</h1>\n<lf-draft id="one"><pre>First label reads one way.</pre></lf-draft>\n<p id="between">Between the two.</p>\n<lf-draft id="two"><pre>Second label reads one way.</pre></lf-draft>\n',
+);
+const SECOND = ["Second label reads one way.", "Second label reads another way."] as const;
+async function rewrite(page: Page, id: string, words: string) {
+  await draftControl(page, "edit", id).click();
+  await expect(page.locator(`#${id} leaf-text`)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(words);
+  await sending(page, "the rewritten label", () =>
+    page.keyboard.press("ControlOrMeta+s"),
+  );
+}
+
+test("what the user wrote after keeping a version is a change since it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LABELS);
+  await openPage(page, served.baseUrl);
+  await rewrite(page, "one", "First label in my own words.");
+  await revise(served, SECOND);
+  await waitForRevision(page, 2);
+  await compareWith(page, 1);
+  await expectPanelSays(page, "2 changes since v1");
+  await changeEntry(page, "one").click();
+  await expect(page.locator("#lf-change-card del").first()).toBeVisible();
+  await expect(page.locator("#lf-change-card")).toContainText("my own words");
 });
 
 test("an option rewritten in one save with its question reads as edited, not removed", async ({

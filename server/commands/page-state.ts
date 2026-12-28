@@ -699,9 +699,10 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
         })()
       : null;
 
-  const versions = versionDescriptors(events).map((v) => ({
-    ...v,
-    url: stripLeadingSlash(v.url),
+  const versions = versionDescriptors(events).map(({ version, revision, url }) => ({
+    version,
+    revision,
+    url: stripLeadingSlash(url),
   }));
 
   const seenRev = seenRevision(events);

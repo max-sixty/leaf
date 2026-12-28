@@ -80,10 +80,12 @@ import { ServerClient, LayerRefused } from "../transport/server-client.js";
 
 
 
+
+
 /** A comparison's base: the revision the page is compared with, its document's address,
  *  and its name in what the comparison says. */
-export const revisionBase = ({ revision, version, url, visit }              ) =>
-  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
+export const revisionBase = ({ revision, version, url, visit, seq }              ) =>
+  Object.freeze({ revision, url, visit, seq, name: visit ?? `v${version}` });
 
 
 
@@ -900,29 +902,23 @@ export function diffWith(
   return { paired, words, changes };
 }
 
-// A base's document and the server's projection of it at the log this tab has applied,
-// which `diffWith` reads. Interrupting the fiber aborts any in-flight fetches.
+// A base's document and the server's projection of it, which `diffWith` reads: a version
+// as it stood when it was stamped, so what came after is a change since it, and a visit,
+// whose end the log doesn't hold, as the log stands now. Interrupting the fiber aborts
+// any in-flight fetches.
 export function loadBase(
   base                ,
   fetchDocument                                                            ,
 ) {
-  const noReading = () =>
-    new VersionLoadError({ message: "A comparison requires an accepted log reading" });
   return Effect.gen(function* () {
-    let throughSeq = runtime.lastEventSeq;
-    if (throughSeq === null) return yield* noReading();
-    const [doc, initialView] = yield* Effect.all(
-      [fetchDocument(base.url), baseReading(base.revision, throughSeq)],
+    const [doc, { document }] = yield* Effect.all(
+      [
+        fetchDocument(base.url),
+        baseReading(base.revision, base.seq ?? runtime.lastEventSeq ?? 0),
+      ],
       { concurrency: 2 },
     );
-    let baseDocument = initialView.document;
-    while (runtime.lastEventSeq !== throughSeq) {
-      throughSeq = runtime.lastEventSeq;
-      if (throughSeq === null) return yield* noReading();
-      ({ document: baseDocument } = yield* baseReading(base.revision, throughSeq));
-    }
-    const baseAuthored = stageAuthoredStates(doc);
-    return { doc, baseDocument, baseAuthored };
+    return { doc, baseDocument: document, baseAuthored: stageAuthoredStates(doc) };
   });
 }
 

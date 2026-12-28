@@ -99,14 +99,7 @@ const SELECTED = "selected";
 const KEPT = "to confirm";
 const ELSE = "Something else";
 
-function choiceIds(value         )                    {
-  if (!Array.isArray(value))
-    throw new Error("An option choice must contain option ids");
-  const ids            = value;
-  if (!ids.every((id)               => typeof id === "string"))
-    throw new Error("An option choice must contain string ids");
-  return ids;
-}
+const choiceIds = (value         ) => value                     ;
 
 const ownWords = (state                         )                    =>
   (state?.choose?.detail?.words                                 ) ?? [];

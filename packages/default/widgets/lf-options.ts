@@ -99,14 +99,7 @@ const SELECTED = "selected";
 const KEPT = "to confirm";
 const ELSE = "Something else";
 
-function choiceIds(value: unknown): readonly string[] {
-  if (!Array.isArray(value))
-    throw new Error("An option choice must contain option ids");
-  const ids: unknown[] = value;
-  if (!ids.every((id): id is string => typeof id === "string"))
-    throw new Error("An option choice must contain string ids");
-  return ids;
-}
+const choiceIds = (value: unknown) => value as readonly string[];
 
 const ownWords = (state: WidgetState | undefined): readonly string[] =>
   (state?.choose?.detail?.words as readonly string[] | undefined) ?? [];

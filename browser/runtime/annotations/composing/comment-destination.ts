@@ -276,11 +276,10 @@ const pageKeysFrom = weakFamily((here: Here) =>
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 // The box while it stands open: its Escape closes it from anywhere, its draft kept, since
-// the box may not have focus, and its other responses open on Tab in its field, outside a
-// list item, where Tab nests the item; a box offering a second send leaves Tab its native
-// order, which reaches the send. The selection is let go of after the box, as the
-// innermost thing the user is holding, asked first of the box, since a read of the
-// selection after an edit lays the page out.
+// the box may not have focus, and its other responses open on Tab in its field; a box
+// offering a second send leaves Tab its native order, which reaches the send. The
+// selection is let go of after the box, as the innermost thing the user is holding, asked
+// first of the box, since a read of the selection after an edit lays the page out.
 const boxKeys = Atom.make((get): readonly KeyScope[] => {
   const open = get(box.atom).on !== null;
   const options = responseOffer(get);

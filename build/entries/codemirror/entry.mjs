@@ -19,9 +19,11 @@ export {
   Transaction,
 } from "@codemirror/state";
 export {
+  deleteCharBackwardStrict,
+  deleteToLineStart,
   history,
   historyKeymap,
-  insertNewlineAndIndent as insertNewline,
+  insertNewline,
   invertedEffects,
   isolateHistory,
   standardKeymap,

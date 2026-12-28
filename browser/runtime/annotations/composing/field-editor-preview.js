@@ -40,11 +40,10 @@ import {
   indentation,
   itemEnd,
   lastLine,
-
+  listItems,
 
 
   reading,
-  readLists,
   reveals,
   shownSpan,
   showsSpaces,
@@ -344,9 +343,7 @@ function decorate(state             , placed              ) {
   // spaces the message drops, by the level of the block they lead, the blocks whose
   // lines draw their own leading spaces (code, by its reading, and a rule), the
   // containers' markers, and the containers.
-  const items                           = new Map(
-    readLists(placed).items.map((item) => [item.source, item]),
-  );
+  const items = listItems(placed);
   const leads                     = [];
   const whole                     = [];
   // The table whose rows the placements after it read.
@@ -681,14 +678,14 @@ function decorate(state             , placed              ) {
         });
         leads.push([line, token.level]);
       }
-    } else if (item) {
-      const depth = item.list.depth;
+    } else if (item && isBlockPlacement(placement, "list_item_open")) {
+      const { depth, number } = item;
       // An item's later lines stand under its words, their indent hidden as the
       // message drops it, and never revealed, so the words don't jump as the caret
       // arrives: a paragraph's whole indent, and in code what the code's reading drops
       // (above). A nested item, read after its parent, takes its own lines.
       const head = state.doc.lineAt(from);
-      const [at, end] = item.markers[0];
+      const [at, end] = placement.markers[0];
       // The marker's own indent stands in the inset with it, after the markers of the
       // containers that open the line before it.
       const start = Math.max(
@@ -700,9 +697,7 @@ function decorate(state             , placed              ) {
         leads.push([each.from, token.level]),
       );
       const kind =
-        item.number === null
-          ? BULLETS[Math.min(depth, BULLETS.length) - 1]
-          : "lf-md-number";
+        number === null ? BULLETS[Math.min(depth, BULLETS.length) - 1] : "lf-md-number";
       const shown = reveals(state, start, end, false);
       boxes.push(
         box(
@@ -713,8 +708,8 @@ function decorate(state             , placed              ) {
             ? { class: "lf-md-item" }
             : {
                 class: `lf-md-item lf-md-listed ${kind}`,
-                ...(item.number !== null && {
-                  style: `counter-set: list-item ${item.number}`,
+                ...(number !== null && {
+                  style: `counter-set: list-item ${number}`,
                 }),
               },
         ),

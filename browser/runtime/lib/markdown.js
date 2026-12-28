@@ -1,5 +1,5 @@
 /* Compiled from markdown.ts by build/typescript.mjs; edit that file. */ /* Leaf's Markdown dialect: one reading of Markdown to HTML (`renderMarkdown`), the
-   words a rendering shows (`markdownWords`), and the source offset under a caret in a
+   words a rendering shows (`renderedWords`), and the source offset under a caret in a
    rendering (`markdownSourceOffset`). The server reads the same dialect
    (server/source/passages.ts), and the shared case files
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
@@ -131,9 +131,6 @@ export function fragmentWords(
   if (imageAlt) replaceImagesWithAlt(fragment);
   return fragment.textContent;
 }
-// A host's `links` change where a link or picture leads, never its words, so the words
-// take none.
-export const markdownWords = (text        ) => renderedWords(renderMarkdown(text, {}));
 export const renderInlineMarkdown = (text        , links               ) =>
   dialect().renderInline(text, { links });
 

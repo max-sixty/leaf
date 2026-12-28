@@ -100,6 +100,8 @@ const serveFleetListing = async (
   pages: ReadonlyArray<FleetRow>,
 ): Promise<void> => {
   const listing = JSON.stringify({ reading: "fixture", pages });
+  // This stands in for the whole stream, the page's own news included, so the page keeps
+  // the state it read as it loaded and can't catch up with a later one.
   await page.route("**/api/news*", async (route) => {
     if (!route.request().url().includes("pages=1")) {
       await route.continue();
@@ -114,7 +116,7 @@ const serveFleetListing = async (
     route.fulfill({ body: "<!doctype html>", contentType: "text/html" }),
   );
   await page.reload();
-  await waitUntilReady(page, await ctx.requireServed().client.state());
+  await waitUntilReady(page);
   const counts = new Map<string, number>();
   for (const row of pages) {
     counts.set(row.claim_session, (counts.get(row.claim_session) ?? 0) + 1);

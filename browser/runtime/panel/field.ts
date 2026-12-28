@@ -231,9 +231,10 @@ export const fieldWalk = (get: AtomRead, read = shownWalk) =>
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
 // the folded icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows. The icon's peek draws no press (`pressless`),
-// so nothing there keeps a notice past its time (`held`). A walk over its list says its
-// place alone.
+// as on desktop, so the notice then shows. A notice stands past its time (`held`) to keep
+// its press under the user's hand, so not where there is none: on the icon's peek, which
+// draws no press (`pressless`), or once the press no longer acts (`noticeActs`). A walk
+// over its list says its place alone.
 function passingFacts(
   says: ReadonlySet<string>,
   get: AtomRead,
@@ -243,7 +244,8 @@ function passingFacts(
   const goTo = goToWords(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
-  const over = pressless && notice.held;
+  const acts = !notice.press || noticeActs(notice.press, get);
+  const over = notice.held && (pressless || !acts);
   return {
     notice: notice.visible && !said && !over ? notice : null,
     goTo,

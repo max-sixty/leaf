@@ -49,10 +49,6 @@ lf-table > table > * > tr > :where(:first-child) {
   position: static;
   max-inline-size: none;
 }
-/* The rows stand edge to edge, so a row's ring and marks stand inside its own edge. */
-lf-table > table > tbody > tr {
-  --lf-ring-at: var(--lf-focus-ring-inset);
-}
 /* A group's heading stands nearer the rows it heads than the group above it. */
 lf-table > table > tbody > tr:where(:not([data-lf-row])) > th {
   padding-block-start: var(--lf-sp-3);

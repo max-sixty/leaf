@@ -11,16 +11,18 @@ against plain HTML alone, `/hill-climb-ui` is faster. Load `/developing-leaf` fo
 repository work.
 
 [`notes/comparisons.md`](../../../notes/comparisons.md) says what each tool does and what
-was seen of it. Correct its entry as part of the work.
+was seen of it. Correct its entry as part of the work, or add one, with the version, the
+date and how many runs there were.
 
 ## Choose the tools and the cases
 
 Every comparison includes **Claude Code alone**, with no page, as one of the tools. It is
 what a person has already, and it usually answers sooner than a page can. Beside it, take
-the tool that does the case best, since beating a weak one teaches nothing.
+the tool that does the case best, since beating a weak one teaches nothing. Judge Leaf
+against each of them.
 
 A case is a job someone has, with real material behind it, such as a public repository or
-dataset. These six cover what people use a page for:
+dataset. Each one it is tried on is a run. These six cover what people use a page for:
 
 | Case        | The person's job                                                                    | What counts                                                                                                |
 | ----------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -31,10 +33,14 @@ dataset. These six cover what people use a page for:
 | Incident    | Find what broke from logs and metrics while the first theory is wrong               | What is believed now and on what evidence, and a summary that is true when asked for                       |
 | Writing     | Finish a draft that is theirs, taking some changes and refusing others              | Their voice and their edits kept, and text they can paste                                                  |
 
-Take a pull request or an incident whose outcome is public, so the judge can be told what
-was there to find. Don't tell the agent.
+Take a pull request or an incident whose outcome is public, or work out a dataset's answer
+first, so the judge can be told what was there to find. Don't tell the agent.
 
 ## Run each case with each tool
+
+Before the first run, use the other tool yourself for ten minutes, to learn how a person
+points at a passage in it and how their words reach the agent. A player who isn't told
+that reports the tool as unable to do it.
 
 One agent does the work in a fresh `claude` session. Another plays the person, in a real
 browser, by pointer and keyboard only. A cloud machine runs a pair well
@@ -44,15 +50,18 @@ The two sides should differ in the tool and nothing else:
 
 - The agent gets the same opening words for each tool, with at most "Use X for this"
   added. Tell it nothing of a tool's features beyond what its README has a new user say.
-- Each tool has a home folder of its own, so no agent sees another tool's skills. Install
-  it as its README says, after reading the install script.
-- The model, the project's commit and the window size are the same. Remove the project's
+- Each run has a home folder and a `/tmp` of its own. Agents pick the same names for their
+  scripts, so in a shared `/tmp` one overwrites another's. Install the tool as its README
+  says, after reading the install script.
+- The model, the tools allowed without asking, the project's commit and the window size are
+  the same, and a terminal is drawn at the browser's window size. Remove a project's
   `origin`, so the agent can't read the discussion.
 - Put `CLAUDE_CODE_DISABLE_ARTIFACT=1` on the line that starts `claude`, unless Claude
   artifacts are the tool being compared. Otherwise a run may publish one to the account it
   is signed into.
-- The person does the same things at the same points: comments on a passage, doubts a
-  claim, changes their mind after work has begun, leaves half a comment and comes back.
+- The person says the same words at the same points, written before the first run: they
+  comment on a passage, doubt a claim, change their mind seconds later while the agent is at
+  work, leave half a comment and come back, and ask for something to send.
 
 Save what a rerun needs as you go, since it can't be recovered later: the opening words,
 the repository and commit, the version of each tool and of Leaf, the model, and pictures
@@ -60,15 +69,20 @@ of what the person saw, in order.
 
 ## Judge blind
 
-Give a fresh agent the pictures of one pair, with names and marks cropped, and say who the
-person is and what they need. Ask which they'd rather have had, and which moment decided
-it. Judge each pair twice with the sides swapped, and count it as split when the two
-disagree.
+Start each judge as a new `claude -p` in an empty folder outside the repository, with a home
+of its own. A subagent isn't blind, since it reads this repository's instructions and the
+branch's name. Give it ten pictures a side, of the same moments: the first answer whole,
+each reply, what the person would send, and the end. Cover the tools' names and marks
+wherever they show, folder paths included, and look at every picture before it is judged.
+
+Say who the person is and what they need. Ask which side they'd rather have had, and which
+moment decided it. Judge each run twice with the sides swapped. Leaf wins a run when both
+verdicts say so, and the run is split when they disagree.
 
 A handful of runs shows a large difference and can't show a small one. Say how many there
-were, and claim no more than they support. Measure apart from the verdict the time to the
-first useful answer, the cost, and any comment or answer that was lost or wrongly reported
-as done.
+were, and claim no more than they support. Measure apart from the verdict the time until the
+person can first read an answer, wherever it appears, the time until that answer is
+finished, the cost, and any comment or answer that was lost or wrongly reported as done.
 
 ## Change what loses
 

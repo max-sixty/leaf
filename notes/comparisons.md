@@ -11,12 +11,13 @@ The note isn't a full survey. It covers the projects that many people use, and t
 do something the others here don't.
 
 The facts come from release notes, repositories, official documentation and
-announcements, read between December 9 and 26, 2026. Seven tools were also installed and
+announcements, read between December 9 and 28, 2026. Seven tools were also installed and
 used in Claude Code, for the same four tasks, twice, in December 2026: Claude Code
 alone, Plannotator, Open Artifacts, Artideck, Crit, lavish-axi and visual-explainer. The
 tasks were a plan with open choices, new looks for a settings page, a code change to
-review and a question about a data file. Each tool's entry gives its version, and the
-points after it are what was seen, unless they name another source. Another version or
+review and a question about a data file. marimo was used the same way for three questions
+about data files. Each tool's entry gives its version, and the points after it are what
+was seen, unless they name another source. Another version or
 harness may differ. No other product was installed or signed into, apart from one Claude
 artifact, so any other described behavior is what its maker says it does or what its
 source shows. Where no public text settles a question, the entry says so. These products
@@ -89,6 +90,8 @@ comment and its answer: 92% of a 19.4 s average over three Codex trials on [Octo
 - **The result is a link for other people.** Claude artifacts and Artideck Cloud host
   and share, and a team can run Artifact Server or Dropshelf on its own servers. Leaf
   exports a page as one file.
+- **The user explores a dataset, or keeps the analysis as code.** marimo gives them every
+  row to page through and a notebook they can run again.
 - **The user edits the document by hand.** A Leaf user comments or uses the controls the
   author gave the page. Documents in Open Artifacts and Artideck can be edited in place.
 - **The output is a deck, a spreadsheet or a film.** Claude's templates and Open
@@ -119,6 +122,7 @@ Stars are GitHub's on December 22.
 | [Crit](https://github.com/tomasz-tomczyk/crit) (MIT, 1.4k)                             | A "story", which walks through a diff in chapters; otherwise the user reviews Markdown, HTML, diffs and running apps in it | Local                                                        | **Finish Review** returns every comment at once to a waiting `crit` process, which wakes an idle Claude Code session                                                                         |
 | [lavish-axi](https://github.com/kunchenguid/lavish-axi) (MIT, 4.8k)                    | HTML pages, with Mermaid diagrams the user can edit as whiteboards                                                         | Local                                                        | The CLI holds a long poll that returns it. In Claude Code the poll runs in the background, and its return wakes an idle session                                                              |
 | [visual-explainer](https://github.com/nicobailon/visual-explainer) (MIT)               | One HTML file led by drawings: a plan, a review, a comparison, slides; also video                                          | Local                                                        | The user pastes one reply into the terminal; in Pi, its Glimpse window can send it                                                                                                           |
+| [marimo](https://github.com/marimo-team/marimo) (Apache-2.0, 24.1k)                    | Python notebooks of text, charts and tables                                                                                | Local                                                        | The user types in the terminal, or adds notes to parts of the notebook and tells the agent there to read them                                                                                |
 | [Nimbalyst](https://github.com/nimbalyst/nimbalyst) (MIT, 2.2k)                        | A wiki whose pages each have a type, and interactive HTML                                                                  | Desktop app                                                  | Its own workspace runs the agent                                                                                                                                                             |
 | [Workbench](https://workbench.md/)                                                     | Multiplayer Markdown with boards, sheets and charts                                                                        | Hosted                                                       | Agents watch events over HTTP, CLI or MCP                                                                                                                                                    |
 | [Sfora](https://www.sfora.ai/)                                                         | Shared projects, cards, posts and documents                                                                                | Hosted                                                       | Hooks deliver mentions; Claude Code, Codex, opencode and Pi wake when idle                                                                                                                   |
@@ -455,6 +459,23 @@ HTML file. Version 0.16.0 was used on December 25:
   Saved comments and picks survive a reload, but words still in the comment box don't.
 - **A diff review** offers each fix to accept or leave. The ones made here cited lines
   and didn't draw the patch, though the skill has a part for that.
+
+### marimo
+
+marimo is a Python notebook that reruns the cells a change affects. With its
+[marimo pair](https://github.com/marimo-team/marimo-pair) plugin, an agent works in the
+notebook that the user has open. Version 0.26.1 was used on December 28, for three questions
+about data files of 10,000 to 337,000 rows:
+
+- **Every row is there to browse.** A table pages, searches and exports, with a small chart
+  over each column. For the same questions, Leaf's pages showed a few rows and a file of
+  the rest.
+- **The analysis is a Python file** that the user can edit and run again. Its code shows
+  between the results, so a user who doesn't write Python reads around it.
+- **The user can point at a result and add a note**, with
+  [marimo-lens](https://github.com/marimo-team/marimo-lens), which `marimo[recommended]`
+  installs. They then tell the agent in the terminal to read it, and most answers came back
+  there. A half-typed note was lost on reload, both times it was tried.
 
 ## When the agent rewrites what the user commented on
 

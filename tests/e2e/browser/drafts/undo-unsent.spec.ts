@@ -689,7 +689,7 @@ for (const logged of [false, true])
       await restarting(page, () => page.reload());
       const said = lostError(page);
       if (logged)
-        await expect(said).toContainText("Not undone: Replied “Make it five.”");
+        await expect(said).toContainText("Undo failed: Replied “Make it five.”");
       else await expect(said).toHaveCount(0);
       await openPanelThread(page, root);
       await expect(page.locator(PANEL_REPLY)).toHaveJSProperty(
@@ -707,10 +707,10 @@ const VAN =
   '<input type="checkbox" name="lift"> Tail lift</label>' +
   "<button>Book it</button></form></lf-playground>";
 for (const [act, control, lands, named] of [
-  ["pick", "#pick-b", "the act", "Not undone: Chose “Hold it”"],
+  ["pick", "#pick-b", "the act", "Undo failed: Chose “Hold it”"],
   ["pick", "#pick-b", "the act and its undo", null],
   ["pick", "#pick-b", "neither", null],
-  ["setting", "#van input", "the act", "Not undone: Changed “Which van?”"],
+  ["setting", "#van input", "the act", "Undo failed: Changed “Which van?”"],
 ] as const)
   test(`a reload over a ${act} being taken back, where the log has ${lands}, says ${named ? "it stands" : "nothing"}`, async ({
     page,
@@ -911,7 +911,7 @@ test(
     await expect(shown("second")).toHaveText("Write to us.");
 
     const said = page.locator(".lf-live");
-    const why = "Not undone: changed in a later version";
+    const why = "Undo failed: this has changed since";
     // In a field with typing to undo, the press is the browser's.
     const note = page.locator("#note");
     await note.click();

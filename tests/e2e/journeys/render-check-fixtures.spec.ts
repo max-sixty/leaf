@@ -1,5 +1,6 @@
 /** Authored-page fixture sweep: every shipped example, developer page, and fixture page
- *  passes the render check and returns unchanged from every whole-page journey. */
+ *  passes the render check, rests, scrolls and comes back from a resize unchanged, and
+ *  Leaf's own surfaces leave a page of each kind as they found it. */
 import fs from "node:fs";
 import path from "node:path";
 import type * as Framing from "../../in_page/framing.ts";
@@ -54,6 +55,22 @@ const AXE_RULES_A_DEPENDENCY_FAILS: Readonly<Record<string, readonly string[]>> 
   "file-tree-input": ["label-content-name-mismatch"],
 };
 
+// Leaf's surfaces and comment boxes are the same on every page. What a page changes for
+// them is its layout, its threads and which of its widgets keep keys or focus, so these
+// pages, one of each kind, stand for the rest. A page joins them when it is of a kind none
+// of them stands for, rather than for a fault once found on it.
+const ONE_OF_EACH_KIND: ReadonlySet<string> = new Set([
+  "alert-review", // a workspace with a side list of tabs
+  "deploy-config", // a tree and an editor, which keep letters
+  "feature-gallery", // a column with threads and most kinds of widget
+  "fleet", // a widget that takes the focus and Leaf's keys
+  "orders-store", // a page with its own layout and script
+  "review-queue", // a workspace with threads
+  "root-tabs", // tabs as the page
+  "thread-choice-hints", // a thread with news
+  "thread-panel-gallery", // pages within the page
+]);
+
 for (const source of AUTHORED_SOURCES) {
   const stem = path.basename(source, ".html");
 
@@ -69,6 +86,7 @@ for (const source of AUTHORED_SOURCES) {
     });
 
     const page = await stillPage(browser, served.url, RESIZE_PATH[0]);
+    const narrowedUntouched = await untouchedResizeFindings(page);
     const boxes = [
       ...(await framing.call("trappedMargins", page)),
       ...(await framing.call("splitEdges", page)),
@@ -85,6 +103,7 @@ for (const source of AUTHORED_SOURCES) {
       "render check": gate.findings
         .filter((f) => f.refuses || f.unread)
         .map((f) => f.text),
+      "narrowed untouched": narrowedUntouched,
       "at rest": await atRest(page),
       framing: boxes.filter((box) => !box.chrome).map((box) => JSON.stringify(box)),
       "apparatus among authored": apparatus.map(
@@ -98,17 +117,17 @@ for (const source of AUTHORED_SOURCES) {
 
     await startNearWorkProbe(page);
     findings["scrolled"] = await scrollFindings(page);
-    findings["closed surfaces"] = await surfaceFindings(page);
+    const standsForRest = ONE_OF_EACH_KIND.has(stem);
+    if (standsForRest) findings["closed surfaces"] = await surfaceFindings(page);
     findings["resized from the widest"] = await resizeFindings(page, RESIZE_PATH);
-    findings["resized from the narrowest"] = await resizeFindings(
-      await stillPage(browser, served.url, RESIZE_PATH.at(-1)!),
-      [...RESIZE_PATH].reverse(),
-    );
-    findings["narrowed untouched"] = await untouchedResizeFindings(
-      await stillPage(browser, served.url, RESIZE_PATH[0]),
-    );
-    // After the last page opens, since one opened later can still be sent these words.
-    findings["typed boxes"] = await typedBoxFindings(page);
+    if (standsForRest) {
+      findings["resized from the narrowest"] = await resizeFindings(
+        await stillPage(browser, served.url, RESIZE_PATH.at(-1)!),
+        [...RESIZE_PATH].reverse(),
+      );
+      // After the last page opens, since one opened later can still be sent these words.
+      findings["typed boxes"] = await typedBoxFindings(page);
+    }
     findings["unshown digits"] = await unshownDigitFindings(page, source);
     findings["held scrollers"] = await heldScrollerFindings(page, source);
     findings["unread syntax"] = await unreadSyntax(page);

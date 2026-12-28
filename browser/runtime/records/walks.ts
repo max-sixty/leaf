@@ -478,12 +478,13 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
         step(walk, dir, from) {
           const stops = read(walk.stops);
           const seats = read(walk.seats ?? walk.stops);
+          const waiting = new Set(stops);
           const neighbour = (key: string | null) => {
             const index = seats.findIndex((seat) => seat.key === key);
             if (index < 0) return null;
             const from = dir > 0 ? index + 1 : index;
             const round = [...seats.slice(from), ...seats.slice(0, from)];
-            const stands = (seat: Stop) => stops.includes(seat);
+            const stands = (seat: Stop) => waiting.has(seat);
             return (dir > 0 ? round.find(stands) : round.findLast(stands)) ?? null;
           };
           const pending = read(flight.atom);

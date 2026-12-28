@@ -1,13 +1,13 @@
 /* The nodes of the floating panel's box while it stands, null for a box not yet drawn,
    where nothing stands to read, press or land in, and where the user is among them. The
    box's Mount says which stand (`standNodes`, panel.js, `bind`), and the open view's
-   mount which opening its view stands for (`standView`), and nothing else does. What
-   waits on a node to stand waits on that reading (state-atom.js, `until`). */
+   mount which opening its view stands for (`standView`), and the icon's which button it
+   stands as (`standIcon`), and nothing else does. What waits on a node to stand waits on
+   that reading (state-atom.js, `until`). */
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { drawnPanelIcon } from "./icon.js";
 
 export type PanelNodes = Readonly<{
   host: HTMLElement;
@@ -30,6 +30,17 @@ export function standNodes(at: PanelNodes) {
   };
 }
 export const panelNodes = (get: AtomRead = readAtom) => get(standing.atom);
+
+const icon = createStateAtom<HTMLElement | null>(null);
+/** The icon stands as `button`, in the panel's row or a page's `<lf-icon>`, until what
+ *  this returns takes it away. */
+export function standIcon(button: HTMLElement) {
+  icon.set(button);
+  return () => {
+    if (icon.peek() === button) icon.set(null);
+  };
+}
+export const drawnPanelIcon = (get: AtomRead = readAtom) => get(icon.atom);
 
 // The view standing in the box: the opening it shows (panel-state.js, `opening`) and
 // which view it is (panel-routes.js, `PanelRoute`), as the view's own mount says
@@ -64,7 +75,7 @@ export const fieldEditor = (seat = "") =>
 
 // The panel's box, and its icon, which may stand in a page's `<lf-icon>`.
 const parts = (get?: AtomRead) =>
-  [panelNodes(get)?.host, drawnPanelIcon()].filter((part) => part != null);
+  [panelNodes(get)?.host, drawnPanelIcon(get)].filter((part) => part != null);
 /** Whether `node` stands in the panel. */
 export const underPanel = (node: Node | null) =>
   node !== null && parts().some((part) => renderedUnder(node, part));

@@ -1515,7 +1515,7 @@ test("custom data widgets redraw on data edits and shadow/board grips keep focus
   await expect(page.locator("#card-b .lf-grip")).toBeFocused();
 });
 
-for (const departure of ["focused", "link", "selection"] as const) {
+for (const departure of ["focused", "redrawn", "link", "selection"] as const) {
   test(`revision releases removed served markup from memory (${departure})`, async ({
     page,
     serve,
@@ -1531,7 +1531,14 @@ for (const departure of ["focused", "link", "selection"] as const) {
         '<lf-group id="question" label="A decision?"><h2 id="question-h">A decision?</h2>' +
         '<lf-options id="answer"><lf-option id="yes">Yes</lf-option></lf-options></lf-group>',
     );
-    const second = leafPage("Revised", "<h1>Revised</h1><p>Revised words.</p>");
+    const link =
+      departure === "redrawn"
+        ? '<aside><p><a id="served-link" href="#revised">a link in them</a></p></aside>'
+        : "";
+    const second = leafPage(
+      "Revised",
+      `<h1 id="revised">Revised</h1><p>Revised words.</p>${link}`,
+    );
     const served = await serve(first);
     await openPage(page, served.baseUrl);
 
@@ -1549,7 +1556,7 @@ for (const departure of ["focused", "link", "selection"] as const) {
       await page.keyboard.press("q");
       await expect(page.locator("#question")).toBeFocused();
     }
-    if (departure !== "focused") {
+    if (departure === "link" || departure === "selection") {
       expect(await page.evaluate(() => history.length)).toBe(entries + 1);
       await scrollSettled(page);
     }
@@ -1569,6 +1576,8 @@ for (const departure of ["focused", "link", "selection"] as const) {
     await served.publish(2, second, "remove the served section");
     await waitForRevision(page, 2);
     await rendered(page);
+    if (departure === "redrawn")
+      await expect(page.locator("#served-link")).toBeFocused();
 
     const cdp = await openDevtools(page);
     await expect

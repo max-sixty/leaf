@@ -237,11 +237,6 @@ class HandoverProgress:
         return True
 
 
-def asked_again(url: str) -> str:
-    """`url` marked with `_leaf-recovered` so a fixed-server check does not reload."""
-    return f"{url}{'&' if '?' in url else '?'}_leaf-recovered"
-
-
 def wait_until_ready(
     page,
     state: dict | None = None,
@@ -326,12 +321,6 @@ def _bounded_read(page, script):
         return page.wait_for_function(script, timeout=_STAGE_READ_MS).json_value()
     except PlaywrightTimeout:
         return None
-
-
-def refuse_unstarted(page) -> None:
-    """Raise `PageNotReady` as stage `refused` where the page declared it cannot start."""
-    if (reason := page.evaluate(_REFUSED)) is not None:
-        raise PageNotReady("refused", f"the runtime could not start: {reason}")
 
 
 _FORCED_LAYOUT = (

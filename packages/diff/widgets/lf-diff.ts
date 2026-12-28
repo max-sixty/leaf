@@ -775,9 +775,6 @@ type Gap = {
 const hunkBoundary = (start: number, count: number) =>
   count === 0 ? start : start - 1;
 
-// An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
-const hiddenLines = (count: number) => `${count} more line${count === 1 ? "" : "s"}`;
-
 function fileGaps({ isPartial, hunks, deletionLines }: FileDiffMetadata): Gap[] {
   const tail = hunks.at(-1);
   if (isPartial || !tail) return [];
@@ -913,7 +910,7 @@ type SeparatorRow = {
   readonly gapKey: string;
   readonly start: number;
   readonly end: number;
-  readonly lines: number;
+  readonly count: string;
   readonly up: boolean;
   readonly down: boolean;
   readonly chunked: boolean;
@@ -1005,8 +1002,7 @@ function markSyntax(nodes: readonly HastContent[], foreground: string): void {
 
 type PreparedFile = {
   readonly renderer: PierreDiffHunksRenderer;
-  readonly attributeFor: PierreModule["attributeFor"];
-  readonly hastToHtml: PierreModule["hastToHtml"];
+  readonly module: PierreModule;
   readonly foreground: string;
   readonly digits: number;
 };
@@ -1069,11 +1065,12 @@ const inLanguage = (file: ParsedFile, lang: string): FileDiffMetadata => ({
 
 function drawRows(
   source: ParsedSource,
-  { renderer, attributeFor, hastToHtml, foreground, digits }: PreparedFile,
+  { renderer, module, foreground, digits }: PreparedFile,
   lang: string,
   expanded: FileExpansion,
   coloured: boolean,
 ): Rendering {
+  const { attributeFor, hastToHtml, i18n } = module;
   const expandedMap = toExpandedMap(source.file, expanded);
   renderer.setExpandedHunksMap(expandedMap);
   const result = renderer.renderDiff(inLanguage(source.file, lang));
@@ -1125,22 +1122,11 @@ function drawRows(
           gapKey: gap.key,
           start: gap.oldStart + (region?.fromStart ?? 0),
           end: gap.oldEnd - (region?.fromEnd ?? 0),
-          lines: hunk.lines,
+          count: i18n.t("unmodifiedLines", { count: hunk.lines }),
           up: hunk.expandable.up,
           down: hunk.expandable.down,
           chunked: hunk.expandable.chunked && hunk.lines > EXPAND_CHUNK,
           attrs,
-        });
-        continue;
-      }
-      if (hunk) {
-        rows.push({
-          kind: "chrome",
-          attrs,
-          html: hastToHtml(node.children).replace(
-            hastText(node.children),
-            hiddenLines(hunk.lines),
-          ),
         });
         continue;
       }
@@ -1178,9 +1164,11 @@ function drawRows(
 // words. Leaf's own block layout needs neither Pierre's parallel-column DOM nor its
 // layout stylesheet and resize manager.
 async function prepareFile(file: ParsedFile): Promise<PreparedFile> {
-  const [{ DiffHunksRenderer, attributeFor, hastToHtml }, { themeName, foreground }] =
-    await Promise.all([pierre(), ensureSyntaxLanguage(null)]);
-  const renderer = new DiffHunksRenderer({
+  const [module, { themeName, foreground }] = await Promise.all([
+    pierre(),
+    ensureSyntaxLanguage(null),
+  ]);
+  const renderer = new module.DiffHunksRenderer({
     ...OPTIONS,
     theme: themeName,
     useTokenTransformer: false,
@@ -1199,8 +1187,7 @@ async function prepareFile(file: ParsedFile): Promise<PreparedFile> {
     : Math.max(file.deletionLines.length, file.additionLines.length, hunkLargest);
   return {
     renderer,
-    attributeFor,
-    hastToHtml,
+    module,
     foreground,
     digits: String(largest).length,
   };
@@ -2318,7 +2305,7 @@ const listed = (text: string) => (text ? text.split("\n") : []);
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
 function separatorRow(h: H, row: SeparatorRow, path: string) {
-  const count = hiddenLines(row.lines);
+  const { count } = row;
   const expand = (
     direction: ExpansionDirections,
     start: number,

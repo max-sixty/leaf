@@ -183,6 +183,7 @@ describe("agents/hook-registration", () => {
         const lock = pathService.join(page, SERVER_LOCK);
         const serverId = "test-incarnation-1";
         yield* SERVICE.write(pathService.join(page, SERVICE_FILE), {
+          page,
           host: "127.0.0.1",
           bind: "127.0.0.1",
           port: 1,

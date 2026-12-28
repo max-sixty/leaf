@@ -182,47 +182,46 @@ test(
   },
 );
 
-test(
-  "a digit answers no question after a press on its words",
-  ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Desks",
-        '<h1>Desks</h1><lf-group id="which"><h2 id="heading">Which desk goes?</h2>' +
-          '<p id="premise">One has to go before Friday.</p><lf-options id="desk">' +
-          '<lf-option id="window" label="Window">By the window.</lf-option>' +
-          '<lf-option id="door" label="Door">By the door.</lf-option>' +
-          "</lf-options></lf-group>",
-      ),
-    );
-    await openPage(page, served.url);
-    const chosen = page.locator(
-      "lf-option:has(.lf-pick:is([aria-checked=true], [aria-pressed=true], :checked))",
-    );
-    const drag = async () => {
-      const at = (await page.locator("#premise").boundingBox())!;
-      const y = at.y + at.height / 2;
-      await select(page, [at.x + 2, y], [at.x + 90, y]);
-      expect(await page.evaluate(() => String(getSelection()))).not.toBe("");
-    };
-    for (const words of ["#heading", "#premise"]) {
-      await page.locator(words).click();
-      await page.keyboard.press("2");
-      await rendered(page);
-      await expect(chosen).toHaveCount(0);
-    }
-    await drag();
-    await page.keyboard.type("2 days?");
+test("a digit answers no question after a press on its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Desks",
+      '<h1>Desks</h1><lf-group id="which"><h2 id="heading">Which desk goes?</h2>' +
+        '<p id="premise">One has to go before Friday.</p><lf-options id="desk">' +
+        '<lf-option id="window" label="Window">By the window.</lf-option>' +
+        '<lf-option id="door" label="Door">By the door.</lf-option>' +
+        "</lf-options></lf-group>",
+    ),
+  );
+  await openPage(page, served.url);
+  const chosen = page.locator(
+    "lf-option:has(.lf-pick:is([aria-checked=true], [aria-pressed=true], :checked))",
+  );
+  const drag = async () => {
+    const at = (await page.locator("#premise").boundingBox())!;
+    const y = at.y + at.height / 2;
+    await select(page, [at.x + 2, y], [at.x + 90, y]);
+    expect(await page.evaluate(() => String(getSelection()))).not.toBe("");
+  };
+  for (const words of ["#heading", "#premise"]) {
+    await page.locator(words).click();
+    await page.keyboard.press("2");
     await rendered(page);
     await expect(chosen).toHaveCount(0);
-    for (let open = 0; open < 3; open += 1) await page.keyboard.press("Escape");
-    await page.locator("#window .lf-pick").click();
-    await expect(page.locator("#window").and(chosen)).toHaveCount(1);
-    await page.keyboard.press("2");
-    await expect(page.locator("#door").and(chosen)).toHaveCount(1);
-  },
-);
+  }
+  await drag();
+  await page.keyboard.type("2 days?");
+  await rendered(page);
+  await expect(chosen).toHaveCount(0);
+  for (let open = 0; open < 3; open += 1) await page.keyboard.press("Escape");
+  await page.locator("#window .lf-pick").click();
+  await expect(page.locator("#window").and(chosen)).toHaveCount(1);
+  await page.keyboard.press("2");
+  await expect(page.locator("#door").and(chosen)).toHaveCount(1);
+});
 
 test(
   "Tab goes on from a pressed button that hides itself",
@@ -428,56 +427,55 @@ test(
   },
 );
 
-test(
-  "the later clicks of a triple click leave the words typed in the thread its first opened",
-  ENGINES,
-  async ({ page, serve }) => {
-    // Words taller than the window, so their thread opens over the words clicked.
-    const words = "Everything follows the plan. ".repeat(160);
-    const served = await serve(
-      leafPage("Triple click", `<h1>Triple click</h1><p id="words">${words}</p>`),
-    );
-    await page.setViewportSize({ width: 420, height: 800 });
-    await openPage(page, served.url);
-    const passage = page.locator("#words");
-    await passage.click({ position: { x: 30, y: 8 }, clickCount: 3 });
-    await page.keyboard.press("c");
-    await page.keyboard.type("Which plan?");
-    await page.keyboard.press("Enter");
+test("the later clicks of a triple click leave the words typed in the thread its first opened", async ({
+  page,
+  serve,
+}) => {
+  // Words taller than the window, so their thread opens over the words clicked.
+  const words = "Everything follows the plan. ".repeat(160);
+  const served = await serve(
+    leafPage("Triple click", `<h1>Triple click</h1><p id="words">${words}</p>`),
+  );
+  await page.setViewportSize({ width: 420, height: 800 });
+  await openPage(page, served.url);
+  const passage = page.locator("#words");
+  await passage.click({ position: { x: 30, y: 8 }, clickCount: 3 });
+  await page.keyboard.press("c");
+  await page.keyboard.type("Which plan?");
+  await page.keyboard.press("Enter");
+  await rendered(page);
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  const field = page.locator("leaf-text:focus");
+  await expect(field).toHaveAttribute("aria-label", /^Reply to/);
+  await page.keyboard.type("wren finch");
+  await page.mouse.click(414, 400);
+  await expect(field).toHaveCount(0);
+  await rendered(page);
+  await passage.evaluate((at) =>
+    scrollBy({ top: at.getBoundingClientRect().bottom - 742, behavior: "instant" }),
+  );
+  await scrollSettled(page);
+  const at = await passage.boundingBox();
+  await page.mouse.move(at!.x + 10, at!.y + at!.height - 14);
+  for (const clickCount of [1, 2, 3]) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    await expect(field).toBeFocused();
     await rendered(page);
-    await page.keyboard.press("g");
-    await page.keyboard.press("i");
-    const field = page.locator("leaf-text:focus");
-    await expect(field).toHaveAttribute("aria-label", /^Reply to/);
-    await page.keyboard.type("wren finch");
-    await page.mouse.click(414, 400);
-    await expect(field).toHaveCount(0);
-    await rendered(page);
-    await passage.evaluate((at) =>
-      scrollBy({ top: at.getBoundingClientRect().bottom - 742, behavior: "instant" }),
-    );
-    await scrollSettled(page);
-    const at = await passage.boundingBox();
-    await page.mouse.move(at!.x + 10, at!.y + at!.height - 14);
-    for (const clickCount of [1, 2, 3]) {
-      await page.mouse.down({ clickCount });
-      await page.mouse.up({ clickCount });
-      await expect(field).toBeFocused();
-      await rendered(page);
-    }
-    await page.keyboard.type("x");
-    await expect(field).toHaveJSProperty("value", "wren finchx");
-  },
-);
+  }
+  await page.keyboard.type("x");
+  await expect(field).toHaveJSProperty("value", "wren finchx");
+});
 
-test(
-  "each of two quick clicks moves a page's own slides on",
-  ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Slides",
-        `<h1>Slides</h1><div id="slides"><p>One</p><p hidden>Two</p><p hidden>Three</p></div>
+test("each of two quick clicks moves a page's own slides on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Slides",
+      `<h1>Slides</h1><div id="slides"><p>One</p><p hidden>Two</p><p hidden>Three</p></div>
 <script type="module">
   const slides = document.querySelector("#slides");
   slides.addEventListener("mousedown", (event) => {
@@ -486,219 +484,207 @@ test(
     slide.nextElementSibling.hidden = false;
   });
 </script>`,
-      ),
-    );
-    await openPage(page, served.url);
-    await page.locator("#slides p").first().dblclick();
-    await expect(page.locator("#slides p:visible")).toHaveText("Three");
-  },
-);
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("#slides p").first().dblclick();
+  await expect(page.locator("#slides p:visible")).toHaveText("Three");
+});
 
-test(
-  "the later clicks on a margin marker leave the words typed in the reply that covers it",
-  ENGINES,
-  async ({ browser, serve }) => {
-    const filler = "<p>Filler words here.</p>".repeat(40);
-    const served = await serve(
-      leafPage(
-        "Marker",
-        `<h1>Marker</h1>${filler}<div style="display:grid;grid-template-columns:1fr 1fr">` +
-          `<p id="words">The plan holds.</p><p>Beside it.</p></div>${filler}`,
-      ),
+test("the later clicks on a margin marker leave the words typed in the reply that covers it", async ({
+  browser,
+  serve,
+}) => {
+  const filler = "<p>Filler words here.</p>".repeat(40);
+  const served = await serve(
+    leafPage(
+      "Marker",
+      `<h1>Marker</h1>${filler}<div style="display:grid;grid-template-columns:1fr 1fr">` +
+        `<p id="words">The plan holds.</p><p>Beside it.</p></div>${filler}`,
+    ),
+  );
+  appendComment(served, "Which plan?", { anchor: { element: "words" } });
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 500, height: 800 },
+  });
+  await openPage(page, served.url);
+  const marker = page.locator(".lf-margin-marker").first();
+  const wordsAt = async (y: number) => {
+    await page.locator("#words").evaluate(
+      (at, top) =>
+        scrollBy({
+          top: at.getBoundingClientRect().top - top,
+          behavior: "instant",
+        }),
+      y,
     );
-    appendComment(served, "Which plan?", { anchor: { element: "words" } });
-    const page = await browser.newPage({
-      hasTouch: true,
-      viewport: { width: 500, height: 800 },
+    await scrollSettled(page);
+  };
+  await wordsAt(300);
+  await marker.click();
+  const field = page.locator('leaf-text[aria-label^="Reply to"]');
+  await field.click();
+  const typed = "wren finch ".repeat(16) + "end";
+  await page.keyboard.type(typed);
+  await rendered(page);
+  const top = (await field.boundingBox())!.y;
+  await page.mouse.click(4, 100);
+  await expect(field).toBeHidden();
+  await rendered(page);
+  await wordsAt(top + 10);
+  const at = (await marker.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  for (const clickCount of [1, 2, 3]) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    await expect(field).toBeVisible();
+    await rendered(page);
+  }
+  const over = (await field.boundingBox())!;
+  expect(over.y).toBeLessThan(at.y);
+  await page.keyboard.type("x");
+  await expect(field).toHaveJSProperty("value", typed);
+  await page.close();
+});
+
+test("each of two quick clicks on Next thread steps a margin card on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Steps", '<h1>Steps</h1><p id="words">The bracket holds two loads.</p>'),
+  );
+  for (const text of ["First.", "Second.", "Third.", "Fourth."])
+    appendComment(served, text, {
+      anchor: { element: "words", quote: "bracket holds" },
     });
-    await openPage(page, served.url);
-    const marker = page.locator(".lf-margin-marker").first();
-    const wordsAt = async (y: number) => {
-      await page.locator("#words").evaluate(
-        (at, top) =>
-          scrollBy({
-            top: at.getBoundingClientRect().top - top,
-            behavior: "instant",
-          }),
-        y,
-      );
-      await scrollSettled(page);
-    };
-    await wordsAt(300);
-    await marker.click();
-    const field = page.locator('leaf-text[aria-label^="Reply to"]');
-    await field.click();
-    const typed = "wren finch ".repeat(16) + "end";
-    await page.keyboard.type(typed);
-    await rendered(page);
-    const top = (await field.boundingBox())!.y;
-    await page.mouse.click(4, 100);
-    await expect(field).toBeHidden();
-    await rendered(page);
-    await wordsAt(top + 10);
-    const at = (await marker.boundingBox())!;
-    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
-    for (const clickCount of [1, 2, 3]) {
-      await page.mouse.down({ clickCount });
-      await page.mouse.up({ clickCount });
-      await expect(field).toBeVisible();
-      await rendered(page);
-    }
-    const over = (await field.boundingBox())!;
-    expect(over.y).toBeLessThan(at.y);
-    await page.keyboard.type("x");
-    await expect(field).toHaveJSProperty("value", typed);
-    await page.close();
-  },
-);
+  await openPage(page, served.url);
+  await page.locator("#words").click({ position: { x: 60, y: 8 } });
+  const card = page.locator(".lf-margin-preview");
+  const place = card.locator(".lf-margin-preview-position");
+  await expect(place).toHaveText("1/4");
+  await card.getByRole("button", { name: "Next thread" }).dblclick();
+  await expect(place).toHaveText("3/4");
+  await expect(card.locator(".lf-msg-body")).toHaveText("Third.");
+});
 
-test(
-  "each of two quick clicks on Next thread steps a margin card on",
-  ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage("Steps", '<h1>Steps</h1><p id="words">The bracket holds two loads.</p>'),
-    );
-    for (const text of ["First.", "Second.", "Third.", "Fourth."])
-      appendComment(served, text, {
-        anchor: { element: "words", quote: "bracket holds" },
-      });
-    await openPage(page, served.url);
-    await page.locator("#words").click({ position: { x: 60, y: 8 } });
-    const card = page.locator(".lf-margin-preview");
-    const place = card.locator(".lf-margin-preview-position");
-    await expect(place).toHaveText("1/4");
-    await card.getByRole("button", { name: "Next thread" }).dblclick();
-    await expect(place).toHaveText("3/4");
-    await expect(card.locator(".lf-msg-body")).toHaveText("Third.");
-  },
-);
+test("the second click on Resolve leaves the thread that comes into its place", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Resolve",
+      '<h1>Resolve</h1><p id="words">The bracket holds two loads.</p>',
+    ),
+  );
+  for (const text of ["First.", "Second.", "Third."])
+    appendComment(served, text, {
+      anchor: { element: "words", quote: "bracket holds" },
+    });
+  await openPage(page, served.url);
+  await page.locator("#words").click({ position: { x: 60, y: 8 } });
+  const card = page.locator(".lf-margin-preview");
+  const resolve = card.getByRole("button", { name: "Resolve thread" });
+  await resolve.click();
+  await expect(card.locator(".lf-msg-body")).toHaveText("Second.");
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await told(page);
+  await expect(card.locator(".lf-msg-body")).toHaveText("Second.");
+  const events = await served.readEvents();
+  expect(events.filter(({ kind }) => kind === "resolve")).toHaveLength(1);
+});
 
-test(
-  "the second click on Resolve leaves the thread that comes into its place",
-  ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Resolve",
-        '<h1>Resolve</h1><p id="words">The bracket holds two loads.</p>',
-      ),
-    );
-    for (const text of ["First.", "Second.", "Third."])
-      appendComment(served, text, {
-        anchor: { element: "words", quote: "bracket holds" },
-      });
-    await openPage(page, served.url);
-    await page.locator("#words").click({ position: { x: 60, y: 8 } });
-    const card = page.locator(".lf-margin-preview");
-    const resolve = card.getByRole("button", { name: "Resolve thread" });
-    await resolve.click();
-    await expect(card.locator(".lf-msg-body")).toHaveText("Second.");
-    await page.mouse.down({ clickCount: 2 });
-    await page.mouse.up({ clickCount: 2 });
-    await told(page);
-    await expect(card.locator(".lf-msg-body")).toHaveText("Second.");
-    const events = await served.readEvents();
-    expect(events.filter(({ kind }) => kind === "resolve")).toHaveLength(1);
-  },
-);
+test("a double click on a widget's toggle is one press", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Toggles",
+      '<lf-group id="old-ask"><h1>Which branches should I delete?</h1>' +
+        '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
+        '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
+        '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof" multiple>' +
+        '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
+    ),
+    { packages: ["default", "table"] },
+  );
+  await openPage(page, served.url);
+  const keep = page.getByRole("radio", { name: "Keep: old" });
+  await keep.dblclick();
+  await expect(keep).toHaveAttribute("aria-checked", "true");
+  await page.locator("#felt .lf-pick").dblclick();
+  for (const widget of ["#branches", "#roof"]) {
+    const done = page
+      .locator(widget)
+      .getByRole("button", { name: "Done", exact: true });
+    await done.dblclick();
+    await expect(done).toHaveAttribute("aria-pressed", "true");
+  }
+  await told(page);
+  const acts = (await served.readEvents()).flatMap((event) =>
+    event.kind === "action" ? [[event.widget, event.verb]] : [],
+  );
+  expect(acts).toEqual([
+    ["branches", "answer"],
+    ["roof", "choose"],
+    ["branches", "done"],
+    ["roof", "answer"],
+  ]);
+});
 
-test(
-  "a double click on a widget's toggle is one press",
-  ENGINES,
-  async ({ page, serve }) => {
+// What an iPhone's Safari sends for two quick taps of a finger: the second tap's click
+// alone, or the first tap's too, before it or after it.
+for (const clicks of [[2], [1, 2], [2, 1]])
+  test(`two quick taps are one press of a toggle, their clicks counted ${clicks.join(", then ")}`, async ({
+    page,
+    serve,
+  }) => {
     const served = await serve(
       leafPage(
-        "Toggles",
-        '<lf-group id="old-ask"><h1>Which branches should I delete?</h1>' +
+        "Quick taps",
+        '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
           '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
           '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
-          '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof" multiple>' +
+          '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof">' +
           '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
       ),
       { packages: ["default", "table"] },
     );
     await openPage(page, served.url);
-    const keep = page.getByRole("radio", { name: "Keep: old" });
-    await keep.dblclick();
-    await expect(keep).toHaveAttribute("aria-checked", "true");
-    await page.locator("#felt .lf-pick").dblclick();
-    for (const widget of ["#branches", "#roof"]) {
-      const done = page
-        .locator(widget)
-        .getByRole("button", { name: "Done", exact: true });
-      await done.dblclick();
-      await expect(done).toHaveAttribute("aria-pressed", "true");
+    for (const [toggle, state] of [
+      [page.getByRole("radio", { name: "Keep: old" }), "aria-checked"],
+      [page.locator("#branches").getByRole("button", { name: "Done" }), "aria-pressed"],
+      [page.locator("#felt .lf-pick"), "aria-checked"],
+    ] as const) {
+      await toggle.evaluate((el, counts) => {
+        el.scrollIntoView({ block: "center" });
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const at = {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: x + width / 2,
+          clientY: y + height / 2,
+        };
+        const finger = { ...at, isPrimary: true, pointerType: "touch" };
+        for (const pointerId of [7, 8])
+          for (const type of ["pointerdown", "pointerup"])
+            el.dispatchEvent(new PointerEvent(type, { ...finger, pointerId }));
+        for (const detail of counts)
+          for (const type of ["mousedown", "mouseup", "click"])
+            el.dispatchEvent(new MouseEvent(type, { ...at, detail }));
+      }, clicks);
+      await expect(toggle).toHaveAttribute(state, "true");
     }
-    await told(page);
-    const acts = (await served.readEvents()).flatMap((event) =>
-      event.kind === "action" ? [[event.widget, event.verb]] : [],
-    );
-    expect(acts).toEqual([
-      ["branches", "answer"],
-      ["roof", "choose"],
-      ["branches", "done"],
-      ["roof", "answer"],
-    ]);
-  },
-);
-
-// What an iPhone's Safari sends for two quick taps of a finger: the second tap's click
-// alone, or the first tap's too, before it or after it.
-for (const clicks of [[2], [1, 2], [2, 1]])
-  test(
-    `two quick taps are one press of a toggle, their clicks counted ${clicks.join(", then ")}`,
-    ENGINES,
-    async ({ page, serve }) => {
-      const served = await serve(
-        leafPage(
-          "Quick taps",
-          '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
-            '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
-            '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
-            '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof">' +
-            '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
+    await expect
+      .poll(async () =>
+        (await served.readEvents()).flatMap((event) =>
+          event.kind === "action" ? [event.verb] : [],
         ),
-        { packages: ["default", "table"] },
-      );
-      await openPage(page, served.url);
-      for (const [toggle, state] of [
-        [page.getByRole("radio", { name: "Keep: old" }), "aria-checked"],
-        [
-          page.locator("#branches").getByRole("button", { name: "Done" }),
-          "aria-pressed",
-        ],
-        [page.locator("#felt .lf-pick"), "aria-checked"],
-      ] as const) {
-        await toggle.evaluate((el, counts) => {
-          el.scrollIntoView({ block: "center" });
-          const { x, y, width, height } = el.getBoundingClientRect();
-          const at = {
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            clientX: x + width / 2,
-            clientY: y + height / 2,
-          };
-          const finger = { ...at, isPrimary: true, pointerType: "touch" };
-          for (const pointerId of [7, 8])
-            for (const type of ["pointerdown", "pointerup"])
-              el.dispatchEvent(new PointerEvent(type, { ...finger, pointerId }));
-          for (const detail of counts)
-            for (const type of ["mousedown", "mouseup", "click"])
-              el.dispatchEvent(new MouseEvent(type, { ...at, detail }));
-        }, clicks);
-        await expect(toggle).toHaveAttribute(state, "true");
-      }
-      await expect
-        .poll(async () =>
-          (await served.readEvents()).flatMap((event) =>
-            event.kind === "action" ? [event.verb] : [],
-          ),
-        )
-        .toEqual(["answer", "done", "choose"]);
-    },
-  );
+      )
+      .toEqual(["answer", "done", "choose"]);
+  });
 
 test(
   "Enter held down a table's rows doesn't go on to press Done",

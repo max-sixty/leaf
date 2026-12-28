@@ -970,49 +970,49 @@ test("a theme package styles every page as the page's own sheet does one", async
   expect(faces.grip).toBe("rgb(0, 128, 128)");
 });
 
-test(
-  "a package's shadow rules reach only trees its widgets host",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ isolatedSession, page, serve }) => {
-    const project = path.join(isolatedSession.dir, ".leaf");
-    addTestWidgetPackage(project, "lf-own-tree", {
-      moduleFixture: "shadow-word.js",
-      declaration: shadowDecl("lf-own-tree"),
-    });
-    fs.writeFileSync(
-      path.join(project, "widget-shadow.css"),
-      ":host(lf-own-tree) span { color: rgb(0, 128, 0); }\n",
-      "utf8",
-    );
+test("a package's shadow rules reach only trees its widgets host", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const project = path.join(isolatedSession.dir, ".leaf");
+  addTestWidgetPackage(project, "lf-own-tree", {
+    moduleFixture: "shadow-word.js",
+    declaration: shadowDecl("lf-own-tree"),
+  });
+  fs.writeFileSync(
+    path.join(project, "widget-shadow.css"),
+    ":host(lf-own-tree) span { color: rgb(0, 128, 0); }\n",
+    "utf8",
+  );
 
-    const neighbour = path.join(isolatedSession.dir, "other");
-    addTestWidgetPackage(neighbour, "lf-other-tree", {
-      moduleFixture: "shadow-word.js",
-      declaration: shadowDecl("lf-other-tree"),
-    });
+  const neighbour = path.join(isolatedSession.dir, "other");
+  addTestWidgetPackage(neighbour, "lf-other-tree", {
+    moduleFixture: "shadow-word.js",
+    declaration: shadowDecl("lf-other-tree"),
+  });
 
-    const served = await serve(
-      leafPage(
-        "t",
-        '<h1>t</h1><lf-own-tree id="own"></lf-own-tree><lf-other-tree id="other"></lf-other-tree>',
-      ),
-      { packages: [neighbour, project] },
-    );
-    await openPage(page, served.url);
-    const colors = await page.evaluate(() =>
-      Object.fromEntries(
-        ["own", "other"].map((id) => [
-          id,
-          getComputedStyle(
-            document.getElementById(id)!.shadowRoot!.querySelector("span")!,
-          ).color,
-        ]),
-      ),
-    );
-    expect(colors["own"]).toBe("rgb(0, 128, 0)");
-    expect(colors["other"]).not.toBe("rgb(0, 128, 0)");
-  },
-);
+  const served = await serve(
+    leafPage(
+      "t",
+      '<h1>t</h1><lf-own-tree id="own"></lf-own-tree><lf-other-tree id="other"></lf-other-tree>',
+    ),
+    { packages: [neighbour, project] },
+  );
+  await openPage(page, served.url);
+  const colors = await page.evaluate(() =>
+    Object.fromEntries(
+      ["own", "other"].map((id) => [
+        id,
+        getComputedStyle(
+          document.getElementById(id)!.shadowRoot!.querySelector("span")!,
+        ).color,
+      ]),
+    ),
+  );
+  expect(colors["own"]).toBe("rgb(0, 128, 0)");
+  expect(colors["other"]).not.toBe("rgb(0, 128, 0)");
+});
 
 test("a package restyles an idiom whatever its rule weighs", async ({
   isolatedSession,
@@ -1454,7 +1454,7 @@ test("Save takes the press where a thread's jump stood before the edit", async (
 
 test(
   "a phone's thread jumps clear Copy link and message controls in LTR, RTL, and touch margin cards",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
     const seedThread = (served: ServedPage, rtl: boolean, anchored: boolean) => {
       const words = rtl

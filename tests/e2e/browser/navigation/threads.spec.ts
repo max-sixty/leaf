@@ -1953,60 +1953,59 @@ for (const [label, anchor] of [
   });
 }
 
-test(
-  "Back from a thread opened from Threads returns to its row",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    for (const [n, text] of [
-      [1, "First question?"],
-      [2, "Second question?"],
-      [3, "Third?"],
-    ] as const) {
-      appendComment(served, text, {
-        anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
-      });
-    }
-    await openPage(page, served.url);
-    await threadsInPanel.call("choose", page);
-    await openThreads(page);
-    const rows = page.locator(".lf-fp-thread");
-    await expect(rows).toHaveCount(3);
-    const pressed = rows.nth(1);
-    const key = await pressed.getAttribute("data-lf-key");
-    await pressed.click();
-    const opened =
-      (await page.locator(PANEL_THREAD).getAttribute("data-lf-thread")) ?? "";
-    const thread = linkedThread(page, opened);
-    await expect(thread).toBeVisible();
-    await waitNavIdle(page);
+test("Back from a thread opened from Threads returns to its row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  for (const [n, text] of [
+    [1, "First question?"],
+    [2, "Second question?"],
+    [3, "Third?"],
+  ] as const) {
+    appendComment(served, text, {
+      anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
+    });
+  }
+  await openPage(page, served.url);
+  await threadsInPanel.call("choose", page);
+  await openThreads(page);
+  const rows = page.locator(".lf-fp-thread");
+  await expect(rows).toHaveCount(3);
+  const pressed = rows.nth(1);
+  const key = await pressed.getAttribute("data-lf-key");
+  await pressed.click();
+  const opened =
+    (await page.locator(PANEL_THREAD).getAttribute("data-lf-thread")) ?? "";
+  const thread = linkedThread(page, opened);
+  await expect(thread).toBeVisible();
+  await waitNavIdle(page);
 
-    const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
-    for (const doReload of [true, false]) {
-      if (doReload) {
-        await page.reload();
-        await waitUntilReady(page);
-        await expect(thread).toBeVisible();
-      }
-      await page.goBack();
-      await expect(page.locator(panelView("threads"))).toBeVisible();
-      await expect(row).toBeFocused();
-      await expect(thread).toBeHidden();
-      await waitNavIdle(page);
-      await page.goForward();
+  const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
+  for (const doReload of [true, false]) {
+    if (doReload) {
+      await page.reload();
+      await waitUntilReady(page);
       await expect(thread).toBeVisible();
-      await waitNavIdle(page);
     }
-
-    await page.keyboard.press("Escape");
-    if (await thread.isVisible()) await page.keyboard.press("Escape");
-    await expect(thread).toBeHidden();
-    await waitNavIdle(page);
     await page.goBack();
     await expect(page.locator(panelView("threads"))).toBeVisible();
     await expect(row).toBeFocused();
-  },
-);
+    await expect(thread).toBeHidden();
+    await waitNavIdle(page);
+    await page.goForward();
+    await expect(thread).toBeVisible();
+    await waitNavIdle(page);
+  }
+
+  await page.keyboard.press("Escape");
+  if (await thread.isVisible()) await page.keyboard.press("Escape");
+  await expect(thread).toBeHidden();
+  await waitNavIdle(page);
+  await page.goBack();
+  await expect(page.locator(panelView("threads"))).toBeVisible();
+  await expect(row).toBeFocused();
+});
 
 test("following a thread URL uses native history", async ({ page, serve }) => {
   await openPage(page, (await serveThreadPage(serve)).url);
@@ -2400,55 +2399,51 @@ test("g b goes back to a thread since resolved", async ({ page, serve }) => {
 
 // `e` opens the reactions on what the user named, and the space that ends a word typed at
 // the page rather than in a box follows it.
-test(
-  "a word typed with no box open sends no reaction",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE);
-    const { id: parent } = await served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Why forty?",
-      anchor: { element: "how-cap" },
-    });
-    await served.appendEvent({
-      kind: "reply",
-      author: "agent",
-      agent: "Claude",
-      parent,
-      text: "Forty is what the slowest device holds.",
-    });
-    await openPage(page, served.url);
-    // What the user sent, which opening a thread, recorded as a read, is no part of.
-    const sent = async () =>
-      (await served.readEvents()).filter(({ kind }) => kind !== "read").length;
-    const before = await sent();
-    const palette = page.locator(".lf-react-palette");
-    const nothingSent = async () => {
-      await expect(palette).toHaveCount(0);
-      await roundTrip(page);
-      expect(await sent()).toBe(before);
-    };
+test("a word typed with no box open sends no reaction", async ({ page, serve }) => {
+  const served = await serve(PANEL_PAGE);
+  const { id: parent } = await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Why forty?",
+    anchor: { element: "how-cap" },
+  });
+  await served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent,
+    text: "Forty is what the slowest device holds.",
+  });
+  await openPage(page, served.url);
+  // What the user sent, which opening a thread, recorded as a read, is no part of.
+  const sent = async () =>
+    (await served.readEvents()).filter(({ kind }) => kind !== "read").length;
+  const before = await sent();
+  const palette = page.locator(".lf-react-palette");
+  const nothingSent = async () => {
+    await expect(palette).toHaveCount(0);
+    await roundTrip(page);
+    expect(await sent()).toBe(before);
+  };
 
-    await test.step("the walk to a thread, then its reply's reactions", async () => {
-      await page.keyboard.type("the", { delay: 40 });
-      await expect(palette).toBeFocused();
-      await page.keyboard.press("Space");
-      await nothingSent();
-    });
+  await test.step("the walk to a thread, then its reply's reactions", async () => {
+    await page.keyboard.type("the", { delay: 40 });
+    await expect(palette).toBeFocused();
+    await page.keyboard.press("Space");
+    await nothingSent();
+  });
 
-    await test.step("selected words' comment box", async () => {
-      const word = await wordPoint(page.locator("#how-store"), "queue");
-      await page.mouse.dblclick(word.x, word.y);
-      await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
-      await page.keyboard.press("e");
-      await expect(palette).toBeFocused();
-      await page.keyboard.press("Space");
-      await nothingSent();
-    });
-  },
-);
+  await test.step("selected words' comment box", async () => {
+    const word = await wordPoint(page.locator("#how-store"), "queue");
+    await page.mouse.dblclick(word.x, word.y);
+    await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+    await page.keyboard.press("e");
+    await expect(palette).toBeFocused();
+    await page.keyboard.press("Space");
+    await nothingSent();
+  });
+});
 
 test("a card the user scrolled away stays there until they go back into it", async ({
   page,

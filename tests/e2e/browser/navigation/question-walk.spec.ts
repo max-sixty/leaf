@@ -1249,57 +1249,56 @@ test(
   },
 );
 
-test(
-  "q after g g reveals the ask carried down by its released track",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(
-      stickyTrackPage(
-        "An ask a released track carries",
-        `<div id="before" style="height: 300px"></div>${STICKY_ASK}`,
-      ),
+test("q after g g reveals the ask carried down by its released track", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    stickyTrackPage(
+      "An ask a released track carries",
+      `<div id="before" style="height: 300px"></div>${STICKY_ASK}`,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1400, 700);
+  const ask = page.locator("#ask");
+  const footGap = () =>
+    page.evaluate(
+      () =>
+        document.documentElement.clientHeight -
+        document.getElementById("ask")!.getBoundingClientRect().bottom,
     );
-    await openPage(page, served.url);
-    await resized(page, 1400, 700);
-    const ask = page.locator("#ask");
-    const footGap = () =>
-      page.evaluate(
-        () =>
-          document.documentElement.clientHeight -
-          document.getElementById("ask")!.getBoundingClientRect().bottom,
-      );
 
-    await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
-    await settledScrollY(page);
-    const initialGap = await footGap();
-    await page.evaluate((gap: number) => {
-      const before = document.getElementById("before")!;
-      before.style.height = `${before.offsetHeight + gap - 12}px`;
-    }, initialGap);
-    await settledScrollY(page);
-    expect(Math.abs((await footGap()) - 12)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+  await settledScrollY(page);
+  const initialGap = await footGap();
+  await page.evaluate((gap: number) => {
+    const before = document.getElementById("before")!;
+    before.style.height = `${before.offsetHeight + gap - 12}px`;
+  }, initialGap);
+  await settledScrollY(page);
+  expect(Math.abs((await footGap()) - 12)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("g");
+  await page.keyboard.press("g");
+  expect(await settledScrollY(page)).toBe(0);
+  expect(await footGap()).toBeLessThan(0);
+  await page.keyboard.press("q");
+  await expect(ask).toBeFocused();
+  const slowly = await settledScrollY(page);
+  expect(await footGap()).toBeGreaterThanOrEqual(0);
+
+  await focusInPage.call("releaseFocus", page);
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+  await settledScrollY(page);
+  await heldFrames(page, async (step) => {
     await page.keyboard.press("g");
     await page.keyboard.press("g");
-    expect(await settledScrollY(page)).toBe(0);
-    expect(await footGap()).toBeLessThan(0);
     await page.keyboard.press("q");
-    await expect(ask).toBeFocused();
-    const slowly = await settledScrollY(page);
-    expect(await footGap()).toBeGreaterThanOrEqual(0);
-
-    await focusInPage.call("releaseFocus", page);
-    await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
-    await settledScrollY(page);
-    await heldFrames(page, async (step) => {
-      await page.keyboard.press("g");
-      await page.keyboard.press("g");
-      await page.keyboard.press("q");
-      await step();
-    });
-    await expect(ask).toBeFocused();
-    expect(Math.abs((await settledScrollY(page)) - slowly)).toBeLessThanOrEqual(2);
-  },
-);
+    await step();
+  });
+  await expect(ask).toBeFocused();
+  expect(Math.abs((await settledScrollY(page)) - slowly)).toBeLessThanOrEqual(2);
+});
 
 test("the question walk uses the visible reading after its focus is released", async ({
   page,

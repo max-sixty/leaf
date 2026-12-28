@@ -1,6 +1,7 @@
 /* What tests/e2e/browser/send-placement/ and tests/journeys/test_render_send_placement.py
    read and run inside the page: where comment surfaces stand (comment-placement.ts), and
    the placement of a floating box beside words (floating.ts, `floatingPlacement`). */
+import { Effect, Scope } from "/vendor/effect-ui.js";
 import {
   COMMENT_GAP,
   cardMinimum,
@@ -125,7 +126,7 @@ export function roomUnder(
   };
 }
 
-type Owner = ReturnType<typeof floatingPlacement>;
+type Owner = Effect.Success<ReturnType<typeof floatingPlacement>>;
 type Reference = Parameters<Owner["position"]>[1];
 const PLACEMENT = { placement: "right-start" as const, middleware: [] };
 
@@ -140,12 +141,18 @@ const chromeBox = (size: string) => {
   return box;
 };
 
-// Stand the box `owner` places where the solver's `answer` puts it; a solve the owner
-// discarded gives none, which these fixtures never expect.
-const stand = (owner: Owner, answer: Awaited<ReturnType<Owner["position"]>>) => {
-  if (!answer) throw new Error("the placement gave no answer");
-  owner.stand(answer);
-};
+const ownerOf = (floating: HTMLElement) =>
+  Effect.runSync(
+    floatingPlacement({ floating, update: () => {} }).pipe(
+      Scope.provide(Scope.makeUnsafe()),
+    ),
+  );
+
+// Stand the box `owner` places where the solver puts it.
+const place = (owner: Owner, ...solve: Parameters<Owner["position"]>) =>
+  Effect.runPromise(
+    Effect.map(owner.position(...solve), (answer) => owner.stand(answer)),
+  );
 
 let placed: { box: HTMLElement; owner: Owner; range: Range } | null = null;
 let solve: {
@@ -192,20 +199,10 @@ export async function placeDuringWheel(
         ? captured
         : range.getBoundingClientRect(),
   };
-  const owner = floatingPlacement({ floating: box, update: () => {} });
+  const owner = ownerOf(box);
   placed = { box, owner, range };
   if (existing) {
-    owner.begin();
-    stand(
-      owner,
-      await owner.position(
-        ui.computePosition,
-        reference,
-        PLACEMENT,
-        () => "page",
-        quote,
-      ),
-    );
+    await place(owner, ui.computePosition, reference, PLACEMENT, () => "page", quote);
   }
   const gate = Promise.withResolvers<void>();
   const solving = {
@@ -215,23 +212,21 @@ export async function placeDuringWheel(
     read: false,
   };
   solve = solving;
-  owner.begin();
-  solving.done = owner
-    .position(
-      async (...args) => {
-        solving.entered = true;
-        if (read !== "before-scroll") await gate.promise;
-        const answer = await ui.computePosition(...args);
-        solving.read = true;
-        if (read === "before-scroll") await gate.promise;
-        return answer;
-      },
-      reference,
-      PLACEMENT,
-      () => "page",
-      quote,
-    )
-    .then((answer) => stand(owner, answer));
+  solving.done = place(
+    owner,
+    async (...args) => {
+      solving.entered = true;
+      if (read !== "before-scroll") await gate.promise;
+      const answer = await ui.computePosition(...args);
+      solving.read = true;
+      if (read === "before-scroll") await gate.promise;
+      return answer;
+    },
+    reference,
+    PLACEMENT,
+    () => "page",
+    quote,
+  );
   // A script may scroll in the turn that starts placement, before its dependency
   // continuation discovers the native overflow sources.
   if (read === "before-discovery") {
@@ -288,23 +283,13 @@ export async function standBesideShadowWords(host: Element): Promise<void> {
   words.setStart(text, 0);
   words.setEnd(text, 5);
   const box = chromeBox("width:40px;height:20px");
-  const owner = floatingPlacement({ floating: box, update: () => {} });
-  owner.begin();
+  const owner = ownerOf(box);
   const reference: Reference = {
     contextNode: text,
     contextElement: scroller,
     getBoundingClientRect: () => words.getBoundingClientRect(),
   };
-  stand(
-    owner,
-    await owner.position(
-      ui.computePosition,
-      reference,
-      PLACEMENT,
-      () => "page",
-      scroller,
-    ),
-  );
+  await place(owner, ui.computePosition, reference, PLACEMENT, () => "page", scroller);
   shadowWords = { box, words };
 }
 

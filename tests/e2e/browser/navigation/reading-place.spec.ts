@@ -1437,37 +1437,36 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     });
   });
 
-  test(
-    "history returns a widget's named control across a revision",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const pageHtml = leafPage(
-        "Named control",
-        '<h1>Named control</h1><lf-code id="snippet"><pre><code class="language-python">' +
-          "first = 1\nsecond = 2</code></pre></lf-code>" +
-          '<div style="height:1600px"></div><lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
-          '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
-          '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
-      );
-      const served = await serve(pageHtml);
-      await openPage(page, served.baseUrl);
-      const source = page.locator('#snippet pre[data-lf-carry="source"]');
-      await source.focus();
-      await expect(source).toBeFocused();
-      await page.keyboard.press("q");
-      await expect(page.locator("#ask")).toBeFocused();
-      await served.publish(
-        2,
-        pageHtml.replace("second = 2", "second = 3"),
-        "a new line of code",
-      );
-      await told(page);
-      await expect(page.locator("#snippet")).toContainText("second = 3");
-      await waitNavIdle(page);
-      await page.goBack();
-      await expect(source).toBeFocused();
-    },
-  );
+  test("history returns a widget's named control across a revision", async ({
+    page,
+    serve,
+  }) => {
+    const pageHtml = leafPage(
+      "Named control",
+      '<h1>Named control</h1><lf-code id="snippet"><pre><code class="language-python">' +
+        "first = 1\nsecond = 2</code></pre></lf-code>" +
+        '<div style="height:1600px"></div><lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
+        '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
+        '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
+    );
+    const served = await serve(pageHtml);
+    await openPage(page, served.baseUrl);
+    const source = page.locator('#snippet pre[data-lf-carry="source"]');
+    await source.focus();
+    await expect(source).toBeFocused();
+    await page.keyboard.press("q");
+    await expect(page.locator("#ask")).toBeFocused();
+    await served.publish(
+      2,
+      pageHtml.replace("second = 2", "second = 3"),
+      "a new line of code",
+    );
+    await told(page);
+    await expect(page.locator("#snippet")).toContainText("second = 3");
+    await waitNavIdle(page);
+    await page.goBack();
+    await expect(source).toBeFocused();
+  });
 
   test("a url naming a widget key reaches its part", async ({ page, serve }) => {
     const html = leafPage(

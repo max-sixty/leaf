@@ -20,6 +20,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
 import {
   canonicalJsonBytes,
@@ -307,7 +308,9 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const kernelDir = pathService.join(rootDir, "dist", "kernel");
+  const inCopy = pathService.join(rootDir, "dist", "kernel");
+  const inCache = pathService.join(compiledFolder(rootDir) ?? rootDir, "dist", "kernel");
+  const kernelDir = (yield* fs.exists(inCache)) ? inCache : inCopy;
   const text = yield* fs
     .readFileString(pathService.join(kernelDir, "kernel.json"))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
@@ -522,8 +525,9 @@ export class ServingRuntime extends Context.Service<
   > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
   /**
-   * Read `browser/`, `dist/kernel/`, `packages/`, and `server/render/render-probes/`
-   * from `explicitRootDir` (`pluginRoot()` by default). `resources` is for the
+   * Read `browser/`, `packages/`, and `server/render/render-probes/` from
+   * `explicitRootDir` (`pluginRoot()` by default), and `dist/kernel/` from there or from
+   * what that copy compiled (`platform/compiled.ts`). `resources` is for the
    * distribution checks and no part of the service.
    */
   static make(explicitRootDir?: string) {

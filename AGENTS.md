@@ -203,7 +203,8 @@ it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 
 The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
 is, something to look at, and how to install it. Leaving a fact out of them needs no
-reason, and one that some readers will look for goes in the other site pages.
+reason, and one that some readers will look for goes in the site page whose role covers
+it (`docs/internals.html`, `#topic-map`).
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
 `notes/` holds research, and plans for designs under way. Open work, parked designs
 included, lives in GitHub issues. Keep tool config under `.config/` unless a tool

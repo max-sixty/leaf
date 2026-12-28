@@ -23,12 +23,7 @@ from pathlib import Path
 from leaf_dev import ROOT, plain_html
 from leaf_dev.arms import environment
 from leaf_dev.browser import headless_shell, load, shell_executable, tab
-from leaf_dev.eval_cases import (
-    DEFAULT_VIEWPORTS,
-    definition,
-    selected_viewports,
-    stage_task_files,
-)
+from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, selected_viewports
 from leaf_dev.eval_pages import Run, capture_phase, snapshot_phase
 from leaf_dev.eval_user import comment_on_passage, decide
 from leaf_dev.page_io import (
@@ -90,22 +85,19 @@ class Decision:
 
 @dataclass(frozen=True)
 class Scenario:
-    comment: Comment | None = None
-    decision: Decision | None = None
+    comment: Comment
+    decision: Decision
     # What a reader clicks to open the item that holds the comment's passage.
-    reveal: str = ""
+    reveal: str
 
 
 CASES = {
     name: Scenario(
-        comment=(
-            Comment(**(comment | {"quotes": tuple(comment["quotes"])}))
-            if (comment := case["inputs"]["comment"])
-            else None
+        comment=Comment(
+            **(comment := case["inputs"]["comment"])
+            | {"quotes": tuple(comment["quotes"])}
         ),
-        decision=(
-            Decision(**decision) if (decision := case["inputs"]["decision"]) else None
-        ),
+        decision=Decision(**case["inputs"]["decision"]),
         reveal=case["inputs"]["reveal"],
     )
     for name, case in DEFINITION["cases"].items()
@@ -117,16 +109,7 @@ CASES = {
 # canonical — just a starting point for multi-turn flows. For fast single-turn
 # Leaf-vs-HTML comparisons, run prompt templates through `authoring_eval`
 # (`evals/prompts/case.yaml`) instead.
-def phases(subject: str) -> tuple[int, ...]:
-    """Authoring, the width revision, the comment and the decision, as the task has
-    them."""
-    scenario = CASES[subject]
-    return (
-        1,
-        2,
-        *((3,) if scenario.comment else ()),
-        *((4,) if scenario.decision else ()),
-    )
+PHASES = (1, 2, 3, 4)
 
 
 def request(subject: str) -> str:
@@ -199,7 +182,6 @@ def author(run: Run, cwd: Path) -> None:
     window once the page is handed over (`open_as_user`), not the fixed one the
     harness pins for its own checks (`arms.environment`)."""
     cwd.mkdir(parents=True, exist_ok=True)
-    stage_task_files(run.subject, cwd)
     (run.directory / "work-dir").write_text(str(cwd))
     run.state.mkdir(parents=True)
     page = run.authored_page
@@ -241,7 +223,7 @@ def author(run: Run, cwd: Path) -> None:
             run.directory / "stream.jsonl",
             watch=(run.payload, run.state, page) if leaf else None,
         ) as live:
-            for phase in phases(run.subject):
+            for phase in PHASES:
                 live.note({"type": "eval_phase", "phase": phase, "received_at": now()})
                 since = live.answered
                 before = None
@@ -272,7 +254,6 @@ def comment(run: Run, live: LiveSession):
     return the check that records it ahead of the record that shows it."""
     scenario = CASES[run.subject]
     remark = scenario.comment
-    assert remark is not None
     if not run.leaf_condition:
         live.send(comment_message(remark))
         return None
@@ -320,7 +301,6 @@ def decision_round(run: Run, live: LiveSession) -> None:
     before the model's report of displayed copy text; without either, retain that
     report for a page offering a manual export, or type the decision."""
     decision = CASES[run.subject].decision
-    assert decision is not None
     page = run.authored_page
     before = latest_seq(page)
 
@@ -374,7 +354,7 @@ def decision_round(run: Run, live: LiveSession) -> None:
 
 
 def capture(run: Run) -> dict[int, dict]:
-    """Report the final page and, when applicable, its decision controls."""
+    """Report the final page and its decision controls."""
     return {
         int(phase): capture_phase(run, int(phase))
         for phase in comparison_inputs(run.subject, run.viewports)["phases"].values()
@@ -410,18 +390,14 @@ def later_messages(
 ) -> list[str]:
     """The common scenario; recorded decision handovers reach judges separately."""
     scenario = CASES[subject]
-    lines = [f'After {first}, the user wrote: "{preference_message(viewports)}"']
-    if comment := scenario.comment:
-        lines += ["", f'Then the user commented: "{comment_message(comment)}"']
-    if decision := scenario.decision:
-        lines += [
-            "",
-            (
-                "The prescribed decision and application request were: "
-                f'"{apply_message(decision, "typed", None)}"'
-            ),
-        ]
-    return lines
+    return [
+        f'After {first}, the user wrote: "{preference_message(viewports)}"',
+        "",
+        f'Then the user commented: "{comment_message(scenario.comment)}"',
+        "",
+        "The prescribed decision and application request were: "
+        f'"{apply_message(scenario.decision, "typed", None)}"',
+    ]
 
 
 def brief(
@@ -429,22 +405,21 @@ def brief(
 ) -> str:
     """What the judge reads: the request, the later messages, the author's `answer`
     to the comment."""
-    lines = [
-        f"<request>\n{request(subject)}</request>",
-        "",
-        *later_messages(subject, viewports=viewports),
-        "",
-        "Each message after the request produced the next version.",
-    ]
-    if decision := CASES[subject].decision:
-        lines += ["", "The browser user was asked:", decision.task]
-    if CASES[subject].comment:
-        lines += [
+    return "\n".join(
+        [
+            f"<request>\n{request(subject)}</request>",
+            "",
+            *later_messages(subject, viewports=viewports),
+            "",
+            "Each message after the request produced the next version.",
+            "",
+            "The browser user was asked:",
+            CASES[subject].decision.task,
             "",
             "The author answered the comment:",
             f"<answer>\n{answer or '(no answer)'}\n</answer>",
         ]
-    return "\n".join(lines)
+    )
 
 
 def comparison_inputs(
@@ -457,11 +432,6 @@ def comparison_inputs(
     decision summary need not repeat. The judge's methodology may change when rejudging;
     rotating or removing a catalog case must not change what its authors were asked.
     """
-    order = phases(subject)
-    decision = CASES[subject].decision
-    versions = {"": str(order[-1])}
-    if decision:
-        versions["_before_decision"] = str(order[order.index(4) - 1])
     return {
         "brief": "\n".join(
             [
@@ -470,9 +440,9 @@ def comparison_inputs(
                 *later_messages(subject, "the first version", viewports),
             ]
         ),
-        "decision_task": decision.task if decision else None,
-        "phases": versions,
-        "author_phases": list(order),
+        "decision_task": CASES[subject].decision.task,
+        "phases": {"": "4", "_before_decision": "3"},
+        "author_phases": list(PHASES),
         "widths": {
             name: list(window.size)
             for name, window in selected_viewports(viewports).items()
@@ -509,7 +479,6 @@ def execute_scenario(
         viewports,
         user_harness=user_harness,
     )
-    scenario = CASES[case]
     comparison = comparison_inputs(case, viewports)
     run.record("comparison", comparison)
     diagnostics = {
@@ -522,7 +491,6 @@ def execute_scenario(
         "criterion": DEFINITION["prompts"]["quality"],
         "phases": {},
     }
-    harness_costs = []
     failure = None
     try:
         with scratch() as child_work:
@@ -535,32 +503,24 @@ def execute_scenario(
         for records in phase_traces(trace)
         if records[0].get("type") == "eval_phase"
     }
-    order = list(phases(case))
     session = dict(
-        zip(
-            order,
-            resumed([split.get(p, []) for p in order]),
-            strict=True,
-        )
+        zip(PHASES, resumed([split.get(p, []) for p in PHASES]), strict=True)
     )
     if run.leaf_condition:
         served = next((r["url"] for r in trace if r["type"] == "eval_served"), None)
         diagnostics["handed_over"] = served is not None and served in replies(
             split.get(1, [])
         )
-        if scenario.comment:
-            diagnostics["comment_delivered"] = any(
-                r["type"] == "eval_received" for r in trace
-            )
-            remark = run.recorded("comment")
-            diagnostics["comment"] = remark
-    if scenario.decision:
-        made = run.recorded("decision")
-        harness_costs.append((made.get("trace") or {}).get("cost_usd"))
-        diagnostics["decision"] = made
+        diagnostics["comment_delivered"] = any(
+            r["type"] == "eval_received" for r in trace
+        )
+        diagnostics["comment"] = run.recorded("comment")
+    made = run.recorded("decision")
+    harness_cost = (made.get("trace") or {}).get("cost_usd")
+    diagnostics["decision"] = made
     captures = capture(run) if failure is None else {}
     answer = ""
-    for phase in order:
+    for phase in PHASES:
         summary = session[phase]
         page = run.page(phase)
         row = {
@@ -569,22 +529,21 @@ def execute_scenario(
         }
         if page:
             row["page"] = str(page)
-            if phase == 3 or (run.leaf_condition and 3 in order and phase > 3):
+            if phase == 3 or (run.leaf_condition and phase > 3):
                 answer = comment_answer(run, session[3]["reply"], page)
         diagnostics["phases"][phase] = row
-    checks["completed"] = all(session[phase]["completed"] for phase in order)
-    checks["page"] = run.page(order[-1]) is not None
-    authoring = [session[p]["cost_usd"] for p in order]
+    checks["completed"] = all(session[phase]["completed"] for phase in PHASES)
+    checks["page"] = run.page(PHASES[-1]) is not None
+    authoring = [session[p]["cost_usd"] for p in PHASES]
     author_cost = observed_sum(authoring)
-    harness_cost = observed_sum(harness_costs)
-    total_cost = observed_sum([*authoring, *harness_costs])
+    total_cost = observed_sum([*authoring, harness_cost])
     diagnostics["cost"] = {
         "author": round(author_cost, 6) if author_cost is not None else None,
         "harness": round(harness_cost, 6) if harness_cost is not None else None,
     }
-    usage = token_usage(session[p] for p in order)
+    usage = token_usage(session[p] for p in PHASES)
     failure = failure or next(
-        (error for phase in order if (error := author_failure(split.get(phase, [])))),
+        (error for phase in PHASES if (error := author_failure(split.get(phase, [])))),
         None,
     )
     return {

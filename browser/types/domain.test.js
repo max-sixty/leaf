@@ -10,7 +10,7 @@ export {};
 /** @typedef {import("./domain.js").Command} Command */
 /** @typedef {import("./domain.js").Thread} Thread */
 /** @typedef {typeof import("../runtime/state/semantic-application.js").createSemanticApplication} CreateApplication */
-/** @typedef {typeof import("../runtime/state/thread/model.js").threadCounts} ThreadCounts */
+/** @typedef {typeof import("../runtime/lib/thread-readings.js").threadCounts} ThreadCounts */
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadNames} ThreadNames */
 /** @typedef {typeof import("../runtime/state/projection/model.js").foldProjection} FoldProjection */
 /** @typedef {ReturnType<typeof import("../runtime/records/pending/dispatch.js").createSender>["post"]} Post */

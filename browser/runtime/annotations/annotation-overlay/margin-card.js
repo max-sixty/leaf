@@ -476,7 +476,7 @@ const cardAutoUpdate = (
 const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
 
 // The card, its face and the list its thread stands in, as the view draws them.
-const CardRef = Html.ref("MarginCard.card", "aside");
+const CardRef = Html.ref("MarginCard.card", "div");
 const cardElement = () => document.getElementById(THREAD_CARD);
 const faceOf = (card                ) =>
   card?.querySelector             (":scope > .lf-margin-preview-card") ?? null;
@@ -808,7 +808,7 @@ export function createMarginCard({
                 moved(focused(readAtom));
                 return onCurrentLocation((node) => moved(node));
               });
-              // The opacity fade-out wait on `<aside>`. Reopening while fading replaces
+              // The opacity fade-out wait on the card. Reopening while fading replaces
               // `currentFade` and cancels completion.
               let currentFade                   = null;
               const fadeOut = (fading         ) => {
@@ -1543,7 +1543,7 @@ export function createMarginCard({
       const shown = h.props.shown;
       const active = shown ?? model.fading;
       const fading = shown === null && model.fading !== null;
-      return h.aside
+      return h.div
         .ref(CardRef)
         .attr("id", THREAD_CARD)
         .class("lf-ui lf-margin-preview")
@@ -1583,7 +1583,7 @@ export function createMarginCard({
             .children(
               h.div.class("lf-margin-preview-list").children(
                 active
-                  ? h.section
+                  ? h.div
                       .key(active.threadKey)
                       .class("lf-margin-thread")
                       .attr("data-lf-margin-entry", active.itemId)

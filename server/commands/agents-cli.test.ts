@@ -14,6 +14,8 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
+import { makeRealLiveLayer } from "../agents/journeys-test-helpers";
+import { hook } from "../agents/test-helpers";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -35,6 +37,7 @@ import {
   getMainTs,
   runMainCli,
   runMainCliWithStdin,
+  runMainProcess,
   runProcess,
 } from "./cli-test-helpers";
 
@@ -94,18 +97,20 @@ const killServer = Effect.fnUntraced(function* (page: string, url: string) {
   yield* untilAnswers(url, false);
 });
 
+/** What a Claude Code hook prints for the agent, run in this process. */
+const claudeHook = (
+  env: Record<string, string | undefined>,
+  session: string,
+  event: string,
+  payload: Readonly<Record<string, unknown>> = {},
+) =>
+  hook("claude-code", event, session, payload).pipe(
+    Effect.provide(Layer.fresh(makeRealLiveLayer(env))),
+  );
+
 /** What a prompt's hook prints for the agent. */
 const promptHook = (env: Record<string, string | undefined>, session: string) =>
-  runMainCliWithStdin(
-    ["hook", "--harness", "claude-code"],
-    JSON.stringify({ session_id: session, hook_event_name: "UserPromptSubmit" }),
-    { env },
-  ).pipe(
-    Effect.map(({ exitCode, stderr, stdout }) => {
-      assert.strictEqual(exitCode, 0, stderr);
-      return stdout;
-    }),
-  );
+  claudeHook(env, session, "UserPromptSubmit");
 
 const comment = (pageDir: string, text: string) =>
   withPageTransaction(pageDir, {}, (txn) =>
@@ -1553,12 +1558,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ),
       );
     const hook = (event: string, payload: Record<string, unknown> = {}) =>
-      runMainCliWithStdin(
-        ["hook", "--harness", "claude-code", "--if-claimed"],
-        JSON.stringify({ hook_event_name: event, session_id: session, ...payload }),
-        { env },
-      ).pipe(
-        Effect.map(({ stdout }) =>
+      claudeHook(env, session, event, payload).pipe(
+        Effect.map((stdout) =>
           stdout === ""
             ? ""
             : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
@@ -2363,7 +2364,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ];
 
         // The wait stands still while its page's server dies and loses the address.
-        const later = yield* Effect.forkChild(runMainCli(["wait", page], { env }));
+        const later = yield* Effect.forkChild(runMainProcess(["wait", page], { env }));
         yield* handedOver(page, later);
         const signal = (name: string, pattern: string) =>
           assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);

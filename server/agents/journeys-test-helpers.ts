@@ -20,7 +20,12 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { collectStreamText, runProcess } from "../commands/cli-test-helpers";
+import {
+  collectStreamText,
+  runMainCli,
+  runProcess,
+  servicesWithEnv,
+} from "../commands/cli-test-helpers";
 import { LiveLayer } from "../live-layer";
 import { cmdStop } from "../pages/hosting";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
@@ -149,35 +154,16 @@ export const makeJourneyEnv = Effect.fnUntraced(function* (
   return { dirs, env };
 });
 
-/** The platform, with every child starting from `env`, as from a real process's own. */
-const journeyServices = (env: EnvRecord) =>
-  Layer.effect(
-    ChildProcessSpawner.ChildProcessSpawner,
-    Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
-      ChildProcessSpawner.make((c) =>
-        real.spawn(
-          ChildProcess.isStandardCommand(c)
-            ? ChildProcess.make(c.command, c.args, {
-                ...c.options,
-                env: { ...env, ...c.options.env },
-                extendEnv: true,
-              })
-            : c,
-        ),
-      ),
-    ),
-  ).pipe(Layer.provideMerge(BunServices.layer));
-
 export const makeRealLiveLayer = (env: EnvRecord) =>
   LiveLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(journeyServices(env)),
+    Layer.provideMerge(servicesWithEnv(env)),
   );
 
 export const makeRealServingLayer = (env: EnvRecord) =>
   LiveServingLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(journeyServices(env)),
+    Layer.provideMerge(servicesWithEnv(env)),
   );
 
 export const buildLiveContext = (env: EnvRecord) =>
@@ -230,9 +216,16 @@ export const writeLayer = (pageDir: string, protocol = KERNEL_PROTOCOL) =>
 export const createJourneyPage = (pageDir: string, html = JOURNEY_PAGE_HTML) =>
   Path.Path.use((p) => initTestPage(p.dirname(pageDir), p.basename(pageDir), { html }));
 
-export const runLeaf = Effect.fnUntraced(function* (
+/** Run `leaf` in this process, from a clean environment (`runMainCli`). */
+export const runLeaf = (
   args: ReadonlyArray<string>,
-  options: { readonly env: EnvRecord; readonly stdin?: string },
+  options: { readonly env: EnvRecord },
+) => runMainCli(args, { env: { ...SCRUBBED_ENV, ...options.env } });
+
+/** Run a hook through `bin/leaf`, as a harness does. */
+export const runHook = Effect.fnUntraced(function* (
+  args: ReadonlyArray<string>,
+  options: { readonly env: EnvRecord; readonly stdin: string },
 ) {
   return yield* runScrubbed(yield* launcher(), args, options);
 });

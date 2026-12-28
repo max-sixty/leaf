@@ -94,12 +94,13 @@ import {
   errorOver,
   errorsAtom,
   Errors,
-  lineError,
+  stayingError,
 } from "../transport/errors.js";
 import { reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
   type FieldPress,
+  NOTICE_MS,
   Notifications,
   noticeReadingAtom,
 } from "../transport/notifications.js";
@@ -299,22 +300,37 @@ export function createField({
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown;
 }) {
+  // Whether the page's field can't show standing news or a staying error itself: a
+  // thread's reply, a search, the seated comment box, a draft or the user's caret stands
+  // in its place.
+  const fieldCovered = (get: AtomRead) =>
+    Boolean(
+      panelTop(get)?.thread ||
+      panelSearch(get) ||
+      panelRow(get).response ||
+      hasFieldDraft(get) ||
+      writesIn(get, PAGE_DRAFT),
+    );
+
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
   // error about the editor covers it instead, as at any box
   // (records/comment-field.js). A folded panel, or a view with no editor in the
-  // field, can say none. The editor is the one this paint stands in the field, whether
-  // or not it stands there yet: the paint that closes a thread's view reads before it
-  // moves the page's editor in, and read from the DOM, the error would go unsaid for
-  // that paint, and the icon's dot would be set and cleared in one task.
+  // field, can say none. While the page's field is covered, a staying error moves to
+  // `coveredError` (panel.ts, `peekProps`). The editor is
+  // the one this paint stands in the field, whether or not it stands there yet: the
+  // paint that closes a thread's view reads before it moves the page's editor in, and
+  // read from the DOM, the error would go unsaid for that paint, and the icon's dot
+  // would be set and cleared in one task.
   function sayable(get: AtomRead = readAtom) {
     if (panelRow(get).folded) return [];
     if (hasFieldDraft(get) || panelSearch(get) || standingDraft(get) === null)
       return [];
+    const covered = fieldCovered(get);
     return get(errorsAtom).filter(
       (error) =>
         !error.passed &&
-        !error.line &&
+        !(error.stays && covered) &&
         error.subject === null &&
         (error.draft === null || !shownIn(error.draft, get)),
     );
@@ -376,30 +392,28 @@ export function createField({
   // page, waits until the user has taken it.
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
-  // The same words while the page's field can't say them, for the panel to say elsewhere
-  // (panel-view.ts, `readyLine`): the user's caret or words are in the field, or a
-  // thread's reply, a search or the seated comment box stands in its place. Rejected:
-  // Open latest beside Send in the field's corner, which had to rewrap or cover the words
-  // being written as it came, and left them a third less width on a phone.
-  function covered(get: AtomRead) {
-    const taken =
-      panelTop(get)?.thread ||
-      panelSearch(get) ||
-      panelRow(get).response ||
-      hasFieldDraft(get) ||
-      writesIn(get, PAGE_DRAFT);
-    return taken ? pageWaits(get) : null;
-  }
-  // The error the panel says over its field (transport/errors.js, `lineError`).
-  function errorLine(get: AtomRead) {
-    const error = lineError(get);
-    return (
-      error && {
-        id: error.id,
-        words: error.message,
-        action: error.press?.stands(get) ? error.press.action : null,
-      }
-    );
+  // Delays a waiting revision's covered peek by `NOTICE_MS` (panel.ts, `peekProps`);
+  // once shown it stays across further revisions until the hold ends.
+  const readyCoveredAtom = Atom.make(
+    (get) => fieldCovered(get) && pageWaits(get) !== null,
+  );
+  const readyShownAtom = Atom.make((get): boolean => {
+    if (!get(readyCoveredAtom)) return false;
+    const timer = setTimeout(() => get.setSelf(true), NOTICE_MS);
+    get.addFinalizer(() => clearTimeout(timer));
+    return false;
+  });
+  const coveredReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
+  // A staying error whenever the empty field isn't already showing it (panel.ts,
+  // `peekProps`).
+  function coveredError(get: AtomRead) {
+    const error = stayingError(get);
+    if (!error || get(said)?.id === error.id) return null;
+    return {
+      id: error.id,
+      words: error.message,
+      action: error.press?.stands(get) ? error.press.action : null,
+    };
   }
   function standing(get: AtomRead) {
     return STANDING_PARTS.map(([, words]) => words(get)).filter(
@@ -562,7 +576,8 @@ export function createField({
       error: error && {
         message: error.message,
         press:
-          error.press?.stands(get) && pressKeys(error.press, get).length > 0
+          error.press?.stands(get) &&
+          (error.press.anywhere || pressKeys(error.press, get).length > 0)
             ? pressReading(error.press, get)
             : null,
       },
@@ -703,8 +718,6 @@ export function createField({
       // Whether the press at the field's end is the thread's Reopen, which the view
       // presses as the head line's (`PressedReopen`).
       reopens: isPress(now.end) && "reopens" in now.end,
-      ready: covered(get),
-      error: errorLine(get),
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
@@ -840,7 +853,9 @@ export function createField({
     // CodeMirror reads the words, whose update throws away a DOM change it hasn't read.
     let passing: number[] = [];
     const readPassing = () => {
-      passing = sayable().map((error) => error.id);
+      passing = sayable()
+        .filter((error) => !error.stays)
+        .map((error) => error.id);
     };
     const pass = () => {
       getService(Errors).passErrors(passing);
@@ -926,6 +941,8 @@ export function createField({
   }
   return {
     pageWaits,
+    coveredReady,
+    coveredError,
     reading,
     said,
     face,

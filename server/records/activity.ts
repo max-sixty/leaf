@@ -1219,28 +1219,6 @@ export const workLists = (
 // Thread browser helpers
 // ============================================================================
 
-export const unreadOpenThreads = <
-  T extends Readonly<{
-    readonly resolved?: unknown;
-    readonly unread: Readonly<Record<string, string>>;
-  }>,
->(
-  threads: ReadonlyArray<T>,
-): Array<T> =>
-  threads.filter((thread) => !thread.resolved && Object.keys(thread.unread).length > 0);
-
-export const threadCounts = (
-  threads: ReadonlyArray<
-    Readonly<{
-      readonly resolved?: unknown;
-      readonly unread: Readonly<Record<string, string>>;
-    }>
-  >,
-): { readonly open: number; readonly unread: number } => ({
-  open: threads.filter((thread) => !thread.resolved).length,
-  unread: unreadOpenThreads(threads).length,
-});
-
 export const progressEnds = (
   thread: FoldedThread,
   owedSince: number | null,

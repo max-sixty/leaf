@@ -12,6 +12,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import {
   FileLock,
@@ -35,7 +36,6 @@ import {
   isAnswer,
   threadNames,
   threadStructure,
-  turnMessage,
   withdrawnIds,
 } from "../records/threads";
 import {

@@ -754,6 +754,12 @@ const outOfUse = (node               )                => {
   return fix ? { ...node, attrs: Object.freeze({ ...node.attrs, ...fix }) } : node;
 };
 
+// A member of a failed widget's views as its failure view shows it. Nothing there steps
+// from one member to the next, so each stands open, without the mark (`data-lf-view`) by
+// which a package's styles drop a member's label or stack the members in one place.
+const outOfViews = (node            )             =>
+  typeof node === "string" || !node.view ? node : sealed({ ...node, view: undefined });
+
 // The words the user wrote in a widget and hasn't sent, which Leaf keeps in the widget's
 // drafts (`draft(id, verb, unit)`), outside the nodes a failure view replaces.
 const SeatDraftsFamily = UiAtom.family(
@@ -871,7 +877,11 @@ const SeatFailure = Html.component({
         .children(
           drawSource(
             h,
-            standInSource(standInSource(h.props.children, unloaded), outOfUse, seated),
+            standInSource(
+              standInSource(h.props.children, unloaded),
+              outOfUse,
+              seated,
+            ).map(outOfViews),
           ),
           failureView(h, root.source.tag, reason, {
             below: SeatDrafts(h, {

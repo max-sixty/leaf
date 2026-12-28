@@ -29,6 +29,7 @@ import {
   TALL_CARD,
   waitForLanded,
 } from "./deck-helpers.ts";
+import { askedAgain } from "../startup/helpers.ts";
 import { boxOf, expectKeyFaces, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -85,6 +86,25 @@ function deckOf(...names: readonly string[]): string {
       "</lf-deck><p>After the deck.</p>",
   );
 }
+
+test("a deck whose module could not load shows its cards one below another", async ({
+  page,
+  serve,
+}) => {
+  // Nothing steps through the cards, so each stands open in the page's flow beside the
+  // widget's failure notice.
+  const served = await serve(DECK_PAGE);
+  await page.route("**/widgets/lf-deck.js", (route) => route.abort());
+  await page.goto(askedAgain(served.url), { waitUntil: "load" });
+  await expect(page.locator("#deck")).toHaveAttribute("data-lf-failed", "");
+  let above = 0;
+  for (const name of ["store", "beta", "notes"]) {
+    const box = await boxOf(page.locator(`#${name}-ask`));
+    expect(box.y).toBeGreaterThanOrEqual(above);
+    above = box.y + box.height;
+  }
+  await consumeBrowserErrors(page, "lf-deck.js", "net::ERR_FAILED", "Failed to fetch");
+});
 
 test("a pass moves on by answers, keeps Later, and reviews every card", async ({
   page,

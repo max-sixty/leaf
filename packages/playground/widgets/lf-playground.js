@@ -1896,10 +1896,10 @@ export const Playground = Html.component({
           field.name in settings ? [{ ...field, value: settings[field.name]  }] : [],
         ),
       );
-      return Object.entries(properties)
-        .map(([name, value]) => `${name}: ${value}; `)
-        .join("")
-        .concat(node.attrs.style ?? "");
+      const own = Object.entries(properties).map(
+        ([name, value]) => `${name}: ${value}; `,
+      );
+      return own.join("") + (node.attrs.style ?? "") || undefined;
     };
     const drawPreset = (node               ) => {
       const query = node.attrs.value ?? "";

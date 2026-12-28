@@ -56,13 +56,12 @@ The reader compares drawings, so draw each option where they pick it. Where the 
 small enough to repeat, such as a button, a line of text, a table row or a small chart,
 put it in the option's own `<label>`, after its words. Leaf draws what stands there as if
 that option were picked, with the other settings as the reader has them, and does the same
-for what stands in a preset's button. Each drawing then has its name beside it, everything
-that can be picked is drawn once, and the list of choices is the whole comparison.
+for what stands in a preset's button. Each drawing then has its name beside it, and the
+list of choices is the whole comparison.
 
 For that, leave out `controls` and set the options out as rows or cards on a grid of your
-own, under Existing and Proposed, which stay in view. Draw only as much of the thing as the
-choices change, so that a setting's options can be seen together. A design that is one
-option away from the others needs no preset, since that option draws it.
+own, with Existing and Proposed in view beside or above them. Draw only as much of the
+thing as the choices change, so that a setting's options can be seen together.
 
 A drawing too big to repeat, such as a screen, stands once, after the form, and
 `controls` gives the choices a place beside it.

@@ -68,6 +68,7 @@ import {
   wheelTo,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
+import { nextControl } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1555,6 +1556,73 @@ test(
     await expect(inside).toBeFocused();
     await wheelAway(inside);
     await letsGo(inside);
+  },
+);
+
+test(
+  "space at a control scrolled out of a dialog's view scrolls the dialog on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, browserName }) => {
+    const list = (id: string, item: (i: number) => string) =>
+      `<h2>Pick some</h2><div id="${id}" style="height:200px;overflow:auto">` +
+      `${Array.from({ length: 40 }, (_, i) => item(i)).join("")}</div>`;
+    const html = leafPage(
+      "Long lists",
+      `<dialog id="modal">${list(
+        "inside",
+        (i) => `<label style="display:block"><input type="checkbox"> Pick ${i}</label>`,
+      )}</dialog><dialog id="buttons">${list(
+        "presses",
+        (i) =>
+          `<button style="display:block;height:40px" onclick="this.dataset.hit = ''">` +
+          `Press ${i}</button><p style="margin:0;height:20px">About ${i}</p>`,
+      )}</dialog>${list(
+        "pane",
+        (i) => `<label style="display:block"><input type="checkbox"> Page ${i}</label>`,
+      )}<p>Words after the pane.</p><div style="height:2400px"></div>`,
+    );
+    await openPage(page, (await serve(html)).url);
+    await resized(page, 1440, 900);
+    const scrolledIn = (box: ReturnType<Page["locator"]>) =>
+      box.evaluate((node) => node.scrollTop);
+    const wheelAway = async (box: ReturnType<Page["locator"]>) => {
+      await box.locator("input, button").first().focus();
+      await box.hover();
+      await page.mouse.wheel(0, 300);
+      await expect.poll(() => scrolledIn(box)).toBe(300);
+      await rendered(page);
+    };
+
+    await test.step("a pane of the page lets go to the page", async () => {
+      const pane = page.locator("#pane");
+      await wheelAway(pane);
+      await page.keyboard.press("Space");
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      await scrollSettled(page);
+      await expect(page.locator("body")).toBeFocused();
+      expect(await scrolledIn(pane)).toBe(300);
+      await page.evaluate(() => scrollTo(0, 0));
+    });
+
+    for (const [id, inside] of [
+      ["modal", "inside"],
+      ["buttons", "presses"],
+    ] as const)
+      await test.step(id, async () => {
+        const dialog = page.locator(`#${id}`);
+        const box = page.locator(`#${inside}`);
+        await dialog.evaluate((node) => (node as HTMLDialogElement).showModal());
+        await wheelAway(box);
+        await page.keyboard.press("Space");
+        await expect.poll(() => scrolledIn(box)).toBeGreaterThan(300);
+        await scrollSettled(page);
+        await expect(box.locator(":checked, [data-hit]")).toHaveCount(0);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+        await page.keyboard.press(nextControl(browserName));
+        await expect(box.locator("input:focus, button:focus")).toBeInViewport();
+        expect(await scrolledIn(box)).toBeGreaterThan(100);
+        await dialog.evaluate((node) => (node as HTMLDialogElement).close());
+      });
   },
 );
 

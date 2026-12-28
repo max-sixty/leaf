@@ -48,8 +48,11 @@ export function relativeReplays() {
   };
   for (const id of new Set([...before.keys(), ...now.keys()])) {
     if (before.get(id) === now.get(id)) continue;
-    let widget = document.getElementById(id);
+    const element = document.getElementById(id);
+    let widget = element;
     while (widget && !replayed.has(widget)) widget = widget.parentElement;
+    // Outside every widget, the page's own script changed it.
+    if (element && !widget) continue;
     note(widget ? at(widget) : `id=${id}`, id);
   }
   rendered.forEach((s, i) => {

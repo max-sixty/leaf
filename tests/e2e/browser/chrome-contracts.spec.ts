@@ -716,6 +716,9 @@ test("a page mode restyles only what the pointer is over", async ({ page, serve 
   moves["alt up"] = await maxRestyled(page, () => page.keyboard.up("Alt"));
   await expect(aimed).toHaveCount(0);
   moves["picker open"] = await maxRestyled(page, () => page.keyboard.press("s"));
+  moves["picker aim"] = await maxRestyled(page, () =>
+    page.mouse.move(box.x + 21, box.y + box.height / 2),
+  );
   await expect(aimed).toHaveId("section");
   moves["picker close"] = await maxRestyled(page, () => page.keyboard.press("Escape"));
   moves["design mode in"] = await maxRestyled(page, () => page.keyboard.press("l"));

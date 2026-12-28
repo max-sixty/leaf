@@ -21,8 +21,8 @@
  *   stays put, and the words above it move. A control a version draws anew is the same one
  *   by its name (control-name.js). What follows stands in once the control is gone,
  *   hidden or left, and where the control can't mark a place: where it rides a
- *   stuck box (dom/geometry.js, `stuckBox`) or a margin row Leaf anchors to words
- *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
+ *   stuck box (dom/geometry.js, `stuckBox`) or a margin row, which the margin seats by
+ *   its words only after they have moved, or holds the passage being read, as a section a
  *   fragment landed on does.
  * - While focus is on a surface floating over the page, as the comment box and a thread's
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
@@ -79,7 +79,9 @@ import {
   under,
   upFrom,
   closestAcross,
+  nativeLayerHolding,
 } from "../lib/shadow-tree.js";
+import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
@@ -126,7 +128,7 @@ import {
 import { scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
-import { scrollersOf } from "./scroll-containers.js";
+import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
 
 
@@ -214,6 +216,7 @@ const LANDMARK_CAP = 160;
 // Navigation as HTML and ARIA declare it, whose words name no reading place
 // (`capturePlace`).
 const NAVIGATION = "nav, [role='navigation']";
+const MARGIN_ROW = "[data-lf-margin-row]";
 
 // What the reader can see of a region, or with none given of the page: null where they
 // see none of it. A flowing region is read through the part of the window the page
@@ -485,12 +488,28 @@ export function sectionsInView() {
   ];
 }
 
-// Stay beside the control the user let go of while it is visible. Otherwise
-// resume where they read, so Tab after `g g` carries on from the top.
+// Where the user is once a box in the popover or modal dialog holding `from` has scrolled
+// it out of sight: the first thing to start in that box's view, so Tab goes on to a control
+// they see, but nothing Space or Enter would press. The box itself where it shows none.
+function shownInLayer(from         ) {
+  const layer = seenAtRest(from) ? null : nativeLayerHolding(from);
+  const box =
+    layer && [...scrollChainOf(from)].find((at) => under(at, layer) && seenAtRest(at));
+  const lands = (at         ) =>
+    at.getBoundingClientRect().top >= shownBox(box ).top &&
+    seenAtRest(at) &&
+    !closestAcross(at, `${DIRECT_PRESSES}, summary`) &&
+    !stuckBox(at, box);
+  return box && ([...box.querySelectorAll("*")].find(lands) ?? box);
+}
+
+// Stay beside the control the user let go of while it is visible, and in the layer they
+// opened while that shows. Otherwise resume where they read, so Tab after `g g` carries
+// on from the top.
 export function landingPlace(from                 = null) {
   if (from && from !== document.body && !inChrome(from)) {
     const region = readingRegionFor(from) ?? null;
-    const shown = readingBlock(region, blockAt(from) ?? from);
+    const shown = shownInLayer(from) ?? readingBlock(region, blockAt(from) ?? from);
     if (shown) return shown;
     // A widget holding no text block, such as an ask's options, is its own landing.
     if (!holdsWords(from) && seenAtRest(from)) return from;
@@ -698,6 +717,7 @@ export function capturePlace(region                       = null)               
     !stuckBox(currentLocation) &&
     (!about || seenAtRest(about)) &&
     [...scrollersOf(mark)].includes(box) &&
+    !closestAcross(currentLocation, MARGIN_ROW) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {

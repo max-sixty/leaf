@@ -109,10 +109,15 @@ function claimAndSend<T>(
   const words = activeDraftRecord(ctx);
   if (!words || !owns()) return null;
   const untouched = retainUserIntent({ source: document.documentElement });
-  const flight = send(words.attempt, words.payload);
-  if (!flight) return null;
-  startSending({ ctx, words, apart, back: () => untouched.handoff(back) });
-  return { words, flight };
+  // The words leave their box as their message or outcome is drawn, in one change, so
+  // nothing places either by a page showing both.
+  let flight: T | null | undefined = null;
+  Atom.batch(() => {
+    flight = send(words.attempt, words.payload);
+    if (flight)
+      startSending({ ctx, words, apart, back: () => untouched.handoff(back) });
+  });
+  return flight ? { words, flight: flight as T } : null;
 }
 
 // Both senders below draw their result in the document before the log has answered:

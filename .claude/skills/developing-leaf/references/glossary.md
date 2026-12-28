@@ -121,7 +121,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude for it” once the server is gone too |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |

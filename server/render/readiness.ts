@@ -254,9 +254,10 @@ const presentationStandingFn = (): Readonly<Record<string, unknown>> | null =>
     ?.lfPresentationStanding?.() ?? null;
 
 export const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
-  answering: "the page stopped answering",
+  answering:
+    "the page stopped answering, as when a script of its own never stops running",
   started: "the runtime never started",
-  upgraded: "the widget layer never finished upgrading",
+  upgraded: "the page's widgets and scripts never finished starting",
   state: "the runtime never applied the state the server held",
   presented: "the runtime never presented the page after applying its current state",
   arrived: "work the page deferred past presentation never landed",
@@ -465,7 +466,7 @@ const stalledOn = async (target: ProbeTarget, stage: string): Promise<string> =>
     const pending = standing["pending"];
     return Array.isArray(pending) && pending.length > 0
       ? `, and its presentation still waited on ${pending.join(", ")}`
-      : ", with its presentation complete";
+      : ", though its widgets are drawn, as when a script file it loads never arrives";
   }
   return "";
 };

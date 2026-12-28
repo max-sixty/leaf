@@ -31,12 +31,12 @@ vars:
     hours (oldest at the top, newest at the bottom — enough entries to overflow the
     fixed-height feed box so the reader lands at the latest event on arrival).
 assert:
-  - type: python
+  - type: javascript
     metric: package-lint
-    value: file://../dev/leaf_dev/package_lint_check.py
-  - type: python
+    value: file://../dev/ts/commands/_eval/graders/package-lint.ts
+  - type: javascript
     metric: widgets-draw
-    value: file://../dev/leaf_dev/draw_failures.py
-  - type: python
+    value: file://../dev/ts/commands/_eval/graders/draw-failures.ts
+  - type: javascript
     metric: feed-operates
-    value: file://../dev/leaf_dev/widget_live_feed.py
+    value: file://../dev/ts/commands/_eval/graders/widget-live-feed.ts

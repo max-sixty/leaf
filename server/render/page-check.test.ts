@@ -11,6 +11,8 @@ import { Effect, FileSystem, Path } from "effect";
 import { runMainCli, writeFiles } from "../commands/cli-test-helpers";
 import { WIDGET_FIXTURES } from "../source/journey-test-helpers";
 import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
+import { collectPageErrors } from "./console";
+import type { RenderFinding } from "./findings";
 
 interface PageCheckReport {
   readonly findings: ReadonlyArray<{
@@ -436,4 +438,34 @@ describe("`leaf page check` in a real browser", () => {
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+});
+
+describe("errors a page throws", () => {
+  it("keep their throw site in each document the page holds", async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const errors: Array<RenderFinding> = [];
+      collectPageErrors(page, errors);
+      await page.setContent('<iframe srcdoc="<p>Child</p>"></iframe>');
+      for (const [frame, thrower] of [
+        [page.mainFrame(), "readCamera"],
+        [page.frames()[1]!, "readChildCamera"],
+      ] as const) {
+        const thrown = page.waitForEvent("pageerror");
+        await frame.evaluate(
+          `setTimeout(function ${thrower}() { throw Error("camera failed"); }, 0)`,
+        );
+        await thrown;
+      }
+      const texts = errors.map(({ values }) => String(values?.["text"]));
+      assert.lengthOf(texts, 2);
+      for (const text of texts) assert.include(text, "camera failed");
+      assert.include(texts[0]!, "readCamera");
+      assert.include(texts[1]!, "readChildCamera");
+    } finally {
+      await browser.close();
+    }
+  });
 });

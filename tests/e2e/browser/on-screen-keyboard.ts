@@ -6,6 +6,7 @@
 export const OVERLAID_KEYBOARD = `(() => {
   const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
   const pan = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "offsetTop").get;
+  const page = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "pageTop").get;
   const wide = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "width").get;
   let covered = 0;
   let moved = 0;
@@ -18,6 +19,9 @@ export const OVERLAID_KEYBOARD = `(() => {
   });
   Object.defineProperty(VisualViewport.prototype, "offsetTop", {
     get() { return pan.call(this) + moved; },
+  });
+  Object.defineProperty(VisualViewport.prototype, "pageTop", {
+    get() { return page.call(this) + moved; },
   });
   window.__cover = (height, panned = 0) => {
     covered = height;

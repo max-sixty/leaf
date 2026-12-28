@@ -1538,7 +1538,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.strictEqual(made.exitCode, 0, made.stderr);
       const claimed = yield* runMainCli(["page", "claim", page], { env });
       assert.strictEqual(claimed.exitCode, 1, claimed.stdout);
-      assert.include(claimed.stdout, "no longer has a live session");
+      assert.include(claimed.stdout, "this session has ended, since its process");
       const listed = yield* runMainCli(["page", "list"], { env });
       assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -2309,7 +2309,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
       assert.deepStrictEqual(
         [refused.exitCode, refused.error],
-        [1, `no active revision; write ${pageDir}/index.html first`],
+        [
+          1,
+          `${pageDir} has no live revision yet: its index.html is missing or has an error, ` +
+            `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
+        ],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

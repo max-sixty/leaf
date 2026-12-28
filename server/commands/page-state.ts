@@ -1148,7 +1148,8 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 
   if (target === undefined && (after !== undefined || limit !== undefined)) {
     return yield* new RefusedError({
-      reason: "--after and --limit page a thread; name one as ID",
+      reason:
+        "--after and --limit choose among one thread's messages, so also give the id of a message in it",
     });
   }
   if (target !== undefined && includeFinished) {
@@ -1219,7 +1220,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
         if (subject.kind === "widget") {
           if (after !== undefined || limit !== undefined) {
             return yield* new RefusedError({
-              reason: `${formatQuoted(target)} is a widget; --after and --limit page a thread`,
+              reason: `${formatQuoted(target)} is a widget; --after and --limit choose among a thread's messages`,
             });
           }
           const projected = projectWidgetPage(ctx, subject.id, enclosing);

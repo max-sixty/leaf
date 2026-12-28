@@ -360,7 +360,8 @@ const ADMISSION_TEMPLATES = {
   },
   "summary-endpoints": {
     keeps: GUARANTEES.admits,
-    say: () => "summary endpoints must name spoken messages in one thread",
+    say: (_at, v) =>
+      `--from ${formatQuoted(String(v["from"]))} and --through ${formatQuoted(String(v["through"]))} must each name a message of the same thread, and none the user deleted`,
   },
   "summary-order": {
     keeps: GUARANTEES.admits,
@@ -406,7 +407,7 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       v["settle"] !== undefined && v["settle"] !== null
         ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["settle"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
-        : `${formatQuoted(String(v["item"]))} is a user update, whose task its answer ends; the reply that takes it in settles it, as its \`answer\` under \`activity.answers\` in \`leaf page state <page>\` says where it owes one. Or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
+        : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
   "unowed-update": {
     keeps: GUARANTEES.names,
@@ -888,7 +889,7 @@ const CHECK_TEMPLATES = {
   ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
-      `data source unreadable: ${v.error}`,
+      `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,
   ),
   "relocated-anchor": defineTemplate(
     (_at, v: { readonly thread: string; readonly element: string | null }) =>

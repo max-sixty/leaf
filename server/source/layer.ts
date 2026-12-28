@@ -868,7 +868,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
               return yield* new RefusedError({
                 reason:
                   `unknown package '${value}'; \`leaf package list\` prints the names ` +
-                  `this machine can select, or use './${value}' for a project-relative package path`,
+                  `this machine can select, or write './${value}' for a package directory here`,
               });
             }
             return named === defaultPackageDir ? null : named;
@@ -876,9 +876,8 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
           if (pathService.isAbsolute(value)) {
             return yield* new RefusedError({
               reason:
-                `package '${value}' is absolute; use a bundled name, ` +
-                "explicit project-relative path, or ~ path so the page " +
-                "does not publish a machine path",
+                `package '${value}' is absolute; write it relative to this directory (./dir or ` +
+                "../dir) or to home (~/dir), so the page does not publish a machine path",
             });
           }
           const expanded = expandHome(value, pathService);
@@ -887,7 +886,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
             : pathService.resolve(baseDir, expanded);
           if ((yield* lstatIfExists(target)) === undefined) {
             return yield* new RefusedError({
-              reason: `package '${value}' is not a directory`,
+              reason: `package '${value}' is not a directory: nothing is at ${target}`,
             });
           }
           return target;

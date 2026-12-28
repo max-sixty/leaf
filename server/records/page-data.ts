@@ -234,7 +234,7 @@ const requirePublishableSource = Effect.fnUntraced(function* (
 > {
   if (!DATA_SOURCE_RE.test(source)) {
     return yield* new RefusedError({
-      reason: `invalid source name ${formatQuoted(source)}`,
+      reason: `invalid source name ${formatQuoted(source)}: a name is a lowercase letter, then lowercase letters, digits or -`,
     });
   }
   const bound = yield* boundPaths(pageDir);
@@ -319,7 +319,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
         }
         const suffix = choices.length > 0 ? `; ${choices.join(" or ")}` : "";
         return yield* new RefusedError({
-          reason: `source ${formatQuoted(source)} is not bound by the saved source, a revision, or a thread widget${suffix}`,
+          reason: `source ${formatQuoted(source)} is named by no element of index.html, a revision or a thread${suffix}`,
         });
       }
 

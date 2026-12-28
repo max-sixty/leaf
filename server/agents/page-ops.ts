@@ -215,14 +215,14 @@ export const agentFindings = {
     makeStructuredFinding(
       "not-owned",
       "advice",
-      `stopped watching ${pages.join(", ")}: this session no longer owns ${pages.length === 1 ? "it" : "them"}`,
+      `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`leaf page claim ${pages.length === 1 ? pages[0] : "<page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
       { pages },
     ),
   heldForSession: (page: string, holder: string): StructuredFinding =>
     makeStructuredFinding(
       "held-for-a-session",
       "advice",
-      `stopped watching ${page}: ${holder} holds it, and this Leaf acts for no session; \`leaf page claim ${page}\` in an agent session takes it over`,
+      `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`leaf page claim ${page}\` in one takes it over`,
       { page, holder },
     ),
   nothingToWatch: (page: string | null): StructuredFinding =>

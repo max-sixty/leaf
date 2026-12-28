@@ -1719,9 +1719,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           if (!allowed) {
             return yield* new DeliveryRefusedError({
               reason:
-                `delivery no longer owns its page: ${txn.pageDir}; another session ` +
-                `or Leaf version holds it, and \`leaf page claim ${txn.pageDir}\` in ` +
-                "an agent session takes it over",
+                `this session doesn't hold ${txn.pageDir}, so this delivery isn't its to ` +
+                `take; \`leaf page claim ${txn.pageDir}\` in an agent session takes the page`,
             });
           }
           const refusal = yield* withFsPathLock(writeRefusal(txn.pageDir)).pipe(

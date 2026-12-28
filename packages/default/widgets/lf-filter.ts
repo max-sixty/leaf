@@ -101,7 +101,6 @@ type Criteria = typeof Criteria.Type;
 const searchMarks = searchFieldMarks("lf-filter-search", {
   name: "search",
   label: "Find",
-  placeholder: "Find…",
 });
 
 const empty: Criteria = { query: "", fields: {}, ranges: {}, state: "all" };

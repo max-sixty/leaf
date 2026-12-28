@@ -791,6 +791,22 @@ test("an export without scripts holds every file its navigator opened", async ({
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
 });
 
+test("an export without scripts rings nothing the page put the user on", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck",
+      '<h1>Deck</h1><lf-deck id="deck" autofocus><lf-group id="a" label="First?"><h2>First?</h2></lf-group>' +
+        '<lf-group id="b" label="Second?"><h2>Second?</h2></lf-group></lf-deck>',
+    ),
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "deck.html");
+  await expect(page.locator("#deck")).toHaveCSS("outline-style", "none");
+});
+
 test("an export without scripts opens views and shuts folds inside each other", async ({
   browser,
   isolatedSession: session,

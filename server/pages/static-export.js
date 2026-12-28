@@ -126,6 +126,7 @@
   const IDLE = "lf-icon, [data-lf-views] > [data-lf-offer]";
   async function refold() {
     for (const [fold, open] of folds) fold.open = open;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // The page takes the file's layout here, so what measures itself, such as a chart or a
     // contents map, settles in it before `document` reads the page. A page that started
     // after reporting an error keeps `data-lf-startup-error`, which without the mark would
@@ -334,7 +335,8 @@
         for (const name of element.getAttributeNames())
           if (
             (name.startsWith("on") && name in element) ||
-            name === "aria-keyshortcuts"
+            name === "aria-keyshortcuts" ||
+            name === "autofocus"
           )
             element.removeAttribute(name);
         if (

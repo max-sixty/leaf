@@ -912,8 +912,8 @@ const ACTIONS_IN_FORCE: readonly [
     { answered: { "ab-feeder": "Keep" }, changed: ["ab-feeder"], left: {} },
     { answered: true },
   ],
-  ["ab-fleet", "park", { parked: { elsewhere: "parked at its last revision" } }, {}],
-  ["ab-inbox", "snooze", { snoozed: { elsewhere: "Which baffle first?" } }, {}],
+  ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }, {}],
+  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }, {}],
   [
     "ab-fleet",
     "launch",

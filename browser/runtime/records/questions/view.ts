@@ -193,9 +193,10 @@ export function createQuestionArrival({
     return null;
   }
 
-  // A version that drops the unnamed control someone held in a question puts them back on
-  // the question, by its id. They land on its opening: on one of its controls, their next
-  // press could choose what they weren't on. Chrome keeps its own focus.
+  // A version that drops the control someone held in a question, with no other of its name
+  // (readings/control-name.js), puts them back on the question, by its id. They land on its
+  // opening: on one of its controls, their next press could choose what they weren't on.
+  // Chrome keeps its own focus.
   function captureCurrentLocation() {
     const held = focused(readAtom);
     return inChrome(held)

@@ -196,42 +196,6 @@ const codemirrorAdaptations = (fullViewport = false) => [
             }
             cur = cur.assignedSlot || cur.parentNode;`,
       ],
-      // CodeMirror 6.44.3 reads the line break after a line's DOM only when
-      // `isEmptyToEnd` finds content after it, and that check looks no further than the
-      // line's own siblings, so the last line inside a `BlockWrapper` counts as the
-      // document's last. Letters typed at the end of a list item then join it to the
-      // next line. Look on from each parent up to the content element. Without the
-      // check, as in 6.44.2, the document's last line is read with a break after it: on
-      // an iPhone, where the browser deletes before the editor does, Delete on a new
-      // empty line then takes the letter before it.
-      // 6.44.4 looks on as this does, in `isAtDocEnd`, but never past a block widget:
-      // where one stands below the line, a typed letter throws `Invalid array length`
-      // and is lost. Keep an edit here until a release steps past it.
-      [
-        `    for (let cur = node.nextSibling; cur && node != end; cur = cur.nextSibling) {
-        let tile = Tile.get(node);`,
-        `    const following = (at) => {
-        while (!at.nextSibling) {
-            at = at.parentNode;
-            if (!at || (Tile.get(at) && !Tile.get(at).parent)) return null;
-        }
-        return at.nextSibling;
-    };
-    for (let cur = following(node); cur; cur = following(cur)) {
-        let tile = Tile.get(cur);`,
-      ],
-      // On Android, CodeMirror 6.44.3 leaves the drawn caret alone for a second once the
-      // user drags one end of a selection, which it tells by a selection read from the
-      // page that shares an end with its own. Its own caret read back passes for one, as
-      // when a box takes focus back: a letter typed in that second leaves the drawn caret
-      // before it, the editor then reads the caret there as the user's, and the letters
-      // after it go in ahead of it. Only a selection that differs from the editor's is a
-      // drag. 6.44.4 asks the same, but can loop for ever reading a change from the page,
-      // which 6.44.5 mends.
-      [
-        "!domChange.domChanged && domChange.newSel &&",
-        "!domChange.domChanged && domChange.newSel &&\n            !domChange.newSel.main.eq(startState.selection.main) &&",
-      ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
       // lines, where the cursor and selection stand, a gutter's height, the width of
@@ -854,14 +818,15 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents and, since
-  // `default` precedes every selected package, the diff package's prose diff. A
-  // runtime bundle `$public-modules` doesn't name is no package's to import.
+  // The array comparisons of the default package: jsdiff's for its text documents and,
+  // since `default` precedes every selected package, the diff package's prose diff, and
+  // node-diff3's three-way one for its drafts. A runtime bundle `$public-modules`
+  // doesn't name is no package's to import.
   "array-diff": () => ({
     out: `${packageVendor("default")}/array-diff.esm.js`,
     entryPoints: [input("entries/array-diff/entry.mjs")],
     banner: {
-      js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
+      js: `/*! jsdiff ${version("diff")} — BSD-3-Clause; node-diff3 ${version("node-diff3")} — MIT — licenses: array-diff.LICENSES.txt */`,
     },
   }),
 

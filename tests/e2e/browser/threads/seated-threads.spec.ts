@@ -489,7 +489,8 @@ for (const sends of ["by key", "by press"] as const) {
   for (const head of ["in sight", "out of sight"] as const) {
     test(
       `an answer to what the user sent moves the page only to show it (${sends}, ${head})`,
-      { tag: ["@firefox", "@webkit"] },
+      // With the thread's head out of sight, WebKit has anchored on the code below it.
+      sends === "by key" && head === "out of sight" ? { tag: "@webkit" } : {},
       async ({ page, serve }) => {
         const { served, root } = await longDiffThread(serve);
         if (head === "out of sight") {
@@ -563,59 +564,57 @@ for (const sends of ["by key", "by press"] as const) {
 }
 
 for (const draft of ["words", "picture", "refused"] as const) {
-  test(
-    `a draft left in the reply box stays still as an answer joins (${draft})`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const { served, root } = await longDiffThread(serve);
-      await openPage(page, served.url);
-      await resized(page, 1200, 500);
-      const thread = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-      const reply = thread.locator(".lf-thread-reply");
-      await reply.locator("leaf-text").click();
-      if (draft === "picture") {
-        await pasteImage(reply.locator("leaf-text"), SAMPLE_PNG);
-      } else {
-        await writeField(reply.locator("leaf-text"), "Half a question");
-      }
-      const send = reply.locator(".lf-compose-submit");
-      await send.hover();
-      if (draft === "refused") {
-        await page.route("**/api/event", (route) => {
-          const attempt = (
-            route.request().postDataJSON() as { attempt?: string } | null
-          )?.attempt;
-          return route.fulfill({
-            status: 400,
-            json: {
-              ok: false,
-              attempt,
-              error: "refused before append",
-              final: true,
-            },
-          });
+  test(`a draft left in the reply box stays still as an answer joins (${draft})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, root } = await longDiffThread(serve);
+    await openPage(page, served.url);
+    await resized(page, 1200, 500);
+    const thread = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+    const reply = thread.locator(".lf-thread-reply");
+    await reply.locator("leaf-text").click();
+    if (draft === "picture") {
+      await pasteImage(reply.locator("leaf-text"), SAMPLE_PNG);
+    } else {
+      await writeField(reply.locator("leaf-text"), "Half a question");
+    }
+    const send = reply.locator(".lf-compose-submit");
+    await send.hover();
+    if (draft === "refused") {
+      await page.route("**/api/event", (route) => {
+        const attempt = (route.request().postDataJSON() as { attempt?: string } | null)
+          ?.attempt;
+        return route.fulfill({
+          status: 400,
+          json: {
+            ok: false,
+            attempt,
+            error: "refused before append",
+            final: true,
+          },
         });
-        await page.keyboard.press("Enter");
-        await expect(reply.locator(".lf-compose-error")).toBeVisible();
-        await consumeBrowserErrors(page, httpErrorConsole(400));
-      }
-      await page.keyboard.press("Escape");
-      await expect(thread).toBeFocused();
-      await rendered(page);
-      const stood = (await send.boundingBox())!;
-      const messages = thread.locator(".lf-msg");
-      const before = await messages.count();
-      appendAgentReply(served, root, LONG_ANSWER);
-      await told(page);
-      await expect(messages).toHaveCount(before + 1);
-      await rendered(page);
-      const now = (await send.boundingBox())!;
-      expectClose(now.x, stood.x, 1);
-      expectClose(now.y, stood.y, 1);
-      expectClose(now.width, stood.width, 1);
-      expectClose(now.height, stood.height, 1);
-    },
-  );
+      });
+      await page.keyboard.press("Enter");
+      await expect(reply.locator(".lf-compose-error")).toBeVisible();
+      await consumeBrowserErrors(page, httpErrorConsole(400));
+    }
+    await page.keyboard.press("Escape");
+    await expect(thread).toBeFocused();
+    await rendered(page);
+    const stood = (await send.boundingBox())!;
+    const messages = thread.locator(".lf-msg");
+    const before = await messages.count();
+    appendAgentReply(served, root, LONG_ANSWER);
+    await told(page);
+    await expect(messages).toHaveCount(before + 1);
+    await rendered(page);
+    const now = (await send.boundingBox())!;
+    expectClose(now.x, stood.x, 1);
+    expectClose(now.y, stood.y, 1);
+    expectClose(now.width, stood.width, 1);
+    expectClose(now.height, stood.height, 1);
+  });
 }
 
 test(

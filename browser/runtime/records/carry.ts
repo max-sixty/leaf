@@ -4,12 +4,8 @@
  * matches those identities in the arriving document and skips nodes the patch retained,
  * which keep their state, except a select: it holds its choice in its options, which
  * the patch may rebuild, so a retained select takes its choice back.
- * Generated controls, and an author's whose value a widget keeps, may name a stable
- * `data-lf-carry` key inside their nearest named owner, which must itself match authored markup by id and tag. Another named
- * wrapper establishes a different scope, never skipped. A control in the shadow root
- * its widget draws into has the widget as its owner (`partOwner`), as one in the
- * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. Other unnamed elements and changed tags carry nothing.
+ * Unnamed elements and changed tags carry nothing. The user stays on the control they are
+ * on, with their caret, by its name (`keepFocusAcross`, readings/control-name.js).
  *
  * The words in each editor the user wrote in, a field that takes typing or a box the
  * page made editable (dom/focus-targets.js, `typesText`), cross a reload beside its
@@ -25,15 +21,13 @@
  * and defaultValue do not provide a consistent baseline for these controls.
  * A popover or dialog the browser holds open in its top layer opens again, a dialog
  * as the modal it was (`layer`), as where the user opened one before Leaf's root drew
- * the page. Nonzero inner scroll offsets, focus, and the focused control's caret also
- * cross,
- * except a reading region body's vertical offset: where that scrolls to is the region
- * continuity's, which lands it on a passage rather than on a pixel offset the revision
- * has moved. Continuity keeps no sideways place, so a region's sideways offset crosses
- * here like any other box's. A box in skipped content (a tab not chosen, a closed
- * disclosure) carries no offset at all: reading one would make the browser style and
- * lay out all of that content first (`skipped`, lib/shadow-tree.js), a pass per hidden panel
- * on every revision.
+ * the page. Nonzero inner scroll offsets also cross, except a reading region body's
+ * vertical offset: where that scrolls to is the region continuity's, which lands it on a
+ * passage rather than on a pixel offset the revision has moved. Continuity keeps no
+ * sideways place, so a region's sideways offset crosses here like any other box's. A box
+ * in skipped content (a tab not chosen, a closed disclosure) carries no offset at all:
+ * reading one would make the browser style and lay out all of that content first
+ * (`skipped`, lib/shadow-tree.js), a pass per hidden panel on every revision.
  * Restoring this state creates no event and leaves draft values unsent, but for the
  * second time a reload does it, once the page's scripts have run. Each control the user
  * had changed then sends the `input` and `change` it would for them, before the next is
@@ -48,19 +42,15 @@
  * (`installArrival`).
  *
  * Focus is named by identity a reload keeps (`focusKey`), which history's record of an
- * entry uses too (history.js): a page element by the id and tag above, or by its
- * owner's and its `data-lf-carry` key; or a part of a drawn thread by the thread's id,
- * its reply or a message by the message it draws, or the drawing itself; with the
- * caret. Inside a message, as on the page, a name comes first: an element by its id,
- * and a generated control by its owner's id and its key. An element nothing names is
- * named by its place among the elements like it (dom/focus-targets.js, `likeSelector`) in the
- * nearest holder something names, light tree then shadow root, as an option's mark in
- * the option, or else in the message or the page. That place names it only where the
- * holder is drawn from the same words: a message, whose words are the log's, or the page
- * in the revision the key was read in. A revision's handoff of page elements takes no
- * such place, since it names nothing the arriving revision must hold; a move of the
- * open thread from one reader to another takes a thread key whole
- * (features/thread-routes.js, `carry`).
+ * entry uses too (history.js): a page element by its name (readings/control-name.js); or a
+ * part of a drawn thread by the thread's id, its reply or a message by the message it draws,
+ * or the drawing itself; with the caret. Inside a message, as on the page, a name comes
+ * first. An element nothing names is named by its place among the elements like it
+ * (dom/focus-targets.js, `likeSelector`) in the nearest holder something names, light tree
+ * then shadow root, or else in the message or the page. That place names it only where the
+ * holder is drawn from the same words: a message, whose words are the log's, or the page in
+ * the revision the key was read in. A move of the open thread from one reader to another
+ * takes a thread key whole (features/thread-routes.js, `carry`).
  *
  * A control the margin draws for a page element is named by its row's key
  * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one
@@ -75,8 +65,8 @@
  * closed group of options holds doesn't show, so its user lands there too.
  */
 import { setScroll } from "../dom/arrivals.js";
-import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { focusDestination } from "../dom/focus.js";
+import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { getService } from "../base/document-context.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
@@ -96,6 +86,8 @@ import { closeNativeLayer, showNativeLayer } from "../dom/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
+import { controlName, namedUnder, sameControl } from "../readings/control-name.js";
+import type { ControlName } from "../readings/control-name.js";
 import { runtime } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -103,11 +95,6 @@ import type { Caret } from "../base/held-place.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { Event } from "../../types/domain.js";
 import type { SemanticRoot } from "../state/semantic-application.js";
-
-// The named element a generated control's key is unique within: the nearest above it,
-// out through the shadow root a widget draws into, where the page's own tree holds only
-// the host.
-const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 
 // What the user changed in this document, and the fields that have held a secret.
 const userInputs = () => getService(UserInputs);
@@ -160,21 +147,16 @@ export function putControlState(node: Element, state: ControlState) {
     node.value = state.value;
 }
 
-// A key names a page element by `id` and `name`, its tag, with `part` and `partName`
-// for a generated control's `data-lf-carry` key and tag; or a part of a thread by
+// A key names a page element by its name (`ControlName`); or a part of a thread by
 // `thread`, the thread's id, and `on`: its reply, a message (`message`), or its
 // drawing; or a margin control by `margin`, its row's key, and `entry` and `owner`,
 // its entry's key and owner. `at` is an unnamed element's place in its holder,
 // and `revision` the page's as the key was read, which a place in the page needs (the
 // header).
-export type FocusKey = {
+export type FocusKey = Partial<ControlName> & {
   margin?: string;
   entry?: string;
   owner?: string;
-  id?: string;
-  name?: string;
-  part?: string;
-  partName?: string;
   thread?: string;
   on?: "thread" | "message" | "reply";
   message?: string;
@@ -189,19 +171,16 @@ const placesIn = (root: Element, like: string): Element[] => [
   ...(root.shadowRoot?.querySelectorAll(like) ?? []),
 ];
 
-// How `active` is named inside `holder`, a message or the page, names first: a generated
-// control by its named owner's id and its `data-lf-carry` key and tag; the element
-// focus is on by its id; else its place among the elements like it in the nearest
+// How `active` is named inside `holder`, a message or the page: by its name
+// (`controlName`), else its place among the elements like it in the nearest
 // element with an id inside the holder, its shadow tree included, or the holder.
 export function nameIn(holder: Element, active: Element): FocusKey {
   const page = holder === pageDocument();
   const inside = (node: Element | null | undefined): node is Element =>
     Boolean(node && node !== holder && renderedUnder(node, holder)) &&
     (!page || inPage(node as Element));
-  const part = active.getAttribute("data-lf-carry");
-  const owner = part === null ? null : partOwner(active);
-  if (part !== null && inside(owner))
-    return { id: owner.id, name: owner.localName, part, partName: active.localName };
+  const key = controlName(active, inside);
+  if (key) return key;
   const found = closestAcross(active, ADDRESSABLE);
   const named = inside(found) ? found : null;
   const root = named ?? holder;
@@ -209,8 +188,6 @@ export function nameIn(holder: Element, active: Element): FocusKey {
     (named?.shadowRoot && hostIn(active, named.shadowRoot)) ||
     hostIn(active, root.getRootNode()) ||
     active;
-  if (named && standIn === named)
-    return { id: builtIn(named, "id"), name: named.localName };
   const like = likeSelector(standIn);
   // A place names no field of the page a key would type into, since a page's own script
   // may have put another field there.
@@ -303,7 +280,7 @@ export function focusedBy(
   const page = pageDocument();
   const owner = key.id ? elementById(key.id, page) : page;
   if (!owner || (key.name && owner.localName !== key.name)) return null;
-  if (key.part !== undefined) return keyedFocus(owner, key);
+  if (key.part !== undefined) return namedUnder(owner, key);
   if (!key.at) return owner === page ? null : owner;
   if (key.revision !== runtime.currentRevision) return null;
   return placesIn(owner, key.at[0])[key.at[1]] ?? null;
@@ -316,7 +293,7 @@ export function focusedBy(
 export function namedIn(holder: Element, key: FocusKey): Element | null {
   const owner = key.id ? holder.querySelector(`[id="${CSS.escape(key.id)}"]`) : holder;
   if (!owner || (key.name && owner.localName !== key.name)) return holder;
-  if (key.part !== undefined) return keyedFocus(owner, key);
+  if (key.part !== undefined) return namedUnder(owner, key);
   return (key.at && placesIn(owner, key.at[0])[key.at[1]]) || owner;
 }
 
@@ -333,22 +310,6 @@ export function focusByKey(
   return target;
 }
 
-// The element a page key names under `owner`, the element with its id: the owner, or
-// the generated control of its key and tag whose nearest named owner it is, in the
-// owner's own tree or in its shadow root.
-function keyedFocus(
-  owner: Element,
-  { part, partName }: { part?: string; partName?: string },
-) {
-  if (part === undefined) return owner;
-  const keyed = `[data-lf-carry="${CSS.escape(part)}"]`;
-  return (
-    [owner, owner.shadowRoot]
-      .flatMap((tree) => [...(tree?.querySelectorAll(keyed) ?? [])])
-      .find((node) => node.localName === partName && partOwner(node) === owner) ?? null
-  );
-}
-
 // What says which field a control is: its `name` in the widget that records it, whose
 // `tag` says how; or for any other control, its own id. One with neither is known by the
 // words and the label it alone has (`editorSaying`).
@@ -363,12 +324,8 @@ export type CarryRecord = {
   widget?: string;
   field?: string;
   layer?: "modal" | "popover";
-  focus?: boolean;
-  part?: string;
-  partName?: string;
   scrollTop?: number;
   scrollLeft?: number;
-  caret?: Caret;
 };
 
 type Verb = NonNullable<WidgetDeclaration["verbs"]>[string];
@@ -397,12 +354,8 @@ const sameField = (one: FieldIdentity, other: FieldIdentity) =>
   one.widget === other.widget && one.field === other.field;
 
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
-// so an in-place install can skip restoration on the nodes it kept. Only a key naming
-// an element by its id or its owner's key carries focus here (the header).
+// so an in-place install can skip restoration on the nodes it kept.
 export function captureCarry(root: ParentNode, authored: ParentNode) {
-  // The focused control in whichever tree holds it, a widget's shadow root included.
-  const key = focusKey(focused(readAtom));
-  const focus = key?.id && !key.at && !key.thread ? key : null;
   const records = [];
   const held = new Map();
   const regionBodies = new Set(readingRegions().map(({ body }) => body));
@@ -412,8 +365,6 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     const wrote = authored.querySelector(`#${CSS.escape(id)}`);
     if (wrote?.localName !== node.localName) continue;
     const record: CarryRecord = { id, name: node.localName };
-    if (focus?.id === id && focus.name === node.localName)
-      Object.assign(record, focus, { focus: true });
     const who = identity(node);
     const state = who.widget && formOf(node) ? null : controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
@@ -431,6 +382,18 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   }
   return { records, held };
 }
+
+/** Keeps the user on the control they are on, with their caret, through a draw that makes
+ *  it anew (readings/control-name.js, `sameControl`): call the answer once it has drawn.
+ *  One the draw kept, or that no name finds, it leaves alone. */
+export const keepFocusAcross = () => {
+  const held = holdCurrentLocation();
+  const control = sameControl(held?.node ?? null);
+  return () => {
+    const now = control();
+    if (now !== held?.node) void held?.restore(now);
+  };
+};
 
 // The words an editor holds as the user reads them: a field's value, or a box's words,
 // line by line, whether or not it is drawn now, as in a disclosure the user has closed.
@@ -586,17 +549,15 @@ const tellPage = (node: Element) => {
     node.dispatchEvent(new Event(type, { bubbles: true }));
 };
 
-// Restore authored values, disclosures, focus and caret in the replacement turn, so
-// typing continues while renderers settle. Generated controls become visible after
-// upgrade: their focus joins scroll in the returned post-layout correction, which
-// runs while the install still owns navigation, on the element standing for each
-// record by then: a widget or a page script may have drawn it anew in between.
+// Restore authored values and disclosures in the replacement turn. Scroll joins the
+// returned post-layout correction, which runs while the install still owns navigation,
+// on the element standing for each record by then: a widget or a page script may have
+// drawn it anew in between.
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(
   records: readonly (CarryRecord | TypedWords)[] | null | undefined,
   held: ReadonlyMap<string, Element> = new Map(),
-  handoffFocus: (move: () => void) => unknown = (move) => move(),
   tell = false,
 ) {
   const standing = (record: CarryRecord) => {
@@ -637,24 +598,6 @@ export function restoreCarry(
       putControlState(node, state);
       tellPage(node);
     }
-  // Values and disclosures are owed even when a connected widget took focus during
-  // replacement. Only focus yields to that newer owner; its handoff keeps the same
-  // input generation and adopts the synchronous transfer when still permitted.
-  const restoreFocus = (parts: boolean) =>
-    handoffFocus(() => {
-      for (const record of positions) {
-        if (!record.focus || (record.part !== undefined) !== parts) continue;
-        const arrived = standing(record);
-        const target = arrived && keyedFocus(arrived, record);
-        if (target)
-          focusDestination(
-            target,
-            "return",
-            record.caret ? { caret: record.caret } : {},
-          );
-      }
-    });
-  restoreFocus(false);
   return () => {
     for (const record of positions) {
       const arrived = standing(record);
@@ -664,9 +607,5 @@ export function restoreCarry(
         left: record.scrollLeft || arrived.scrollLeft,
       });
     }
-    // Initial generated controls have boxes but stay hidden until upgrade
-    // (base.css). Their focus joins the post-layout correction; authored fields
-    // already took focus above so typing can continue while presentation is held.
-    restoreFocus(true);
   };
 }

@@ -471,8 +471,9 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
 
   // A complete code acts at once, retiring the miss notice, with no terminator or timeout.
   map.session.type("s");
-  assert.equal(readAtom(noticeReadingAtom).visible, false);
   assert.deepEqual(map.taken, ["four"]);
+  await afterTask();
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 test("painting an empty hint map keeps an active miss notice alive", async (t) => {

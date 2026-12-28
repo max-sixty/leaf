@@ -164,7 +164,7 @@ function advance(
 export type Reach =
   | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
-/** The state the server serves (`server/serving/state.schema.json`), whose type the
+/** The state the server serves (`server/serving/served-state.ts`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
  * (server/serving/served-page.ts, `buildServedReading`), so every answer this runtime

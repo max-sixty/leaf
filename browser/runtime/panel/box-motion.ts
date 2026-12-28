@@ -34,7 +34,7 @@
    acts below. */
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import { isPanelAnchored } from "./icon.js";
+import { panelAnchoredAtom } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
@@ -304,7 +304,9 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     const closed = closedRowRect(!panelTop() || leaving());
     if (closed) return closed;
     const rect = card.getBoundingClientRect();
-    const { left, width } = isPanelAnchored() ? rect : restBox.getBoundingClientRect();
+    const { left, width } = read(panelAnchoredAtom)
+      ? rect
+      : restBox.getBoundingClientRect();
     const target = heightMotion.targetHeight();
     if (target === null) return new DOMRect(left, rect.top, width, rect.height);
     const { height } = elementBorderFrame(card);
@@ -324,7 +326,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
     // resting heights at the destination width.
     clearBoxMotion();
-    const anchored = isPanelAnchored();
+    const anchored = read(panelAnchoredAtom);
     if (anchored && kind === "fold") {
       heightMotion.cancel();
       announceReach();
@@ -493,7 +495,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   length.observe(field);
   // Whether CSS Anchor Positioning flipped the open anchored panel below its seat.
   const flips = () =>
-    isPanelAnchored() &&
+    read(panelAnchoredAtom) &&
     !panelRow().folded &&
     getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);

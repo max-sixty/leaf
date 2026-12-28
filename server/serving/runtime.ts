@@ -34,7 +34,10 @@ import {
   LAYER_FILE,
   orLayerUnavailable,
   type PackageSnapshot,
+  packagesBase,
   packageStamp,
+  type PayloadProvenance,
+  payloadProvenance,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -346,15 +349,16 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
 const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageCopies")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
-    canonicalPageDir: string,
+    canonicalPageDir: string | null,
   ): Effect.fn.Return<
     ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
     const pathService = yield* Path.Path;
-    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     const out = new Map<string, ReadonlyMap<string, Uint8Array>>();
+    if (canonicalPageDir === null) return out;
+    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     for (const pkg of packages) {
       const canonicalPkg = yield* canonicalPath(pkg.root);
       if (!isWithinDir(canonicalPkg, copiesDir)) continue;
@@ -398,7 +402,7 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
 );
 
 class LayerKey extends Data.Class<{
-  readonly pageDir: string;
+  readonly pageDir: string | null;
   readonly pkgStamp: string;
   readonly packages: string;
 }> {}
@@ -415,6 +419,8 @@ class PendingArtifact extends Context.Service<PendingArtifact, RevisionArtifact>
 
 export interface ServingRuntimeService {
   readonly identity: string;
+  /** Where this copy of Leaf came from, read once: a checkout asks Git three times. */
+  readonly producer: Effect.Effect<PayloadProvenance>;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
   readonly executing: (
@@ -616,7 +622,7 @@ export class ServingRuntime extends Context.Service<
               const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
               const packages = yield* readLayerPackages(
                 { packages: packageNames },
-                key.pageDir,
+                key.pageDir ?? "",
               );
               const { files } = yield* checkLayer(packages, []).pipe(
                 orLayerUnavailable,
@@ -640,7 +646,7 @@ export class ServingRuntime extends Context.Service<
         pkgStamp: string,
       ) {
         const key = new LayerKey({
-          pageDir,
+          pageDir: packagesBase(packages, pageDir),
           pkgStamp,
           packages: JSON.stringify(packages),
         });
@@ -790,6 +796,11 @@ export class ServingRuntime extends Context.Service<
 
       return {
         identity: runtimeIdentity,
+        producer: yield* Effect.cached(
+          provideFs(payloadProvenance({ root: rootDir })).pipe(
+            Effect.orElseSucceed(() => ({})),
+          ),
+        ),
         source,
         probes,
         resources: selectResources,

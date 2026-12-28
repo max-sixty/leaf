@@ -20,16 +20,12 @@ import type * as Focus from "../../in_page/focus.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Reader from "../../in_page/reader.ts";
 import type * as RenderCheck from "../../in_page/render_check.ts";
+import type * as RenderedWords from "../../in_page/rendered_words.ts";
 import type * as Rest from "../../in_page/rest.ts";
 import type * as RestoreCases from "../../in_page/restore_cases.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
-import {
-  asFinding,
-  type ProbeFinding,
-  startNearWorkProbe,
-  waitUntilReadyProbe,
-  worded,
-} from "../browser/check/helpers.ts";
+import type * as WidgetAudit from "../../in_page/widget_audit.ts";
+import { startNearWorkProbe, waitUntilReadyProbe } from "../browser/check/helpers.ts";
 import { openDevtools } from "../harness/actions.ts";
 import { inPage } from "../harness/in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
@@ -53,6 +49,7 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readerInPage = inPage<typeof Reader>("tests/in_page/reader.js");
 const renderCheckInPage = inPage<typeof RenderCheck>("tests/in_page/render_check.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const restInPage = inPage<typeof Rest>("tests/in_page/rest.js");
 const restoreCasesInPage = inPage<typeof RestoreCases>(
   "tests/in_page/restore_cases.js",
@@ -60,6 +57,7 @@ const restoreCasesInPage = inPage<typeof RestoreCases>(
 const threadReadingInPage = inPage<typeof ThreadReading>(
   "tests/in_page/thread_reading.js",
 );
+const widgetAudit = inPage<typeof WidgetAudit>("tests/in_page/widget_audit.js");
 
 const RENDER_VIEWPORT = { width: 1280, height: 720 };
 const WINDOW_ERRORS_SOURCE = path.join(
@@ -358,8 +356,11 @@ async function scrollWrites(
     await rendered(page);
   }
   const end = await scroller.evaluate((el) => el.scrollTop);
-  expect(end, "the scroll did not go where its steps lead").toBe(
+  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
+  // in the fifth decimal.
+  expect(end, "the scroll did not go where its steps lead").toBeCloseTo(
     start + steps.reduce((a, b) => a + b, 0),
+    2,
   );
   return page.evaluate(() => {
     const win = window as Window & { lfWrites?: WriteRecord[] | null };
@@ -496,7 +497,10 @@ export async function surfaceFindings(
   };
 
   const settledState = async (reading: readonly string[]) => {
-    const stable = [...reading];
+    // Any trip can be the one that shows a thread whole, which reads it.
+    const stable = reading.map((line) =>
+      line.replace(/(?:, | · )\d+ unread threads?/, ""),
+    );
     const liveLines = splitLines(
       await page.locator(".lf-live").ariaSnapshot({ boxes: true }),
     );
@@ -611,16 +615,19 @@ export async function resizeFindings(
   return [];
 }
 
-/** Narrowing an untouched page keeps its initial reading place in the window. */
+/** Narrowing an untouched page keeps its initial reading place in the window. The page
+ *  is wide again afterwards. */
 export async function untouchedResizeFindings(page: Page): Promise<string[]> {
   expect(page.viewportSize()?.width).toBe(RESIZE_PATH[0]);
   await rendered(page);
   if (!(await renderCheckInPage.call("notePlace", page))) return [];
   await resized(page, RESIZE_PATH.at(-1)!, 900);
   await rendered(page);
-  if (await renderCheckInPage.call("placeShown", page)) return [];
+  const shown = await renderCheckInPage.call("placeShown", page);
   const said = await renderCheckInPage.call("placeWords", page);
   const scrolled = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+  await resized(page, RESIZE_PATH[0], 900);
+  if (shown) return [];
   return [
     `opened at ${RESIZE_PATH[0]}px and scrolled by no one, narrowed to ` +
       `${RESIZE_PATH.at(-1)}px: the page scrolled to ${scrolled}px, away from its ` +
@@ -787,9 +794,7 @@ async function forEachLeafFrame(
 /** Commands in widgets declaring context keys that draw no key for them. */
 export function unshownKeyFindings(page: Page, sourcePath: string): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
-    const missing = await evaluateProbe<
-      Array<{ readonly tag: string; readonly id: string; readonly command: string }>
-    >(frame, "unshownContextKeys", tags);
+    const missing = await widgetAudit.call("unshownContextKeys", frame, tags);
     return missing.map(
       (c) =>
         `<${c.tag} id=${JSON.stringify(c.id)}> ${c.command} declares context keys and ` +
@@ -804,14 +809,7 @@ export function heldScrollerFindings(
   sourcePath: string,
 ): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
-    const held = await evaluateProbe<
-      Array<{
-        readonly tag: string;
-        readonly id: string;
-        readonly at: string;
-        readonly height: number;
-      }>
-    >(frame, "heldScrollers", tags);
+    const held = await widgetAudit.call("heldScrollers", frame, tags);
     return held.map(
       (b) =>
         `<${b.tag} id=${JSON.stringify(b.id)}> ${b.at} holds ${b.height}px and ` +
@@ -835,10 +833,10 @@ async function forEachScheme(
 export async function unreadSyntax(page: Page): Promise<string[]> {
   const findings: string[] = [];
   await forEachScheme(page, async (scheme) => {
-    const raw = await evaluateProbe<ProbeFinding[]>(page, "unreadSyntax");
-    const formatted = await worded(raw.map(asFinding));
-    for (const finding of formatted) {
-      findings.push(`[${scheme}] ${finding.text}`);
+    for (const { style, ratio } of await renderedWords.call("unreadSyntax", page)) {
+      findings.push(
+        `[${scheme}] code styled ${JSON.stringify(style)} reads at ${ratio}:1 against its block`,
+      );
     }
   });
   return findings;

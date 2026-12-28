@@ -46,5 +46,10 @@
       }
     ]
   },
-  "include": ["../browser/types/*.ts", "ts/**/*.ts", "ts/dom-compat.d.ts"]
+  "include": [
+    "../browser/types/*.ts",
+    "ts/**/*.ts",
+    "ts/dom-compat.d.ts",
+    "../evals/control-legibility/*.ts"
+  ]
 }

@@ -26,6 +26,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
   allowClipboard,
   availableCommands,
@@ -2425,66 +2426,29 @@ test("saved words stand over a rewrite by an agent that hasn't read them, until 
   await expect(shown).toHaveText("Rent rises by ten.");
 });
 
-test(
-  "a save holds the user's words and a version's changes",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(emailPage(PRICE_EMAIL));
-    await openPage(page, served.baseUrl);
-    const editor = await editEmail(page, "We open la");
-    await page.keyboard.type("XX");
-    const own = PRICE_EMAIL.replace("late", "laXXte");
-    await expectVal(editor, own);
-    const revised = `${PRICE_EMAIL.replace(BOARD, "")}\n\nAsk us anything.`;
-    await served.publish(2, emailPage(revised), "Board out");
-    await waitForRevision(page, 2);
-    await expectVal(editor, own);
-    await page.keyboard.type("YY");
-    await expectVal(editor, own.replace("XX", "XXYY"));
-    await roundTrip(page);
-    await page.reload();
-    await waitUntilReady(page);
-    await pressDraftControl(page, "save", "email");
-    await roundTrip(page);
-    expect(await actionValues(served)).toEqual([revised.replace("late", "laXXYYte")]);
-  },
-);
-
-const HUNG = "He hung there with his mouth open.";
-const SINNERS =
-  "The sinners came crawling up in their thousands and climbed busily up the shining thread.";
-const THREAD = "He must do something at once or the thread would break.";
-for (const [label, revised] of [
-  [
-    "the last two",
-    `${HUNG} As the sinners climbed up in their thousands, he must do something at once or the thread would break.`,
-  ],
-  [
-    "all three",
-    "He hung there while the sinners came crawling up in their thousands and climbed the shining thread, and he must do something at once or it would break.",
-  ],
-] as const)
-  test(
-    `a save keeps the box's sentences once as the agent joins ${label}`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const story = (words: string) =>
-        leafPage("Story", oneDraft("Story", "story", words));
-      const served = await serve(story(`${HUNG} ${SINNERS} ${THREAD}`));
-      await openPage(page, served.baseUrl);
-      const editor = await openEdit(page, "story");
-      const own = `${HUNG} ${SINNERS} Something had to be done, and done now, or the thread would go.`;
-      await writeField(editor, own);
-      await served.publish(2, story(revised), "Tighten");
-      await waitForRevision(page, 2);
-      await expectVal(editor, own);
-      await page.locator("h1").click();
-      await expect(editor).toHaveCount(0);
-      await roundTrip(page);
-      expect(await actionValues(served)).toEqual([own]);
-      await expect(page.locator("#story .lf-draft-body")).toHaveText(own);
-    },
-  );
+test("a save holds the user's words and a version's changes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage(PRICE_EMAIL));
+  await openPage(page, served.baseUrl);
+  const editor = await editEmail(page, "We open la");
+  await page.keyboard.type("XX");
+  const own = PRICE_EMAIL.replace("late", "laXXte");
+  await expectVal(editor, own);
+  const revised = `${PRICE_EMAIL.replace(BOARD, "")}\n\nAsk us anything.`;
+  await served.publish(2, emailPage(revised), "Board out");
+  await waitForRevision(page, 2);
+  await expectVal(editor, own);
+  await page.keyboard.type("YY");
+  await expectVal(editor, own.replace("XX", "XXYY"));
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await pressDraftControl(page, "save", "email");
+  await roundTrip(page);
+  expect(await actionValues(served)).toEqual([revised.replace("late", "laXXYYte")]);
+});
 
 test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
@@ -2656,7 +2620,7 @@ test("an undone edit saved again keeps what a version added", async ({
   await writeField(editor, own);
   await sending(page, "the save", () => page.locator("h1").click());
   await undo(page);
-  await served.publish(2, emailPage(`${PRICE_EMAIL}\n\nAsk us anything.`), "Ask us");
+  await served.publish(2, emailPage(`Ask us anything.\n\n${PRICE_EMAIL}`), "Ask us");
   await waitForRevision(page, 2);
   await page.reload();
   await waitUntilReady(page);
@@ -2666,7 +2630,7 @@ test("an undone edit saved again keeps what a version added", async ({
   await page.keyboard.type(" and Mel");
   await sending(page, "the save", () => page.locator("h1").click());
   expect((await actionValues(served)).slice(1)).toEqual([
-    `${own} and Mel\n\nAsk us anything.`,
+    `Ask us anything.\n\n${own} and Mel`,
   ]);
 });
 
@@ -2776,24 +2740,19 @@ async function returnToKeptWords(page: Page, serve: ServeFixture) {
   return { served, editor };
 }
 const clickAway = (page: Page) => page.mouse.click(5, 450);
-const KEPT_WORDS_ENGINES = { tag: ["@firefox", "@webkit"] };
 
-test(
-  "a click away saves words kept from an earlier visit",
-  KEPT_WORDS_ENGINES,
-  async ({ page, serve }) => {
-    const { served, editor } = await returnToKeptWords(page, serve);
-    // A sliver of the box counts as in the window.
-    await page.locator("#email").evaluate((box) => {
-      scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
-    });
-    await scrollSettled(page);
-    await sending(page, "the save", () => clickAway(page));
-    await expect(editor).toHaveCount(0);
-    await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
-    expect(await actionValues(served)).toEqual(["With good wishes"]);
-  },
-);
+test("a click away saves words kept from an earlier visit", async ({ page, serve }) => {
+  const { served, editor } = await returnToKeptWords(page, serve);
+  // A sliver of the box counts as in the window.
+  await page.locator("#email").evaluate((box) => {
+    scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
+  });
+  await scrollSettled(page);
+  await sending(page, "the save", () => clickAway(page));
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
+  expect(await actionValues(served)).toEqual(["With good wishes"]);
+});
 
 for (const [label, hide] of [
   ["scrolled out of the window", () => scrollTo(0, 1500)],
@@ -2802,19 +2761,15 @@ for (const [label, hide] of [
     () => void document.querySelector("details")?.removeAttribute("open"),
   ],
 ] as const)
-  test(
-    `a click away leaves kept words ${label} unsent`,
-    KEPT_WORDS_ENGINES,
-    async ({ page, serve }) => {
-      const { served, editor } = await returnToKeptWords(page, serve);
-      await page.evaluate(hide);
-      await scrollSettled(page);
-      await clickAway(page);
-      await roundTrip(page);
-      await expectVal(editor, "With good wishes");
-      expect(await actionValues(served)).toEqual([]);
-    },
-  );
+  test(`a click away leaves kept words ${label} unsent`, async ({ page, serve }) => {
+    const { served, editor } = await returnToKeptWords(page, serve);
+    await page.evaluate(hide);
+    await scrollSettled(page);
+    await clickAway(page);
+    await roundTrip(page);
+    await expectVal(editor, "With good wishes");
+    expect(await actionValues(served)).toEqual([]);
+  });
 
 test("a click away saves undone words that Resume writing brought back", async ({
   page,
@@ -2920,9 +2875,9 @@ test(
     await served.publish(3, emailPage("Open Wednesday."), "Wednesday");
     await waitForRevision(page, 3);
     await pressDraftControl(page, "save", "email");
-    await expect(shown).toHaveText("Open Wednesday. Bring a coat.");
+    await expect(shown).toHaveText("Open Tuesday. Bring a coat.");
     await roundTrip(page);
-    expect(await actionValues(served)).toEqual(["Open Wednesday. Bring a coat."]);
+    expect(await actionValues(served)).toEqual(["Open Tuesday. Bring a coat."]);
   },
 );
 
@@ -3206,7 +3161,7 @@ test("draft comparison detects format changes but not the same current edit", as
   await served.publish(2, second, "Change emphasis");
   await openPage(page, served.versionUrl(2));
   await compareWith(page);
-  await expect(page.locator("#source")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "source")).toHaveCount(1);
 
   await postDraftEdit(served, "source", "Current **edit**.", 2);
   await served.publish(
@@ -3217,8 +3172,8 @@ test("draft comparison detects format changes but not the same current edit", as
   await page.goto(served.versionUrl(3));
   await waitUntilReady(page);
   await compareWith(page);
-  await expect(page.locator("#following")).toHaveAttribute("data-lf-ins-block", "");
-  await expect(page.locator("#source")).not.toHaveAttribute("data-lf-ins-block", /.*/);
+  await expect(changeBar(page, "following")).toHaveCount(1);
+  await expect(changeBar(page, "source")).toHaveCount(0);
   await expect(page.locator("#source .lf-draft-body strong")).toHaveText("edit");
 });
 

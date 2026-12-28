@@ -8,6 +8,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   openPage,
@@ -208,7 +209,7 @@ diff --git a/config.txt b/config.txt
   );
   await waitForRevision(page, 2);
   await compareWith(page, 1);
-  await expect(page.locator("[data-lf-ins-block]")).toHaveText([/xxx/, /yyy/]);
+  await expect(changeBars(page)).toHaveCount(2);
   const card = page.locator("#lf-change-card");
   const changes = page.locator('.lf-margin-marker[data-lf-kinds~="change"]');
   await expect(changes).toHaveCount(2);

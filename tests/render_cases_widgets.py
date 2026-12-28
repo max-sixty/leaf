@@ -177,40 +177,6 @@ def chart_markup(chart_id: str, body: str) -> str:
     return f'<lf-chart id="{chart_id}"><pre>\n{html.escape(body, quote=False)}\n</pre></lf-chart>'
 
 
-# Widgets that declare each width beside one that declares none, so what the assertions
-# turn on is the declaration and not the tag: the board takes all the room, the diff the
-# capped width from the prose's edge, and the code block keeps the column.
-WIDE_AND_NARROW_PAGE = leaf_page(
-    "room",
-    """
-<h1 id="t">Release</h1>
-<p id="prose">The board is as wide as its columns are; this sentence is not.</p>
-<lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong> Wire the south feeder.</lf-card>
-  </lf-column>
-  <lf-column id="col-doing" label="Doing">
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column>
-  <lf-column id="col-review" label="Review"></lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-<lf-diff id="wide-patch"><pre>
-diff --git a/feeders/mount.py b/feeders/mount.py
---- a/feeders/mount.py
-+++ b/feeders/mount.py
-@@ -1,2 +1,2 @@
- def bracket():
--    return "plastic"
-+    return "steel"
-</pre></lf-diff>
-<lf-code id="patch"><pre><code class="language-python">
-def bracket():
-    return "steel"
-</code></pre></lf-code>
-""",
-)
-
 # A patch with the two things the shipped review has and a one-hunk fixture cannot: more
 # than one hunk in a file, and a line far longer than the box it renders in. Every hunk is
 # the same six lines — one leading context, the change, three trailing — so the `@@` counts
@@ -270,14 +236,4 @@ LONG_LINE_DIFF_PAGE = leaf_page(
     + _filler("lead", 30)
     + '<lf-diff id="patch" source="review-patch"></lf-diff>'
     + _filler("tail", 30),
-)
-
-
-# A page hanging apparatus of its own in the margin, level with a wide widget. The theme
-# has no rule for a project's own furniture and cannot — this is the case the two claims
-# in it are declarations of, seen from the side where nobody has declared anything.
-OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
-    '<main class="layout-column">',
-    "<main class=\"layout-column\">\n<div id='own-rail' style='position: absolute; left: 100%;"
-    " margin-left: 22px; top: 0; width: 160px; height: 600px'>Mine.</div>",
 )

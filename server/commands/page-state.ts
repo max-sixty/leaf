@@ -39,6 +39,8 @@ import {
   withActivatedPage,
 } from "../records/activation";
 import {
+  ActivityCounts,
+  ActivityDetailSource,
   type ServedWorkflow,
   type WorkLists,
   type WorkState,
@@ -312,17 +314,10 @@ const ActivitySummarySchema = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   intervention: Schema.NullOr(Schema.Literals(["terminal", "nudge", "reclaim"])),
   detail: Schema.String,
-  detail_source: Schema.NullOr(
-    Schema.Struct({ event_id: Schema.String, item: Schema.String }),
-  ),
+  detail_source: ActivityDetailSource,
   observed: Schema.String,
   observed_kind: Schema.NullOr(Schema.String),
-  counts: Schema.Struct({
-    running: Schema.Int,
-    waiting: Schema.Int,
-    stalled: Schema.Int,
-    undelivered: Schema.Int,
-  }),
+  counts: ActivityCounts,
   ts: Schema.NullOr(Schema.String),
   next_transition_at: Schema.NullOr(Schema.String),
   answers: Schema.Array(OwedAnswerSchema).annotateKey({

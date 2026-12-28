@@ -9,6 +9,7 @@ import {
 import { Schema } from "/vendor/effect-ui.js";
 
 
+/** The signature each decision was snoozed at, or null once unsnoozed. */
 
 
 export const InboxDecision = Schema.Struct({
@@ -92,20 +93,6 @@ export function snoozeSignature(decision               )         {
 
 export function isSnoozed(decision               , snoozed            )          {
   return snoozed[decision.key] === snoozeSignature(decision);
-}
-
-export function toggleSnoozed(
-  snoozed            ,
-  decision               ,
-)                                                              {
-  const copy                         = { ...snoozed };
-  const sig = snoozeSignature(decision);
-  if (copy[decision.key] === sig) {
-    delete copy[decision.key];
-    return { next: copy, nowSnoozed: false };
-  }
-  copy[decision.key] = sig;
-  return { next: copy, nowSnoozed: true };
 }
 
 /** Partition live decisions into open and snoozed lists, applying the filter query. */

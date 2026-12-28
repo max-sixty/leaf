@@ -824,7 +824,9 @@ leaf page init --package reading --package signoff PAGE</code></pre>
             <h3 id="sharing">Sharing</h3>
             <p id="package-share">
               Share the package’s directory, for example as a Git repository. Whoever
-              gets it runs <code>leaf package install DIR</code> on their copy.
+              gets it runs <code>leaf package install DIR</code> on their copy. That
+              trusts you with their pages, since a package’s scripts have their access
+              to Leaf.
             </p>
             <p id="author-instructions">
               In <code>instructions/author.md</code>, say when to use the package,

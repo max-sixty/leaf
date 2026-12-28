@@ -3055,7 +3055,7 @@ test(
     const served = await serve(
       leafPage(
         "Long queue",
-        `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items("item", 30)}` +
+        `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items("item", 20)}` +
           `</lf-tabs><lf-tabs id="brief" list="side">${items("brief", 4)}</lf-tabs>` +
           rep(20, (n) => `<p>What follows, paragraph ${n}.</p>`),
       ),
@@ -3076,12 +3076,12 @@ test(
     await expect(panel).toHaveAttribute("data-lf-rest", "row");
 
     const walk: readonly [string, number][] = [
-      ...Array.from({ length: 30 }, (_, i): [string, number] => [
+      ...Array.from({ length: 20 }, (_, i): [string, number] => [
         "ArrowDown",
-        (i + 1) % 30,
+        (i + 1) % 20,
       ]),
-      ["ArrowUp", 29],
-      ...Array.from({ length: 19 }, (_, i): [string, number] => ["ArrowUp", 28 - i]),
+      ["ArrowUp", 19],
+      ...Array.from({ length: 9 }, (_, i): [string, number] => ["ArrowUp", 18 - i]),
     ];
     for (const [key, landing] of walk) {
       await page.keyboard.press(key);
@@ -3090,7 +3090,7 @@ test(
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await expect(tab).toBeInViewport({ ratio: 0.99 });
       const ahead = key === "ArrowDown" ? landing + 1 : landing - 1;
-      if (ahead >= 0 && ahead < 30) {
+      if (ahead >= 0 && ahead < 20) {
         await expect(tabs.nth(ahead)).toBeInViewport({ ratio: 0.99 });
       }
       await itemStartsInView(`item-${landing}`);

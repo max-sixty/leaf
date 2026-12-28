@@ -34,8 +34,10 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../projection/helpers.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
+import { swipe } from "./touch.ts";
 
 const controlsPressAway = inPage<typeof ControlsPressAway>(
   "tests/in_page/controls_press_away.js",
@@ -49,30 +51,6 @@ async function tap(page: Page, at: readonly [number, number]): Promise<void> {
   try {
     await dispatchTouch(cdp, "touchStart", [at]);
     await dispatchTouch(cdp, "touchEnd", []);
-  } finally {
-    await cdp.detach();
-  }
-}
-
-async function swipe(
-  page: Page,
-  start: readonly [number, number],
-  end: readonly [number, number],
-): Promise<void> {
-  // By the times its touches carry, the finger rests a second before lifting so the
-  // page stops where the finger left it however fast the runner sends the events.
-  const cdp = await openDevtools(page);
-  const began = Date.now() / 1000;
-  try {
-    await dispatchTouch(cdp, "touchStart", [start], began);
-    for (let step = 1; step <= 8; step += 1) {
-      const at: readonly [number, number] = [
-        start[0] + ((end[0] - start[0]) * step) / 8,
-        start[1] + ((end[1] - start[1]) * step) / 8,
-      ];
-      await dispatchTouch(cdp, "touchMove", [at], began + step / 50);
-    }
-    await dispatchTouch(cdp, "touchEnd", [], began + 1.2);
   } finally {
     await cdp.detach();
   }
@@ -225,32 +203,7 @@ const MORE = pageWidgets(
     },
   },
   {
-    "lf-more.js": `
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-export default defineWidget("lf-more", Html.component({
-  name: "More",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.button.attrs({ type: "button", popovertarget: "more-menu" }).children("More"),
-        h.div
-          .attrs({
-            id: "more-menu",
-            popover: "auto",
-            style: "inset: auto auto 10px 10px; margin: 0",
-          })
-          .children("A widget's words"),
-      ),
-    ),
-}));
-`,
+    "lf-more.js": widgetFixture("popover-menu"),
   },
 );
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };

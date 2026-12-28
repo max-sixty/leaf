@@ -174,9 +174,16 @@ test("Escape takes what stands over the user, then their own scopes, then what i
   const hint = { ...around("hint", [row("hide", ["Escape"])]), stands: "over" };
   const closes = (/** @type {any} */ location, /** @type {any[]} */ scopes) =>
     read(location, scopes).closes?.command ?? null;
+  const preview = { ...around("preview", [row("away", ["Escape"])]), stands: "over" };
   const inReply = at([null, "reply", "panel"], TYPING);
   assert.equal(closes(inReply, [panel, reply, hint]), "hide");
   assert.equal(closes(inReply, [panel, reply]), "leave");
+  // A preview, which opens by itself, waits for the user to leave the field.
+  assert.equal(closes(inReply, [panel, reply, preview]), "leave");
+  assert.equal(
+    closes(at([null, "reply", "panel"], BUTTON), [panel, reply, preview]),
+    "away",
+  );
   // An unavailable step is passed, and one waiting for its input holds the rest.
   /** @param {string} does */
   const unready = (does) => around("reply", [row("leave", ["Escape"], { does })]);

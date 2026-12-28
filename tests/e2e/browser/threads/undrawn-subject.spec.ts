@@ -13,7 +13,11 @@ import {
 } from "../../harness/waits.ts";
 import { COMMENT_FIELD, lastComment } from "../aim/helpers.ts";
 import { commentIds, threadHead } from "../anchors/helpers.ts";
-import { DATA_PROJECTION_FILES, DATA_PROJECTION_HTML } from "../startup/helpers.ts";
+import {
+  DATA_PROJECTION_FILES,
+  DATA_PROJECTION_HTML,
+  widgetFixture,
+} from "../startup/helpers.ts";
 import { marginCard, markerFor, serveMonthItems } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -63,39 +67,15 @@ for (const tag of ["lf-month-items", "lf-month-items-named"])
     });
   });
 
-// Rows named by their labels alone, with no `datumLabel` to name one that has gone.
-const LABELLED_ROWS = `
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { datumMarks, defineWidget, drawRoot, InputReading, widgetProps } from "/runtime/effect-widget.js";
-const Rows = Html.component({
-  name: "Rows",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.children(
-        (h.props.value?.value ?? []).map(({ key, value }) =>
-          h.p
-            .key(key)
-            .attrs(datumMarks(key, null, { label: "Service " + key, identity: key }))
-            .children(value),
-        ),
-      ),
-    ),
-});
-export default defineWidget("lf-feed", Rows);
-`;
-
 test("a passage across two rows keeps its whole name once its last row has gone", async ({
   page,
   serve,
 }) => {
   const served = await serve(DATA_PROJECTION_HTML, {
-    files: { ...DATA_PROJECTION_FILES, "page/widgets/lf-feed.js": LABELLED_ROWS },
+    files: {
+      ...DATA_PROJECTION_FILES,
+      "page/widgets/lf-feed.js": widgetFixture("labelled-rows.js"),
+    },
   });
   const api = { key: "api", value: "Ready since Monday" };
   await served.setData("deployments", [

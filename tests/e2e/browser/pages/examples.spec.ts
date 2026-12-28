@@ -78,7 +78,7 @@ function sourcePane(page: Page) {
 const pageScroll = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
 
-test("the sort film's step numbers hold their space and its narration renders markup", async ({
+test("the sort film's stage and step numbers hold their space and its narration renders markup", async ({
   page,
   serve,
 }) => {
@@ -94,12 +94,20 @@ test("the sort film's step numbers hold their space and its narration renders ma
       await page.locator("#sort-film").evaluate((film) => {
         const moment = film.querySelector(".sort-moment")!.getBoundingClientRect();
         const tail = film.querySelector(".sort-moment-tail")!.getBoundingClientRect();
-        return [moment.width, tail.left - moment.left] as const;
+        const stage = film.querySelector(".sort-stage")!.getBoundingClientRect();
+        const bar = film.querySelector(".sort-bar")!.getBoundingClientRect();
+        return [
+          moment.width,
+          tail.left - moment.left,
+          stage.height,
+          moment.top - stage.top,
+          bar.top - stage.top,
+        ];
       }),
     );
   }
-  for (const reading of [0, 1] as const) {
-    const values = places.map((place) => place[reading]);
+  for (const reading of places[0]!.keys()) {
+    const values = places.map((place) => place[reading]!);
     expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.1);
   }
 

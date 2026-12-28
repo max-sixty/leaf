@@ -49,10 +49,10 @@ import {
 } from "./html";
 import {
   type ComposedPage,
-  HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
   orLayerUnavailable,
+  packagesBase,
   packageStamp,
   readLayerPackages,
 } from "./layer";
@@ -1227,9 +1227,7 @@ export class RevisionCache extends Context.Service<
           pageDir,
         );
         const key = new VocabularyKey({
-          pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
-            ? null
-            : pageDir,
+          pageDir: packagesBase(artifact.packages, pageDir),
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
           declarations,

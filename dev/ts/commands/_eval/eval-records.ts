@@ -16,12 +16,13 @@
  * responses own their own model, so neither is inferred from the author.
  *
  * This is a reading of the existing records, not a second persisted schema: the interfaces
- * name only the fields a reader here or a judge uses.
+ * name only the fields a reader here, a judge or the report uses.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Predicate } from "effect";
+import type { TraceSummary } from "../../lib/harnesses/traces.ts";
 import type { Handover } from "./eval-pages.ts";
 import type { JudgedWidths } from "./pane-readings.ts";
 
@@ -32,7 +33,15 @@ export interface Comparison {
   /** The saved version each page a judge reads comes from, by its name's suffix. */
   readonly phases: Readonly<Record<string, string>>;
   readonly author_phases?: ReadonlyArray<number>;
-  readonly widths: JudgedWidths;
+  readonly widths: Readonly<Record<string, readonly [width: number, height: number]>>;
+}
+
+/** One saved turn: its page, what its author spent, and its captures by viewport name. */
+interface SavedPhase {
+  readonly page?: string | null;
+  readonly trace?: Partial<TraceSummary>;
+  readonly captures?: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly capture_errors?: Readonly<Record<string, string>>;
 }
 
 interface Diagnostics {
@@ -41,7 +50,7 @@ interface Diagnostics {
   readonly payload?: string;
   readonly criterion?: string | null;
   readonly comparison?: Comparison;
-  readonly phases?: Readonly<Record<string, { readonly page?: string | null }>>;
+  readonly phases?: Readonly<Record<string, SavedPhase>>;
   readonly decision?: Handover | null;
   /** The windows to judge the page in, where they aren't its grader's own. */
   readonly widths?: JudgedWidths;
@@ -69,24 +78,59 @@ export interface SavedReference {
   readonly run: string;
   readonly result: string;
   readonly column?: string;
+  readonly sample?: string;
+}
+
+interface Assertion {
+  readonly type?: string;
+  readonly metric?: string;
+  readonly value?: unknown;
 }
 
 interface TestCase {
   readonly description?: string;
   readonly vars?: Readonly<Record<string, unknown>>;
-  readonly assert?: ReadonlyArray<unknown>;
+  readonly assert?: ReadonlyArray<Assertion>;
   readonly providerOutput?: unknown;
   readonly metadata?: {
     readonly case?: string;
     readonly authoring?: boolean;
     readonly judgment?: string;
     readonly saved?: ReadonlyArray<SavedReference>;
+    /** What a pair test judges: its task, its place among the task's pairs, the reader
+     *  persona, and which presentation order this is. */
+    readonly subject?: string;
+    readonly pair?: number;
+    readonly persona?: string;
+    readonly order?: number;
+  };
+}
+
+/** One assertion's result. A model's judgment keeps its response as `metadata.judge`. */
+export interface AssertionResult {
+  readonly pass?: boolean;
+  readonly reason?: string | null;
+  readonly assertion?: Assertion | null;
+  readonly metadata?: {
+    readonly authoring_grade?: { readonly status: string };
+    readonly page_defects?: {
+      readonly status: string;
+      readonly defects?: ReadonlyArray<unknown>;
+    };
+    readonly judge?: {
+      readonly output?: unknown;
+      readonly metadata?: {
+        readonly evidence?: string;
+        readonly harness?: string;
+        readonly model?: string;
+      };
+    };
   };
 }
 
 interface GradingResult {
   readonly reason?: string;
-  readonly componentResults?: ReadonlyArray<Readonly<Record<string, unknown>>> | null;
+  readonly componentResults?: ReadonlyArray<AssertionResult> | null;
 }
 
 export interface SavedResult {
@@ -96,6 +140,8 @@ export interface SavedResult {
   readonly response?: SavedResponse | null;
   readonly gradingResult?: GradingResult | null;
   readonly error?: string | null;
+  /** Which of Promptfoo's repetitions of the test this is, from 0. */
+  readonly repeatIndex?: number;
 }
 
 export interface ProviderRecord {
@@ -287,6 +333,7 @@ export const judgments = (runs: ReadonlyArray<string>, kind: string) =>
       .map((result) => ({
         run,
         result,
-        assertion: result.gradingResult?.componentResults?.[0] ?? {},
+        assertion: (result.gradingResult?.componentResults?.[0] ??
+          {}) as AssertionResult,
       })),
   );

@@ -14,8 +14,8 @@
    recorded as a press there would be.
 
    Each answer has a digit, 1–9 in the widget's order, which gives it wherever the user is
-   in the question. It keeps that digit as a revision adds or drops others, so a digit the
-   user is about to press never gives another answer. */
+   in the question. It keeps that digit as a revision adds or drops others, and one that
+   arrives takes the first digit no answer standing has. */
 import {
   Atom,
   Command,
@@ -69,14 +69,15 @@ const rowOf = (
   does: available ? ("runs" as const) : ("unavailable" as const),
 });
 
-// The commands in the order their digits count: those in `held` keep theirs, and an answer
-// that came since takes the next. Where none of `held` stands, as once Undo takes the
-// place of a rewrite's Accept and Reject, the digits start again.
+// The commands in the order their digits count: those of `held` that stand keep theirs,
+// and each that came since takes the place of one that has gone, or else the next.
 const numbered = ({ answers }: Offer, held: readonly string[]) => {
   const commands = answers.map(({ command }) => command);
-  return commands.some((command) => held.includes(command))
-    ? [...new Set([...held, ...commands])]
-    : commands;
+  const arrived = commands.filter((command) => !held.includes(command));
+  const kept = held.map((command) =>
+    commands.includes(command) ? command : (arrived.shift() ?? command),
+  );
+  return [...kept, ...arrived];
 };
 
 /** Which answer of which drawing a press gives. */

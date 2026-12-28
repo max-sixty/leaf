@@ -111,11 +111,11 @@ press there is no last step, so back leaves the page.
   sample, or notifies a connected embedding host (`base/embed-host.js`).
 - A preview standing over the page is the first step: Escape puts it away and does
   nothing else (`annotations/previews.ts`). A user in a field leaves the field first.
-- Page modes and targeting modes share one slot (`dom/page-modes.ts`). Opening a
-  reading or writing surface leaves them, keeping drafts and ink, except a thread the
-  panel opens as a send's last resort, which keeps the mode; it and the surfaces opened
-  inside a mode close before the mode does. Interrupts stack over what is open and give
-  it back; arming Go-to disturbs nothing.
+- Going to read in the panel, or to write, leaves the page modes and targeting modes that
+  `dom/page-modes.ts` says it ends, keeping drafts and ink. A thread the panel opens as a
+  send's last resort ends none; it and the surfaces opened inside a mode close before the
+  mode does. Interrupts stack over what is open and give it back; arming Go-to disturbs
+  nothing.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.

@@ -73,4 +73,4 @@ Each capability a package leans on Leaf for takes one form:
 | A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | "Scrolling, sizing, and motion"                    |
 | What the widget's box tells Leaf               | A custom property the sheet sets                       | "Cascade layers, sheets, and tokens"               |
 | Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Interface goals"                                  |
-| A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"               |
+| A part of an element Leaf builds in the widget | A class on that part                                   | "Threads, visual parts, and margin contributions"  |

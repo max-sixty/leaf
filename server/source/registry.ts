@@ -13,6 +13,7 @@
  * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
+import { givesAnswer } from "../../browser/runtime/lib/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { KERNEL_PROTOCOL } from "../platform/leases";
@@ -1136,7 +1137,6 @@ export const sameStateOperation = (
 };
 
 interface DetailEntry {
-  readonly question?: string | undefined;
   readonly verbs?: Readonly<Record<string, DetailSpec>> | undefined;
   readonly attributes?: AttributesSchema | undefined;
 }
@@ -1151,6 +1151,14 @@ interface DetailSpec {
   readonly text?: boolean | undefined;
   readonly words?: boolean | undefined;
 }
+
+/** Whether an act clears its widget's answer with `{ value: null }`. What that means is
+ *  Leaf's to say (`givesAnswer`), so the verb's own schema has no part in it. */
+export const clearsAnswer = (
+  entry: { readonly question?: string | undefined } | undefined,
+  { verb, detail }: { verb: string; detail: Readonly<Record<string, unknown>> },
+): boolean =>
+  verb === entry?.question && !givesAnswer(detail) && Object.keys(detail).length === 1;
 
 /** Derive the event payload schema for a widget verb (recorded effect or custom detail). */
 export const detailSchema = (
@@ -1220,12 +1228,7 @@ export const detailSchema = (
       break;
   }
 
-  // `null` clears an answer (`givesAnswer` in `browser/runtime/lib/question.ts`).
-  const answers =
-    entry.question !== undefined && entry.verbs?.[entry.question] === spec;
-  const properties: RegistryObject = {
-    value: answers ? { anyOf: [valueSchema, { type: "null" }] } : valueSchema,
-  };
+  const properties: RegistryObject = { value: valueSchema };
   if (record.kind === "position") {
     properties["unit"] = IDENTITY_SCHEMA;
     properties["rank"] = { type: "string", pattern: `^(?:${RANK})$` };

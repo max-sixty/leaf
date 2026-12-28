@@ -23,6 +23,7 @@ import {
   type RecordSpec,
   type StateDefinition,
   type VerbSpec,
+  clearsAnswer,
   composedElements,
   elementDeclaration,
   eventSpec,
@@ -250,6 +251,7 @@ export const stateProjection = (
     const recordedDetail = recordedState?.detail;
     if (
       !Equal.equals(recordedDetail, current.detail) &&
+      !clearsAnswer(elementDeclaration(registry, rec.tag), event) &&
       schemaError(current.detail, event.detail) !== null
     ) {
       continue;

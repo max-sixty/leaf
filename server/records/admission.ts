@@ -42,6 +42,7 @@ import {
   type KernelEventKindSpec,
   type StateDefinition,
   type VerbSpec,
+  clearsAnswer,
   detailSchema,
   elementDeclaration,
   eventSpec,
@@ -821,6 +822,7 @@ const declaredEventError = (
       .sort();
     return makeFinding("undeclared-verb", { ...named, declared });
   }
+  if (clearsAnswer(entry, event)) return null;
   const complaint = schemaComplaint(
     detailSchema(entry!, spec, { attrs: rec.attrs, registry }),
     event.detail,

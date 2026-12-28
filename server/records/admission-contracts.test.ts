@@ -400,6 +400,45 @@ describe("Event admission contracts", () => {
       ).code,
     ).toBe("invalid-detail");
 
+    // The user clears an answer whatever the verb's own schema asks for, and a revision
+    // that changes the schema keeps the clear.
+    const asking = {
+      ...registry,
+      "lf-input-box": {
+        ...(registry["lf-input-box"] as RegistryObject),
+        question: "submit",
+      },
+    } as ComposedRegistry;
+    const asked = (["large", "small"] as const).map((shape) =>
+      createSourceReading(
+        parseSourceDocument(
+          `<lf-input-box id="input" shape="${shape}"></lf-input-box>`,
+        ),
+        asking,
+      ),
+    );
+    const askingView = createMemoryPageView({
+      revisions: new Map([
+        [1, asked[0]!],
+        [2, asked[1]!],
+      ]),
+    });
+    const clear = (verb: string, detail: Record<string, unknown>) =>
+      admit(askingView, [], {
+        kind: "action",
+        revision: 1,
+        id: "e1",
+        widget: "input",
+        verb,
+        detail,
+      });
+    const cleared = ok(clear("submit", { value: null }));
+    expect(cleared["meaning"]).not.toHaveProperty("answer");
+    expect(pageReading(asked[1]!, [cleared], 2).projection.actions.size).toBe(1);
+    expect(refused(clear("submit", { value: null, count: 7 })).code).toBe(
+      "invalid-detail",
+    );
+
     // Thread reply markup instance contract.
     const threadBase = [
       { kind: "comment", text: "Choose a count." },

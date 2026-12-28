@@ -367,6 +367,7 @@ const Inbox = Html.component({
     );
     const hasSeat = iconNodes.length > 0;
     const openCount = open.length;
+    const waiting = all.filter((d) => !isSnoozed(d, snoozed)).length;
 
     const inboxKeys                          = {
       title: "In Decision Inbox",
@@ -477,8 +478,8 @@ const Inbox = Html.component({
                   h.span.class("lf-inbox-title").children("Decision Inbox"),
                   h.span
                     .class("lf-inbox-badge")
-                    .attr("data-lf-zero", openCount === 0 ? "1" : undefined)
-                    .children(String(openCount)),
+                    .attr("data-lf-zero", waiting === 0 ? "1" : undefined)
+                    .children(String(waiting)),
                 ),
                 h.div.class("lf-inbox-controls").children(
                   radioGroup(h, {

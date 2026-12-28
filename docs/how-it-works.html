@@ -467,24 +467,18 @@
               would look, or to watch its progress.</strong
             >
             After the first review, plan, comparison or audit in a conversation, it
-            answers in the terminal and ends with one line offering a page (<a
-              href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
-              >test sessions</a
-            >). Codex does neither. To have pages only when you ask, add “Only open a
-            Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
-            <code>AGENTS.md</code>. The offer may still come.
+            answers in the terminal and ends with one line offering a page. Codex does
+            neither. To have pages only when you ask, add “Only open a Leaf page when I
+            ask for one.” to your <code>CLAUDE.md</code> or <code>AGENTS.md</code>. The
+            offer may still come.
           </li>
           <li id="before-cost">
             <strong>A page takes longer and costs more than a plain one.</strong> Over
-            <a
-              href="https://github.com/max-sixty/leaf/blob/main/notes/whole-sessions.md"
-              >48 test jobs</a
-            >
-            with Opus 5.6, an agent with Leaf typically worked 1.6 times as long as the
-            same agent asked for a plain HTML page, and cost 1.9 times as much. The gap
-            is widest for a page that is quick to make. A letter took 48 seconds with
-            Leaf and 16 without, and an audit of a repository’s workflows about four and
-            a half minutes either way.
+            48 test jobs with Opus 5.6, an agent with Leaf typically worked 1.6 times as
+            long as the same agent asked for a plain HTML page, and cost 1.9 times as
+            much. The gap is widest for a page that is quick to make. A letter took 48
+            seconds with Leaf and 16 without, and an audit of a repository’s workflows
+            about four and a half minutes either way.
             <a href="#tokens">Where the tokens go</a>.
           </li>
           <li id="before-share">
@@ -881,8 +875,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </p>
           <p id="network-uv">
             Claude Code installs Leaf’s plugin with git. Leaf runs on
-            <a href="https://bun.sh/">Bun</a> (1.5.0 or newer), which you install
-            yourself. Only <code>leaf package run</code> uses
+            <a href="https://bun.sh/">Bun</a> (1.5.0 or newer). If you don’t have it,
+            your agent can install it the way you install your other tools. Only
+            <code>leaf package run</code> uses
             <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
             Python helper script.
           </p>

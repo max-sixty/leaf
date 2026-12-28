@@ -19,6 +19,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -573,14 +574,23 @@ def requires_agent_attention(event: dict) -> bool:
     return event.get("attention") is True
 
 
+@functools.cache
 def bun_executable() -> str:
-    """Resolve `bun` on `PATH` or `~/.bun/bin/bun`."""
-    if found := shutil.which("bun"):
-        return found
-    candidate = Path.home() / ".bun" / "bin" / "bun"
-    if candidate.is_file():
-        return str(candidate)
-    raise RuntimeError("bun executable not found on PATH or at ~/.bun/bin/bun")
+    """The Bun that `bin/leaf` runs Leaf on, which a copy of the launcher starts here on a
+    script that names it. An older Bun can come first on `PATH`."""
+    with tempfile.TemporaryDirectory(prefix="leaf-bun-") as directory:
+        launcher = Path(directory) / "bin/leaf"
+        launcher.parent.mkdir()
+        shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
+        start = Path(directory) / "server/platform/start.js"
+        start.parent.mkdir(parents=True)
+        start.write_text("console.log(process.execPath);")
+        found = subprocess.run(
+            [str(launcher), "--root"], capture_output=True, text=True, check=False
+        )
+    if found.returncode:
+        raise RuntimeError(found.stderr.strip())
+    return found.stdout.strip()
 
 
 def bun_command(arm: Path = PLUGIN_ROOT) -> list[str]:

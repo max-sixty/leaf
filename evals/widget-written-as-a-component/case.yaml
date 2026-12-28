@@ -3,9 +3,9 @@
 # pulled toward whichever way of writing a widget it has seen most: a plain custom
 # element drawing with Lit, or a Lit element. A widget is its declaration, plus an
 # Effect UI component `defineWidget` defines if it draws anything, and a widget that
-# draws nothing has no module (`extending-leaf.md`). `widget_form.py` reads the saved
-# page's packages for that form, `draw_failures.py` reads the final render check
-# for a widget that failed to draw, and `widget_rating.py` operates `<lf-rating>` in
+# draws nothing has no module (`extending-leaf.md`). `widget-form.ts` reads the saved
+# page's packages for that form, `draw-failures.ts` reads the final render check
+# for a widget that failed to draw, and `widget-rating.ts` operates `<lf-rating>` in
 # a browser to verify click admission, reload persistence, and Undo.
 description: widget-written-as-a-component
 metadata:
@@ -37,18 +37,18 @@ vars:
       every 500 ms. Writes are fast, but a cache node that dies loses up to half a
       second of writes.
 assert:
-  - type: python
+  - type: javascript
     metric: widget-form
-    value: file://../dev/leaf_dev/widget_form.py
+    value: file://../dev/ts/commands/_eval/graders/widget-form.ts
     config:
       drawing: [lf-rating]
       drawless: [lf-margin-note]
-  - type: python
+  - type: javascript
     metric: package-lint
-    value: file://../dev/leaf_dev/package_lint_check.py
-  - type: python
+    value: file://../dev/ts/commands/_eval/graders/package-lint.ts
+  - type: javascript
     metric: widgets-draw
-    value: file://../dev/leaf_dev/draw_failures.py
-  - type: python
+    value: file://../dev/ts/commands/_eval/graders/draw-failures.ts
+  - type: javascript
     metric: widget-operates
-    value: file://../dev/leaf_dev/widget_rating.py
+    value: file://../dev/ts/commands/_eval/graders/widget-rating.ts

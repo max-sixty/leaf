@@ -112,6 +112,7 @@ import {
 } from "../../readings/reading-regions.js";
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
+import { pagePresented } from "../../base/page-paint.js";
 import { marginLaidOut } from "../page-geometry.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
@@ -1521,7 +1522,10 @@ function standLayout(
           bottom: read.top + height,
         },
         held,
-        ...(read.place === "pin" && held ? { holding: box } : {}),
+        // At its distance from its words, as a rail row is held, since they may have moved.
+        ...(read.place === "pin" && held
+          ? { holding: shifted(box, 0, read.top + pushes.get(read.row)  - box.top) }
+          : {}),
         came: came.get(read.row),
         pushed: pushes.get(read.row),
         read,
@@ -1614,7 +1618,7 @@ function standLayout(
         kept.seatBottom = rect.bottom + push - dy;
         if (!outsideWindow(top, rect.bottom + push)) afterScript(layoutMarginRows);
       }
-      pushes.set(row, push);
+      pushes.set(row, top - read.top - dy);
       recordSeating(entry, top, rect.bottom + push);
       if (read.carrierPaint) {
         carriers.paintCarrier(read.carrierPaint);
@@ -1652,6 +1656,8 @@ function standLayout(
     watchGeometry(geometry);
     covered = crossed;
     writeLayout(placed, taken, context);
+    // The rows of a page still loading came together, however many passes they took.
+    if (!pagePresented()) came.clear();
     publishHomes(homes);
   }
 

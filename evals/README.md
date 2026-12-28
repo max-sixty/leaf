@@ -166,10 +166,10 @@ dates whenever the user's day and the UTC day differ, and the agent asks which.
 ### Choosing assertions and conditions
 
 Grade the outcome the user sees with the lightest check that settles it. Where reading
-the saved files or the checks' output settles it, use a Python or JavaScript assertion:
-a shared one such as `draw_failures.py`, `page_defects.py` or `capture-pair.cjs`, or,
-for a case that ships a widget package, `package_lint_check.py`, `widget_form.py` and a
-check that operates the widget, such as `widget_rating.py`. Grade what needs judgment
+the saved files or the checks' output settles it, use a JavaScript or Python assertion:
+a shared one such as `draw-failures.ts`, `page_defects.py` or `capture-pair.cjs`, or,
+for a case that ships a widget package, `package-lint.ts`, `widget-form.ts` and a
+check that operates the widget, such as `widget-rating.ts`. Grade what needs judgment
 with an `llm-rubric` over the saved HTML or an `agent-rubric` over the HTML and the
 rendered screens in `metadata.capture_evidence`. Complete `arrangement_eval` tasks get
 the live judge, `regrade.py:authoring`, from `workflows/arrangement_eval.yaml`; a short

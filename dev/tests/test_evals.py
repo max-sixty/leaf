@@ -376,7 +376,9 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         (destination / "skills" / "leaf").mkdir(parents=True)
         return "0123456789abcdef"
 
-    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    default_command = module.promptfoo_command()
+    assert default_command[1:] == ["--bun", str(module.PROMPTFOO)]
+    monkeypatch.setattr(module, "promptfoo_command", lambda: [str(promptfoo)])
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(arms, "build_arm", build_arm)
@@ -494,7 +496,9 @@ def test_from_replays_saved_outputs_under_current_grading(tmp_path, monkeypatch)
     promptfoo = tmp_path / "promptfoo"
     promptfoo.write_text("#!/bin/sh\nexit 0\n")
     promptfoo.chmod(0o755)
-    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    default_command = module.promptfoo_command()
+    assert default_command[1:] == ["--bun", str(module.PROMPTFOO)]
+    monkeypatch.setattr(module, "promptfoo_command", lambda: [str(promptfoo)])
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     run = saved_run(tmp_path / "saved")

@@ -394,11 +394,11 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 test("an unreachable local page says how to get it back, without work lists", () => {
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
-  const adds = "If Claude has quit, start it and ask for this page.";
+  const adds = "If Claude has quit, start it first.";
   const offline = {
     kind: "unreachable",
-    summary: "Page offline — ask Claude for it",
-    explanation: `Page offline — ask Claude for it. ${adds}`,
+    summary: "Page offline — ask Claude to bring it back",
+    explanation: `Page offline — ask Claude to bring it back. ${adds}`,
     adds,
   };
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });

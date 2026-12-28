@@ -270,6 +270,43 @@ for (const [picked, picks] of [
     await expect(selected).toHaveId("c-pg");
   });
 
+test("a question settled over half-typed words stands open on them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_SHAPES_PAGE);
+  await openPage(page, served.baseUrl);
+  const group = page.locator("#cards");
+  const field = group.locator("leaf-text");
+  const row = group.locator(".lf-settled");
+  await writeField(field, "Half an ans");
+  await page.keyboard.press("Escape");
+  await served.publish(
+    2,
+    QUESTION_SHAPES_PAGE.replace('id="cards"', 'id="cards" settled'),
+    "Settled the store",
+  );
+  await waitForRevision(page, 2);
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(field).toBeVisible();
+
+  await row.click();
+  await expect(field).toBeHidden();
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(field).toBeFocused();
+
+  await row.click();
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(field).toBeVisible();
+  await expect(field).toHaveJSProperty("value", "Half an ans");
+  await expect(page.locator("#done .lf-settled")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
 test("a printed page says which option carries the pick", async ({ page, serve }) => {
   const served = await serve(SETTLED_PAGE);
   await openPage(page, served.url);

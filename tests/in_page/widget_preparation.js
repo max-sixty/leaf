@@ -107,8 +107,8 @@ export function preparationsSettled()          {
 }
 
 /** The work `name` as the preparation the test page's
- *  `lf-local` widget `id` says it has under way as it mounts (`PAGE_WIDGET`,
- *  tests/render_cases_widgets.py, reads `__heldLocalPresentations`). */
+ *  `lf-local` widget `id` says it has under way as it mounts
+ *  (tests/fixtures/widgets/local-widget.ts reads `__heldLocalPresentations`). */
 export function prepareOnMount(id        , name        )       {
   const held          = Reflect.get(globalThis, "__heldLocalPresentations");
   const work                             = held instanceof Map ? held : new Map();

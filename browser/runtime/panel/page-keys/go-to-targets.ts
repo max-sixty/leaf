@@ -18,12 +18,12 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import {
   DIRECT_PRESSES,
   MEDIA_ZOOM_IMAGE,
-  TEXT_BOX,
+  WORD_FIELD,
 } from "../../dom/control-selectors.js";
 import { labelText } from "../../dom/control-labels.js";
 import { focusBox } from "../../dom/focus-box.js";
 import { focusDestination } from "../../dom/focus.js";
-import { typesText } from "../../dom/focus-targets.js";
+import { takesWords, typesText } from "../../dom/focus-targets.js";
 import { drawnBox, layoutWindow } from "../../dom/geometry.js";
 import { nativePress, spell } from "../../dom/keyboard/bindings.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
@@ -43,7 +43,6 @@ import {
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { takesNoWords } from "../../records/comment-field.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
 import type { NotificationsService } from "../../transport/notifications.js";
 import { pageEdge, pageSteps, stepToEdge } from "./go-to-jumps.js";
@@ -119,20 +118,12 @@ const controls = (): HTMLElement[] =>
       !control.classList.contains(gutterClass) &&
       !typesText(control),
   );
-const FIELD_SELECTOR =
-  `${TEXT_BOX}, input, ` +
-  '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
-// A field of Leaf's that a mode has closed stays in the map, since taking it leaves the
-// mode and opens it.
-const fields = (read: AtomRead): HTMLElement[] =>
-  pageQueryAll(FIELD_SELECTOR).filter(
+const fields = (): HTMLElement[] =>
+  pageQueryAll(WORD_FIELD).filter(
     (field): field is HTMLElement =>
       field instanceof HTMLElement &&
-      typesText(field) &&
-      !(field.isContentEditable && field.parentElement?.isContentEditable) &&
-      (!("readOnly" in field && field.readOnly) || takesNoWords(read, field)) &&
-      !field.hasAttribute("readonly") &&
-      field.getAttribute("aria-readonly") !== "true",
+      takesWords(field) &&
+      !(field.isContentEditable && field.parentElement?.isContentEditable),
   );
 
 // ---------- where a chip stands, and what the walk says ----------
@@ -243,7 +234,7 @@ export function targetReading({
         focusDestination(summary, "move");
       },
     ),
-    kind("Field", () => fields(read), enterField, { presses: true }),
+    kind("Field", fields, enterField, { presses: true }),
     kind("Control", controls, press, { presses: true }),
     kind("Time", pageAges, (age) => focusDestination(age, "step")),
   ];

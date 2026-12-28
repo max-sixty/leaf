@@ -235,23 +235,6 @@ export const standsAtItsBox = (get          , error             ) => {
   );
 };
 
-// The editors of the boxes that take no words now (`closed`), as each box says while it
-// stands: each box its own, since two boxes can show one draft, as a seated thread's
-// reply and the panel's do.
-const closedBoxes = createStateAtom                      (new Set());
-const closeBox = (editor         , closed         ) => {
-  const now = closedBoxes.peek();
-  if (now.has(editor) === closed) return;
-  const next = new Set(now);
-  if (closed) next.add(editor);
-  else next.delete(editor);
-  closedBoxes.set(next);
-};
-/** Whether the box `field` takes no words now, read through `get`, as the panel's field
- *  while a mode stands. */
-export const takesNoWords = (get          , field                            ) =>
-  Boolean(field && get(closedBoxes.atom).has(field));
-
 // ---------------------------------------------------------------------------
 // What the box is
 // ---------------------------------------------------------------------------
@@ -798,7 +781,6 @@ const AttachEditor = Mount.makeStream(
             const putMedia                           = (from, to, kept) =>
               send(FieldMessage.PutMedia({ from: [...from], to: [...to], send: kept }));
             (editor             )[PUT_MEDIA] = (from, to) => putMedia(from, to, null);
-            closeBox(editor, args.closed);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
               mirrored: args.mirrored,
@@ -819,7 +801,6 @@ const AttachEditor = Mount.makeStream(
                 listening.abort();
                 delete (editor             )[PUT_MEDIA];
                 if (current.releases) sessions.release(current.draft, editor);
-                closeBox(editor, false);
                 unregister();
                 // The errors about this box itself go with the last box on its draft,
                 // as a seated thread's reply and the panel's both show one.
@@ -862,7 +843,6 @@ const AttachEditor = Mount.makeStream(
               Effect.sync(() => {
                 const was = current;
                 current = next;
-                closeBox(editor, next.closed);
                 if (next.blank.text !== was.blank.text) follow(registry.get(reading));
               }),
             ).pipe(Effect.forkScoped);

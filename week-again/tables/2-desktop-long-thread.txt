@@ -1,0 +1,3 @@
+  old chromium 2: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  old chromium 0: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  old chromium 1: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}

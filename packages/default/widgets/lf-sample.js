@@ -501,7 +501,7 @@ export const SampleComponent = Html.component({
             .class("lf-sample-view")
             .attr("open", "")
             .onMount(ShowFullView({ expanded }))
-            .attr("role", expanded ? "dialog" : "presentation")
+            .attr("role", expanded ? "dialog" : "group")
             .attr("aria-label", expanded ? label : undefined)
             .on("cancel", Message.CancelledView(), { preventDefault: true })
             .children(

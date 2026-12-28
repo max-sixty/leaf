@@ -53,11 +53,11 @@ back. Where one press decides, make each answer a button with the same `name` an
 ## Drawing the choices
 
 The reader compares drawings, so draw each option where they pick it. Where the drawing is
-small enough to repeat, such as a button, a line of text, a table row or a small chart,
-put it in the option's own `<label>`, after its words. Leaf draws what stands there as if
-that option were picked, with the other settings as the reader has them, and does the same
-for what stands in a preset's button. Each drawing then has its name beside it, and the
-list of choices is the whole comparison.
+small enough to repeat, such as a button, a line of text, a small chart or a Leaf widget
+in an `<lf-sample>`, put it in the option's own `<label>`, after its words. Leaf draws
+what stands there as if that option were picked, with the other settings as the reader
+has them, and does the same for what stands in a preset's button. Each drawing then has
+its name beside it, and the list of choices is the whole comparison.
 
 For that, leave out `controls` and set the options out as rows or cards on a grid of your
 own, with Existing and Proposed in view beside or above them. Draw only as much of the

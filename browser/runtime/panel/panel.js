@@ -194,10 +194,8 @@
  * mode after its placeholder is gone. Search never borrows an editor or its send,
  * attachments or dictation. Every mode keeps its field on the bottom row, with
  * mode-specific controls beside it. Content opens in a view; response choices
- * use a picker. Features contribute to those surfaces rather than adding strips;
- * a newer page alone takes a line over the row, while the user's words or another box
- * cover the field that would say it (field.ts, `covered`), and with a thread open stands
- * among the facts on its head line instead (panel-view.ts, `readyLine`).
+ * use a picker. Features contribute to those surfaces rather than adding strips; what
+ * cannot stand in the page's field uses `.lf-fp-peek` (`peekProps`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
@@ -676,18 +674,30 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // Folded, the icon's peek carries passing notices, and between them the newer page
-  // that waits for the user, since there is no field to show either.
+  // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
+  // first (with `peekPress` for news); otherwise, while folded or while the page's
+  // field is covered, a staying offline-lost error (`coveredError`) or a waiting
+  // revision (`pageWaits` folded; `coveredReady` after `NOTICE_MS` while covered so
+  // quick comments stay quiet).
+  // Maintainer note: max-sixty does not love this floating toast/peek as a separate
+  // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
+  // the primitive at all.
   function peekProps(folded         , get           = readAtom) {
-    if (!folded) return null;
-    const notice = passing(get) ?? field.pageWaits(get);
-    if (!notice) return null;
-    const words = noticeWords(notice);
-    return {
-      kind: "notice"         ,
-      words: Array.isArray(words) ? words : [words],
-      opens: peekPress(get(noticeReadingAtom)) !== null,
-    };
+    if (folded) {
+      const notice = passing(get);
+      if (notice) {
+        const words = noticeWords(notice);
+        return {
+          kind: "notice"         ,
+          words: Array.isArray(words) ? words : [words],
+          opens: peekPress(get(noticeReadingAtom)) !== null,
+        };
+      }
+    }
+    const error = field.coveredError(get);
+    if (error) return { kind: "error"         , ...error };
+    const ready = folded ? field.pageWaits(get) : field.coveredReady(get);
+    return ready ? { kind: "ready"         , words: ready } : null;
   }
   // Where the user goes, while the box stands (`bind`).
   const followLocation = (read          ) =>

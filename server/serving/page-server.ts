@@ -58,7 +58,11 @@ import {
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
-import { type PageSource, makeLivePageSource } from "./page-source";
+import {
+  type PageSource,
+  type PageSourceError,
+  makeLivePageSource,
+} from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
@@ -113,9 +117,16 @@ type SourceServices =
   | RevisionCache
   | Presence;
 
-export type PageRouterEffect = Effect.Effect<
+/** What a shared page route can fail with, an early `HttpServerResponse` rejection included. */
+type PageRouteError =
+  | PageSourceError
+  | HttpServerError.HttpServerError
+  | HttpServerResponse.HttpServerResponse;
+
+/** A router over the shared page routes and any that fail with `E` besides. */
+export type PageRouterEffect<E = never> = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
-  unknown,
+  PageRouteError | E,
   PageRequest | HttpServerRequest.HttpServerRequest | Scope.Scope | PageRouteServices
 >;
 
@@ -330,8 +341,8 @@ export const makeFaultCauseHandler =
  * faults through `routeCtx.onFault` with `routeCtx.source.pageDir` stripped.
  */
 export const makePageRouteDispatcher =
-  (
-    app: PageRouterEffect,
+  <E>(
+    app: PageRouterEffect<E>,
     routeContext: Context.Context<PageRouteServices>,
     formatError: (error: unknown, pageDir: string) => string = browserFault,
   ): PageRequestContext["dispatch"] =>
@@ -522,7 +533,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
-  const routerEffect = yield* exactRouter(PageRoutesLayer);
+  const routerEffect: PageRouterEffect = yield* exactRouter(PageRoutesLayer);
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
 
   const app: PageHttpApp = Effect.gen(function* () {

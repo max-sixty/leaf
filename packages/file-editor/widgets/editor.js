@@ -38,6 +38,7 @@ import {
   bracketMatching,
   diff,
   unifiedMergeView,
+  getChunks,
   getOriginalDoc,
   originalDocChangeEffect,
   closeBrackets,
@@ -46,9 +47,18 @@ import {
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 
 const LeafEditorView = leafEditorView(codemirror);
-// Put the editor's scroller where a file was left, unless it stands there.
-const placeScroll = (port         , at                               ) => {
-  if (scrollMoves(port, at)) port.scrollTo({ ...at, behavior: "instant" });
+// Put the editor's scroller where a file was left, unless it stands there. CodeMirror
+// guesses the height of a line it hasn't drawn, so the second pass places the scroller by
+// the lines the first drew (`lineBlockAtHeight` measures them).
+const placeScroll = (view            , { from, by, left }        ) => {
+  for (let pass = 0; pass < 2; pass++) {
+    view.requestMeasure();
+    view.lineBlockAtHeight(0);
+    const line = view.lineBlockAt(Math.min(from, view.state.doc.length));
+    const at = { top: line.top + by, left };
+    if (scrollMoves(view.scrollDOM, at))
+      view.scrollDOM.scrollTo({ ...at, behavior: "instant" });
+  }
 };
 
 const theme = EditorView.theme({
@@ -350,10 +360,14 @@ const writeFromElsewhere = (
   };
 };
 
+/** How far an editor is scrolled: where its top line starts in the text, and the pixels
+ * past that line's top, since a file shown afresh only guesses the heights above it. */
+
+const TOP         = { from: 0, by: 0, left: 0 };
 /** What the editor holds of one file while another is open (`suspend`). */
 
-
-
+/** Where the reader is in the open file: the ends of their selection, and how far the
+ * editor is scrolled. */
 
 
 /** Folds `theirs`, a version of `base` written elsewhere, into `ours`, the reader's edit
@@ -404,11 +418,10 @@ export function mergeFileText(base        , ours        , theirs        ) {
 
 /** What the editor keeps of a file while another is open, taken to `text`, written
  * elsewhere, as `follow` takes the open file. */
-export function followKept(kept          , text        )           {
-  return {
-    ...kept,
-    state: kept.state.update(writeFromElsewhere(kept.state, text)).state,
-  };
+export function followKept({ state, scroll }          , text        )           {
+  const written = state.update(writeFromElsewhere(state, text));
+  const from = written.changes.mapPos(scroll.from);
+  return { state: written.state, scroll: { ...scroll, from } };
 }
 
 /** Create a file editor. External text changes use CodeMirror transactions,
@@ -425,7 +438,9 @@ export function createEditor(
     description = "Saves automatically",
     keys = {},
     onChange,
+    onPlace,
   }
+
 
 
 
@@ -472,9 +487,27 @@ export function createEditor(
       ...(readonly ? { tabindex: "0" } : {}),
     }),
   ];
-  const state = (value        ) =>
+  // How far the editor is scrolled, read as it scrolls, so a keystroke forces no layout.
+  let scrolled = TOP;
+  const readScroll = {
+    read() {
+      const { scrollTop, scrollLeft } = view.scrollDOM;
+      const { from, top } = view.lineBlockAtHeight(scrollTop);
+      scrolled = { from, by: scrollTop - top, left: scrollLeft };
+      tellPlace();
+    },
+  };
+  const tellPlace = () => {
+    const { anchor, head } = view.state.selection.main;
+    onPlace?.({ anchor, head, scroll: scrolled });
+  };
+  const state = (value        , { anchor = 0, head = 0 } = {}) =>
     EditorState.create({
       doc: value,
+      selection: {
+        anchor: Math.min(anchor, value.length),
+        head: Math.min(head, value.length),
+      },
       extensions: [
         history(),
         undoable,
@@ -522,6 +555,7 @@ export function createEditor(
         EditorView.domEventHandlers({
           scroll() {
             centred = -1;
+            view.requestMeasure(readScroll);
           },
         }),
         EditorView.updateListener.of((update) => {
@@ -532,6 +566,8 @@ export function createEditor(
             !update.transactions.some((each) => each.annotation(Transaction.remote))
           )
             onChange?.(update.state.doc.toString());
+          scrolled = { ...scrolled, from: update.changes.mapPos(scrolled.from) };
+          if (update.selectionSet || update.docChanged) tellPlace();
         }),
       ],
     });
@@ -562,6 +598,9 @@ export function createEditor(
   let destroyed = false;
   const view = new LeafEditorView({ state: state(text), parent });
   showLanguage(langForPath(filename));
+  const first = getChunks(view.state)?.chunks[0];
+  if (first)
+    view.dispatch({ effects: EditorView.scrollIntoView(first.fromB, { y: "center" }) });
   const revealCaret = () => {
     const head = view.state.selection.main.head;
     view.dispatch({
@@ -591,9 +630,12 @@ export function createEditor(
     follow(value        ) {
       adopt(value);
     },
-    // What the editor would keep of `text` read afresh, for a file not yet shown.
-    keep(text        )           {
-      return { state: state(text), scroll: { top: 0, left: 0 } };
+    // What the editor would keep of `text` read afresh, with the reader at `place`.
+    keep(text        , place        )           {
+      return {
+        state: state(text, place),
+        scroll: place?.scroll ?? TOP,
+      };
     },
     // Words an empty editor shows in place of the file, such as why no file is there.
     set placeholder(text        ) {
@@ -638,14 +680,13 @@ export function createEditor(
     // Everything the editor holds of one file, its text, selection, undo history and
     // scroll, for `resume` to put back when the reader returns to that file.
     suspend()           {
-      const { scrollTop, scrollLeft } = view.scrollDOM;
-      return { state: view.state, scroll: { top: scrollTop, left: scrollLeft } };
+      return { state: view.state, scroll: scrolled };
     },
     // Show another file: what `suspend` kept of it, or else `text` with a history of
     // its own, read from the top. Neither is an edit, so neither reports a change.
     resume(kept                 , text        , name        ) {
       const next = kept?.state ?? state(text);
-      const scroll = kept?.scroll ?? { top: 0, left: 0 };
+      const scroll = kept?.scroll ?? TOP;
       centred = -1;
       // The state shown takes this file's language with its other settings, in the one
       // update, since it may hold another file's or none yet.
@@ -658,7 +699,8 @@ export function createEditor(
         ],
       }).state;
       view.setState(settings);
-      placeScroll(view.scrollDOM, scroll);
+      scrolled = scroll;
+      placeScroll(view, scroll);
     },
     // Put the caret at the start of line `number`, or the last line where the file is
     // shorter, and bring that line to the middle of the editor's view.

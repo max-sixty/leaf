@@ -6,7 +6,13 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import type { IsolatedSession } from "../../harness/session.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { openPage, rendered, told, waitForRevision } from "../../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  told,
+  waitForRevision,
+  waitUntilReady,
+} from "../../harness/waits.ts";
 
 const NO_ANSWER = {
   chromiumOnly: true,
@@ -351,6 +357,11 @@ for (const where of ["where it arose", "on another device that opens the page"])
     await consumeBrowserErrors(page, NO_ANSWER);
   });
 
+const NOTES = leafPage(
+  "Notes",
+  `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+);
+
 /** A page whose file editor shows `lines`, and `write`, which saves the file as another
  * program does: written aside and put in place, so no read finds half a file. */
 async function openLines(
@@ -359,13 +370,7 @@ async function openLines(
   session: IsolatedSession,
   lines: readonly string[],
 ) {
-  const served = await serve(
-    leafPage(
-      "Notes",
-      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
-    ),
-    { packages: ["file-editor"] },
-  );
+  const served = await serve(NOTES, { packages: ["file-editor"] });
   const file = path.join(session.dir, "a.md");
   const write = (...lines: readonly string[]) => {
     fs.writeFileSync(`${file}.next`, `${lines.join("\n")}\n`, "utf8");
@@ -375,6 +380,7 @@ async function openLines(
   await runLeaf(["file", "bind", served.pageDir, "a", file], session.env);
   await openPage(page, served.baseUrl);
   return {
+    served,
     write,
     line: (text: string) => page.locator("#notes .cm-line", { hasText: text }),
     onDisk: (...lines: readonly string[]) =>
@@ -477,3 +483,87 @@ for (const doing of ["type in", "read"])
         words: typedIn,
       } as const);
   });
+
+// One line wraps, so the lines' heights differ from what the editor first assumes.
+const LONG = Array.from({ length: 120 }, (_, n) =>
+  n % 9 ? `Line ${n + 1}.` : `Line ${n + 1}. ${"It runs on. ".repeat(30)}`,
+);
+
+test("a reload puts the reader back in the file's text, where they type on", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line, onDisk } = await openLines(page, serve, isolatedSession, LONG);
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  const mine = line("Line 70.");
+  await mine.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Four per");
+  await onDisk(...LONG.with(69, "Line 70. Four per"));
+  const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(page.locator("#notes .cm-content")).toBeFocused();
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
+  await page.keyboard.type("sons.");
+  await onDisk(...LONG.with(69, "Line 70. Four persons."));
+});
+
+test("a version with a changed script leaves the reader at the lines they were reading", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line, served } = await openLines(page, serve, isolatedSession, LONG);
+  await line("Line 2.").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  const mine = line("Line 70.");
+  const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+  await rendered(page);
+  const before = await top();
+  await page.evaluate(() => Object.assign(window, { first: true }));
+  await served.publish(
+    2,
+    NOTES.replace("</body>", "<script>window.second = true;</script></body>"),
+    "add a script",
+  );
+  await waitForRevision(page, 2);
+  await expect.poll(() => page.evaluate(() => "first" in window)).toBe(false);
+  await waitUntilReady(page);
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
+});
+
+test("Compare opens at the first line that differs", async ({
+  browserName,
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line, write } = await openLines(page, serve, isolatedSession, LONG);
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  await page.route("**/api/files/*", failPost);
+  await line("Line 70.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" mine");
+  await expect(page.locator("#notes .lf-file-editor-status")).toContainText(
+    "Not saved",
+  );
+  write(...LONG.with(69, "Line 70. theirs"));
+  const conflict = page.getByRole("button", { name: "Changed on disk" });
+  await conflict.click();
+  await page.getByRole("menuitemcheckbox", { name: "Compare" }).click();
+  await expect(
+    page.locator(".lf-file-editor-comparison .cm-inlineChangedLine"),
+  ).toBeInViewport();
+  // WebKit logs nothing for a request the test aborts.
+  if (browserName !== "webkit") await consumeBrowserErrors(page, NO_ANSWER);
+});

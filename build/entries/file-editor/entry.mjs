@@ -39,6 +39,7 @@ export { Tag } from "@lezer/highlight";
 export {
   diff,
   unifiedMergeView,
+  getChunks,
   getOriginalDoc,
   originalDocChangeEffect,
 } from "@codemirror/merge";

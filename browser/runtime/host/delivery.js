@@ -6,9 +6,10 @@
    user is told when one cannot get through. What became of a gesture (`outcomeOf`) and
    the state its answer carries are two readings of one answer, so a state this document
    can't read takes nothing back. An answer that says nothing of the gesture has it sent
-   again under the same attempt. A kind `$events` declares `bookkeeping` never enters that queue. It records what the user has seen rather than something
-   they did, so it is sent on its own, once, and a failure costs only a fact the page
-   will observe again; it neither waits behind a gesture nor holds one up.
+   again under the same attempt. A kind `$events` declares `bookkeeping` never enters
+   that queue. It records what the user has seen rather than something they did, so it is
+   sent on its own, once, and a failure costs only a fact the page will observe again; it
+   neither waits behind a gesture nor holds one up.
 
    An answer is one step (`answer`). The words the gesture sent are settled or given back
    to their box, a refusal's error is raised over them, and only then does the sender
@@ -308,10 +309,9 @@ export class Delivery extends Context.Service                           ()(
               return refused;
             });
             // Raised where the script that drew the refusal ends, so its geometry reads the
-            // foreground the user will see, and a microtask on, as the reading of their focus
-            // stays on a thread the refusal took until then (dom/focus.js).
+            // foreground the user will see.
             yield* Effect.callback      ((resume) =>
-              afterScript(() => queueMicrotask(() => resume(Effect.void))),
+              afterScript(() => resume(Effect.void)),
             );
             const { said, draft, away, press } = keepRefusedWords(attempts);
             // Quick presses on one thing refused together are told once, by the last. A

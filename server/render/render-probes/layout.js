@@ -54,7 +54,7 @@ const windowHides = () => {
 export const rootOverflow = () =>
   windowHides() ? 0 : pageScroller.scrollWidth - pageScroller.clientWidth;
 /** @param {Element} el */
-const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
+const at = (el) => (el === pageScroller ? "the window" : element(el));
 // A direct document child granted a wider track by its own declared width.
 // Holders request their own width; a wide child alone stays inside its holder.
 /** @param {CSSStyleDeclaration} style */
@@ -227,7 +227,7 @@ function takesItsWords(el) {
     : box.left + parseFloat(style.paddingLeft);
   return [...builtIn(el, "children")].some((child) => {
     if (
-      child.matches("figcaption") ||
+      child.matches(`figcaption, ${DRAWING}`) ||
       (child.localName.includes("-") && child.hasAttribute("data-lf-space")) ||
       !child.checkVisibility() ||
       getComputedStyle(child).maxInlineSize === "none"
@@ -724,10 +724,10 @@ function misplacements() {
     served.size && el !== pageScroller && !served.has(el) ? { built: true } : {};
   for (const [el, [past, wide, host]] of over) {
     if ([...over.keys()].some((other) => other !== el && other.contains(el))) continue;
-    if (host) report(el, "outside-part", { past, host: at(host) });
+    if (host) report(el, "outside-part", { past, host: at(host), ...built(el) });
     else if (!wide)
       report(el, "past-column", { past, ...asItem(el), ...boxKind(el), ...built(el) });
-    else report(el, "past-room", { past });
+    else report(el, "past-room", { past, ...built(el) });
   }
   // Authored furniture may occupy room outside its parent, as an absolutely
   // positioned label does. Report a wide exhibit that crosses that occupied room.

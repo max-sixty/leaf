@@ -322,7 +322,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
   page,
   serve,
 }) => {
-  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen drops Undo", async () => {
+  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen ends the notice", async () => {
     const served = await serve(LONG_PAGE);
     const [first, second, third] = [
       "Is the window long enough?",
@@ -391,7 +391,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
     served.appendEvent({ kind: "reopen", author: "user", thread: roots[second]! });
     await told(page);
     await expect(undoBtn).toHaveCount(0);
-    await expect(said).toHaveText("All threads resolved");
+    await expect(said).not.toHaveText("All threads resolved");
   });
 
   await test.step("refused resolve with sibling threads takes Next thread away under pointer", async () => {

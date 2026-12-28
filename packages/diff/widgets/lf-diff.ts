@@ -1405,8 +1405,6 @@ type Entry = {
   readonly textual: boolean;
   /** Why the file can't be drawn, which the view shows in place of its lines. */
   readonly error: string | null;
-  /** The failure Leaf hears of, which stands whether or not the view shows it yet. */
-  readonly failure: string | null;
   /** Hidden-line regions expanded for this file (user clicks, reveals, notes, and
    *  unresolved threads). */
   readonly expanded: FileExpansion;
@@ -1552,7 +1550,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       record,
       textual,
       error,
-      failure: error,
       expanded,
       expandedKey: expKey,
       open,
@@ -2521,16 +2518,14 @@ function fileEntry(h: H, props: FileProps) {
   } = props;
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
-  const verified = error === null;
   const head = datumMarks(fileKey(path), after === null ? null : { source: after }, {
     label: fileLabel({ path }),
   });
   const fileSeat = fileKey(path);
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
-  const counted = verified;
-  const words = counted ? evidenceWords(summary) : "";
+  const words = error === null ? evidenceWords(summary) : "";
   const noted = listed(lineNotes).length + listed(footNotes).length;
-  const textual = !verified || "error" in source || summary.hunkCount !== 0;
+  const textual = error !== null || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
     ? fold
@@ -2545,9 +2540,9 @@ function fileEntry(h: H, props: FileProps) {
             .class("lf-diff-head lf-disclosure-marker")
             .attrs(head)
             .children(
-              filePath(h, counted ? summary : { path }),
+              filePath(h, error === null ? summary : { path }),
               noted > 0 ? fileNoted(h, noted) : null,
-              counted ? fileStat(h, summary) : null,
+              error === null ? fileStat(h, summary) : null,
             ),
           // Header counts and the short operation keep their columns. Longer mode and
           // binary evidence belongs with the disclosed text, where it can wrap without
@@ -2965,13 +2960,10 @@ function refusalOf(props: DiffProps, derived: Derived) {
     : null;
 }
 
-function failuresOf(props: DiffProps, derived: Derived) {
-  const refused = refusalOf(props, derived);
-  if (refused) return [{ key: `\n${refused.message}`, message: refused.message }];
-  return derived.entries.flatMap(({ path, failure }) =>
-    failure === null ? [] : [{ key: `${path}\n${failure}`, message: failure }],
+const failuresOf = ({ entries }: Derived) =>
+  entries.flatMap(({ path, error }) =>
+    error === null ? [] : [{ key: `${path}\n${error}`, message: error }],
   );
-}
 
 // The inventory belongs to this parse, rather than to any particular navigator. Keys
 // are opaque addresses in this widget's existing datum space; consumers neither parse
@@ -3127,7 +3119,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
         Tell({
           drawn: ready || failed !== null,
           files: shown,
-          failures: ready && !failed ? failuresOf(props, derived) : [],
+          failures: ready && !failed ? failuresOf(derived) : [],
         }),
       )
       .children(

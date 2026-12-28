@@ -301,6 +301,7 @@ const DrawTrees = Mount.makeStream(
             next.label ? `Search ${next.label}` : "Search files",
           );
           keeps(search, "name", "files");
+          keeps(search, "placeholder", "Find…");
         };
         // Trees' tree takes its name, and the widget's keys stand on it, saying those
         // that run there now.

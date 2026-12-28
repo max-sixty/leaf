@@ -778,7 +778,7 @@ test("closed manifest rows judge their evidence before showing metadata", async 
 
   for (const name of Object.keys(corruptions)) {
     const host = page.locator(`#${name}`);
-    await expect(host.locator(".lf-error")).toContainText("cannot be shown");
+    await expect(host.locator(".lf-error")).toContainText("Couldn't be shown");
     await expect(
       host.locator(".lf-diff-stat, .lf-diff-evidence, .lf-diff-source-path"),
     ).toHaveCount(0);
@@ -1138,6 +1138,7 @@ test("file tree search Enter opens matched file", async ({ page, serve }) => {
   await search.press("Enter");
   await expect(srcAlpha).toBeVisible();
   await expect(search).toHaveValue("alpha");
+  await expect(search).toHaveAttribute("placeholder", "Find…");
   await expect(search).toBeFocused();
 
   await page.keyboard.press("ArrowDown");
@@ -1673,13 +1674,14 @@ test("worktrees keep what the reader opened through revisions, a rebuild and a r
   const overview = page.locator("#trees .lf-worktree-overview");
   for (const words of ["3 worktrees", "2 files", "+2", "−2", "1 not counted"])
     await expect(overview).toContainText(words);
-  await expect(page.locator("#empty")).toContainText("No worktrees supplied");
+  await expect(page.locator("#empty")).toHaveText("No worktrees");
 
   const row = page.locator("#drafts .lf-worktree-disclosure");
   const summary = row.locator(":scope > summary");
   const missing = page.locator("#missing .lf-worktree-summary");
   const diff = page.locator("#patch");
   const search = diff.getByLabel("Filter diff files");
+  await expect(search).toHaveAttribute("placeholder", "Find…");
   const file = diff.locator("details", {
     has: page.locator(":scope > summary", { hasText: "app.py" }),
   });

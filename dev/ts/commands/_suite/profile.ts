@@ -20,6 +20,7 @@ const BUDGETS = { browser: 8.0, server: 3.0 } as const;
 const sum = <T>(xs: ReadonlyArray<T>, fn: (x: T) => number): number =>
   xs.reduce((acc, x) => acc + fn(x), 0);
 const minutes = (s: number): string => (s / 60).toFixed(1);
+
 type PlaywrightJsonResult = {
   readonly duration?: number;
 };

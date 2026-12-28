@@ -81,7 +81,6 @@ import {
   panelSearch,
   panelThread,
   panelTop,
-  standingDraft,
 } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import { type DrawnThread, panelDrawnAtom } from "../records/thread/card.js";
@@ -300,37 +299,32 @@ export function createField({
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown;
 }) {
-  // Whether the page's field can't show standing news or a staying error itself: a
-  // thread's reply, a search, the seated comment box, a draft or the user's caret stands
-  // in its place.
-  const fieldCovered = (get: AtomRead) =>
-    Boolean(
-      panelTop(get)?.thread ||
-      panelSearch(get) ||
-      panelRow(get).response ||
-      hasFieldDraft(get) ||
-      writesIn(get, PAGE_DRAFT),
-    );
+  // Whether the user can see what the field reads (`reading`): it holds no words, the
+  // panel stands unfolded, and neither a search nor the seated comment box, which an open
+  // view keeps out (floating-panel.css, `.lf-fp-response`), has its place. What the field
+  // doesn't say is said elsewhere: an error by the icon's dot, and a staying error or a
+  // waiting page by the peek (panel.ts, `peekProps`).
+  const shows = (get: AtomRead) => {
+    const { folded, response } = panelRow(get);
+    const seated = response && !panelTop(get);
+    return !(folded || seated || panelSearch(get) || hasFieldDraft(get));
+  };
 
   // The errors the field can say now, newest first (transport/errors.js): about
-  // nothing, not yet edited past, while the editor standing in the field is empty. An
-  // error about the editor covers it instead, as at any box
-  // (records/comment-field.js). A folded panel, or a view with no editor in the
-  // field, can say none. While the page's field is covered, a staying error moves to
-  // `coveredError` (panel.ts, `peekProps`). The editor is
-  // the one this paint stands in the field, whether or not it stands there yet: the
-  // paint that closes a thread's view reads before it moves the page's editor in, and
-  // read from the DOM, the error would go unsaid for that paint, and the icon's dot
-  // would be set and cleared in one task.
+  // nothing, not yet edited past, while the user can see the field's own words. An error
+  // about the editor covers it instead, as at any box (records/comment-field.js). A
+  // staying error leaves the field to a thread's reply and to the caret, for the peek. The
+  // editor is the one this paint stands in the field, whether or not it stands there yet:
+  // the paint that closes a thread's view reads before it moves the page's editor in, and
+  // read from the DOM, the error would go unsaid for that paint, and the icon's dot would
+  // be set and cleared in one task.
   function sayable(get: AtomRead = readAtom) {
-    if (panelRow(get).folded) return [];
-    if (hasFieldDraft(get) || panelSearch(get) || standingDraft(get) === null)
-      return [];
-    const covered = fieldCovered(get);
+    if (!shows(get)) return [];
+    const taken = Boolean(panelTop(get)?.thread) || writesIn(get, PAGE_DRAFT);
     return get(errorsAtom).filter(
       (error) =>
         !error.passed &&
-        !(error.stays && covered) &&
+        !(error.stays && taken) &&
         error.subject === null &&
         (error.draft === null || !shownIn(error.draft, get)),
     );
@@ -392,21 +386,22 @@ export function createField({
   // page, waits until the user has taken it.
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
-  // Delays a waiting revision's covered peek by `NOTICE_MS` (panel.ts, `peekProps`);
-  // once shown it stays across further revisions until the hold ends.
-  const readyCoveredAtom = Atom.make(
-    (get) => fieldCovered(get) && pageWaits(get) !== null,
+  // The page that waits while the field doesn't lead with it (`standing`), for the peek
+  // once that has lasted `NOTICE_MS` (panel.ts, `peekProps`); it then stays across further
+  // revisions until the field says it or the hold ends.
+  const readyUnsaidAtom = Atom.make(
+    (get) => pageWaits(get) !== null && !(shows(get) && get(reading).lead.length),
   );
   const readyShownAtom = Atom.make((get): boolean => {
-    if (!get(readyCoveredAtom)) return false;
+    if (!get(readyUnsaidAtom)) return false;
     const timer = setTimeout(() => get.setSelf(true), NOTICE_MS);
     get.addFinalizer(() => clearTimeout(timer));
     return false;
   });
-  const coveredReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
+  const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
   // A staying error whenever the empty field isn't already showing it (panel.ts,
   // `peekProps`).
-  function coveredError(get: AtomRead) {
+  function unsaidError(get: AtomRead) {
     const error = stayingError(get);
     if (!error || get(said)?.id === error.id) return null;
     return {
@@ -941,8 +936,8 @@ export function createField({
   }
   return {
     pageWaits,
-    coveredReady,
-    coveredError,
+    unsaidReady,
+    unsaidError,
     reading,
     said,
     face,

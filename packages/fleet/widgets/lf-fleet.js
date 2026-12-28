@@ -70,15 +70,14 @@
  * agent's attention as End session does: Fleet's agent messages that session to open a
  * page.
  *
- * Each of these draws as a row in the rail (`model.ts`, "What the user asks"). A
- * press on a listed page or session shows its result there at once, "End requested",
- * "Close requested" or "Page requested" on its row, and moves neither the list nor its
- * filter, since the user may be working down it. The agent's answer shows there too,
- * and the row's `···` opens it, until the request's own row joins as they leave the
- * sidebar. A launch has no such place, so its row draws at once, and the
- * list clears its filter and scrolls to it (`revealed`) as Start closes the dialog; a
- * refusal opens the dialog again on the
- * words. The agent
+ * Each of these shows in the rail (`model.ts`, "What the user asks"). A press on a
+ * listed page or session shows its result there at once, "End requested", "Close
+ * requested" or "Page requested" on its row, and moves neither the list nor its filter,
+ * since the user may be working down it. The agent's answer shows there too, and the
+ * row's `···` opens it. One that needs the user has a row of its own instead. A launch
+ * has no such place, so its row draws at once, and the list clears its filter and
+ * scrolls to it (`revealed`) as Start closes the dialog; a refusal opens the dialog
+ * again on the words. The agent
  * records which thread answers a request and the row's words in the `answers` input
  * (`fleet-answers` data, `scripts/answer.ts`), and the row then opens that thread. The
  * verb's state keeps each request apart, by the id it carries.
@@ -1350,6 +1349,7 @@ function renderPageRow(
   const closing = requests.find(
     ({ verb, about }) => verb === "close" && about === page.page_key,
   );
+  const closeLine = closing ? requestLine(closing, "Close requested") : null;
   return drawRow(
     h,
     page.page_key,
@@ -1363,9 +1363,7 @@ function renderPageRow(
           ? ending
             ? requestLine(ending, "End requested")
             : rowSubtitle(page, group, entry.options.reason)
-          : closing
-            ? requestLine(closing, "Close requested")
-            : null,
+          : closeLine,
         ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
         changes: entry ? changesOf(entry.entry, options.running) : [],
       },
@@ -1376,7 +1374,8 @@ function renderPageRow(
         attention: needsAttention(page),
         held: entry?.options.held,
         own: true,
-        says: rowTooltipDetail(page),
+        // One line has little room for the agent's words.
+        says: [closeLine?.text, rowTooltipDetail(page)].filter(Boolean).join(" · "),
       },
       meta: pageMetaParts(page),
       lead,
@@ -2354,9 +2353,7 @@ const Fleet = Html.component({
         exhibit,
         shownRow,
         requests: requests.filter(
-          (request) =>
-            request.line === null ||
-            !requestJoins(request, heldFor(model)?.requests ?? null),
+          (request) => !requestJoins(request, heldFor(model)?.requests ?? null),
         ),
         running: runningSessions(h.props),
       };

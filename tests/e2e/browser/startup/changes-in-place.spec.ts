@@ -1328,6 +1328,34 @@ test("removals stand in the part of the page they left, each at its own gap", as
   });
 });
 
+test("an option rewritten in one save with its question reads as edited, not removed", async ({
+  page,
+  serve,
+}) => {
+  const tag = ' <small class="lf-tag">in the draft now</small>';
+  const question = (heading: string, why: string, keep: string, cut: string) =>
+    leafPage(
+      "Bell",
+      `<h1 id="t">Bell</h1>
+<lf-group id="bell"><h2>${heading}</h2><p>${why}</p>
+<lf-options id="bell-line">
+<lf-option id="keep" label="Keep"><strong>Keep it</strong>${keep}<p>Keeps the words.</p></lf-option>
+<lf-option id="cut" label="Cut"><strong>Cut it</strong>${cut}<p>Drops the words.</p></lf-option>
+</lf-options></lf-group>
+`,
+    );
+  const served = await serve(question("Keep the bell?", "The label is long.", tag, ""));
+  await reviseSource(
+    served,
+    question("Is the bell line staying?", "It now fits on the board.", "", tag),
+  );
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(changeBar(page, "keep")).toHaveCount(1);
+  await expect(changeBar(page, "cut")).toHaveCount(1);
+  await expect(page.locator(".lf-change-bar[data-lf-gap]")).toHaveCount(0);
+});
+
 test("words change wherever they stand across divs, wrappers, lists, and form controls", async ({
   page,
   serve,

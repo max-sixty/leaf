@@ -428,7 +428,8 @@ const around = (one         , other         ) => {
 // such as a table's "No" cell is unchanged only where it lines up with the base, not
 // wherever the base holds the same words. A block the diff inserts with words it
 // removed elsewhere has only moved, and stays unmarked, and the base block it came from
-// was not taken out.
+// was not taken out. Nor was one whose id a block of `current` still has: it stands
+// wherever that block does.
 //
 // Every other base block the diff removes stands in the gap it left, in the part of the
 // page it stood in. It stands after the unchanged block before the gap where it shared
@@ -461,6 +462,7 @@ export function changedSince(
   for (const part of parts)
     if (part.removed)
       for (const key of part.value) removed.set(key, (removed.get(key) ?? 0) + 1);
+  const ids = new Set(after.map(([block]) => builtIn(block, "id")).filter(Boolean));
   const changed = new Set         ();
   const kept = new Set         ();
   const moved = new Map                ();
@@ -551,7 +553,11 @@ export function changedSince(
   let gone = 0;
   for (const part of parts) {
     if (part.removed) {
-      pending.push(...baseBlocks.slice(gone, (gone += part.value.length)));
+      pending.push(
+        ...baseBlocks
+          .slice(gone, (gone += part.value.length))
+          .filter(([block]) => !ids.has(builtIn(block, "id"))),
+      );
       continue;
     }
     const from = gone;
@@ -662,9 +668,7 @@ function viewOf(block         , controls                       ) {
 // of the walk and one place in a widget's count. A block answers for its own words, so an
 // unchanged block inside a marked one ends the run as one after it does. A run ends where a
 // view does, so a change hidden in a closed disclosure or another tab doesn't hold the
-// margin entry of one the reader can see. A base block that kept its id in a run's
-// blocks is that block edited, and reads there (`changeRedline`) rather than as taken
-// out.
+// margin entry of one the reader can see.
 function changeRuns(
   marked              ,
   kept              ,
@@ -717,16 +721,13 @@ function changeRuns(
     place(gapIn.get(node), "in");
     place(gapAfter.get(node), "after");
   }
-  return runs.map((each) => {
-    const ids = new Set(
-      each.blocks.map((block) => builtIn(block, "id")).filter(Boolean),
-    );
-    return Object.freeze({
+  return runs.map((each) =>
+    Object.freeze({
       ...each,
       blocks: Object.freeze(each.blocks),
-      removed: Object.freeze(each.removed.filter(({ id }) => !id || !ids.has(id))),
-    });
-  });
+      removed: Object.freeze(each.removed),
+    }),
+  );
 }
 
 // A change whose blocks have each taken the base block they edit, where no id says which

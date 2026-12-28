@@ -768,6 +768,7 @@ export function diffWith(
   baseAuthored: Parameters<typeof foldWidgetStates>[0],
   baseDocument: ServedViewResponse["document"],
   currentVersion: VersionSource,
+  widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
   // its authored values under the projection the server read for it. A report in force
@@ -789,7 +790,7 @@ export function diffWith(
   const marked = new Set<Element>();
   const mark = (target: Element) => marked.add(target);
   const base = paintedSource(buildPageSource(pageDocument(doc)), baseWidgets);
-  const current = paintedSource(currentVersion, readApplication().effective.widgets);
+  const current = paintedSource(currentVersion, widgets);
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
     current,
@@ -800,7 +801,7 @@ export function diffWith(
   // own. Compare declared state instead: the base fold above against the
   // publisher's current one. Body records are words and the block keys above own
   // them.
-  for (const [id, now] of readApplication().effective.widgets) {
+  for (const [id, now] of widgets) {
     const before = baseWidgets.get(id);
     const widget = elementById(id);
     // New to this revision: the content half marks it.
@@ -923,14 +924,13 @@ export function loadBase(
 }
 
 // ---------- what a change replaced ----------
-// A marked block's two readings, where its live words are its source's: a block a module
-// writes into shows what the page shows and compares nothing.
+// A marked block's two readings, where it holds words.
 function blockWords(
   target: Element,
   diffWordsOf: ReadonlyMap<Element, ComparisonWords>,
 ) {
   const words = diffWordsOf.get(target);
-  return words && "is" in words && words.is === ownWords(target) ? words : null;
+  return words && "is" in words ? words : null;
 }
 
 // One word for a set of blocks: theirs where they share one, else "block".

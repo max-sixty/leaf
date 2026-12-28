@@ -1361,6 +1361,22 @@ test("what the user wrote after keeping a version is a change since it", async (
   await expect(page.locator("#lf-change-card")).toContainText("my own words");
 });
 
+test("a letter edited while comparing shows what it now changes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LABELS);
+  await revise(served, SECOND);
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(changeBars(page)).toHaveCount(1);
+  await rewrite(page, "two", "Second label reads a third way.");
+  await changeEntry(page, "two").click();
+  const card = page.locator("#lf-change-card");
+  await expect(card.locator("ins")).toHaveText("a third");
+  await expect(card.locator("del")).toHaveText("one");
+});
+
 test("an option rewritten in one save with its question reads as edited, not removed", async ({
   page,
   serve,

@@ -254,7 +254,8 @@ const EndField = Html.ref("FilterNumbers.End", "input");
  *  one number in the field's unit change nothing. */
 const withTyped = (range       , { end, text }       , unit        )        => {
   const [, digits, scale = ""] =
-    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit)) ?? [];
+    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit).normalize("NFKC")) ??
+    [];
   if (!digits && text.trim()) return range;
   const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
   const typed = { [end]: digits ? Number(digits) * 1000 ** thousands : null };

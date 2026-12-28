@@ -91,6 +91,7 @@ test("a number typed in Search finds the numbers that start with it", async ({
     ["9:30", ["Choir"]],
     ["09:30", ["Choir"]],
     ["1,200", ["Chess"]],
+    ["６", ["Choir", "Yoga"]],
     ["03-06", ["Yoga"]],
   ] as const) {
     await search.fill(typed);
@@ -680,7 +681,7 @@ test("a range of numbers is dragged, moved, pressed, typed, and cleared", async 
   await duration.reads("2", "11", "11 of 11");
 
   await duration.field.getByRole("textbox", { name: "to" }).click();
-  await page.keyboard.type("4");
+  await page.keyboard.insertText("４");
   await page.keyboard.press("Enter");
   await duration.reads("2", "4", `3 ${left}`);
   await page.keyboard.press("ControlOrMeta+a");

@@ -254,7 +254,8 @@ type Typed = { readonly end: End; readonly text: string };
  *  one number in the field's unit change nothing. */
 const withTyped = (range: Range, { end, text }: Typed, unit: string): Range => {
   const [, digits, scale = ""] =
-    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit)) ?? [];
+    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit).normalize("NFKC")) ??
+    [];
   if (!digits && text.trim()) return range;
   const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
   const typed = { [end]: digits ? Number(digits) * 1000 ** thousands : null };

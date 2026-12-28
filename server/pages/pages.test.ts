@@ -30,6 +30,7 @@ import { Hooks } from "../agents/hooks";
 import {
   relPkg,
   runMainCli,
+  runMainProcess,
   runMainCliWithStdin,
   writeFiles,
 } from "../commands/cli-test-helpers";
@@ -419,7 +420,7 @@ describe("server/pages/hosting", () => {
           expect(badHost._tag).toBe("Failure");
 
           // Managed server starts inside its own scope, serves HTTP, and stopping via
-          // service@15.json ends cleanly with exact exit reason "stopped" (no race!)
+          // service.json ends cleanly with exact exit reason "stopped" (no race!)
           const endReason = yield* Effect.scoped(
             Effect.gen(function* () {
               const managed = yield* startManagedPageServer(canonDir, {
@@ -1189,16 +1190,22 @@ describe("server/pages/hosting", () => {
         const bundledPage = pathService.join(nameScope, "bundled");
         const localPage = pathService.join(nameScope, "local");
         expect(
-          (yield* runMainCli(["page", "init", "--package", "diagram", bundledPage], {
-            cwd: nameScope,
-            env,
-          })).exitCode,
+          (yield* runMainProcess(
+            ["page", "init", "--package", "diagram", bundledPage],
+            {
+              cwd: nameScope,
+              env,
+            },
+          )).exitCode,
         ).toBe(0);
         expect(
-          (yield* runMainCli(["page", "init", "--package", "./diagram", localPage], {
-            cwd: nameScope,
-            env,
-          })).exitCode,
+          (yield* runMainProcess(
+            ["page", "init", "--package", "./diagram", localPage],
+            {
+              cwd: nameScope,
+              env,
+            },
+          )).exitCode,
         ).toBe(0);
         const bReg = (yield* readPageCandidate(bundledPage))!.registry;
         const lReg = (yield* readPageCandidate(localPage))!.registry;
@@ -1358,7 +1365,7 @@ describe("server/pages/hosting", () => {
         );
 
         const unknownPage = pathService.join(temp, "unknown-page");
-        const bareRes = yield* runMainCli(
+        const bareRes = yield* runMainProcess(
           ["page", "init", "--package", "solo-dup", unknownPage],
           { cwd: temp, env },
         );

@@ -45,6 +45,7 @@ import {
   draftTexts,
   expectPanelSays,
   fieldPress,
+  lostError,
   press,
   restarting,
   tellOfEdits,
@@ -686,7 +687,7 @@ for (const logged of [false, true])
         await held.next();
       }
       await restarting(page, () => page.reload());
-      const said = page.locator(".lf-fp-error-line");
+      const said = lostError(page);
       if (logged)
         await expect(said).toContainText("Not undone: Replied “Make it five.”");
       else await expect(said).toHaveCount(0);
@@ -733,7 +734,7 @@ for (const [act, control, lands, named] of [
     if (lands === "the act and its undo") await undoLands();
     await restarting(page, () => page.reload());
     await roundTrip(page);
-    const said = page.locator(".lf-fp-error-line");
+    const said = lostError(page);
     if (named) {
       await expect(said).toContainText(named);
       expect(await taken(served)).toEqual([]);
@@ -752,9 +753,11 @@ test("another tab taking the same reply back leaves the one before it", async ({
   const held = await holdSends(page);
   await sendReply(page, "Or six.");
   const sent = await held.next();
-  const answer = await sent.fetch();
+  // The press comes before the server takes the reply, so the page can't have heard the
+  // reply logged: a reply it has heard stays, dimmed, until its undo is answered.
   await undo(page);
   await expect(thread.locator(".lf-msg")).toHaveCount(2);
+  const answer = await sent.fetch();
   const { id } = (await served.readEvents()).findLast(({ kind }) => kind === "reply")!;
   await served.postEvent({ kind: "undo", undoes: id });
   await expect.poll(() => taken(served)).toEqual(["reply"]);

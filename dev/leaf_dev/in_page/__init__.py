@@ -1,42 +1,43 @@
 """Code the suite and `leaf-dev` run inside a page, checked as ordinary source files.
 
-A module of an `in_page/` directory holds code a test runs in the page
-(`tests/AGENTS.md` says which), written in TypeScript and checked with the runtime it
-imports (`browser/types/tsconfig.json`): `tests/in_page/` for code only the suite runs,
-and this package for code `leaf_dev` runs too, since `leaf_dev` can't import from
-`tests/`. `build/typescript.mjs` compiles each to the JavaScript the page imports and to
-a Python module binding each export (`build/in-page-callers.mjs`), so a test calls
-`margin_status.offer_approval(page)` and `ty` refuses a name the module no longer
-exports. The page imports each module once a document, so its module-level state lasts
-until the next navigation, and the module's `/runtime/…` imports reach the page's own
-runtime (`layer_import_map`). A page that runs such code has a route for the modules,
-and Playwright keeps no HTTP cache for a page with routes. A module that imports the
-runtime runs only in a page Leaf serves; one that imports none also runs in a document
+A module of an `in_page/` directory holds code a test or tool runs in the page, written
+in TypeScript and checked with the runtime it imports (`browser/types/tsconfig.json`):
+`tests/in_page/` for code only the suite runs, and this package for code `leaf_dev` runs
+too. `build/typescript.mjs` compiles each to the JavaScript the page imports. The suite
+and `dev/ts/` call a module through `inPage<typeof Mod>`
+(`tests/e2e/harness/in-page.ts`), and `leaf_dev`'s Python calls a module of this package
+through a Python module binding each export (`build/in-page-callers.mjs`), so `ty`
+refuses `key_routes.routes_at_rest(page)` once the module no longer exports it. The page
+imports each module once a document, so its module-level state lasts until the next
+navigation, and the module's `/runtime/…` imports reach the page's own runtime
+(`layer_import_map`). A page that runs such code has a route for the modules, and
+Playwright keeps no HTTP cache for a page with routes. A module that imports the runtime
+runs only in a page Leaf serves; one that imports none also runs in a document
 `set_content` writes (`IN_PAGE_PATH`).
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
-export, so it gets no Python module and a fixture installs its `.js` itself (`painted`;
+export, so it gets no Python module and its caller installs its `.js` itself (`painted`;
 `website`). `watch_runtime`, which hands the health watches what they read of the
 runtime, also imports the watches and the runtime's own rules they apply, so the harness
-bundles them into its script (`watches_source`, tests/render_harness.py). Such code
-reaches a runtime module through a loader that imports the module's address on the page,
-`new URL(path, base).href`, since WebKit resolves a rooted path in such a script against
-the script's own address; the page's import map answers the address with the page's own
+bundles them into its script (`tests/e2e/harness/watches.ts`). Such code reaches a
+runtime module through a loader that imports the module's address on the page,
+`new URL(path, base).href`, since WebKit resolves a rooted path in such a script against the
+script's own address; the page's import map answers the address with the page's own
 instance. The base is `document.baseURI`, or, in a script that runs on exported pages
-too, the runtime entry the page declares (`watch_runtime`), since an export's import
-map names the runtime under the entry's `leaf:/` address. The loader's return type
-names the module through a type-only namespace import of the same path
-(`import type * as Checks`, `(): Promise<typeof Checks> => …`), which types what the
-script reads of it and lets knip see those reads. A script that is one function runs in a page with no route, by
-its source (`traffic`, the delivery ledger every wait on a trip reads).
+too, the runtime entry the page declares (`watch_runtime`), since an export's import map
+names the runtime under the entry's `leaf:/` address. The loader's return type names the
+module through a type-only namespace import of the same path (`import type * as Checks`,
+`(): Promise<typeof Checks> => …`), which types what the script reads of it and lets
+knip see those reads. A script that is one function runs in a page with no route, by its
+source (`traffic`, the delivery ledger every wait on a trip reads).
 
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a
-test calls by `ty`; tests/model/test_suite_source.py refuses a page script in a Python
-string that names the runtime. What crosses between Python and a module crosses
-untyped, so the conventions below keep the runtime's names on the module's side of the
-call. A module follows them, though the checks don't all hold them:
+caller uses by `tsc` or, in Python, by `ty`; `leaf-dev lint` refuses a page script in a
+string that names the runtime (`page-script-runtime-reach`). What crosses between Python
+and a module crosses untyped, so the conventions below keep the runtime's names on the
+module's side of the call. A module follows them, though the checks don't all hold them:
 
 - A function takes the test's intent in the test's own terms, such as an id, words, a
   flag or one of the runtime's values the test picks, such as a tone, and returns the
@@ -120,7 +121,6 @@ call. A module follows them, though the checks don't all hold them:
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -180,33 +180,17 @@ def _fulfill(route: Route) -> None:
 
 
 def route_modules(page: Page) -> None:
-    """Answer `page`'s imports of the in-page modules, once until its routes are removed
-    (`unserved`)."""
+    """Answer `page`'s imports of the in-page modules, once a page."""
     if page in _ROUTED:
         return
     page.route(_ROUTE, _fulfill)
     _ROUTED.add(page)
 
 
-def served_route(page: Page) -> tuple[str, Callable[[Route], None]] | None:
-    """The route answering `page`'s imports of in-page modules, if it has one.
-
-    Playwright tries a page's routes newest first, so a route a test adds later, such
-    as `hold_routes(page, "**/*")`, would hold the import or send it on to the Leaf
-    server. The suite's harness registers this route again after every other one
-    (`_arming_page`, tests/render_harness.py), which keeps it first."""
-    return (_ROUTE, _fulfill) if page in _ROUTED else None
-
-
-def unserved(page: Page) -> None:
-    """Note that `page`'s routes were all removed, so its next call routes again."""
-    _ROUTED.discard(page)
-
-
 @dataclass(frozen=True)
 class InPage:
     """A function an in-page module exports, to run in a page: the module by its path
-    in this checkout, such as `tests/in_page/posts.js`."""
+    in this checkout, such as `dev/leaf_dev/in_page/key_routes.js`."""
 
     module: str
     name: str

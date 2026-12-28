@@ -7,6 +7,7 @@ import zlib from "node:zlib";
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Path } from "effect";
+import { relPkg, runMainCli, runMainProcess } from "../commands/cli-test-helpers";
 import { launchBrowser } from "../platform/playwright";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -15,49 +16,23 @@ import { standInOtherPages, withHoldingPresses } from "./console";
 import type { RenderFinding } from "./findings";
 import { formatRenderFinding } from "./format-finding";
 import {
-  PageNotReadyError,
-  ProbeTimeoutError,
   scopedRenderPage,
   tryPlaywright,
   waitForProbe,
   waitUntilReady,
 } from "./probes";
+import { PageNotReadyError, ProbeTimeoutError } from "./readiness";
 import { previewShiftAdvice } from "./readings";
 import { renderPage, renderRevision } from "./version";
 
-const runLeaf = (
-  root: string,
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly cwd?: string | undefined;
-  },
-) =>
-  Effect.promise(async () => {
-    const proc = Bun.spawn([`${root}/bin/leaf`, ...args], {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { ...Bun.env, ...options?.env },
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    return { stdout, stderr, exitCode };
-  });
-
 describe("render/check end-to-end (real browsers)", () => {
   it.live(
-    "runs `bin/leaf page check --render` end-to-end, saves screens, and refuses render faults",
+    "runs `page check --render` end-to-end, saves screens, and refuses render faults",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* pluginRoot();
           const tmp = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-render-e2e-",
           });
@@ -74,7 +49,7 @@ describe("render/check end-to-end (real browsers)", () => {
             CHROME_BIN: "",
           };
 
-          const init = yield* runLeaf(root, ["page", "init", pageDir], { env });
+          const init = yield* runMainCli(["page", "init", pageDir], { env });
           assert.strictEqual(init.exitCode, 0, init.stdout + init.stderr);
 
           yield* fs.writeFileString(
@@ -92,7 +67,7 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
           );
 
-          const clean = yield* runLeaf(root, ["page", "check", pageDir, "--render"], {
+          const clean = yield* runMainProcess(["page", "check", pageDir, "--render"], {
             env,
           });
           assert.strictEqual(clean.exitCode, 0, clean.stdout + clean.stderr);
@@ -133,7 +108,7 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
           );
 
-          const broken = yield* runLeaf(root, ["page", "check", pageDir, "--render"], {
+          const broken = yield* runMainCli(["page", "check", pageDir, "--render"], {
             env,
           });
           assert.strictEqual(broken.exitCode, 1, broken.stdout + broken.stderr);
@@ -177,7 +152,7 @@ describe("render/check end-to-end (real browsers)", () => {
             '<!doctype html><html lang="en"><head><title>Two</title></head>' +
               '<body><main><h1 id="title">Two</h1></main><body class="x"></body></html>',
           );
-          const twice = yield* runLeaf(root, ["page", "check", pageDir], { env });
+          const twice = yield* runMainCli(["page", "check", pageDir], { env });
           const { browser, findings } = JSON.parse(twice.stdout);
           assert.deepStrictEqual(
             findings.map((f: { code: string }) => f.code),
@@ -194,12 +169,11 @@ describe("render/check end-to-end (real browsers)", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const root = yield* pluginRoot();
       const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-render-bidi-" });
       const pageDir = pathService.join(tmp, "page");
       const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
       const run = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
-        const ran = yield* runLeaf(root, args, { env, cwd: tmp });
+        const ran = yield* runMainCli(args, { env });
         assert.strictEqual(ran.exitCode, 0, ran.stdout + ran.stderr);
         return JSON.parse(ran.stdout) as { readonly url?: string };
       });
@@ -288,7 +262,6 @@ describe("render/check end-to-end (real browsers)", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* pluginRoot();
           const tmp = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-render-hooks-",
           });
@@ -300,7 +273,7 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_PASS: "off",
           };
 
-          yield* runLeaf(root, ["page", "init", pageDir], { env });
+          yield* runMainCli(["page", "init", pageDir], { env });
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
             `<!doctype html>
@@ -310,16 +283,12 @@ describe("render/check end-to-end (real browsers)", () => {
 </html>
 `,
           );
-          const stamped = yield* runLeaf(
-            root,
+          const stamped = yield* runMainCli(
             ["page", "stamp", pageDir, "--text", "v1"],
-            { env, cwd: tmp },
+            { env },
           );
           assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
-          const served = yield* runLeaf(root, ["server", "start", pageDir], {
-            env,
-            cwd: tmp,
-          });
+          const served = yield* runMainCli(["server", "start", pageDir], { env });
           assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
           const pageUrl = JSON.parse(served.stdout).url as string;
 
@@ -444,7 +413,13 @@ describe("render/check end-to-end (real browsers)", () => {
 
             // 5. An async reading probe leaves the page unread and names the probe.
             const facade = yield* fs.readFileString(
-              pathService.join(root, "server", "render", "render-probes", "index.js"),
+              pathService.join(
+                yield* pluginRoot(),
+                "server",
+                "render",
+                "render-probes",
+                "index.js",
+              ),
             );
             const asyncProbe = yield* renderRevision(browser, pageUrl, {
               servedTimeoutMs: 3_000,
@@ -578,7 +553,7 @@ describe("render/check end-to-end (real browsers)", () => {
             );
           }).pipe(
             Effect.ensuring(
-              runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),
+              runMainCli(["server", "stop", pageDir], { env }).pipe(Effect.ignore),
             ),
           );
         }),
@@ -592,7 +567,6 @@ describe("render/check end-to-end (real browsers)", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* pluginRoot();
           const tmp = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-render-r5-stage-",
           });
@@ -602,7 +576,12 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_VIEWPORT: "fixed",
             LEAF_RENDER_PASS: "off",
           };
-          const fixturesDir = pathService.join(root, "tests", "fixtures", "widgets");
+          const fixturesDir = pathService.join(
+            yield* pluginRoot(),
+            "tests",
+            "fixtures",
+            "widgets",
+          );
           const moodSource = yield* fs.readFileString(
             pathService.join(fixturesDir, "mood-writer.js"),
           );
@@ -611,7 +590,7 @@ describe("render/check end-to-end (real browsers)", () => {
           );
 
           const pageDir = pathService.join(tmp, "page");
-          yield* runLeaf(root, ["page", "init", pageDir], { env });
+          yield* runMainCli(["page", "init", pageDir], { env });
           yield* fs.makeDirectory(pathService.join(pageDir, "page", "widgets"), {
             recursive: true,
           });
@@ -684,26 +663,23 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
           );
 
-          const stamped = yield* runLeaf(
-            root,
+          const stamped = yield* runMainCli(
             ["page", "stamp", pageDir, "--text", "v1"],
-            { env, cwd: tmp },
+            { env },
           );
           assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
-          const served = yield* runLeaf(root, ["server", "start", pageDir], {
-            env,
-            cwd: tmp,
-          });
+          const served = yield* runMainCli(["server", "start", pageDir], { env });
           assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
           const pageUrl = JSON.parse(served.stdout).url as string;
 
           yield* Effect.gen(function* () {
             const { browser } = yield* launchBrowser();
+            // No case here waits out the served deadline, so each keeps its default: a
+            // short one ends a slow machine's check early and leaves it incomplete.
 
             // 1. `rendering` aborts (`complete: false`, only `not-ready`).
             const renderingAbort = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitUntilReady: (target, state, opts) =>
                   opts?.through === "upgraded"
@@ -725,7 +701,6 @@ describe("render/check end-to-end (real browsers)", () => {
             // 2. `arrived` continues AND keeps `relative-render`.
             const arrivedCont = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitUntilReady: (target, state, opts) =>
                   opts?.through === "upgraded"
@@ -746,7 +721,6 @@ describe("render/check end-to-end (real browsers)", () => {
             // 3. `presented` continues WITHOUT `relative-render`.
             const presentedCont = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitUntilReady: (target, state, opts) =>
                   opts?.through === "upgraded"
@@ -767,7 +741,6 @@ describe("render/check end-to-end (real browsers)", () => {
             // 4. `pageSettled` timeout continues AND keeps `relative-render`.
             const settledCont = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1200, height: 900 },
-              servedTimeoutMs: 5_000,
               hooks: {
                 waitForProbe: (target, name, args, opts) =>
                   name === "pageSettled"
@@ -862,7 +835,7 @@ describe("render/check end-to-end (real browsers)", () => {
             );
           }).pipe(
             Effect.ensuring(
-              runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),
+              runMainCli(["server", "stop", pageDir], { env }).pipe(Effect.ignore),
             ),
           );
         }),
@@ -874,7 +847,6 @@ describe("render/check end-to-end (real browsers)", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
         const tmp = yield* fs.makeTempDirectoryScoped({
           prefix: "leaf-render-r5-samples-",
         });
@@ -885,14 +857,17 @@ describe("render/check end-to-end (real browsers)", () => {
           LEAF_RENDER_PASS: "off",
         };
         const outputProofSource = yield* fs.readFileString(
-          pathService.join(root, "tests", "fixtures", "widgets", "output-proof.js"),
+          pathService.join(
+            yield* pluginRoot(),
+            "tests",
+            "fixtures",
+            "widgets",
+            "output-proof.js",
+          ),
         );
 
         const pkgDir = pathService.join(tmp, "sample-output-pkg");
-        const pkgInit = yield* runLeaf(root, ["package", "init", pkgDir], {
-          env,
-          cwd: tmp,
-        });
+        const pkgInit = yield* runMainCli(["package", "init", pkgDir], { env });
         assert.strictEqual(pkgInit.exitCode, 0, pkgInit.stdout + pkgInit.stderr);
         yield* fs.makeDirectory(pathService.join(pkgDir, "widgets"), {
           recursive: true,
@@ -935,8 +910,7 @@ describe("render/check end-to-end (real browsers)", () => {
         );
 
         const pageDir = pathService.join(tmp, "page");
-        const init = yield* runLeaf(
-          root,
+        const init = yield* runMainCli(
           [
             "page",
             "init",
@@ -946,9 +920,9 @@ describe("render/check end-to-end (real browsers)", () => {
             "--package",
             "default",
             "--package",
-            "./sample-output-pkg",
+            relPkg(pathService, pkgDir),
           ],
-          { env, cwd: tmp },
+          { env },
         );
         assert.strictEqual(init.exitCode, 0, init.stdout + init.stderr);
 
@@ -976,16 +950,11 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
         );
 
-        const stamped = yield* runLeaf(
-          root,
-          ["page", "stamp", pageDir, "--text", "v1"],
-          { env, cwd: tmp },
-        );
-        assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
-        const served = yield* runLeaf(root, ["server", "start", pageDir], {
+        const stamped = yield* runMainCli(["page", "stamp", pageDir, "--text", "v1"], {
           env,
-          cwd: tmp,
         });
+        assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
+        const served = yield* runMainCli(["server", "start", pageDir], { env });
         assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
         const pageUrl = JSON.parse(served.stdout).url as string;
 
@@ -994,7 +963,6 @@ describe("render/check end-to-end (real browsers)", () => {
           for (const ending of ["removed", "navigated"] as const) {
             const sampleCheck = yield* renderPage(browser, pageUrl, {
               viewport: { width: 1280, height: 1800 },
-              servedTimeoutMs: 5_000,
               then: (page) =>
                 tryPlaywright(async () => {
                   assert.strictEqual(page.frames().length, 4);
@@ -1036,7 +1004,7 @@ describe("render/check end-to-end (real browsers)", () => {
           }
         }).pipe(
           Effect.ensuring(
-            runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),
+            runMainCli(["server", "stop", pageDir], { env }).pipe(Effect.ignore),
           ),
         );
       }),
@@ -1050,7 +1018,6 @@ describe("render/check end-to-end (real browsers)", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* pluginRoot();
           const tmp = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-pkg-output-check-",
           });
@@ -1060,12 +1027,17 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_PASS: "off",
           };
           const outputProofSource = yield* fs.readFileString(
-            pathService.join(root, "tests", "fixtures", "widgets", "output-proof.js"),
+            pathService.join(
+              yield* pluginRoot(),
+              "tests",
+              "fixtures",
+              "widgets",
+              "output-proof.js",
+            ),
           );
 
           const pkgDir = pathService.join(tmp, "output-package");
-          const init = yield* runLeaf(
-            root,
+          const init = yield* runMainCli(
             ["package", "init", pkgDir, "--widget", "lf-output-proof"],
             { env },
           );
@@ -1100,7 +1072,7 @@ describe("render/check end-to-end (real browsers)", () => {
             });
 
           yield* writeExample({ count: 3 });
-          const valid = yield* runLeaf(root, ["package", "check", "--render", pkgDir], {
+          const valid = yield* runMainCli(["package", "check", "--render", pkgDir], {
             env,
           });
           assert.strictEqual(valid.exitCode, 0, valid.stdout + valid.stderr);
@@ -1113,11 +1085,9 @@ describe("render/check end-to-end (real browsers)", () => {
           );
 
           yield* writeExample({ count: "wrong" });
-          const invalid = yield* runLeaf(
-            root,
-            ["package", "check", "--render", pkgDir],
-            { env },
-          );
+          const invalid = yield* runMainCli(["package", "check", "--render", pkgDir], {
+            env,
+          });
           assert.strictEqual(invalid.exitCode, 1, invalid.stdout + invalid.stderr);
           const invalidReport = JSON.parse(invalid.stdout) as {
             findings: ReadonlyArray<{

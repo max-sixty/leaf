@@ -20,13 +20,15 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { inlineDelivery } from "../agents/delivery";
-import { serverPidsFor } from "../agents/journeys-test-helpers";
+import { runLeaf, serverPidsFor } from "../agents/journeys-test-helpers";
 import { Sessions } from "../agents/sessions";
 import { eventually, makeAgentTestLayer } from "../agents/test-helpers";
-import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
+import { Leases } from "../platform/leases";
 import { readEvents } from "../records/events";
 import { appendRawRecord } from "../records/test-helpers";
-import { canonicalPath, launcher, pluginRoot } from "../storage/files";
+import { canonicalPath, pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 
 type Words = Readonly<Record<string, any>>;
 
@@ -46,7 +48,6 @@ const startPiSession = Effect.fn("test.startPiSession")(function* () {
   const pathService = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = yield* pluginRoot();
-  const leafBin = yield* launcher();
   const dir = yield* canonicalPath(
     yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pi-ext-" }),
   );
@@ -113,7 +114,7 @@ const startPiSession = Effect.fn("test.startPiSession")(function* () {
   );
 
   const leafJson = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
-    const ran = yield* runScrubbed(leafBin, args, { env });
+    const ran = yield* runLeaf(args, { env });
     assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
     return JSON.parse(ran.stdout) as Words;
   });
@@ -172,6 +173,7 @@ const startPiSession = Effect.fn("test.startPiSession")(function* () {
     yield* emit("session_shutdown", { idle: true, reason: "reload" });
     assert.deepStrictEqual(yield* send({ load: true }), { loaded: true });
     yield* emit("session_start", { idle: true, reason: "reload" });
+    yield* watching;
   });
 
   yield* leafJson("page", "init", "--no-packages", pageDir);
@@ -179,14 +181,25 @@ const startPiSession = Effect.fn("test.startPiSession")(function* () {
   yield* leafJson("page", "stamp", pageDir, "--text", "first");
   yield* leafJson("page", "claim", pageDir);
   yield* leafJson("server", "start", pageDir);
+  /** A comment made before the watch starts would wait out its grace for the last turn. */
+  const watching = Effect.gen(function* () {
+    const path = (yield* StateHome).sessionLeasePath(session, "wait");
+    const leases = yield* Leases;
+    yield* eventually(
+      leases
+        .leaseSpeaksHere(path)
+        .pipe(Effect.map((live) => (live ? true : undefined))),
+    );
+  }).pipe(Effect.provide(context));
   yield* emit("session_start", { idle: true, reason: "startup" });
+  yield* watching;
 
   yield* Effect.addFinalizer(() =>
     quit().pipe(
       Effect.andThen(Queue.end(stdin)),
       Effect.andThen(child.exitCode),
       Effect.ensuring(
-        runScrubbed(leafBin, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),
+        runLeaf(["server", "stop", pageDir], { env }).pipe(Effect.ignore),
       ),
       Effect.ignore,
     ),

@@ -604,7 +604,7 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps axww | grep '[b]un --no-install --no-env-file'
+          <pre><code class="language-bash">ps axww | grep '[-]-no-install --no-env-file'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s Bun processes, apart from the side panel and
@@ -802,7 +802,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Compaction, in Claude Code</th>
+                  <th scope="row">Compaction or <code>/clear</code>, in Claude Code</th>
                   <td>Tells the agent to read Leaf’s instructions again.</td>
                 </tr>
                 <tr>
@@ -882,9 +882,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="network-uv">
             Claude Code installs Leaf’s plugin with git. Leaf runs on
             <a href="https://bun.sh/">Bun</a> (1.5.0 or newer), which you install
-            yourself. Its server dependencies ship inside the install, so starting a
-            session downloads nothing from a package index. Only
-            <code>leaf package run</code> uses
+            yourself. Only <code>leaf package run</code> uses
             <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
             Python helper script.
           </p>
@@ -1047,9 +1045,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
               Your pages and their comments are in
               <code>~/.local/state/leaf/pages</code> and in a project’s
               <code>.leaf</code>, so copy out any you want to keep. Then delete
-              <code>~/.local/state/leaf</code>, <code>~/.config/leaf</code> and any
-              project’s <code>.leaf</code>. Claude Code also leaves its copy of the
-              plugin in <code>~/.claude/plugins/cache/leaf</code>.
+              <code>~/.local/state/leaf</code>, <code>~/.config/leaf</code>,
+              <code>~/.cache/leaf</code> and any project’s <code>.leaf</code>. Claude
+              Code also leaves its copy of the plugin in
+              <code>~/.claude/plugins/cache/leaf</code>.
             </li>
           </ol>
         </details>
@@ -1120,7 +1119,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                 <th scope="row">Claude Code</th>
                 <td>
                   A line above the prompt lists your pages and the questions waiting on
-                  you. Needs version 2.1.301 or later. To install Leaf for the VS Code
+                  you. Needs version 2.1.326 or later. To install Leaf for the VS Code
                   extension, run
                   <code>claude plugin install leaf --marketplace max-sixty/leaf</code>
                   in a shell, or

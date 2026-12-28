@@ -1249,57 +1249,56 @@ test(
   },
 );
 
-test(
-  "q after g g reveals the ask carried down by its released track",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(
-      stickyTrackPage(
-        "An ask a released track carries",
-        `<div id="before" style="height: 300px"></div>${STICKY_ASK}`,
-      ),
+test("q after g g reveals the ask carried down by its released track", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    stickyTrackPage(
+      "An ask a released track carries",
+      `<div id="before" style="height: 300px"></div>${STICKY_ASK}`,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1400, 700);
+  const ask = page.locator("#ask");
+  const footGap = () =>
+    page.evaluate(
+      () =>
+        document.documentElement.clientHeight -
+        document.getElementById("ask")!.getBoundingClientRect().bottom,
     );
-    await openPage(page, served.url);
-    await resized(page, 1400, 700);
-    const ask = page.locator("#ask");
-    const footGap = () =>
-      page.evaluate(
-        () =>
-          document.documentElement.clientHeight -
-          document.getElementById("ask")!.getBoundingClientRect().bottom,
-      );
 
-    await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
-    await settledScrollY(page);
-    const initialGap = await footGap();
-    await page.evaluate((gap: number) => {
-      const before = document.getElementById("before")!;
-      before.style.height = `${before.offsetHeight + gap - 12}px`;
-    }, initialGap);
-    await settledScrollY(page);
-    expect(Math.abs((await footGap()) - 12)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+  await settledScrollY(page);
+  const initialGap = await footGap();
+  await page.evaluate((gap: number) => {
+    const before = document.getElementById("before")!;
+    before.style.height = `${before.offsetHeight + gap - 12}px`;
+  }, initialGap);
+  await settledScrollY(page);
+  expect(Math.abs((await footGap()) - 12)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("g");
+  await page.keyboard.press("g");
+  expect(await settledScrollY(page)).toBe(0);
+  expect(await footGap()).toBeLessThan(0);
+  await page.keyboard.press("q");
+  await expect(ask).toBeFocused();
+  const slowly = await settledScrollY(page);
+  expect(await footGap()).toBeGreaterThanOrEqual(0);
+
+  await focusInPage.call("releaseFocus", page);
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+  await settledScrollY(page);
+  await heldFrames(page, async (step) => {
     await page.keyboard.press("g");
     await page.keyboard.press("g");
-    expect(await settledScrollY(page)).toBe(0);
-    expect(await footGap()).toBeLessThan(0);
     await page.keyboard.press("q");
-    await expect(ask).toBeFocused();
-    const slowly = await settledScrollY(page);
-    expect(await footGap()).toBeGreaterThanOrEqual(0);
-
-    await focusInPage.call("releaseFocus", page);
-    await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
-    await settledScrollY(page);
-    await heldFrames(page, async (step) => {
-      await page.keyboard.press("g");
-      await page.keyboard.press("g");
-      await page.keyboard.press("q");
-      await step();
-    });
-    await expect(ask).toBeFocused();
-    expect(Math.abs((await settledScrollY(page)) - slowly)).toBeLessThanOrEqual(2);
-  },
-);
+    await step();
+  });
+  await expect(ask).toBeFocused();
+  expect(Math.abs((await settledScrollY(page)) - slowly)).toBeLessThanOrEqual(2);
+});
 
 test("the question walk uses the visible reading after its focus is released", async ({
   page,
@@ -2203,6 +2202,51 @@ test("q goes on through a goal from the question its steps are about", async ({
     await expect(
       page.locator(`[data-lf-thread="about-${id}"]:focus-within`).first(),
     ).toBeVisible();
+  }
+});
+
+test("q goes on past a question whose answer the agent dropped", async ({
+  page,
+  serve,
+}) => {
+  const asks = ["ship", "tell", "wait"].map(
+    (id) =>
+      `<lf-group id="${id}-ask" label="${id}?"><h2 id="${id}-h">${id}?</h2>` +
+      `<lf-options id="${id}"><lf-option id="${id}-yes">Yes</lf-option>` +
+      `<lf-option id="${id}-no">No</lf-option></lf-options></lf-group>`,
+  );
+  const served = await serve(leafPage("three questions", asks.join("")));
+  const answer = await served.postEvent({
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget: "ship",
+    verb: "choose",
+    detail: { value: ["ship-yes"] },
+    answered: true,
+  });
+  served.appendEvent({
+    kind: "pickup",
+    author: "page",
+    events: [answer.id],
+    phase: "failed",
+    failure: "turn_failed",
+    session: "s",
+    turn: "turn-1",
+  });
+  await openPage(page, served.url);
+  const at = page.locator("lf-group:focus-within");
+  for (const [key, id] of [
+    ["q", "ship-ask"],
+    ["q", "tell-ask"],
+    ["q", "wait-ask"],
+    ["q", "ship-ask"],
+    ["Shift+q", "wait-ask"],
+    ["Shift+q", "tell-ask"],
+    ["Shift+q", "ship-ask"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(at).toHaveId(id);
   }
 });
 

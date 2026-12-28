@@ -20,6 +20,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
@@ -63,7 +64,6 @@ import {
   progressCompletions,
   settle,
   spokenMessages,
-  turnMessage,
   unlinedTurns,
   withdrawnIds,
 } from "../records/threads";

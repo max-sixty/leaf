@@ -1,15 +1,15 @@
 /**
- * Pure in-memory fold harness for `server/records/` contract tests, matching
- * `tests/model_folds.py` against the live TypeScript admission, projection, and
+ * Pure in-memory fold harness for `server/records/` contract tests, over
+ * the live TypeScript admission, projection, and
  * served-state pipeline (`admitEvent`, `replaced`, `workState`, `buildServedReading`).
  */
 import { Result } from "effect";
+import { buildServedReading } from "../serving/served-page";
 import type {
   ServedBrowser,
   ServedProjection,
   ServedThread,
-} from "../../browser/types/contract";
-import { buildServedReading } from "../serving/served-page";
+} from "../serving/served-state";
 import { parseSourceDocument } from "../source/html";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import type { ComposedRegistry } from "../source/registry";

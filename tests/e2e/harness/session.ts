@@ -9,6 +9,12 @@ import {
   SANDBOX_ENV_VARS,
 } from "../../../server/platform/env.ts";
 
+export {
+  HANDOVER_DEADLINE_MS,
+  PROBE_POLL_MS,
+  SERVED_TIMEOUT_MS,
+} from "../../../server/render/readiness.ts";
+
 export const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../..",
@@ -31,15 +37,6 @@ export function exampleMediaDir(): string {
 
 /** This checkout's launcher. */
 export const LEAF = path.join(REPO_ROOT, "bin", "leaf");
-
-/** Bound on one browser probe, action, expectation, or CLI wait (matches Python SERVED_TIMEOUT_MS). */
-export const SERVED_TIMEOUT_MS = 120_000;
-
-/** Bound on a page handover making no progress (matches Python HANDOVER_DEADLINE_MS). */
-export const HANDOVER_DEADLINE_MS = 240_000;
-
-/** Poll interval for synchronous browser probes (matches Python PROBE_POLL_MS). */
-export const PROBE_POLL_MS = 4;
 
 const FAILING_HARNESS_PROGRAMS = path.join(
   REPO_ROOT,

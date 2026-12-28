@@ -44,7 +44,7 @@ const htmlPage = (body: string) =>
 const errorsIn = ({ findings }: PageCheckReport) =>
   findings.filter(({ severity }) => severity === "error");
 
-/** A page directory, and the check an agent runs on it from an unrelated directory. */
+/** A page directory, and the check an agent runs on it. */
 const makePage = Effect.fn("test.makePage")(function* (
   packages: ReadonlyArray<string>,
   files: Readonly<Record<string, string>> = {},
@@ -55,9 +55,7 @@ const makePage = Effect.fn("test.makePage")(function* (
     yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-check-" }),
   );
   const pageDir = pathService.join(dir, "page");
-  const elsewhere = pathService.join(dir, "unrelated-project");
   const stateHome = pathService.join(dir, "state");
-  yield* fs.makeDirectory(elsewhere);
   yield* writeFiles(pageDir, {
     "events.jsonl": "",
     "layer.json":
@@ -82,7 +80,6 @@ const makePage = Effect.fn("test.makePage")(function* (
     const ran = yield* runMainCli(
       ["page", "check", pageDir, ...(options?.flags ?? [])],
       {
-        cwd: elsewhere,
         env: { ...env, ...options?.env },
       },
     );

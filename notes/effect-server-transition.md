@@ -220,8 +220,6 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 - **Sandbox bridge and `NO_PROXY`:** Never set `NO_PROXY=localhost,127.0.0.1` in
   `bin/leaf`; Claude Code's sandbox bridge must tunnel loopback over `HTTP_PROXY`
   `CONNECT` instead.
-- **`tests/in_page/*.py` generated Python caller stubs:** Delete with the last Python
-  journeys; TypeScript specs call the same modules through `inPage<typeof Mod>`.
 - **Bun 1.4.5 macOS file watch FSEvents exhaustion:** Bun 1.4.5 moved `fs.watch(file)`
   onto FSEvents, which can exhaust on loaded Macs and fall back to the 1-second tick.
   Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
@@ -256,15 +254,12 @@ one-time verification rather than a standing CI test in `test:server`.
   `server/vendor/tsconfig.json`, Option A2; no committed first-party bundle).
 - `worker/server/` and `worker/Dockerfile` run the hosted website container on Bun,
   replacing `worker/leaf_website/`.
-- `tests/process/`, standalone `tests/model/` tests (`test_site.py`,
-  `test_playwright_trace_import.py`), and non-browser `tests/journeys/` run on Node /
-  Bun Vitest; `tests/smoke/` runs on Playwright (`--project=smoke`, unconditionally on
-  pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
-  `tests/browser/` is retired, and `tests/journeys/` is down to the files under step 1
-  below; non-browser CLI fixture and package-quality sweeps run in
-  `dev/ts/lib/product-sweeps.test.ts` (`pnpm run test:dev`, daily `dev-tests`);
-  `leaf-dev suite profile` reads Playwright JSON timing/budget reports alongside pytest
-  JUnit reports.
+- The product's Python test stack is retired: `tests/` holds no Python, and no CI job or
+  merge hook runs pytest on it. Its tests run on Bun, Vitest and Playwright
+  (`tests/AGENTS.md`), and non-browser CLI fixture and package-quality sweeps run in
+  `dev/ts/lib/product-sweeps.test.ts` (`pnpm run test:dev`, daily `dev-tests`). Pytest
+  remains for `dev/tests/`, and `build/in-page-callers.mjs` for the in-page modules
+  `dev/leaf_dev/` calls, until the evals stack is settled.
 - `dev/ts/` replaces Python for every `leaf-dev` command except `setup` and `eval`,
   driving Playwright through plain-promise functions that `tryAsync`
   (`dev/ts/lib/cli.ts`) wraps once at the Effect boundary.
@@ -295,40 +290,17 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### Remaining order
 
-1. **Land the last `tests/journeys/` batches:** Controls, Chrome and Rings (`#12247`),
-   and `test_render_commands.py`. Before writing any TypeScript, classify every Python test in
-   a PR **Triage Ledger** as drop, already covered by a named test, lower tier
-   (`tests/runtime/`), merged into its existing `browser/` sibling (measured `< 8 s`), or
-   `journeys/` only when measured `>= 8 s` or needing network; a batch that drops nothing
-   must say why. Never add inline `bun -e` scripts or literal short timeouts. When the
-   Python tests end, retire `tests/model/test_chrome_contracts.py`,
-   `tests/model/test_suite_source.py`, `tests/conftest.py`'s `LEAF_COMMAND` wiring,
-   `tests/render_harness.py`, `tests/interact_support.py`, and the generated
-   `tests/in_page/*.py` stubs together.
-2. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
+1. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
    six-hour cap. Linux `test` stays unsharded (`#10576`).
-3. **Unify the readiness driver:** extract one plain-promise driver from
-   `server/render/probes.ts`, wrapped once at the render-check boundary, so
-   `dev/ts/lib/browser.ts` and `tests/e2e/harness/waits.ts` share it. Keep the "still
-   asking for a paint" diagnostic and the five-minute stall limit. In the same harness
-   work, consolidate the duplicate focus-ring readers (`dev/ts/lib/rings.ts`,
-   `tests/e2e/harness/rings.ts`), and stop `tests/e2e/browser/widgets/helpers.ts` from
-   re-exporting `widgetFixture` through `startup/helpers.ts`.
-4. **Move the four inline `bun -e` scripts onto typed `tests/e2e/leaf-host/`
-   operations:** `PREPARE_AUTHORED_SCRIPT` (`harness/serve.ts`), `takeWaitLease`
-   (`browser/startup/helpers.ts`), `COMPOSE_DOCS_TS` (`browser/widgets/contents.spec.ts`),
-   and `journeys/fixtures-helper.ts`, which goes once its one caller
-   (`render-startup.spec.ts`) uses `serve.authored`.
-5. **Rebuild `ServerClient` and `StateFeed` as idiomatic Effect layers:** both
-   (`browser/runtime/transport/server-client.ts`, `browser/runtime/host/state-feed.ts`)
-   are provided by `Layer.effect`, but inside, imperative functions start their work
-   through `makeRuntime` runners. Make that work scoped fibers and streams the layer owns.
-6. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
+2. **Import `widgetFixture` where it is defined:** stop
+   `tests/e2e/browser/widgets/helpers.ts` from re-exporting it through
+   `startup/helpers.ts`.
+3. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
    Python, plus `dev/ts/server-bridge.ts`, remain for `leaf-dev eval` ("Waiting on
-   maintainer"). Either way, cut `dev/tests/test_evals.py` (1,234 lines) to a couple of
+   maintainer"). Either way, cut `dev/tests/test_evals.py` (1,213 lines) to a couple of
    smoke tests per `dev/AGENTS.md`. Keep `dev/leaf_dev/commands/setup.py` while fresh
    clones and worktree setup need Python to bootstrap Bun.
-7. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
+4. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
    that still follow the Python's structure. Remove what no command or reader uses, and
    move repeated mechanisms to `dev/ts/lib/`.
 

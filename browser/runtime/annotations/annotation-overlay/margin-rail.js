@@ -105,7 +105,7 @@ import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
-import { letGo } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";

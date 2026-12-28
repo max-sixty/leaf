@@ -5,6 +5,7 @@
  * derived passages, spoken spans, and asking widgets only for its own
  * immutable `(document, registry)` pair.
  */
+import { matchesWhen } from "../../browser/runtime/lib/declared-fact";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -18,7 +19,6 @@ import {
   type ElementDeclaration,
   composedElements,
   elementDeclaration,
-  matchesWhen,
 } from "./registry";
 
 interface QuestionPrompt {

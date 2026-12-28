@@ -31,7 +31,7 @@ every other line goes on saving.
 
 Edit a bound file surgically with a patch or edit tool against its current contents,
 never by rewriting the whole file from an earlier read: a full rewrite overwrites words
-the reader saved since your read and resets the editor's Undo history. Edits change the
+the reader saved since your read. Edits change the
 file outside Leaf's action history (editor Undo is an ordinary edit that saves too); use
 `lf-code` for files the reader should not change.
 

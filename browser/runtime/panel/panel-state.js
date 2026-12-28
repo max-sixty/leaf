@@ -37,7 +37,6 @@ import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
-import { lineError } from "../transport/errors.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
   drawn,
@@ -618,8 +617,7 @@ export const panelRow = (get           = readAtom) => {
   const { restHere } = get(panelAtom);
   const keepsFolded = keptRest(get) === "mark";
   const restsFolded = (restHere === "mark" || keepsFolded) && !held && !offersWords;
-  const folded =
-    restsFolded && bare && !response && restHere !== "row" && !lineError(get);
+  const folded = restsFolded && bare && !response && restHere !== "row";
   return {
     anchored,
     response,
@@ -634,7 +632,7 @@ export const panelRow = (get           = readAtom) => {
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.
-export const standingDraft = (get           = readAtom) => {
+const standingDraft = (get           = readAtom) => {
   const key = panelTop(get)?.thread;
   return !key ? PAGE_DRAFT : panelThread(get) ? replyContext(key) : null;
 };

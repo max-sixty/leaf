@@ -703,13 +703,26 @@ describe("serving/server-lifetime contracts", () => {
           );
 
           // 2. watchServiceLifetime: disabled -> "stopped", unclaimed session -> "orphaned".
-          yield* writeService(page, { enabled: false, lifetime: "persistent" });
-          const stoppedReason = yield* Effect.scoped(
-            watchServiceLifetime(page, "fixture-server", {
-              pollMs: 10,
-              orphanGraceMs: 20,
-            }),
+          //    A stop is heard as it is written, however far off the next poll is.
+          yield* writeService(page, { enabled: true, lifetime: "persistent" });
+          const looked = yield* Deferred.make<void>();
+          const watching = yield* watchServiceLifetime(page, "fixture-server", {
+            pollMs: 3_600_000,
+          }).pipe(
+            Effect.updateService(PageServices, (real) =>
+              PageServices.of({
+                ...real,
+                readService: (pageDir) =>
+                  real
+                    .readService(pageDir)
+                    .pipe(Effect.ensuring(Deferred.succeed(looked, undefined))),
+              }),
+            ),
+            Effect.forkScoped,
           );
+          yield* Deferred.await(looked);
+          yield* writeService(page, { enabled: false, lifetime: "persistent" });
+          const stoppedReason = yield* Fiber.join(watching);
           assert.strictEqual(stoppedReason, "stopped");
           yield* recordServerExit(page, 0, stoppedReason);
 
@@ -988,7 +1001,7 @@ describe("serving/server-lifetime contracts", () => {
           const fileLock = yield* FileLock;
           const leases = yield* Leases;
 
-          // 1. cmdStop removes service@0.json even when service@15.json (enabled: true) sits beside it.
+          // 1. cmdStop removes service@0.json even when service.json (enabled: true) sits beside it.
           const p2 = yield* initPage(p.join(dir, "stop-beside"));
           yield* writeService(p2, { port: freeLoopbackPort(), lifetime: "persistent" });
           const old2 = yield* startOlderShapeServer(p2, 0);

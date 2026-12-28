@@ -5,11 +5,8 @@ A check on a page of millions of elements finds its controls as
 browser/browser-support.md, "Walking every element of a page of millions in Chromium",
 says."""
 
-import json
 import re
 import subprocess
-import sys
-from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
@@ -18,7 +15,6 @@ from pathlib import Path
 from playwright.sync_api import (
     Browser,
     BrowserContext,
-    CDPSession,
     FrameLocator,
     Locator,
     Page,
@@ -27,13 +23,10 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf_dev import ROOT
-from leaf_dev.in_page import clock
 from leaf_dev.render_probes import (
     one_frame,
     open_render_context,
     open_render_page,
-    rendered,
     wait_for_probe,
     wait_until_ready,
 )
@@ -73,42 +66,6 @@ WINDOWS = {
     ),
 }
 
-# The fixed fontconfig that lays text out in DejaVu faces on Linux
-# (`linux_font_environment`).
-LINUX_FONTCONFIG = ROOT / "tests/fonts.conf"
-LINUX_FONTS = Path("/usr/share/fonts/truetype/dejavu")
-
-
-def require_linux_fonts():
-    """Refuse a Linux browser run without the faces the fixed fontconfig names.
-
-    CI and local Linux runs install fonts-dejavu, including its italic faces, so
-    every Linux run lays text out in the same faces. An absent face is a setup error.
-    """
-    for family, italic in (
-        ("DejaVuSans", "Oblique"),
-        ("DejaVuSerif", "Italic"),
-        ("DejaVuSansMono", "Oblique"),
-    ):
-        for style in ("", "-Bold", f"-{italic}", f"-Bold{italic}"):
-            if not (LINUX_FONTS / f"{family}{style}.ttf").is_file():
-                raise RuntimeError(
-                    "Install fonts-dejavu before running Linux browser tests "
-                    "(core alone omits UI and serif italic faces)"
-                )
-
-
-def linux_font_environment() -> dict[str, str]:
-    """The environment that lays text out in the DejaVu faces the fixed fontconfig
-    names, in every browser and leaf a process holding it starts; empty off Linux,
-    where the host's faces serve. The suite runs under it, and so does a command whose
-    readings the suite asserts (`leaf-dev placement pins`), so the two measure the same
-    text."""
-    if sys.platform != "linux":
-        return {}
-    require_linux_fonts()
-    return {"FONTCONFIG_FILE": str(LINUX_FONTCONFIG)}
-
 
 @contextmanager
 def headless_shell(**options):
@@ -124,53 +81,6 @@ def headless_shell(**options):
         playwright.chromium.launch(**options) as browser,
     ):
         yield browser
-
-
-# Firefox's own smooth scroll reads the host's reduced-motion setting, which a
-# context's `reduced_motion` emulates only for the page's media queries. On a host
-# that asks for reduced motion, every smooth scroll lands in one step while the page
-# reads no preference, and a test that needs a scroll under way never has one. So
-# Firefox answers no preference, as the page's context does.
-#
-# Bounce-tracking protection classifies a host the tab passed through without user
-# activation, after the host stored state, as a tracker, and logs a console warning on
-# the page then showing. Tests serve every page from 127.0.0.1 and navigate by script,
-# so any test can trip it, and the browser fixtures fail a test on that warning as on
-# one the page raised. Mode 0 (`nsIBounceTrackingProtection.MODE_DISABLED`) leaves the
-# feature off.
-#
-# A page reading the clipboard that another page or program wrote makes Firefox ask
-# the user to press a Paste menu first, which no headless run can press, so the read
-# never settles and a test waits out its worker. Firefox's own testing switch reads it
-# unasked, as Chromium does once its context holds the permission.
-#
-# Firefox sends a wheel to the box the last wheel scrolled until 1.5 s have passed
-# without one (`mousewheel.transaction.timeout`), wherever the pointer has gone since
-# within that box, so a wheel over a scrolling box inside a page the last wheel
-# scrolled scrolls the page, or the box, by how soon it came. At 0 each wheel scrolls
-# what stands under the pointer, as each of Chromium's wheel gestures does.
-FIREFOX_PREFS = {
-    "ui.prefersReducedMotion": 0,
-    "privacy.bounceTrackingProtection.mode": 0,
-    "dom.events.testing.asyncClipboard": True,
-    "mousewheel.transaction.timeout": 0,
-}
-
-
-def playwright_disabled_features(playwright) -> str:
-    """The --disable-features switch Playwright passes its Chromium, which a launch
-    disabling more features must extend and ignore: Chromium keeps only the last of a
-    repeated switch, so a second one would turn Playwright's list back on. It is read
-    from a shell Playwright launched (CDP reads the command line only under
-    --enable-automation)."""
-    with playwright.chromium.launch(args=["--enable-automation"]) as plain:
-        return next(
-            switch
-            for switch in plain.new_browser_cdp_session().send(
-                "Browser.getBrowserCommandLine"
-            )["arguments"]
-            if switch.startswith("--disable-features=")
-        )
 
 
 @cache
@@ -253,8 +163,8 @@ HELD = """* { caret-animation: manual !important; }
 def screenshot(page) -> bytes:
     """The PNG of `page`'s viewport, a tab brought to a state.
 
-    It takes the whole window; a reader that wants a region of it, as the ring reading
-    does (`rings.py`), reads the region out of this capture. In Chromium, a capture
+    It takes the whole window; a reader that wants a region of it reads the region out
+    of this capture. In Chromium, a capture
     clipped to a region can leave some of the page unpainted in the tab's next capture,
     such as a margin card's lower half.
 
@@ -278,76 +188,6 @@ def screenshot(page) -> bytes:
     shows what a user sees unless told to reduce it, so a probe shot can catch that
     motion at any point."""
     return page.screenshot(caret="initial", style=HELD)
-
-
-def chromium_alone(page: Page | Browser, reading: str) -> None:
-    """Skip the test asking for `reading`, one only Chromium gives, where `page` (or
-    the browser itself) is another engine's, as under the suite's `--browser firefox`:
-    the test has run in that engine as far as the question."""
-    browser = page.context.browser if isinstance(page, Page) else page
-    if browser and browser.browser_type.name != "chromium":
-        import pytest
-
-        pytest.skip(reading)
-
-
-def devtools(page: Page) -> CDPSession:
-    """A DevTools protocol session on `page`, for a reading or input only Chromium gives,
-    such as which rule drew a ring, the accessibility tree or a touch from the mouse
-    (`chromium_alone`)."""
-    chromium_alone(page, "reads Chromium's DevTools protocol")
-    return page.context.new_cdp_session(page)
-
-
-@contextmanager
-def chromium_metrics(page: Page, *, ticks: bool = False):
-    """Read Chromium's counts of `page`'s renderer work for the life of the block:
-    yield what returns them by name when called, from CDP's `Performance.getMetrics`,
-    such as `LayoutCount`, `RecalcStyleCount`, `Nodes` and `TaskDuration`, the
-    main thread's time in its tasks in seconds. With `ticks` its times are thread
-    ticks, the CPU the thread spent, rather than wall time."""
-    session = devtools(page)
-    session.send("Performance.enable", {"timeDomain": "threadTicks"} if ticks else {})
-    try:
-        yield lambda: {
-            metric["name"]: metric["value"]
-            for metric in session.send("Performance.getMetrics")["metrics"]
-        }
-    finally:
-        session.detach()
-
-
-def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]]:
-    """Each style and layout pass Chromium ran while `act` ran, in order, as its trace
-    records them: `("style", n)` for a style pass (`UpdateLayoutTree`) that computed
-    the styles of n elements, and `("layout", n)` for a layout pass (`Layout`) that laid
-    out n boxes because something had changed them (`dirtyObjects`). A slow host
-    scarcely changes a count, so it bounds what a change reaches rather than how long
-    it takes. The trace records every tab, so the page is the only one working while
-    `act` runs. Only Chromium traces (`chromium_alone`)."""
-    chromium_alone(page, "reads Chromium's trace")
-    browser = page.context.browser
-    assert browser is not None
-    browser.start_tracing(page=page, categories=["devtools.timeline"])
-    try:
-        act()
-    finally:
-        trace = json.loads(browser.stop_tracing())["traceEvents"]
-    return [
-        ("style", event["args"].get("elementCount", 0))
-        if event["name"] == "UpdateLayoutTree"
-        else ("layout", event["args"]["beginData"]["dirtyObjects"])
-        for event in trace
-        if event["name"] == "UpdateLayoutTree"
-        or (event["name"] == "Layout" and "beginData" in event["args"])
-    ]
-
-
-def slow_cpu(page: Page, rate: float) -> None:
-    """Run Chromium's CPU for `page` `rate` times slower, through CDP, as on a slower
-    machine than this one. Set before the page navigates, the throttle holds through
-    every later navigation of the page."""
-    devtools(page).send("Emulation.setCPUThrottlingRate", {"rate": rate})
 
 
 def load(page: Page, address: str) -> None:
@@ -448,100 +288,12 @@ def catch_up_hover(page: Page) -> bool:
     return True
 
 
-# How long a scroller holds one position before its travel is over, counted in the
-# browser's own rendering frames.
-SCROLL_STILL_FRAMES = 3
-
-SCROLL_STILL = """([selector, axis, frames]) => {
-  const box = selector ? document.querySelector(selector) : document.scrollingElement;
-  if (!box) return false;
-  const at = axis === "x" ? box.scrollLeft : box.scrollTop;
-  const held = globalThis.__lfScrollStill;
-  globalThis.__lfScrollStill =
-    held && held.at === at ? { at, frames: held.frames + 1 } : { at, frames: 0 };
-  return globalThis.__lfScrollStill.frames >= frames;
-}"""
-
-
-def scroll_settled(page, scroller=None, axis="y"):
-    """Wait for stable scroll position after the caller observes scroll initiation.
-
-    The helper cannot distinguish a finished scroll from one not yet issued.
-    Callers first observe the gesture's synchronous arrival, focus, or attribute
-    change that accompanies its scroll. The quiet interval is counted in animation
-    frames to span the pause between instant nested-scrollport placement and the
-    outer scroller's smooth movement, rather than a machine-dependent time window.
-
-    Each call resets its observation. Timeout reports the selected scroller and
-    its last reading. `tests/AGENTS.md`, "Waits",
-    owns the caller policy."""
-    page.evaluate("() => { delete globalThis.__lfScrollStill; }")
-    try:
-        page.wait_for_function(SCROLL_STILL, arg=[scroller, axis, SCROLL_STILL_FRAMES])
-    except PlaywrightTimeout:
-        where = scroller or "the document"
-        held = page.evaluate(
-            "() => globalThis.__lfScrollStill ?? null",
-        )
-        raise AssertionError(
-            f"{where} never held one position for {SCROLL_STILL_FRAMES} frames: gave up on {held}"
-        ) from None
-
-
-# The floating panel's row ends in the icon, which counts what waits on the user
-# on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and always
-# opens Threads (panel/icon-press.js, `press`).
-# While a mode or search stands, its way out (`.lf-fp-row > .lf-fp-exit`) stands
-# before it. A view's Close (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another
-# view's head line instead.
-ICON = ".lf-fp-icon"
-
 # The floating panel (runtime/panel/panel.js) is Leaf's one chrome: a row of the
 # field and the icon, with a view opened above it, the Leaf menu among them. Its
 # state stands on its host as attributes: `data-lf-open` names the open view (menu,
 # versions, group, errors, threads, thread, work-list, leaves) and `data-lf-rest="mark"`
 # the panel folded to the icon.
 PANEL = ".lf-floating-panel"
-
-
-def panel_view(name: str) -> str:
-    """The selector of the panel's `name` view (`data-lf-open`'s values, above) while
-    it stands open."""
-    return f'.lf-fp-view[data-lf-route="{name}"]'
-
-
-# A view of one thread, which names the thread it shows by id in `data-lf-thread`.
-PANEL_THREAD = panel_view("thread")
-
-
-def text_field(
-    scope: Page | Locator | FrameLocator,
-    name: str | re.Pattern[str] | None = None,
-    *,
-    exact: bool | None = None,
-):
-    """Leaf's text field (`leaf-text`) in `scope` that a role query names `name`, matched
-    as `get_by_role` matches it. Its one textbox stands in a closed shadow root no
-    locator reaches, so this finds the group around it (text-field.js), among Leaf's
-    text fields alone, since other groups can carry the same words."""
-    return scope.get_by_role("group", name=name, exact=exact).and_(
-        scope.locator("leaf-text")
-    )
-
-
-def ticked(page: Page) -> None:
-    """Wait for the page's shared clock to tick (host/state-feed.js), and any deferred
-    projection the tick runs to finish. This is independent of network reads and does
-    not imply a state repaint."""
-    clock.await_tick(page)
-    clock.has_ticked.wait(page)
-
-
-def panel_tab(page: Page | FrameLocator, name: str):
-    """The tabbed view's tab `name` at the foot of the menu, one of `Menu`, `Questions`,
-    `Tasks` and `Threads`. Each but Menu says its count after its name, in
-    `.lf-fp-count`."""
-    return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
 def mouse_press(control: Locator) -> None:
@@ -561,82 +313,3 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
     if host.get_attribute("data-lf-rest") == "mark":
         page.locator("body").press(".")
         expect(host).to_have_attribute("data-lf-rest", "row")
-
-
-def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
-    """Stand the tabbed view open and return its tab `name` (`panel_tab`). The icon
-    opens the view, over a fold too, ending a mode; where its press put away a view the
-    tabbed view led to, as a thread opened from Threads, the next opens it. `page` may be a
-    live sample's frame."""
-    # Read the controls only after the previous input has rendered, a mode's exit
-    # included, before choosing a pointer route.
-    rendered(
-        page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
-    )
-    host = page.locator(PANEL)
-    if host.get_attribute("data-lf-open") not in ("menu", "work-list", "threads"):
-        icon = page.locator(ICON)
-        press(icon)
-        if host.get_attribute("data-lf-open") is None:
-            press(icon)
-    return panel_tab(page, name)
-
-
-def open_menu(page: Page | FrameLocator, press=mouse_press):
-    """Open the Leaf menu by pointer, as a user reaches it from whatever the panel
-    shows, and return the menu's view. A list over the menu goes back to it; otherwise
-    the Menu tab turns the tabbed view to it (`on_tab`)."""
-    menu = page.locator(panel_view("menu"))
-    if page.locator(PANEL).get_attribute("data-lf-open") != "menu":
-        back = page.locator(".lf-fp-head").get_by_role(
-            "button", name="Back to Menu", exact=True
-        )
-        press(back if back.count() else on_tab(page, "Menu", press))
-    menu.wait_for()
-    return menu
-
-
-def threads_tab(page: Page | FrameLocator, press=mouse_press):
-    """Stand the tabbed view open and return the Threads tab at its foot (`on_tab`)."""
-    return on_tab(page, "Threads", press)
-
-
-def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
-    """Open the floating panel's Threads view by pointer, as a user reaches it: from a
-    thread opened over Threads by its way back, else by the icon, or the Threads tab
-    (`threads_tab`) where the tabbed view stands on another. The view lists the open threads,
-    then the resolved ones folded under a Resolved heading (`show_resolved`)."""
-    host = page.locator(PANEL)
-    if host.get_attribute("data-lf-open") == "threads":
-        return
-    back = page.get_by_role("button", name="Back to Threads")
-    if back.count():
-        press(back)
-    else:
-        tab = threads_tab(page, press)
-        if host.get_attribute("data-lf-open") != "threads":
-            press(tab)
-    page.locator(panel_view("threads")).wait_for()
-
-
-def show_resolved(page: Page | FrameLocator, press=mouse_press):
-    """Unfold the resolved threads in the open Threads, which stand folded under their
-    Resolved heading (`.lf-fp-settled`) until the user presses it, and return their
-    rows."""
-    threads = page.locator(panel_view("threads"))
-    heading = threads.locator(".lf-fp-settled")
-    if heading.get_attribute("aria-expanded") != "true":
-        press(heading)
-    return threads.locator(".lf-fp-thread[data-lf-resolved]")
-
-
-def show_done(page: Page | FrameLocator):
-    """Unfold what left the open work list, Questions' or the agent's, which stands
-    folded under its Done band (`.lf-fp-settled`) until the user presses it, and return
-    its items."""
-    view = page.locator('.lf-fp-view[data-lf-route="work-list"]')
-    done = '[data-lf-walk-key^="group:done:"]'
-    heading = view.locator(done)
-    if heading.get_attribute("aria-expanded") != "true":
-        heading.click()
-    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-work-item")

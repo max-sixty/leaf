@@ -1,5 +1,5 @@
 /**
- * Run a selection of the Python test suite in a snapshot checkout and read JUnit XML
+ * Run a selection of the Python tests in a snapshot checkout and read JUnit XML
  * outcomes (`leaf-dev suite flake`, `bugback`, `profile`).
  */
 import fs from "node:fs";
@@ -18,12 +18,11 @@ export interface Outcome {
 }
 export interface JunitCase extends Outcome {
   readonly time: number;
-  readonly profileJson: string | null;
 }
 
 // xdist's `loadgroup` appends `@<group>` to the node id of a test in an xdist_group.
 const XDIST_GROUP = /@[^@\]]+$/;
-const TEST_PLACE = /(?:^|\/)(tests\/\S+?\.py:\d+):/gm;
+const TEST_PLACE = /(?:^|\/)(dev\/tests\/\S+?\.py:\d+):/gm;
 
 /** Relative path under `root`, or `target` unchanged when outside `root`. */
 export const relativeTo = (root: string, target: string): string => {
@@ -197,12 +196,10 @@ export const junitCases = (reportPath: string): Map<string, Array<JunitCase>> =>
     const children = [...tc.children];
     const bad = children.find((el) => /^(failure|error)$/.test(el.tagName));
     const place = [...(bad?.textContent ?? "").matchAll(TEST_PLACE)].at(-1);
-    const prop = tc.querySelector('properties > property[name="profile"]');
     const cases = tests.get(nodeid) ?? [];
     tests.set(nodeid, cases);
     cases.push({
       time: Number(tc.getAttribute("time") ?? 0),
-      profileJson: prop?.getAttribute("value") ?? null,
       result: bad
         ? bad.tagName === "failure"
           ? "failed"
@@ -217,5 +214,5 @@ export const junitCases = (reportPath: string): Map<string, Array<JunitCase>> =>
 };
 
 /** One outcome from a test's cases: a failed call's stands over its teardown's error. */
-export const junitOutcome = (cases: ReadonlyArray<JunitCase>): Outcome =>
+const junitOutcome = (cases: ReadonlyArray<JunitCase>): Outcome =>
   cases.find((c) => c.result === "failed" || c.result === "error") ?? cases.at(-1)!;

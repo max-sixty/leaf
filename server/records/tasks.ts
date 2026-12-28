@@ -5,16 +5,16 @@
  * mutation of shared readings.
  */
 import type { Types } from "effect";
+import { quotePath } from "../source/urls";
+import { sessionKey } from "../storage/state-home";
+import type { EventMap, EventRecord } from "./events";
 import type {
   ServedEventReference,
   ServedOwnTaskSource,
   ServedStart,
   ServedSubject,
   ServedUpdateTaskSource,
-} from "../../browser/types/contract";
-import { quotePath } from "../source/urls";
-import { sessionKey } from "../storage/state-home";
-import type { EventMap, EventRecord } from "./events";
+} from "./served-readings";
 import {
   type Actor,
   type WorkRecord,

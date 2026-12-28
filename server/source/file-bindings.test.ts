@@ -567,6 +567,48 @@ describe("source/file-bindings", () => {
   );
 
   it.live(
+    "refuses a save when another program writes the file while the new text is being staged",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } =
+          yield* makeTempPage("leaf-file-overtaken-");
+        const target = pathService.join(root, "notes.txt");
+        yield* fs.writeFileString(target, "original\n");
+        yield* bindFile(pageDir, "notes", target);
+        const read = yield* readFile(pageDir, "notes");
+
+        // Staging sets the new file's mode before it syncs it.
+        const stale = yield* saveFile(pageDir, "notes", {
+          revision: read!.revision,
+          text: "mine\n",
+        }).pipe(
+          Effect.flip,
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.make({
+              ...fs,
+              chmod: (path, mode) =>
+                path !== target
+                  ? Effect.andThen(
+                      fs.writeFileString(target, "external\n"),
+                      fs.chmod(path, mode),
+                    )
+                  : fs.chmod(path, mode),
+            }),
+          ),
+        );
+        assert.isTrue(stale instanceof StaleFileError);
+        if (stale instanceof StaleFileError)
+          assert.strictEqual(stale.current.text, "external\n");
+        assert.strictEqual(yield* fs.readFileString(target), "external\n");
+        assert.deepStrictEqual(
+          (yield* fs.readDirectory(root)).filter((name) => name.startsWith(".leaf-")),
+          [],
+        );
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+  );
+
+  it.live(
     "serializes concurrent saves from two pages targeting the same file on one shared path lock",
     () =>
       Effect.gen(function* () {

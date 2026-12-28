@@ -159,7 +159,7 @@ async function draftField(source, caret = source.length, body = false) {
     view,
     press,
     // Keys as the browser tests write them: Enter as `↵`, Shift+Enter as `⏎`,
-    // Backspace as `⌫`, Delete as `⌦`, the vertical arrows as `↑` and `↓`, and undo as `↶`.
+    // Backspace as `⌫`, Delete as `⌦`, the vertical arrows as `↑` and `↓`, Tab as `⇥`, and undo as `↶`.
     /** @param {string} keys */
     type(keys) {
       const named = {
@@ -169,6 +169,7 @@ async function draftField(source, caret = source.length, body = false) {
         "⌦": "Delete",
         "↑": "ArrowUp",
         "↓": "ArrowDown",
+        "⇥": "Tab",
         "↶": "Mod-z",
       };
       for (const key of keys)
@@ -210,6 +211,25 @@ test("a fence is left by typing its marks, or by Down from the draft's last line
     const field = await draftField("");
     assert.equal(field.type(keys), expected, name);
   }
+});
+
+test("Shift+Enter begins each line in the containers the message reads it in", async () => {
+  for (const [name, keys, expected] of [
+    ["a fence in a quote", "> ```⏎x⏎```⏎after", "> ```\n> x\n> ```\n> after"],
+    ["a fence in an item", "- a⏎```⏎x⏎```⏎more", "- a\n- ```\n  x\n  ```\n  more"],
+    ["leaving a list", "- a⏎⏎b", "- a\n\nb"],
+    ["leaving a quote", "> a⏎⏎b", "> a\n\nb"],
+    ["leaving a nested quote", "> > a⏎⏎b", "> > a\n>\n> b"],
+    ["outdenting a nested item", "1. a⏎b⏎⇥c⏎⏎d", "1. a\n2. b\n   1. c\n3. d"],
+    ["leaving a list, then its quote", "> - a⏎⏎⏎x", "> - a\n\nx"],
+    ["continuing a task", "- [ ] a⏎b", "- [ ] a\n- [ ] b"],
+    ["leaving a task list", "- [ ] a⏎⏎b", "- [ ] a\n\nb"],
+  ]) {
+    const field = await draftField("");
+    assert.equal(field.type(keys), expected, name);
+  }
+  const split = await draftField("- one two", "- one ".length);
+  assert.equal(split.type("⏎"), "- one \n- two", "splitting an item");
 });
 
 test("a paste keeps a fence's marks and its containers", async () => {
@@ -1134,7 +1154,13 @@ function renderedBlocks(source) {
     }
     if (tag === "INPUT" && el.classList.contains("task-list-item-checkbox")) return;
     /** @type {Record<string, string>} */
-    const inlineTags = { STRONG: "strong", EM: "em", S: "s", DEL: "s", CODE: "code" };
+    const inlineTags = {
+      STRONG: "strong",
+      EM: "em",
+      S: "s",
+      DEL: "s",
+      CODE: "code",
+    };
     const tagFmt =
       inlineTags[tag] ?? (tag === "A" ? `a:${el.getAttribute("href") ?? ""}` : null);
     const nextFmt = tagFmt
@@ -2530,7 +2556,9 @@ test("non-enclosing highlights reveal syntax while enclosing highlights and poin
   field.view.dispatch({ selection: { anchor: 0, head: linkStart + 6 } });
   assert.deepEqual(marks(), ["[", "](https://example.com/1m-context-ga)"]);
   // Partial selection of `- ` reveals the list marker rather than treating it as enclosed.
-  field.view.dispatch({ selection: { anchor: itemStart, head: itemStart + 1 } });
+  field.view.dispatch({
+    selection: { anchor: itemStart, head: itemStart + 1 },
+  });
   assert.deepEqual(marks(), ["- "]);
   // Enclosing selection (Cmd+A) collapses link, inline code, and list markers.
   field.view.dispatch({ selection: { anchor: 0, head: source.length } });

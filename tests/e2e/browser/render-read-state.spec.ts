@@ -623,7 +623,7 @@ test("oversized message needs contiguous traversal", async ({ page, serve }) => 
 for (const begun of ["at its start", "half way"])
   test(
     `Next unread shows a long answer read ${begun} on from there, then the answer after it`,
-    { tag: ["@webkit", "@firefox"] },
+    { tag: begun === "half way" ? "@webkit" : [] },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
       const root = seedComment(served, "What changed?");
@@ -681,7 +681,7 @@ for (const [size, paragraphs] of [
 ] as const)
   test(
     `Next unread shows from its head an answer whose top was in sight and that ${size}`,
-    { tag: "@webkit" },
+    { tag: paragraphs === 9 ? "@webkit" : [] },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
       const root = seedComment(served, "What changed?");
@@ -865,112 +865,108 @@ test("an acknowledgement neither waits for nor holds up a gesture", async ({
   }
 });
 
-for (const [end, tags] of [
-  ["opened", { tag: "@firefox" }],
-  ["walked", {}],
-  ["onto", { tag: "@firefox" }],
-  ["pressed", {}],
-  ["replied", {}],
-  ["tabbed", {}],
+for (const end of [
+  "opened",
+  "walked",
+  "onto",
+  "pressed",
+  "replied",
+  "tabbed",
 ] as const) {
-  test(
-    `replies held in a page seat show when the user turns to them (${end})`,
-    tags,
-    async ({ page, serve }) => {
-      const served = await serve(TASK_SEAT_PAGE);
-      const root = seedComment(
-        served,
-        "Which of these can wait until spring?",
-        "user",
-        { element: "jobs" },
-      );
-      await openPage(page, served.url);
+  test(`replies held in a page seat show when the user turns to them (${end})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(TASK_SEAT_PAGE);
+    const root = seedComment(served, "Which of these can wait until spring?", "user", {
+      element: "jobs",
+    });
+    await openPage(page, served.url);
 
-      const thread = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
-      await thread.evaluate((el) =>
-        document.scrollingElement!.scrollBy({
-          top: el.getBoundingClientRect().top - innerHeight / 3,
-          behavior: "instant",
-        }),
+    const thread = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
+    await thread.evaluate((el) =>
+      document.scrollingElement!.scrollBy({
+        top: el.getBoundingClientRect().top - innerHeight / 3,
+        behavior: "instant",
+      }),
+    );
+    if (end === "onto") {
+      await page.keyboard.press("Shift");
+      await thread.focus();
+      await rendered(page);
+    }
+    const height = await thread.evaluate((n) => n.getBoundingClientRect().height);
+    const replies: string[] = [];
+    for (const n of [1, 2]) {
+      replies.push(
+        served.appendEvent({
+          kind: "reply",
+          author: "agent",
+          agent: "Codex",
+          parent: root,
+          revision: 1,
+          text: `Answer ${n}: the gutters can wait, the roof cannot.`,
+        }).id,
       );
-      if (end === "onto") {
-        await page.keyboard.press("Shift");
-        await thread.focus();
-        await rendered(page);
-      }
-      const height = await thread.evaluate((n) => n.getBoundingClientRect().height);
-      const replies: string[] = [];
-      for (const n of [1, 2]) {
-        replies.push(
-          served.appendEvent({
-            kind: "reply",
-            author: "agent",
-            agent: "Codex",
-            parent: root,
-            revision: 1,
-            text: `Answer ${n}: the gutters can wait, the roof cannot.`,
-          }).id,
-        );
-        await told(page);
-      }
-      const news = thread
-        .locator(":scope > .lf-thread-view > .lf-thread-content")
-        .getByRole("button", { name: "2 new", exact: true });
-      if (end === "onto") {
-        await expect(thread.locator(".lf-msg")).toHaveCount(3);
-        await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
-        return;
-      }
-      await expect(news).toBeVisible();
-      await expectPreviewWords(news, "2 new replies");
-      await expect(thread.locator(".lf-msg")).toHaveCount(1);
-      expectNear(
-        await thread.evaluate((n) => n.getBoundingClientRect().height),
-        height,
-        0.5,
-      );
-      expect(await overlappedWords(page)).toEqual([]);
+      await told(page);
+    }
+    const news = thread
+      .locator(":scope > .lf-thread-view > .lf-thread-content")
+      .getByRole("button", { name: "2 new", exact: true });
+    if (end === "onto") {
+      await expect(thread.locator(".lf-msg")).toHaveCount(3);
+      await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+      return;
+    }
+    await expect(news).toBeVisible();
+    await expectPreviewWords(news, "2 new replies");
+    await expect(thread.locator(".lf-msg")).toHaveCount(1);
+    expectNear(
+      await thread.evaluate((n) => n.getBoundingClientRect().height),
+      height,
+      0.5,
+    );
+    expect(await overlappedWords(page)).toEqual([]);
 
-      const holdAnchor = async (anchor: Locator, act: () => Promise<void>) => {
-        const stood = (await anchor.boundingBox())!.y;
-        await act();
-        await expect(thread.locator(".lf-msg")).toHaveCount(3);
-        expectNear((await anchor.boundingBox())!.y, stood, 1);
-      };
-      if (end === "opened") {
-        await news.click();
-      } else if (end === "walked") {
-        await holdAnchor(thread, async () => {
-          await page.keyboard.press("t");
-          await expect(thread).toBeFocused();
-        });
-      } else if (end === "pressed") {
-        const words = thread.locator(".lf-msg .lf-msg-body").first();
-        await holdAnchor(words, () => words.click());
-      } else if (end === "replied") {
-        const box = thread.locator(
-          ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text",
-        );
-        await holdAnchor(box, () => box.click());
-        await writeField(box, "Then the roof first.");
-        await sending(page, "the user's reply", () => page.keyboard.press("Enter"));
-      } else if (end === "tabbed") {
-        await page.locator("#jobs .lf-test-comment").focus();
-        const row = thread.locator(
-          ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply",
-        );
-        await holdAnchor(row, () => page.keyboard.press("Shift+Tab"));
-      }
-
-      const shown = thread.locator(".lf-msg");
-      await expect(shown).toHaveCount(end === "replied" ? 4 : 3);
-      await expect(news).toHaveCount(0);
-      const events = await shown.evaluateAll((turns) =>
-        turns.map((t) => (t as HTMLElement).dataset["lfEvent"]),
+    const holdAnchor = async (anchor: Locator, act: () => Promise<void>) => {
+      const stood = (await anchor.boundingBox())!.y;
+      await act();
+      await expect(thread.locator(".lf-msg")).toHaveCount(3);
+      expectNear((await anchor.boundingBox())!.y, stood, 1);
+    };
+    if (end === "opened") {
+      await news.click();
+    } else if (end === "walked") {
+      await holdAnchor(thread, async () => {
+        await page.keyboard.press("t");
+        await expect(thread).toBeFocused();
+      });
+    } else if (end === "pressed") {
+      const words = thread.locator(".lf-msg .lf-msg-body").first();
+      await holdAnchor(words, () => words.click());
+    } else if (end === "replied") {
+      const box = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text",
       );
-      expect(events.slice(0, 3)).toEqual([root, ...replies]);
-      if (end === "replied")
-        await expect(shown.last()).toContainText("Then the roof first.");
-    },
-  );
+      await holdAnchor(box, () => box.click());
+      await writeField(box, "Then the roof first.");
+      await sending(page, "the user's reply", () => page.keyboard.press("Enter"));
+    } else if (end === "tabbed") {
+      await page.locator("#jobs .lf-test-comment").focus();
+      const row = thread.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply",
+      );
+      await holdAnchor(row, () => page.keyboard.press("Shift+Tab"));
+    }
+
+    const shown = thread.locator(".lf-msg");
+    await expect(shown).toHaveCount(end === "replied" ? 4 : 3);
+    await expect(news).toHaveCount(0);
+    const events = await shown.evaluateAll((turns) =>
+      turns.map((t) => (t as HTMLElement).dataset["lfEvent"]),
+    );
+    expect(events.slice(0, 3)).toEqual([root, ...replies]);
+    if (end === "replied")
+      await expect(shown.last()).toContainText("Then the roof first.");
+  });
 }

@@ -39,7 +39,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
-import { letGo } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
@@ -290,6 +290,9 @@ export const commentSeatAtom = Atom.make((get) => {
   const offered = get(offeredSeat);
   return offered?.takes ? offered.offer : null;
 }).pipe(Atom.withEquality(alike));
+/** Whether the open comment box writes on `widget` itself, read through `get`. */
+export const boxOnWidget = (get          , widget        ) =>
+  get(box.atom).on?.draft === anchoredCommentBoxCtx({ element: widget });
 /** The box's home, where it stands while no outlet takes it. A page offline has none. */
 export const HOME = offlineInteractive
   ? null

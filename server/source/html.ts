@@ -11,6 +11,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { holdsFor } from "../../browser/runtime/lib/declared-fact";
 import { sortJsonValue } from "../platform/util";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
@@ -18,7 +19,6 @@ import {
   type ComposedRegistry,
   type RegistryObject,
   elementDeclaration,
-  exhibits,
   leafIdioms,
 } from "./registry";
 import { MEDIA_DIR, resourceReference } from "./urls";
@@ -109,17 +109,6 @@ export const GLOBAL_ATTRIBUTES_RE = new RegExp(
     "on[a-z]+",
   ].join("|")})$`,
 );
-
-export const HEADINGS: ReadonlySet<string> = new Set([
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-]);
-
-export const SECTION_TAGS: ReadonlySet<string> = new Set(["section", "article"]);
 
 const PAGE_ALLOCATIONS_MAP: Readonly<Record<string, ReadonlyArray<string>>> =
   kernelRegistry.$authored.allocations;
@@ -645,7 +634,7 @@ export const quotedIn = (
   registry: ComposedRegistry | RegistryObject,
 ): boolean =>
   enclosingWidgets(rec).some((node) =>
-    exhibits(node.attrs, elementDeclaration(registry, node.tag)),
+    holdsFor(node.attrs, elementDeclaration(registry, node.tag)?.exhibit),
   );
 
 /**

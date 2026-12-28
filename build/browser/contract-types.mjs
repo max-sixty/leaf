@@ -3,9 +3,11 @@
  * protocol holds, and the state the server serves the runtime
  * (`server/serving/served-state.ts`), which it doesn't; and the values of
  * each page-wide declaration an author writes (`$authored`), and package data
- * contracts (each package's `registry.json`, `$data.contracts`). Value constraints
- * (patterns, ranges, and conditional clauses) stay with the schemas' readers. Widget
- * detail stays open: the page's registry, rather than the kernel, owns it.
+ * contracts (each package's `registry.json`, `$data.contracts`). The
+ * kernel's types go in `browser/types/kernel.ts`, which `server/` reads, and the rest
+ * in `contract.ts`. Value constraints (patterns, ranges, and conditional clauses) stay
+ * with the schemas' readers. Widget detail stays open: the page's registry, rather than
+ * the kernel, owns it.
  *
  * The served state refers to its own definitions as `#/$defs/<Name>`, each of which
  * becomes `Served<Name>`, to itself as `#`, and to the schemas
@@ -310,6 +312,14 @@ async function packageDataTypes(root) {
   return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\n`;
 }
 
-export async function contractTypes(root, { events, authored, served, widget }) {
-  return `/* Generated from kernel-registry.json, served-state.ts and VerbSpecSchema by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+/** The event records, browser commands and authored declarations, which the kernel
+ * registry alone states, so `server/` can type its own schemas by them. */
+export function kernelTypes({ events, authored }) {
+  return `/* Generated from kernel-registry.json by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}`;
+}
+
+/** The types the browser reads: the kernel's, and those of the served state, a widget
+ * declaration and package data. */
+export async function contractTypes(root, { served, widget }) {
+  return `/* Generated from served-state.ts, VerbSpecSchema and package registries by build/browser/contract-types.mjs. */\nimport type { Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
 }

@@ -8,6 +8,7 @@
    takes it as a required argument, so no delayed caller can take a fresh one after its
    wait. Which inputs supersede it is the root's input count (user-inputs.js,
    `inputCount`), the one reading of the user's inputs. */
+import { Cause, Effect } from "/vendor/effect-ui.js";
 import { carriedFrom } from "./focus-holds.js";
 import { focused, userAt } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -113,3 +114,17 @@ export function restrictUserIntent(
   current.handoff = (move: () => unknown) => available() && retained.handoff(move);
   return current;
 }
+
+/** Ends a route after a wait unless `mayGoOn`, its gesture's intent or a narrowing of
+ *  it, still holds: `yield* work.pipe(endUnless(intent))`. The route interrupts itself
+ *  there, as a newer navigation interrupts it, so nothing after the wait runs but the
+ *  route's exits. */
+export const endUnless = (mayGoOn: () => boolean) =>
+  Effect.tap(() => (mayGoOn() ? Effect.void : Effect.interrupt));
+
+/** Has a route that `endUnless` ended answer `answer`, so what follows the route still
+ *  runs. Nothing follows one interrupted from outside, as by a newer navigation. */
+export const endedAs =
+  <B>(answer: B) =>
+  <A, E, R>(route: Effect.Effect<A, E, R>) =>
+    Effect.catchCauseIf(route, Cause.hasInterruptsOnly, () => Effect.succeed(answer));

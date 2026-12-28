@@ -5,19 +5,7 @@
  * Pure TypeScript using Effect `DateTime` and `Duration` (zero `new Date()`,
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
-import { DateTime, Duration, Option, Predicate, Schema, type Types } from "effect";
-import type {
-  ServedCompactActivity,
-  ServedStallReason,
-  ServedStart,
-  ServedSubject,
-  ServedWorkKind,
-  ServedWorkListRow,
-  ServedWorkReason,
-  ServedWorkflow,
-  ServedWorkflowLine,
-  ServedWorkflowState,
-} from "../../browser/types/contract";
+import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import {
@@ -28,6 +16,19 @@ import {
 } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { answeredInWords, discussedBy, threadTopics } from "./questions";
+import type {
+  ActivityDetailSource,
+  ServedCompactActivity,
+  ServedStallReason,
+  ServedStart,
+  ServedSubject,
+  ServedWorkKind,
+  ServedWorkListRow,
+  ServedWorkReason,
+  ServedWorkflow,
+  ServedWorkflowLine,
+  ServedWorkflowState,
+} from "./served-readings";
 import {
   STRANDED,
   type StandingState,
@@ -177,17 +178,6 @@ export type ServedAnswer = ServedWorkflow & {
   readonly handling: boolean;
   readonly answer: AnswerAddress;
 };
-
-export const ActivityCounts = Schema.Struct({
-  running: Schema.Int,
-  waiting: Schema.Int,
-  stalled: Schema.Int,
-  undelivered: Schema.Int,
-});
-
-export const ActivityDetailSource = Schema.NullOr(
-  Schema.Struct({ event_id: Schema.String, item: Schema.String }),
-);
 
 export type CanonicalActivity = ServedCompactActivity & {
   readonly detail_source: typeof ActivityDetailSource.Type;
@@ -1218,28 +1208,6 @@ export const workLists = (
 // ============================================================================
 // Thread browser helpers
 // ============================================================================
-
-export const unreadOpenThreads = <
-  T extends Readonly<{
-    readonly resolved?: unknown;
-    readonly unread: Readonly<Record<string, string>>;
-  }>,
->(
-  threads: ReadonlyArray<T>,
-): Array<T> =>
-  threads.filter((thread) => !thread.resolved && Object.keys(thread.unread).length > 0);
-
-export const threadCounts = (
-  threads: ReadonlyArray<
-    Readonly<{
-      readonly resolved?: unknown;
-      readonly unread: Readonly<Record<string, string>>;
-    }>
-  >,
-): { readonly open: number; readonly unread: number } => ({
-  open: threads.filter((thread) => !thread.resolved).length,
-  unread: unreadOpenThreads(threads).length,
-});
 
 export const progressEnds = (
   thread: FoldedThread,

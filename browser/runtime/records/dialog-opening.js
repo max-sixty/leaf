@@ -55,8 +55,7 @@ import {
   Renderer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { closeNativeLayer } from "../dom/layer-stack.js";
-import { handBack, letGo } from "../dom/focus-layers.js";
+import { closeNativeLayer, handBack, letGo } from "../readings/let-go.js";
 import { blurFocused, readCaret,                       } from "../dom/focus-targets.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { clearSelection } from "../dom/native-selection.js";
@@ -99,7 +98,7 @@ export const handOn =                    (
 
 /** Where a close made beside the view that draws a layer hands on the user the layer
  *  held, once the draw that took it away has committed: back to the first of `places`
- *  that takes focus, else onto the page (dom/focus-layers.js, `handBack`), or, where it
+ *  that takes focus, else onto the page (readings/let-go.js, `handBack`), or, where it
  *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
  *  it is still their latest (`intent`). `after` then puts back what the layer took, such
  *  as the words the user had selected. Host code alone holds one, in the record of what

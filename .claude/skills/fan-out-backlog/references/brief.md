@@ -45,14 +45,14 @@ paragraph says what to do; these rules say how.
 
 The other agents and Max's own sessions share this Mac (18 cores).
 
-- Choose a `-k` selection from what your change can affect, not from your new
+- Choose a `-g` selection from what your change can affect, not from your new
   test's name: grep `tests/` for the selectors, attributes, widget names and
   viewport widths you changed, and include every test that reads them. Confirm the
-  selection actually ran the tests you meant (the count in pytest's summary).
+  selection actually ran the tests you meant (the count in Playwright's summary).
 - Run only the checks `tests/AGENTS.md` selects for what you change.
 - Before a browser test run or probe batch, read `sysctl -n vm.loadavg`. If the
   one-minute load is above 36, wait a minute and check again (at most 10 minutes),
-  then run anyway with `-n 2` or less. Don't use `taskpolicy -b` for browser tests:
+  then run anyway with `--workers=2` or less. Don't use `taskpolicy -b` for browser tests:
   it throttles headless Chrome to about 10 fps and breaks timing.
 - Don't run `leaf-dev journey run`, `leaf-dev eval run` or CI dispatches unless your brief
   says to.

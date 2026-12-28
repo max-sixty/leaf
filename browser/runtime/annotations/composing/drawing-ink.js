@@ -6,7 +6,8 @@
  * again only as its drawing changes. One Mount stands each mark's box over its target's
  * frame (dom/element-frame.js), scaled and turned as the frame is, in the planes of what
  * carries the target (readings/target-paint-geometry.js, `paintHomes`), so a scroll
- * carries the ink and a pane cuts it at its edge. Ink still being drawn is cut by nothing.
+ * carries the ink and a pane cuts it along the axis it scrolls. Ink still being drawn is
+ * cut by nothing.
  * The scale goes to the box's size rather than its transform, since the path's stroke
  * keeps its width through a `viewBox`'s stretch (`vector-effect`) and not through a
  * transform's. Text that reflows moves under a mark and can leave its circle.
@@ -17,23 +18,16 @@
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
  * representation of its ink, so assistive technology never meets the layer. */
+import { Atom, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import {
-  Atom,
-  Component,
-  Effect,
-  Equal,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiAtom,
-} from "/vendor/effect-ui.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
-import { drawStands, paintHomes } from "../../readings/target-paint-geometry.js";
+  drawStands,
+  paintHomes,
+
+} from "../../readings/target-paint-geometry.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { elementOf, resolveAnchor } from "../../readings/anchor-resolution.js";
 import { elementFrame } from "../../dom/element-frame.js";
-import { invalidate,               } from "../../base/state-atom.js";
+
 import { annotationMode, runtimeAtoms } from "../../state/context.js";
 import { threadList,                       } from "../../records/thread/state.js";
 import {
@@ -235,10 +229,9 @@ const Homes = UiAtom.share(ink.atom, { name: "DrawingInk.homes" });
 // frame's transform, and at least `FRAME_MIN` pixels along each axis about its middle,
 // since an engine draws nothing in a box that rounds to no size, as a straight stroke's
 // does on a picture shrunk far below its pixels. Null where its frame stands nowhere.
-function standing({ box, target, frame, at }      ) {
-  const source = at ? target : resolveDrawingFrame(target, frame);
-  const read = source && elementFrame(source);
-  if (!source || !read) return null;
+function standing({ box, at }      , source         ) {
+  const read = elementFrame(source);
+  if (!read) return null;
   const matrix = at ? read.matrix.multiply(at) : read.matrix;
   const [x, y, width, height] = box;
   const { a, b, c, d } = matrix;
@@ -255,7 +248,6 @@ function standing({ box, target, frame, at }      ) {
   };
   const still = Math.abs(turned[0]  - 1) < 1e-6 && Math.abs(turned[3]  - 1) < 1e-6;
   return {
-    source,
     rect: {
       left: corner.x,
       top: corner.y,
@@ -266,58 +258,22 @@ function standing({ box, target, frame, at }      ) {
   };
 }
 
-// The ink's placement: every mark stood over its frame in a rendering pass, again as the
-// marks change and as the page moves under them (`pageMoved`), which may leave every
-// mark as it was and move where its frame stands, both of which `inkAtom` reads.
-const PlaceInk = Mount.make("DrawingInk.place", {}, (layer             ) =>
-  Effect.gen(function* () {
-    let marks                  = [];
-    let frame = 0;
-    let observed = new Set         ();
-    const sizes = sizeObserver(() => invalidate(pageMoved));
-    const place = () => {
-      frame = 0;
-      const items = marks.flatMap((mark) => {
-        const stands = standing(mark);
-        return stands
-          ? [
-              {
-                node: mark.key,
-                target: stands.source,
-                rect: stands.rect,
-                style: stands.style,
-                cut: mark.cut,
-              },
-            ]
-          : [];
-      });
-      ink.place(layer, items);
-      const watched = new Set(items.map(({ target }) => target));
-      for (const target of observed) if (!watched.has(target)) sizes.unobserve(target);
-      for (const target of watched) if (!observed.has(target)) sizes.observe(target);
-      observed = watched;
-    };
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        cancelRender(frame);
-        sizes.disconnect();
+// Every mark over its frame, again as the marks change and as the page moves under them,
+// both of which `inkAtom` reads.
+const inkPaint = Atom.make((get)           => {
+  const marks = get(inkAtom).flatMap((mark) => {
+    const target = mark.at ? mark.target : resolveDrawingFrame(mark.target, mark.frame);
+    return target ? [{ mark, target }] : [];
+  });
+  return {
+    items: () =>
+      marks.flatMap(({ mark, target }) => {
+        const stands = standing(mark, target);
+        return stands ? [{ node: mark.key, target, cut: mark.cut, ...stands }] : [];
       }),
-    );
-    yield* Atom.toStream(inkAtom).pipe(
-      Stream.runForEach((next) =>
-        Effect.sync(() => {
-          marks = next;
-          if (!marks.length) {
-            cancelRender(frame);
-            place();
-          } else if (!frame) frame = nextRender(place);
-        }),
-      ),
-      Effect.forkScoped,
-    );
-    return Component.noop;
-  }),
-);
+    watches: marks.map(({ target }) => target),
+  };
+});
 
 /** The page's ink, which the chrome draws (document-root.js), each mark in the stand the
  *  last pass stood it in. */
@@ -333,7 +289,7 @@ export const DrawingInk = Html.component({
     const faces = new Map(h.reads.faces.map((face) => [face.key, face]));
     return h.div
       .attrs({ class: "lf-ui lf-drawings", "aria-hidden": "true" })
-      .onMount(PlaceInk({}))
+      .onMount(ink.Place({ paint: inkPaint }))
       .children(
         drawStands(
           h,

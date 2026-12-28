@@ -36,11 +36,11 @@ const literal = (value: unknown) => {
 };
 
 /**
- * Join the modules in the working directory, a `browser/`, into `../dist/kernel/`. Bun
+ * Join the modules in the working directory, a `browser/`, into the folder `to`. Bun
  * writes each module's path from there into the files and names them by their contents,
  * so the result is the same wherever Leaf is installed.
  */
-export const joinRuntime = async () => {
+export const joinRuntime = async (to: string) => {
   const modules = ["runtime", "vendor", "widgets"].flatMap((folder) =>
     fs
       .readdirSync(folder, { encoding: "utf8", recursive: true })
@@ -92,7 +92,7 @@ export const joinRuntime = async () => {
   const replaces = [...Object.keys(metafile!.inputs), REGISTRY];
 
   // Whole before a server can find it.
-  const made = "../dist/kernel.tmp";
+  const made = `${to}.tmp`;
   try {
     fs.rmSync(made, { recursive: true, force: true });
     for (const output of outputs) {
@@ -105,10 +105,10 @@ export const joinRuntime = async () => {
     fs.writeFileSync(`${made}/kernel.json`, JSON.stringify({ inputs, replaces }), {
       flush: true,
     });
-    fs.renameSync(made, "../dist/kernel");
+    fs.renameSync(made, to);
   } finally {
     fs.rmSync(made, { recursive: true, force: true });
   }
 };
 
-if (import.meta.main) await joinRuntime();
+if (import.meta.main) await joinRuntime("../dist/kernel");

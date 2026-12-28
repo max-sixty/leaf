@@ -7,7 +7,8 @@ import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
-const { Effect, Equal } = await import("/vendor/effect-ui.js");
+const { AtomRegistry, Context, Effect, Equal, Exit, Layer, Scope } =
+  await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const {
   threadName,
@@ -23,6 +24,10 @@ const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js"
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
+const { AnchorTravel, anchorTravelLayer } =
+  await import("/runtime/features/anchor-travel.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { Notifications } = await import("/runtime/transport/notifications.js");
 const { threadRouter } = await import("./thread-router.mjs");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
@@ -818,6 +823,50 @@ test("a card keeps the thread the user is leaving until their navigation ends", 
   } finally {
     router.reportTravel(null);
     end();
+  }
+});
+
+// A navigation to another place hid the passage of the card's thread, and the user's next
+// input ended it before it landed: the thread closes, as where the navigation lands.
+test("input that ends a navigation still leaves behind the thread it hid", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, stands, drawn, end } = await placingRouter();
+  const place = drawnPassage();
+  document.body.append(place);
+  const scope = Scope.makeUnsafe();
+  const travel = Context.get(
+    Effect.runSync(
+      Layer.buildWithScope(anchorTravelLayer(router), scope).pipe(
+        Effect.provideService(Notifications, /** @type {any} */ ({})),
+        Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
+      ),
+    ),
+    AnchorTravel,
+  );
+  let live = true;
+  const intent = Object.assign(() => live, {
+    available: () => live,
+    handoff: (move) => (live && move(), live),
+  });
+  let looked = 0;
+  try {
+    stands.set(true);
+    router.record(thread.id, null);
+    const landing = travel.arrive(() => (looked++, { where: place, scroll: [] }), {
+      intent,
+    });
+    stands.set(false);
+    assert.equal(drawn().at, "card");
+    const before = looked;
+    live = false;
+    assert.equal(await landing, false);
+    assert.equal(looked, before);
+    assert.equal(drawn(), null);
+  } finally {
+    Effect.runFork(Scope.close(scope, Exit.void));
+    end();
+    place.remove();
   }
 });
 

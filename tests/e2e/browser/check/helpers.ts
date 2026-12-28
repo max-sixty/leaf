@@ -3,9 +3,24 @@
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Effect } from "effect";
-import { type Browser, expect, type Frame, type Page } from "playwright/test";
+import { type Browser, expect, type Page } from "playwright/test";
+import type { DrawnVisual } from "../../../../server/records/render-reading.ts";
+import {
+  dedupeFindings,
+  type RenderFinding,
+} from "../../../../server/render/findings.ts";
+import {
+  type FormattedRenderFinding,
+  formatRenderFinding,
+} from "../../../../server/render/format-finding.ts";
+import * as probes from "../../../../server/render/probes.ts";
+import {
+  PageNotReadyError,
+  type ProbeTarget,
+  waitUntilReady,
+} from "../../../../server/render/readiness.ts";
+import * as server from "../../../../server/render/version.ts";
 import type { LeafHost } from "../../harness/leaf-host.ts";
-import type { HostOutputReading } from "../../leaf-host/messages.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -14,32 +29,7 @@ import {
 import type { IsolatedSession } from "../../harness/session.ts";
 import { openPage } from "../../harness/waits.ts";
 
-interface Finding {
-  readonly code: string;
-  readonly at: string;
-  readonly values: Readonly<Record<string, unknown>>;
-  readonly severity: "error" | "advice";
-  readonly refuses: boolean;
-  /** Whether the finding says the browser could not read the page. */
-  readonly unread: boolean;
-  readonly widths?: readonly [number, number];
-  /** The words `leaf page check` prints. */
-  readonly text: string;
-}
-
-interface DrawnVisualEntry {
-  readonly parts?: readonly { readonly id: string; readonly label: string }[];
-  readonly whole?: boolean;
-}
-
 export const EXPECTED_STALL_MS = 5_000;
-
-interface RawFinding {
-  readonly code: string;
-  readonly at?: string;
-  readonly values?: Readonly<Record<string, unknown>>;
-  readonly widths?: readonly [number, number];
-}
 
 interface GateOptions {
   readonly desktop?: { readonly width: number; readonly height: number };
@@ -47,92 +37,16 @@ interface GateOptions {
   readonly leafHost?: LeafHost;
 }
 
-// The server compiles without the DOM's types, so its own types don't load here.
-const SERVER_FINDINGS: string = "../../../../server/render/findings.ts";
-const SERVER_FORMAT_FINDING: string = "../../../../server/render/format-finding.ts";
-const SERVER_VERSION: string = "../../../../server/render/version.ts";
-const SERVER_PROBES: string = "../../../../server/render/probes.ts";
-
-interface ServerFindings {
-  dedupeFindings(findings: readonly RawFinding[]): RawFinding[];
-}
-
-interface ServerFormatFinding {
-  formatRenderFinding(finding: RawFinding): Omit<Finding, "at"> & {
-    readonly at?: string;
-  };
-}
-
-interface ServerVersion {
-  renderRevision(
-    browser: Browser,
-    url: string,
-    options?: {
-      readonly desktop?:
-        | { readonly width: number; readonly height: number }
-        | undefined;
-      readonly servedTimeoutMs?: number | undefined;
-      readonly pageCode?: RawFinding[] | undefined;
-    },
-  ): Effect.Effect<
-    {
-      readonly findings: readonly RawFinding[];
-      readonly complete: boolean;
-      readonly visuals: Readonly<Record<string, DrawnVisualEntry>>;
-      readonly outputs: readonly HostOutputReading[];
-    },
-    never,
-    NodeServices.NodeServices
-  >;
-  renderPage(
-    browser: Browser,
-    url: string,
-    options: {
-      readonly pageCode: RawFinding[];
-      readonly codeOnly: () => Effect.Effect<void>;
-    },
-  ): Effect.Effect<
-    { readonly findings: readonly RawFinding[] },
-    unknown,
-    NodeServices.NodeServices
-  >;
-}
-
-interface NotReadyError {
-  readonly _tag: string;
-  readonly stage: string;
-  readonly message: string;
-}
-
-interface ServerProbes {
-  waitUntilReady(
-    target: Page | Frame,
-    state?: { readonly reading: string; readonly taken: number } | null,
-    options?: {
-      readonly timeoutMs?: number;
-      readonly fixedServer?: boolean;
-    },
-  ): Effect.Effect<void, NotReadyError, NodeServices.NodeServices>;
-  startNearWork(
-    target: Page | Frame,
-    state?: { readonly reading: string; readonly taken: number } | null,
-    options?: { readonly timeoutMs?: number; readonly fixedServer?: boolean },
-  ): Effect.Effect<void, Error, NodeServices.NodeServices>;
-}
+/** A finding as `leaf page check` prints it, its place empty where it names none. */
+type Finding = FormattedRenderFinding & { readonly at: string };
 
 /** Findings as `leaf page check` (`server/render/format-finding.ts`) words them, each
  *  once. */
-export async function worded(found: readonly RawFinding[]): Promise<Finding[]> {
-  if (!found.length) return [];
-  const [{ dedupeFindings }, { formatRenderFinding }] = (await Promise.all([
-    import(SERVER_FINDINGS),
-    import(SERVER_FORMAT_FINDING),
-  ])) as [ServerFindings, ServerFormatFinding];
-  return dedupeFindings(found).map((one) => {
+export const worded = (found: readonly RenderFinding[]): Finding[] =>
+  dedupeFindings(found).map((one) => {
     const formatted = formatRenderFinding(one);
     return { ...formatted, at: formatted.at ?? "" };
   });
-}
 
 /** Every finding of the render gate (including page-code reports) on the page at `url`,
  *  using the test worker's browser in-process, and whether the gate read the whole page. */
@@ -145,20 +59,15 @@ export async function renderRevision(
   readonly failures: Finding[];
   readonly advice: Finding[];
   readonly complete: boolean;
-  readonly visuals: Readonly<Record<string, DrawnVisualEntry>>;
+  readonly visuals: Readonly<Record<string, DrawnVisual>>;
 }> {
-  const server = (await import(SERVER_VERSION)) as ServerVersion;
-  const pageCode: RawFinding[] = [];
+  const pageCode: RenderFinding[] = [];
   const reading = await Effect.runPromise(
     server
-      .renderRevision(browser, url, {
-        desktop: options.desktop,
-        servedTimeoutMs: options.servedTimeoutMs,
-        pageCode,
-      })
+      .renderRevision(browser, url, { ...options, pageCode })
       .pipe(Effect.provide(NodeServices.layer)),
   );
-  let outputRaw: readonly RawFinding[] = [];
+  let outputRaw: readonly RenderFinding[] = [];
   if (options.leafHost && reading.outputs.length > 0) {
     const parsed = new URL(url);
     const regUrl = new URL("/registry.json", parsed.origin);
@@ -170,7 +79,7 @@ export async function renderRevision(
     const registry = (await response.json()) as Readonly<Record<string, unknown>>;
     outputRaw = await options.leafHost.outputFindings(reading.outputs, registry);
   }
-  const findings = await worded([...pageCode, ...reading.findings, ...outputRaw]);
+  const findings = worded([...pageCode, ...reading.findings, ...outputRaw]);
   return {
     findings,
     failures: findings.filter((f) => f.refuses),
@@ -180,40 +89,22 @@ export async function renderRevision(
   };
 }
 
-/** Run the shipped server readiness wait (`server/render/probes.ts:waitUntilReady`). */
-export async function waitUntilReadyProbe(
-  target: Page | Frame,
-  options?: { readonly timeoutMs?: number },
-): Promise<void> {
-  const probes = (await import(SERVER_PROBES)) as ServerProbes;
-  await Effect.runPromise(
-    probes
-      .waitUntilReady(target, undefined, options)
-      .pipe(Effect.provide(NodeServices.layer)),
-  );
-}
-
-/** Expect `server/render/probes.ts:waitUntilReady` to fail with a `PageNotReadyError`
- *  and return its stage and diagnostic message. */
-export async function expectNotReady(
-  target: Page | Frame,
+export const expectNotReady = (
+  target: ProbeTarget,
   timeoutMs: number,
-): Promise<NotReadyError> {
-  const probes = (await import(SERVER_PROBES)) as ServerProbes;
-  return Effect.runPromise(
-    probes
-      .waitUntilReady(target, undefined, { timeoutMs })
-      .pipe(Effect.flip, Effect.provide(NodeServices.layer)),
+): Promise<PageNotReadyError> =>
+  waitUntilReady(target, null, { timeoutMs }).then(
+    () => {
+      throw new Error("the page became ready");
+    },
+    (error: unknown) => {
+      if (error instanceof PageNotReadyError) return error;
+      throw error;
+    },
   );
-}
 
-/** Start near work (such as off-screen live samples) via `server/render/probes.ts`. */
-export async function startNearWorkProbe(target: Page | Frame): Promise<void> {
-  const probes = (await import(SERVER_PROBES)) as ServerProbes;
-  await Effect.runPromise(
-    probes.startNearWork(target).pipe(Effect.provide(NodeServices.layer)),
-  );
-}
+export const startNearWork = (target: ProbeTarget): Promise<void> =>
+  Effect.runPromise(probes.startNearWork(target));
 
 /** Whether `finding` names an element whose name holds one of `words`, either in `at`
  *  or in any string value. */
@@ -232,9 +123,8 @@ export function names(
 export async function runPageCode(
   browser: Browser,
   url: string,
-): Promise<readonly RawFinding[]> {
-  const server = (await import(SERVER_VERSION)) as ServerVersion;
-  const pageCode: RawFinding[] = [];
+): Promise<readonly RenderFinding[]> {
+  const pageCode: RenderFinding[] = [];
   await Effect.runPromise(
     server
       .renderPage(browser, url, { pageCode, codeOnly: () => Effect.void })

@@ -182,9 +182,10 @@ for (const keyboard of KEYBOARD_WAYS)
             await rendered(page);
             const typing = await standing(about);
             expectStands(typing, types, left);
-            // The thread has all the room there is once the keyboard hides its words.
+            // The thread has all the room there is once the keyboard hides its words, but
+            // for the 46 px a notice stands in under it (`--lf-fp-peek-room`).
             if (keyboard === "covers the page" && typing.words.top >= left.bottom)
-              expect(typing.card.bottom).toBe(left.bottom - 14);
+              expect(typing.card.bottom).toBe(left.bottom - 14 - 46);
           }
           // Safari can pan the window up behind the keyboard.
           if (keyboard === "covers the page") {

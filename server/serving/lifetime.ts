@@ -10,7 +10,8 @@ import { errorMessage } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
-import { PageServices } from "./service-record";
+import { openWatchFeed } from "./page-inputs";
+import { PageServices, SERVICE, SERVICE_FILE } from "./service-record";
 
 const ORPHAN_GRACE_MS = 1_000;
 
@@ -96,7 +97,7 @@ export const recordServerExit = Effect.fn("lifetime.recordServerExit")(function*
 export type ServiceEndReason = "stopped" | "replaced" | "orphaned";
 
 /**
- * Supervise `service@15.json` desired state and session ownership from inside
+ * Supervise `service.json` desired state and session ownership from inside
  * the serving process. Resolves with the reason that ended the server once it
  * should stop.
  */
@@ -124,11 +125,18 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     const pollMs = options?.pollMs ?? 1_000;
     const orphanGraceMs = options?.orphanGraceMs ?? ORPHAN_GRACE_MS;
 
+    // Told of a stop or a replacement as it is written, since a command waits for it.
+    const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
+    const feed = yield* openWatchFeed({
+      files: [SERVICE.file(servicePath, pathService)],
+    });
+
     let orphanedAtMs: number | null = null;
     let lastError: string | null = null;
 
     while (true) {
       let delayMs = pollMs;
+      yield* feed.reset;
       const check = yield* Effect.gen(function* () {
         const service = yield* pageServices.readService(canonicalDir);
         if (service === undefined || !service.enabled) {
@@ -193,7 +201,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         );
       }
 
-      yield* Effect.sleep(Duration.millis(delayMs));
+      yield* feed.awaitChange(Duration.millis(delayMs));
     }
   },
 );

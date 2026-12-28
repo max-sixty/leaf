@@ -584,9 +584,9 @@ const repoName = (context) =>
     .replace(/\.ts$/, ".js");
 
 // The runtime opens and closes its native layers through `showNativeLayer` and
-// `closeNativeLayer` (dom/layer-stack.js), which inside a live sample keep the
-// browser's focusing steps from taking focus from the page around it or scrolling that
-// page. The option names the owner.
+// `closeNativeLayer` (dom/layer-stack.js, readings/let-go.js), which inside a live
+// sample keep the browser's focusing steps from taking focus from the page around it or
+// scrolling that page. The option names the owners.
 const nativeLayersRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
@@ -1328,7 +1328,6 @@ export default [
       ".config/playwright.config.ts",
       ".config/vitest.dev.config.ts",
       "tests/e2e/**/*.ts",
-      "tests/render-check.ts",
       "tests/served-records.ts",
       ...compiledJs,
     ],
@@ -1678,8 +1677,9 @@ export default [
       "architecture/native-layers": [
         "error",
         [
-          // The owner.
+          // The owner, and its close, which hands the user back.
           "browser/runtime/dom/layer-stack.js",
+          "browser/runtime/readings/let-go.js",
         ],
       ],
       "architecture/open-layers": [
@@ -1699,11 +1699,10 @@ export default [
       "architecture/layer-returns": [
         "error",
         [
-          // The owner of the hand-back and the let-go.
-          "browser/runtime/dom/focus-layers.js",
-          // The native close, whose hand-back inside a live sample stands in for the
-          // platform's return the sample withholds, so it is the close's only one.
-          "browser/runtime/dom/layer-stack.js",
+          // The owner of the hand-back and the let-go, and of the native close, whose
+          // hand-back inside a live sample stands in for the platform's return the
+          // sample withholds, so it is the close's only one.
+          "browser/runtime/readings/let-go.js",
         ],
       ],
       "architecture/current-location-reads": [
@@ -1979,7 +1978,7 @@ export default [
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
             // A field changed since it was sent, whose own box shadow may be in use
             // (playground/defaults.css).
-            '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
+            '[data-lf-playground-changed]:not( [type="hidden"], [type="radio"]:not(:checked), :focus-visible )',
             'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
         },

@@ -44,6 +44,7 @@ import {
   coreServicesLayer,
   mountDocument,
 } from "/runtime/document-root.js";
+import { AnchorTravel } from "/runtime/features/anchor-travel.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // The floating panel these roots draw in its slot: none, as a story stands in for a
@@ -60,9 +61,16 @@ const noPanel = FloatingPanel.toLayer(
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, none here, as on a page that presents its own annotations
-// (annotations/margin-chrome.js), and the floating panel, none here.
+// (annotations/margin-chrome.js), the floating panel, none here, and anchor travel, which
+// no test here asks for.
 const withChrome = (layer) =>
-  Layer.mergeAll(layer, noMarginChrome, noPanel, PageModes.layer);
+  Layer.mergeAll(
+    layer,
+    noMarginChrome,
+    noPanel,
+    PageModes.layer,
+    Layer.succeed(AnchorTravel, /** @type {any} */ ({})),
+  );
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },

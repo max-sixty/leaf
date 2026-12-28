@@ -1039,6 +1039,8 @@ diff --git a/notes.md b/notes.md
     expect(words.filter((w) => w.lineComment)).toEqual([]);
     expect(words.filter((w) => w.separator).length).toBeGreaterThan(0);
     expect(reading.separators.filter((s) => named.includes(s))).toEqual([]);
+    // A patch's text says how many lines it leaves out, never that they are unchanged.
+    expect(reading.separators.filter((s) => !/^\d+ more lines?$/.test(s))).toEqual([]);
     expect(reading.font).toBe(reading.leafFont);
     expect(reading.fontSize).toBe("13.5px");
     expect(reading.leafFontSize).toBe("13.5px");

@@ -15,7 +15,8 @@
    `CommandReference` for each opening (document-root.js), and it stands open while it
    is drawn, as the guides' modal for a self-contained task does
    (`05_state/30_popups-and-modals.ts`). As it starts, before the dialog takes focus,
-   its `CaptureReference` Command returns the user to a place they held and, once the
+   its `CaptureReference` Command returns the user to a place they held, in a thread's
+   card drawn again where the panel's opening put it away, and, once the
    draw that return causes has committed, sets on the opening where the user stood
    (`origin`), which a picked command runs from, and whether a passage the user holds
    keeps the selection. The owners there have reported their keys by then, so the
@@ -82,7 +83,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
-import { dismissPopovers } from "../../dom/layer-stack.js";
+import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -91,8 +92,9 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 
-import { handBack } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
+import { presented } from "../../dom/geometry.js";
+import { AnchorTravel } from "../../features/anchor-travel.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
@@ -551,7 +553,7 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
  *  so the popovers go first and the catalog is read from where that leaves the user. A
  *  user working from the page stands on `body`, which is no place to hand back to:
  *  focusing it resets the browser's sequential focus navigation starting point to the
- *  top of the document, so closing lands them where they read (dom/focus-layers.js,
+ *  top of the document, so closing lands them where they read (readings/let-go.js,
  *  `handBack`). */
 export class CaptureReference extends UiCommand.Service                  ()(
   "CommandReference.capture",
@@ -588,13 +590,29 @@ export class ReopenReference extends UiCommand.Service                 ()(
 export const commandReferenceLayer = Layer.mergeAll(
   CaptureReference.toLayer(
     Effect.gen(function* () {
+      const { openPageThread } = yield* AnchorTravel;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get           = (atom) => registry.get(atom);
       return ({ key }) =>
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key) return;
-          if (current.held) returnPlace(current.held);
+          const { held } = current;
+          if (held) {
+            const at = held.focus?.deref();
+            const { thread } = held;
+            if (thread && !(at && presented(at)))
+              yield* Effect.promise(() =>
+                openPageThread(thread.id, {
+                  part: "thread",
+                  reader: "card",
+                  travel: false,
+                  history: false,
+                  scroll: false,
+                }),
+              );
+            returnPlace(held);
+          }
           dismissPopovers(focused(get));
           const at = focused(get);
           const captured = {

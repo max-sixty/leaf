@@ -35,7 +35,7 @@ import { elementRef, noop, registered, strictRef } from "../lib/effect-helpers.j
 import type { Caret } from "../base/held-place.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
-import { handBack } from "../dom/focus-layers.js";
+import { handBack } from "../readings/let-go.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
@@ -389,7 +389,7 @@ type H = Html.H<Msg>;
 
 const DialogRef = Html.ref("PageMap.dialog", "dialog");
 const RowRef = Html.ref("PageMap.row", "button");
-const GroupRef = Html.ref("PageMap.group", "section");
+const GroupRef = Html.ref("PageMap.group", "div");
 const SearchRef = Html.ref("PageMap.search", "input");
 const CloseRef = Html.ref("PageMap.close", "button");
 
@@ -769,7 +769,7 @@ const groupView = (
   { headings, agent }: { headings: ReadonlyMap<string, Heading>; agent: string },
   query: string,
 ) =>
-  h.section
+  h.div
     .key(group.key)
     .ref(GroupRef.at(group.key))
     .class("lf-page-map-group lf-rows-group")

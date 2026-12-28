@@ -20,7 +20,7 @@
 
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
-import { Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
@@ -108,6 +108,7 @@ import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
   boxDraftOnPage,
+  boxOnWidget,
   CommentBox,
   commentSeatAtom,
 } from "./annotations/composing/box.js";
@@ -165,8 +166,6 @@ import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
-import { declareReading } from "./dom/focus-layers.js";
-import { landingPlace } from "./readings/reading-place.js";
 import { PageModes } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
@@ -344,6 +343,8 @@ export function applicationLayer({
   const owners = Layer.unwrap(
     Effect.gen(function* () {
       const travel = yield* AnchorTravel;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const get           = (atom) => registry.get(atom);
       const delivery = yield* Delivery;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
@@ -353,9 +354,6 @@ export function applicationLayer({
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
-      // Where a landing in the document goes, which is version continuity's reading of
-      // what is on screen.
-      declareReading(landingPlace);
       declareContainerScope((get, container) => {
         const held = readWork(get, container).all;
         return held.length === 1 ? questionScope(held[0] .id) : null;
@@ -527,7 +525,12 @@ export function applicationLayer({
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
             composeThreadAt(caller, datum, comment.commentOn),
-          pressMark: margin.pressMark,
+          pressMark: (widget) => {
+            if (margin.pressMark(widget)) return true;
+            if (!boxOnWidget(get, widget)) return false;
+            comment.putAway();
+            return true;
+          },
           registerThreadPresentation: (owner, open) =>
             attachPrimary({ owner, open, reader: readerAt(owner) }),
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the

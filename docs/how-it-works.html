@@ -2,8 +2,7 @@
 <!--
   This page explains how Leaf works: a high-level spec of its internals, for a technical
   reader who has just met Leaf. Each section describes one part of the mechanism, which
-  Leaf's internals (`docs/internals.html`) gives in full. The table of guides there
-  (`#topic-map`) says what each of the site's other pages is for.
+  Leaf's internals (`docs/internals.html`) gives in full.
 
   The log lines under "What happens to a comment" are from a real exchange on the
   sample page above them.
@@ -368,13 +367,6 @@
             </lf-group>
           </template>
         </lf-sample>
-        <h3 id="here">Try it on this page</h3>
-        <p id="here-how">
-          On leaf.page, comment on any sentence here, and a demo agent answers on
-          <a href="/#try-data">your copy</a>. The Show activity button lists what you
-          and the agent have done.
-        </p>
-        <lf-activity id="here-activity"></lf-activity>
       </section>
 
       <section id="timing">
@@ -466,8 +458,8 @@
           agent. Leaf adds no login item or system service.
         </p>
         <p id="machine-browsers">
-          Pages need Chrome or Edge 132 or later, Safari 26.2 or later, or a current
-          Firefox. An iPhone or iPad needs iOS 18.6 or later.
+          Pages need Chrome or Edge 132 or later, Safari 26.2 or later on a Mac, or a
+          current Firefox. An iPhone or iPad needs iOS 18.6 or later.
         </p>
 
         <h3 id="machine-processes">Processes</h3>
@@ -620,7 +612,7 @@
           and you open one of them. Your browser then sends it Leaf’s key.
         </p>
         <details id="access-more">
-          <summary>Ports, the other listeners, and replacing the key</summary>
+          <summary>Ports, the other listeners, and where the key is</summary>
           <p id="access-address">
             The system picks the port. A hostname lets you read a page on your phone,
             for example, while <code>localhost</code> keeps it on
@@ -643,10 +635,10 @@
             agent’s model a question. Whoever holds the key can do the same through the
             page.
           </p>
-          <p id="access-replace">
-            The key stays the same until you replace it. It is in
-            <code>access@*.json</code> in <code>~/.local/state/leaf</code>. Stop the
-            servers and delete that file, and the next server makes a new key.
+          <p id="access-file">
+            The key is in <code>access@*.json</code> in
+            <code>~/.local/state/leaf</code>. A server that starts without that file
+            makes a new key.
           </p>
         </details>
 

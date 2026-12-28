@@ -33,13 +33,7 @@ Leaf needs macOS, Linux, or WSL 2 on Windows, with
 ```
 
 <details>
-<summary>VS Code, Codex, Antigravity or Pi</summary>
-
-For Claude Code's VS Code extension, in a shell:
-
-```
-claude plugin install leaf --marketplace max-sixty/leaf
-```
+<summary>Codex, Antigravity or Pi</summary>
 
 In Codex:
 

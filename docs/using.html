@@ -336,11 +336,11 @@
       <section id="opening">
         <h2>When your agent opens a page</h2>
         <p id="opening-unasked">
-          Your agent opens a page when you ask for one. Claude Code also opens one
-          unasked when you want to see how something would look, or to watch its
-          progress. After the first review, plan, comparison or audit in a conversation,
-          it answers in the terminal and ends with one line offering a page. Codex does
-          neither.
+          Your agent opens a page when you ask for one. Without being asked, Claude Code
+          usually opens one when you want to see how something would look, or to watch
+          its progress. After the first review, plan, comparison or audit in a
+          conversation, it answers in the terminal and usually ends with one line
+          offering a page. Codex usually does neither.
         </p>
         <p id="opening-ask">
           To have pages only when you ask, add “Only open a Leaf page when I ask for
@@ -454,6 +454,15 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             and <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
             the agent to run it.
+          </p>
+        </details>
+        <details id="replace-key">
+          <summary>Replace the key in your pages’ links</summary>
+          <p>
+            One <a href="/how-it-works/#access">key</a> opens every page on your
+            machine. To replace it, stop the servers and delete
+            <code>access@*.json</code> in <code>~/.local/state/leaf</code>. The next
+            server makes a new key, and links you were given before stop working.
           </p>
         </details>
         <details id="remove">

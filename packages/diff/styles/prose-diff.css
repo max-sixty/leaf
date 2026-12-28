@@ -211,10 +211,18 @@ lf-prose-diff {
   }
 }
 
-/* Where the tint drops, as on paper or under forced colours, a frame marks a
+/* Where the tint drops, as on paper or under forced colours, a frame and a sign mark a
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {
-  .lf-prose-diff-block {
+  .lf-prose-diff-body .lf-prose-diff-block {
     border: 1px solid;
+    &::before {
+      content: "+";
+      float: inline-start;
+      padding-inline: 0.4em;
+    }
+  }
+  .lf-prose-diff-body del.lf-prose-diff-block::before {
+    content: "−";
   }
 }

@@ -38,6 +38,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, saveSource } from "../projection/helpers.ts";
 import {
@@ -47,7 +48,6 @@ import {
   nextControl,
   pageWidgets,
   rep,
-  widgetFixture,
 } from "./helpers.ts";
 
 // Disable trace DOM snapshots so Playwright's own snapshot walk does not read
@@ -938,9 +938,7 @@ for (const container of [
       await page.getByRole("checkbox", { name: /Ship with changes/ }).focus();
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Space");
-      await expect(
-        page.getByRole("checkbox", { name: /selected: Hold/ }),
-      ).toBeChecked();
+      await expect(page.getByRole("checkbox", { name: /Hold/ })).toBeChecked();
       await scrollSettled(page, scroller);
       const landing = await page.evaluate(() => ({
         option: document.querySelector("#hold-release")!.getBoundingClientRect().bottom,
@@ -1743,7 +1741,7 @@ test("a log a widget bounds under a slow provider opens at its end", async ({
     {
       files: pageWidgets(
         { "lf-slow-log": entry },
-        { "lf-slow-log.js": widgetFixture("slow-provider-log.js") },
+        { "lf-slow-log.js": widgetFixture("slow-provider-log") },
       ),
     },
   );

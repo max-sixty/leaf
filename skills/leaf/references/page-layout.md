@@ -22,8 +22,7 @@ diagrams) break out automatically, and any block can set or override its room wi
 A workspace fills the window and ignores `data-width`. Blocks that read as lines of text
 (prose, callouts, stacked lists) keep to `--lf-measure`, while tables, visuals and
 multi-column widgets fill their region. Where a whole region should stay narrower, narrow
-its grid track; to widen or remove prose capping, set `--lf-measure` on the Layout's
-own box, not on `:root`.
+its grid track; to widen or remove prose capping, set `--lf-measure` in page CSS.
 
 The page's CSS comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write

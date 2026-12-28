@@ -1,11 +1,9 @@
-/** Shared widget-fixture and layout helpers for widget browser specs. */
+/** Shared layout helpers for widget browser specs. */
 import { expect, type Locator, type Page } from "playwright/test";
 import { leafPage } from "../../harness/serve.ts";
 import { closePanelMenu, panelMenu } from "../../harness/waits.ts";
 
-export { widgetFixture } from "../startup/helpers.ts";
-
-/** `widgetFixture("shadow-visual.js")`'s registry entry. */
+/** `widgetFixture("shadow-visual")`'s registry entry. */
 export const SHADOW_VISUAL_REGISTRY = {
   "lf-test-shadow-visual": {
     description:

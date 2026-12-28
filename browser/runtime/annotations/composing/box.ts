@@ -34,7 +34,7 @@ import {
   type AtomRead,
   createStateAtom,
   firstReading,
-  stateOf,
+  stateUntil,
   type StateReading,
   until,
 } from "../../base/state-atom.js";
@@ -321,10 +321,12 @@ export const boxElement = (get: AtomRead) =>
 type BoxPlacement = Readonly<{
   /** Where the box paints, which the card Send opens grows from. */
   frame: () => SendFrame | null;
-  /** Where it stands the box, by its target or its words, as Floating UI names it
-   *  (`bottom-start`), or null while it stands it nowhere. */
-  placed: StateReading<string | null>;
+  /** Where it stands the box, or null while it stands it nowhere. */
+  placed: StateReading<Placed | null>;
 }>;
+/** The draft the floating box is placed for (`standsBy`), which a box just opened
+ *  elsewhere isn't yet, and where, as Floating UI names it (`bottom-start`). */
+export type Placed = Readonly<{ by: string | null; at: string }>;
 const placing = createStateAtom<BoxPlacement | null>(null);
 export const placement: StateReading<BoxPlacement | null> = placing;
 /** The overlay places the floating box by `made`, until what this gives back runs. */
@@ -343,8 +345,8 @@ export const boxStands = Atom.make((get) => {
   const outlet = get(commentSeatAtom)?.outlet ?? null;
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
-  if (outlet === null && HOME === "floating" && !(placed && get(placed.atom)))
-    return false;
+  const placedFor = placed && get(placed.atom)?.by;
+  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -453,15 +455,7 @@ const offerNow = (get: AtomRead) => {
 };
 const offers = Atom.make((get) => offerNow(get).opens);
 // Closed again whenever the offer begins or ends.
-const options = stateOf(
-  Atom.writable<OptionsOpen | null, OptionsOpen | null>(
-    (get) => {
-      get(offers);
-      return null;
-    },
-    (ctx, next) => ctx.setSelf(next),
-  ),
-);
+const options = stateUntil<OptionsOpen | null>(offers, null);
 /** Other responses on the open box, read through `get`: Suggest, for a comment on quoted
  *  words that carries no drawing and isn't about the interface; whether any stands,
  *  Suggest or a reaction on a live page; and how they stand open, or null. */

@@ -9,8 +9,6 @@ import {
   boundFiles,
   dataFile,
   fileBindings,
-  isDir,
-  isFile,
   pageFiles,
   resolveNamedSource,
 } from "../../lib/page-fixtures.ts";
@@ -29,16 +27,17 @@ const ONE_ASK =
   '<lf-option id="o0-1">One</lf-option><lf-option id="o0-2">Two</lf-option>' +
   "</lf-options></lf-group>";
 
-// The patches `seatedSections` holds, each of whose lines seats the threads on it.
+// The patches the `seated` page holds, each of whose lines seats the threads on it.
 const SEATS = 64;
 // How many recordings `traces` holds.
 const TRACES = 4;
 
-const range = (count: number): Array<number> =>
-  Array.from({ length: count }, (_, i) => i);
+const range = (count: number, from = 0): Array<number> =>
+  Array.from({ length: count }, (_, i) => from + i);
 
-const rangeFrom1 = (count: number): Array<number> =>
-  Array.from({ length: count }, (_, i) => i + 1);
+/** The markup `draw` gives each of `count` numbers in turn, the first of them `from`. */
+const repeat = (from: number, count: number, draw: (i: number) => string): string =>
+  range(count, from).map(draw).join("");
 
 const page = (title: string, body: string, layout = ""): string => {
   const main = layout ? `<main class="${layout}">` : "<main>";
@@ -49,165 +48,141 @@ const page = (title: string, body: string, layout = ""): string => {
   );
 };
 
-const ask = (g: number, options = 4, settled = false): string =>
-  `<section id="s${g}"><h2>Section ${g}</h2><p>Some words about section ${g}.</p>` +
-  `<lf-group id="q${g}" label="Question ${g}"><h3 id="q${g}-h">Question ${g}</h3>` +
-  `<lf-options id="o${g}" multiple${settled ? " settled" : ""}>` +
-  rangeFrom1(options)
-    .map(
-      (i) =>
-        `<lf-option id="o${g}-${i}" label="Option ${i}"><strong>Option ${i}</strong> a short description.</lf-option>`,
-    )
-    .join("") +
-  "</lf-options></lf-group></section>";
+const section = (g: number, name: string, body: string): string =>
+  `<section id="s${g}"><h2>${name} ${g}</h2>${body}</section>`;
 
-const oneFilePatch = (id: string, step = 1): string =>
+/** Sections 1 to `count`, each headed `name` and its number above `body`. */
+const sections = (count: number, name: string, body: (g: number) => string): string =>
+  repeat(1, count, (g) => section(g, name, body(g)));
+
+const ask = (g: number, options = 4, settled = false): string =>
+  section(
+    g,
+    "Section",
+    `<p>Some words about section ${g}.</p>` +
+      `<lf-group id="q${g}" label="Question ${g}"><h3 id="q${g}-h">Question ${g}</h3>` +
+      `<lf-options id="o${g}" multiple${settled ? " settled" : ""}>` +
+      repeat(
+        1,
+        options,
+        (i) =>
+          `<lf-option id="o${g}-${i}" label="Option ${i}"><strong>Option ${i}</strong> a short description.</lf-option>`,
+      ) +
+      "</lf-options></lf-group>",
+  );
+
+const patch = (id: string, lines: number, hunk: string): string =>
   `<lf-diff id="${id}"><pre>\n` +
   "diff --git a/steps.py b/steps.py\n--- a/steps.py\n+++ b/steps.py\n" +
-  "@@ -1,16 +1,16 @@\n" +
-  range(16)
-    .map((g) =>
+  `@@ -1,${lines} +1,${lines} @@\n${hunk}</pre></lf-diff>`;
+
+const oneFilePatch = (id: string, step = 1): string =>
+  patch(
+    id,
+    16,
+    repeat(0, 16, (g) =>
       g % 4 === 3
         ? `-step_${g} = ${g}\n+step_${g} = ${g} + ${step}\n`
         : ` step_${g} = ${g}\n`,
-    )
-    .join("") +
-  "</pre></lf-diff>";
+    ),
+  );
 
 const PATCH = oneFilePatch("patch");
 
-const diffSections = (n: number): string =>
+const patchSections = (title: string, count: number, id: string): string =>
   page(
-    "Diffs",
-    rangeFrom1(n)
-      .map(
-        (g) =>
-          `<section id="s${g}"><h2>Patch ${g}</h2>${oneFilePatch(`patch-${g}`, g)}</section>`,
-      )
-      .join(""),
-  );
-
-const seatedSections = (_n: number): string =>
-  page(
-    "Seated threads",
-    rangeFrom1(SEATS)
-      .map(
-        (g) =>
-          `<section id="s${g}"><h2>Patch ${g}</h2>${oneFilePatch(`seat-${g}`, g)}</section>`,
-      )
-      .join(""),
+    title,
+    sections(count, "Patch", (g) => oneFilePatch(`${id}-${g}`, g)),
   );
 
 const longPatch = (n: number): string =>
   page(
     "One patch",
-    '<section id="s1"><h2>Patch</h2><lf-diff id="lines"><pre>\n' +
-      "diff --git a/steps.py b/steps.py\n--- a/steps.py\n+++ b/steps.py\n" +
-      `@@ -1,${n} +1,${n} @@\n` +
-      range(n)
-        .map((g) => ` step_${g} = ${g}\n`)
-        .join("") +
-      "</pre></lf-diff></section>",
+    '<section id="s1"><h2>Patch</h2>' +
+      patch(
+        "lines",
+        n,
+        repeat(0, n, (g) => ` step_${g} = ${g}\n`),
+      ) +
+      "</section>",
   );
 
-const askSections = (n: number): string =>
-  page(
-    "Questions",
-    PATCH +
-      rangeFrom1(n)
-        .map((g) => ask(g))
-        .join(""),
-  );
-
-const historySections = (_n: number): string =>
-  page(
-    "Questions",
-    PATCH +
-      rangeFrom1(16)
-        .map((g) => ask(g))
-        .join("") +
-      ask(17, 4, true),
-  );
+const askSections = (n: number, more = ""): string =>
+  page("Questions", PATCH + repeat(1, n, (g) => ask(g)) + more);
 
 const decks = (n: number): string =>
   page(
     "Decks",
-    range(n)
-      .map(
-        (deck) =>
-          `<lf-deck id="deck-${deck}">` +
-          [1, 2].map((card) => ask(2 * deck + card, 2)).join("") +
-          "</lf-deck>",
-      )
-      .join(""),
+    repeat(
+      0,
+      n,
+      (deck) =>
+        `<lf-deck id="deck-${deck}">${ask(2 * deck + 1, 2)}${ask(2 * deck + 2, 2)}</lf-deck>`,
+    ),
   );
 
-const titleCase = (word: string): string =>
-  word.length > 0 ? word[0]!.toUpperCase() + word.slice(1) : word;
-
 const boardSections = (boards: number, cards: number, done = 0): string => {
-  const column = (b: number, name: string, count: number): string =>
-    `<lf-column id="b${b}-${name}" label="${titleCase(name)}">` +
-    rangeFrom1(count)
-      .map(
+  const column = (b: number, label: string, count: number): string => {
+    const name = `b${b}-${label.toLowerCase()}`;
+    return (
+      `<lf-column id="${name}" label="${label}">` +
+      repeat(
+        1,
+        count,
         (j) =>
-          `<lf-card id="b${b}-${name}${j}" label="Card ${j}"><strong>Card ${j}</strong> of board ${b}.</lf-card>`,
-      )
-      .join("") +
-    "</lf-column>";
+          `<lf-card id="${name}${j}" label="Card ${j}"><strong>Card ${j}</strong> of board ${b}.</lf-card>`,
+      ) +
+      "</lf-column>"
+    );
+  };
   return page(
     "Boards",
-    rangeFrom1(boards)
-      .map(
-        (b) =>
-          `<section id="s${b}"><h2>Board ${b}</h2><lf-board id="b${b}">` +
-          column(b, "todo", cards) +
-          column(b, "done", done) +
-          "</lf-board></section>",
-      )
-      .join(""),
+    sections(
+      boards,
+      "Board",
+      (b) =>
+        `<lf-board id="b${b}">${column(b, "Todo", cards)}${column(b, "Done", done)}</lf-board>`,
+    ),
   );
 };
 
 const draftSections = (n: number): string =>
   page(
     "Drafts",
-    rangeFrom1(n)
-      .map(
-        (g) =>
-          `<section id="s${g}"><h2>Draft ${g}</h2>` +
-          `<lf-group id="q${g}" label="Edit release note ${g}?">` +
-          `<lf-draft id="d${g}" required><pre>\n` +
-          `Release note ${g}: adds \`--dry-run\` to every mutating command.\n\n` +
-          `- Prints each change step ${g} would make.\n` +
-          "- Writes nothing.\n\n" +
-          `See **section ${g}** for the flags it takes.</pre></lf-draft>` +
-          "</lf-group></section>",
-      )
-      .join(""),
+    sections(
+      n,
+      "Draft",
+      (g) =>
+        `<lf-group id="q${g}" label="Edit release note ${g}?">` +
+        `<lf-draft id="d${g}" required><pre>\n` +
+        `Release note ${g}: adds \`--dry-run\` to every mutating command.\n\n` +
+        `- Prints each change step ${g} would make.\n` +
+        "- Writes nothing.\n\n" +
+        `See **section ${g}** for the flags it takes.</pre></lf-draft>` +
+        "</lf-group>",
+    ),
   );
 
 const playgroundSections = (n: number): string =>
   page(
     "Playgrounds",
-    rangeFrom1(n)
-      .map(
-        (g) =>
-          `<section id="s${g}"><h2>Card ${g}</h2>` +
-          `<lf-group id="q${g}" label="Which card ${g}?">` +
-          `<lf-playground id="p${g}" controls="top"><form>` +
-          `<button id="preset-${g}" commandfor="p${g}" command="--set" value="radius=20">Round</button>` +
-          `<label id="radius-${g}">Radius <input type="range" name="radius" min="0"` +
-          ' max="24" value="10" /></label>' +
-          `<label id="title-${g}">Title <input name="title" value="Field note" /></label>` +
-          "<button>Use these settings</button></form>" +
-          `<article id="card-${g}"><p>A card with <output for="radius"></output>px` +
-          " corners.</p></article>" +
-          "<output name='summary'>Build the card with" +
-          ' <output for="radius"></output>px corners.</output>' +
-          "</lf-playground></lf-group></section>",
-      )
-      .join(""),
+    sections(
+      n,
+      "Card",
+      (g) =>
+        `<lf-group id="q${g}" label="Which card ${g}?">` +
+        `<lf-playground id="p${g}" controls="top"><form>` +
+        `<button id="preset-${g}" commandfor="p${g}" command="--set" value="radius=20">Round</button>` +
+        `<label id="radius-${g}">Radius <input type="range" name="radius" min="0"` +
+        ' max="24" value="10" /></label>' +
+        `<label id="title-${g}">Title <input name="title" value="Field note" /></label>` +
+        "<button>Use these settings</button></form>" +
+        `<article id="card-${g}"><p>A card with <output for="radius"></output>px` +
+        " corners.</p></article>" +
+        "<output name='summary'>Build the card with" +
+        ' <output for="radius"></output>px corners.</output>' +
+        "</lf-playground></lf-group>",
+    ),
   );
 
 const suggestionSections = (n: number): string => {
@@ -229,46 +204,42 @@ const suggestionSections = (n: number): string => {
   };
   return page(
     "Suggestions",
-    rangeFrom1(n)
-      .map((g) => `<section id="s${g}"><h2>Section ${g}</h2>${suggestion(g)}</section>`)
-      .join(""),
+    sections(n, "Section", (g) => suggestion(g)),
   );
 };
 
 const glossParagraphs = (n: number): string =>
   page(
     "Glosses",
-    rangeFrom1(n)
-      .map(
-        (g) =>
-          `<p>Step ${g} starts with a <lf-gloss${g === 1 ? " id=bench-gloss" : ""}>` +
-          "walking skeleton" +
-          "<span popover>A narrow end-to-end path through the real system.</span>" +
-          "</lf-gloss> before the full rollout.</p>",
-      )
-      .join(""),
+    repeat(
+      1,
+      n,
+      (g) =>
+        `<p>Step ${g} starts with a <lf-gloss${g === 1 ? " id=bench-gloss" : ""}>` +
+        "walking skeleton" +
+        "<span popover>A narrow end-to-end path through the real system.</span>" +
+        "</lf-gloss> before the full rollout.</p>",
+    ),
   );
 
 const sampleSections = (n: number): string =>
   page(
     "Samples",
-    rangeFrom1(n)
-      .map((g) => {
-        if (g % 2 !== 0) {
-          return (
-            `<lf-sample id="sample-${g}" label="Practice ${g}" window>` +
-            `<template id="practice-${g}" data-sample>` +
-            `<h1>Practice ${g}</h1><p>Try this in its own Leaf window.</p>` +
-            "</template></lf-sample>"
-          );
-        }
-        const interactive = g % 4 !== 0 ? " interactive" : "";
+    repeat(1, n, (g) => {
+      if (g % 2 !== 0) {
         return (
-          `<lf-sample id="sample-${g}" label="Practice ${g}"${interactive}>` +
-          `<p>Read practice ${g} in this page.</p></lf-sample>`
+          `<lf-sample id="sample-${g}" label="Practice ${g}" window>` +
+          `<template id="practice-${g}" data-sample>` +
+          `<h1>Practice ${g}</h1><p>Try this in its own Leaf window.</p>` +
+          "</template></lf-sample>"
         );
-      })
-      .join(""),
+      }
+      const interactive = g % 4 !== 0 ? " interactive" : "";
+      return (
+        `<lf-sample id="sample-${g}" label="Practice ${g}"${interactive}>` +
+        `<p>Read practice ${g} in this page.</p></lf-sample>`
+      );
+    }),
   );
 
 const dialSections = (n: number): string =>
@@ -276,37 +247,27 @@ const dialSections = (n: number): string =>
     "Reading depths",
     '<p class="lf-lede">One dial governs the findings below.</p>' +
       '<lf-dial id="bench-dial">' +
-      rangeFrom1(n)
-        .map(
-          (g) =>
-            `<section id="dial-section-${g}"><h2>Finding ${g}</h2>` +
-            `<p class="gist">Cache misses explain slowdown ${g}.</p>` +
-            `<p class="detail">The cache key changed in release ${g}, so every read went to the database.</p>` +
-            "<p>Rolling back the key restored the hit rate within minutes.</p>" +
-            "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>" +
-            "</section>",
-        )
-        .join("") +
+      repeat(
+        1,
+        n,
+        (g) =>
+          `<section id="dial-section-${g}"><h2>Finding ${g}</h2>` +
+          `<p class="gist">Cache misses explain slowdown ${g}.</p>` +
+          `<p class="detail">The cache key changed in release ${g}, so every read went to the database.</p>` +
+          "<p>Rolling back the key restored the hit rate within minutes.</p>" +
+          "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>" +
+          "</section>",
+      ) +
       "</lf-dial>",
   );
 
-interface CallNode {
-  readonly key: string;
-  readonly label: string;
-  readonly status: string;
-  readonly kind: "call";
-  readonly file: string;
-  readonly line: number;
-  readonly children: ReadonlyArray<CallNode>;
-}
-
-const callDiff = (g: number): Record<string, unknown> => {
+const callDiff = (g: number) => {
   const call = (
     name: string,
     status: string,
     line: number,
-    ...children: ReadonlyArray<CallNode>
-  ): CallNode => ({
+    ...children: ReadonlyArray<object>
+  ) => ({
     key: name,
     label: `${name}()`,
     status,
@@ -336,109 +297,100 @@ const callDiffSections = (n: number): string =>
   page(
     "Call diffs",
     PATCH +
-      rangeFrom1(n)
-        .map(
-          (g) =>
-            `<section id="s${g}"><h2>Calls ${g}</h2>` +
-            `<lf-call-diff id="cd${g}" source="c${g}" for="patch"></lf-call-diff>` +
-            "</section>",
-        )
-        .join(""),
+      sections(
+        n,
+        "Calls",
+        (g) => `<lf-call-diff id="cd${g}" source="c${g}" for="patch"></lf-call-diff>`,
+      ),
   );
 
 const traceComparisons = (n: number): string =>
   page(
     "Recording comparisons",
-    range(n)
-      .map(
-        (i) =>
-          `<lf-trace-compare id="recordings-${i}">` +
-          `<lf-trace id="before-${i}" label="Before" source="recording"></lf-trace>` +
-          `<lf-trace id="after-${i}" label="After" source="recording"></lf-trace>` +
-          "</lf-trace-compare>",
-      )
-      .join(""),
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<lf-trace-compare id="recordings-${i}">` +
+        `<lf-trace id="before-${i}" label="Before" source="recording"></lf-trace>` +
+        `<lf-trace id="after-${i}" label="After" source="recording"></lf-trace>` +
+        "</lf-trace-compare>",
+    ),
   );
 
-interface TraceJourneyRecord {
-  readonly archive: { readonly sha256: string };
-  readonly actions: ReadonlyArray<{
-    readonly id: string;
-    readonly phases: Readonly<Record<string, unknown>>;
-  }>;
-  readonly images: ReadonlyArray<{ readonly id: string; readonly kind: string }>;
-}
+/** The published data of the example `name`, by source. */
+const exampleData = <T>(name: string): T =>
+  JSON.parse(fs.readFileSync(dataFile(resolveNamedSource(name)), "utf8")) as T;
 
-const traceJourney = (): TraceJourneyRecord => {
-  const source = dataFile(resolveNamedSource("playwright-trace-gallery"));
-  const parsed = JSON.parse(fs.readFileSync(source, "utf8")) as {
-    readonly "release-journey": TraceJourneyRecord;
-  };
-  return parsed["release-journey"];
-};
-
-const stripPrefix = (value: string, prefix: string): string =>
-  value.startsWith(prefix) ? value.slice(prefix.length) : value;
+const traceJourney = () =>
+  exampleData<{
+    readonly "release-journey": {
+      readonly archive: { readonly sha256: string };
+      readonly actions: ReadonlyArray<{
+        readonly id: string;
+        readonly phases: Readonly<Record<string, unknown>>;
+      }>;
+      readonly images: ReadonlyArray<{
+        readonly id: string;
+        readonly kind: string;
+      }>;
+    };
+  }>("playwright-trace-gallery")["release-journey"];
 
 const traces = (n: number): string => {
-  const record = traceJourney();
-  const prefix = `trace-${record.archive.sha256}-`;
+  const { archive, actions, images } = traceJourney();
+  const prefix = `trace-${archive.sha256}-`;
   const targets = [
-    ...record.actions.flatMap((action) =>
-      Object.keys(action.phases).map(
-        (phase) => `${prefix}phase-${stripPrefix(action.id, prefix)}-${phase}`,
+    ...actions.flatMap(({ id, phases }) =>
+      Object.keys(phases).map(
+        (phase) => `${prefix}phase-${id.replace(prefix, "")}-${phase}`,
       ),
     ),
-    ...record.images
-      .filter((image) => image.kind === "frame")
-      .map((image) => `${prefix}image-${stripPrefix(image.id, prefix)}`),
+    ...images
+      .filter(({ kind }) => kind === "frame")
+      .map(({ id }) => `${prefix}image-${id.replace(prefix, "")}`),
   ];
-  const moments = range(n)
-    .map(
-      (m) =>
-        `<lf-trace-bookmark label="Moment ${m}" target="${targets[m % targets.length]!}">` +
-        "</lf-trace-bookmark>",
-    )
-    .join("");
+  const moments = repeat(
+    0,
+    n,
+    (m) =>
+      `<lf-trace-bookmark label="Moment ${m}" target="${targets[m % targets.length]!}">` +
+      "</lf-trace-bookmark>",
+  );
   return page(
     "Recordings",
-    range(TRACES)
-      .map(
-        (i) =>
-          `<section id="s${i}"><h2>Recording ${i}</h2>` +
-          `<lf-trace id="trace-${i}" source="journey">${moments}</lf-trace></section>`,
-      )
-      .join(""),
+    repeat(0, TRACES, (i) =>
+      section(
+        i,
+        "Recording",
+        `<lf-trace id="trace-${i}" source="journey">${moments}</lf-trace>`,
+      ),
+    ),
   );
 };
 
 const proseSections = (n: number, contents = false): string => {
-  const sections = rangeFrom1(n)
-    .map(
+  const body =
+    ONE_ASK +
+    sections(
+      n,
+      "Section",
       (g) =>
-        `<section id="s${g}"><h2>Section ${g}</h2>` +
         `<p>Some words about the ${WORD} of section ${g}, enough for a line or two.</p>` +
-        `<p>Another paragraph in section ${g} with a <a href="#s1">link</a>.</p>` +
-        "</section>",
-    )
-    .join("");
-  if (contents) {
-    return page(
-      "Prose",
-      '<lf-toc id="contents"></lf-toc>' + ONE_ASK + sections,
-      "layout-column",
+        `<p>Another paragraph in section ${g} with a <a href="#s1">link</a>.</p>`,
     );
-  }
-  return page("Prose", ONE_ASK + sections);
+  return contents
+    ? page("Prose", '<lf-toc id="contents"></lf-toc>' + body, "layout-column")
+    : page("Prose", body);
 };
 
 const steps = (count: number, name = ""): string =>
-  range(count)
-    .map(
-      (g) =>
-        `def step_${g}(value):  # ${name}step ${g}\n    return value * ${g} + "${g}"\n`,
-    )
-    .join("");
+  repeat(
+    0,
+    count,
+    (g) =>
+      `def step_${g}(value):  # ${name}step ${g}\n    return value * ${g} + "${g}"\n`,
+  );
 
 const documentLines = (n: number): string =>
   page(
@@ -452,41 +404,40 @@ const documentLines = (n: number): string =>
 const documents = (n: number): number => 2 + Math.floor(n / 8);
 
 const sideDocuments = (n: number): string => {
-  const tabs = range(documents(n))
-    .map(
-      (d) =>
-        `<lf-tab id="t${d}" label="Document ${d}"><lf-text-document id="d${d}" ` +
-        `source="s${d}" label="document_${d}.py" class="language-python"></lf-text-document>` +
-        "</lf-tab>",
-    )
-    .join("");
+  const tabs = repeat(
+    0,
+    documents(n),
+    (d) =>
+      `<lf-tab id="t${d}" label="Document ${d}"><lf-text-document id="d${d}" ` +
+      `source="s${d}" label="document_${d}.py" class="language-python"></lf-text-document>` +
+      "</lf-tab>",
+  );
   return page("Documents", `<lf-tabs id="docs" list="side">${tabs}</lf-tabs>`);
 };
 
 const sideAsks = (n: number): string => {
-  const tabs = rangeFrom1(n)
-    .map((g) => `<lf-tab id="t${g}" label="Tab ${g}">${ask(g)}</lf-tab>`)
-    .join("");
+  const tabs = repeat(
+    1,
+    n,
+    (g) => `<lf-tab id="t${g}" label="Tab ${g}">${ask(g)}</lf-tab>`,
+  );
   return page("Asks", `<lf-tabs id="tabs" list="side">${tabs}</lf-tabs>`);
 };
 
-const viewHolders = (n: number): string => {
-  const sets = rangeFrom1(n)
-    .map(
-      (g) =>
-        `<section id="s${g}"><h2>Section ${g}</h2><lf-tabs id="tabs${g}">` +
-        [1, 2, 3]
-          .map(
-            (t) =>
-              `<lf-tab id="t${g}-${t}" label="Tab ${t}"><p>Tab ${t} of set ${g}, with a ` +
-              '<a href="#s1">link</a>.</p></lf-tab>',
-          )
-          .join("") +
-        "</lf-tabs></section>",
-    )
-    .join("");
-  return page("View holders", sets);
-};
+const viewHolders = (n: number): string =>
+  page(
+    "View holders",
+    repeat(1, n, (g) => {
+      const tabs = repeat(
+        1,
+        3,
+        (t) =>
+          `<lf-tab id="t${g}-${t}" label="Tab ${t}"><p>Tab ${t} of set ${g}, with a ` +
+          '<a href="#s1">link</a>.</p></lf-tab>',
+      );
+      return section(g, "Section", `<lf-tabs id="tabs${g}">${tabs}</lf-tabs>`);
+    }),
+  );
 
 /** Document `d`'s text: `DOCUMENT_STEPS` steps, with its first line replaced when `first` is given. */
 export const documentText = (d: number, first?: string): string => {
@@ -498,40 +449,42 @@ export const documentText = (d: number, first?: string): string => {
 const documentSources = (n: number): Record<string, string> =>
   Object.fromEntries(range(documents(n)).map((d) => [`s${d}`, documentText(d)]));
 
-const codeBlocks = (n: number): string => {
-  const blocks = rangeFrom1(n)
-    .map(
-      (g) =>
-        `<section id="s${g}"><h2>Section ${g}</h2><p>Some words about block ${g}.</p>` +
-        `<lf-code id="c${g}" hi="3">` +
-        `<pre><code class="language-python">${steps(4, `block ${g} `)}</code></pre>` +
-        `<lf-note id="c${g}-n1" at="2">What step one returns, in block ${g}.</lf-note>` +
-        `<lf-note id="c${g}-n2" at="6">The third step, for block ${g}.</lf-note>` +
-        "</lf-code></section>",
-    )
-    .join("");
-  return page("Code", ONE_ASK + blocks);
-};
+const codeBlocks = (n: number): string =>
+  page(
+    "Code",
+    ONE_ASK +
+      sections(
+        n,
+        "Section",
+        (g) =>
+          `<p>Some words about block ${g}.</p>` +
+          `<lf-code id="c${g}" hi="3">` +
+          `<pre><code class="language-python">${steps(4, `block ${g} `)}</code></pre>` +
+          `<lf-note id="c${g}-n1" at="2">What step one returns, in block ${g}.</lf-note>` +
+          `<lf-note id="c${g}-n2" at="6">The third step, for block ${g}.</lf-note>` +
+          "</lf-code>",
+      ),
+  );
 
-const tableRows = (n: number): string => {
-  const rows = range(n)
-    .map(
-      (r) =>
-        `<tr><td>Row ${r}</td><td><code>branch-${r}</code></td><td>${r} days</td>` +
-        `<td>Some words about row ${r}.</td></tr>`,
-    )
-    .join("");
-  const tableHtml =
-    "<table><thead><tr><th>Row</th><th>Branch</th><th>Age</th><th>Note</th></tr>" +
-    `</thead><tbody>${rows}</tbody></table>`;
-  return page("Rows", ONE_ASK + tableHtml);
-};
+const tableRows = (n: number): string =>
+  page(
+    "Rows",
+    ONE_ASK +
+      "<table><thead><tr><th>Row</th><th>Branch</th><th>Age</th><th>Note</th></tr>" +
+      "</thead><tbody>" +
+      repeat(
+        0,
+        n,
+        (r) =>
+          `<tr><td>Row ${r}</td><td><code>branch-${r}</code></td><td>${r} days</td>` +
+          `<td>Some words about row ${r}.</td></tr>`,
+      ) +
+      "</tbody></table>",
+  );
 
-const pick = (
-  g: number,
-  options: ReadonlyArray<number>,
-  revision = 1,
-): Record<string, unknown> => ({
+type LogEvent = Record<string, unknown>;
+
+const pick = (g: number, options: ReadonlyArray<number>, revision = 1): LogEvent => ({
   kind: "action",
   author: "user",
   revision,
@@ -541,7 +494,7 @@ const pick = (
   answered: false,
 });
 
-const move = (b: number, j: number, k: number): Record<string, unknown> => ({
+const move = (b: number, j: number, k: number): LogEvent => ({
   kind: "action",
   author: "user",
   revision: 1,
@@ -554,79 +507,32 @@ const move = (b: number, j: number, k: number): Record<string, unknown> => ({
   },
 });
 
-const comment = (t: number): Record<string, unknown> => ({
+const comment = (
+  id: string,
+  text: string,
+  element: string,
+  place: { readonly quote?: string; readonly datum?: string } = {},
+): LogEvent => ({
   kind: "comment",
   author: "user",
   revision: 1,
-  id: `c${t}`,
-  text: `A question ${t} about this section?`,
-  anchor: { element: `s${(t % 64) + 1}` },
+  id,
+  text,
+  anchor: { element, ...place },
 });
 
-const PASSAGE_COMMENT: Record<string, unknown> = {
-  kind: "comment",
-  author: "user",
-  revision: 1,
-  id: "c-passage",
-  text: "Why these words?",
-  anchor: { element: "s1", quote: "Some words about section 1." },
-};
-
-const passageComment = (t: number): Record<string, unknown> => ({
-  kind: "comment",
-  author: "user",
-  revision: 1,
-  id: `p${t}`,
-  text: `Why these words in section ${t}?`,
-  anchor: {
-    element: `s${t}`,
-    quote: `Some words about the ${WORD} of section ${t},`,
-  },
-});
-
-const crowdComment = (t: number): Record<string, unknown> => ({
-  kind: "comment",
-  author: "user",
-  revision: 1,
-  id: `q${t}`,
-  text: `Question ${t} on section 1?`,
-  anchor: { element: "s1" },
-});
+const sectionComment = (t: number): LogEvent =>
+  comment(`c${t}`, `A question ${t} about this section?`, `s${(t % 64) + 1}`);
 
 // The lines `oneFilePatch` leaves as they were, each a datum both sides share.
 const CONTEXT_LINES = range(16).filter((line) => line % 4 !== 3);
 
-const lineDatum = (line: number): string =>
-  JSON.stringify(["steps.py", "new", `step_${line} = ${line}`]);
+const lineComment = (id: string, t: number, element: string, line: number): LogEvent =>
+  comment(id, `A question ${t} about this line?`, element, {
+    datum: JSON.stringify(["steps.py", "new", `step_${line} = ${line}`]),
+  });
 
-const longLineComment = (t: number): Record<string, unknown> => ({
-  kind: "comment",
-  author: "user",
-  revision: 1,
-  id: `l${t}`,
-  text: `A question ${t} about this line?`,
-  anchor: {
-    element: "lines",
-    datum: lineDatum(t),
-  },
-});
-
-const lineComment = (t: number): Record<string, unknown> => {
-  const line = CONTEXT_LINES[Math.floor(t / SEATS) % CONTEXT_LINES.length]!;
-  return {
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    id: `c${t}`,
-    text: `A question ${t} about this line?`,
-    anchor: {
-      element: `seat-${(t % SEATS) + 1}`,
-      datum: lineDatum(line),
-    },
-  };
-};
-
-const answer = (t: number): Record<string, unknown> => ({
+const answer = (t: number): LogEvent => ({
   kind: "reply",
   author: "agent",
   agent: "Codex",
@@ -635,8 +541,8 @@ const answer = (t: number): Record<string, unknown> => ({
   text: `Answer ${t}.`,
 });
 
-const exchange = (m: number): Array<Record<string, unknown>> => {
-  const message: Record<string, unknown> =
+const exchange = (m: number): Array<LogEvent> => {
+  const message: LogEvent =
     m % 2 !== 0
       ? {
           ...answer(0),
@@ -652,7 +558,7 @@ const exchange = (m: number): Array<Record<string, unknown>> => {
           text: `This way. Why ${m}?`,
         };
   if (m % 4 !== 0) return [message];
-  const summary: Record<string, unknown> = {
+  const summary = {
     kind: "summary",
     author: "agent",
     agent: "Codex",
@@ -668,28 +574,26 @@ const exchange = (m: number): Array<Record<string, unknown>> => {
 const atlasSections = (n: number): string =>
   page(
     "Atlas plans",
-    range(n)
-      .map(
-        (i) =>
-          `<section id="plan-${i}"><h2>Importer plan ${i}</h2>` +
-          `<div id="overview-${i}">` +
-          '<button type="button" class="atlas-refresh" disabled>Show latest</button></div>' +
-          `<lf-atlas-plan id="scope-${i}" overview="overview-${i}">` +
-          `<lf-atlas-task id="task-${i}" status="blocked"><strong>Parser review</strong>` +
-          `<lf-atlas-worker id="worker-${i}" state="working" on="task-${i}">` +
-          '<strong slot="name">Parser worker</strong><div>Checking declarations.' +
-          `<lf-atlas-tree id="tree-${i}" source="atlas-worktrees"></lf-atlas-tree>` +
-          "</div></lf-atlas-worker></lf-atlas-task></lf-atlas-plan></section>",
-      )
-      .join(""),
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<section id="plan-${i}"><h2>Importer plan ${i}</h2>` +
+        `<div id="overview-${i}">` +
+        '<button type="button" class="atlas-refresh" disabled>Show latest</button></div>' +
+        `<lf-atlas-plan id="scope-${i}" overview="overview-${i}">` +
+        `<lf-atlas-task id="task-${i}" status="blocked"><strong>Parser review</strong>` +
+        `<lf-atlas-worker id="worker-${i}" state="working" on="task-${i}">` +
+        '<strong slot="name">Parser worker</strong><div>Checking declarations.' +
+        `<lf-atlas-tree id="tree-${i}" source="atlas-worktrees"></lf-atlas-tree>` +
+        "</div></lf-atlas-worker></lf-atlas-task></lf-atlas-plan></section>",
+    ),
   );
 
 const atlasData = (n: number): Record<string, unknown> => {
-  if (n === 0) return {};
-  const data = JSON.parse(
-    fs.readFileSync(dataFile(resolveNamedSource("command-hub")), "utf8"),
-  ) as { readonly "atlas-worktrees": Record<string, unknown> };
-  const record = data["atlas-worktrees"]["tree-w-1"];
+  const record = exampleData<{
+    readonly "atlas-worktrees": Record<string, unknown>;
+  }>("command-hub")["atlas-worktrees"]["tree-w-1"];
   return {
     "atlas-worktrees": Object.fromEntries(range(n).map((i) => [`tree-${i}`, record])),
   };
@@ -697,29 +601,21 @@ const atlasData = (n: number): Record<string, unknown> => {
 
 const atlasFiles = (source: string, _n: number, arm: string): void => {
   const original = resolveNamedSource("command-hub", arm);
-  const pairs: ReadonlyArray<readonly [string, string]> = [
-    [pageFiles(original), pageFiles(source)],
-    [boundFiles(original), boundFiles(source)],
-    [bindingsFile(original), bindingsFile(source)],
-  ];
-  for (const [parent, copy] of pairs) {
-    if (isDir(parent)) fs.cpSync(parent, copy, { recursive: true });
-    else if (isFile(parent)) fs.copyFileSync(parent, copy);
+  for (const companion of [pageFiles, boundFiles, bindingsFile]) {
+    const from = companion(original);
+    if (fs.existsSync(from)) fs.cpSync(from, companion(source), { recursive: true });
   }
 };
-
-const editorBindings = (n: number): Record<string, string> =>
-  Object.fromEntries(range(n).map((i) => [`notes-${i}`, `notes-${i}.md`]));
 
 const fileEditorSections = (n: number): string =>
   page(
     "File editors",
-    Object.keys(editorBindings(n))
-      .map(
-        (binding) =>
-          `<lf-file-editor id="editor-${binding}" source="${binding}"></lf-file-editor>`,
-      )
-      .join(""),
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<lf-file-editor id="editor-notes-${i}" source="notes-${i}"></lf-file-editor>`,
+    ),
   );
 
 const fileEditorFiles = (source: string, n: number, arm: string): void => {
@@ -730,58 +626,47 @@ const fileEditorFiles = (source: string, n: number, arm: string): void => {
   );
   const editable = boundFiles(source);
   fs.mkdirSync(editable, { recursive: true });
-  const bindings = editorBindings(n);
+  const bindings = Object.fromEntries(
+    range(n).map((i) => [`notes-${i}`, `notes-${i}.md`]),
+  );
   for (const rel of Object.values(bindings)) {
     fs.copyFileSync(sample, path.join(editable, rel));
   }
   fs.writeFileSync(bindingsFile(source), JSON.stringify(bindings), "utf8");
 };
 
-const treeFiles = (
-  n: number,
-): {
-  readonly files: { readonly files: ReadonlyArray<{ readonly path: string }> };
-} => ({
-  files: {
-    files: range(n).map((f) => ({
-      path: `src/area${Math.floor(f / 16)}/module${Math.floor(f / 4)}/file${f}.py`,
-    })),
-  },
+const fileList = (paths: ReadonlyArray<string>) => ({
+  files: { files: paths.map((path) => ({ path })) },
 });
 
-const flatFiles = (
-  n: number,
-): {
-  readonly files: { readonly files: ReadonlyArray<{ readonly path: string }> };
-} => ({
-  files: {
-    files: [
-      { path: "docs/guide.md" },
-      ...range(n).map((f) => ({ path: `file${f}.py` })),
-    ],
-  },
-});
+const treeFiles = (n: number) =>
+  fileList(
+    range(n).map(
+      (f) => `src/area${Math.floor(f / 16)}/module${Math.floor(f / 4)}/file${f}.py`,
+    ),
+  );
+
+const flatFiles = (n: number) =>
+  fileList(["docs/guide.md", ...range(n).map((f) => `file${f}.py`)]);
 
 const fileTrees = (n: number): string =>
   page(
     "File trees",
-    range(n)
-      .map(
-        (i) =>
-          `<lf-file-tree id="tree-${i}" source="files" label="Files ${i}"></lf-file-tree>`,
-      )
-      .join(""),
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<lf-file-tree id="tree-${i}" source="files" label="Files ${i}"></lf-file-tree>`,
+    ),
   );
 
-const proseTexts = (
-  n: number,
-): Record<string, { readonly name: string; readonly text: string }> => {
+const proseTexts = (n: number) => {
   const mid = Math.floor(n / 2);
   const text = (changed: string): string =>
     range(n)
       .map(
         (p) =>
-          (p % 8 === 0 ? `## Part ${Math.floor(p / 8)}\n\n` : "") +
+          (p % 8 === 0 ? `## Part ${p / 8}\n\n` : "") +
           `Paragraph ${p} ${p === mid ? changed : "says"} ${WORD}s it holds.`,
       )
       .join("\n\n");
@@ -794,18 +679,59 @@ const proseTexts = (
 const proseDiffs = (n: number): string =>
   page(
     "Prose diffs",
-    range(n)
-      .map(
-        (i) =>
-          `<lf-prose-diff id="prose-${i}" before="prose-before" after="prose-after">` +
-          "</lf-prose-diff>",
-      )
-      .join(""),
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<lf-prose-diff id="prose-${i}" before="prose-before" after="prose-after">` +
+        "</lf-prose-diff>",
+    ),
+  );
+
+const charts = (n: number): string =>
+  page(
+    "Charts",
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<lf-chart id="chart-${i}" data-height="220"><pre>` +
+        '{ariaLabel: "Weekly reviews", marks: [Plot.lineY(' +
+        '[12, 18, 16, 24, 20, 29], {stroke: "var(--lf-series-1)"})]}' +
+        "</pre></lf-chart>",
+    ),
+  );
+
+const shots = (n: number): string =>
+  page(
+    "Screenshot comparisons",
+    repeat(
+      0,
+      n,
+      (i) =>
+        `<lf-shot id="shot-${i}" view="slider" alt="Run list before and after"` +
+        ' before="/media/051bee487bfb5d13.png"' +
+        ' after="/media/a99a1b63048502d0.png"></lf-shot>',
+    ),
+  );
+
+const diagrams = (n: number): string =>
+  page(
+    "Diagrams",
+    repeat(
+      0,
+      n,
+      (d) =>
+        `<lf-diagram id="diagram-${d}"><pre>flowchart LR\n` +
+        "  Read[Read request] --&gt; Check{Valid?}\n" +
+        "  Check --&gt;|yes| Run[Run request]\n" +
+        "  Check --&gt;|no| Reject[Reject request]</pre></lf-diagram>",
+    ),
   );
 
 export interface Collection {
   readonly authored: (n: number) => string;
-  readonly log: (n: number) => Array<Record<string, unknown>>;
+  readonly log: (n: number) => Array<LogEvent>;
   readonly versions: (n: number) => number;
   readonly data: (n: number) => Record<string, unknown>;
   readonly files?: (source: string, n: number, arm: string) => void;
@@ -827,7 +753,7 @@ export const collectionSources = (collection: Collection, n: number): Array<stri
   const authored = collection.authored(n);
   const versions = collection.versions(n);
   if (versions === 1) return [authored];
-  return rangeFrom1(versions).map((version) =>
+  return range(versions, 1).map((version) =>
     authored.replace("</h1>", `, version ${version}</h1>`),
   );
 };
@@ -836,17 +762,29 @@ export const collectionSources = (collection: Collection, n: number): Array<stri
 export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   asks: makeCollection(askSections),
   // The same with one passage mark, whose style every input may restyle page-wide.
-  "asks-marked": makeCollection(askSections, { log: () => [PASSAGE_COMMENT] }),
+  "asks-marked": makeCollection(askSections, {
+    log: () => [
+      comment("c-passage", "Why these words?", "s1", {
+        quote: "Some words about section 1.",
+      }),
+    ],
+  }),
   code: makeCollection(codeBlocks),
   document: makeCollection(documentLines),
   prose: makeCollection(proseSections),
   // The same with a passage mark in every section.
   passages: makeCollection(proseSections, {
-    log: (n) => rangeFrom1(n).map((t) => passageComment(t)),
+    log: (n) =>
+      range(n, 1).map((t) =>
+        comment(`p${t}`, `Why these words in section ${t}?`, `s${t}`, {
+          quote: `Some words about the ${WORD} of section ${t},`,
+        }),
+      ),
   }),
   // Every thread at one place: its margin entry's preview lists them all.
   crowd: makeCollection(() => proseSections(4), {
-    log: (n) => rangeFrom1(n).map((t) => crowdComment(t)),
+    log: (n) =>
+      range(n, 1).map((t) => comment(`q${t}`, `Question ${t} on section 1?`, "s1")),
   }),
   rows: makeCollection(tableRows),
   // Prose beside a reading map of its sections.
@@ -855,18 +793,20 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   asktabs: makeCollection(sideAsks),
   tabsets: makeCollection(viewHolders),
   widgets: makeCollection(askSections, {
-    log: (n) => rangeFrom1(n).map((g) => pick(g, [(g % 4) + 1])),
+    log: (n) => range(n, 1).map((g) => pick(g, [(g % 4) + 1])),
   }),
   boards: makeCollection((n) => boardSections(n, 3), {
-    log: (n) => rangeFrom1(n).map((b) => move(b, 1, 1)),
+    log: (n) => range(n, 1).map((b) => move(b, 1, 1)),
   }),
   // A move records the authored cards it lies among, here the n done already.
   cards: makeCollection((n) => boardSections(1, n, n), {
-    log: (n) => rangeFrom1(n).map((j) => move(1, j, j)),
+    log: (n) => range(n, 1).map((j) => move(1, j, j)),
   }),
   drafts: makeCollection(draftSections),
   decks: makeCollection(decks),
-  "file-editors": makeCollection(fileEditorSections, { files: fileEditorFiles }),
+  "file-editors": makeCollection(fileEditorSections, {
+    files: fileEditorFiles,
+  }),
   "file-trees": makeCollection(fileTrees, { data: () => treeFiles(64) }),
   // One file tree whose list grows in folders and files.
   "file-list": makeCollection(() => fileTrees(1), { data: treeFiles }),
@@ -879,86 +819,49 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   suggestions: makeCollection(suggestionSections),
   playgrounds: makeCollection(playgroundSections),
   atlas: makeCollection(atlasSections, { data: atlasData, files: atlasFiles }),
-  charts: makeCollection((n) =>
-    page(
-      "Charts",
-      range(n)
-        .map(
-          (i) =>
-            `<lf-chart id="chart-${i}" data-height="220"><pre>` +
-            '{ariaLabel: "Weekly reviews", marks: [Plot.lineY(' +
-            '[12, 18, 16, 24, 20, 29], {stroke: "var(--lf-series-1)"})]}' +
-            "</pre></lf-chart>",
-        )
-        .join(""),
-    ),
-  ),
+  charts: makeCollection(charts),
   samples: makeCollection(sampleSections),
-  shots: makeCollection((n) =>
-    page(
-      "Screenshot comparisons",
-      range(n)
-        .map(
-          (index) =>
-            `<lf-shot id="shot-${index}" view="slider" alt="Run list before and after"` +
-            ' before="/media/051bee487bfb5d13.png"' +
-            ' after="/media/a99a1b63048502d0.png"></lf-shot>',
-        )
-        .join(""),
-    ),
-  ),
+  shots: makeCollection(shots),
   dials: makeCollection(dialSections),
-  diagrams: makeCollection((n) =>
-    page(
-      "Diagrams",
-      range(n)
-        .map(
-          (d) =>
-            `<lf-diagram id="diagram-${d}"><pre>flowchart LR\n` +
-            "  Read[Read request] --&gt; Check{Valid?}\n" +
-            "  Check --&gt;|yes| Run[Run request]\n" +
-            "  Check --&gt;|no| Reject[Reject request]</pre></lf-diagram>",
-        )
-        .join(""),
-    ),
-  ),
-  diffs: makeCollection(diffSections),
+  diagrams: makeCollection(diagrams),
+  diffs: makeCollection((n) => patchSections("Diffs", n, "patch")),
   calldiffs: makeCollection(callDiffSections, {
-    data: (n) => Object.fromEntries(rangeFrom1(n).map((g) => [`c${g}`, callDiff(g)])),
+    data: (n) => Object.fromEntries(range(n, 1).map((g) => [`c${g}`, callDiff(g)])),
   }),
   "trace-comparisons": makeCollection(traceComparisons, {
     data: () => ({ recording: traceJourney() }),
   }),
   traces: makeCollection(traces, { data: () => ({ journey: traceJourney() }) }),
   options: makeCollection((n) => page("Options", ask(1, n)), {
-    log: (n) => [pick(1, rangeFrom1(n))],
+    log: (n) => [pick(1, range(n, 1))],
   }),
   threads: makeCollection(() => proseSections(64), {
-    log: (n) => range(n).flatMap((t) => [comment(t), answer(t)]),
+    log: (n) => range(n).flatMap((t) => [sectionComment(t), answer(t)]),
   }),
   // One widget's rows and a thread on each, so placing them reads one widget's data
   // as often as the threads ask.
   lines: makeCollection(longPatch, {
-    log: (n) => range(n).map((t) => longLineComment(t)),
+    log: (n) => range(n).map((t) => lineComment(`l${t}`, t, "lines", t)),
   }),
-  seated: makeCollection(seatedSections, {
-    log: (n) => range(n).flatMap((t) => [lineComment(t), answer(t)]),
+  seated: makeCollection(() => patchSections("Seated threads", SEATS, "seat"), {
+    log: (n) =>
+      range(n).flatMap((t) => {
+        const line = CONTEXT_LINES[Math.floor(t / SEATS) % CONTEXT_LINES.length]!;
+        return [lineComment(`c${t}`, t, `seat-${(t % SEATS) + 1}`, line), answer(t)];
+      }),
   }),
   messages: makeCollection(() => proseSections(64), {
-    log: (n) => [
-      comment(0),
-      ...rangeFrom1(Math.max(0, n - 1)).flatMap((m) => exchange(m)),
-    ],
+    log: (n) => [sectionComment(0), ...range(n - 1, 1).flatMap(exchange)],
   }),
   events: makeCollection(() => askSections(16), {
     log: (n) => range(n).map((k) => pick((k % 16) + 1, [(k % 4) + 1])),
   }),
-  revisions: makeCollection(historySections, {
+  revisions: makeCollection(() => askSections(16, ask(17, 4, true)), {
     log: (n) => [pick(1, [1], n)],
     versions: (n) => n,
   }),
   batch: makeCollection(() => proseSections(64), {
-    log: (n) => range(n).map((t) => comment(t)),
+    log: (n) => range(n).map(sectionComment),
   }),
 };
 

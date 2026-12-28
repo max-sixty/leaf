@@ -3,7 +3,7 @@
 import { openDoor, putPanelAway } from "./panel-nav.js";
 import { leftDraftsAtom } from "./left-drafts.js";
 import { panelRow, panelTop } from "./panel-state.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, type Effect } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { counted } from "../lib/words.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -15,7 +15,7 @@ import { passing, type createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 
-export function createIcon(field: ReturnType<typeof createField>) {
+export function createIcon(field: Effect.Success<ReturnType<typeof createField>>) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
   // put away. Where no thread has news, the icon's unread dot turns grey for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the

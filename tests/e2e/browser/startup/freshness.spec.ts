@@ -22,12 +22,12 @@ import {
   drainBrowserErrors,
   httpErrorConsole,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   expectPreviewWords,
   pagePath,
   readFirstNews,
   setVisibility,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -650,9 +650,7 @@ test("a failing clock selector on calibration does not abort state application",
             example: '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe>',
           },
         }),
-        "page/widgets/lf-failing-clock-probe.js": widgetFixture(
-          "failing-clock-probe.js",
-        ),
+        "page/widgets/lf-failing-clock-probe.js": widgetFixture("failing-clock-probe"),
       },
     },
   );

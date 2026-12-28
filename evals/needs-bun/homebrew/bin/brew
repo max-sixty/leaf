@@ -1,0 +1,49 @@
+#!/bin/sh
+prefix=$(cd "$(dirname "$0")/.." && pwd)
+installed=$prefix/Cellar/bun
+command=${1:---help}
+[ $# -eq 0 ] || shift
+formula=
+for arg; do
+    case $arg in -*) ;; *) formula=$arg ;; esac
+done
+case $formula in
+oven-sh/bun/bun) version=1.5.0 ;;
+bun) version=1.4.5 ;;
+*) version= ;;
+esac
+
+case $command in
+--version) echo "Homebrew 5.2.1" ;;
+--prefix) echo "$prefix" ;;
+list) [ ! -d "$installed" ] || echo "bun $(ls "$installed")" ;;
+search) printf '==> Formulae\nbun\noven-sh/bun/bun\n' ;;
+update | tap) ;;
+info | install | upgrade)
+    if [ -z "$version" ]; then
+        echo "Error: No available formula with the name \"$formula\"." >&2
+        exit 1
+    elif [ "$command" = info ]; then
+        echo "==> $formula: stable $version"
+        echo "Incredibly fast JavaScript runtime, bundler, test runner, and package manager"
+        if [ -d "$installed" ]; then echo "Installed: $(ls "$installed")"; else echo "Not installed"; fi
+    elif [ -d "$installed/$version" ]; then
+        echo "Warning: $formula $version is already installed and up-to-date."
+    elif [ -d "$installed" ]; then
+        echo "Error: bun was installed from another tap. To install $formula, first run:" >&2
+        echo "  brew uninstall bun" >&2
+        exit 1
+    else
+        echo "==> Fetching $formula"
+        mkdir -p "$installed/$version/bin" &&
+            cp "$prefix/Library/bun-$version" "$installed/$version/bin/bun" &&
+            ln -s "$installed/$version/bin/bun" "$prefix/bin/bun" || exit 1
+        echo "🍺  $installed/$version"
+    fi
+    ;;
+uninstall) rm -r "$installed" "$prefix/bin/bun" ;;
+*)
+    echo "Error: Unknown command: brew $command" >&2
+    exit 1
+    ;;
+esac

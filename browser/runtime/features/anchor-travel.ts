@@ -43,7 +43,6 @@ import {
   type AtomRegistry,
   Cause,
   Command,
-  Context,
   Effect,
   Exit,
   FiberHandle,
@@ -139,7 +138,6 @@ import {
   release as releaseThread,
   reportTravel,
 } from "../records/thread/destination.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
 import {
   createThreadRoutes,
   type Navigation,
@@ -150,6 +148,7 @@ import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
 import { inlineStyle } from "../lib/keeps.js";
+import { ThreadDestinations, AnchorTravel } from "../records/app-services.js";
 
 // An earlier visible element in the same tree pointing at `target` through
 // `aria-details` (a source line above its docked note, or prose above a footnote).
@@ -502,7 +501,7 @@ function createAnchorTravel({
   scope,
 }: {
   // The thread opening, whose routes travel takes (thread-routes.js).
-  opening: ReturnType<typeof createThreadDestinations>;
+  opening: ThreadDestinations["Service"];
   notifications: NotificationsService;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
@@ -901,8 +900,6 @@ function createAnchorTravel({
   });
 
   return {
-    // An arrival a walk makes at a place of its own, as at a question
-    // (features/question-view.js).
     arrive: (resolve: Parameters<Arrive>[0], options: ArrivalOptions) =>
       travelTo(
         options.intent,
@@ -923,38 +920,26 @@ function createAnchorTravel({
   };
 }
 
-/** Anchor travel: every navigation, each superseding the one before (`navigations`), and
- *  the routes to threads with the passive moves that carry the user as the readers
- *  change (thread-routes.js), for as long as the document's root stands. */
-export class AnchorTravel extends Context.Service<
+export const anchorTravelLayer = Layer.effect(
   AnchorTravel,
-  Omit<ReturnType<typeof createAnchorTravel>, "lifetime">
->()("leaf/AnchorTravel") {}
-
-/** Travel over the thread `opening`, which the application makes before its owners. */
-export const anchorTravelLayer = (
-  opening: ReturnType<typeof createThreadDestinations>,
-) =>
-  Layer.effect(
-    AnchorTravel,
-    Effect.gen(function* () {
-      const { lifetime, ...travel } = createAnchorTravel({
-        opening,
-        notifications: yield* Notifications,
-        scope: yield* Effect.scope,
-        ...(yield* navigations),
-      });
-      yield* lifetime;
-      return travel;
-    }),
-  ).pipe(
-    // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js, `seatLayer`):
-    // a route resumes in the task its wait ends in, and a seat that lets go of a thread
-    // the user writes in takes their box in the draw that moved it, so they go on in the
-    // card or the panel in that task and no task finds them on the page with their words
-    // off the screen.
-    Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
-  );
+  Effect.gen(function* () {
+    const { lifetime, ...travel } = createAnchorTravel({
+      opening: yield* ThreadDestinations,
+      notifications: yield* Notifications,
+      scope: yield* Effect.scope,
+      ...(yield* navigations),
+    });
+    yield* lifetime;
+    return travel;
+  }),
+).pipe(
+  // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js, `seatLayer`):
+  // a route resumes in the task its wait ends in, and a seat that lets go of a thread
+  // the user writes in takes their box in the draw that moved it, so they go on in the
+  // card or the panel in that task and no task finds them on the page with their words
+  // off the screen.
+  Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
+);
 
 class ReturnToThread extends Command.Service<ReturnToThread>()("leaf/ReturnToThread", {
   args: {},

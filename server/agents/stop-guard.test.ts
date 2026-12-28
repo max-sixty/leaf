@@ -328,7 +328,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   );
 
   const promptRunning = yield* hook("pi", "UserPromptSubmit", "s1");
-  assert.include(promptRunning, "you marked running read On it");
+  assert.include(promptRunning, "you marked running as “On it”");
   assert.include(promptRunning, sketch.id);
   assert.isNull(yield* piStop("s1"));
   yield* startItem(pStart, sketch.id, "the second sketch");

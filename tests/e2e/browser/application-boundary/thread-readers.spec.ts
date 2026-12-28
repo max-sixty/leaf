@@ -29,7 +29,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import { boxOf, pageWidgets } from "../widgets/helpers.ts";

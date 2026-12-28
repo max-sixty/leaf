@@ -2,7 +2,7 @@
    composition root; its callback runs after the command is drawn. */
 import { actionForWidget } from "../../state/pending/model.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import { Effect, Layer, type Atom } from "/vendor/effect-ui.js";
 import { unitOf } from "../../state/registry-contract.js";
 import type { DraftPayload } from "../drafts.js";
 import type { Command, Event, PendingCommand } from "../../../types/domain.js";
@@ -15,6 +15,8 @@ import { undoCandidates } from "../../state/widget-reading.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
+import { CommandDispatch, Sending, Undo } from "../app-services.js";
+import { Notifications } from "../../transport/notifications.js";
 
 /** The log's event for a gesture: null once refused, undefined if unsent or taken back. */
 export type Answer = Event | null | undefined;
@@ -79,15 +81,10 @@ function newestAct(
 const wordsIn = (act: { detail?: unknown } | undefined) =>
   (act?.detail as { words?: readonly string[] } | undefined)?.words ?? [];
 
-export function createCommandDispatch({
-  send,
-  sent,
-  withdraw,
-}: {
-  send: (event: PendingCommand) => Sent | null;
-  sent: (entry: Sent, wrote: Wrote | undefined) => void;
-  withdraw: (event: UndoCandidate) => Sent["answer"] | null;
-}) {
+export const makeCommandDispatch = Effect.gen(function* () {
+  const { send } = yield* Sending;
+  const { retainGesture, withdraw } = yield* Undo;
+  const notifications = yield* Notifications;
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
@@ -135,7 +132,15 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    sent(entry, command.wrote);
+    const { says, wrote } = command;
+    if (wrote) retainGesture(entry.event.attempt, { wrote });
+    // A widget's gesture is announced by the name the widget gave it, the name its undo
+    // is announced by too. The live region alone says it: the pick is drawn where the
+    // user made it.
+    if (says)
+      void entry.answer.then((admitted) => {
+        if (admitted) notifications.announce(says);
+      });
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -186,4 +191,5 @@ export function createCommandDispatch({
     recordWidgetAction,
     takeBackWidgetAction,
   });
-}
+});
+export const commandDispatchLayer = Layer.effect(CommandDispatch, makeCommandDispatch);

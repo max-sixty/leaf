@@ -12,6 +12,7 @@ import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { setQuery, toggleUnfolded } from "/runtime/panel/panel-state.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { createThreads } from "/runtime/panel/threads.js";
+import { answering } from "./acts.mjs";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
@@ -44,7 +45,7 @@ const comment = (/** @type {string} */ id) => ({
 /** Threads' list, as the panel reads it. */
 async function threadsView() {
   await standingPanel();
-  const threads = createThreads(() => {});
+  const threads = answering(createThreads);
   const view = Atom.make((get) => threads.list(get));
   let latest;
   let heard = () => {};

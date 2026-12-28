@@ -24,6 +24,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   evaluateProbe,
   painted,
@@ -31,7 +32,6 @@ import {
   serveDrift,
   suggestionControl,
   unfoldedButton,
-  widgetFixture,
 } from "./helpers.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 

@@ -138,7 +138,7 @@ test("titled options stack at full width with their facts and chips aligned", as
     const before = await at("#st-sd");
     await page.locator("#st-sd").click();
     const state = page.locator("#st-sd .lf-pick");
-    await expect(state).toHaveAccessibleName(/^selected: /);
+    await expect(state).toBeChecked();
     expect(await at("#st-sd")).toEqual(before);
     await expect(chips).toHaveCount(5);
     const stateBox = await boxOf(state);

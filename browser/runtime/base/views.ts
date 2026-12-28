@@ -10,13 +10,9 @@ export class Views extends Context.Service<
   Readonly<{
     /** The member `holder` opens on, else null, and the widget opens its first. */
     opening: (holder: Element) => Element | null;
-    /** The widget shows `member` of `holder`, having moved off `from`, run in a
-     *  Command or Mount of the widget's own. */
-    show: (
-      holder: Element,
-      member: Element | null,
-      from: Element | null,
-    ) => Effect.Effect<void>;
+    /** The widget shows `member` of `holder`, run in a Command or Mount of the
+     *  widget's own. */
+    show: (holder: Element, member: Element | null) => Effect.Effect<void>;
     /** Show `member` of `holder`, as travel to a place inside it asks, and wait for
      *  the holder's widget to draw it (records/views.js). */
     reveal: (holder: Element, member: Element) => Promise<void>;

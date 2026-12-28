@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { answering } from "./acts.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   createAnnotationInventory,
-  createItemActs,
+  makeItemActs,
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
 import { registerContribution } from "/runtime/features/contributions.js";
@@ -194,11 +195,7 @@ test("a press on a package's reading runs its own target's reading", () => {
     });
   const registrations = [offer("a"), offer("b")];
   const inventory = inventoryOf();
-  const act = createItemActs({
-    openThread() {},
-    goTo: () => Promise.resolve(false),
-    resumeDraft: () => Promise.resolve(),
-  });
+  const act = answering(makeItemActs);
   try {
     const entry = entryFor(inventory.collect(), "b");
     act(entry.items[0], entry);

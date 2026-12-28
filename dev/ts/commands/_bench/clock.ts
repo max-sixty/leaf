@@ -32,8 +32,7 @@ export const mainThreadMs = (pid: number): number => {
   if (process.platform === "linux") {
     try {
       const schedstat = fs.readFileSync(`/proc/${pid}/task/${pid}/schedstat`, "utf8");
-      const first = schedstat.trim().split(/\s+/, 1)[0];
-      return first !== undefined ? Number(first) / 1e6 : 0;
+      return Number.parseInt(schedstat, 10) / 1e6;
     } catch {
       return 0;
     }
@@ -54,29 +53,30 @@ export const mainThreadMs = (pid: number): number => {
 
 /** Each Firefox content process under this one, whose command line ends in `tab`. */
 const contentProcesses = (): Array<number> => {
-  const rows = execFileSync("ps", ["-Awwo", "pid=,ppid=,args="], { encoding: "utf8" })
+  const rows = execFileSync("ps", ["-Awwo", "pid=,ppid=,args="], {
+    encoding: "utf8",
+  })
     .split("\n")
-    .map((row) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(row))
-    .filter((row) => row !== null)
-    .map(([, pid, ppid, args]) => ({
+    .map((row) => row.trim().split(/\s+/))
+    .map(([pid, ppid, ...args]) => ({
       pid: Number(pid),
       ppid: Number(ppid),
-      args: args!,
+      isTab: args.at(-1) === "tab",
     }));
   const under = (parent: number): typeof rows =>
     rows
       .filter((row) => row.ppid === parent)
       .flatMap((row) => [row, ...under(row.pid)]);
   return under(process.pid)
-    .filter(({ args }) => args.trim().split(/\s+/).at(-1) === "tab")
+    .filter(({ isTab }) => isTab)
     .map(({ pid }) => pid);
 };
 
 const pageProcess = async (page: Playwright.Page): Promise<number> => {
-  let contrasts = new Map<number, number>();
+  let contrasts: Array<readonly [pid: number, ms: number]> = [];
   for (let attempt = 0; attempt < SPIN_TRIES; attempt++) {
     const pids = contentProcesses();
-    const times = () => new Map(pids.map((pid) => [pid, mainThreadMs(pid)]));
+    const times = () => pids.map(mainThreadMs);
     const ahead = times();
     await page.evaluate(function benchSpin(ms: number) {
       const end = performance.now() + ms;
@@ -85,21 +85,17 @@ const pageProcess = async (page: Playwright.Page): Promise<number> => {
     const spun = times();
     await Bun.sleep(SPIN_MS);
     const after = times();
-    contrasts = new Map<number, number>();
-    for (const [pid, ms] of ahead) {
-      contrasts.set(pid, 2 * spun.get(pid)! - ms - after.get(pid)!);
-    }
-    const ranked = [...contrasts.entries()].sort((a, b) => b[1] - a[1]);
-    const first = ranked[0];
-    const second = ranked[1]?.[1] ?? 0;
-    if (first !== undefined && first[1] >= SPIN_MS / 2 && first[1] >= 2 * second) {
+    contrasts = pids
+      .map((pid, i) => [pid, 2 * spun[i]! - ahead[i]! - after[i]!] as const)
+      .sort((a, b) => b[1] - a[1]);
+    const [first, second] = contrasts;
+    if (first && first[1] >= Math.max(SPIN_MS / 2, 2 * (second?.[1] ?? 0))) {
       return first[0];
     }
   }
-  const summary = Object.fromEntries(contrasts);
   throw new Error(
     `No content process followed the page's spins in ${SPIN_TRIES} tries (the ` +
-      `last's contrasts, in ms by process: ${JSON.stringify(summary)}), so the clock can't tell ` +
+      `last's contrasts, in ms by process: ${JSON.stringify(contrasts)}), so the clock can't tell ` +
       "which holds the page. Run it again on a quieter host.",
   );
 };
@@ -107,7 +103,6 @@ const pageProcess = async (page: Playwright.Page): Promise<number> => {
 export interface MainThreadClock {
   readonly read: () => Promise<number>;
   readonly confirm?: () => Promise<void>;
-  readonly close: () => Promise<void>;
 }
 
 /**
@@ -124,20 +119,8 @@ export const openMainThreadClock = async (
     await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
     return {
       read: async () => {
-        const { metrics } = (await cdp.send("Performance.getMetrics")) as {
-          readonly metrics: ReadonlyArray<{
-            readonly name: string;
-            readonly value: number;
-          }>;
-        };
-        const task = metrics.find((m) => m.name === "TaskDuration");
-        if (task === undefined) {
-          throw new Error("missing TaskDuration metric from Chromium CDP");
-        }
-        return task.value * 1000;
-      },
-      close: async () => {
-        await cdp.detach().catch(() => undefined);
+        const { metrics } = await cdp.send("Performance.getMetrics");
+        return metrics.find((m) => m.name === "TaskDuration")!.value * 1000;
       },
     };
   }
@@ -165,6 +148,5 @@ export const openMainThreadClock = async (
         );
       }
     },
-    close: async () => undefined,
   };
 };

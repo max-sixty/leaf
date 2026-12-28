@@ -7,14 +7,12 @@
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
-
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
-import { Atom, Component,               Effect, Mount } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-
 import {
   commentOnWords,
   offeredWords,
@@ -52,7 +50,6 @@ import {
   comparisonChangesAtom,
   showLatest,
 } from "../features/version.js";
-
 import { actionName } from "../lib/symbols.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
@@ -69,7 +66,7 @@ import {
 } from "../records/drafts.js";
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import { parkPageDraft,                          } from "../records/draft-resume.js";
+import { parkPageDraft } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
@@ -111,8 +108,10 @@ import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes,                 } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
-
-
+import { PageModes } from "../dom/page-modes.js";
+import { ThreadActions } from "../records/thread/actions.js";
+import { WritingResume } from "../records/app-services.js";
+import { CommentBox } from "../annotations/composing/box.js";
 
 // The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
@@ -285,20 +284,14 @@ const ABSENT               = Object.freeze({
 const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-export function createField({
-  comment,
-  modes,
-  threadActions,
-  resumeDraft,
-  showThread,
-}
-
-
-
-
-
-
- ) {
+export const createField = Effect.fnUntraced(function* (
+  // The thread a page comment starts, shown in the panel (threads.js).
+  showThread                          ,
+) {
+  const comment = yield* CommentBox;
+  const modes = yield* PageModes;
+  const { threadActions } = yield* ThreadActions;
+  const { resumeDraft } = yield* WritingResume;
   // Whether the user can see what the field reads (`reading`): it holds no words, the
   // panel stands unfolded, and neither a search nor the seated comment box, which an open
   // view keeps out (floating-panel.css, `.lf-fp-response`), has its place. What the field
@@ -951,4 +944,4 @@ export function createField({
     bind,
     leavesReply,
   };
-}
+});

@@ -12,10 +12,10 @@ A red run on `main` affects whoever pulls next, so treat it as live
 
 - **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every three
   hours. `ci`'s daily run executes every one of its tests plus `journeys`,
-  `test-macos`, `test-firefox`, and `dev-tests`. When both reports need diagnosis,
-  `main-suite`'s owns the failures it shows; the daily report diagnoses only the rest,
-  linking the other report and its causes. A `test-firefox` failure reproduces with
-  `--project=smoke-firefox`, `browser-firefox` or `journeys-firefox` on its spec.
+  `test-macos`, `test-firefox`, `dev-tests` and `executable`. When both reports need
+  diagnosis, `main-suite`'s owns the failures it shows; the daily report diagnoses only
+  the rest, linking the other report and its causes. A `test-firefox` failure reproduces
+  with `--project=smoke-firefox`, `browser-firefox` or `journeys-firefox` on its spec.
 - **Cancellation vs timeout.** A `test` job that held a runner and still ended cancelled
   hit its timeout and is a failure. One with `runner_id` 0 was replaced while it waited.
 - **Artifacts.** Each `ci` run uploads `playwright-results.json` and, except on a pull

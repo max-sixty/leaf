@@ -22,25 +22,22 @@ import {
   Clock,
   Config,
   Console,
-  Context,
   Duration,
   Effect,
   FileSystem,
-  Layer,
   Option,
-  Path,
-  Predicate,
   type Scope,
-  Stream,
 } from "effect";
-import { CliError } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { parse as parseToml } from "smol-toml";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
-import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
-import type { EventRecord } from "../../../../server/records/events.ts";
+import { errorMessage } from "../../../../server/platform/refusals.ts";
+import {
+  type EventRecord,
+  parseJsonlObjects,
+} from "../../../../server/records/events.ts";
 import { collectPageErrors } from "../../../../server/render/console.ts";
 import {
   formatConsoleFinding,
@@ -51,15 +48,17 @@ import {
   scopedRenderPage,
 } from "../../../../server/render/probes.ts";
 import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
-import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
-import { unfoldRow, waitUntilReady } from "../../lib/browser.ts";
-import { evidenceDirectory, tryAsync, userError } from "../../lib/cli.ts";
-import { makePageClient } from "../../lib/page-client.ts";
+import { copyWorkingTree } from "../../lib/arms.ts";
+import { unfoldRow, waitUntilReady, WINDOWS } from "../../lib/browser.ts";
+import { asUserError, evidenceDirectory, tryAsync, userError } from "../../lib/cli.ts";
+import { recordRunContext } from "../../lib/fixtures.ts";
+import { makePageClient, type PageStateSnapshot } from "../../lib/page-client.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   assetSite,
+  builtRelease,
   installTree,
   scopedServer,
   serveSite,
@@ -70,28 +69,25 @@ import {
   AgentProfile,
   agentProfile,
   asRecord,
-  boardNamesRelease,
   type BrowserSession,
   checkFlag,
   checkoutVersion,
   cleanEnv,
   clockS,
   COMMENTS,
-  extractPayload,
+  holdsWithin,
   inputRows,
   type Isolation,
   type JourneyServices,
   type JsonRecord,
+  localRows,
   makeHttpEnd,
   makeUser,
   namesRelease,
-  noRecord,
-  recordRunContext,
+  readPageEvents,
   releaseAsk,
   requireValue,
   type Terminal,
-  toUserError,
-  type User,
   type UserEnd,
   VISIBLE_MESSAGE_PATIENCE,
   VISIBLE_REPLY_PATIENCE,
@@ -104,7 +100,6 @@ const WRANGLER_SERVER = path.join(REPO_ROOT, "dev", "leaf_dev", "wrangler_server
 
 const STATE_RESET_RETRIES = 5;
 const ADMISSION_LIMIT_S = 120;
-const MACBOOK_VIEWPORT = { width: 1440, height: 900 } as const;
 
 // ============================================================================
 // Playwright browser & startup helpers
@@ -223,75 +218,57 @@ const DELIVERY_HEADERS = new Set([
   "leaf-state-source",
 ]);
 
-/** Retain reload script responses on stderr if `body` fails. */
+/** One script response as the page received it, its bytes gzipped into lines a CI log
+ *  holds whole. */
+async function scriptResponse(
+  request: Playwright.Request,
+): Promise<JsonRecord | undefined> {
+  const response = await request.response();
+  if (response === null) return undefined;
+  const body = await response.body().then(
+    (bytes) => ({
+      sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+      gzipBase64: zlib
+        .gzipSync(bytes, { level: 9 })
+        .toString("base64")
+        .match(/.{1,4096}/g),
+    }),
+    (error: unknown) => ({ bodyError: errorMessage(error) }),
+  );
+  const headers = Object.entries(response.headers()).filter(([name]) =>
+    DELIVERY_HEADERS.has(name),
+  );
+  return {
+    url: response.url(),
+    status: response.status(),
+    headers: Object.fromEntries(headers),
+    ...body,
+  };
+}
+
+/** Write the scripts `page` loads during `body` to stderr if `body` fails. */
 const withScriptResponseCapture = <A, E, R>(
   page: Playwright.Page,
   body: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const scripts: Array<{
-        readonly record: Record<string, unknown>;
-        readonly bodyPromise: Promise<Buffer | null>;
-      }> = [];
-      const onFinished = (req: Playwright.Request): void => {
-        if (req.resourceType() !== "script") return;
-        void req.response().then((res) => {
-          if (!res) return;
-          const headers: Record<string, string> = {};
-          for (const [k, v] of Object.entries(res.headers())) {
-            if (DELIVERY_HEADERS.has(k.toLowerCase())) headers[k.toLowerCase()] = v;
-          }
-          const record: Record<string, unknown> = {
-            url: res.url(),
-            status: res.status(),
-            headers,
-          };
-          const bodyPromise = res.body().catch((err: unknown) => {
-            record["bodyError"] = errorMessage(err);
-            return null;
-          });
-          scripts.push({ record, bodyPromise });
-        });
-      };
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          page.on("requestfinished", onFinished);
+  Effect.suspend(() => {
+    const scripts: Array<Promise<JsonRecord | undefined>> = [];
+    const onFinished = (request: Playwright.Request): void => {
+      if (request.resourceType() === "script") scripts.push(scriptResponse(request));
+    };
+    page.on("requestfinished", onFinished);
+    return body.pipe(
+      Effect.tapError(() =>
+        Effect.promise(async () => {
+          const scriptResponses = (await Promise.all(scripts)).filter(
+            (item): item is JsonRecord => item !== undefined,
+          );
+          process.stderr.write(`${JSON.stringify({ scriptResponses }, null, 2)}\n`);
         }),
-        () =>
-          Effect.sync(() => {
-            page.off("requestfinished", onFinished);
-          }),
-      );
-      return yield* body.pipe(
-        Effect.tapError(() =>
-          Effect.promise(async () => {
-            const out: Array<Record<string, unknown>> = [];
-            for (const { record, bodyPromise } of scripts) {
-              const bytes = await bodyPromise;
-              if (bytes !== null) {
-                record["sha256"] = crypto
-                  .createHash("sha256")
-                  .update(bytes)
-                  .digest("hex");
-                const gz = zlib.gzipSync(bytes, { level: 9 });
-                const b64 = gz.toString("base64");
-                const chunks: Array<string> = [];
-                for (let i = 0; i < b64.length; i += 4096) {
-                  chunks.push(b64.slice(i, i + 4096));
-                }
-                record["gzipBase64"] = chunks;
-              }
-              out.push(record);
-            }
-            process.stderr.write(
-              `${JSON.stringify({ scriptResponses: out }, null, 2)}\n`,
-            );
-          }),
-        ),
-      );
-    }),
-  );
+      ),
+      Effect.ensuring(Effect.sync(() => page.off("requestfinished", onFinished))),
+    );
+  });
 
 // ============================================================================
 // BrowserEnd interactions (typing comments, opening news, reload verification)
@@ -341,106 +318,62 @@ async function draftComment(
   return box;
 }
 
+/** Send the comment written in `box`, and hold the profile to its admission. */
 const sendWritten = Effect.fn("journey.sendWritten")(function* (
   session: BrowserSession,
   box: Playwright.Locator,
   profile: AgentProfile,
-  clockExpr: string | null,
+  clockExpr: string,
 ) {
   const { page, stateUrl, headers } = session;
-  const settled = new Set<Playwright.Request>();
-  const onSettle = (req: Playwright.Request) => {
-    settled.add(req);
-  };
-  const [comment, responseHeaders, stateJson] = yield* Effect.scoped(
-    Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          page.on("requestfinished", onSettle);
-          page.on("requestfailed", onSettle);
-        }),
-        () =>
-          Effect.sync(() => {
-            page.off("requestfinished", onSettle);
-            page.off("requestfailed", onSettle);
-          }),
-      );
-      if (clockExpr !== null) {
-        profile.started = yield* clockS;
-      }
-      const { request, startedMs } = yield* tryAsync(async () => {
-        await box.focus();
-        const startedMs =
-          clockExpr !== null ? ((await page.evaluate(clockExpr)) as number) : null;
-        const [request] = await Promise.all([
-          page.waitForRequest((req) => {
-            if (req.method() !== "POST") return false;
-            const urlPath = req.url().split("?")[0] ?? "";
-            if (!urlPath.endsWith("/api/event")) return false;
-            const body = req.postDataJSON() as Record<string, unknown> | null;
-            return body !== null && typeof body === "object" && "attempt" in body;
-          }),
-          box.press("ControlOrMeta+Enter"),
-        ]);
-        return { request, startedMs };
-      });
-      if (startedMs !== null) {
-        profile.visibleReplyStartedMs = startedMs;
-      }
-      const postBody = request.postDataJSON() as Readonly<Record<string, unknown>>;
-      const attemptKey = postBody["attempt"];
-      const deadline = (yield* clockS) + ADMISSION_LIMIT_S;
-      while (true) {
-        const admitted = yield* tryAsync(async () => {
-          const read = await readState(page.context().request, stateUrl, headers);
-          const body = asRecord(await read.json());
-          const events = Array.isArray(body["events"])
-            ? (body["events"] as ReadonlyArray<Record<string, unknown>>)
-            : [];
-          const event = events.find((e) => e["attempt"] === attemptKey);
-          if (event !== undefined) {
-            return [event, read.headers(), body] as const;
-          }
-          if (settled.has(request)) {
-            const answer = await request.response();
-            if (answer !== null && !answer.ok()) {
-              const text = (await answer.text()).trim().slice(0, 400);
-              throw userError(
-                `${stateUrl} refused the gesture: ${answer.status()} ${text}`,
-              );
-            }
-          }
-          return null;
-        });
-        if (admitted !== null) return admitted;
-        if ((yield* clockS) >= deadline) {
-          return yield* userError(
-            `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
-          );
-        }
-        yield* Effect.sleep(Duration.millis(250));
-      }
-    }),
+  profile.started = yield* clockS;
+  let refusal: Playwright.Response | null = null;
+  const attempt = yield* tryAsync(async () => {
+    await box.focus();
+    profile.visibleReplyStartedMs = await page.evaluate<number>(clockExpr);
+    const [request] = await Promise.all([
+      page.waitForRequest(
+        (req) =>
+          req.method() === "POST" &&
+          new URL(req.url()).pathname.endsWith("/api/event") &&
+          asRecord(req.postDataJSON())["attempt"] !== undefined,
+      ),
+      box.press("ControlOrMeta+Enter"),
+    ]);
+    // The page may cancel its POST once the state shows the event.
+    void request.response().then(
+      (response) => {
+        if (response?.ok() === false) refusal = response;
+      },
+      () => undefined,
+    );
+    return asRecord(request.postDataJSON())["attempt"];
+  });
+  const lookForComment = tryAsync(async () => {
+    const read = await readState(page.context().request, stateUrl, headers);
+    const state = (await read.json()) as PageStateSnapshot;
+    const comment = state.events.find((event) => event.attempt === attempt);
+    if (comment !== undefined) return { comment, state, headers: read.headers() };
+    if (refusal !== null) await answered(refusal, stateUrl);
+    return undefined;
+  });
+  let admitted: Effect.Success<typeof lookForComment>;
+  yield* holdsWithin(
+    lookForComment.pipe(Effect.map((found) => (admitted = found) !== undefined)),
+    ADMISSION_LIMIT_S,
+    Effect.sleep("250 millis"),
+  );
+  const found = yield* requireValue(
+    admitted,
+    `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
   );
   const now = yield* clockS;
-  profile.reference = responseHeaders["leaf-session-reference"] ?? null;
-  profile.acknowledge(now);
-  profile.observe(stateJson, now);
-  profile.eventIds.push(String(comment["id"]));
-  if (session.afterPost !== null) {
-    yield* session.afterPost(comment);
-  }
-  return comment;
-});
-
-const sendComment = Effect.fn("journey.sendComment")(function* (
-  session: BrowserSession,
-  text: string,
-  profile: AgentProfile,
-  clockExpr: string | null,
-) {
-  const box = yield* tryAsync(() => draftComment(session.page, text));
-  return yield* sendWritten(session, box, profile, clockExpr);
+  profile.reference = found.headers["leaf-session-reference"] ?? null;
+  profile.acknowledged.push(now - profile.started);
+  profile.observe(found.state, now);
+  profile.eventId = found.comment.id;
+  if (session.afterPost !== null) yield* session.afterPost(profile.eventId);
+  return profile.eventId;
 });
 
 async function openNews(page: Playwright.Page, thread: string): Promise<void> {
@@ -456,215 +389,181 @@ async function openNews(page: Playwright.Page, thread: string): Promise<void> {
   }
 }
 
-export interface ShownReplyReading {
+interface ShownReply {
   readonly at: number;
   readonly by: string;
   readonly message: number | null;
 }
 
-const shownReply = (
-  page: Playwright.Page,
-  answer: JsonRecord,
-): Promise<ShownReplyReading | null> =>
-  page.evaluate<ShownReplyReading | null>(
-    `window.__leafVerifier.replyShownAt(${JSON.stringify({ thread: String(answer["parent"]), id: String(answer["id"]) })})`,
-  );
-
 export const awaitReplyShown = Effect.fn("journey.awaitReplyShown")(function* (
   session: BrowserSession,
-  answer: JsonRecord,
-): Effect.fn.Return<ShownReplyReading, CliError.UserError, JourneyServices> {
-  const { page } = session;
-  const reading = tryAsync(() => shownReply(page, answer));
-  let deadline = (yield* clockS) + VISIBLE_REPLY_PATIENCE / 1000;
-  let shown: ShownReplyReading | null;
-  while ((shown = yield* reading) === null) {
-    if ((yield* clockS) >= deadline) {
-      const debug = yield* tryAsync(() =>
-        page.evaluate("window.__leafVerifier.visibleReplyDebug()"),
-      );
-      return yield* userError(
-        `${session.url} reply ${String(answer["id"])} never showed, its news opened; ` +
-          `the page reports ${JSON.stringify(debug)}`,
-      );
-    }
-    yield* tryAsync(() => openNews(page, String(answer["parent"])));
-    yield* session.pause(0.5);
+  answer: { readonly parent: string; readonly id: string },
+) {
+  const { page, pause } = session;
+  const asked = JSON.stringify({ thread: answer.parent, id: answer.id });
+  let shown: ShownReply | null = null;
+  const look = tryAsync(async () => {
+    shown =
+      (await page.evaluate<ShownReply | null>(
+        `window.__leafVerifier.replyShownAt(${asked})`,
+      )) ?? shown;
+    return shown;
+  });
+  const came = yield* holdsWithin(
+    look.pipe(Effect.map((reading) => reading !== null)),
+    VISIBLE_REPLY_PATIENCE,
+    tryAsync(() => openNews(page, answer.parent)).pipe(Effect.andThen(pause(0.5))),
+  );
+  if (!came) {
+    const debug = yield* tryAsync(() =>
+      page.evaluate("window.__leafVerifier.visibleReplyDebug()"),
+    );
+    return yield* userError(
+      `${session.url} reply ${answer.id} never showed, its news opened; ` +
+        `the page reports ${JSON.stringify(debug)}`,
+    );
   }
-  if (shown.message === null) {
-    deadline = (yield* clockS) + VISIBLE_MESSAGE_PATIENCE;
-    while (shown.message === null && (yield* clockS) < deadline) {
-      yield* session.pause(0.1);
-      const next = yield* reading;
-      if (next !== null) shown = next;
-    }
-  }
-  return shown;
+  yield* holdsWithin(
+    look.pipe(Effect.map((reading) => reading!.message !== null)),
+    VISIBLE_MESSAGE_PATIENCE,
+    pause(0.1),
+  );
+  return shown!;
 });
 
+/** Reload `session`'s page after the agent's turn, and hold it to `revision`. */
+const followRevision = Effect.fn("journey.followRevision")(function* (
+  { page, url, failures }: BrowserSession,
+  revision: number,
+  marker: string,
+) {
+  const startup = yield* tryAsync(async () => {
+    const reloaded = await page.reload({ waitUntil: "load" });
+    if (reloaded === null || !reloaded.ok()) {
+      throw userError(`${url} did not reload after its agent turn`);
+    }
+    await awaitPresentation(page, url, failures);
+    return startupReading(page);
+  });
+  const presentedAt = yield* clockS;
+  const atRevision = `window.__leafVerifier.revisionAtLeast(${revision})`;
+  yield* tryAsync(() => page.waitForFunction(atRevision)).pipe(Effect.ignore);
+  const followedRevisionMs = ((yield* clockS) - presentedAt) * 1000;
+  yield* checkFlag(
+    failures.length === 0,
+    `${url} reported browser errors: ${saidErrors(failures)}`,
+  );
+  const { shown, status, finished, rendered } = yield* tryAsync(async () => ({
+    shown: await page.evaluate<string | null>("window.__leafVerifier.revision()"),
+    status: await page.evaluate<string | null>("window.__leafVerifier.status()"),
+    finished: await page.evaluate<boolean>(atRevision),
+    rendered: await page.evaluate<string>(
+      '([...document.body.children].filter((el) => !el.matches(".lf-chrome, [data-lf-runtime]")).map((el) => el.innerText).join("\\n"))',
+    ),
+  }));
+  yield* checkFlag(
+    shown !== null && /^\d+$/.test(shown) && Number(shown) >= revision,
+    `${url} stands on revision ${String(shown)} rather than following the activated ` +
+      `${revision}, with its status reading ‘${String(status)}’`,
+  );
+  yield* checkFlag(
+    finished,
+    `${url} reached revision ${String(shown)} but did not finish presenting it, ` +
+      `with its status reading ‘${String(status)}’`,
+  );
+  yield* checkFlag(
+    namesRelease(rendered, marker),
+    `${url} rendered a page that never names ‘${marker}’, which the agent's ` +
+      "activated revision did",
+  );
+  yield* Console.error(
+    `  the reloaded page followed it ${followedRevisionMs.toFixed(0)} ms after presentation`,
+  );
+  return { changedPage: { ...startupProfile(startup), followedRevisionMs } };
+});
+
+/** The user in a browser, at a page served from `pageDir` on this machine or, where that
+ *  is `null`, by a website. */
 export const makeBrowserEnd = (
   session: BrowserSession,
   pageDir: string | null,
 ): UserEnd => {
-  const state = tryAsync(async () => {
-    const res = await readState(
-      session.context.request,
-      session.stateUrl,
-      session.headers,
+  const { page, url } = session;
+  const { request } = session.context;
+  const read = <A>(from: string) =>
+    tryAsync(
+      async () => (await (await readState(request, from, session.headers)).json()) as A,
     );
-    return (await res.json()) as Record<string, unknown>;
-  });
-
-  const eventsUrl = new URL("api/events", session.url).href;
-  const events = tryAsync(async () => {
-    const res = await readState(session.context.request, eventsUrl, session.headers);
-    return (await res.json()) as ReadonlyArray<EventRecord>;
-  });
-
-  const source = (active: JsonRecord) =>
-    tryAsync(async () => {
-      const relUrl = String(active["url"] ?? "").replace(/^\/+/, "");
-      const docUrl = new URL(relUrl, session.url).href;
-      const res = await session.context.request.get(docUrl);
-      return res.ok() ? res.text() : null;
-    });
+  const state = read<PageStateSnapshot>(session.stateUrl);
+  const events =
+    pageDir !== null
+      ? readPageEvents(pageDir)
+      : read<ReadonlyArray<EventRecord>>(new URL("api/events", url).href);
 
   return {
     name: "browser",
-    url: session.url,
+    url,
     pause: session.pause,
     state,
     events,
-    source,
-    names: (active, marker) =>
-      source(active).pipe(
-        Effect.map((html) => html !== null && boardNamesRelease(html, marker)),
-      ),
-    ask: (marker, profile) =>
-      sendComment(
-        session,
-        releaseAsk(marker),
-        profile,
-        "window.__leafVerifier.startVisibleReplyClock()",
-      ),
-    opening: tryAsync(() => startupReading(session.page)).pipe(
+    source: (active) =>
+      tryAsync(async () => {
+        const res = await request.get(
+          new URL(active.url.replace(/^\/+/, ""), url).href,
+        );
+        return res.ok() ? res.text() : null;
+      }),
+    ask: Effect.fnUntraced(function* (marker, profile) {
+      const box = yield* tryAsync(() => draftComment(page, releaseAsk(marker)));
+      const clock = "window.__leafVerifier.startVisibleReplyClock()";
+      return yield* sendWritten(session, box, profile, clock);
+    }),
+    opening: tryAsync(() => startupReading(page)).pipe(
       Effect.map((reading) => ({ page: startupProfile(reading) })),
     ),
-    closing: (activated, _answer, marker) =>
-      withScriptResponseCapture(
-        session.page,
-        Effect.gen(function* () {
-          const { page, url, failures } = session;
-          const startup = yield* tryAsync(async () => {
-            const reloaded = await page.reload({ waitUntil: "load" });
-            if (reloaded === null || !reloaded.ok()) {
-              throw userError(`${url} did not reload after its agent turn`);
-            }
-            await awaitPresentation(page, url, failures);
-            return startupReading(page);
-          });
-          const targetRev = Number(activated["revision"]);
-          const followedAt = yield* clockS;
-          yield* Effect.promise(() =>
-            page
-              .waitForFunction(`window.__leafVerifier.revisionAtLeast(${targetRev})`)
-              .catch(() => undefined),
-          );
-          const followedIn = ((yield* clockS) - followedAt) * 1000;
-          yield* checkFlag(
-            failures.length === 0,
-            `${url} reported browser errors: ${saidErrors(failures)}`,
-          );
-          yield* tryAsync(async () => {
-            const shown = await page.evaluate<string | null>(
-              "window.__leafVerifier.revision()",
-            );
-            const status = await page.evaluate<string | null>(
-              "window.__leafVerifier.status()",
-            );
-            if (shown === null || !/^\d+$/.test(shown) || Number(shown) < targetRev) {
-              throw userError(
-                `${url} stands on revision ${String(shown)} rather than following the activated ` +
-                  `${targetRev}, with its status reading ‘${String(status)}’`,
+    closing: (revision, marker) =>
+      withScriptResponseCapture(page, followRevision(session, revision, marker)),
+    write: Effect.fnUntraced(function* (name) {
+      const [section, text] = COMMENTS[name]!;
+      const box = yield* tryAsync(() => draftComment(page, text, section));
+      return Effect.gen(function* () {
+        const profile = new AgentProfile();
+        yield* sendWritten(session, box, profile, "Date.now()");
+        return profile;
+      });
+    }),
+    wait: (comment) => tryAsync(() => openNews(page, comment)),
+    timings: (records) =>
+      pageDir !== null
+        ? localRows(pageDir, records)
+        : Effect.scoped(
+            Effect.gen(function* () {
+              const dir = yield* tempDirectory("leaf-served-log-");
+              const log = yield* events;
+              const { now } = yield* state;
+              fsSync.writeFileSync(
+                path.join(dir, "events.jsonl"),
+                log.map((event) => `${JSON.stringify(event)}\n`).join(""),
               );
-            }
-            const finished = await page.evaluate<boolean>(
-              `window.__leafVerifier.revisionAtLeast(${targetRev})`,
-            );
-            if (!finished) {
-              throw userError(
-                `${url} reached revision ${String(shown)} but did not finish presenting it, ` +
-                  `with its status reading ‘${String(status)}’`,
-              );
-            }
-            const rendered = await page.evaluate<string>(
-              '([...document.body.children].filter((el) => !el.matches(".lf-chrome, [data-lf-runtime]")).map((el) => el.innerText).join("\\n"))',
-            );
-            if (!namesRelease(rendered, marker)) {
-              throw userError(
-                `${url} rendered a page that never names ‘${marker}’, which the agent's ` +
-                  "activated revision did",
-              );
-            }
-          });
-          yield* Console.error(
-            `  the reloaded page followed it ${followedIn.toFixed(0)} ms after presentation`,
-          );
-          return {
-            changedPage: {
-              ...startupProfile(startup),
-              followedRevisionMs: followedIn,
-            },
-          };
-        }),
-      ),
-    write: (name) =>
-      Effect.gen(function* () {
-        const entry = yield* requireValue(
-          COMMENTS[name],
-          `unknown step comment ${name}`,
-        );
-        const [section, text] = entry;
-        const box = yield* tryAsync(() => draftComment(session.page, text, section));
-        return () =>
-          Effect.gen(function* () {
-            const profile = new AgentProfile(yield* clockS);
-            const comment = yield* sendWritten(session, box, profile, "Date.now()");
-            return [String(comment["id"]), profile] as const;
-          });
-      }),
-    wait: (comment) => tryAsync(() => openNews(session.page, comment)),
-    timings: (records = noRecord) =>
-      Effect.gen(function* () {
-        if (pageDir !== null) {
-          const until = instantUs(yield* localNowIso);
-          return yield* inputRows(pageDir, until, records);
-        }
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const servedEvents = yield* events;
-        const st = yield* state;
-        const until = instantUs(String(st["now"]));
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            const dir = yield* toUserError(
-              fs.makeTempDirectoryScoped({ prefix: "leaf-served-log-" }),
-            );
-            const body = servedEvents.map((e) => `${JSON.stringify(e)}\n`).join("");
-            yield* toUserError(
-              fs.writeFileString(pathService.join(dir, "events.jsonl"), body),
-            );
-            return yield* inputRows(dir, until, records);
-          }),
-        );
-      }),
-    reading: (profile, milestones, answer) =>
-      Effect.gen(function* () {
-        if (profile.visibleReplyBy === null) {
-          profile.show(yield* awaitReplyShown(session, answer));
-        }
-        return agentProfile(profile, milestones);
-      }),
+              return yield* inputRows(dir, instantUs(now), records);
+            }),
+          ),
+    reading: Effect.fnUntraced(function* (profile, milestones, answer) {
+      if (profile.visibleReplyBy === null) {
+        const { id, parent } = answer;
+        profile.show(yield* awaitReplyShown(session, { id, parent: parent! }));
+      }
+      const ms = (s: number | null) => (s === null ? null : s * 1000);
+      return {
+        ...agentProfile(profile, milestones),
+        sinceSendMs: {
+          acknowledged: profile.acknowledged.map((at) => at * 1000),
+          responseVisible: ms(profile.visibleReplyS),
+          responseMessageVisible: ms(profile.visibleMessageS),
+        },
+        responseShownBy: profile.visibleReplyBy,
+      };
+    }),
     close: Effect.promise(() => session.context.close().catch(() => undefined)),
   };
 };
@@ -672,26 +571,26 @@ export const makeBrowserEnd = (
 const localSession = Effect.fn("journey.localSession")(function* (
   browser: Playwright.Browser,
   url: string,
-  pause: (seconds: number) => Effect.Effect<void, CliError.UserError, JourneyServices>,
+  pause: UserEnd["pause"],
 ): Effect.fn.Return<BrowserSession, CliError.UserError, Scope.Scope> {
-  const context = yield* toUserError(
-    scopedRenderContext(browser, { viewport: MACBOOK_VIEWPORT }),
-  );
-  const page = yield* toUserError(scopedRenderPage(context));
-  const stateUrl = makePageClient(url).stateUrl;
-  const { failures, state } = yield* tryAsync(async () => {
+  const [width, height] = WINDOWS.macbook.size;
+  const { context, page } = yield* Effect.gen(function* () {
+    const context = yield* scopedRenderContext(browser, {
+      viewport: { width, height },
+    });
+    return { context, page: yield* scopedRenderPage(context) };
+  }).pipe(Effect.mapError(asUserError));
+  const failures = yield* tryAsync(async () => {
     await context.addInitScript({ path: PERSON_SCRIPT });
-    const [failures] = await loadPresented(page, url);
-    const stateRes = await readState(context.request, stateUrl);
-    return { failures, state: asRecord(await stateRes.json()) };
+    return (await loadPresented(page, url))[0];
   });
+  const { stateUrl } = makePageClient(url);
   return {
     context,
     page,
     failures,
     url,
     stateUrl,
-    state,
     headers: {},
     afterPost: null,
     pause,
@@ -706,47 +605,37 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
   browser: Playwright.Browser | null,
   place: Isolation,
   terminal: Terminal,
-  started: number,
-): Effect.fn.Return<User, CliError.UserError, JourneyServices | Scope.Scope> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+) {
+  const started = yield* clockS;
+  yield* terminal.setup;
   yield* recordRunContext(place.page, {
     purpose: "automated",
     run: place.evidence,
-  });
-  const server = yield* requireValue(
-    yield* place.leaf.runningServer(place.page),
+  }).pipe(Effect.provide(FileLock.layer));
+  const { url } = yield* requireValue(
+    yield* place.leaf.server,
     "withUserAt: no running page server",
   );
-  const end: UserEnd =
+  const end =
     browser === null
-      ? makeHttpEnd(server.url, place.page, (s) => terminal.hear(s))
-      : makeBrowserEnd(
-          yield* localSession(browser, server.url, (s) => terminal.hear(s)),
-          place.page,
-        );
-
-  const version = yield* checkoutVersion();
-  const user = makeUser(end, version, place.page, terminal);
-
+      ? makeHttpEnd(url, place.page, terminal.hear)
+      : makeBrowserEnd(yield* localSession(browser, url, terminal.hear), place.page);
+  const user = makeUser(end, yield* checkoutVersion(), started, {
+    pageDir: place.page,
+    terminal,
+  });
   yield* Effect.addFinalizer(() =>
-    Effect.gen(function* () {
-      const records = yield* terminal.records.pipe(
-        Effect.orElseSucceed(() => [] as ReadonlyArray<unknown>),
-      );
-      const lines = records.map((r) => `${JSON.stringify(r)}\n`).join("");
-      yield* fs
-        .writeFileString(path.join(place.evidence, "trace.jsonl"), lines)
-        .pipe(Effect.ignore);
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, pathService),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    terminal.records.pipe(
+      Effect.map((records) =>
+        fsSync.writeFileSync(
+          path.join(place.evidence, "trace.jsonl"),
+          records.map((record) => `${JSON.stringify(record)}\n`).join(""),
+        ),
+      ),
+      Effect.ignore,
     ),
   );
-
-  yield* terminal.passed(user, place.page, "setup", started);
+  yield* terminal.passed(user, "setup");
   return user;
 });
 
@@ -754,42 +643,33 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
 // Isolated harness homes (Claude Code, Codex, Pi)
 // ============================================================================
 
-const hostCodexHome: Effect.Effect<string> = Config.String("CODEX_HOME").pipe(
-  Config.withDefault(""),
-  Effect.orElseSucceed(() => ""),
-  Effect.map((v) => v || path.join(accountHomeDir(), ".codex")),
-);
-
-const hostClaudeConfig: Effect.Effect<string> = Config.String("CLAUDE_CONFIG_DIR").pipe(
-  Config.withDefault(""),
-  Effect.orElseSucceed(() => ""),
-  Effect.map((v) => v || path.join(accountHomeDir(), ".claude")),
-);
-
-const keychainHome = (homePath: string): string => {
-  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  fsSync.chmodSync(homePath, 0o700);
-  const keychains = path.join(accountHomeDir(), "Library", "Keychains");
-  const target = path.join(homePath, "Library", "Keychains");
-  if (fsSync.existsSync(keychains) && fsSync.statSync(keychains).isDirectory()) {
-    fsSync.mkdirSync(path.dirname(target), { recursive: true });
-    if (!fsSync.existsSync(target)) {
-      fsSync.symlinkSync(keychains, target);
-    }
-  }
-  return homePath;
-};
+/** The user's own home for a harness: `variable`'s, or `directory` in their account. */
+const hostHome = (variable: string, directory: string): Effect.Effect<string> =>
+  Config.String(variable).pipe(
+    Config.withDefault(""),
+    Effect.orElseSucceed(() => ""),
+    Effect.map((configured) => configured || path.join(accountHomeDir(), directory)),
+  );
 
 export const claudeHome = Effect.fn("journey.claudeHome")(function* (homePath: string) {
-  keychainHome(homePath);
+  fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
+  const keychains = path.join("Library", "Keychains");
+  if (fsSync.existsSync(path.join(accountHomeDir(), keychains))) {
+    fsSync.mkdirSync(path.join(homePath, "Library"));
+    fsSync.symlinkSync(
+      path.join(accountHomeDir(), keychains),
+      path.join(homePath, keychains),
+    );
+  }
   const claudeDir = path.join(homePath, ".claude");
-  fsSync.mkdirSync(claudeDir, { recursive: true });
+  fsSync.mkdirSync(claudeDir);
   fsSync.writeFileSync(
     path.join(claudeDir, "settings.json"),
     '{"crossSessionInbound": "accept"}',
   );
-  const credentials = path.join(yield* hostClaudeConfig, ".credentials.json");
-  if (fsSync.existsSync(credentials) && fsSync.statSync(credentials).isFile()) {
+  const host = yield* hostHome("CLAUDE_CONFIG_DIR", ".claude");
+  const credentials = path.join(host, ".credentials.json");
+  if (fsSync.existsSync(credentials)) {
     fsSync.copyFileSync(credentials, path.join(claudeDir, ".credentials.json"));
   }
   return homePath;
@@ -811,7 +691,7 @@ export const codexHome = Effect.fn("journey.codexHome")(function* (
   config = "",
 ) {
   fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const authPath = path.join(yield* hostCodexHome, "auth.json");
+  const authPath = path.join(yield* hostHome("CODEX_HOME", ".codex"), "auth.json");
   if (fsSync.existsSync(authPath)) {
     fsSync.symlinkSync(fsSync.realpathSync(authPath), path.join(homePath, "auth.json"));
   }
@@ -824,43 +704,32 @@ export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(functi
   payload: string,
   cwd: string,
   env: Readonly<Record<string, string>>,
-  logPath?: string,
+  logPath: string,
 ) {
-  const appendLog = (text: string) => {
-    if (logPath !== undefined && text.length > 0) {
-      fsSync.appendFileSync(logPath, text);
-    }
-  };
-  const runLogged = (argv: ReadonlyArray<string>) =>
-    runProcess(argv[0]!, argv.slice(1), {
-      cwd,
-      env,
-      extendEnv: false,
-    }).pipe(
-      Effect.flatMap((res) => {
-        appendLog(res.stdout);
-        appendLog(res.stderr);
-        if (res.exitCode !== 0) {
-          return Effect.fail(
-            userError(
-              `${argv.join(" ")} exited ${res.exitCode}:\n${res.stdout}${res.stderr}`,
-            ),
-          );
-        }
-        return Effect.succeed(res);
-      }),
+  const runLogged = Effect.fnUntraced(function* (
+    command: string,
+    ...args: ReadonlyArray<string>
+  ) {
+    const { stdout, stderr, exitCode } = yield* runProcess(command, args, { cwd, env });
+    fsSync.appendFileSync(logPath, stdout + stderr);
+    yield* checkFlag(
+      exitCode === 0,
+      `${command} ${args.join(" ")} exited ${exitCode}:\n${stdout}${stderr}`,
     );
+    return stdout;
+  });
 
-  yield* runLogged([codexExe, "plugin", "marketplace", "add", payload, "--json"]);
-  const added = yield* runLogged([codexExe, "plugin", "add", "leaf@leaf", "--json"]);
-  const installedPath = (JSON.parse(added.stdout) as { readonly installedPath: string })
-    .installedPath;
-  yield* runLogged([path.join(installedPath, "bin", "leaf"), "--root"]);
+  yield* runLogged(codexExe, "plugin", "marketplace", "add", payload, "--json");
+  const added = yield* runLogged(codexExe, "plugin", "add", "leaf@leaf", "--json");
+  const { installedPath } = JSON.parse(added) as {
+    readonly installedPath: string;
+  };
+  yield* runLogged(path.join(installedPath, "bin", "leaf"), "--root");
   return installedPath;
 });
 
 export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
-  const authPath = path.join(yield* hostCodexHome, "auth.json");
+  const authPath = path.join(yield* hostHome("CODEX_HOME", ".codex"), "auth.json");
   const tokens = (
     JSON.parse(fsSync.readFileSync(authPath, "utf8")) as {
       readonly tokens: {
@@ -873,16 +742,14 @@ export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
   const claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
     readonly exp: number;
   };
-  const nowS = yield* clockS;
-  if (claims.exp - nowS < 3600) {
+  if (claims.exp - (yield* clockS) < 3600) {
     return yield* userError(
       "The Codex login expires within the hour; run `codex` once to refresh it.",
     );
   }
   fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const dst = path.join(homePath, "auth.json");
   fsSync.writeFileSync(
-    dst,
+    path.join(homePath, "auth.json"),
     JSON.stringify({
       "openai-codex": {
         type: "oauth",
@@ -892,8 +759,8 @@ export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
         accountId: tokens.account_id,
       },
     }),
+    { mode: 0o600 },
   );
-  fsSync.chmodSync(dst, 0o600);
   return homePath;
 });
 
@@ -903,16 +770,8 @@ export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
 
 export const activationUrl = (
   pageUrlStr: string,
-  state: Readonly<Record<string, unknown>>,
-): string => {
-  const active = state["active"] as Readonly<Record<string, unknown>>;
-  return new URL(`api/view?revision=${String(active["revision"])}`, pageUrlStr).href;
-};
-
-const servedInstead = (reached: string | undefined, release: string): string => {
-  const served = reached ? `release ${reached.slice(0, 8)}` : "no release";
-  return `served ${served}, not ${release.slice(0, 8)}`;
-};
+  { active }: PageStateSnapshot,
+): string => new URL(`api/view?revision=${active.revision}`, pageUrlStr).href;
 
 type OpenedSession =
   | {
@@ -922,7 +781,7 @@ type OpenedSession =
       readonly failures: Array<RenderFinding>;
       readonly url: string;
       readonly stateUrl: string;
-      readonly state: Record<string, unknown>;
+      readonly state: PageStateSnapshot;
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -946,7 +805,7 @@ export async function openUserSession(
       `${url} did not load for its agent`,
     );
     const passiveRes = await readState(context.request, stateUrl);
-    let state = (await passiveRes.json()) as Record<string, unknown>;
+    let state = (await passiveRes.json()) as PageStateSnapshot;
     if (!directAgent) {
       const activation = activationUrl(url, state);
       let activationRes: Playwright.APIResponse;
@@ -976,11 +835,14 @@ export async function openUserSession(
       if (stateRes.headers()["leaf-session"] !== "active") {
         throw userError(`${stateUrl} did not reach a private container for its agent`);
       }
-      state = (await stateRes.json()) as Record<string, unknown>;
+      state = (await stateRes.json()) as PageStateSnapshot;
     }
-    const reached = typeof state["release"] === "string" ? state["release"] : undefined;
-    if (release !== null && reached !== release) {
-      return { ok: false, reason: servedInstead(reached, release) };
+    if (release !== null && state.release !== release) {
+      const served = state.release
+        ? `release ${state.release.slice(0, 8)}`
+        : "no release";
+      const reason = `served ${served}, not ${release.slice(0, 8)}`;
+      return { ok: false, reason };
     }
     ready = true;
     return { ok: true, context, page, failures, url, stateUrl, state };
@@ -989,43 +851,19 @@ export async function openUserSession(
   }
 }
 
-const agentSession = Effect.fn("journey.agentSession")(function* (
-  browser: Playwright.Browser,
-  release: string | null,
-  origin: string,
-  directAgent: boolean,
-) {
-  const url = `${origin}/examples/triage-board/`;
-  const stateUrl = new URL("api/state", url).href;
-  const deadline = (yield* clockS) + 180;
-  while (true) {
-    const opened = yield* tryAsync(() =>
-      openUserSession(browser, url, stateUrl, release, directAgent),
-    );
-    if (opened.ok) return opened;
-    if ((yield* clockS) >= deadline) {
-      return yield* userError(
-        `${url} reached no container able to admit its agent's turn; ` +
-          `the last allocation ${opened.reason}`,
-      );
-    }
-    yield* Effect.sleep(Duration.seconds(10));
-  }
-});
-
 const startDirectAgent = (
   context: Playwright.BrowserContext,
   url: string,
-  comment: Readonly<Record<string, unknown>>,
-): Effect.Effect<void, CliError.UserError> => {
-  const startUrl = new URL("start", new URL("_leaf/agent/", url).href).href;
+  commentId: string,
+) => {
+  const startUrl = new URL("_leaf/agent/start", url).href;
   return tryAsync(async () => {
     const res = await answered(
-      await context.request.post(startUrl, { data: { event: comment["id"] } }),
+      await context.request.post(startUrl, { data: { event: commentId } }),
       startUrl,
     );
-    const reading = (await res.json()) as Record<string, unknown>;
-    if (reading["status"] !== "started" && reading["status"] !== "settled") {
+    const reading = (await res.json()) as { readonly status?: string };
+    if (reading.status !== "started" && reading.status !== "settled") {
       throw userError(`${startUrl} returned ${JSON.stringify(reading)}`);
     }
   });
@@ -1034,48 +872,55 @@ const startDirectAgent = (
 export const websiteSession = Effect.fn("journey.websiteSession")(function* (
   browser: Playwright.Browser,
   release: string | null,
-  options: { readonly origin: string; readonly directAgent: boolean },
+  { origin, directAgent }: { readonly origin: string; readonly directAgent: boolean },
 ): Effect.fn.Return<readonly [BrowserSession, string], CliError.UserError> {
-  const opened = yield* agentSession(
-    browser,
-    release,
-    options.origin,
-    options.directAgent,
+  const url = `${origin}/examples/triage-board/`;
+  const stateUrl = new URL("api/state", url).href;
+  const open = tryAsync(() =>
+    openUserSession(browser, url, stateUrl, release, directAgent),
   );
-  const resolvedRelease =
-    release ??
-    (typeof opened.state["release"] === "string" ? opened.state["release"] : null);
-  if (resolvedRelease === null) {
-    return yield* userError(`${opened.stateUrl} returned no release`);
+  const deadline = (yield* clockS) + 180;
+  let opened = yield* open;
+  while (!opened.ok) {
+    if ((yield* clockS) >= deadline) {
+      return yield* userError(
+        `${url} reached no container able to admit its agent's turn; ` +
+          `the last allocation ${opened.reason}`,
+      );
+    }
+    yield* Effect.sleep("10 seconds");
+    opened = yield* open;
   }
+  const { context, page, failures, state } = opened;
+  const served = yield* requireValue(
+    release ?? state.release,
+    `${stateUrl} returned no release`,
+  );
   const session: BrowserSession = {
-    context: opened.context,
-    page: opened.page,
-    failures: opened.failures,
-    url: opened.url,
-    stateUrl: opened.stateUrl,
-    state: opened.state,
-    headers: { "Leaf-Release": resolvedRelease },
-    afterPost: options.directAgent
-      ? (comment) => startDirectAgent(opened.context, opened.url, comment)
+    context,
+    page,
+    failures,
+    url,
+    stateUrl,
+    headers: { "Leaf-Release": served },
+    afterPost: directAgent
+      ? (commentId) => startDirectAgent(context, url, commentId)
       : null,
-    pause: (seconds) => Effect.sleep(Duration.millis(Math.round(seconds * 1000))),
+    pause: (seconds) => Effect.sleep(Duration.seconds(seconds)),
   };
-  return [session, resolvedRelease] as const;
+  return [session, served];
 });
 
-const hostAddressesKey = (): string => {
-  const ifaces = os.networkInterfaces();
-  return Object.keys(ifaces)
-    .sort()
-    .map((name) => {
-      const addrs = (ifaces[name] ?? [])
-        .map((info) => `${info.family}:${info.address}`)
-        .sort();
-      return `${name}=${addrs.join(",")}`;
+const hostAddressesKey = (): string =>
+  Object.entries(os.networkInterfaces())
+    .map(([name, addresses]) => {
+      const held = (addresses ?? []).map(
+        ({ family, address }) => `${family}:${address}`,
+      );
+      return `${name}=${held.sort().join(",")}`;
     })
+    .sort()
     .join(";");
-};
 
 /**
  * Wait for Docker's host interface changes to stop for 2.5 s.
@@ -1105,24 +950,22 @@ export const waitForHostNetwork = Effect.fn("journey.waitForHostNetwork")(
 
 const runDocker = (
   args: ReadonlyArray<string>,
-  options?: { readonly input?: string; readonly timeoutSeconds?: number },
-) => {
-  const timeoutS = options?.timeoutSeconds ?? 30;
-  return runChecked("docker", args, {
-    ...(options?.input !== undefined ? { stdin: options.input } : {}),
-  }).pipe(
-    Effect.timeoutOption(Duration.seconds(timeoutS)),
-    Effect.flatMap(
-      Option.match({
-        onNone: () =>
-          Effect.fail(
-            userError(`docker ${args.join(" ")} timed out after ${timeoutS}s`),
-          ),
-        onSome: Effect.succeed,
-      }),
-    ),
+  { input, timeoutSeconds = 30 }: { input?: string; timeoutSeconds?: number } = {},
+) =>
+  runChecked("docker", args, input === undefined ? {} : { stdin: input }).pipe(
+    Effect.timeoutOrElse({
+      duration: Duration.seconds(timeoutSeconds),
+      orElse: () =>
+        Effect.fail(
+          userError(`docker ${args.join(" ")} timed out after ${timeoutSeconds}s`),
+        ),
+    }),
   );
-};
+
+const tempDirectory = (prefix: string) =>
+  FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped({ prefix })).pipe(
+    Effect.mapError(asUserError),
+  );
 
 /** Build the site and serve it locally via the website adapter (`website-adapter`). */
 export const localAdapter = Effect.fn("journey.localAdapter")(
@@ -1131,12 +974,9 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
     CliError.UserError,
     JourneyServices | Scope.Scope
   > {
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
     const logPath = path.join(out, "website-adapter.log");
-    const root = yield* toUserError(
-      fs.makeTempDirectoryScoped({ prefix: "leaf-site-agent." }),
-    );
+    const root = yield* tempDirectory("leaf-site-agent.");
     const site = path.join(root, "site");
     const config = fsSync.readFileSync(
       path.join(REPO_ROOT, "worker", "codex-config.toml"),
@@ -1154,11 +994,7 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
         `site build exited ${built.exitCode}:\n${built.stdout}${built.stderr}`,
       );
     }
-    const release = (
-      JSON.parse(fsSync.readFileSync(path.join(site, SITE_MANIFEST), "utf8")) as {
-        readonly release: string;
-      }
-    ).release;
+    const release = yield* builtRelease(site);
     const childEnv = cleanEnv({
       CODEX_HOME: home,
       LEAF_SITE_ROOT: site,
@@ -1209,19 +1045,15 @@ const makeLocalWorkerHandle = (
         "--format",
         "{{json .}}",
       ]);
-      const ids = new Set<string>();
-      for (const line of listed.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const record = JSON.parse(trimmed) as {
-          readonly ID: string;
-          readonly Image: string;
-        };
-        if (!record.Image.includes("cloudflare/proxy-everything")) {
-          ids.add(record.ID);
-        }
-      }
-      return ids;
+      const records = parseJsonlObjects(new TextEncoder().encode(listed));
+      return new Set(
+        records
+          .map(
+            ({ record }) => record as { readonly ID: string; readonly Image: string },
+          )
+          .filter(({ Image }) => !Image.includes("cloudflare/proxy-everything"))
+          .map(({ ID }) => ID),
+      );
     });
 
   const bun = <T = unknown>(container: string, source: string) =>
@@ -1244,56 +1076,12 @@ const makeLocalWorkerHandle = (
         (yield* containers()).has(container),
         "refusing to stop another run's container",
       );
-      const stopping = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-      yield* runDocker(["stop", "--time", "60", container], {
-        timeoutSeconds: 120,
-      });
-      const dieEvent = yield* Effect.scoped(
-        Effect.gen(function* () {
-          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-          const child = yield* spawner
-            .spawn(
-              ChildProcess.make(
-                "docker",
-                [
-                  "events",
-                  "--since",
-                  String(stopping),
-                  "--filter",
-                  `container=${container}`,
-                  "--filter",
-                  "event=die",
-                  "--format",
-                  "{{.Action}}",
-                ],
-                { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
-              ),
-            )
-            .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-          return yield* child.stdout.pipe(
-            Stream.decodeText(),
-            Stream.splitLines,
-            Stream.filter((line) => line.trim().length > 0),
-            Stream.runHead,
-            Effect.mapError((e) => userError(errorMessage(e), e)),
-            Effect.timeoutOption(Duration.seconds(30)),
-          );
-        }),
-      );
-      yield* checkFlag(
-        Option.isSome(dieEvent) && Option.isSome(dieEvent.value),
-        "the page container did not report its exit",
-      );
+      yield* runDocker(["stop", "--time", "60", container], { timeoutSeconds: 120 });
       yield* checkFlag(
         !(yield* containers()).has(container),
         "the page container started again after it stopped",
       );
-      const code = (yield* runDocker([
-        "inspect",
-        "--format",
-        "{{.State.ExitCode}}",
-        container,
-      ])).trim();
+      const code = (yield* runDocker(["wait", container])).trim();
       yield* checkFlag(
         code !== "137",
         "the page container was killed before its server finished stopping",
@@ -1307,23 +1095,30 @@ const makeLocalWorkerHandle = (
         !(yield* containers()).has(container),
         "refusing to change a running page container's files",
       );
-      const fs = yield* FileSystem.FileSystem;
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const emptyFile = yield* toUserError(
-            fs.makeTempFileScoped({ prefix: "leaf-empty-" }),
-          );
-          for (const target of paths) {
-            yield* runDocker(["cp", emptyFile, `${container}:${target}`]);
-          }
-        }),
-      );
-    });
+      const emptyFile = path.join(yield* tempDirectory("leaf-empty-"), "empty");
+      fsSync.writeFileSync(emptyFile, "");
+      for (const target of paths) {
+        yield* runDocker(["cp", emptyFile, `${container}:${target}`]);
+      }
+    }).pipe(Effect.scoped);
 
   return { origin, release, evidence, containers, bun, stop, empty };
 };
 
 export type LocalWorkerHandle = ReturnType<typeof makeLocalWorkerHandle>;
+
+/** What `localWorker` changes of `worker/wrangler.toml`. */
+interface WranglerConfig {
+  env?: unknown;
+  name: string;
+  main: string;
+  readonly assets: { directory: string };
+  readonly containers: ReadonlyArray<{
+    readonly images: Readonly<
+      Record<string, { dockerfile: string; build_context: string }>
+    >;
+  }>;
+}
 
 /** Serve the built site through `wrangler dev` and its Docker page container (`website-worker`). */
 export const localWorker = Effect.fn("journey.localWorker")(
@@ -1332,8 +1127,6 @@ export const localWorker = Effect.fn("journey.localWorker")(
     CliError.UserError,
     JourneyServices | Scope.Scope
   > {
-    const fs = yield* FileSystem.FileSystem;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const out = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
     const name = `lv-${Buffer.from(path.basename(out)).toString("hex")}`;
     const imageTag = `${name}:latest`;
@@ -1360,50 +1153,33 @@ export const localWorker = Effect.fn("journey.localWorker")(
             Effect.ignore,
           );
         }
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+      }),
     );
 
-    const root = yield* fs
-      .makeTempDirectoryScoped({ prefix: "leaf-worker-" })
-      .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+    const root = yield* tempDirectory("leaf-worker-");
     const contextDir = path.join(root, "context");
-    yield* extractPayload(contextDir, [
+    yield* copyWorkingTree(contextDir, [
       "worker/Dockerfile",
       "package.json",
       "pnpm-lock.yaml",
       "pnpm-workspace.yaml",
       "worker/codex-config.toml",
     ]);
-    const lockCtx = yield* Layer.build(FileLock.layer).pipe(
-      Effect.mapError((e) => userError(errorMessage(e), e)),
-    );
-    const fileLock = Context.get(lockCtx, FileLock);
-    yield* fileLock
-      .withLock(siteLock(SITE), () =>
+    yield* FileLock.use((fileLock) =>
+      fileLock.withLock(siteLock(SITE), () =>
         Effect.sync(() => {
-          fsSync.cpSync(SITE, path.join(contextDir, ".tmp", "site"), {
-            recursive: true,
-          });
-          fsSync.cpSync(
-            installTree(SITE),
-            path.join(contextDir, ".tmp", "site-install"),
-            { recursive: true },
-          );
-          fsSync.cpSync(assetSite(SITE), path.join(root, "assets"), {
-            recursive: true,
-          });
+          for (const [from, to] of [
+            [SITE, path.join(contextDir, ".tmp", "site")],
+            [installTree(SITE), path.join(contextDir, ".tmp", "site-install")],
+            [assetSite(SITE), path.join(root, "assets")],
+          ] as const) {
+            fsSync.cpSync(from, to, { recursive: true });
+          }
         }),
-      )
-      .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+      ),
+    ).pipe(Effect.provide(FileLock.layer), Effect.mapError(asUserError));
 
-    const release = (
-      JSON.parse(
-        fsSync.readFileSync(
-          path.join(contextDir, ".tmp", "site", SITE_MANIFEST),
-          "utf8",
-        ),
-      ) as { readonly release: string }
-    ).release;
+    const release = yield* builtRelease(path.join(contextDir, ".tmp", "site"));
 
     const dockerBuild = yield* runProcess(
       "docker",
@@ -1429,32 +1205,15 @@ export const localWorker = Effect.fn("journey.localWorker")(
 
     const config = parseToml(
       fsSync.readFileSync(path.join(REPO_ROOT, "worker", "wrangler.toml"), "utf8"),
-    ) as Record<string, unknown>;
-    delete config["env"];
-    config["name"] = name;
-    config["main"] = path.join(REPO_ROOT, "worker", "src", "index.ts");
-    if (Predicate.isObject(config["assets"])) {
-      (config["assets"] as Record<string, unknown>)["directory"] = path.join(
-        root,
-        "assets",
-      );
-    }
-    if (Array.isArray(config["containers"])) {
-      for (const container of config["containers"]) {
-        if (Predicate.isObject(container) && Predicate.isObject(container["images"])) {
-          for (const build of Object.values(
-            container["images"] as Record<string, unknown>,
-          )) {
-            if (Predicate.isObject(build)) {
-              (build as Record<string, unknown>)["dockerfile"] = path.join(
-                contextDir,
-                "worker",
-                "Dockerfile",
-              );
-              (build as Record<string, unknown>)["build_context"] = contextDir;
-            }
-          }
-        }
+    ) as unknown as WranglerConfig;
+    delete config.env;
+    config.name = name;
+    config.main = path.join(REPO_ROOT, "worker", "src", "index.ts");
+    config.assets.directory = path.join(root, "assets");
+    for (const { images } of config.containers) {
+      for (const build of Object.values(images)) {
+        build.dockerfile = path.join(contextDir, "worker", "Dockerfile");
+        build.build_context = contextDir;
       }
     }
     const configPath = path.join(root, "wrangler.json");
@@ -1504,9 +1263,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
                 fsSync.appendFileSync(logPath, logs.value.stdout + logs.value.stderr);
               }
             }
-          }).pipe(
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          ),
+          }),
     );
 
     return worker;

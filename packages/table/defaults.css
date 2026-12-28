@@ -94,7 +94,6 @@ lf-table > table > caption {
   padding: 0;
   border-block-end: 1px solid var(--lf-rule);
   text-align: center;
-  white-space: nowrap;
 }
 td.lf-table-answer {
   vertical-align: top;
@@ -106,6 +105,7 @@ th.lf-table-answer {
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
   font-weight: 600;
+  white-space: nowrap;
 }
 /* The header's one word on the marks, in the room over the names, before the columns it
  * speaks for. */
@@ -313,7 +313,6 @@ th.lf-table-answer {
   lf-table > table > tbody > tr > .lf-table-answer {
     order: 1;
     margin-block-start: var(--lf-sp-1);
-    padding: 0;
     border: 0;
   }
   /* A row with no marks, as a group's heading, needs no room for them. */

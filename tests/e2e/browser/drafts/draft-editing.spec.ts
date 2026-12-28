@@ -3161,26 +3161,30 @@ test("a letter's words taken back unsent outlive their tab", async ({
   await expectVal(page.locator("#email leaf-text"), "Open Tuesday.");
 });
 
-test("words another device takes back wait beside a letter typed over them", async ({
-  browser,
-  page,
-  serve,
-}) => {
-  const served = await serve(emailPage("Open Monday."));
-  await openPage(page, served.baseUrl);
-  const other = await openPage(await browser.newPage(), served.baseUrl);
-  const editor = await openEdit(page, "email");
-  await writeField(editor, "Open Tuesday.");
-  await saveLetter(page);
-  await writeField(await openEdit(page, "email"), "Open Friday.");
-  await heardDraft(other, "widget:edit:email", "Open Friday.");
-  await undo(other);
-  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
-  await expectVal(editor, "Open Friday.");
-  await saveLetter(page);
-  await press(other, "g", "i");
-  await expectVal(other.locator("#email leaf-text"), "Open Tuesday.");
-});
+for (const [label, first, typed] of [
+  ["typed over them", "Open Tuesday.", "Open Friday."],
+  ["that only begins alike", "No", "Not yet"],
+] as const)
+  test(`words another device takes back wait beside a letter ${label}`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(emailPage("Open Monday."));
+    await openPage(page, served.baseUrl);
+    const other = await openPage(await browser.newPage(), served.baseUrl);
+    const editor = await openEdit(page, "email");
+    await writeField(editor, first);
+    await saveLetter(page);
+    await writeField(await openEdit(page, "email"), typed);
+    await heardDraft(other, "widget:edit:email", typed);
+    await undo(other);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+    await expectVal(editor, typed);
+    await saveLetter(page);
+    await press(other, "g", "i");
+    await expectVal(other.locator("#email leaf-text"), first);
+  });
 
 test("Resume writing opens each letter taken back on its own, newest first", async ({
   page,

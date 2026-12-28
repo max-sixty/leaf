@@ -531,8 +531,9 @@ function settleActionWords(
     const { value: _value, ...beside } = event.detail as Record<string, unknown>;
     if (event.attempt) settleSent(event.attempt);
     moveEditOver(ctx, { id: text }, over);
-    // An edit going on from them may hold them still, and one waiting stands for them.
-    if (activeDraftRecord(ctx)?.text.includes(text)) return;
+    // The box's edit may hold them still, whole, and one waiting stands for them.
+    const kept = activeDraftRecord(ctx)?.text;
+    if (`\n\n${kept}\n\n`.includes(`\n\n${text}\n\n`)) return;
     const waiting = newestUndone(ctx);
     if (waiting && moveEditOver(waiting, { id: text }, over)) return;
     // A box that Resume writing opens stays as it is until the user asks for them.

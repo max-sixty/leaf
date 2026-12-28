@@ -69,7 +69,7 @@ In the page directory:
 - `drafts.lock` — serializes writes to `drafts.json`.
 
 - `reader.json` — the browser that last showed the page to a person: when, its window,
-  color scheme and engine. Every browser run draws the page as that browser does, and
+  color scheme and engine. Leaf's checks draw the page as that browser does, and
   `leaf page state` gives its time as `viewed`. No question, task or widget state rests
   on it.
 
@@ -153,12 +153,13 @@ reading and drawn visual that an earlier page at the same path left behind. A cl
 delivery whose pages are all gone is removed by the next Leaf of its shape that lists
 it.
 
-Each JSON record but the page listing and `layer.json` is declared with `defineRecord`
-in the module that owns it, and only that module's functions write it. The names above
-leave out the number of the record's shape. Every such record but `layer.json` has it
-before the suffix, as in `drafts@<since>.json` or `data/<source>@<since>.json`, so two
-versions of Leaf with different shapes never read or overwrite each other's files
-([layer-registry.md](../source/layer-registry.md), "Page protocol").
+Each JSON record but a revision's manifest, the page listing and `layer.json` is
+declared with `defineRecord` in the module that owns it, and only that module's
+functions write it. The names above leave out the number of the record's shape. Every
+such record has it before the suffix, as in `drafts@<since>.json` or
+`data/<source>@<since>.json`, so two versions of Leaf with different shapes never read
+or overwrite each other's files ([layer-registry.md](../source/layer-registry.md), "Page
+protocol").
 
 ## Revision delivery
 

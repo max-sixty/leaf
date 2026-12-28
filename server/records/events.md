@@ -184,8 +184,9 @@ it:
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision.
-- **`restated`**, the ids the new revision marks `restated` and the old one didn't,
-  which take back the user's decisions resting on them ("Widget answers").
+- **`restated`**, the ids the new revision marks `restated` and the old one didn't, or
+  whose edit the old one `kept`, which take back the user's decisions resting on them
+  ("Widget answers").
 - **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
   of as this revision rewrote the draft or marked it `restated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
@@ -237,9 +238,10 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 
 - Every message and reaction of the user's has it, and so does every report, every page
   error, and a render reading that holds a failure.
-- The user's other input has it when its verb declares `attention: true`, or when it
-  changes a question, an owed answer, work the agent has in hand or that work's inputs
-  (`attentionReading` in `workflows.ts`).
+- The user's other input has it when its verb declares `attention: true`, when it is a
+  save that left out a change (`unmerged`), or when it changes a question, an owed
+  answer, work the agent has in hand or that work's inputs (`attentionReading` in
+  `workflows.ts`).
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no
   longer input (`unacknowledged`).
@@ -318,11 +320,11 @@ files away, changes nothing the event says. `$events.kinds.comment` declares the
 and `facts.ts` says what the words of an action are. Nothing a tab is sent carries
 `facts`; only the raw log (`GET /api/events`) does.
 
-- An `action` or `report` records the whole words and the names of the elements it names
-  (`says`, `names`). A Done on a multiple choice records the options picked at that
-  moment (`picked`), in the words of the pick it confirms, and what the user had written
-  in their own words beside them (`words`). An action whose verb declares `unsent`
-  records that it isn't `sent`.
+- An `action` or `report` records the words, cut short where they are long, and the
+  names of the elements it names (`says`, `names`). A Done on a multiple choice records
+  the options picked at that moment (`picked`), in the words of the pick it confirms,
+  and what the user had written in their own words beside them (`words`). An action
+  whose verb declares `unsent` records that it isn't `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`). The user's message or rewrite also records their
   unsent work on the widgets it is about (`unsent`).
@@ -421,8 +423,8 @@ A thread closes and opens again by these rules:
 - The user's `resolve` takes the thread off their list and ends the questions asked in
   it. It settles nothing: the agent still owes what it owed, and its reply lands in that
   thread. The agent's own `resolve`, or the user's answer on a widget whose `resolves`
-  names the thread, answers for the thread: the agent owes nothing there until it
-  reopens, and then owes again what was unanswered.
+  names the thread, answers for the thread: until it reopens, the agent owes only the
+  user's later answers on its widgets, and then owes again what was unanswered.
 - A `reopen` opens it again. So does a reply in words, the agent's emoji, or the user's
   edit of a message, except as the next rule says. The user's reactions, progress
   messages, failure answers and `no_reply` don't.

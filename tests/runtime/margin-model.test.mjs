@@ -374,8 +374,11 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ...threadMarks(onUser, "Claude", true),
     drafted: true,
   });
+  const standaloneDraft = marker("d1", "draft");
   assert.equal(hasDrafts([plainItem]), false);
   assert.equal(hasDrafts([plainItem, draftedItem]), true);
+  assert.equal(hasDrafts([standaloneDraft]), true);
+  assert.equal(readingContext({ items: [standaloneDraft] }), null);
   assert.deepEqual(readingContext({ items: [plainItem, draftedItem] }), {
     text: "Draft",
     voice: "leaf",

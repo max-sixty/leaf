@@ -196,7 +196,7 @@ where a package answers with the browser's own call instead.
 | A draft's editing session: its caret and history between fields, its upload, dictation and engagement      | `records/editor-sessions.js` `EditorSessions`, `engagedAtom`                           |
 | The editing session a box or its Send belongs to                                                           | `records/editor-sessions.js` `sessionAt`                                               |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                            | `records/thread/replies.js` `standsOnPage`                                             |
-| Which threads and put-away drafts a widget's `<ThreadMark />` owns instead of the margin rail              | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
+| Which threads and drafts a widget's `<ThreadMark />` owns instead of the margin rail                       | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
 | The draft a thread holds: its reply box or a rewrite                                                       | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                          | `state/registry-contract.js` `declaredWords`                                           |

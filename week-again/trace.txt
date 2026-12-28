@@ -1,0 +1,75 @@
+main, card, window 1200: thing at [430, 770], reading ['title', 'words']
+    column 150: html body
+    column 450: html div#card h1#title p#words
+    column 750: html div#card h1#title p#words
+    column 1050: html body
+main, card, window 1340: thing at [500, 840], reading []
+    column 168: html body
+    column 503: html div#card
+    column 838: html div#card
+    column 1173: html body
+main, card, window 1380: thing at [520, 860], reading []
+    column 173: html body
+    column 518: html body
+    column 863: html body
+    column 1208: html body
+main, card, window 1500: thing at [580, 920], reading []
+    column 188: html body
+    column 563: html body
+    column 938: html body
+    column 1313: html body
+main, number, window 1500: thing at [710, 750], reading ['before', 'after']
+    column 188: html p#before main p#after
+    column 563: html p#before main p#after
+    column 938: html p#before main p#after
+    column 1313: html p#before main p#after
+main, narrow column, window 1000: thing at [40, 300], reading ['h1', 'Step number 1']
+    column 500: html body
+    column 250: html h2#h1
+    column 750: html
+main, narrow column, window 1500: thing at [40, 300], reading [None, None]
+    column 750: html body
+    column 375: html body
+    column 1125: html body
+mend, card, window 1200: thing at [430, 770], reading ['title', 'words']
+    column 150: html body
+    column 450: html div#card h1#title p#words
+    column 750: html div#card h1#title p#words
+    column 1050: html body
+mend, card, window 1340: thing at [500, 840], reading ['title', 'words']
+    column 168: html body
+    column 503: html div#card
+    column 838: html div#card
+    column 1173: html body
+    column 670: h1#title p#words
+mend, card, window 1380: thing at [520, 860], reading ['title', 'words']
+    column 173: html body
+    column 518: html body
+    column 863: html body
+    column 1208: html body
+    column 690: div#card h1#title p#words
+mend, card, window 1500: thing at [580, 920], reading ['title', 'words']
+    column 188: html body
+    column 563: html body
+    column 938: html body
+    column 1313: html body
+    column 750: div#card h1#title p#words
+mend, number, window 1500: thing at [710, 750], reading ['before', 'number', 'after']
+    column 188: html p#before main p#after
+    column 563: html p#before main p#after
+    column 938: html p#before main p#after
+    column 1313: html p#before main p#after
+    column 730: p#number
+mend, narrow column, window 1000: thing at [40, 300], reading ['h1', 'Step number 1']
+    column 500: html body
+    column 250: html h2#h1
+    column 750: html
+mend, narrow column, window 1500: thing at [40, 300], reading ['h1', 'Step number 1']
+    column 750: html body
+    column 375: html body
+    column 1125: html body
+    column 188: html h2#h1 main p#p1 h2#h2 p#p2 h2#h3 p#p3 h2#h4 p#p4 h2#h5 p#p5 h2#h6 p#p6 h2#h7 p#p7 h2#h8
+    column 563: html body
+    column 938: html body
+    column 1313: html body
+    column 170: html h2#h1

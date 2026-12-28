@@ -1042,12 +1042,8 @@ export function createMarginProjection({
   // stands.
   function togglePinned(entry       , choice              , button         ) {
     const id = threadIdOf(choice);
-    const selected = card.selection(readAtom);
-    if (
-      selected?.entry.key === entry.key &&
-      card.opener(readAtom) === button &&
-      (card.standsBy() ?? entry.key) === entry.key
-    ) {
+    const subject = card.subjectNow();
+    if (subject?.entry.key === entry.key && card.opener(readAtom) === button) {
       closePreview();
       return;
     }
@@ -1158,7 +1154,7 @@ export function createMarginProjection({
   };
   // The target a close from inside the card lands beside, where it is still drawn.
   const besideTarget = () => {
-    const target = targetFor(card.selection(readAtom)?.entry);
+    const target = card.subjectNow()?.target;
     return currentLocationIn(readAtom, preview()) &&
       target?.isConnected &&
       target.checkVisibility()
@@ -1214,7 +1210,7 @@ export function createMarginProjection({
           from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map())
             ? from
             : null;
-        const part = selected.item.thread.anchor?.part;
+        const part = card.subjectNow()?.anchor?.part;
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
           from,
@@ -1344,7 +1340,11 @@ export function createMarginProjection({
     // Whether its passage shows is geometry, read again as the margin's layout passes,
     // as a layout shows or hides the passage at a width.
     get(marginLaidOut);
-    const target = targetFor(found.entry);
+    const by = held ? get(card.placedBy) : null;
+    const target =
+      by?.threadKey === key && by.target?.isConnected
+        ? by.target
+        : targetFor(found.entry);
     const passageDrawn = target !== null && visibleTargetParts(target).length > 0;
     if (held) return passageDrawn;
     const outlet = entryMarkOutlet(found.entry);
@@ -1405,9 +1405,10 @@ export function createMarginProjection({
   //
   // Arrival through the keyboard shows the card, as arrival through Tab unfolds a
   // cluster; a pointer that lands on a control in a commented block asked for that
-  // control, and the mark and the marker are its way to the thread. A Tab from one
-  // control to another in the block arrives nowhere new, so it opens no card, though
-  // an open one, or one still waiting for its row, follows it.
+  // control, and the mark and the marker are its way to the thread. A move from one
+  // control to another in the block, by Tab, an arrow or the page's own script, arrives
+  // nowhere new, so it opens no card, though an open one, or one still waiting for its
+  // row, follows it.
   // The thread a margin entry stands for, the one its card shows first, or null.
   const entryThread = (node                ) => {
     if (under(node, preview()) && previewOpen()) {
@@ -1575,8 +1576,8 @@ export function createMarginProjection({
       return;
     }
     if (previewOpen() && selected?.entry.key === entry.key) return;
-    const stepWithin = cause === "step" && left && under(left, targetFor(entry));
-    const arrives = cause !== "return" && (owed || !stepWithin);
+    const within = left && under(left, targetFor(entry));
+    const arrives = cause !== "return" && (owed || !within);
     if (byKeyboard() && (previewOpen() || arrives)) accompany(active, entry);
     else if (previewOpen()) closePreview();
   }
@@ -1599,7 +1600,7 @@ export function createMarginProjection({
             preview(),
             selected ? threadMarginEntry(selected.entry) : null,
             selected ? rowNamed(selected.entry.key)?.element : null,
-            targetFor(selected?.entry),
+            card.subjectNow()?.target,
           ];
     if (currentTargets.some((node) => node && path.includes(node))) return false;
     return !path.some(inRetainedContext);
@@ -1615,7 +1616,7 @@ export function createMarginProjection({
   declareSide((get, node) => {
     const projected = marginTargetAt(node);
     if (projected) return projected;
-    if (under(node, preview())) return targetFor(card.selection(get)?.entry);
+    if (under(node, preview())) return card.subject(get)?.target ?? null;
     return null;
   });
   // The id the rail draws a control under (margin-rail.js), from the key and owner its
@@ -1713,11 +1714,8 @@ export function createMarginProjection({
           syncOpener();
           return;
         }
-        const prevShown = card.selection(readAtom);
         const prevTarget =
-          (prevShown ? targetFor(prevShown.entry) : null) ??
-          layout?.row(prevIntent.entryKey)?.target ??
-          null;
+          card.subjectNow()?.target ?? layout?.row(prevIntent.entryKey)?.target ?? null;
         const prevControl = openerNode(lastOpener);
         const prevPosture               = currentLocationIn(readAtom, preview())
           ? "in-card"

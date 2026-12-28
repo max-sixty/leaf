@@ -16,7 +16,9 @@ const PASSAGE = leafPage(
   `<h1>Formatted paste</h1>
 <section id="passage"><h2>The spring menu</h2>
 <p>We open <strong>every day</strong>, as <a href="https://a.example/menu">the menu</a> says.</p>
-<ul><li>Soup, <a href="#note">below</a></li><li>Bread</li></ul></section>
+<ul><li>Soup, <a href="#note">below</a></li><li>Bread</li></ul>
+<div>12 Pier Road</div><div>Tern Bay</div>
+<pre><code><span style="display:block">npm install tide</span><span style="display:block">npx tide</span></code></pre></section>
 <lf-draft id="note"><pre>Saved words.</pre></lf-draft>`,
 );
 
@@ -25,12 +27,20 @@ const PASTED = `## The spring menu
 We open **every day**, as [the menu](https://a.example/menu) says.
 
 - Soup, [below](#note)
-- Bread`;
+- Bread
+
+12 Pier Road
+Tern Bay
+
+\`\`\`
+npm install tide
+npx tide
+\`\`\``;
 
 for (const field of ["draft", "comment"] as const) {
   test(
     `a formatted passage pastes as markdown (${field})`,
-    { tag: "@firefox" },
+    { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(PASSAGE);
       await openPage(page, served.url);

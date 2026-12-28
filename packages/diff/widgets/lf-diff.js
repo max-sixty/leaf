@@ -1616,7 +1616,6 @@ const SearchRef = Html.ref("Diff.search", "input");
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
   label: "Find a file",
-  placeholder: "Find…",
 });
 
 // The file node's header: its disclosure's summary, or its metadata row.

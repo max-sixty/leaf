@@ -118,7 +118,14 @@ import { pressAttributes } from "../lib/controls.js";
 import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followLayout, leafSurface } from "../readings/passages.js";
-import { inkedBox, landingBand, markedBox, scrollContainer } from "../dom/geometry.js";
+import {
+  inkedBox,
+  landingBand,
+  markedBox,
+  scrollContainer,
+  shownBand,
+} from "../dom/geometry.js";
+import { scrollerFor } from "../readings/reading-regions.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
@@ -186,20 +193,18 @@ function wordedLine(target: Element) {
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a
 // target among words, so the bar stands in the margin rather than on the cell or word
-// before it. A target with no room before it, such as a
-// site header standing at the window's edge beside `main`, keeps its bar inside the
-// window, over its own edge.
+// before it. The bar stays inside the box that scrolls the target, the window or a pane
+// (`scrollerFor`), so it never stands on the pane beside, over the target's own edge
+// where there is no room before it, as at a site header beside `main`.
 export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const around = target.closest("table") ?? wordedLine(target);
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
+  const pane = shownBand(scrollerFor(target)) ?? box;
   const left = target.matches(":dir(rtl)")
-    ? Math.min(
-        Math.max(box.right + room.right, edge.right) + CLEAR,
-        document.documentElement.clientWidth - BAR,
-      )
-    : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, 0);
+    ? Math.min(Math.max(box.right + room.right, edge.right) + CLEAR, pane.right - BAR)
+    : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, pane.left);
   return { left, right: left + BAR };
 }
 // The gap a change that only took blocks out stands in: from the element it stands by to
@@ -536,7 +541,13 @@ const barsPaint = Atom.family((ringed: string | null) =>
     const { items } = get(paintAtom(ringed));
     return {
       items: () =>
-        items.map(({ key, target, rect }) => ({ node: key, target, rect, cut: false })),
+        items.map(({ key, face, target, rect }) => ({
+          node: key,
+          target,
+          rect,
+          // The card reaches past its pane, as a thread's card does.
+          cut: face === null ? false : "block",
+        })),
       watches: items.flatMap(({ watches }) => watches),
     };
   }),

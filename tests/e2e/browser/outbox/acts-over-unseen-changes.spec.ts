@@ -5,7 +5,15 @@
 import type { Browser, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { openPage, refuse, sending, told } from "../../harness/waits.ts";
+import {
+  holdMatching,
+  openPage,
+  refuse,
+  roundTrip,
+  sending,
+  told,
+  waitUntilReady,
+} from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../projection/helpers.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
@@ -165,4 +173,34 @@ test("quick presses refused for one change on another device are told once", asy
     "Not saved: Moved Ben in the seats — Changed elsewhere",
   ]);
   takeBrowserErrors(phone);
+});
+
+test("a move goes in as its tab reloads, over the tab's own one admitted since, once a later one is undone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE, { files: SEATING, packages: ["table"] });
+  await openPage(page, served.url);
+  const held = await holdMatching(page, () => true);
+  await move(page, "Ada");
+  const first = await held.next();
+  await move(page, "Ben");
+  await farTable(page, "Ada, Ben");
+  await first.continue();
+  await held.next();
+  await told(page);
+  await move(page, "Cy");
+  await farTable(page, "Ada, Ben, Cy");
+  await page.keyboard.press("ControlOrMeta+z");
+  await farTable(page, "Ada, Ben");
+  await page.reload({ waitUntil: "commit" });
+  await held.release();
+  await waitUntilReady(page);
+  await roundTrip(page);
+  await farTable(page, "Ada, Ben");
+  expect((await served.readEvents()).at(-1)!["detail"]).toEqual({
+    far: ["Ada", "Ben"],
+  });
+  await expect(page.getByText(/Not sent/)).toHaveCount(0);
+  takeBrowserErrors(page);
 });

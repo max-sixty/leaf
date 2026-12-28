@@ -231,6 +231,7 @@ import {
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
+import { stateCoordinate } from "../state/projection/model.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
@@ -837,6 +838,12 @@ const Unsent = Schema.Struct({
   at: Schema.Number,
 });
 type NotSent = typeof Unsent.Type;
+// What an act on a thread sets there: whether the thread is resolved, a message's words, or
+// one reaction to it. Null for one that starts a message.
+const threadPlace = ({ thread, message, parent, emoji }: UndoEvent) => {
+  const sets = thread ?? message ?? (emoji && parent);
+  return sets ? stateCoordinate("", sets, emoji ?? "") : null;
+};
 const holds = (value: unknown) => (words: string) =>
   JSON.stringify([value]).includes(JSON.stringify(words));
 const lastIn = (get: AtomRead, act: UndoEvent) =>
@@ -878,7 +885,7 @@ export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     attempt: one.event.attempt,
     undoes,
     widget: act.widget,
-    place: one.coordinate ?? what,
+    place: one.coordinate ?? threadPlace(act) ?? what,
     act,
     words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
@@ -969,7 +976,12 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
               forget(attempt);
               return;
             }
-            const last = lastIn(read, act)?.detail;
+            const last = lastIn(read, act);
+            // As the server tells another browser's act this one hadn't seen.
+            const unread =
+              Number(last?.seq) > Number(one.act["through_seq"]) &&
+              last?.attempt?.startsWith(attempt.slice(0, -32)) === false;
+            const moved = unread || one.over !== overIn(read, act);
             const answer = widget ? standingAnswer(read, widget) : "";
             const here = read(runtimeAtoms.unresolved).map((other) =>
               notSent(read, other),
@@ -979,12 +991,12 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
             );
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
-            if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
+            if (one.typed && !moved && !later && !wakes) {
               const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
-              if (await post(event as PendingCommand)) return;
+              if ((await post(event as PendingCommand)) !== null) return;
               run(Effect.ignore(browser.set(attempt, one)));
             }
-            const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
+            const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {

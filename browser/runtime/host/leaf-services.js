@@ -223,13 +223,12 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 
 
 /** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
- *  of the admitted event, or of null where the server refused it, and none where Leaf
- *  sent nothing. */
+ *  of the admitted event, of null where the server refused it, or of nothing where the
+ *  user took it back first, and none where Leaf sent nothing. */
 const delivered = (sent                                           ) =>
-  Effect.promise(async () => {
-    const answer = sent();
-    if (!answer) return "unrecorded"         ;
-    return (await answer) ? ("admitted"         ) : ("refused"         );
+  Effect.promise(async ()                                => {
+    const event = await (sent() ?? undefined);
+    return event ? "admitted" : event === null ? "refused" : "unrecorded";
   });
 
 /** Open a thread, at its reply box or one of its messages where asked, for a widget or
@@ -474,10 +473,8 @@ export const leafServicesLayer = (
           };
           const { attempt } = action;
           if (attempt === undefined) return delivered(() => dispatch());
-          // The send claims the generation only while the draft still holds it; after a
-          // refusal, the words it gives back are that generation again.
-          return Effect.promise(async () => {
-            if (!identity.id) return "unrecorded"         ;
+          return delivered(() => {
+            if (!identity.id) return null;
             const verb = registry[identity.tag]?.verbs?.[action.verb];
             // Words that begin a new unit, as a launch's do, were written before it had a
             // name, so they stand in the verb's own draft.
@@ -488,7 +485,6 @@ export const leafServicesLayer = (
               ? own
               : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
             const sent = holding(ctx) ? actionAttempt(ctx) : attempt;
-            const holds = () => holding(ctx, sent);
             const send = () => {
               const { text = "", payload } = loadDraft(ctx) ?? {};
               // As JSON, which the tab keeps it as (`state/storage.js`).
@@ -496,11 +492,10 @@ export const leafServicesLayer = (
               const wrote = { ctx, text, ...(kept && { payload: kept }) };
               return dispatch({ attempt: sent, wrote });
             };
-            // Words beside a record are composed apart from the next ones, as a
-            // message's are (draft-delivery.js, `sendDraft`).
-            if (await sendDraft(ctx, holds, send, Boolean(verb?.words)))
-              return "admitted"         ;
-            return holds() ? ("refused"         ) : ("unrecorded"         );
+            // Sent only while the draft still holds the generation. Words beside a record
+            // are composed apart from the next ones, as a message's are (`sendDraft`).
+            const holds = () => holding(ctx, sent);
+            return sendDraft(ctx, holds, send, Boolean(verb?.words));
           });
         };
       }),

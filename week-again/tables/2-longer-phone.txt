@@ -1,0 +1,35 @@
+  cond chromium 0: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  cond chromium 1: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  cond chromium 3: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  cond chromium 2: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  cond chromium 4: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  cond firefox 0: ok editing top 411 of 412, hidden 0 | saved top 411 of 412, hidden 0
+  cond firefox 1: ok editing top 411 of 412, hidden 0 | saved top 411 of 412, hidden 0
+  cond firefox 2: ok editing top 411 of 412, hidden 0 | saved top 411 of 412, hidden 0
+  cond firefox 3: ok editing top 411 of 412, hidden 0 | saved top 411 of 412, hidden 0
+  cond firefox 4: ok editing top 411 of 412, hidden 0 | saved top 411 of 412, hidden 0
+  cond webkit 0: ok editing top 571 of 571, hidden 0 | saved top 571 of 571, hidden 0
+  cond webkit 1: ok editing top 571 of 571, hidden 0 | saved top 571 of 571, hidden 0
+  cond webkit 2: ok editing top 571 of 571, hidden 0 | saved top 571 of 571, hidden 0
+  cond webkit 3: ok editing top 571 of 571, hidden 0 | saved top 571 of 571, hidden 0
+  nocond chromium 0: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  cond webkit 4: ok editing top 571 of 571, hidden 0 | saved top 571 of 571, hidden 0
+  nocond chromium 1: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  nocond chromium 1: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  nocond chromium 2: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  nocond chromium 0: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  nocond chromium 3: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  nocond chromium 4: ok editing top 402 of 402, hidden 0 | saved top 402 of 402, hidden 0
+  nocond firefox 0: FAIL editing top 411 of 412, hidden 0 | saved top 327 of 412, hidden 72
+  nocond firefox 1: FAIL editing top 411 of 412, hidden 0 | saved top 327 of 412, hidden 72
+  nocond firefox 2: FAIL editing top 411 of 412, hidden 0 | saved top 327 of 412, hidden 72
+  nocond firefox 3: FAIL editing top 411 of 412, hidden 0 | saved top 327 of 412, hidden 72
+  nocond firefox 4: FAIL editing top 411 of 412, hidden 0 | saved top 327 of 412, hidden 72
+  nocond webkit 0: FAIL editing top 571 of 571, hidden 0 | saved top 427 of 571, hidden 131
+  nocond webkit 1: FAIL editing top 571 of 571, hidden 0 | saved top 427 of 571, hidden 131
+  nocond webkit 2: FAIL editing top 571 of 571, hidden 0 | saved top 427 of 571, hidden 131
+  nocond webkit 3: FAIL editing top 571 of 571, hidden 0 | saved top 427 of 571, hidden 131
+  nocond webkit 4: FAIL editing top 571 of 571, hidden 0 | saved top 427 of 571, hidden 131
+| growEdit {"phone":true} | chromium | firefox | webkit |
+|---|---|---|---|
+| nocond | 0 of 5 | 5 of 5 | 5 of 5 |

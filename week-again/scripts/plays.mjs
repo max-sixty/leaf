@@ -207,3 +207,30 @@ export async function firstComment({ leaf, p, tap = false, via = "words", part =
   const r = await p.evaluate(() => { const m = msg("Is this right"); const a = active(); return { shown: Boolean(m), inThread: Boolean(m && a && (a.contains(m) || a.closest?.(".lf-page-thread, .lf-fp-view")?.contains(m))), on: nameOf(a), boxes: deep().filter((e) => e.localName === "leaf-text" && shows(e)).map((e) => e.value) }; });
   return { fail: !r.shown || !r.inThread || held !== "Is this right,", note: `held ${JSON.stringify(held)}; ${JSON.stringify(r)}` };
 }
+/** A short message corrected into a long one and saved, its thread at its end: in a long
+ *  card, or on a phone. Reads the thread's scroll and the message after every frame. */
+export async function growEdit({ leaf, p, phone = false, tap = false }) {
+  const id = await leaf.create("Note 5 stands here", "Is this still so?"); await fillThread(leaf, id, phone ? 2 : 9);
+  await settle(p, 900);
+  const press1 = (loc) => (tap ? loc.tap() : pressOn(p, loc));
+  if (phone) { await p.evaluate(() => { const e = document.querySelector("#w5"); scrollBy(0, e.getBoundingClientRect().top - innerHeight * 0.55); }); await settle(p); const b = await at(p, "Note 5 stands"); if (tap) await p.touchscreen.tap(b.x + 25, b.y); else await press(p, b.x + 25, b.y); await settle(p); await press1(p.locator(".lf-thread-reply leaf-text").locator("visible=true").first()); await settle(p, 300); }
+  else await openOn(p, "Note 5 stands");
+  await type(p, "Tuesday then"); if (phone) await press1(p.locator(".lf-thread-reply button").locator("visible=true").last()); else await key(p, "Enter");
+  await leaf.said("Tuesday then"); await settle(p, 700);
+  const mine = p.locator(".lf-msg[data-lf-author=user]").locator("visible=true").last();
+  await mine.scrollIntoViewIfNeeded(); if (!tap) await mine.hover();
+  await press1(mine.getByRole("button", { name: /edit message/i })); await settle(p);
+  await p.keyboard.press("ControlOrMeta+a"); await p.keyboard.type("Tuesday then, once the shelves are clear and Ana can watch the first load go in. ".repeat(phone ? 3 : 6).trim(), { delay: 3 }); await settle(p);
+  await mine.evaluate((m) => {
+    let s = m; do s = s.parentElement ?? s.getRootNode().host; while (s && !(/auto|scroll/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1));
+    s.scrollTop = s.scrollHeight; window.__s = s; });
+  await settle(p);
+  await p.evaluate(() => {
+    const read = () => { const m = deep().filter((e) => e.matches(".lf-msg[data-lf-author=user]") && shows(e)).at(-1); const b = m.querySelector(".lf-msg-body").getBoundingClientRect(), f = __s.getBoundingClientRect(); return `${m.querySelector(".lf-msg-editor") ? "editing" : "saved"} top ${Math.round(__s.scrollTop)} of ${__s.scrollHeight - __s.clientHeight}, hidden ${Math.max(0, Math.round(b.bottom - f.bottom))}`; };
+    window.__f = [read()]; let n = 0; const go = () => { const r = read(); if (r !== __f.at(-1)) __f.push(r); if (n++ < 240) requestAnimationFrame(go); }; requestAnimationFrame(go); });
+  await press1(mine.getByRole("button", { name: /^save/i })); await sleep(1500);
+  const f = await p.evaluate(() => __f); const logged = JSON.stringify(await leaf.events()).includes("once the shelves");
+  const hid = f.map((x) => +x.split("hidden ")[1]);
+  const last = f.findLastIndex((x) => x.startsWith("editing")); // Reaching for Save may scroll; what counts is what the save does.
+  return { fail: !f.at(-1).startsWith("saved") || !logged ? null : hid.slice(last).some((h) => h > hid[last] + 3), note: f.join(" | ") };
+}

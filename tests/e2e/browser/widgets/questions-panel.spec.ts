@@ -1441,13 +1441,26 @@ test("work views follow the same answer and its delivery", async ({
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
   await card.getByRole("button", { name: "Staff only" }).click();
   await expect(card.locator(".lf-fp-handoff")).toBeVisible();
-  await expect(shared.locator(".lf-plan-transfer")).toContainText("Staff only");
+  const transfer = shared.locator(".lf-plan-transfer");
+  await expect(transfer).toContainText("Staff only");
+  await expect(transfer).toMatchAriaSnapshot(`- text: Staff only Queued for Claude`);
   await expect(agent).toContainText("Staff only");
   await expect(mine.getByRole("button")).toHaveCount(0);
 
   await card.getByRole("button", { name: "Undo" }).click();
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
   await expect(shared.locator(".lf-plan-transfer")).toHaveCount(0);
+
+  served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Why staff?",
+    anchor: { element: "pilot" },
+  });
+  await told(page);
+  await mine.getByText("Questions waiting on Claude · 1").click();
+  await expect(mine.locator(".lf-my-work-record")).toHaveText("Who goes first?");
   await expect(agent).not.toContainText("Staff only");
   await expect(agent).toContainText("Checking access");
 });
@@ -1535,11 +1548,11 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await openPage(page, served.url);
 
   await page.getByRole("tab", { name: "By goal" }).click();
-  const plan = page.locator("lf-work-plan");
+  const plan = page.getByRole("region", { name: "Plan", exact: true });
   await expect(plan.locator(".lf-plan-heading")).toHaveText([
     /^Launch the pilot.*1 of 6 done$/,
     /^Draft the release note.*0 of 1 done.*Later$/,
-    "Outside the plan",
+    "Not in the plan",
   ]);
   const [checks, note, outside] = await plan.locator(".lf-plan-section").all();
   await expect(checks!.locator(".lf-plan-title")).toHaveText([

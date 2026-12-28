@@ -39,9 +39,8 @@ to work through, since most sites it counts are one read as the user acts.
    (`records/thread/message-edit.ts`).
 2. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
    still worth its size.
-3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
-   for going to a question or task; then sending, read marks, undo and Resume writing as
-   Layers.
+3. **Owners that make themselves**, in place of `application.ts`'s factories: sending,
+   read marks, undo and Resume writing as Layers.
 4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
    window is one fiber.
 5. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped

@@ -24,7 +24,6 @@ import { agentSays, runOf, type WordPart } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 import type { createUndo } from "../records/undo.js";
-import type { createWorkListActions } from "../state/work-list-api.js";
 import { inlineText, joinInline, type Inline } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
 import type { CommentBox } from "../annotations/composing/box.js";
@@ -271,11 +270,11 @@ const walkedStop = (get: AtomRead = readAtom) => {
 
 export function createWorkLists({
   commentOn,
-  workListActions,
+  goTo,
   withdraw,
 }: {
   commentOn: Context.Service.Shape<typeof CommentBox>["commentOn"];
-  workListActions: ReturnType<typeof createWorkListActions>;
+  goTo: (id: string) => Promise<boolean>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
 }) {
   const tab = (get: AtomRead) => get(panelAtom).workListTab;
@@ -463,7 +462,7 @@ export function createWorkLists({
             : inWords && thread
               ? { kind: "reply", thread: thread.key }
               : NO_ANSWERS;
-    const stop = questionStop(item);
+    const stop = questionStop(item.record);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : placeWith(get, item);
     const walked = leads && tab(get) === "user" && walkedStop(get) === stop.key;
@@ -825,7 +824,7 @@ export function createWorkLists({
 
   const arrive = (key: string, then: () => void) => {
     const route = panelTop();
-    void workListActions.open(key).then((arrived) => {
+    void goTo(key).then((arrived) => {
       if (arrived && panelTop() === route) then();
     });
   };

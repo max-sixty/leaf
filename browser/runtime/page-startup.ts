@@ -81,7 +81,7 @@ import { Notifications } from "./transport/notifications.js";
 import { ServerClient, type ServerClientService } from "./transport/server-client.js";
 import { Margin } from "./annotations/overlay.js";
 import type { createPanel } from "./panel/panel.js";
-import type { createQuestionArrival } from "./records/questions/view.js";
+import { arrivalFocusIn } from "./features/question-view.js";
 import type { createWritingResume } from "./records/draft-resume.js";
 import type { createThreadDestinations } from "./records/thread/destination.js";
 
@@ -90,7 +90,6 @@ export class Application extends Context.Service<
   Application,
   Readonly<{
     floatingPanel: ReturnType<typeof createPanel>;
-    questionArrival: ReturnType<typeof createQuestionArrival>;
     writingResume: ReturnType<typeof createWritingResume>;
     threadDestinations: ReturnType<typeof createThreadDestinations>;
   }>
@@ -150,8 +149,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
-      const { floatingPanel, questionArrival, writingResume, threadDestinations } =
-        yield* Application;
+      const { floatingPanel, writingResume, threadDestinations } = yield* Application;
       const margin = yield* Margin;
       const comment = yield* CommentBox;
       const modes = yield* PageModes;
@@ -233,8 +231,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             }
           }
           if (!host) return;
-          const target =
-            (!offlineInteractive && questionArrival.arrivalFocusIn(host)) || host;
+          const target = (!offlineInteractive && arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
@@ -276,9 +273,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             openThread: (threadId) =>
               void anchorTravel.openPageThread(threadId, { intent: arrivalIntent }),
             landSlice: (slice) => {
-              const target = !offlineInteractive
-                ? questionArrival.arrivalFocusIn(slice)
-                : null;
+              const target = !offlineInteractive ? arrivalFocusIn(slice) : null;
               if (!target) return false;
               if (focused(read) !== target) focusDestination(target, "move");
               return true;

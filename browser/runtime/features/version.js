@@ -731,13 +731,10 @@ export function showVersion(
 
 /** What a revision asks of the chrome above this module, which the root provides
  *  (application.js): whether the user is mid-gesture in what an install would replace
- *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
- *  out again once a revision has drawn (annotations/page-geometry.js), and the page
- *  question the user works in, to return them to where a revision replaced the control
- *  they held (records/questions/view.js). The open thread and the reply in it are the
- *  thread opening's, which outlives the revision (records/thread/destination.js). */
-
-
+ *  (annotations/composing/engagement.js, `midComposition`), and laying the floating
+ *  chrome out again once a revision has drawn (annotations/page-geometry.js). The open
+ *  thread and the reply in it are the thread opening's, which outlives the revision
+ *  (records/thread/destination.js). */
 
 
 
@@ -833,7 +830,6 @@ export class Versions extends Context.Service                           ()(
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;
         const continuity = createVersionContinuity({
-          host,
           serverClient,
           edited,
           signal: yield* Effect.abortSignal,

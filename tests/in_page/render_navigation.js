@@ -1,6 +1,7 @@
-/* Compiled from render_navigation.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_render_navigation.py does inside the page: the keys it
-   gives an element of its own (keyboard.ts, `giveKeys`), and the boxes a page script makes scroll, each announced as a widget says its
-   layout changed (`layoutChanged`). */
+/* Compiled from render_navigation.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/command-reference.spec.ts and
+   tests/e2e/browser/startup/presentation.spec.ts do inside the page: the keys given an
+   element (keyboard.ts, `giveKeys`), and the boxes a page script makes scroll, each
+   announced as a widget says its layout changed (`layoutChanged`). */
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { giveKeys } from "./keyboard.js";
 

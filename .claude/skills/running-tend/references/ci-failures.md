@@ -19,7 +19,7 @@ A red run on `main` affects whoever pulls next, so treat it as live
 - **Cancellation vs timeout.** A `test` job that held a runner and still ended cancelled
   hit its timeout and is a failure. One with `runner_id` 0 was replaced while it waited.
 - **Artifacts.** Each `ci` run uploads `playwright-results.json` and, except on a pull
-  request, `server-results.json` (`gh run download <run> -p 'pytest-results-*'`). A
+  request, `server-results.json` (`gh run download <run> -p 'test-results-*'`). A
   failing Playwright test has a folder of its own under `playwright/`, with its trace, a
   screenshot and each served page's log. `journeys` tests run only on the daily schedule
   (`gh run list -w ci -e schedule`), a dispatch, or a pull request that edits them.

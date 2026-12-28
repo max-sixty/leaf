@@ -231,14 +231,14 @@ export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render
 // check opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export { CommandDispatch, PageNavigation } from "./host/app-services.js";
+export { CommandDispatch, PageNavigation } from "./records/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";
 import { readAtom,               } from "./base/state-atom.js";
-import { CommandDispatch } from "./host/app-services.js";
+import { CommandDispatch } from "./records/app-services.js";
 import { getService } from "./base/document-context.js";
 
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";

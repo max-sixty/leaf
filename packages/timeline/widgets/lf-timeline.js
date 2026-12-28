@@ -477,6 +477,8 @@ const DeclareTimeline = Mount.makeStream(
 
 
 const stepCount = (count        ) => (count === 1 ? "1 step" : `${count} steps`);
+const stepPlace = ({ steps, start }                 , index        ) =>
+  `Step ${index + 1} of ${steps.length} · ${elapsed(steps[index] .time, start)}`;
 
 function selectStep($                , target        , announce         ) {
   const reading = readTimeline($.props);
@@ -494,7 +496,7 @@ function selectStep($                , target        , announce         ) {
     .map((index) => describe(reading, reading.events[index] ))
     .join("; ");
   const announced = step.run(
-    Announce.make({ words: `Step ${target + 1} of ${count}. ${events}` }),
+    Announce.make({ words: `${stepPlace(reading, target)}. ${events}` }),
   );
   return $.model.focusedStep !== null
     ? announced
@@ -537,6 +539,7 @@ export const Timeline = Html.component({
     const label = h.props.attrs?.label ?? "Timeline";
     const current = reading.steps.findIndex((step) => step.time === model.time);
     const step = reading.steps[current];
+    const stop = model.focusedStep ?? Math.max(current, 0);
     const steps = timelineKeys(
       current,
       reading.steps.length - 1,
@@ -547,7 +550,7 @@ export const Timeline = Html.component({
       ? timelineLayout(reading, model.ruler.width, model.ruler.font)
       : null;
     const position = step
-      ? `Step ${current + 1} of ${reading.steps.length} · ${elapsed(step.time, reading.start)}`
+      ? stepPlace(reading, current)
       : reading.steps.length
         ? stepCount(reading.steps.length)
         : "No events";
@@ -755,7 +758,7 @@ export const Timeline = Html.component({
                       .ref(StepRow.at(index))
                       .attrs(selectableAttributes("button", "lf-timeline-step", "row"))
                       .attr("data-lf-said", "")
-                      .attr("tabindex", "0")
+                      .attr("tabindex", index === stop ? "0" : "-1")
                       .attr("aria-current", index === current ? "step" : undefined)
                       .on("focus", TimelineMessage.FocusedStep({ step: index }))
                       .on("blur", TimelineMessage.BlurredStep({ step: index }))

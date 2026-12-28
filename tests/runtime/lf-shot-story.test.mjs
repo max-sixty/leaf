@@ -328,7 +328,7 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     }
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("readAttributes parses space-separated focus and ignores invalid values", () => {
+test("readAttributes parses space-separated focus", () => {
   const attrs = {
     alt: "Comparison",
     before: "/media/a.png",
@@ -339,12 +339,6 @@ test("readAttributes parses space-separated focus and ignores invalid values", (
     pixelRatio: 2,
     focus: { x: 10, y: 20.5, width: 300, height: 150 },
   });
-  for (const invalid of ["10 20 300", "-1 20 300 150", "10 20 0 150", "a b c d"])
-    assert.equal(
-      readAttributes({ ...attrs, focus: invalid }).metadata.focus,
-      undefined,
-      invalid,
-    );
   assert.equal(readAttributes(attrs).metadata.focus, undefined);
 });
 

@@ -18,7 +18,8 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectPreviewWords, pressCommentNote, widgetFixture } from "./helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { expectPreviewWords, pressCommentNote } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -57,7 +58,7 @@ const SEAT_FILES = {
       example: '<lf-test-surface id="surface-example"></lf-test-surface>',
     },
   }),
-  "page/widgets/lf-test-surface.js": widgetFixture("thread-surface.js"),
+  "page/widgets/lf-test-surface.js": widgetFixture("thread-surface"),
 };
 const SEAT_EVENTS = [
   ...(
@@ -318,7 +319,7 @@ test("a thread surface without an id reports its failure", async ({ page, serve 
             example: '<lf-test-card id="card-example">A card.</lf-test-card>',
           },
         }),
-        "page/widgets/lf-test-card.js": widgetFixture("commentable-card.js"),
+        "page/widgets/lf-test-card.js": widgetFixture("commentable-card"),
       },
     },
   );
@@ -364,7 +365,7 @@ test("a component that mounts its seat after it draws seats its threads", async 
             example: '<lf-test-seat id="seat-example"></lf-test-seat>',
           },
         }),
-        "page/widgets/lf-test-seat.js": widgetFixture("late-thread-seat.js"),
+        "page/widgets/lf-test-seat.js": widgetFixture("late-thread-seat"),
       },
       events: [
         {
@@ -418,7 +419,7 @@ test("moving a datum seat keeps the active anchored comment box focus and caret"
             example: '<lf-test-seat id="seat"></lf-test-seat>',
           },
         }),
-        "page/widgets/lf-test-seat.js": widgetFixture("moving-thread-seat.js"),
+        "page/widgets/lf-test-seat.js": widgetFixture("moving-thread-seat"),
       },
       events: [
         {

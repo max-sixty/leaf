@@ -32,9 +32,10 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, waitNavIdle } from "../threads/support.ts";
-import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
+import { pageWidgets } from "../widgets/helpers.ts";
 import { CHIPS, pageAtRest, PANEL, waitUntilPresented } from "./helpers.ts";
 
 const reading = inPage<
@@ -452,8 +453,8 @@ const ITEMS_FILES = pageWidgets(
     },
   },
   {
-    "lf-items.js": widgetFixture("reveal-items.js"),
-    "lf-item-link.js": widgetFixture("item-link.js"),
+    "lf-items.js": widgetFixture("reveal-items"),
+    "lf-item-link.js": widgetFixture("item-link"),
   },
 );
 
@@ -466,7 +467,7 @@ const ARRIVAL_HOLD_FILES = pageWidgets(
       example: '<lf-arrival-hold id="example"></lf-arrival-hold>',
     },
   },
-  { "lf-arrival-hold.js": widgetFixture("arrival-hold.js") },
+  { "lf-arrival-hold.js": widgetFixture("arrival-hold") },
 );
 
 const RESTORE_SELECTION_PAGE = leafPage(
@@ -2274,7 +2275,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
-        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper.js"),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper"),
       },
     });
     await openPage(page, served.url);

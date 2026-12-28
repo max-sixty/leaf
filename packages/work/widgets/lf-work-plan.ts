@@ -72,11 +72,11 @@ const WorkPlanReading = UiAtom.share(
               ? "Send it again"
               : "Answer";
       } else if (held) {
-        status = `Waiting on ${agent}`;
+        status = needed ? null : `Waiting on ${agent}`;
         detail = needed
           ? joinInline(
               [
-                "Blocked by ",
+                "Waiting on ",
                 joinInline(
                   needed.map((gate) => quotedInline(gate, Infinity)),
                   ", ",
@@ -155,7 +155,7 @@ const WorkPlanReading = UiAtom.share(
     ].filter((item) => !goals.has(item.id));
     if (other.length)
       groups.push({
-        title: groups.length ? "Outside the plan" : null,
+        title: groups.length ? "Not in the plan" : null,
         lines: other.map((item) => ({ row: describe(item), children: [] })),
       });
     return { phase, groups, agent };
@@ -178,12 +178,12 @@ const WorkPlan = Html.component({
   view: (h) =>
     drawRoot(h, (root) => {
       const { phase, groups, agent } = h.reads.work;
-      const body = root.attr("role", "region").attr("aria-label", "Work by goal");
+      const body = root.attr("role", "region").attr("aria-label", "Plan");
       if (!groups.length)
         return body
           .class("lf-work-empty")
           .children(
-            phase === "offline" ? "Work couldn't be loaded" : "No work on this page",
+            phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
           );
       const heading = (title: Inline, step?: Step, note?: Inline | null) =>
         h.div.class("lf-plan-heading").children(
@@ -226,6 +226,7 @@ const WorkPlan = Html.component({
         const element = act
           ? h.button
               .attrs(pressAttributes("row", "lf-plan-line"))
+              .attr("data-lf-echo", "")
               .attr("disabled", h.props.exhibit ? "" : undefined)
               .on("click", Message.Open({ id }))
           : h.div.class("lf-plan-line");
@@ -243,10 +244,7 @@ const WorkPlan = Html.component({
                     .class("lf-plan-delivery")
                     .attr("data-lf-voice", next.voice)
                     .children(
-                      h.span
-                        .attr("role", "img")
-                        .attr("aria-label", `Handed to ${agent}`)
-                        .children("→ "),
+                      h.span.attr("aria-hidden", "true").children("→ "),
                       next.voice === "agent" ? `${agent} · ` : null,
                       next.text,
                     ),
@@ -254,13 +252,15 @@ const WorkPlan = Html.component({
               : preview,
           ),
           h.span.class("lf-plan-owner").children(owner),
-          h.span
-            .class("lf-plan-status")
-            .attr("data-lf-voice", voice)
-            .children(
-              status,
-              act ? h.span.attr("aria-hidden", "true").children(" →") : null,
-            ),
+          status
+            ? h.span
+                .class("lf-plan-status")
+                .attr("data-lf-voice", voice)
+                .children(
+                  status,
+                  act ? h.span.attr("aria-hidden", "true").children(" →") : null,
+                )
+            : null,
         );
       };
       const steps = h.ol.class("lf-plan-steps");

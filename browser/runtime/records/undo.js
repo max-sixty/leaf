@@ -256,8 +256,7 @@ import {
 
 
 
-
-
+import { AnchorTravel, Sending, Undo, WritingResume } from "./app-services.js";
 
 
 
@@ -787,8 +786,8 @@ const UndoScopes = UiAtom.share(undoScopes, {
   schema: Schema.Array(KeyScope),
 });
 
-/** A press of ⌘Z: the last thing the user did to this page, put back (`createUndo`'s
- *  `undoLast`, whose layer the application provides). */
+/** A press of ⌘Z: the last thing the user did to this page, put back (`makeUndo`'s
+ *  `undoLast`). */
 class UndoLast extends Command.Service          ()("leaf/UndoLast") {}
 const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
 /** ⌘Z, reported while the chrome draws it (document-root.js). */
@@ -900,151 +899,145 @@ const standingAnswer = (get          , widget        ) => {
   const words = asked?.answered && inlineText(answerWordsWith(get, asked));
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
-const unsentLayer = (show                                             , post      ) =>
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      if (offlineInteractive) return;
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const errors = yield* Errors;
-      const { sessionIsActive, requestJson, pageUrl } = yield* ServerClient;
-      const browser = KeyValueStore.toSchemaStore(
-        yield* KeyValueStore.KeyValueStore,
-        Unsent,
-      );
-      const run = yield* FiberSet.makeRuntime       ();
-      const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
-      const left = (yield* Effect.forEach(attempts, (attempt) =>
-        browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ())),
-      ))
-        .flatMap(Option.toArray)
-        .sort((a, b) => a.at - b.at);
-      const forget = (attempt        ) => run(Effect.ignore(browser.remove(attempt)));
+const unsentLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    if (offlineInteractive) return;
+    const { post } = yield* Sending;
+    const { show } = yield* Undo;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const errors = yield* Errors;
+    const { sessionIsActive, requestJson, pageUrl } = yield* ServerClient;
+    const browser = KeyValueStore.toSchemaStore(
+      yield* KeyValueStore.KeyValueStore,
+      Unsent,
+    );
+    const run = yield* FiberSet.makeRuntime       ();
+    const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
+    const left = (yield* Effect.forEach(attempts, (attempt) =>
+      browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ())),
+    ))
+      .flatMap(Option.toArray)
+      .sort((a, b) => a.at - b.at);
+    const forget = (attempt        ) => run(Effect.ignore(browser.remove(attempt)));
 
-      let kept                      = new Set();
-      const keep = () => {
-        const { unresolved, effective } = registry.get(applicationState.atom);
-        const acts = unresolved.flatMap((one) => {
-          const act =
-            effective.undone.has(one.localId) || fromDraft(one.event.attempt)
-              ? null
-              : notSent((atom) => registry.get(atom), one);
-          return act ? [act] : [];
-        });
-        const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
-        const standing = new Set([...last.values()].map(({ attempt }) => attempt));
-        for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
-        for (const one of last.values()) {
-          if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
-            continue;
-          const over =
-            one.typed && overIn((atom) => registry.get(atom), one.act             );
-          run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
-        }
-        kept = standing;
-      };
-      // A send names its draft just after its gesture joins the ledger, in the same task.
-      yield* registered(() =>
-        registry.subscribe(runtimeAtoms.unresolved, () => queueMicrotask(keep)),
-      );
+    let kept                      = new Set();
+    const keep = () => {
+      const { unresolved, effective } = registry.get(applicationState.atom);
+      const acts = unresolved.flatMap((one) => {
+        const act =
+          effective.undone.has(one.localId) || fromDraft(one.event.attempt)
+            ? null
+            : notSent((atom) => registry.get(atom), one);
+        return act ? [act] : [];
+      });
+      const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
+      const standing = new Set([...last.values()].map(({ attempt }) => attempt));
+      for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
+      for (const one of last.values()) {
+        if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
+          continue;
+        const over =
+          one.typed && overIn((atom) => registry.get(atom), one.act             );
+        run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
+      }
+      kept = standing;
+    };
+    // A send names its draft just after its gesture joins the ledger, in the same task.
+    yield* registered(() =>
+      registry.subscribe(runtimeAtoms.unresolved, () => queueMicrotask(keep)),
+    );
 
-      if (!left.length) return;
-      const ask = (path        ) =>
-        requestJson             (
-          pageUrl(path),
-          { cache: "no-store" },
-          "what the log holds",
-        );
-      yield* Effect.gen(function* () {
-        const state = yield* firstReading((get) => get(runtimeAtoms.state));
-        // leaf.page's published page isn't the user's own until they ask it for
-        // something of theirs, such as their drafts.
-        const own = sessionIsActive()
-          ? state
-          : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-        void afterPresentation(() => {
-          const read           = (atom) => registry.get(atom);
-          const settle = async (one         , at        ) => {
-            const { attempt, undoes, widget, place, words } = one;
-            const held = undoes && own.events.find((event) => event.attempt === undoes);
-            const act = (held || one.act)             ;
-            const settled = (events                       ) =>
-              events.some((event) =>
-                held ? event.undoes === held.id : event.attempt === attempt,
-              );
-            if ((undoes && !held) || settled(own.events)) {
-              forget(attempt);
-              return;
-            }
-            const last = lastIn(read, act);
-            // As the server tells another browser's act this one hadn't seen.
-            const unread =
-              Number(last?.seq) > Number(one.act["through_seq"]) &&
-              last?.attempt?.startsWith(attempt.slice(0, -32)) === false;
-            const moved = unread || one.over !== overIn(read, act);
-            const answer = widget ? standingAnswer(read, widget) : "";
-            const here = read(runtimeAtoms.unresolved).map((other) =>
-              notSent(read, other),
+    if (!left.length) return;
+    const ask = (path        ) =>
+      requestJson             (
+        pageUrl(path),
+        { cache: "no-store" },
+        "what the log holds",
+      );
+    yield* Effect.gen(function* () {
+      const state = yield* firstReading((get) => get(runtimeAtoms.state));
+      // leaf.page's published page isn't the user's own until they ask it for
+      // something of theirs, such as their drafts.
+      const own = sessionIsActive()
+        ? state
+        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+      void afterPresentation(() => {
+        const read           = (atom) => registry.get(atom);
+        const settle = async (one         , at        ) => {
+          const { attempt, undoes, widget, place, words } = one;
+          const held = undoes && own.events.find((event) => event.attempt === undoes);
+          const act = (held || one.act)             ;
+          const settled = (events                       ) =>
+            events.some((event) =>
+              held ? event.undoes === held.id : event.attempt === attempt,
             );
-            const later = [...left.slice(at + 1), ...here].some(
-              (other) => other && !other.undoes && other.place === place,
-            );
-            // One that would open an answered question again is the agent's to hear of.
-            const wakes = answer && !one.act["answered"];
-            if (one.typed && !moved && !later && !wakes) {
-              const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
-              if ((await post(event                  )) !== null) return;
-              run(Effect.ignore(browser.set(attempt, one)));
-            }
-            const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
-            const { id, clear } = errors.raiseError(
-              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
-              {
-                stays: true,
-                press: {
-                  action: "show",
-                  command: null,
-                  anywhere: true,
-                  stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
-                  // The error then waits in the menu, as one the user has come to.
-                  run: () => {
-                    errors.passErrors([id]);
-                    return show(act, retainUserIntent());
-                  },
+          if ((undoes && !held) || settled(own.events)) {
+            forget(attempt);
+            return;
+          }
+          const last = lastIn(read, act);
+          // As the server tells another browser's act this one hadn't seen.
+          const unread =
+            Number(last?.seq) > Number(one.act["through_seq"]) &&
+            last?.attempt?.startsWith(attempt.slice(0, -32)) === false;
+          const moved = unread || one.over !== overIn(read, act);
+          const answer = widget ? standingAnswer(read, widget) : "";
+          const here = read(runtimeAtoms.unresolved).map((other) =>
+            notSent(read, other),
+          );
+          const later = [...left.slice(at + 1), ...here].some(
+            (other) => other && !other.undoes && other.place === place,
+          );
+          // One that would open an answered question again is the agent's to hear of.
+          const wakes = answer && !one.act["answered"];
+          if (one.typed && !moved && !later && !wakes) {
+            const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
+            if ((await post(event                  )) !== null) return;
+            run(Effect.ignore(browser.set(attempt, one)));
+          }
+          const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
+          const { id, clear } = errors.raiseError(
+            `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
+            {
+              stays: true,
+              press: {
+                action: "show",
+                command: null,
+                anywhere: true,
+                stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
+                // The error then waits in the menu, as one the user has come to.
+                run: () => {
+                  errors.passErrors([id]);
+                  return show(act, retainUserIntent());
                 },
               },
-            );
-            // Each later opening names it too, until the user has gone to it.
-            void until(
-              (get) =>
-                !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
-                null,
-            ).then(() => forget(attempt));
-            // The log can take it late, and the user can act there again.
-            const over = (get          ) =>
-              settled(get(runtimeAtoms.state)?.events ?? []) ||
-              get(runtimeAtoms.unresolved).some((one) =>
-                [place, ...typed].every(holds(notSent(get, one))),
-              ) ||
-              null;
-            void until(over).then(clear);
-          };
-          left.forEach(settle);
-        });
-      }).pipe(Effect.ignore, Effect.forkScoped);
-    }),
-  );
+            },
+          );
+          // Each later opening names it too, until the user has gone to it.
+          void until(
+            (get) =>
+              !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
+              null,
+          ).then(() => forget(attempt));
+          // The log can take it late, and the user can act there again.
+          const over = (get          ) =>
+            settled(get(runtimeAtoms.state)?.events ?? []) ||
+            get(runtimeAtoms.unresolved).some((one) =>
+              [place, ...typed].every(holds(notSent(get, one))),
+            ) ||
+            null;
+          void until(over).then(clear);
+        };
+        left.forEach(settle);
+      });
+    }).pipe(Effect.ignore, Effect.forkScoped);
+  }),
+);
 
-export function createUndo({
-  post,
-  openThread,
-  showElement,
-  resumeDraft,
-}
-
-
-
-
- ) {
+export const makeUndo = Effect.gen(function* () {
+  const { post } = yield* Sending;
+  const { openPageThread, showElement } = yield* AnchorTravel;
+  const { resumeDraft } = yield* WritingResume;
   const notify = (...said                                                ) =>
     getService(Notifications).notice(...said);
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
@@ -1062,10 +1055,7 @@ export function createUndo({
       written &&
       !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
     )
-      giveBackWords(written.ctx, written.text, written.payload, {
-        under: written.under ?? null,
-        selected: event.kind === "comment",
-      });
+      giveBackWords(written.ctx, written.text, written.payload, written.under);
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given[0]) takeSending(event.attempt);
@@ -1134,7 +1124,7 @@ export function createUndo({
     { travel = true }                       = {},
   ) {
     const drawn = drawingsOf(id).some((node) => node && !inChrome(node) && seen(node));
-    return openThread(id, {
+    return openPageThread(id, {
       part: "thread",
       intent,
       travel: travel && !drawn,
@@ -1163,7 +1153,7 @@ export function createUndo({
     const thread = threadOf(event, place);
     if (thread) return returnToThread(thread, intent, { travel });
     if (place.message)
-      return openThread(place.message, {
+      return openPageThread(place.message, {
         part: "message",
         intent,
         travel,
@@ -1276,41 +1266,43 @@ export function createUndo({
     });
   }
   keepDiscardsWith(keepDiscard);
-  // Its row among the page's controls says how long ago the gesture it takes was made,
-  // read where the menu paints, so it follows the clock; the menu's row cuts long words,
-  // so the age stands at its end rather than after them.
-  const registerRow = () =>
-    registerPageControl({
-      key: `command:${UNDO.command}`,
-      rank: PAGE_CONTROL_RANK.commands,
-      command: UNDO.command,
-      label: (get) => {
-        const event = get(nextAtom);
-        return event ? inlineText(undoSays(get, "Undo", event, said)) : "Undo";
-      },
-      foundBy: "Undo",
-      value: (get) => {
-        const event = get(nextAtom);
-        return event ? ago(get, event.ts) : "";
-      },
-      group: "page",
-      offered: () => true,
-      disabled: (get) => !available(get),
-      press: () => askKey(UNDO),
-    });
+  return { offerUndo, returnToThread, retainGesture, show, undoLast, withdraw };
+});
 
-  return {
-    // ⌘Z's Commands, which the application provides, and its row of the page's controls.
-    layer: Layer.mergeAll(
-      Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(show, post).pipe(Layer.provide(unsentActStore)),
-      UndoLast.toLayer(() => undoLast),
-      keepTypingLayer,
+// Its row among the page's controls says how long ago the gesture it takes was made,
+// read where the menu paints, so it follows the clock; the menu's row cuts long words,
+// so the age stands at its end rather than after them.
+const registerRow = () =>
+  registerPageControl({
+    key: `command:${UNDO.command}`,
+    rank: PAGE_CONTROL_RANK.commands,
+    command: UNDO.command,
+    label: (get) => {
+      const event = get(nextAtom);
+      return event ? inlineText(undoSays(get, "Undo", event, said)) : "Undo";
+    },
+    foundBy: "Undo",
+    value: (get) => {
+      const event = get(nextAtom);
+      return event ? ago(get, event.ts) : "";
+    },
+    group: "page",
+    offered: () => true,
+    disabled: (get) => !available(get),
+    press: () => askKey(UNDO),
+  });
+
+/** Undo, ⌘Z's Commands and its row of the page's controls. */
+export const undoLayer = Layer.mergeAll(
+  Layer.effectDiscard(registered(registerRow)),
+  unsentLayer.pipe(Layer.provide(unsentActStore)),
+  UndoLast.toLayer(
+    Effect.map(
+      Undo,
+      ({ undoLast }) =>
+        () =>
+          undoLast,
     ),
-    offerUndo,
-    returnToThread,
-    retainGesture,
-    undoLast,
-    withdraw,
-  };
-}
+  ),
+  keepTypingLayer,
+).pipe(Layer.provideMerge(Layer.effect(Undo, makeUndo)));

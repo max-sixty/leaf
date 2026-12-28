@@ -273,17 +273,14 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.strictEqual(tagCol._tag, "RefusedError");
         if (tagCol._tag === "RefusedError") {
-          assert.include(tagCol.reason, "already exists in the composed layer");
+          assert.include(tagCol.reason, "already declares <");
         }
         const modCol = yield* cmdPackageInit(invalidDir, ["lf-options-settled"]).pipe(
           Effect.flip,
         );
         assert.strictEqual(modCol._tag, "RefusedError");
         if (modCol._tag === "RefusedError") {
-          assert.include(
-            modCol.reason,
-            "widget module widgets/lf-options-settled.js already exists in the composed layer",
-          );
+          assert.include(modCol.reason, "already has widgets/lf-options-settled.js");
         }
 
         // Unloaded module in existing package refuses before starter collision.
@@ -299,7 +296,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.strictEqual(unloadedErr._tag, "RefusedError");
         if (unloadedErr._tag === "RefusedError") {
-          assert.include(unloadedErr.reason, "already exists in the composed layer");
+          assert.include(unloadedErr.reason, "already has widgets/lf-orphan.js");
         }
 
         // Malformed existing package refuses without writing starter files.

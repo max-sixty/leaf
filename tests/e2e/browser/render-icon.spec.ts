@@ -354,6 +354,12 @@ test("the icon falls back on hide and scroll and keeps editor", async ({
   await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
   await preferRest(sp, "mark");
   await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
+  expect(await fieldVal(sEditor)).toBe("Opened offscreen");
+  await sp.keyboard.press("c");
+  await writeField(sEditor, "");
+  await sp.keyboard.press("Escape");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
   await wheel(1000);
   await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
   await sp.keyboard.press(".");
@@ -364,6 +370,7 @@ test("the icon falls back on hide and scroll and keeps editor", async ({
   await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
   await sp.keyboard.press("c");
   await expect(sEditor).toBeFocused();
+  await writeField(sEditor, "Opened offscreen");
 
   await wheel(1000);
   await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");

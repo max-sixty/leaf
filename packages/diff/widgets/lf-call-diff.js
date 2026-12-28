@@ -250,7 +250,6 @@ const CallRow = Html.component({
       .children(
         h.span
           .class("lf-call-marker")
-          .attr("aria-hidden", "true")
           .children(
             record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
           ),
@@ -260,7 +259,10 @@ const CallRow = Html.component({
             h.span
               .class("lf-call-body")
               .children([
-                h.span.class("lf-call-rail").children(record.rail),
+                h.span
+                  .class("lf-call-rail")
+                  .attr("aria-hidden", "true")
+                  .children(record.rail),
                 ...breakable(h, record.label, record.rail),
               ]),
             locationLink(h, href, record, CallRowMessage.ClickedLocation),
@@ -413,8 +415,8 @@ export const CallDiff = Html.component({
           to: {
             reference: "for",
             datum: key,
-            success: `Opened ${text} in the exact patch`,
-            missing: `${text} is not present in the exact patch`,
+            success: `Opened ${text}.`,
+            missing: `${text} is not in the patch.`,
             focus: true,
           },
         }),
@@ -427,9 +429,7 @@ export const CallDiff = Html.component({
         root.children(
           h.div
             .class("lf-call-line lf-call-missing")
-            .attrs(
-              datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
-            )
+            .attrs(datumMarks("unavailable", null, { label: "No data yet" }))
             .children("No data yet."),
         ),
       );

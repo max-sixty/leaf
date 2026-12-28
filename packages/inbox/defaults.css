@@ -391,29 +391,6 @@ lf-inbox {
     animation: lf-inbox-arrive 0s calc(2 * var(--lf-motion-fold)) backwards;
   }
 
-  .lf-inbox-empty {
-    margin: auto;
-    padding: var(--lf-sp-5) var(--lf-sp-4);
-    text-align: center;
-    max-inline-size: 28rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--lf-sp-2);
-  }
-
-  .lf-inbox-empty-title {
-    margin: 0;
-    font: var(--lf-font-title);
-    color: var(--lf-ink);
-  }
-
-  .lf-inbox-empty-sub {
-    margin: 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
-
   /* In an inbox that fills its page, the queue scrolls in its own pane. */
   @container lf-inbox style(--lf-holds-height: 1) {
     .lf-inbox-queue-pane {

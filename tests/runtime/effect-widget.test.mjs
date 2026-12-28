@@ -50,7 +50,7 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
-import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import {
   documentContextFor,
@@ -3807,18 +3807,34 @@ test("a views widget's activeView names no member until one is shown, and keeps 
     await settled();
     assert.equal(shown(el), `${id}-b`);
     // A show of the member already shown changes nothing.
-    Effect.runSync(
-      viewsOf(el).show(el.querySelector(`#${id}-b`), el.querySelector(`#${id}-a`)),
-    );
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-b`)));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
-    Effect.runSync(viewsOf(el).show(null, el.querySelector(`#${id}-b`)));
+    Effect.runSync(viewsOf(el).show(null));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
   } finally {
     close();
+  }
+});
+
+test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
+  const { el, id, close } = await viewer();
+  const before = location.href;
+  el.setAttribute("data-lf-page-views", "");
+  const [a, b] = el.querySelectorAll("section");
+  try {
+    Effect.runSync(viewsOf(el).show(b));
+    const steps = history.length;
+    b.remove();
+    Effect.runSync(viewsOf(el).show(a));
+    assert.equal(history.length, steps);
+    assert.equal(location.hash, `#${id}-b`);
+  } finally {
+    close();
+    history.replaceState(null, "", before);
   }
 });
 
@@ -3836,6 +3852,8 @@ test("a views widget opens on the member the address names wherever its selector
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(mountedTree.host.querySelector(tag)), `${id}-b`);
+    // Leaf marks each member, which travel to a hidden one reads.
+    assert.equal(mountedTree.host.querySelectorAll("[data-lf-view]").length, 2);
   } finally {
     mountedTree.close();
     history.replaceState(null, "", before);
@@ -3931,23 +3949,22 @@ test("a view holder a widget draws with no id shows the member asked for, reveal
 });
 
 const FlowMessage = UiSchema.TaggedEnum({
-  Asked: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+  Asked: { steps: Schema.Array(Schema.String) },
 });
 const FlowRoot = Renderer.ref("Flow.root");
 
-// Tells Leaf of each switch in `steps`, `[member, from]` by suffix, one after another
+// Tells Leaf of each member shown in `steps`, by suffix, one after another
 // before the set draws again, from the set's own Command, as lf-tabs does.
 const ShowSteps = Command.make(
   "ShowFlowSteps",
-  { args: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) } },
+  { args: { steps: Schema.Array(Schema.String) } },
   ({ steps }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(FlowRoot));
       if (!host) return Component.noop;
       const member = (suffix) => host.querySelector(`[id="${host.id}-${suffix}"]`);
-      for (const [to, from] of steps)
-        yield* viewsOf(host).show(member(to), member(from));
+      for (const to of steps) yield* viewsOf(host).show(member(to));
       return Component.noop;
     }),
 );
@@ -3982,20 +3999,12 @@ const FlowViews = Html.component({
         h.button
           .attr("type", "button")
           .attr("data-past-b", "")
-          .on(
-            "click",
-            FlowMessage.Asked({
-              steps: [
-                ["b", "a"],
-                ["c", "b"],
-              ],
-            }),
-          )
+          .on("click", FlowMessage.Asked({ steps: ["b", "c"] }))
           .children("To C by B"),
         h.button
           .attr("type", "button")
           .attr("data-back-to-b", "")
-          .on("click", FlowMessage.Asked({ steps: [["b", "c"]] }))
+          .on("click", FlowMessage.Asked({ steps: ["b"] }))
           .children("Back to B"),
       ),
     ),
@@ -4014,6 +4023,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
     await whenApplicationPresented();
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-a`)));
     document.body.style.height = "5000px";
     pageScroller.scrollTop = 100;
     // A→B, then B→C before the set draws: B's switch no longer stands when it does.

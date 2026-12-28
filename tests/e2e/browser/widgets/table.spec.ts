@@ -272,6 +272,8 @@ test("a row says what its answer rests on", async ({ page, serve }) => {
   await expect(page.locator("#tax")).toHaveAccessibleDescription("");
   await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
   await expect(row).toHaveAccessibleDescription("answered Keep");
+  await expect(page.locator(".lf-live")).toHaveText("Keep: nav");
+  await expect(page.locator("#branches").getByRole("status")).toHaveCount(0);
 });
 
 test("a key stands clear of the name under it", async ({ page, serve }) => {
@@ -491,7 +493,7 @@ test(
       expect(hit, `Done obscured at width ${width}`).toBe(true);
     }
 
-    const counts = page.locator("#branches tfoot").getByRole("status");
+    const counts = page.locator("#branches tfoot").locator(".lf-table-sum");
     let width = 700;
     await resized(page, width, 900);
     const lineHeight = (await boxOf(counts)).height;

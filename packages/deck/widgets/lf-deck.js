@@ -19,7 +19,7 @@
  * Single-tree Effect UI:
  * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
  *   children via `drawSource`, toggling `hidden` and `inert` synchronously on `open`
- *   alongside `data-lf-view`, `tabindex`, and `data-lf-deck-settling`.
+ *   alongside `tabindex` and `data-lf-deck-settling`.
  * - Card and recap transitions run in CSS (`defaults.css`) via
  *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
  *   `data-lf-deck-dir` (plus `data-lf-deck-answered` while an answer move is in flight
@@ -104,14 +104,9 @@ const RAPID_MS = 220;
 // Brief pointer-shield and exit-completion fallback window after an answer, matching
 // `--lf-motion-disclosure` (120 ms hold) + `--lf-motion-fold` (220 ms deal-off).
 const SETTLE_MS = 340;
+const PIP = ":scope > .lf-deck-bar .lf-deck-pip";
 const EMPTY_CHILDREN                        = Object.freeze([]);
 
-const PIP_STATES                           = {
-  "": "",
-  done: "answered",
-  agent: "waiting on agent",
-  waiting: "waiting on me",
-};
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
@@ -763,6 +758,9 @@ const WatchDeck = Mount.makeStream(
                   );
                   lastBlock = floor;
                   if (floor !== next.floor) send(Msg.HeldFloor({ floor }));
+                  const pips = [...host.querySelectorAll(PIP)];
+                  if (here && pips.includes(here))
+                    focusDestination(pips[move.next ?? pips.length - 1] , "move");
                   if (inside && under(here, host) && canMove())
                     send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
@@ -1127,11 +1125,12 @@ export const Deck = Html.component({
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
     const pipLabel = (index        , mark          ) => {
-      const title = inlineText(reading?.cards[index]?.recap?.name);
+      const recap = reading?.cards[index]?.recap;
+      const title = inlineText(recap?.name);
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
-      const state = PIP_STATES[mark];
+      const state = mark === "done" ? "Answered" : mark && inlineText(recap?.words);
       return state ? `${named} (${state})` : named;
     };
     const summaryPress = actionPress(
@@ -1176,6 +1175,7 @@ export const Deck = Html.component({
                   press
                     .attr("aria-label", pipLabel(index, mark))
                     .attr("aria-current", current)
+                    .attr("tabindex", index === (open ?? cards - 1) ? "0" : "-1")
                     .attr("data-lf-state", mark)
                     .on("click", Msg.Jump({ card: index }))
                     .children(pipMark),
@@ -1203,7 +1203,6 @@ export const Deck = Html.component({
           : child.attrs.tabindex;
       return drawSource(h, child, {
         attrs: {
-          "data-lf-view": "",
           ...(leaving === idx &&
             leavingDisplay && {
               style: `${child.attrs.style ? `${child.attrs.style};` : ""}display: ${leavingDisplay} !important`,

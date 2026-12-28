@@ -322,7 +322,7 @@ describe("agents/antigravity contracts", () => {
             );
             assert.include(
               JSON.stringify(yield* pre("agy-task", 0)),
-              `1 item you marked running reads On it until you answer or settle it: ${task.id}`,
+              `the page shows 1 item you marked running as “On it” until you answer or end it: ${task.id}`,
             );
           }).pipe(
             Effect.provide(

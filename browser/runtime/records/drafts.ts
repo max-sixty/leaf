@@ -902,7 +902,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 // is sent or put away. The contexts below, named only here, say which subject each
 // draft is about. Threads lists the drafts under Drafts (`draftsAtom`;
 // panel/threads.ts, `draftsListing`), and a press on a row or Resume writing brings the
-// user back to one (`createWritingResume`). Opening another box opens that box's own
+// user back to one (`makeWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
 // another target, or `c` into a thread, moving the unsent words there. Words move when
 // their box is gone (`moveToPage`), or when parked from or restored into the page's

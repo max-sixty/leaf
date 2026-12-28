@@ -94,7 +94,6 @@ import {
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { focused } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
-import { AnchorTravel } from "../../features/anchor-travel.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Caret } from "../../base/held-place.js";
@@ -141,6 +140,7 @@ import {
 } from "../../records/dialog-opening.js";
 import type { WorkingPlace } from "../../base/held-place.js";
 import { ReadingRegions } from "../../readings/reading-regions.js";
+import { AnchorTravel } from "../../records/app-services.js";
 
 // ---------------------------------------------------------------------------
 // The catalog: what works where `?` was pressed
@@ -538,7 +538,6 @@ const RowRef = Html.ref("CommandReference.row", "button");
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
-  placeholder: "Find…",
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening

@@ -50,20 +50,6 @@ import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const sessions = () => getService(EditorSessions);
 // The reply draft the box or Send `node` stands in names (editor-sessions.js,
 // `sessionAt`), or null for any other.

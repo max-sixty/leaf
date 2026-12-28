@@ -8,7 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { SESSION } from "/runtime/records/editor-sessions.js";
-import { Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Effect, Html, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { fieldRoot, type } from "./comment-fields.mjs";
 import { hostKeyboard } from "./keyboard-host.mjs";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -20,7 +20,8 @@ import {
 } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
-import { UndoKeys, createUndo } from "/runtime/records/undo.js";
+import { UndoKeys, makeUndo, undoLayer } from "/runtime/records/undo.js";
+import { acts, answering } from "./acts.mjs";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
@@ -76,14 +77,15 @@ const reading = (attempts) => {
 applicationState.identify(1);
 
 const visits = [];
-const undo = createUndo({
+const answers = {
   post: () => {
     throw new Error("A discard never reaches the log");
   },
   resumeDraft: async (ctx) => {
     visits.push(ctx);
   },
-});
+};
+const undo = answering(makeUndo, answers);
 const takes = () => readAtom(noticeReadingAtom);
 
 // How a rewrite of the message `id`, which says `said`, opened on it, ends: its view's
@@ -222,7 +224,7 @@ const pressUndo = async () => {
 };
 
 test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
-  await hostKeyboard(t, UndoAndBoxes, undo.layer);
+  await hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(acts(answers))));
   t.after(() => standingBoxes.set([]));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);

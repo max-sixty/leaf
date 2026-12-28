@@ -16,7 +16,7 @@ import { handKey } from "/runtime/base/field-keys.js";
 import { askKey } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
-import { PageNavigation } from "/runtime/host/app-services.js";
+import { PageNavigation } from "/runtime/records/app-services.js";
 import { Draw, DrawKeys } from "/runtime/annotations/composing/drawing.js";
 import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
 import {
@@ -141,7 +141,7 @@ test("the annotations toggle's words follow the layer", async (t) => {
 test("Restore selection follows the first passage remembered", async (t) => {
   document.body.innerHTML = "<main><p>Alpha beta gamma</p></main>";
   const words = document.querySelector("p").firstChild;
-  // The page's navigation, which restores no selection here (host/app-services.js).
+  // The page's navigation, which restores no selection here (records/app-services.js).
   await keyboard(
     t,
     RestoreSelectionKeys,

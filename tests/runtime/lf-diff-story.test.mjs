@@ -11,7 +11,7 @@ import test from "node:test";
 import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -48,7 +48,6 @@ const props = {
   pinned: true,
   host: document.createElement("lf-diff"),
   commentable: true,
-  notes: [],
   value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
@@ -557,15 +556,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      kept: {
-        expanded: {
-          "a.py": [
-            { start: 20, end: 32 },
-            { start: 13, end: 19 },
-            { start: 10, end: 5 },
-          ],
-        },
-      },
+      kept: { expanded: { "a.py": [{ start: 13, end: 32 }] } },
     },
   );
 });
@@ -670,9 +661,9 @@ test("a draw of the diff that changes no file hands each file's component the pr
     for (const path of ["a.py", "b.py"]) {
       const [was, is] = [first, second].map((view) => keyed(view, path, true));
       assert.ok(was, path);
-      // Effect UI draws a child again only where a prop differs from the one it holds.
+      // Effect UI draws a child again only where a prop isn't equal to the one it holds.
       for (const [name, value] of Object.entries(is.props))
-        assert.equal(value, was.props[name], `${path} ${name}`);
+        assert.ok(Equal.equals(value, was.props[name]), `${path} ${name}`);
     }
   }));
 
@@ -686,9 +677,9 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     opener: true,
     runStart: true,
     runEnd: true,
-    seats: "",
-    lineNotes: "",
-    footNotes: "",
+    seats: [],
+    lineNotes: [],
+    footNotes: [],
     before: null,
     after: null,
   };
@@ -708,7 +699,7 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
   const first = draw({});
   // A draw that changes none of the file's rows.
   draw({ runEnd: false });
-  const third = draw({ seats: "a:2" });
+  const third = draw({ seats: ["a:2"] });
   assert.ok(keyed(third, "outlet:a:2"));
   for (const line of [1, 2, 3]) {
     const row = keyed(first, `row:a:${line}`);
@@ -1133,11 +1124,7 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
     if (files) assert.deepEqual(stored[id], drawn, id);
     else if (patch) {
       assert.equal(stored[id]?.files.length, 1, id);
-      assert.equal(
-        stored[id]?.error,
-        `That file's diff cannot be shown: ${widget}`,
-        id,
-      );
+      assert.equal(stored[id]?.error, `Couldn't be shown: ${widget}`, id);
     }
   }
 });

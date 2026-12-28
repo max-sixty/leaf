@@ -58,7 +58,6 @@ const DECLARES: Readonly<Record<string, string>> = {
 };
 
 interface WidgetHintValues {
-  readonly required?: ReadonlyArray<string>;
   readonly allowed?: ReadonlyArray<string>;
   readonly example?: string;
 }
@@ -120,9 +119,6 @@ const admittedParts = (prefixes: ReadonlyArray<string>): string =>
 
 const widgetHint = (v: WidgetHintValues): string => {
   const parts: Array<string> = [];
-  if (v.required !== undefined && v.required.length > 0) {
-    parts.push(`required: ${v.required.join(", ")}`);
-  }
   if (v.allowed !== undefined && v.allowed.length > 0) {
     parts.push(`allowed: ${v.allowed.join(", ")}`);
   }
@@ -134,6 +130,9 @@ const widgetHint = (v: WidgetHintValues): string => {
 
 const fieldSuffix = (field: unknown): string =>
   Predicate.isString(field) && field.length > 0 ? ` at ${field}` : "";
+
+const foundAt = (lines: ReadonlyArray<number>): string =>
+  lines.length === 0 ? "none" : `${lines.length}, at lines ${lines.join(", ")}`;
 
 const questionGroups = (groups: ReadonlyArray<string>): string =>
   groups.map((tag) => `<${tag} id="\u2026">`).join(" or ");
@@ -360,7 +359,8 @@ const ADMISSION_TEMPLATES = {
   },
   "summary-endpoints": {
     keeps: GUARANTEES.admits,
-    say: () => "summary endpoints must name spoken messages in one thread",
+    say: (_at, v) =>
+      `--from ${formatQuoted(String(v["from"]))} and --through ${formatQuoted(String(v["through"]))} must each name a message of the same thread, and none the user deleted`,
   },
   "summary-order": {
     keeps: GUARANTEES.admits,
@@ -406,7 +406,7 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       v["settle"] !== undefined && v["settle"] !== null
         ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["settle"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
-        : `${formatQuoted(String(v["item"]))} is a user update, whose task its answer ends; the reply that takes it in settles it, as its \`answer\` under \`activity.answers\` in \`leaf page state <page>\` says where it owes one. Or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
+        : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
   "unowed-update": {
     keeps: GUARANTEES.names,
@@ -509,7 +509,7 @@ const CHECK_TEMPLATES = {
   ),
   "no-layer": defineTemplate(
     (_at, v: { readonly page: string }) =>
-      `${v.page} has no layer.json; run \`leaf page init\` first`,
+      `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
     GUARANTEES.selected,
   ),
   "sample-history": defineTemplate(
@@ -548,20 +548,16 @@ const CHECK_TEMPLATES = {
     GUARANTEES.sampled,
   ),
   "head-count": defineTemplate(
-    (
-      _at,
-      v: {
-        readonly tags: number;
-        readonly parsed: number;
-        readonly direct: number;
-      },
-    ) =>
-      `the page must have one explicit <head> directly under <html>; found ${v.tags} head tags, ${v.parsed} parsed heads, and ${v.direct} direct html heads`,
+    (_at, v: { readonly lines: ReadonlyArray<number> }) =>
+      "the page must have one explicit <head>, first inside <html>; " +
+      (v.lines.length === 1
+        ? `the one at line ${v.lines[0]} comes after a tag or text that already opened the head or body`
+        : `found ${foundAt(v.lines)}`),
     GUARANTEES.serves,
   ),
   "body-count": defineTemplate(
-    (_at, v: { readonly tags: number }) =>
-      `the page must have one explicit <body>; found ${v.tags} body tags`,
+    (_at, v: { readonly lines: ReadonlyArray<number> }) =>
+      `the page must have one explicit <body>; found ${foundAt(v.lines)}`,
     GUARANTEES.serves,
   ),
   unclosed: defineTemplate(
@@ -575,7 +571,8 @@ const CHECK_TEMPLATES = {
       },
     ) =>
       "unclosed tags: " +
-      v.elements.map((e) => `<${e.tag}> (line ${e.line})`).join(", "),
+      v.elements.map((e) => `<${e.tag}> (line ${e.line})`).join(", ") +
+      "; close each before its parent ends. A block such as a <pre> ends a <p> it stands in, and Markdown puts a message's tag in a <p> unless it is alone on its line",
     GUARANTEES.shows,
   ),
   "self-closing": defineTemplate(
@@ -590,7 +587,7 @@ const CHECK_TEMPLATES = {
   ),
   "message-script-body": defineTemplate(
     (at, v: { readonly line: number }) =>
-      `${lineAt(at, v.line)}: a thread message can't hold a <script type="text/plain"> body, since Markdown inserts tags into its text at line breaks; write the body in a <pre> with & < > escaped`,
+      `${lineAt(at, v.line)}: a thread message can't hold a <script type="text/plain"> body, since Markdown inserts tags into its text at line breaks; put ${at} alone on its line, then the body in a <pre> with & < > escaped`,
     GUARANTEES.shows,
   ),
   "unnamed-sample": defineTemplate(
@@ -603,7 +600,9 @@ const CHECK_TEMPLATES = {
       `${lineAt(at, v.line)} declares the document's ${DECLARES[at] ?? at}; remove it` +
       (at === "<script>"
         ? ", and import a file under page/ by its path, or a package by its full http(s) URL (such as https://esm.sh/NAME)"
-        : ""),
+        : at === "<base>"
+          ? ", and write out in full each URL and link it completed"
+          : ""),
     GUARANTEES.serves,
   ),
   "allocation-value": defineTemplate(
@@ -626,17 +625,17 @@ const CHECK_TEMPLATES = {
   ),
   "reserved-ids": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `ids in the runtime's own lf- namespace: ${jsonValue(v.ids)}`,
+      `ids in the runtime's own lf- namespace: ${jsonValue(v.ids)}; rename each so it doesn't start with lf-`,
     GUARANTEES.runtimeNames,
   ),
   "reserved-markers": defineTemplate(
     (at, v: { readonly line: number; readonly markers: ReadonlyArray<string> }) =>
-      `${at} at line ${v.line} wears the runtime's own markers (${v.markers.join(", ")}); the lf- and data-lf- namespaces are the runtime's to write, but for the classes Leaf's idioms name`,
+      `${at} at line ${v.line} wears names only Leaf's runtime writes (${v.markers.join(", ")}); take each off, or rename one of your own so it doesn't start with lf- or data-lf-. The .lf- classes a page may use are keys of \`leaf page reference <page>\``,
     GUARANTEES.runtimeNames,
   ),
   "ids-taken-by-events": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `ids the page's log already gives its events, which a command's ID could name instead: ${jsonValue(v.ids)}`,
+      `ids the page's log already gives its events: ${jsonValue(v.ids)}`,
     GUARANTEES.oneId,
   ),
   "ids-taken-by-messages": defineTemplate(
@@ -653,7 +652,7 @@ const CHECK_TEMPLATES = {
     (at, v: { readonly line: number; readonly packages?: ReadonlyArray<string> }) =>
       `${lineAt(at, v.line)}: unknown widget \u2014 not in the page's registry` +
       (v.packages !== undefined && v.packages.length > 0
-        ? `; add ${v.packages.map((n) => `\`--package ${n}\``).join(" or ")} to \`leaf page init\``
+        ? `; run \`leaf page init <page>\` with ${v.packages.map((n) => `\`--package ${n}\``).join(" or ")} and the page's own packages (\`$layer.packages\` in \`leaf page reference <page>\`), since init replaces them`
         : ""),
     GUARANTEES.shows,
   ),
@@ -679,7 +678,7 @@ const CHECK_TEMPLATES = {
         readonly field: string;
       },
     ) =>
-      `${at} attribute \`${v.attribute}\` names unknown data contract ${formatQuoted(v.contract)} for \`${v.verb}\` detail field \`${v.field}\``,
+      `${lineAt(at, v.line)}: attribute \`${v.attribute}\` names unknown data contract ${formatQuoted(v.contract)} for \`${v.verb}\` detail field \`${v.field}\``,
     GUARANTEES.decides,
   ),
   "member-record-slot": defineTemplate(
@@ -693,7 +692,7 @@ const CHECK_TEMPLATES = {
         readonly owner_verb: string;
       },
     ) =>
-      `${lineAt(at, v.line)}: scalar verb \`${v.value_verb}\` and \`${v.owner}\`'s selection verb \`${v.owner_verb}\` both write attribute \`${v.attr}\``,
+      `${lineAt(at, v.line)}: its verb \`${v.value_verb}\` and #${v.owner}'s verb \`${v.owner_verb}\` both write its attribute \`${v.attr}\`; have one of them record another attribute`,
     GUARANTEES.decides,
   ),
   "not-member": defineTemplate(
@@ -729,7 +728,7 @@ const CHECK_TEMPLATES = {
         ? 'its bound input supplies the text, so it holds no <pre> or <script type="text/plain">'
         : 'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text') +
       ", found " +
-      (v.children.map((c) => `<${c}>`).join(", ") || "nothing") +
+      (v.children.map((c) => `<${c}>`).join(", ") || "neither") +
       widgetHint(v),
     GUARANTEES.shows,
   ),
@@ -767,7 +766,7 @@ const CHECK_TEMPLATES = {
       `${lineAt(at, v.line)}: asks the user, but ` +
       (v.group !== undefined
         ? `${v.group} round it has no name; open it with a heading or give it a label`
-        : `no heading or label names its question; write its premise and this widget in ${questionGroups(v.groups)}, opening with a heading or carrying a label`) +
+        : `no group round it names its question; write its premise and this widget in ${questionGroups(v.groups)}, opening with a heading or carrying a label`) +
       " asking the question",
     GUARANTEES.asks,
   ),
@@ -775,7 +774,8 @@ const CHECK_TEMPLATES = {
     (
       at,
       v: { readonly line: number; readonly attr: string; readonly target: string },
-    ) => `${lineAt(at, v.line)}: ${v.attr}="${v.target}" names no element on this page`,
+    ) =>
+      `${lineAt(at, v.line)}: ${v.attr}="${v.target}" names no element in this document`,
     GUARANTEES.refers,
   ),
   "output-contract": defineTemplate(
@@ -817,12 +817,12 @@ const CHECK_TEMPLATES = {
   ),
   "message-style": defineTemplate(
     (_at, _v: Record<string, never>) =>
-      "<style> in message markup becomes a stylesheet of the whole document it is put into; a widget's look belongs in the layer's theme, beside its element declaration",
+      "<style> in message markup becomes a stylesheet of the whole document it is put into; take it out, since a message is drawn in the page's theme",
     GUARANTEES.unstyled,
   ),
   "message-stylesheet": defineTemplate(
     (_at, _v: Record<string, never>) =>
-      "<link rel=stylesheet> in message markup dresses the whole document it is put into; the page serves the one theme its layer composes",
+      "<link rel=stylesheet> in message markup dresses the whole document it is put into; take it out, since a message is drawn in the page's theme",
     GUARANTEES.unstyled,
   ),
   "sample-loop": defineTemplate(
@@ -831,8 +831,8 @@ const CHECK_TEMPLATES = {
     GUARANTEES.serves,
   ),
   "source-not-activated": defineTemplate(
-    (_at, v: { readonly error: string }) =>
-      `saved index.html failed activation (${v.error}); showing the last active revision (run \`leaf page check\` to inspect)`,
+    (_at, v: { readonly page: string; readonly error: string }) =>
+      `the saved index.html isn't live, so the page shows its last valid save, if any: ${v.error}. \`leaf page check ${v.page}\` checks it again`,
   ),
   "unplaced-quote": defineTemplate(
     (
@@ -846,7 +846,11 @@ const CHECK_TEMPLATES = {
       `Leaf's reading of the page's files finds ${formatQuoted(v.quote)}` +
       (!v.found ? " nowhere" : ` ${v.found} times`) +
       (v.element ? ` in #${v.element}` : "") +
-      ", so unless the page as drawn shows it once, the thread stands " +
+      (v.found
+        ? ", so unless"
+        : "; if your message says that you wrote those words, your edit missed: make it, " +
+          "and correct the message. Unless") +
+      " the page as drawn shows it once, the thread stands " +
       (v.element
         ? `on #${v.element} as a whole, with the quote above its messages`
         : "in Threads, on no passage"),
@@ -876,7 +880,7 @@ const CHECK_TEMPLATES = {
   ),
   unpointable: defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
-      `unpointable \u2014 these blocks have no id, nor does anything enclosing them, so element selection has no target: ${authoredBlocks(v.elements)}; give the page's sections ids, or each block a reader may point at alone`,
+      `unpointable \u2014 these blocks have no id, nor does anything enclosing them, so element selection has no target: ${authoredBlocks(v.elements)}; give each its own id`,
   ),
   "unpointable-wide": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
@@ -884,7 +888,7 @@ const CHECK_TEMPLATES = {
   ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
-      `data source unreadable: ${v.error}`,
+      `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,
   ),
   "relocated-anchor": defineTemplate(
     (_at, v: { readonly thread: string; readonly element: string | null }) =>
@@ -913,7 +917,7 @@ const CHECK_TEMPLATES = {
         readonly page: string;
       },
     ) =>
-      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, write them into the user's text and ` +
+      `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
       (v.marked
         ? `mark it \`restated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
         : "mark it `restated`"),

@@ -385,14 +385,28 @@ describe("records/markup-checks & records/source-checks", () => {
           sibPassages.enclosing.get("footer"),
         ]).toEqual([["banner"], ["footer"]]);
 
-        for (const [html, code, tags] of [
-          [TEST_PAGE.replace("<body>", "").replace("</body>", ""), "body-count", 0],
-          [TEST_PAGE.replace("<head>", "").replace("</head>", ""), "head-count", 0],
-          [TEST_PAGE.replace("</html>", "<head></head></html>"), "head-count", 2],
+        for (const [html, code, found] of [
+          [
+            TEST_PAGE.replace("<body>", "").replace("</body>", ""),
+            "body-count",
+            "found none",
+          ],
+          [
+            TEST_PAGE.replace("<head>", "").replace("</head>", ""),
+            "head-count",
+            "found none",
+          ],
+          [
+            TEST_PAGE.replace("</html>", "<head></head></html>"),
+            "head-count",
+            "found 2, at",
+          ],
         ] as const) {
           expect(
-            matchFindings((yield* checkHtml(html)).errors, code, undefined, { tags }),
-          ).toHaveLength(1);
+            matchFindings((yield* checkHtml(html)).errors, code).map(
+              ({ text }) => text,
+            ),
+          ).toEqual([expect.stringContaining(found)]);
         }
 
         for (const [asset, code, at, values] of [
@@ -547,12 +561,11 @@ describe("records/markup-checks & records/source-checks", () => {
             keyword: "additionalProperties",
           },
         );
-        expect(paneExtra?.values["required"]).toEqual(["id", "label"]);
         expect(paneExtra?.values["allowed"] as ReadonlyArray<string>).toContain(
           "label",
         );
         expect(String(paneExtra?.values["example"])).toMatch(/^<lf-pane /);
-        expect(paneExtra?.text).toContain("required: id, label");
+        expect(paneExtra?.text).toContain("unknown attribute ");
         expect(paneExtra?.text).toContain("allowed:");
         expect(paneExtra?.text).toContain("example: <lf-pane ");
         const [strayOpt] = matchFindings(hints.errors, "not-member", "<lf-option>");

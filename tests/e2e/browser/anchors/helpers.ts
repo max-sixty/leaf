@@ -18,7 +18,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import { panelSettled, rendered } from "../../harness/waits.ts";
-import { widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 
 export {
@@ -29,7 +29,7 @@ export {
 } from "../drafts/helpers.ts";
 export { expectOpenThreads } from "../../harness/actions.ts";
 export { PANEL, userComment } from "../navigation/helpers.ts";
-export { suggestionControl, widgetFixture } from "../projection/helpers.ts";
+export { suggestionControl } from "../projection/helpers.ts";
 export { pageWidgets } from "../widgets/helpers.ts";
 
 export const renderAnchors = inPage<typeof RenderAnchors>(

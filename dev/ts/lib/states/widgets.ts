@@ -1021,7 +1021,7 @@ export async function liveSampleFullView(
 ): Promise<void> {
   await liveSampleEmbedded(page, ctx);
   const sample = page.locator("#bg-live-sample");
-  await sample.getByRole("button", { name: "Full view", exact: true }).click();
+  await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await ctx
     .expect(sample.getByRole("dialog", { name: "practice release note" }))
     .toBeVisible();

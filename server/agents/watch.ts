@@ -716,7 +716,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           ).pipe(
             Effect.catchTag(
               ["RefusedError", "PlatformError", "FileLockError", "LockTimeoutError"],
-              () => Effect.succeed({ kind: "skip" as const }),
+              () => Effect.succeed({ kind: "live" as const }),
             ),
           );
 

@@ -633,7 +633,7 @@ describe("agents/wait-hooks-journeys", () => {
           assert.strictEqual(bareDone.exitCode, 2, bareDone.stdout + bareDone.stderr);
           assert.include(
             bareDone.stdout,
-            "session harness-owner holds it, and this Leaf acts for no",
+            "session harness-owner holds it, and this command runs outside",
           );
           assert.strictEqual(hDone.exitCode, 0, hDone.stderr);
           assert.deepStrictEqual(
@@ -686,7 +686,7 @@ describe("agents/wait-hooks-journeys", () => {
           }) => {
             assert.strictEqual(done.exitCode, 2, done.stdout + done.stderr);
             assert.deepStrictEqual(Object.keys(JSON.parse(done.stdout)), ["findings"]);
-            assert.include(done.stdout, "no longer owns it");
+            assert.include(done.stdout, "doesn't hold it");
           };
 
           // 1. Wait revival cannot revive server after claim transfer.

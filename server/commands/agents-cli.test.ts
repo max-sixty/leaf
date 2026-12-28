@@ -1538,7 +1538,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.strictEqual(made.exitCode, 0, made.stderr);
       const claimed = yield* runMainCli(["page", "claim", page], { env });
       assert.strictEqual(claimed.exitCode, 1, claimed.stdout);
-      assert.include(claimed.stdout, "no longer has a live session");
+      assert.include(claimed.stdout, "this session has ended, since its process");
       const listed = yield* runMainCli(["page", "list"], { env });
       assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -1680,7 +1680,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }
       for (const words of told) {
         assert.include(words, "make it again at the address the user has");
-        assert.notInclude(words, "leaf page init");
+        // `leaf page init` can't mend the old folder, only make the new page.
+        assert.match(words, /^((?!leaf page init).)*Move .*leaf page init/s);
       }
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
@@ -1734,7 +1735,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const told = yield* hook("UserPromptSubmit", { prompt: "and?" });
       assert.include(
         told,
-        "1 item you marked running reads On it until you answer or settle it: " +
+        "the page shows 1 item you marked running as “On it” until you answer or end it: " +
           `${comment} (“Boiling it”, for 0 min)`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
@@ -1750,14 +1751,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* held.hook("UserPromptSubmit", { prompt: "go" });
         for (const [passage, found] of [
-          ["We wait for sign-off.", "2 times"],
-          ["We wait for nobody.", "nowhere"],
+          ["We wait for sign-off.", "2 times, so unless"],
+          [
+            "We wait for nobody.",
+            "nowhere; if your message says that you wrote those words, your edit missed: " +
+              "make it, and correct the message. Unless",
+          ],
         ] as const) {
           yield* checkAsks(held, "Who signs?", { passage });
           assert.include(
             yield* held.hook("PostToolBatch"),
-            `> Who signs?\nLeaf's reading of the page's files finds '${passage}' ${found}, ` +
-              "so unless the page as drawn shows it once, the thread stands in Threads, " +
+            `> Who signs?\nLeaf's reading of the page's files finds '${passage}' ${found} ` +
+              "the page as drawn shows it once, the thread stands in Threads, " +
               "on no passage.\nIt is yours",
           );
         }
@@ -1876,7 +1881,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.notStrictEqual(refused.exitCode, 0, refused.stdout);
       assert.include(
         refused.stdout + refused.stderr,
-        "add `--package diagram` to `leaf page init`",
+        "run `leaf page init <page>` with `--package diagram`",
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
@@ -2054,7 +2059,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         told,
         `1 acknowledged user update with no answer (\`leaf thread reply ${record.id}:`,
       );
-      assert.include(told, `settle it: ${comment} `);
+      assert.include(told, `end it: ${comment} `);
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
@@ -2305,7 +2310,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
       assert.deepStrictEqual(
         [refused.exitCode, refused.error],
-        [1, `no active revision; write ${pageDir}/index.html first`],
+        [
+          1,
+          `${pageDir} has no live revision yet: its index.html is missing or has an error, ` +
+            `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
+        ],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -2450,7 +2459,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           yield* serves;
 
           const prompted = yield* promptHook(env, "updated");
-          assert.include(prompted, `${page}: this Leaf can't serve the page`);
+          assert.include(
+            prompted,
+            `${page}: another copy of Leaf still serves this page`,
+          );
           assert.include(prompted, reason);
           yield* serves;
         }

@@ -50,11 +50,10 @@ import {
   type WorkflowArtifact,
   type WorkflowRun,
 } from "./_site/carry.ts";
-import { assetSite, makeLeafRunner } from "./_site/common.ts";
+import { assetSite, builtRelease, makeLeafRunner } from "./_site/common.ts";
 import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
 import {
-  builtRelease,
   savedStateFixture,
   shownIds,
   startupLine,
@@ -816,7 +815,7 @@ describe("site verify", () => {
       );
       expect(session.afterPost).not.toBeNull();
       await Effect.runPromise(
-        session.afterPost!({ id: "comment-id" }).pipe(Effect.provide(TestLayer)),
+        session.afterPost!("comment-id").pipe(Effect.provide(TestLayer)),
       );
       expect(direct.posts).toEqual([
         [
@@ -1458,7 +1457,9 @@ describe("website verifier browser probes", () => {
         return;
       }
       const events = admitted ? [{ id: "c1", attempt: "a1" }] : [];
-      const body = Buffer.from(JSON.stringify({ events }));
+      const body = Buffer.from(
+        JSON.stringify({ events, activity: { state: "idle", detail: "" } }),
+      );
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Content-Length": String(body.length),
@@ -1479,7 +1480,6 @@ describe("website verifier browser probes", () => {
           failures: [],
           url: `${origin}/`,
           stateUrl: `${origin}/api/state`,
-          state: {},
           headers: {},
           afterPost: null,
           pause: () => Effect.void,
@@ -1490,7 +1490,7 @@ describe("website verifier browser probes", () => {
             .ask("r1", profile)
             .pipe(Effect.provide(TestLayer)),
         );
-        expect(comment).toEqual({ id: "c1", attempt: "a1" });
+        expect(comment).toBe("c1");
         expect(profile.reference).toBe("123456789012");
       });
     } finally {

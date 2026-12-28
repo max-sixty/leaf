@@ -94,7 +94,7 @@ export const searchFieldMarks = (
   {
     name,
     label,
-    placeholder = label,
+    placeholder = "Find…",
   }: { name: string; label: string; placeholder?: string | undefined },
 ) => ({
   wrapper: {
@@ -105,6 +105,7 @@ export const searchFieldMarks = (
     type: "search",
     class: "lf-search-input",
     name,
+    "data-lf-carry": name,
     "aria-label": label,
     placeholder,
     autocomplete: "off",

@@ -6,7 +6,6 @@
  */
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
-import type { ServedHistoryRow } from "../../browser/types/contract";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName, fitted } from "../source/passages";
 import type { SourceReading } from "../source/reading";
@@ -27,6 +26,7 @@ import {
   markupValue,
   rewrittenBodies,
 } from "./projection";
+import type { ServedHistoryRow } from "./served-readings";
 import {
   type FoldedThread,
   contentVersion,

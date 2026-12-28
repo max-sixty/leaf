@@ -521,7 +521,7 @@
           "when": {
             "required": ["sent"]
           },
-          "text": "The user hasn't sent this (`sent` is false), so it asks nothing of you: it is how they left the widget, for you to read beside what else they say."
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say."
         },
         {
           "when": {

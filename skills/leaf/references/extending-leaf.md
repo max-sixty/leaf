@@ -176,11 +176,13 @@ verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives the agent work. Leaf
-saves any other press and wakes nobody. To clear an answer, record `{ value: null }`.
+saves any other press, wakes nobody, and gives you only the last of them, with your next
+delivery. An answer must carry all it rests on, such as a slider's value: you never hear
+of presses before it. To clear an answer, record `{ value: null }`.
 
 **What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in every tab. For an answer, give the answer's
-own words, such as the picked names, which Questions shows after "Answered:".
+Friday"`, by which Undo names the press in every tab. For an answer, give its own words,
+such as the picked names, which Questions shows after "Answered:".
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors and Send are

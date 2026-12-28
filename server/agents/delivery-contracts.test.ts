@@ -2116,7 +2116,9 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             );
             assert.deepStrictEqual(
               batch.events.map((ev) =>
-                clausesFor(batch, ev).some((t) => t.includes("hasn't sent this")),
+                clausesFor(batch, ev).some((t) =>
+                  t.includes("saved this without asking"),
+                ),
               ),
               [true, false],
             );

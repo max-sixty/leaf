@@ -31,14 +31,14 @@ _PROBES_SETTLED = (
 _PROBE = "call => globalThis.__leafRenderDriver.call(call)"
 _REQUEST_FRAME = "() => globalThis.__leafRenderDriver?.requestFrame() ?? null"
 _FRAME_PRESENTED = "asked => globalThis.__leafRenderDriver.framePresented(asked)"
-_RENDERING_SETTLED = """facts => {
+_RENDERING_SETTLED = """() => {
   const state = globalThis.__leafRenderDriver.renderingState();
-  return (facts ?? Object.keys(state)).every(fact => state[fact])
+  return Object.values(state).every(Boolean)
     && (!window.lfInputRenderingOpen || !window.lfInputRenderingOpen());
 }"""
 _FRAME_AND_SETTLED = (
-    "({asked, facts}) => globalThis.__leafRenderDriver.framePresented(asked)"
-    f" && ({_RENDERING_SETTLED})(facts)"
+    "asked => globalThis.__leafRenderDriver.framePresented(asked)"
+    f" && ({_RENDERING_SETTLED})()"
 )
 
 
@@ -154,7 +154,7 @@ def one_frame(page) -> None:
     )
 
 
-def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
+def rendered(page) -> None:
     """Wait until the runtime has rendered what the input so far asked for."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -163,7 +163,7 @@ def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
         _wait_for_driver(
             page,
             _FRAME_AND_SETTLED,
-            {"asked": requested, "facts": facts},
+            requested,
             "the page's rendering never settled",
         )
     except PlaywrightTimeout as error:

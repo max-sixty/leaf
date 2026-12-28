@@ -140,7 +140,7 @@ test("a status that lasts is announced in its one line", async ({
     await page.route("**/api/state*", (route) =>
       route.fulfill({ status: 401, body: "{}" }),
     );
-    const lost = "This tab lost access — open its link in a new tab";
+    const lost = "Lost access — open the agent's link in a new tab";
     await expect(live).toHaveText(lost);
     expect(await page.evaluate("heard")).toEqual([
       expect.stringMatching(offline),

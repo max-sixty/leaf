@@ -234,7 +234,7 @@ test("a press that would open the editor while a save travels says to wait", () 
       (/** @type {any} */ { command }) =>
         command.name !== "leaf/RecordAction" && command.name !== "ClearDraftSaved",
     );
-    assert.equal(command.name, "SayWaitForDraftSave");
+    assert.equal(command.name, "leaf/Announce");
     s.resolve(command, Component.noop)
       .resolve(RecordAction, "admitted")
       .resolve(ClearSaved, { _tag: "ClearedSaved" });

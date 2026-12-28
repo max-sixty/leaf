@@ -139,20 +139,21 @@ import { runtime } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import type { ServerClientService } from "../transport/server-client.js";
-import type { RevisionHostService } from "./version.js";
 import { scrollToFragment } from "./anchor-travel.js";
+import {
+  captureQuestionCurrentLocation,
+  restoreQuestionCurrentLocation,
+} from "./question-view.js";
 
 // Semantic reading position preserved across authored-document replacement.
 
 type Controls = readonly (CarryRecord | TypedWords)[];
 
 export function createVersionContinuity({
-  host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
   serverClient,
   edited,
   signal,
 }: {
-  host: RevisionHostService;
   serverClient: ServerClientService;
   /** Whether the user has changed a control (dom/user-inputs.js, `UserInputs`). */
   edited: (node: Element) => boolean;

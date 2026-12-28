@@ -39,6 +39,8 @@ they are in and the secondary controls named below.
   failed save, takes over a place that already shows something else, so no blank room is
   kept for it. A control does keep room at rest for what it will show itself, such as
   its longest label (`data-lf-room`) or its key badge, so its size never changes.
+  While an on-screen keyboard is up, the room it leaves belongs to the words being
+  written, and a notice that stands until it is answered shows once the keyboard has gone.
 - **Shared containers determine control dimensions.** Where several modes of a surface
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.
@@ -58,9 +60,9 @@ they are in and the secondary controls named below.
   or a shape) stays put too. The browser's scroll anchoring keeps the place through a
   re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
-  `runtime/readings/reading-place.js` through a revision or a change of layout. No other
-  code scrolls to put the reader back, except to place a fold before it closes
-  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
+  `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
+  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `standAgain`
+  (`runtime/records/thread/answers.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.

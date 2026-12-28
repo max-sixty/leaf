@@ -93,8 +93,8 @@ import {
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
 import { declarationFor } from "../state/registry.js";
-import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { hasSource, isTask } from "../state/work/source.js";
+import { questionPlace, workAtom } from "../records/work/place.js";
+import { isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
 import {
   changeAccount,
@@ -117,7 +117,6 @@ import {
   savedDraftPlace,
 
 } from "../records/thread/placement.js";
-
 
 
 
@@ -1124,7 +1123,7 @@ export const annotationInventory = createAnnotationInventory();
 export function createItemActs({
   modes,
   openThread,
-  goToQuestion,
+  goTo,
   resumeDraft,
 }
 
@@ -1157,10 +1156,8 @@ export function createItemActs({
         modes.leaveAll();
         return resumeDraft(context, route);
       }
-      case "question": {
-        const next = readWork(readAtom).byId.get(act.id);
-        return hasSource(next, "widget") ? goToQuestion(next) : undefined;
-      }
+      case "question":
+        return goTo(act.id);
       case "reading":
         return entry.offers
           .find((offered) => offered.key === item.owner)

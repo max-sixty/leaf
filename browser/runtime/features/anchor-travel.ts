@@ -902,7 +902,7 @@ function createAnchorTravel({
 
   return {
     // An arrival a walk makes at a place of its own, as at a question
-    // (records/questions/view.js).
+    // (features/question-view.js).
     arrive: (resolve: Parameters<Arrive>[0], options: ArrivalOptions) =>
       travelTo(
         options.intent,

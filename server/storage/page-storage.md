@@ -37,7 +37,7 @@ In the page directory:
 - `events.jsonl` — the append-only log ([events.md](../records/events.md)). An event's
   seq is its line number from 1. A stored line also holds `context`, the harness's own
   details of the session that wrote it, which every reader but the page's diagnostics
-  gets without. The agent's acknowledgements are events in the log too.
+  gets without.
 
 - `media/` — media shared by all revisions, each named by its content, in the form
   `SERVED_MEDIA_RE` gives (`source/urls.ts`). `page check` and the message commands
@@ -69,7 +69,7 @@ In the page directory:
 - `drafts.lock` — serializes writes to `drafts.json`.
 
 - `reader.json` — the browser that last showed the page to a person: when, its window,
-  color scheme and engine. Every browser run draws the page as that browser does, and
+  color scheme and engine. Leaf's checks draw the page as that browser does, and
   `leaf page state` gives its time as `viewed`. No question, task or widget state rests
   on it.
 
@@ -153,12 +153,13 @@ reading and drawn visual that an earlier page at the same path left behind. A cl
 delivery whose pages are all gone is removed by the next Leaf of its shape that lists
 it.
 
-Each JSON record but the page listing and `layer.json` is declared with `defineRecord`
-in the module that owns it, and only that module's functions write it. The names above
-leave out the number of the record's shape. Every such record but `layer.json` has it
-before the suffix, as in `drafts@<since>.json` or `data/<source>@<since>.json`, so two
-versions of Leaf with different shapes never read or overwrite each other's files
-([layer-registry.md](../source/layer-registry.md), "Page protocol").
+Each JSON record but a revision's manifest, the page listing and `layer.json` is
+declared with `defineRecord` in the module that owns it, and only that module's
+functions write it. The names above leave out the number of the record's shape. Every
+such record has it before the suffix, as in `drafts@<since>.json` or
+`data/<source>@<since>.json`, so two versions of Leaf with different shapes never read
+or overwrite each other's files ([layer-registry.md](../source/layer-registry.md), "Page
+protocol").
 
 ## Revision delivery
 
@@ -176,8 +177,6 @@ and arranges the result for an agent in `commands/page-state.ts`, so a change to
 `serving/served-page.ts` doesn't reach it. It doesn't repeat the document, which an
 agent reads at `active.file`. `event_seq` is the last event the reading took in, which
 is what `leaf page events --after` takes, and it isn't the acknowledgement cursor.
-Element ids and event ids share one space of names, so `page check` refuses an authored
-id that an event already has.
 
 ## Recording outcomes
 

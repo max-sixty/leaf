@@ -30,39 +30,51 @@
    method. They preserve one admitted action per widget rather than recording a second
    page-wide answer. */
 
-import { capitalized } from "../../lib/words.js";
-import { fitsRun } from "../../readings/landing-scroll.js";
-import { offFlow } from "../../readings/off-flow.js";
-import { elementById, followDrawn, PageWalk } from "../../readings/passages.js";
-import { landingBand, shownBox } from "../../dom/geometry.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { TEXT_BLOCK } from "../../state/kernel-facts.js";
-import { enclosingScroller } from "../../readings/scroll-containers.js";
-import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
-import { hasSource } from "../../state/work/source.js";
-import { questionEntry } from "./model.js";
-import { focused, focusLost } from "../../dom/focus.js";
-import { drawn } from "../../dom/focus-targets.js";
-import { paintLocation } from "../../readings/target-paint.js";
-import { QUESTION_CONTROL, QUESTION_CARD } from "./view-elements.js";
-import { questionIn } from "../current-target.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
-import { bindQueuedWork } from "../../lib/queued-work.js";
-import { registered } from "../../lib/effect-helpers.js";
-import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
-import { prepareNavigationStep } from "../history.js";
-import { showHeld } from "../thread/held-news.js";
-import { THREAD, wholeThread } from "../thread/selectors.js";
-import { threadLanding } from "../thread/placement.js";
-import { questionPlace, workAtom, questionSource, readWork } from "../work/place.js";
-import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
-import type { Question, Task } from "../../state/semantic-application.js";
-import type { Arrive } from "../../dom/arrival-plan.js";
-import type { OpenThread } from "../thread/destination.js";
-import type { focusDestination } from "../../dom/focus.js";
+import { capitalized } from "../lib/words.js";
+import { fitsRun } from "../readings/landing-scroll.js";
+import { offFlow } from "../readings/off-flow.js";
+import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
+import { landingBand, shownBox } from "../dom/geometry.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { TEXT_BLOCK } from "../state/kernel-facts.js";
+import { enclosingScroller } from "../readings/scroll-containers.js";
+import { decisionFor, registry, tagsDeclaring } from "../state/registry.js";
+import { hasSource } from "../state/work/source.js";
+import { questionEntry } from "../records/questions/model.js";
+import { focused, focusLost } from "../dom/focus.js";
+import { drawn } from "../dom/focus-targets.js";
+import { paintLocation } from "../readings/target-paint.js";
+import { QUESTION_CONTROL, QUESTION_CARD } from "../records/questions/view-elements.js";
+import { questionIn } from "../records/current-target.js";
+import { retainUserIntent } from "../dom/user-intent.js";
+import { bindQueuedWork } from "../lib/queued-work.js";
+import { registered } from "../lib/effect-helpers.js";
+import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import {
+  Atom,
+  AtomRegistry,
+  type Context,
+  Effect,
+  Layer,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { renderedUnder, under, closestAcross } from "../lib/shadow-tree.js";
+import { prepareNavigationStep } from "../records/history.js";
+import { showHeld } from "../records/thread/held-news.js";
+import { THREAD, wholeThread } from "../records/thread/selectors.js";
+import { threadLanding } from "../records/thread/placement.js";
+import {
+  questionPlace,
+  workAtom,
+  questionSource,
+  readWork,
+} from "../records/work/place.js";
+import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
+import type { Question, Task } from "../state/semantic-application.js";
+import type { OpenThread } from "../records/thread/destination.js";
+import { AnchorTravel, focusForNavigation } from "./anchor-travel.js";
+import { contributionEntries } from "./contributions.js";
 
 // What the view is handed: a question, which it places, or a task, which it passes by.
 type Item = Question | Task;
@@ -137,119 +149,98 @@ export const questionNodeHere = (get: AtomRead) => {
 
 const unansweredIds = () => new Set(readWork(readAtom).unanswered.map(({ id }) => id));
 
-/** Where being on a question puts the user, and returning them there. */
-export function createQuestionArrival({
-  focusForNavigation,
-  sourceControls,
-}: {
-  focusForNavigation: typeof focusDestination;
-  // The controls that act for a widget where a surface shows them, as the margin shows
-  // a suggestion's; a widget that draws no box is answered at these (`arrivalFocus`).
-  sourceControls: (source: Element) => readonly Element[];
-}) {
-  // Where an arrival lands: on the question, which is what the scroll has just brought to
-  // the top of the window and what the ring is about to name. Its controls are then the
-  // next Tab stops, in the order they are written, because the stop focus lends it
-  // keeps its place in document order and everything inside a question comes after it.
-  // The question's digits still answer as Tab moves into its controls; nearer widget
-  // scopes still own their local mechanics.
-  // The shared arrival owns focus and its temporary tab stop. The question view owns which node
-  // means being here, including the visible answering control of a boxless question.
-  function arrivalFocus(record: Item, review: boolean = false, scope?: Element | null) {
-    const item = questionNode(record, scope);
-    const source = questionSource(record, scope);
-    if (!item) return null;
-    // A boxless decided question can retain a zero-height layout rect after its
-    // content retires. It has no visible surface to receive the return focus.
-    const target =
-      !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
-        ? item
-        : (source.querySelector(QUESTION_CONTROL) ??
-          sourceControls(source)[0] ??
-          source);
-    reviewedThrough = review ? target : null;
-    return target;
-  }
+// The controls that act for a widget where a surface shows them now: each action its
+// contributions offer, as the margin's Accept and Reject for a suggestion. A widget that
+// draws no box is answered at these (`arrivalFocus`).
+const sourceControls = (source: Element): readonly Element[] =>
+  [...contributionEntries()].flatMap((offered) =>
+    offered.source() === source
+      ? offered.reading.entries.flatMap((entry) =>
+          entry.behavior === "status"
+            ? []
+            : (offered.registration.control(entry.key, null, true) ?? []),
+        )
+      : [],
+  );
 
-  // The opening focus target for an unaddressed arrival landing inside `container`
-  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
-  // question at or inside `container`, preferring an unanswered one, or null when
-  // `container` holds no drawn question. Never returns an element outside `container`
-  // (for example an enclosing named group around a deck).
-  function arrivalFocusIn(container: Element) {
-    const { unanswered, all, places } = readWork(readAtom, container);
-    const landingFor = (record: Item): Element | null => {
-      const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
-      if (target && drawn(target) && renderedUnder(target, container)) return target;
-      const inRegion = places.get(record.id) ?? questionSource(record, container);
-      return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
-        ? inRegion
-        : null;
-    };
-    for (const record of [...unanswered, ...all]) {
-      const target = landingFor(record);
-      if (target) return target;
-    }
-    return null;
-  }
-
-  // A version that drops the control someone held in a question, with no other of its name
-  // (readings/control-name.js), puts them back on the question, by its id. They land on its
-  // opening: on one of its controls, their next press could choose what they weren't on.
-  // Chrome keeps its own focus.
-  function captureCurrentLocation() {
-    const held = focused(readAtom);
-    return inChrome(held)
-      ? null
-      : (currentLocationQuestion(readAtom, held)?.id ?? null);
-  }
-
-  // Someone the version left in place stays there, though it settled their question.
-  function restoreCurrentLocation(item: string | null) {
-    if (!item || !focusLost(readAtom)) return;
-    const record = readWork(readAtom).byId.get(item);
-    const target = record && arrivalFocus(record);
-    if (target) focusForNavigation(target, "return");
-  }
-
-  return {
-    arrivalFocus,
-    arrivalFocusIn,
-    captureCurrentLocation,
-    restoreCurrentLocation,
-  };
+// Where an arrival lands: on the question, which is what the scroll has just brought to
+// the top of the window and what the ring is about to name. Its controls are then the
+// next Tab stops, in the order they are written, because the stop focus lends it
+// keeps its place in document order and everything inside a question comes after it.
+// The question's digits still answer as Tab moves into its controls; nearer widget
+// scopes still own their local mechanics.
+// The shared arrival owns focus and its temporary tab stop. The question view owns which node
+// means being here, including the visible answering control of a boxless question.
+function arrivalFocus(record: Item, review: boolean = false, scope?: Element | null) {
+  const item = questionNode(record, scope);
+  const source = questionSource(record, scope);
+  if (!item) return null;
+  // A boxless decided question can retain a zero-height layout rect after its
+  // content retires. It has no visible surface to receive the return focus.
+  const target =
+    !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
+      ? item
+      : (source.querySelector(QUESTION_CONTROL) ?? sourceControls(source)[0] ?? source);
+  reviewedThrough = review ? target : null;
+  return target;
 }
 
-// The question view owns navigation to a question and Questions' reading of its answers.
-export function createQuestionView({
-  arrivalFocus,
-  arrive,
-  openPageThread,
-  sourceControls,
-}: {
-  arrivalFocus: ReturnType<typeof createQuestionArrival>["arrivalFocus"];
-  arrive: Arrive;
-  openPageThread: OpenThread;
-  sourceControls: (source: Element) => readonly Element[];
-}) {
-  const hasRecord = (items: readonly Item[], candidate: Item | null) =>
-    Boolean(candidate && items.some((item) => item.id === candidate.id));
+// The opening focus target for an unaddressed arrival landing inside `container`
+// (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
+// question at or inside `container`, preferring an unanswered one, or null when
+// `container` holds no drawn question. Never returns an element outside `container`
+// (for example an enclosing named group around a deck).
+export function arrivalFocusIn(container: Element) {
+  const { unanswered, all, places } = readWork(readAtom, container);
+  const landingFor = (record: Item): Element | null => {
+    const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
+    if (target && drawn(target) && renderedUnder(target, container)) return target;
+    const inRegion = places.get(record.id) ?? questionSource(record, container);
+    return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
+      ? inRegion
+      : null;
+  };
+  for (const record of [...unanswered, ...all]) {
+    const target = landingFor(record);
+    if (target) return target;
+  }
+  return null;
+}
 
-  // A thread question is part of the application reading before its message's markup
-  // has a live reader node. Navigation and activation are the two boundaries that need
-  // that node, so materialize the existing thread projection there rather than
-  // narrowing the semantic inventory to what happens to be in the DOM.
-  //
-  // Explicit arrivals reveal the addressed message through the canonical destination
-  // policy and receive the exact drawn surface back as the lookup scope.
-  //
-  // A question a held turn carries has no node until its thread shows what it holds
-  // (held-news.js), so materializing releases held news before opening the message.
-  async function materializeQuestion(
+// A version that drops the control someone held in a question, with no other of its name
+// (readings/control-name.js), puts them back on the question, by its id. They land on its
+// opening: on one of its controls, their next press could choose what they weren't on.
+// Chrome keeps its own focus.
+export function captureQuestionCurrentLocation() {
+  const held = focused(readAtom);
+  return inChrome(held) ? null : (currentLocationQuestion(readAtom, held)?.id ?? null);
+}
+
+// Someone the version left in place stays there, though it settled their question.
+export function restoreQuestionCurrentLocation(item: string | null) {
+  if (!item || !focusLost(readAtom)) return;
+  const record = readWork(readAtom).byId.get(item);
+  const target = record && arrivalFocus(record);
+  if (target) focusForNavigation(target, "return");
+}
+
+// A thread question is part of the application reading before its message's markup
+// has a live reader node. Navigation and activation are the two boundaries that need
+// that node, so materialize the existing thread projection there rather than
+// narrowing the semantic inventory to what happens to be in the DOM.
+//
+// Explicit arrivals reveal the addressed message through the canonical destination
+// policy and receive the exact drawn surface back as the lookup scope.
+//
+// A question a held turn carries has no node until its thread shows what it holds
+// (held-news.js), so materializing releases held news before opening the message.
+const materializeWith =
+  (openPageThread: OpenThread) =>
+  async (
     item: Item,
     message: string,
     intent: ReturnType<typeof retainUserIntent> | null = null,
-  ): Promise<Element | null> {
+  ): Promise<Element | null> => {
     if (item.thread) showHeld(item.thread);
     const shown = await openPageThread(message, {
       part: "message",
@@ -258,62 +249,68 @@ export function createQuestionView({
       ...(intent && { intent }),
     });
     return scopeFor(shown) ?? shown;
-  }
-  const answeringAll = createStateAtom<ReadonlySet<string>>(new Set());
-  async function answerAll(outcome: string) {
-    if (answeringAll.peek().has(outcome)) return;
-    answeringAll.set(new Set([...answeringAll.peek(), outcome]));
-    try {
-      // Resolve the current open inventory at activation. A control can survive several
-      // publications and toolbar moves; it never captures an earlier question or DOM node.
-      for (const item of readWork(readAtom).user) {
-        if (!hasSource(item, "widget") || questionEntry(item)?.all !== outcome)
-          continue;
-        // Bulk answers reuse any already-drawn copy of a message widget (every copy
-        // dispatches the same action) and materialize only those not built yet, so
-        // "Accept all" never opens or walks threads that are already on screen.
-        const source =
-          item.thread === null
-            ? questionSource(item)
-            : (elementById(item.source.id) ??
-              (item.message
-                ? questionSource(item, await materializeQuestion(item, item.message))
-                : null));
-        // A question answered for all at once is a widget's, which names its tag.
-        const decision = decisionFor(item.source.tag);
-        if (!source || !decision) continue;
-        const answer: unknown = Reflect.get(source, decision.verb);
-        if (answer == null) continue;
-        if (typeof answer !== "function")
-          throw new TypeError(
-            `<${item.source.tag}> has no callable ${decision.verb} decision`,
-          );
-        await Reflect.apply(answer, source, [outcome]);
-      }
-    } finally {
-      const next = new Set(answeringAll.peek());
-      next.delete(outcome);
-      answeringAll.set(next);
-    }
-  }
+  };
 
-  // One blanket answer per outcome a widget declares one for (`awaits.all`), each
-  // deciding its questions one at a time so the log records what was consented to rather than
-  // one blanket yes — accepting the rest after rejecting one stays honest. The widget's
-  // module exposes a method named for its deciding verb that takes the outcome; the
-  // label is built from the outcome's word. Each is a row of the page's controls,
-  // offered while an ask it would take is open.
-  //
-  // Built from the questions each reading carries rather than written out above, so the second
-  // widget to declare one gets its control by declaring it, and a widget in a thread
-  // message declares it under its own publication. Which outcomes exist is what the
-  // questions' own declarations answer, so core names none. The rows stand for as long
-  // as the live page does.
-  const outcomes = new Set(
-    tagsDeclaring((entry) => entry.awaits?.all).map((tag) => registry[tag].awaits.all),
-  );
-  const bulkAnswers = Layer.effectDiscard(
-    Effect.forEach(
+// One blanket answer per outcome a widget declares one for (`awaits.all`), each
+// deciding its questions one at a time so the log records what was consented to rather than
+// one blanket yes — accepting the rest after rejecting one stays honest. The widget's
+// module exposes a method named for its deciding verb that takes the outcome; the
+// label is built from the outcome's word. Each is a row of the page's controls,
+// offered while an ask it would take is open.
+//
+// Built from the questions each reading carries rather than written out above, so the second
+// widget to declare one gets its control by declaring it, and a widget in a thread
+// message declares it under its own publication. Which outcomes exist is what the
+// questions' own declarations answer, so core names none. The rows stand for as long
+// as the live page does.
+export const bulkAnswers = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const { openPageThread } = yield* AnchorTravel;
+    const materializeQuestion = materializeWith(openPageThread);
+    const answeringAll = createStateAtom<ReadonlySet<string>>(new Set());
+    async function answerAll(outcome: string) {
+      if (answeringAll.peek().has(outcome)) return;
+      answeringAll.set(new Set([...answeringAll.peek(), outcome]));
+      try {
+        // Resolve the current open inventory at activation. A control can survive several
+        // publications and toolbar moves; it never captures an earlier question or DOM node.
+        for (const item of readWork(readAtom).user) {
+          if (!hasSource(item, "widget") || questionEntry(item)?.all !== outcome)
+            continue;
+          // Bulk answers reuse any already-drawn copy of a message widget (every copy
+          // dispatches the same action) and materialize only those not built yet, so
+          // "Accept all" never opens or walks threads that are already on screen.
+          const source =
+            item.thread === null
+              ? questionSource(item)
+              : (elementById(item.source.id) ??
+                (item.message
+                  ? questionSource(item, await materializeQuestion(item, item.message))
+                  : null));
+          // A question answered for all at once is a widget's, which names its tag.
+          const decision = decisionFor(item.source.tag);
+          if (!source || !decision) continue;
+          const answer: unknown = Reflect.get(source, decision.verb);
+          if (answer == null) continue;
+          if (typeof answer !== "function")
+            throw new TypeError(
+              `<${item.source.tag}> has no callable ${decision.verb} decision`,
+            );
+          await Reflect.apply(answer, source, [outcome]);
+        }
+      } finally {
+        const next = new Set(answeringAll.peek());
+        next.delete(outcome);
+        answeringAll.set(next);
+      }
+    }
+
+    const outcomes = new Set(
+      tagsDeclaring((entry) => entry.awaits?.all).map(
+        (tag) => registry[tag].awaits.all,
+      ),
+    );
+    yield* Effect.forEach(
       outcomes,
       (outcome) => {
         const label = capitalized(outcome);
@@ -333,8 +330,19 @@ export function createQuestionView({
         );
       },
       { discard: true },
-    ),
-  );
+    );
+  }),
+);
+
+/** The arrival at a widget's question, which `PageNavigation` makes. */
+export function createQuestionArrival({
+  arrive,
+  openPageThread,
+}: Pick<Context.Service.Shape<typeof AnchorTravel>, "arrive" | "openPageThread">) {
+  const hasRecord = (items: readonly Item[], candidate: Item | null) =>
+    Boolean(candidate && items.some((item) => item.id === candidate.id));
+
+  const materializeQuestion = materializeWith(openPageThread);
   // Where the user arrives at a page question: the region whose start has to be in front
   // of them for the question to make sense. The group the author declares round a
   // question is that region (`prompt.target`): its name, then the context and evidence,
@@ -403,13 +411,9 @@ export function createQuestionView({
     );
   }
 
-  // Being on one question: what q and Shift+q do once their walk has decided on a question
-  // (panel/question-walk.js), what a question row does, and what a Page Map entry does
-  // having been told outright. One function because it is one act — a second would be a
-  // second answer to "how do I put the user on a question", and the two would drift the
-  // first time either the reveal or the focus rule changed. It answers whether the user
-  // arrived; the caller announces where, since it is the one that knows which list it
-  // walked.
+  // Being on one question, however the user came to it. It answers whether they arrived;
+  // the caller (panel/question-walk.js) announces where, since it is the one that knows
+  // which list it walked.
   async function arriveAtRecordNow(
     next: Extract<Item, { source: { kind: "widget" } }>,
     from: Element | null = null,
@@ -538,16 +542,12 @@ export function createQuestionView({
   // A widget's question, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
   function arriveAtRecord(next: Item, from: Element | null = null) {
-    if (!hasSource(next, "widget")) return Promise.resolve(false);
-    const ready = arriveAtRecordNow(next, from);
-    void ready.catch(() => {});
-    return ready;
+    return hasSource(next, "widget")
+      ? arriveAtRecordNow(next, from)
+      : Promise.resolve(false);
   }
 
-  return {
-    bulkAnswers,
-    arriveAtRecord,
-  };
+  return arriveAtRecord;
 }
 
 // The question the user is in, as the stamp follows it.

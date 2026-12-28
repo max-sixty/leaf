@@ -195,7 +195,7 @@ export const partCommands = (
   reaction: { ...commands.reaction, pressed: showHeld },
   edit: threadRewrites({
     messages: () => [],
-    messageNode: () => null,
+    drawing: () => undefined,
     box: () => null,
     home: (node) => {
       const home = node?.closest(THREAD);
@@ -252,11 +252,12 @@ const LandInReply = Command.make(
 const MessagePartMessage = UiSchema.TaggedEnum({ RequestedReply: {} });
 
 /** A message of a thread drawn on its own: `MessagePart(h, { key, props: { thread,
- *  message, notice, replies, commands } })`, `thread` and `message` naming them by key,
- *  `notice` whether it draws the notice of what the thread's parts hold, `replies`
- *  whether its view draws a reply part of the thread, which Enter on it writes in, and
- *  `commands` what it acts by (`partCommands`). The view drawing it measures its
- *  thread's news (`measuringParts`). */
+ *  message, notice, replies, commands, name } })`, `thread` and `message` naming
+ *  them by key, `notice` whether it draws the notice of what the thread's parts
+ *  hold, `replies` whether its view draws a reply part of the thread, which Enter on
+ *  it writes in, and `commands` what it acts by (`partCommands`), and `name` its own
+ *  among the page's drawings of threads (thread-keys.ts, `threadScopes`). The view
+ *  drawing it measures its thread's news (`measuringParts`). */
 export const MessagePart = Html.component({
   name: "leaf/MessagePart",
   props: Schema.Struct({
@@ -265,6 +266,7 @@ export const MessagePart = Html.component({
     notice: Schema.Boolean,
     replies: Schema.Boolean,
     commands: MessageCommandsSchema,
+    name: Schema.String,
   }),
   model: Schema.Struct({ thread: Schema.String, messages: Schema.String }),
   message: MessagePartMessage,
@@ -273,7 +275,7 @@ export const MessagePart = Html.component({
     agent: Agent,
   },
 }).make({
-  init: () => threadScopes(),
+  init: ({ props }) => threadScopes(props.name),
   update: {
     RequestedReply: ($) => $.run(LandInReply.make({ thread: $.props.thread })),
   },
@@ -332,7 +334,6 @@ export const MessagePart = Html.component({
           onEmit: {
             RequestedReply: () => MessagePartMessage.RequestedReply(),
             MatchedFold: () => undefined,
-            OpenedCoveredRewrite: () => undefined,
           },
         }),
       );

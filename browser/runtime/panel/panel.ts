@@ -272,6 +272,7 @@ import {
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { AnchorTravel, supplyClearance } from "../features/anchor-travel.js";
+import type { PageNavigation } from "../host/app-services.js";
 import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -350,7 +351,6 @@ import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
-import type { createWorkListActions } from "../state/work-list-api.js";
 import { type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -388,7 +388,7 @@ export type PanelOptions = {
   comment: Context.Service.Shape<typeof CommentBox>;
   modes: PageModesService;
   threadActions: ReturnType<typeof createThreadActions>;
-  workListActions: ReturnType<typeof createWorkListActions>;
+  goTo: Context.Service.Shape<typeof PageNavigation>["goTo"];
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread">;
   // Where the open thread is drawn, and the opening the panel's own acts change
@@ -449,7 +449,7 @@ function panelCore({
   modes,
   threadActions,
   read: { firstUnread },
-  workListActions,
+  goTo,
   withdraw,
   threadOpening,
   showElement,
@@ -470,7 +470,7 @@ function panelCore({
   });
   const workLists = createWorkLists({
     commentOn: comment.commentOn,
-    workListActions,
+    goTo,
     withdraw,
   });
   const field = createField({

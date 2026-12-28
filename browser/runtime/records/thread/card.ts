@@ -60,7 +60,12 @@ import {
 import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
-import { contents, registered, strictRef } from "../../lib/effect-helpers.js";
+import {
+  callbackRef,
+  contents,
+  registered,
+  strictRef,
+} from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
@@ -114,7 +119,7 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
+import { rewritingAtom, threadRewrites } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -126,7 +131,6 @@ import {
   SendFootSchema,
 } from "./reply-landing.js";
 import {
-  messageWithId,
   SAY_BOX,
   SAY_ROW,
   THREAD_SAY_ROW,
@@ -236,10 +240,9 @@ const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 const ShownSchema = strictRef((value): value is ShownThread => isObject(value));
 
-/** What the card acts by beside its view (`CardWork`): its rewrites of the user's own
- *  messages, and what its transcript acts by. */
+/** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
+ *  its rewrites of the user's own messages. */
 type Helpers = Readonly<{
-  rewrites: ReturnType<typeof threadRewrites>;
   transcript: TranscriptCommands;
 }>;
 // A press the card's Mount answers (`asked`): New reply, a jump to the messages' start
@@ -394,6 +397,8 @@ const CardWork = Mount.makeStream(
     args: {
       key: Schema.String,
       scope: Schema.String,
+      // The scope its messages report under, which names the drawing to a rewrite.
+      messages: Schema.String,
       reading: ReadingSchema,
       shown: Schema.NullOr(ShownSchema),
       standing: Schema.NullOr(ReadingSchema),
@@ -441,22 +446,19 @@ const CardWork = Mount.makeStream(
               }),
             );
             const drawn = () => current.shown ?? plain(current.reading);
-            const rewrites = threadRewrites({
+            const { edit } = threadRewrites({
               messages: () => drawn().messages.filter((message) => !message.progress),
-              messageNode: (id) => node.querySelector(messageWithId(id)),
+              drawing: () => args.messages,
               box: () => threadPart(node, "reply"),
               home: () => node,
-              // Opening a rewrite shows what the thread holds.
-              opening: release,
             });
             // A press on a reply's reactions is the user acting in the thread, so what it
             // holds shows with it.
             const helpers: Helpers = {
-              rewrites,
               transcript: {
                 ...commands,
                 reaction: { ...commands.reaction, pressed: release },
-                edit: rewrites.edit,
+                edit,
               },
             };
             offer(ThreadCardMessage.Acquired({ helpers }));
@@ -743,14 +745,13 @@ const ViewDrawn = Command.make("ThreadCard.viewDrawn", { args: {} }, () =>
   }),
 );
 
-// ↑ from the reply box rewrites the user's message `id` names where the card draws it.
+// ↑ from the reply box rewrites the user's message `id` names.
 const EditMessage = Command.make(
   "ThreadCard.editMessage",
-  { args: { id: Schema.String } },
-  ({ id }) =>
-    Effect.gen(function* () {
-      const node = yield* cardNode;
-      openWalkedRewrite(node?.querySelector(messageWithId(id)) ?? null);
+  { args: { id: Schema.String, walk: callbackRef<(id: string) => void>() } },
+  ({ id, walk }) =>
+    Effect.sync(() => {
+      walk(id);
       return Component.noop;
     }),
 );
@@ -998,7 +999,14 @@ const ThreadCardNoDeps = Html.component({
             ? $.emit(ThreadCardEvents.ReplyChanged())
             : $.model;
         case "RequestedEditLast":
-          return $.run(EditMessage.make({ id: event.id }));
+          return $.model.helpers
+            ? $.run(
+                EditMessage.make({
+                  id: event.id,
+                  walk: $.model.helpers.transcript.edit.walk,
+                }),
+              )
+            : $.model;
         case "ReplySent":
           return $.evolve({
             sent: (was) => ({ foot: event.foot, n: (was?.n ?? 0) + 1 }),
@@ -1063,6 +1071,7 @@ const ThreadCardNoDeps = Html.component({
           CardWork({
             key: drawn.key,
             scope,
+            messages,
             reading: live,
             shown,
             standing,

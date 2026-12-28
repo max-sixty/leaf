@@ -39,6 +39,8 @@ they are in and the secondary controls named below.
   failed save, takes over a place that already shows something else, so no blank room is
   kept for it. A control does keep room at rest for what it will show itself, such as
   its longest label (`data-lf-room`) or its key badge, so its size never changes.
+  While an on-screen keyboard is up, the room it leaves belongs to the words being
+  written, and a notice that stands until it is answered shows once the keyboard has gone.
 - **Shared containers determine control dimensions.** Where several modes of a surface
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.

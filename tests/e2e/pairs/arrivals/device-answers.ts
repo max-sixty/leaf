@@ -208,6 +208,8 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
       await told(page);
       await page.waitForTimeout(300);
       await box.click({ timeout: 1500 }).catch(async () => {
+        // The page never settles while an upload is held.
+        await place.landed?.(rig);
         // Undo scrolled to what it took back.
         await goThere(page, place);
         await place.enter(rig);

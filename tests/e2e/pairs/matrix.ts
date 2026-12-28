@@ -119,8 +119,9 @@ export interface Place {
   then?(rig: Rig): Promise<string[]>;
   /** Words this place keeps outside the page, such as a file's. */
   stored?(rig: Rig): Promise<string[]>;
-  /** Leaves the box as they would, and returns the words that were then saved. */
-  leave?(rig: Rig): Promise<string>;
+  /** Leaves the box as they would, and returns the words that were then saved, and
+   *  those that the save told the agent it left out. */
+  leave?(rig: Rig): Promise<{ text: string; left?: readonly string[] }>;
   /** User events that being here makes by itself, such as a draft that saves. Where they
    *  don't type, it is what they do in `then`, which has to reach the log. */
   readonly own?: (event: LoggedEvent) => boolean;
@@ -668,12 +669,14 @@ export async function play(
           ? "split"
           : "lost";
   const saved = verdict === "kept" ? await place.leave?.(rig) : undefined;
-  if (saved !== undefined)
-    notes.push(
-      ...[wanted, ...rig.brought]
-        .filter((text) => !(text === wanted ? holds(saved) : saved.includes(text)))
-        .map((text) => `error: saved without ${JSON.stringify(text)}`),
+  if (saved) {
+    const told = [saved.text, ...(saved.left ?? [])];
+    const lost = rig.brought.filter(
+      (text) => !told.some((each) => each.includes(text)),
     );
+    if (!holds(saved.text)) lost.unshift(wanted);
+    notes.push(...lost.map((text) => `error: saved without ${JSON.stringify(text)}`));
+  }
   // An outage or a refused save logs failed requests, which the harness would hold
   // against the test.
   await page.close();
@@ -699,7 +702,7 @@ export async function play(
     ...new Set([BEFORE, ...had.flatMap(({ value }) => lines(value))]),
   ].filter((line) => {
     const most = Math.max(1, ...had.map(({ value }) => times(value, line)));
-    return [...everywhere, saved ?? ""].some((text) => times(text, line) > most);
+    return [...everywhere, saved?.text ?? ""].some((text) => times(text, line) > most);
   });
   return {
     place: place.name,

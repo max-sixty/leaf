@@ -90,8 +90,8 @@ function draft(
       await page.waitForTimeout(500);
       const heard = await reaches(page);
       // A letter the agent took away can't be saved, so its box stands with the words.
-      if (await refused.count()) return (await field.evaluate(valueOf)) as string;
-      if (!heard) return page.locator("#letter").innerText();
+      if (await refused.count()) return { text: await field.evaluate(valueOf) };
+      if (!heard) return { text: await page.locator("#letter").innerText() };
       await expect(field).toHaveCount(0);
       const last = (await served.readEvents()).findLast(
         (event) => event["verb"] === "edit",
@@ -101,8 +101,7 @@ function draft(
         value: string;
         unmerged?: { now: string }[];
       };
-      const left = unmerged.flatMap(({ now }) => (value.includes(now) ? [] : [now]));
-      return [value, ...left].join("\n");
+      return { text: value, left: unmerged.map(({ now }) => now) };
     },
   };
 }

@@ -50,6 +50,7 @@ import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
 
 
 
+import { runtimeAtoms } from "../../state/context.js";
 
 // What the notice calls the thread, cut as records/undo.js cuts the names its notices quote,
 // so a long name leaves the press beside it in view.
@@ -89,16 +90,11 @@ export const changeResolution = Effect.fnUntraced(function* ({
   key,
   resolved,
   prepareLanding,
-  pendingEntries,
   actions,
   undo,
   scope,
   read,
 }
-
-
-
-
 
 
 
@@ -133,7 +129,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
       : nextStep(read, !resolved, back),
   });
   const pending = () =>
-    pendingEntries(read).some((entry) => entry.event.attempt === attempt);
+    read(runtimeAtoms.unresolved).some((entry) => entry.event.attempt === attempt);
   // The landing has moved focus, so the return is the user's while no input has come
   // since the gesture, wherever focus now stands.
   const refused = () => undo.returnToThread(parent(), retainUserIntent({ since }));

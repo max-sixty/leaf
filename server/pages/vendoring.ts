@@ -374,7 +374,8 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
       }
       return {
         plan,
-        errors: checked.errors.map((e) => e.text),
+        // A page not written yet has nothing to mend.
+        errors: checked.errors.filter((e) => e.code !== "no-source").map((e) => e.text),
       };
     }),
   );

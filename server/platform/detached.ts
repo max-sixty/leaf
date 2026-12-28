@@ -253,12 +253,14 @@ export const leafServerSpawnSpec = (
   subcommandArgs: ReadonlyArray<string>,
 ): { readonly command: string; readonly args: ReadonlyArray<string> } => ({
   command: process.execPath,
-  args: [
-    "--no-install",
-    "--no-env-file",
-    "--config=/dev/null",
-    `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
-    pathService.join(rootDir, "server", "platform", "start.js"),
-    ...subcommandArgs,
-  ],
+  args: Bun.isStandaloneExecutable
+    ? subcommandArgs
+    : [
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
+        pathService.join(rootDir, "server", "platform", "start.js"),
+        ...subcommandArgs,
+      ],
 });

@@ -144,7 +144,6 @@ import {
   release,
 } from "../records/thread/destination.js";
 import type {
-  createThreadDestinations,
   MarginCard,
   OpeningReading,
   OpenThread,
@@ -155,9 +154,10 @@ import type {
   ThreadPart,
   ThreadReader,
 } from "../records/thread/destination.js";
+import type { ThreadDestinations } from "../records/app-services.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
-type Opening = ReturnType<typeof createThreadDestinations>;
+type Opening = ThreadDestinations["Service"];
 type Route<A> = Effect.Effect<A, never, AtomRegistry.AtomRegistry>;
 /** A navigation the user's gesture started (anchor-travel.js, `navigations`): its
  *  intent, which a newer navigation or newer input ends, and the run of its route, which

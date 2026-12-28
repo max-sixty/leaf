@@ -253,7 +253,6 @@ import {
   Atom,
   AtomRegistry,
   Component,
-  Context,
   Effect,
   Html,
   Layer,
@@ -264,15 +263,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  boxElement,
-
-  entersPanel,
-} from "../annotations/composing/box.js";
+import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-
-
 import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -281,7 +274,6 @@ import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
 import { IconFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
-import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
@@ -351,19 +343,11 @@ import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
-
-
 import {                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { threadCounts } from "../lib/thread-readings.js";
 import { wordsText } from "../base/voice.js";
-
-
-
-
-
-
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {
   noticeReadingAtom,
@@ -382,30 +366,8 @@ import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { typingAtom } from "../dom/on-screen-keyboard.js";
-
-// A thread's row in Threads, which names the thread by its key.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import { supplyClearance } from "../features/anchor-travel.js";
+import { ThreadActions } from "../records/thread/actions.js";
 
 const IconMessage = UiSchema.TaggedEnum({ PressedIcon: {} });
 
@@ -445,47 +407,15 @@ const WatchIcon = Mount.make(
 // search and page search each put their own ✕ there.
 const modeOwnsExit = (search            ) => !search || search === "menu";
 
-function panelCore({
-  comment,
-  modes,
-  threadActions,
-  goTo,
-  withdraw,
-  threadOpening,
-  showElement,
-  moveThread,
-  joinWalk,
-  supplyClearance,
-  resumeDraft,
-  messageCommands,
-}              ) {
+const panelCore = Effect.gen(function* () {
   const menu = createMenu();
-  const threads = createThreads(modes, resumeDraft);
-  const thread = createPanelThread({
-    modes,
-    threadActions,
-    threadOpening,
-    showElement,
-    moveThread,
-    joinWalk,
-  });
-  const workLists = createWorkLists({
-    commentOn: comment.commentOn,
-    goTo,
-    withdraw,
-  });
-  const field = createField({
-    comment,
-    modes,
-    threadActions,
-    resumeDraft,
-    showThread: thread.showThread,
-  });
+  const threads = yield* createThreads;
+  const thread = yield* createPanelThread;
+  const workLists = yield* createWorkLists;
+  const field = yield* createField(thread.showThread);
+  const { commands } = yield* ThreadActions;
   const panelCallbacks                 = {
-    partCommands: partCommands({
-      ...messageCommands,
-      showTask: workLists.showTask,
-    }),
+    partCommands: partCommands(commands),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -842,7 +772,6 @@ function panelCore({
     // The page's own comment field, as `c` and `g C` open it.
     writeOnPage: field.writeOnPage,
     showForSample: thread.showForSample,
-    showTask: workLists.showTask,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -911,15 +840,15 @@ function panelCore({
       };
     },
   };
-}
+});
 
 /** The floating panel and the icon as the document's root draws them
  *  (`features`), from what the panel holds and does (`panelCore`), with what the rest
  *  of the page asks of the panel. The view's reading is typed by what the panel's core
  *  reads (panel-view.js, `FloatingPanelProps`), so the core is built apart from the
  *  view that draws it. */
-export function createPanel(options              ) {
-  const { drawing, ...asked } = panelCore(options);
+export const createPanel = Effect.gen(function* () {
+  const { drawing, ...asked } = yield* panelCore;
   // ---------- the panel and the icon as the document's root draws them ----------
   // What the view and the icon draw, from the root's first draw.
   const reading = UiAtom.share(
@@ -1058,4 +987,4 @@ export function createPanel(options              ) {
     icon: IconFeature.toLayer(Icon.pipe(Component.provide(drawing.commands))),
   };
   return { ...asked, features, reading };
-}
+});

@@ -39,7 +39,9 @@ const MOTION_PROPERTY_RE =
 const NO_MOTION_RE = /^(?:none|0(?:m?s)?)(?:\s*,\s*(?:none|0(?:m?s)?))*$/i;
 const HOVER_PAINT_RE =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke)$/;
-const NO_HOVER_RE = /\bnot\s*\(\s*hover\s*:\s*hover\s*\)|^(?!.*\bnot\b).*hover: none/;
+const NO_HOVER_RE =
+  /\bnot\s*\(\s*hover\s*:\s*hover\s*\)|^(?!.*\bnot\b).*hover\s*:\s*none/;
+const CAN_HOVER_RE = /\(\s*hover\s*(?::\s*hover\s*)?\)/;
 const SIZE_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/;
 const TYPOGRAPHY_RE = /^(?:font|(?:letter-spacing|line-height)$)/;
 const SHADOW_PSEUDO_RE = /^::(?:details-content|placeholder|file-selector-button)\b/;
@@ -828,8 +830,7 @@ const declarationFaults = (
     query.split(",").some((branch) => NO_HOVER_RE.test(branch)),
   );
   const unguarded =
-    hover &&
-    !media.some((query) => query.includes("hover: hover") && !query.includes("not"));
+    hover && !media.some((query) => CAN_HOVER_RE.test(query) && !query.includes("not"));
 
   if (unguarded && HOVER_PAINT_RE.test(name)) {
     if (value !== "none" && value !== "transparent") {
@@ -919,7 +920,7 @@ const formatCssLintText = (
       return `${sheet}:${line}: avoid \`:host-context()\` in \`${String(v["subject"])}\`; adapt to theme tokens and \`@container\` queries instead`;
     }
     case "css-page-layer-z-index":
-      return `${sheet}:${line}: bare \`z-index: ${String(v["value"])}\` outside local stacking range \`-1..5\`; keep z-index inside a local stacking context (\`isolation: isolate\`) or use a \`--lf-z-*\` token`;
+      return `${sheet}:${line}: \`z-index: ${String(v["value"])}\` is outside the range \`-1..5\` a widget's own layers use; number them within it, under \`isolation: isolate\` on their container (only Leaf's own sheets take a \`--lf-z-*\` token)`;
     case "css-hover-media": {
       const kind = String(v["kind"]);
       const property = String(v["property"]);
@@ -947,14 +948,14 @@ const formatCssLintText = (
       if (kind === "root-has") {
         return `${sheet}:${line}: avoid \`:has()\` on \`:root\`, \`html\`, \`body\`, or \`.lf-chrome\` in \`${selector}\` (except a direct-child \`body:has(> .keyed)\`); carry the state on the styled container or \`.lf-chrome\` instead`;
       }
-      return `${sheet}:${line}: \`:has(> …)\` before a later compound on an unkeyed container in \`${selector}\` needs a keyed container or an earlier descendant \`:has()\` guard`;
+      return `${sheet}:${line}: in \`${selector}\`, put a class, id, attribute, or custom tag on the element before \`:has(> …)\`, since the selector goes on after it`;
     }
     case "css-highlight-keyed":
-      return `${sheet}:${line}: key \`::highlight()\` by an element or filtered ancestor in \`${String(v["selector"])}\``;
+      return `${sheet}:${line}: name an element, class, id, or attribute before \`::highlight()\` in \`${String(v["selector"])}\``;
     case "css-focus-ancestor-type":
       return `${sheet}:${line}: focus state in an ancestor compound before a type-only subject in \`${String(v["selector"])}\` restyles every matching element on focus moves; key the subject with a class, id, attribute, or custom tag`;
     case "css-from-end-position":
-      return `${sheet}:${line}: from-end positional pseudo in \`${String(v["selector"])}\` needs a keyed or custom subject or a filtered ancestor`;
+      return `${sheet}:${line}: \`${String(v["selector"])}\` counts from the end, so name the element or an ancestor by a class, id, attribute, or custom tag`;
     case "css-no-has-focus":
       return `${sheet}:${line}: \`:has()\` reads focus state only in the rule's subject compound, with nothing after it (\`.box:has(> .x:focus-visible)\`): \`${String(v["selector"])}\``;
     case "css-has-sibling-subject":
@@ -965,8 +966,8 @@ const formatCssLintText = (
         : `${sheet}:${line}: name the element \`${String(v["anchor"])}\` asks \`:has()\` of, or an element in each compound inside \`:has()\`, so Firefox does not restyle unrelated siblings on writes`;
     case "css-selector-subject-key":
       return v["kind"] === "listed-subject"
-        ? `${sheet}:${line}: subject of \`${String(v["selector"])}\` is keyed only through a list; split into separate selectors or name a key first`
-        : `${sheet}:${line}: general sibling combinator in \`${String(v["selector"])}\` lacks a filtered ancestor key; name the siblings' parent`;
+        ? `${sheet}:${line}: \`${String(v["selector"])}\` names the element it styles only in a list; split it into separate selectors, or put a class, id, or attribute before the list`
+        : `${sheet}:${line}: name the siblings' parent by a class, id, attribute, or custom tag before \`${String(v["selector"])}\``;
     case "css-widget-shadow-scoped":
       return `${sheet}:${line}: rule \`${String(v["selector"])}\` in \`widget-shadow.css\` must name an \`lf-\` element/class or \`:host\``;
     case "css-no-defined-pseudo":

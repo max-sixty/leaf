@@ -73,8 +73,9 @@ import {
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import type { Question, Task } from "../state/semantic-application.js";
 import type { OpenThread } from "../records/thread/destination.js";
-import { AnchorTravel, focusForNavigation } from "./anchor-travel.js";
+import { focusForNavigation } from "./anchor-travel.js";
 import { contributionEntries } from "./contributions.js";
+import { AnchorTravel } from "../records/app-services.js";
 
 // What the view is handed: a question, which it places, or a task, which it passes by.
 type Item = Question | Task;

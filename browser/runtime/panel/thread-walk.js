@@ -5,18 +5,13 @@
    A thread's stop opens the thread where it is read. A draft's opens where the draft is
    written, or its row in Threads where no box stands for it, with the user on that rather
    than in it, so the next `t` walks on and `c` or Enter acts on the draft. */
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { closeDraft, standsAtDraft } from "../records/draft-editors.js";
-
 import { holdsDraft } from "../records/comment-field.js";
 import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
-
-
-
-
 import { NEXT_THREAD } from "../records/thread/folding.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { threadName } from "../records/thread/messages.js";
@@ -34,6 +29,11 @@ import { threadTurn } from "../records/thread/workflow.js";
 
 import { isNews } from "../lib/thread-readings.js";
 import { panelRow } from "./panel-state.js";
+import {
+  AnchorTravel,
+  ThreadDestinations,
+  WritingResume,
+} from "../records/app-services.js";
 
 
 
@@ -114,34 +114,39 @@ export const THREAD_WALK = {
     (at?.kind === "current-location" ? stopOf(get, at.thread) : null),
 }                                           ;
 
-export const createThreadWalk = ({
-  openPageThread,
-  threadAtCurrentLocation,
-  showDraft,
+/** The walk with its arrival. The page has one, which its keys step and a row of Threads
+ *  begins, since a step tells an arrival under way as its own by its walk
+ *  (records/walks.ts, `Flight`). */
+export class ThreadWalk extends Context.Service                              ()(
+  "leaf/ThreadWalk",
+) {
+  static          layer = Layer.effect(
+    ThreadWalk,
+    Effect.gen(function* () {
+      const { openPageThread } = yield* AnchorTravel;
+      const { threadAtCurrentLocation } = yield* ThreadDestinations;
+      const { showDraft } = yield* WritingResume;
+      return {
+        ...THREAD_WALK,
+        near: (at) =>
+          at.kind === "enter"
+            ? null
+            : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
+        arrive: ({ key, thread }) =>
+          Effect.promise(async () =>
+            Boolean(
+              await (thread
+                ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
+                : showDraft(key)),
+            ),
+          ),
+        // The drafts the walk left go from view, their words kept, as the last thread's view
+        // does. One it didn't stays, since closing a row in Threads closes Threads, which the
+        // user may have opened.
+        landed: ({ key }, left) => {
+          for (const draft of left) if (draft && draft !== key) closeDraft(draft);
+        },
+      }                           ;
+    }),
+  );
 }
-
-
-
-
-
- )                   => ({
-  ...THREAD_WALK,
-  near: (at) =>
-    at.kind === "enter"
-      ? null
-      : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
-  arrive: ({ key, thread }) =>
-    Effect.promise(async () =>
-      Boolean(
-        await (thread
-          ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
-          : showDraft(key)),
-      ),
-    ),
-  // The drafts the walk left go from view, their words kept, as the last thread's view
-  // does. One it didn't stays, since closing a row in Threads closes Threads, which the
-  // user may have opened.
-  landed: ({ key }, left) => {
-    for (const draft of left) if (draft && draft !== key) closeDraft(draft);
-  },
-});

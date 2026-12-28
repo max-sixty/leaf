@@ -29,12 +29,14 @@ import {
   THREADS_OFFLINE,
   threadCollectionAtom,
 } from "../records/thread/state.js";
-import { PageNavigation } from "../host/app-services.js";
+import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { Walks,           } from "../records/walks.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { emptyWorkList } from "../state/work-lists.js";
 import { Notifications } from "../transport/notifications.js";
 import { alignTop, stepReading } from "./reading-steps.js";
+import { ThreadWalk } from "./thread-walk.js";
+import { createChangeWalk } from "./change-walk.js";
 
 const step = (
   command        ,
@@ -117,53 +119,54 @@ export const QuestionKeys = walkKeys("QuestionKeys", Atom.make([questionKeys]));
 export const ChangesKeys = walkKeys("ChangesKeys", changesScopes);
 
 /** What the keys do, with the change walk at rest in the panel's field. */
-export const walkKeysLayer = (threads      , changes      ) =>
-  PressWalkKey.toLayer(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const walks = yield* Walks;
-      const { questions } = yield* PageNavigation;
-      const { notice } = yield* Notifications;
-      yield* registered(() => walks.rest(changes));
-      // A walk with no stops says so.
-      const walk = (over      , dir      , none               ) =>
-        registry.get(over.stops).length ? void walks.step(over, dir) : none();
-      const walkThreads = (dir      ) =>
-        walk(threads, dir, () =>
-          notice(
-            registry.get(threadCollectionAtom).phase === "offline"
-              ? THREADS_OFFLINE
-              : NO_OPEN_THREADS,
-          ),
-        );
-      const walkQuestions = (dir      ) =>
-        walk(questions, dir, () =>
-          notice(emptyWorkList(registry.get(workListsAtom).phase, "user")),
-        );
-      const walkChanges = (dir      ) =>
-        walk(changes, dir, () =>
-          notice("No changes marked", {
-            stands: (get) => !get(comparisonChangesAtom).length,
-          }),
-        );
-      const does                                = {
-        "thread.next": () => walkThreads(1),
-        "thread.previous": () => walkThreads(-1),
-        "page.down": () => stepReading(0.6, "page"),
-        "page.up": () => stepReading(-0.6, "page"),
-        "scroll.down": () => stepReading(60, "pixel"),
-        "scroll.up": () => stepReading(-60, "pixel"),
-        "reading.align.top": alignTop,
-        "question.next": () => walkQuestions(1),
-        "question.previous": () => walkQuestions(-1),
-        "change.next": () => walkChanges(1),
-        "change.previous": () => walkChanges(-1),
-        "changes.exit": endComparison,
-      };
-      return ({ command }) =>
-        Effect.sync(() => {
-          does[command]?.();
-          return Component.noop;
-        });
-    }),
-  );
+export const walkKeysLayer = PressWalkKey.toLayer(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const walks = yield* Walks;
+    const { questions } = yield* PageNavigation;
+    const threads = yield* ThreadWalk;
+    const changes = createChangeWalk((yield* AnchorTravel).arrive);
+    const { notice } = yield* Notifications;
+    yield* registered(() => walks.rest(changes));
+    // A walk with no stops says so.
+    const walk = (over      , dir      , none               ) =>
+      registry.get(over.stops).length ? void walks.step(over, dir) : none();
+    const walkThreads = (dir      ) =>
+      walk(threads, dir, () =>
+        notice(
+          registry.get(threadCollectionAtom).phase === "offline"
+            ? THREADS_OFFLINE
+            : NO_OPEN_THREADS,
+        ),
+      );
+    const walkQuestions = (dir      ) =>
+      walk(questions, dir, () =>
+        notice(emptyWorkList(registry.get(workListsAtom).phase, "user")),
+      );
+    const walkChanges = (dir      ) =>
+      walk(changes, dir, () =>
+        notice("No changes marked", {
+          stands: (get) => !get(comparisonChangesAtom).length,
+        }),
+      );
+    const does                                = {
+      "thread.next": () => walkThreads(1),
+      "thread.previous": () => walkThreads(-1),
+      "page.down": () => stepReading(0.6, "page"),
+      "page.up": () => stepReading(-0.6, "page"),
+      "scroll.down": () => stepReading(60, "pixel"),
+      "scroll.up": () => stepReading(-60, "pixel"),
+      "reading.align.top": alignTop,
+      "question.next": () => walkQuestions(1),
+      "question.previous": () => walkQuestions(-1),
+      "change.next": () => walkChanges(1),
+      "change.previous": () => walkChanges(-1),
+      "changes.exit": endComparison,
+    };
+    return ({ command }) =>
+      Effect.sync(() => {
+        does[command]?.();
+        return Component.noop;
+      });
+  }),
+);

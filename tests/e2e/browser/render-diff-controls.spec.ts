@@ -1113,6 +1113,56 @@ test("file tree reads standalone data without a diff package", async ({
   await expect(search).toHaveValue("");
 });
 
+test("file tree search leaves an input method its keys", async ({ page, serve }) => {
+  const others = Array.from({ length: 12 }, (_, n) => `part-${n}.py`);
+  const files = ["日本.py", "日記.py", ...others].map((path) => ({ path }));
+  const served = await serve(
+    leafPage(
+      "Search files",
+      '<h1>Search files</h1><lf-file-tree id="files" source="project"></lf-file-tree>',
+      { head: SCROLLING_TREE },
+    ),
+  );
+  await served.setData("project", { files });
+  await openPage(page, served.url);
+  const tree = page.locator("#files");
+  const search = tree.getByRole("textbox");
+  await search.focus();
+
+  const ime = await openDevtools(page);
+  const press = async (key: string, does: () => Promise<unknown>) => {
+    const code = key.length > 1 ? key : `Key${key.toUpperCase()}`;
+    await ime.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key,
+      code,
+      windowsVirtualKeyCode: 229,
+    });
+    await does();
+    await ime.send("Input.dispatchKeyEvent", { type: "keyUp", key, code });
+  };
+  const compose = (text: string) =>
+    ime.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+
+  await press("n", () => compose("ｎ"));
+  await press("i", () => compose("日"));
+  await press("Enter", () => ime.send("Input.insertText", { text: "日" }));
+  await expect(search).toHaveValue("日");
+  await expect(tree.getByRole("treeitem")).toHaveCount(2);
+  await press("n", () => compose("ｎ"));
+  await press("Escape", () => compose(""));
+  await expect(search).toHaveValue("日");
+  await expect(tree.getByRole("treeitem")).toHaveCount(2);
+  await expect(tree.locator("[aria-selected=true]")).toHaveCount(0);
+
+  await page.keyboard.press("Enter");
+  await expect(tree.locator("[aria-selected=true]")).toHaveCount(1);
+});
+
 test("file tree search Enter opens matched file", async ({ page, serve }) => {
   const patch = ["docs/beta.py", "src/alpha.py", "tests/alpha.py"]
     .map((p) => singleLinePatch([p], `-old\n+${p} new\n`))

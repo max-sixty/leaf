@@ -8,6 +8,12 @@
  * the user's cache (`compiled.ts`), since bytecode serves only the Bun that made it
  * (another reads the JavaScript instead). leaf.page's image and a pull request's CI run
  * it with no argument, and it writes into the copy it is in, over `start.js`.
+ *
+ * `build.ts executable` instead writes one program that holds Bun and Leaf's server over
+ * that copy's `bin/leaf`, and the copy then runs with no Bun installed. CI compiles and
+ * tries it each night; no user gets it yet. It lacks what `bin/leaf` does besides starting
+ * Leaf, such as passing a sandboxed command to the bridge, and `leaf package run` can't
+ * run a package's TypeScript.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -37,22 +43,41 @@ if (!fs.existsSync(kernel)) {
 }
 
 const platform = path.join(to, "server/platform");
-await Bun.build({
+const server = {
   entrypoints: [path.join(root, "server/main.ts")],
-  outdir: platform,
-  naming: "start.js.tmp",
   target: "bun",
   format: "cjs",
   bytecode: true,
   tsconfig: path.join(root, "server/vendor/tsconfig.json"),
-  // Large, and only a render check loads it.
-  external: ["playwright-core"],
-  // A folder as deep as every module of Leaf's that finds its files from its own.
-  define: { "import.meta.dirname": JSON.stringify(import.meta.dirname) },
-});
-// `start.js` last, since commands run it from the moment it is there.
-for (const file of ["start.js.jsc", "start.js"])
-  fs.renameSync(
-    path.join(platform, file.replace("start.js", "start.js.tmp")),
-    path.join(platform, file),
-  );
+} satisfies Bun.BuildConfig;
+if (process.argv[2] === "executable") {
+  await Bun.build({
+    ...server,
+    compile: { outfile: path.join(root, "bin/leaf") },
+    // The copy can be moved, so the program finds this folder from where it is itself.
+    banner: `
+      const filename = require("node:path").resolve(process.execPath, "../../server/platform/start.js");
+      globalThis.leafModule = {
+        dirname: require("node:path").dirname(filename),
+        filename,
+        url: require("node:url").pathToFileURL(filename).href,
+      };`,
+    define: { "import.meta": "globalThis.leafModule" },
+  });
+} else {
+  await Bun.build({
+    ...server,
+    outdir: platform,
+    naming: "start.js.tmp",
+    // Large, and only a render check loads it.
+    external: ["playwright-core"],
+    // A folder as deep as every module of Leaf's that finds its files from its own.
+    define: { "import.meta.dirname": JSON.stringify(import.meta.dirname) },
+  });
+  // `start.js` last, since commands run it from the moment it is there.
+  for (const file of ["start.js.jsc", "start.js"])
+    fs.renameSync(
+      path.join(platform, file.replace("start.js", "start.js.tmp")),
+      path.join(platform, file),
+    );
+}

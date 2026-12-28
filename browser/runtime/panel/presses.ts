@@ -65,12 +65,12 @@ const actsOf = (
     threads,
     workLists,
   }: {
-    field: ReturnType<typeof createField>;
+    field: Effect.Success<ReturnType<typeof createField>>;
     icon: ReturnType<typeof createIcon>;
     keys: ReturnType<typeof createPanelKeys>;
-    thread: ReturnType<typeof createPanelThread>;
-    threads: ReturnType<typeof createThreads>;
-    workLists: ReturnType<typeof createWorkLists>;
+    thread: Effect.Success<typeof createPanelThread>;
+    threads: Effect.Success<typeof createThreads>;
+    workLists: Effect.Success<typeof createWorkLists>;
   },
   get: AtomRead,
 ) => {

@@ -16,7 +16,7 @@ import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-
+import { PageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -49,10 +49,11 @@ import { readAtom } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
-import { Command, Effect,            } from "/vendor/effect-ui.js";
+import { Command, Effect, Layer } from "/vendor/effect-ui.js";
 
 
 
+import { AnchorTravel, WritingResume } from "./app-services.js";
 
 // The page's own draft with `words` after the words it already holds.
 const onPage = (words        ) =>
@@ -151,25 +152,8 @@ export const ResumeWritingKeys = pageCommand(
 // leaves the writing place where it was. Each travels to the draft, a Back step, except
 // where the caller opens it where the user stands (`travel: false`), as a press on its
 // passage's margin marker does (thread/destination.js).
-export function createWritingResume({
-  modes,
-  arriveEditor,
-}
-
-
-
-
-
-
-
-
-
-
- )
-
-
-
-  {
+export const makeWritingResume = Effect.gen(function* () {
+  const { arriveEditor } = yield* AnchorTravel;
   const holdsBox = (ctx        ) => {
     const host = findDraftHost(ctx);
     if (host) return host.holds ? host.holds(ctx) : true;
@@ -188,10 +172,6 @@ export function createWritingResume({
     }
     dropWritingPlace(ctx);
     getService(Errors).raiseError("No draft here");
-  };
-  const resume = () => {
-    const place = resumeWritingPlace();
-    return place ? resumeDraft(place.context) : Promise.resolve();
   };
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
@@ -283,11 +263,18 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  const layer = ResumeWriting.toLayer(() =>
-    Effect.sync(() => {
-      modes.leaveAll();
-      void resume();
-    }),
-  );
-  return { resumeDraft, showDraft, layer };
-}
+  return { resumeDraft, showDraft };
+});
+
+export const writingResumeLayer = ResumeWriting.toLayer(
+  Effect.gen(function* () {
+    const modes = yield* PageModes;
+    const { resumeDraft } = yield* WritingResume;
+    return () =>
+      Effect.sync(() => {
+        modes.leaveAll();
+        const place = resumeWritingPlace();
+        if (place) void resumeDraft(place.context);
+      });
+  }),
+).pipe(Layer.provideMerge(Layer.effect(WritingResume, makeWritingResume)));

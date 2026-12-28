@@ -39,16 +39,14 @@ import {
   panelTop,
   threadArrived,
 } from "./panel-state.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
 import { currentLocationIn } from "../dom/focus.js";
-import type { PageModesService } from "../dom/page-modes.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import { findThreadEntry } from "../features/margin-model.js";
-import type { createThreadActions } from "../records/thread/actions.js";
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
@@ -59,8 +57,6 @@ import {
   drawn as whereDrawn,
   packageReads,
   record,
-  type createThreadDestinations,
-  type ShowElement,
 } from "../records/thread/destination.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -77,6 +73,15 @@ import { threadsInPanel } from "../records/thread/threads-in-panel.js";
 import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
+import { PageModes } from "../dom/page-modes.js";
+import { ThreadActions } from "../records/thread/actions.js";
+import {
+  AnchorTravel,
+  PageNavigation,
+  ThreadDestinations,
+} from "../records/app-services.js";
+import { Walks } from "../records/walks.js";
+import { ThreadWalk } from "./thread-walk.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
@@ -131,26 +136,14 @@ type Visit = Readonly<{
   landing: ThreadLanding | null;
 }>;
 
-export function createPanelThread({
-  modes,
-  threadActions,
-  threadOpening,
-  showElement,
-  moveThread,
-  joinWalk,
-}: {
-  modes: PageModesService;
-  threadActions: ReturnType<typeof createThreadActions>;
-  // Where the open thread is drawn, and the opening the panel's own acts change
-  // (records/thread/destination.js, `drawnAtom`).
-  threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
-  // Show in message, and Show on page, which moves the thread to the page
-  // (features/thread-routes.js, `showElement`, `moveThread`).
-  showElement: ShowElement;
-  moveThread: (id: string, to: "panel" | "page") => void;
-  // Begins the walk of the list a row was opened from, at that row's stop.
-  joinWalk: (list: "threads" | "questions") => void;
-}) {
+export const createPanelThread = Effect.gen(function* () {
+  const modes = yield* PageModes;
+  const { threadActions } = yield* ThreadActions;
+  const threadOpening = yield* ThreadDestinations;
+  const { moveThread, showElement } = yield* AnchorTravel;
+  const walks = yield* Walks;
+  const threadWalk = yield* ThreadWalk;
+  const { questions } = yield* PageNavigation;
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
   // (records/thread/destination.js, `attachChromePrimary`), yielding to one
@@ -321,15 +314,15 @@ export function createPanelThread({
     const intent = retainUserIntent();
     const part = coarsePointer.matches && !reply ? "thread" : "reply";
     const view = panelTop()?.view;
-    const list =
+    const walk =
       view === "threads"
-        ? "threads"
+        ? threadWalk
         : view === "work-list" && panelNow().workListTab === "user"
-          ? "questions"
+          ? questions
           : null;
     void threadActions.open(key, { part, intent }).then((landed) => {
       if (!landed || !intent()) return;
-      if (list) joinWalk(list);
+      if (walk) walks.join(walk);
       const at = panelNodes()?.host;
       if (!(at && renderedUnder(landed, at)) && panelTop()) closePanel();
     });
@@ -573,4 +566,4 @@ export function createPanelThread({
     showForSample,
     bind,
   };
-}
+});

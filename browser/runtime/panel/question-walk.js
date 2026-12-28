@@ -22,9 +22,8 @@
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily,               } from "../base/state-atom.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import { AnchorTravel } from "../features/anchor-travel.js";
 import { createQuestionArrival } from "../features/question-view.js";
-import { PageNavigation } from "../host/app-services.js";
+import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, under } from "../lib/shadow-tree.js";

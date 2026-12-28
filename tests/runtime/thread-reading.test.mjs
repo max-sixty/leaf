@@ -24,8 +24,9 @@ const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js"
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
-const { AnchorTravel, anchorTravelLayer } =
-  await import("/runtime/features/anchor-travel.js");
+const { AnchorTravel, ThreadDestinations } =
+  await import("/runtime/records/app-services.js");
+const { anchorTravelLayer } = await import("/runtime/features/anchor-travel.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { Notifications } = await import("/runtime/transport/notifications.js");
 const { threadRouter } = await import("./thread-router.mjs");
@@ -837,7 +838,8 @@ test("input that ends a navigation still leaves behind the thread it hid", async
   const scope = Scope.makeUnsafe();
   const travel = Context.get(
     Effect.runSync(
-      Layer.buildWithScope(anchorTravelLayer(router), scope).pipe(
+      Layer.buildWithScope(anchorTravelLayer, scope).pipe(
+        Effect.provideService(ThreadDestinations, router),
         Effect.provideService(Notifications, /** @type {any} */ ({})),
         Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
       ),

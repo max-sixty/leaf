@@ -48,8 +48,9 @@ import { joinInline, quotedInline } from "../../lib/inline.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import type { createThreadActions } from "./actions.js";
-import type { createUndo } from "../undo.js";
+import type { Undo } from "../app-services.js";
+import type { ThreadActs } from "./actions.js";
+import { runtimeAtoms } from "../../state/context.js";
 
 // What the notice calls the thread, cut as records/undo.js cuts the names its notices quote,
 // so a long name leaves the press beside it in view.
@@ -89,7 +90,6 @@ export const changeResolution = Effect.fnUntraced(function* ({
   key,
   resolved,
   prepareLanding,
-  pendingEntries,
   actions,
   undo,
   scope,
@@ -99,12 +99,8 @@ export const changeResolution = Effect.fnUntraced(function* ({
   key: string;
   resolved: boolean;
   prepareLanding?: (() => Landing | null) | null;
-  pendingEntries: (get: AtomRead) => readonly { event: { attempt: string } }[];
-  actions: Pick<ReturnType<typeof createThreadActions>, "setResolved">;
-  undo: Pick<
-    ReturnType<typeof createUndo>,
-    "offerUndo" | "retainGesture" | "returnToThread"
-  >;
+  actions: Pick<ThreadActs, "setResolved">;
+  undo: Pick<Undo["Service"], "offerUndo" | "retainGesture" | "returnToThread">;
   scope: Scope.Scope;
   read: AtomRead;
 }) {
@@ -133,7 +129,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
       : nextStep(read, !resolved, back),
   });
   const pending = () =>
-    pendingEntries(read).some((entry) => entry.event.attempt === attempt);
+    read(runtimeAtoms.unresolved).some((entry) => entry.event.attempt === attempt);
   // The landing has moved focus, so the return is the user's while no input has come
   // since the gesture, wherever focus now stands.
   const refused = () => undo.returnToThread(parent(), retainUserIntent({ since }));

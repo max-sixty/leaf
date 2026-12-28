@@ -26,8 +26,7 @@ demo agent revises your own copy in about 15 seconds.
 ## Install
 
 Leaf needs macOS, Linux, or WSL 2 on Windows, with
-[Bun](https://bun.sh/docs/installation) 1.5.0 or later. In Claude Code 2.1.326 or
-later:
+[Bun](https://bun.sh/docs/installation) 1.5.0 or later, which your agent can install. In Claude Code 2.1.326 or later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf

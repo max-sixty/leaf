@@ -555,13 +555,16 @@ export const owedLine = (
   title: string,
   again: string,
   owed: string,
+  inWords: boolean,
 ): string => {
   const question = `message:${again.replace(/^message:/, "")}`;
   return (
     `From your last reply, Leaf's turn-end check would have asked the user "${title}" ` +
     `in Questions again, in the thread of ${question} on ${pagePath}, but that thread ` +
-    `waits on your reply: ${owed}. The question is back in Questions once you reply there, ` +
-    "so Leaf asked nothing."
+    `waits on your reply, so Leaf asked nothing: ${owed}. ` +
+    (inWords
+      ? `If the question still stands, put \`--question ${question}\` on that reply, which asks it again.`
+      : "Its widget is back in Questions once you reply.")
   );
 };
 
@@ -786,6 +789,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                             ok: false as const,
                             owed: true as const,
                             reason: err.reason,
+                            inWords: err.inWords,
                           }),
                         RefusedError: (err) =>
                           Effect.succeed({
@@ -799,7 +803,13 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                     if (!posted.ok) {
                       lines.push(
                         posted.owed
-                          ? owedLine(pageDir, title, again, posted.reason)
+                          ? owedLine(
+                              pageDir,
+                              title,
+                              again,
+                              posted.reason,
+                              posted.inWords,
+                            )
                           : unaskedLine(
                               pageDir,
                               title,
@@ -1241,7 +1251,10 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
               changes = diffChanges(beforeText, afterText);
             }
             if (changes.length > 0) {
-              lines = [activatedLine(pageDir, changes, items) + left];
+              const yours = current
+                ? ""
+                : "\nSome of this may be your own work since that repair started.";
+              lines = [activatedLine(pageDir, changes, items) + yours + left];
             } else {
               lines = [];
               for (const item of items) {

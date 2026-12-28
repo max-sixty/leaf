@@ -1437,6 +1437,10 @@ test("work views follow the same answer and its delivery", async ({
   await expect(agent).toContainText("Checking access");
   await expect(shared).toContainText("Checking access");
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
+  await page.emulateMedia({ media: "print" });
+  await expect(mine.getByText("Who goes first?")).toBeVisible();
+  await expect(shared.getByText("Who goes first?")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
 
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
   await card.getByRole("button", { name: "Staff only" }).click();

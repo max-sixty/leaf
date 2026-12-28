@@ -414,6 +414,7 @@ const Inbox = Html.component({
       return h.button
         .key(decision.key)
         .attrs(pressAttributes("row", "lf-inbox-row"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
         .attr("data-lf-muted", muted ? "1" : undefined)

@@ -1504,15 +1504,22 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await openPage(page, `${served.baseUrl}#items:b/3`);
     await landed("b", 3);
 
+    const link = page.locator("#to-part");
     await page.locator("#top").scrollIntoViewIfNeeded();
-    await page.locator("#to-part").click();
+    await scrollSettled(page);
+    const stood = (await link.boundingBox())!.y;
+    await link.click();
     await page.waitForURL(/#items:a\/2$/);
     await expect(part("a", 2)).toBeFocused();
     await landed("a", 2);
 
+    // Back draws the part again and returns the reader to the link they pressed.
     await page.goBack();
     await page.waitForURL(/#items:b\/3$/);
-    await landed("b", 3);
+    await expect(part("b", 3)).toBeVisible();
+    await waitNavIdle(page);
+    await scrollSettled(page);
+    expect(Math.abs((await link.boundingBox())!.y - stood)).toBeLessThan(2);
     await page.goForward();
     await page.waitForURL(/#items:a\/2$/);
     await landed("a", 2);
@@ -1587,8 +1594,11 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     const b3 = page.locator('#items [data-item="b"][data-part="3"]');
     await page.locator("#to-part").click();
     await expect(b3).toBeInViewport();
-    await page.locator('#items [data-show="a"]').click();
+    const pressed = page.locator('#items [data-show="a"]');
+    await pressed.click();
     await expect(b3).toHaveCount(0);
+    await scrollSettled(page);
+    const stood = (await pressed.boundingBox())!.y;
     await page
       .locator("#views")
       .getByRole("tab", { name: "Second", exact: true })
@@ -1596,7 +1606,10 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.waitForURL(/#second$/);
     await page.goBack();
     await page.waitForURL(/#items:b\/3$/);
-    await expect(b3).toBeInViewport();
+    await expect(b3).toBeVisible();
+    await waitNavIdle(page);
+    await scrollSettled(page);
+    expect(Math.abs((await pressed.boundingBox())!.y - stood)).toBeLessThan(2);
   });
 
   for (const meanwhile of ["", " after a reload", " after a version redraws the diff"])

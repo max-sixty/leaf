@@ -369,7 +369,9 @@ const BAR_CLASS = {
   question: "lf-question-bar",
   work: "lf-at-work-bar",
 }         ;
-// A bar beside `target`, or beside `words`, the part of it that changed.
+// A bar beside `target`, or beside `words`, the part of it that changed. It is no taller
+// than that, though the contours round a paragraph reach past its ends: the user chose this
+// over a bar as tall as the contours, which ran into the bar of the paragraph after it.
 const bar = (
   kind                                ,
   target         ,

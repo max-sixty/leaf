@@ -292,7 +292,7 @@ export const fieldPress = (page: Page) =>
   page.locator(".lf-fp-field .lf-compose-press");
 export const lostError = (page: Page) =>
   page.locator(
-    '.lf-fp-peek[data-lf-shown][data-lf-kind="error"], .lf-fp-field:has(leaf-text[data-lf-says="error"])',
+    '.lf-fp-peek[data-lf-shown][data-lf-kind="error"], .lf-floating-panel:not(:has(.lf-fp-peek[data-lf-shown][data-lf-kind="error"])) .lf-fp-field:has(leaf-text[data-lf-says="error"])',
   );
 
 export async function openNavigateMenu(page: Page): Promise<Locator> {

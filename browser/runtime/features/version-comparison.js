@@ -932,13 +932,14 @@ export function loadBase(
 }
 
 // ---------- what a change replaced ----------
-// A marked block's two readings, where it holds words.
+// A marked block's two readings, where its live words are its source's: a block a module
+// writes into shows what the page shows and compares nothing.
 function blockWords(
   target         ,
   diffWordsOf                                       ,
 ) {
   const words = diffWordsOf.get(target);
-  return words && "is" in words ? words : null;
+  return words && "is" in words && words.is === ownWords(target) ? words : null;
 }
 
 // One word for a set of blocks: theirs where they share one, else "block".

@@ -406,9 +406,10 @@ export const lastSeenAtom = lastSeen.atom;
 export const sawLast = (base                     ) => {
   lastSeen.set(base);
 };
-// A row of Versions older than the one shown, by its revision.
+// A row of Versions older than the one shown, by its revision: the one last seen as the
+// user's arrival found it.
 const listed = (revision        ) =>
-  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
+  [lastSeen.peek(), ...runtime.versions].find((entry) => entry?.revision === revision);
 
 /** The one token that names a revision shown: its version, or Draft where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */

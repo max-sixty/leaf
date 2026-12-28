@@ -51,6 +51,7 @@ import {
   readJsonBody,
   requestedViewRevision,
   requireLivePage,
+  parseQueryInt,
   requireViewRevision,
   requireWritable,
 } from "./context";
@@ -347,7 +348,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const rev = yield* requireViewRevision;
-        return jsonOk(yield* ctx.source.viewComparison(rev));
+        const raw = ctx.requestUrl.searchParams.get("through_seq");
+        const through = raw
+          ? yield* fromValidation(parseQueryInt(raw, "view sequence", 0))
+          : undefined;
+        return jsonOk(yield* ctx.source.viewComparison(rev, through));
       }).pipe(catchRefused(400)),
     );
 

@@ -1448,6 +1448,41 @@ test("what the user wrote after keeping a version is a change since it", async (
   await expect(page.locator("#lf-change-card")).toContainText("my own words");
 });
 
+test("coming back leaves out what the user did before they left", async ({
+  page,
+  serve,
+}) => {
+  const asked = PAGE.replace(
+    '<p id="d">',
+    '<lf-group id="ask"><h2>Which way?</h2><p>Both reach the hut.</p><lf-options id="pick"><lf-option id="north">North.</lf-option><lf-option id="south">South.</lf-option></lf-options></lf-group>\n<p id="d">',
+  );
+  const served = await serve(asked);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the answer", () => page.locator("#north").click());
+  await expect(page.locator("#north")).toHaveAttribute("selected", "");
+  await attention(page, false);
+  await waitForSeen(served, [1]);
+  await served.publish(2, revised(asked, BETA), "rewrote Beta");
+  await waitForRevision(page, 2);
+  await attention(page, true);
+  await expect(page.locator(".lf-live")).toHaveText("1 change since v1");
+
+  await test.step("Show changes marks what the notice counted", async () => {
+    await page.locator(".lf-fp-field .lf-compose-press").click();
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["b"]);
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(0);
+  });
+
+  await test.step("and so does Compare on the row last seen, but for what they do now", async () => {
+    await sending(page, "the changed answer", () => page.locator("#south").click());
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(2);
+    expect(await barredIds(page)).toEqual(["b", "south"]);
+  });
+});
+
 test("a letter edited while comparing shows what it now changes", async ({
   page,
   serve,

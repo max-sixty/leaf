@@ -8,7 +8,8 @@
    holds it in, it stands in that edge's plane (floating.js). It never leaves the window
    for want of room: it is held in, and sized to the room there is. An open box whose
    subject a decision took off the page stands beside what held it, and one on words a
-   version took out beside their gap. One whose subject the page doesn't draw stands at the window's top-left corner until it is drawn again.
+   version took out beside their gap. One whose subject the page doesn't draw stands at
+   the window's top-left corner until it is drawn again.
 
    The box at rest stands where its editor will, so opening it moves nothing, and only in
    the margin the rail stands in: anywhere else it would lie on the page's own words and

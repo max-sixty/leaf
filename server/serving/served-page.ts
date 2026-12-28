@@ -158,17 +158,17 @@ export const browserDocument = (page: PageReading): ServedViewDocument => ({
   }),
 });
 
-/** The view of `revision` as it stood when a version stamped it, or as it stands now
- *  where none has. */
+/** The view of `revision` as it stood once event `throughSeq` was appended, or without
+ *  one, when a version stamped it, or as it stands now where none has. */
 export const servedView = (
   reading: SourceReading,
   events: ReadonlyArray<EventRecord>,
   revision: number,
-): ServedViewResponse => {
-  const stamp = events.findIndex(
+  throughSeq = events.find(
     (event) => event.kind === "version" && event.revision === revision,
-  );
-  const standing = stamp < 0 ? events : events.slice(0, stamp + 1);
+  )?.seq ?? Infinity,
+): ServedViewResponse => {
+  const standing = events.filter((event) => event.seq <= throughSeq);
   return { document: browserDocument(pageReading(reading, standing, revision)) };
 };
 

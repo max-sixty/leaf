@@ -124,7 +124,7 @@ export const catchRefused =
       (other) => Effect.fail(other),
     );
 
-const parseQueryInt = (
+export const parseQueryInt = (
   raw: string,
   name: string,
   minimum: number,

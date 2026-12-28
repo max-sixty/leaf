@@ -78,12 +78,14 @@ import type { Anchor, ProjectionEntry } from "../../types/domain.js";
  *  which `visit` names by when. */
 export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> & {
   visit?: "your last visit" | "an earlier visit";
+  /** On the one the user last saw, the log's sequence as they came back to the page. */
+  through?: number | null;
 };
 
 /** A comparison's base: the revision the page is compared with, its document's address,
  *  and its name in what the comparison says. */
-export const revisionBase = ({ revision, version, url, visit }: BaseRevision) =>
-  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
+export const revisionBase = ({ version, ...base }: BaseRevision) =>
+  Object.freeze({ ...base, name: base.visit ?? `v${version}` });
 
 export type ComparisonBase = ReturnType<typeof revisionBase>;
 
@@ -286,18 +288,24 @@ export class VersionLoadError extends Schema.TaggedError<
 
 /** What a comparison folds of one revision, as `/api/view` answers it: its document
  * projection. */
-function baseReading(
-  baseRevision: number,
-): Effect.Effect<ServedViewResponse, VersionLoadError | LayerRefused, ServerClient> {
+function baseReading({
+  revision,
+  through,
+}: ComparisonBase): Effect.Effect<
+  ServedViewResponse,
+  VersionLoadError | LayerRefused,
+  ServerClient
+> {
   const failed = (cause?: unknown) =>
     new VersionLoadError({
-      message: `revision r${baseRevision} not projected`,
+      message: `revision r${revision} not projected`,
       cause,
     });
+  const at = through == null ? "" : `&through_seq=${through}`;
   return Effect.gen(function* () {
     const res = yield* Effect.tryPromise({
       try: (signal) =>
-        pageFetch(pageUrl(`api/view?revision=${baseRevision}`), { signal }),
+        pageFetch(pageUrl(`api/view?revision=${revision}${at}`), { signal }),
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
@@ -910,17 +918,17 @@ export function diffWith(
   return { paired, words, changes };
 }
 
-// A base's document and the server's projection of it, which `diffWith` reads: a version
-// as it stood when it was stamped, so what came after is a change since it, and a visit,
-// whose end the log doesn't hold, as the log stands now. Interrupting the fiber aborts
-// any in-flight fetches.
+// A base's document and the server's projection of it, which `diffWith` reads: the one the
+// user last saw as they left it (`through`), so what they did there is no change since it,
+// and any other as it stood when it was stamped. Interrupting the fiber aborts any
+// in-flight fetches.
 export function loadBase(
   base: ComparisonBase,
   fetchDocument: (url: string) => Effect.Effect<Document, VersionLoadError>,
 ) {
   return Effect.gen(function* () {
     const [doc, { document }] = yield* Effect.all(
-      [fetchDocument(base.url), baseReading(base.revision)],
+      [fetchDocument(base.url), baseReading(base)],
       { concurrency: 2 },
     );
     return { doc, baseDocument: document, baseAuthored: stageAuthoredStates(doc) };

@@ -922,6 +922,10 @@ summary {
 }
 .lf-primary-part[data-lf-kind="reply"] {
   padding-block-start: 28px;
+  /* Its ring goes round the box, below the room it keeps for the notice. */
+  &::after {
+    inset-block-start: 25px;
+  }
 }
 .lf-primary-news {
   position: absolute;

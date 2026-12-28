@@ -4,12 +4,12 @@
  * served-state pipeline (`admitEvent`, `replaced`, `workState`, `buildServedReading`).
  */
 import { Result } from "effect";
+import { buildServedReading } from "../serving/served-page";
 import type {
   ServedBrowser,
   ServedProjection,
   ServedThread,
-} from "../../browser/types/contract";
-import { buildServedReading } from "../serving/served-page";
+} from "../serving/served-state";
 import { parseSourceDocument } from "../source/html";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import type { ComposedRegistry } from "../source/registry";

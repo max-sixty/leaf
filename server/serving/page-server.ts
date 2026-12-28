@@ -26,7 +26,6 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import type { ServedReading } from "../../browser/types/contract";
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import type { FileLock } from "../platform/file-lock";
@@ -75,6 +74,7 @@ import {
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
 } from "./security";
+import type { ServedReading } from "./served-state";
 import {
   PageServices,
   type PreviewRecord,

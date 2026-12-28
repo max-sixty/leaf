@@ -87,7 +87,7 @@ export default {
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
-  ignore: ["browser/types/contract.ts"],
+  ignore: ["browser/types/{contract,kernel}.ts"],
   paths: {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),

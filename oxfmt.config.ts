@@ -22,7 +22,7 @@ export default {
     // Generated sources keep the bytes their producer writes and checks
     // (`build/styles.mjs`, `build/browser/build.mjs`, `build/browser/contract-types.mjs`).
     "browser/styles/vendor/",
-    "browser/types/contract.ts",
+    "browser/types/{contract,kernel}.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",
     // Padding the glossary's table cells would take the file past the harness's

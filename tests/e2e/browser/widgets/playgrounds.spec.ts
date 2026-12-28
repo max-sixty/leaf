@@ -5691,8 +5691,8 @@ test("what an option or a preset holds is drawn with it picked, and the rest as 
 </style><lf-playground id="type" label="Which type?"><form>
 <button id="loud" commandfor="type" command="--set" value="ink=red&amp;weight=bold">Loud ${sample}</button>
 <label id="black"><input type="radio" name="ink" value="black" checked> Black ${sample}</label>
-<label id="red"><input type="radio" name="ink" value="red"> Red ${sample}</label>
-<label id="light"><input type="radio" name="weight" value="light" checked> Light ${sample}</label>
+<input type="radio" id="ink-red" name="ink" value="red"><label id="red" for="ink-red"> Red ${sample}</label>
+<label id="light"><b><input type="radio" name="weight" value="light" checked> Light</b> ${sample}</label>
 <label id="bold" style="--lf-playground-field-ink: red"><input type="radio" name="weight" value="bold"> Bold ${sample}</label>
 <button>Use it</button></form>
 <p id="proposed">${sample}</p></lf-playground>`,

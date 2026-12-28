@@ -54,17 +54,18 @@ back. Where one press decides, make each answer a button with the same `name` an
 
 The reader compares drawings, so draw each option where they pick it. Where the drawing is
 small enough to repeat, such as a button, a line of text, a small chart or a Leaf widget
-in an `<lf-sample>`, put it in the option's own `<label>`, after its words. Leaf draws
-what stands there as if that option were picked, with the other settings as the reader
-has them, and does the same for what stands in a preset's button. Each drawing then has
-its name beside it, and the list of choices is the whole comparison.
+in an inline `<lf-sample>`, put it in the option's own `<label>`, after its words. Leaf
+gives CSS there the values that option would set, with the other settings as the reader
+has them, and does the same in a preset's button. Each drawing then has its name beside
+it, and the list of choices is the whole comparison. Draw a control there as a `<span>`,
+since a real button or link takes the press that would pick the option.
 
-For that, leave out `controls` and set the options out as rows or cards on a grid of your
-own, with Existing and Proposed in view beside or above them. Draw only as much of the
-thing as the choices change, so that a setting's options can be seen together.
+For that, leave out `controls` and set the options out in a layout of your own, with
+Proposed in view beside or above them. Draw only as much of the thing as the choices
+change, so that a setting's options can be seen together.
 
-A drawing too big to repeat, such as a screen, stands once, after the form, and
-`controls` gives the choices a place beside it.
+A drawing too big to repeat, such as a screen or a page in a frame, stands once, after the
+form, and `controls` gives the choices a place beside it.
 
 CSS reads a setting from `--lf-playground-field-NAME` with a style query, which takes the
 value set nearest the drawing, so one set of rules draws every option. A name may have

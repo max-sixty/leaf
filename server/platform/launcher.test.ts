@@ -1,12 +1,12 @@
 /**
  * Launcher (`bin/leaf`) contract tests: missing-project refusal, native Windows
  * refusal, Bun discovery/floor/shim/WSL/signal handling, no-Bun hook reporting,
- * state-home fast exit, sandbox `_bridge-run` routing, `git archive HEAD`
- * install execution, and harness-cache-only bytecode bundling.
+ * state-home fast exit, sandbox `_bridge-run` routing, and `git archive HEAD`
+ * install execution.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Stream } from "effect";
+import { Effect, FileSystem } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
@@ -27,7 +27,7 @@ import { findExecutable, readEnv } from "./util";
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "../..");
 const LAUNCHER = path.join(PLUGIN_ROOT, "bin/leaf");
-const INSTALL_BUN = "curl -fsSL https://bun.sh/install | bash";
+const INSTALL_BUN = "references/installing-bun.md in the leaf skill";
 
 const tempDir = FileSystem.FileSystem.use((fs) =>
   fs.makeTempDirectoryScoped({ prefix: "leaf-launcher-" }),
@@ -107,7 +107,7 @@ describe("platform/launcher (bin/leaf)", () => {
       const watch = yield* leaf("_watch-rewake", ...hook, "--watch");
       assert.deepStrictEqual([watch.exitCode, watch.stdout, watch.stderr], [0, "", ""]);
 
-      // 2. Old bun (1.4.5): refuses with the same command.
+      // 2. Old bun (1.4.5): refuses with the same remedy.
       yield* writeBunStub(homeBun, "", "1.4.5");
       const old = yield* leaf("--version");
       assert.deepStrictEqual([old.exitCode, old.stdout], [127, ""]);
@@ -534,42 +534,6 @@ describe("platform/launcher (bin/leaf)", () => {
         ["run"],
       );
       assert.isFalse(yield* fs.exists(path.join(installed, ".venv")));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("only Claude Code's hooks build a bundle, and only in its own copy", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const follow = ["hook", "--harness", "claude-code", "--if-claimed", "--pages"];
-      for (const [place, args, expected] of [
-        ["work/leaf", follow, ["start.js"]],
-        [".claude/plugins/cache/leaf/leaf/1", follow, ["build.ts", "start.js"]],
-        [".claude/plugins/cache/leaf/leaf/1", ["--root"], ["start.js"]],
-        [".codex/plugins/cache/leaf/leaf/local", ["mcp"], ["start.js"]],
-      ] as const) {
-        const dir = yield* tempDir;
-        const root = path.join(dir, place);
-        const calls = path.join(dir, "calls");
-        yield* writeBunStub(path.join(dir, "tools/bun"), `echo "$*" >> "${calls}"`);
-        const started = yield* spawner.spawn(
-          ChildProcess.make(yield* copyLauncher(root), args, {
-            env: { PATH: `${path.join(dir, "tools")}:/usr/bin:/bin` },
-            extendEnv: true,
-            additionalFds: { fd3: { type: "output" } },
-          }),
-        );
-        // Every process the launcher starts holds this pipe, so it ends with the last one.
-        yield* Stream.runDrain(started.getOutputFd(3));
-        assert.strictEqual(Number(yield* started.exitCode), 0);
-
-        const ran = (yield* fs.readFileString(calls))
-          .split(/\s+/)
-          .filter((word) => word.startsWith(`${root}/`))
-          .map((word) => path.basename(word))
-          .sort();
-        assert.deepStrictEqual(ran, [...expected], `${place} ${args[0]}`);
-      }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

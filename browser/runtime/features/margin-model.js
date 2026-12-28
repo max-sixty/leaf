@@ -52,7 +52,7 @@ import { inlineText,             } from "../lib/inline.js";
 
 
 /** What a press on an item does, which the item carries as data
- *  (features/annotation-inventory.js, `createItemActs`): open its thread, resume its
+ *  (features/annotation-inventory.js, `makeItemActs`): open its thread, resume its
  *  draft, or run its package's reading, each named by the item itself; walk to a
  *  question; or bring the entry's target into view with what to say there, a
  *  change's toggling its card first. A change is named by its place among the
@@ -456,10 +456,10 @@ export const unreadIn = (items                           ) =>
 // doesn't, leaves the unread dot blue, matching the icon.
 export const unreadOnUser = (items                           ) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
-// Whether any thread a reading carries holds a reply or rewrite draft the user put
-// away (records/draft-editors.js, `putAwayDraftsAtom`).
+// Whether a reading carries an unsent draft the user put away: a standalone draft, or
+// a thread holding a reply or rewrite draft (records/draft-editors.js, `putAwayDraftsAtom`).
 export const hasDrafts = (items                           ) =>
-  items.some((item) => Boolean(item.drafted));
+  items.some((item) => item.kind === "draft" || Boolean(item.drafted));
 
 const withDraft = (line              , draft         )               => {
   if (!draft) return line;

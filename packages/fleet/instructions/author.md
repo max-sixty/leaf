@@ -41,7 +41,7 @@ A started session stays started. Run a request again only once its error shows t
 
 ## End requests
 
-End session, in the `···` of a session's row, which says how many pages it takes where the session holds several, sends an `end` action on `lf-fleet` asking you to end that session in its harness. Its `detail` names one of the session's pages by `page_key`, and the session by `title`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
+End session, in the `···` of a session's row, which says how many pages it takes where the session holds several, sends an `end` action on `lf-fleet` asking you to end that session in its harness. The session's row says "End requested" and then your words, and the request has a row of its own only where it failed or asks the user something; close and ask requests show the same way. Its `detail` names one of the session's pages by `page_key`, and the session by `title`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
 
 Fleet asks the user for no confirmation, so you are the check between the press and the end. Ending a session keeps its conversation, but what it leaves unfinished loses the one agent that knows what it is for until someone resumes it: changes in its directory not committed or not pushed, work it is in the middle of, or a question or task on its pages still waiting on the user. Where none of that is at stake, end it. Where some is, tell the user what ending it would leave behind, and end it once they confirm.
 
@@ -63,7 +63,7 @@ printf '%s' "<message>" | leaf package run fleet sessions.ts send <harness> <cla
 
 The message says it comes from Fleet at the user's request, names the page by title and directory, and asks the session to settle what the page still owes and then run `leaf page close <directory>`, which refuses while an answer, a report or a task of the session's own is open there. Where the page is the last the session holds, end the session instead, as for an end request, since that is what closing its last page leaves.
 
-Answer as for an ask request: with how the script sent the message (`sent`) and words such as "Asked it to close the page", or with `--failed`, its `error` and how the user can reach the session themselves.
+Answer as for an ask request: with how the script sent the message (`sent`) and words such as "Asked it to close", which share one line with the page's title, or with `--failed`, its `error` and how the user can reach the session themselves.
 
 ## Ask requests
 

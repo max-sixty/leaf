@@ -1,8 +1,10 @@
 /** Suggestions: margin controls and labels, accepting/rejecting/undoing a change,
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
 import type { Page, Route } from "playwright/test";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import {
   NESTED_PROPOSAL_PAGE,
   PROPOSED_PAGE,
@@ -11,7 +13,6 @@ import {
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   compose,
-  evaluateProbe,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
@@ -34,6 +35,8 @@ import { appendComment, openMarginCard } from "../threads/support.ts";
 import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 interface SugWindow extends Window {
   __lfHeld?: Animation[];
@@ -110,34 +113,33 @@ test(
   },
 );
 
-test(
-  "a reply stays in its card as a version wraps its paragraph in the page's first suggestion",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
-    const served = await serve(leafPage("Plan", plan));
-    const thread = appendComment(served, "How long is it?", {
-      anchor: { element: "plan" },
-    });
-    await openPage(page, served.baseUrl);
-    const card = await openMarginCard(page, thread, "plan");
-    const reply = card.locator(".lf-thread-reply leaf-text");
-    await reply.click();
-    await page.keyboard.type("Two");
+test("a reply stays in its card as a version wraps its paragraph in the page's first suggestion", async ({
+  page,
+  serve,
+}) => {
+  const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
+  const served = await serve(leafPage("Plan", plan));
+  const thread = appendComment(served, "How long is it?", {
+    anchor: { element: "plan" },
+  });
+  await openPage(page, served.baseUrl);
+  const card = await openMarginCard(page, thread, "plan");
+  const reply = card.locator(".lf-thread-reply leaf-text");
+  await reply.click();
+  await page.keyboard.type("Two");
 
-    const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
-    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
-      await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
-      await asked;
-    });
-    await expect(page.locator("#later #plan")).toBeVisible();
-    await told(page);
+  const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
+  await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+    await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+    await asked;
+  });
+  await expect(page.locator("#later #plan")).toBeVisible();
+  await told(page);
 
-    await page.keyboard.type(" days");
-    await expect(reply).toBeFocused();
-    await expect(reply).toHaveJSProperty("value", "Two days");
-  },
-);
+  await page.keyboard.type(" days");
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", "Two days");
+});
 
 test("suggestions sharing a block keep source and keyboard order", async ({
   page,
@@ -218,11 +220,7 @@ test("suggestion controls stay out of the column", async ({ page, serve }) => {
   expect(first!.bottom).toBeLessThanOrEqual(second!.top);
 
   const standsBy = async (widgetId: string) => {
-    const words = await evaluateProbe<PaintedWord[]>(
-      page,
-      "paintedWords",
-      `#${widgetId}`,
-    );
+    const words = await renderedWords.call("paintedWords", page, `#${widgetId}`);
     return rowFor(page, widgetId).evaluate((row, painted) => {
       const change = document.getElementById(
         (row as HTMLElement).dataset["lfMarginFor"]!,
@@ -643,7 +641,7 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await marginBtn(page, "sug-delete", "accept").click();
   await expect(page.locator("#sug-delete")).toBeHidden();
   const undoBtn = page.getByRole("button", {
-    name: "Undo accepting the suggested change: Check the thermostat every Sunday.",
+    name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
   });
   await expect(undoBtn).toBeVisible();
@@ -674,7 +672,7 @@ test("a deletion decided with pins hidden reveals the pin Undo moved to", async 
   await expect(page.locator("#sug-delete")).toBeFocused();
   await sending(page, "the deletion's acceptance", () => page.keyboard.press("1"));
   const undoBtn = page.getByRole("button", {
-    name: "Undo accepting the suggested change: Check the thermostat every Sunday.",
+    name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
   });
   await expect(undoBtn).toBeFocused();

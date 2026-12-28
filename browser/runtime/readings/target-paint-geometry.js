@@ -34,7 +34,18 @@ import { hasArea, intersect } from "../lib/rect.js";
 import { objectIds } from "../base/ids.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { layoutPx } from "../lib/keeps.js";
-import { Effect, Equal, Mount, Schema,           } from "/vendor/effect-ui.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
+import {
+  Atom,
+  AtomRegistry,
+  Component,
+  Effect,
+  Equal,
+  Mount,
+  Schema,
+  Stream,
+
+} from "/vendor/effect-ui.js";
 
 
 
@@ -73,6 +84,12 @@ import { Effect, Equal, Mount, Schema,           } from "/vendor/effect-ui.js";
 
 
 
+/** What `Place` keeps placed: the set's boxes, which `items` measures as each pass
+ *  begins, and the elements whose size moves them. */
+
+
+
+
 
 
 
@@ -87,10 +104,10 @@ import { Effect, Equal, Mount, Schema,           } from "/vendor/effect-ui.js";
 
 // A stand holds paint boxes over their targets in the planes of what carries the
 // targets, through the anchored cut frames every box that follows scrolled content
-// stands in (dom/css-anchors.js). Each box that clips a target (`paintClips`) gets a frame
-// cut to its band, inside the frame of the box holding it; the boxes stand in a carrier
-// in the innermost. The window's cuts, a header stuck over the page's top and, for paint
-// stacked above them, the chrome's views, stand in the window's plane, as a frame
+// stands in (dom/css-anchors.js). Each box that cuts a target's paint (`placement`) gets
+// a frame cut to its band, inside the frame of the box holding it; the boxes stand in a
+// carrier in the innermost. The window's cuts, a header stuck over the page's top and, for
+// paint stacked above them, the chrome's views, stand in the window's plane, as a frame
 // fixed where the window holds it. Each other frame is anchored to the scroller whose
 // band it cuts, and each box to its own target, so it follows that target through
 // layout, a transform or a sticky offset as well: a scroll anywhere around a target
@@ -281,7 +298,8 @@ function readItems(
   const targets = new Set         ();
   const read = items.map((item)            => {
     const { node, held = false, anchor, plane = "page" } = item;
-    const { cut: framed = true } = item;
+    const { cut = true } = item;
+    const framed = cut !== false;
     if (!item.target) {
       const placed = { surface: null, levels: [] };
       return {
@@ -321,6 +339,13 @@ function readItems(
           band: band ?? { left: 0, top: 0, right: 0, bottom: 0 },
           axes: { x: false, y: true },
         })),
+      };
+    else if (cut === "block")
+      placed = {
+        ...placed,
+        levels: placed.levels
+          .filter(({ axes }) => axes.y)
+          .map((level) => ({ ...level, axes: { x: false, y: true } })),
       };
     // Capture each holder's reading, and the anchor carrying its frame, with the
     // level it positions, each read once a pass.
@@ -369,6 +394,8 @@ const visibilityOf = (framed         ) =>
 
 
 
+const PaintAtom = Schema.declare((u)                           => Atom.isAtom(u));
+
 /** A set of paint boxes, each over a target and standing in the frames that cut it
  *  (`placement`), anchored to it where the anchor reaches (`anchoredBy`), the boxes the
  *  same frames cut sharing a stand, so no scroll writes any of them. A view draws the
@@ -384,6 +411,12 @@ const visibilityOf = (framed         ) =>
  *  answers the node the view drew for a key, for a pass that measures a box the view
  *  drew before it places it, as the key chips' passes do.
  *
+ *  `Place`, a Mount on the element the view draws the stands in, keeps the set where the
+ *  atom it is handed (`SetPaint`) says: it places every box in the next rendering pass
+ *  each time the atom publishes, and refreshes the atom as an element it watches changes
+ *  size. So the atom follows through `get` whatever else moves its boxes. A set placed
+ *  by more than that, as the key chips and the aim's label are, calls `place` itself.
+ *
  *  `place(root, items)` takes every box of the set, in paint order, `root` being the
  *  element the view draws the stands in, each `{ node, target, rect }`, named by its key
  *  (`node`): `rect` in client coordinates, a point for a box that keeps its own size, or
@@ -396,7 +429,9 @@ const visibilityOf = (framed         ) =>
  *  anchored, and hides once its target is scrolled out of sight (`position-visibility:
  *  var(--lf-anchor-visible)`, tokens.css); it still passes under the sticky headers
  *  declared over its target (dom/geometry.js, `headerCuts`), as every box following
- *  scrolled content does. A box with no target stands where the window holds it. An
+ *  scrolled content does. `cut: "block"` is for a box standing off its target's side, as a
+ *  margin bar does: the frames cut it above and below alone, so a table that scrolls
+ *  sideways leaves the bar beside it. A box with no target stands where the window holds it. An
  *  item's `style` is the rest of what the pass read for its box, written with where it
  *  stands, as a mark's turn or the corners it rounds. It reads every box's geometry and
  *  anchor before it writes any, and the names those anchors need before it gives any,
@@ -484,7 +519,46 @@ export function paintHomes(name        ) {
     return read.map(({ placed }) => placed);
   }
 
-  return { atom: homes.atom, place, node, Stand };
+  const Place = Mount.make(
+    `${name}.place`,
+    { args: { paint: PaintAtom } },
+    (root             , { paint: first }, changes) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        let followed = first;
+        let paint           = { items: () => [], watches: [] };
+        let frame = 0;
+        const pass = () => {
+          frame = 0;
+          place(root, paint.items());
+        };
+        const sizes = sizeObserver(() => registry.refresh(followed));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            cancelRender(frame);
+            sizes.disconnect();
+            place(root, []);
+          }),
+        );
+        yield* changes.pipe(
+          Stream.switchMap((next) => Atom.toStream((followed = next.paint))),
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              const watched = new Set(paint.watches);
+              const watches = new Set(next.watches);
+              for (const gone of watched.difference(watches)) sizes.unobserve(gone);
+              for (const come of watches.difference(watched)) sizes.observe(come);
+              paint = next;
+              frame ||= nextRender(pass);
+            }),
+          ),
+          Effect.forkScoped,
+        );
+        return Component.noop;
+      }),
+  );
+
+  return { atom: homes.atom, place, node, Stand, Place };
 }
 
 /** The one writer through which host code puts what it measures onto the nodes a view
@@ -570,12 +644,14 @@ export const drawStands =                 (
   });
 
 // Where a paint box stands over `surface`, and what cuts it, for paint stacked
-// `aboveSurfaces` (`data-lf-paint-plane`) or under them: `rect` is the surface's box,
-// and `shown` the part of it no cut hides, null where the cuts hide all of it. `levels`
-// are the frames that cut it, outermost first, each with the box `holder` whose band it
-// is, none for the window's. `clips` is the clip walk's cache, shared by a pass that
-// places many. Paint over what `surface` holds (`held`), as words standing in it, is cut
-// by its own band as well.
+// `aboveSurfaces` (`data-lf-paint-plane`) or under them: `rect` is the surface's box, and
+// `shown` the part of it no cut hides, null where the cuts hide all of it. `levels` are
+// the frames that cut the paint, outermost first, each with the box `holder` whose band it
+// is, none for the window's. A box cuts paint only along an axis it can take the surface
+// out of sight on, so a drawing's second ring stays where the user drew it, off the figure
+// or card its first is on. Any other box's edge is taken off `rect` instead. `clips` is
+// the clip walk's cache, shared by a pass that places many. Paint over what `surface`
+// holds (`held`), as words standing in it, is cut by its own band as well.
 export function placement(
   surface         ,
   aboveSurfaces         ,
@@ -583,15 +659,19 @@ export function placement(
   held          = false,
 ) {
   const { left, top, right, bottom } = shownBox(surface);
-  const rect = { left, top, right, bottom };
+  let rect      = { left, top, right, bottom };
   const cuts = paintClips(surface, rect, clips, aboveSurfaces, held);
   const levels          = [];
-  if (cuts.window)
+  let shown      = rect;
+  if (cuts.window) {
     levels.push({ band: cuts.window, axes: { x: true, y: true }, holder: null });
-  for (const { box: holder, band, axes } of cuts.bands)
-    levels.push({ band, axes, holder });
-  let shown = rect;
-  for (const { band, axes } of levels) shown = intersect(shown, band, axes);
+    shown = intersect(shown, cuts.window);
+  }
+  for (const { box: holder, band, axes, hides } of cuts.bands) {
+    shown = intersect(shown, band, axes);
+    if (hides.x || hides.y) levels.push({ band, axes: hides, holder });
+    else rect = intersect(rect, band, axes);
+  }
   return {
     rect,
     shown: hasArea(shown) ? shown : null,

@@ -48,10 +48,10 @@ import {
   jsonError,
   jsonOk,
   notFound,
-  parseQueryInt,
   readJsonBody,
   requestedViewRevision,
   requireLivePage,
+  parseQueryInt,
   requireViewRevision,
   requireWritable,
 } from "./context";
@@ -193,7 +193,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
         if (revision === null) {
           return yield* httpError(
-            "no active revision in this page; write index.html first",
+            "this page has no live revision yet: its index.html is missing or has an error",
             404,
           );
         }
@@ -348,10 +348,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const rev = yield* requireViewRevision;
-        const rawSeq = ctx.requestUrl.searchParams.getAll("through_seq").at(-1) ?? "";
-        if (!rawSeq) return yield* httpError("view sequence is required", 400);
-        const seq = yield* fromValidation(parseQueryInt(rawSeq, "view sequence", 0));
-        return jsonOk(yield* ctx.source.viewComparison(rev, seq));
+        const raw = ctx.requestUrl.searchParams.get("through_seq");
+        const through = raw
+          ? yield* fromValidation(parseQueryInt(raw, "view sequence", 0))
+          : undefined;
+        return jsonOk(yield* ctx.source.viewComparison(rev, through));
       }).pipe(catchRefused(400)),
     );
 

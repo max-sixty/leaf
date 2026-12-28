@@ -34,6 +34,7 @@ import {
   nudgeDue,
   takesInput,
 } from "../records/activity";
+import { ActivityCounts } from "../records/served-readings";
 import {
   type EventRecord,
   UNNAMED_AGENT,
@@ -80,13 +81,6 @@ const ThreadsCountSchema = Schema.Struct({
   unread: NonNegativeInt,
 });
 
-const ActivityCountsSchema = Schema.Struct({
-  running: Schema.Int,
-  waiting: Schema.Int,
-  stalled: Schema.Int,
-  undelivered: Schema.Int,
-});
-
 const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
 
 const StallReasonSchema = Schema.Literals(["stopped", "quiet", "undelivered"]);
@@ -94,7 +88,7 @@ const WorkKindSchema = Schema.Literals(["working", "terminal"]);
 
 const CompactActivityBaseFields = {
   detail: defaultKey(Schema.String, ""),
-  counts: defaultKey(ActivityCountsSchema, EMPTY_ACTIVITY_COUNTS),
+  counts: defaultKey(ActivityCounts, EMPTY_ACTIVITY_COUNTS),
   ts: defaultKey(Schema.NullOr(Schema.String), null),
   next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
 };
@@ -426,6 +420,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
     | Sessions
     | Harnesses
     | Claims
+    | PageServices
   > = Layer.effect(
     Presence,
     Effect.gen(function* () {
@@ -437,6 +432,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
+      const pageServices = yield* PageServices;
 
       const withFsPath = Effect.provideContext(
         yield* Effect.context<FileSystem.FileSystem | Path.Path | RevisionCache>(),
@@ -771,9 +767,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const results: Array<Readonly<Record<string, unknown>>> = [];
         for (const candidate of candidates) {
           const verified = yield* verifyLiveCandidate(candidate, true);
-          if (verified !== undefined && verified.page !== ownCanonical) {
-            results.push(verified.raw);
-          }
+          if (verified === undefined || verified.page === ownCanonical) continue;
+          if (yield* pageServices.isPreview(verified.page)) continue;
+          results.push(verified.raw);
         }
         results.sort((a, b) => {
           const ta = String(a["title"] ?? "").toLowerCase();

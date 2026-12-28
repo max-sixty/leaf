@@ -14,17 +14,17 @@ import {
   Result,
 } from "effect";
 import type * as parse5 from "parse5";
+import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
   type AuthoringNode,
   GLOBAL_ATTRIBUTES_RE,
-  HEADINGS,
   type HtmlElement,
   type HtmlNode,
   type LfElementRecord,
-  SECTION_TAGS,
   type SourceDocument,
   elementAttrs,
   isHtmlElement,
@@ -44,13 +44,17 @@ import {
   bodyIsData,
   composedElements,
   elementDeclaration,
-  holdsFor,
   isElementName,
   parseRegistryDeclarations,
   retirementSlots,
   stateSpecs,
 } from "../source/registry";
-import { type JsonSchema, jsonValidationErrors, schemaReading } from "../source/schema";
+import {
+  type JsonSchema,
+  type SchemaReading,
+  jsonValidationErrors,
+  schemaReading,
+} from "../source/schema";
 import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
@@ -128,9 +132,7 @@ const documentDeclarationErrors = (document: SourceDocument): Array<CheckFinding
 
 export const pageBoundaryErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
-  const directHeads = document.authoring.headElements
-    .filter((head) => head.direct)
-    .map((head) => head.line);
+  const directHeads = document.authoring.headElements.filter((head) => head.direct);
   if (
     document.authoring.headLines.length !== 1 ||
     document.authoring.headElements.length !== 1 ||
@@ -138,16 +140,14 @@ export const pageBoundaryErrors = (document: SourceDocument): Array<CheckFinding
   ) {
     errors.push(
       makeCheckFinding("head-count", "", {
-        tags: document.authoring.headLines.length,
-        parsed: document.authoring.headElements.length,
-        direct: directHeads.length,
+        lines: document.authoring.headLines,
       }),
     );
   }
   if (document.authoring.bodyLines.length !== 1) {
     errors.push(
       makeCheckFinding("body-count", "", {
-        tags: document.authoring.bodyLines.length,
+        lines: document.authoring.bodyLines,
       }),
     );
   }
@@ -255,7 +255,11 @@ const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
 ]);
 // Naming one of these names most of the page.
 const SECTIONING_TAGS: ReadonlySet<string> = new Set([...SECTION_TAGS, "main", "body"]);
-const NAMING_TAGS: ReadonlySet<string> = new Set([...HEADINGS, "hgroup", "figcaption"]);
+const NAMING_TAGS: ReadonlySet<string> = new Set([
+  ...HEADING_TAGS,
+  "hgroup",
+  "figcaption",
+]);
 const UNDRAWN_TAGS: ReadonlySet<string> = new Set([
   "script",
   "source",
@@ -304,7 +308,7 @@ export const unpointableBlocks = (document: SourceDocument): Array<CheckFinding>
     let lone = !(
       section &&
       opens !== undefined &&
-      (HEADINGS.has(opens.tagName) || opens.tagName === "hgroup") &&
+      (HEADING_TAGS.has(opens.tagName) || opens.tagName === "hgroup") &&
       !idOf(opens)
     );
     let inside = element;
@@ -573,8 +577,26 @@ export const attributeSlotErrors = (
   return errors;
 };
 
-const ADDITIONAL_PROP_RE =
-  /^Property "([\s\S]*)" does not match additional properties schema\.$/;
+const isFlag = (prop: unknown): boolean =>
+  Predicate.isObject(prop) && prop["type"] === "boolean";
+
+const attributeReason = (
+  { keyword, path, reason }: SchemaReading,
+  props: Readonly<Record<string, unknown>>,
+): string => {
+  if (keyword === "additionalProperties" || keyword === "required") {
+    // The validator gives the attribute's name only in its sentence, in quotes.
+    const name = formatQuoted(/"([\s\S]*)"/.exec(reason)![1]!);
+    return keyword === "required"
+      ? `needs the attribute ${name}`
+      : `unknown attribute ${name}`;
+  }
+  if (path.length === 0) return reason;
+  const attr = String(path[0]);
+  return keyword === "type" && isFlag(props[attr])
+    ? `${formatQuoted(attr)} takes no value: write it alone to turn it on, or leave it off`
+    : `${formatQuoted(attr)}: ${reason}`;
+};
 
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
@@ -601,7 +623,6 @@ const widgetErrors = (
     }
     const attributes = entry.attributes as JsonSchema;
     const props = entry.attributes.properties ?? {};
-    const required = [...(entry.attributes.required ?? [])];
     const example = conciseExample(tag, entry, registry);
 
     const instance: Record<string, unknown> = {};
@@ -612,27 +633,18 @@ const widgetErrors = (
       ) {
         continue;
       }
-      const prop = props[name];
-      const isFlag = Predicate.isObject(prop) && prop["type"] === "boolean";
-      instance[name] = value === "" && isFlag ? true : value;
+      instance[name] = value === "" && isFlag(props[name]) ? true : value;
     }
 
     const schemaErrs = jsonValidationErrors(attributes, instance);
     for (const err of schemaErrs) {
       const reading = schemaReading(err);
-      const rawReason = reading.reason;
-      const addProp =
-        err.keyword === "additionalProperties"
-          ? ADDITIONAL_PROP_RE.exec(rawReason)
-          : null;
-      const reason =
-        addProp !== null ? `unknown attribute ${formatQuoted(addProp[1]!)}` : rawReason;
+      const reason = attributeReason(reading, props);
       errors.push(
         makeCheckFinding("attribute-schema", elementAt(rec.tag), {
           line: rec.line,
           ...reading,
           reason,
-          ...(required.length > 0 ? { required } : {}),
           ...(err.keyword === "additionalProperties" && Object.keys(props).length > 0
             ? { allowed: Object.keys(props) }
             : {}),

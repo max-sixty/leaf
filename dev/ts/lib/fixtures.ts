@@ -42,7 +42,7 @@ import {
 } from "../../../server/source/layer.ts";
 import {
   captureCandidateArtifact,
-  listRevisions,
+  latestRevision,
   type RevisionCache,
 } from "../../../server/source/revisions.ts";
 import { MEDIA_DIR, MEDIA_TYPES } from "../../../server/source/urls.ts";
@@ -759,17 +759,11 @@ const admitSeedEvents: SeedAdmitter = (pageDir, events, options) =>
   admitEventBatch(
     pageDir,
     events,
-    { withPageTransaction, listRevisions },
-    {
-      logLabel: options.log,
-      stamped: options.stamped,
-      acknowledge: options.acknowledge,
-    },
+    { withPageTransaction, latestRevision },
+    options,
   ).pipe(
     Effect.mapError((cause) =>
-      cause._tag === "ArmRecordError"
-        ? userError(cause.message, cause)
-        : userError(`admitting ${options.log}: ${errorMessage(cause)}`, cause),
+      userError(`admitting ${options.log}: ${errorMessage(cause)}`, cause),
     ),
   );
 
@@ -889,9 +883,9 @@ export const preparePage = (
 export const recordRunContext = (
   pageDir: string,
   options: {
-    readonly purpose: "user-review" | "author-preview";
+    readonly purpose: "user-review" | "author-preview" | "automated";
     readonly run: string;
-    readonly authoredSource: string;
+    readonly authoredSource?: string;
   },
 ): Effect.Effect<
   void,
@@ -904,6 +898,8 @@ export const recordRunContext = (
       type: "run_context",
       purpose: options.purpose,
       run: safeRealPath(options.run),
-      authored_source: safeRealPath(options.authoredSource),
+      ...(options.authoredSource !== undefined
+        ? { authored_source: safeRealPath(options.authoredSource) }
+        : {}),
     },
   ]).pipe(Effect.asVoid, Effect.mapError(asUserError));

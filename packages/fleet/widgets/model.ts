@@ -38,7 +38,7 @@
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
- * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
+ * (`runtime/state/activity-words.ts`) for a silence ("Claude went quiet", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
  * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
@@ -57,18 +57,18 @@
  * its figure, with a new meaning, after the user answered the page's last question.
  * Unread threads also put a row in the Needs attention band (`urgencyRank`).
  *
- * What the user asks of Fleet's agent, a new session, the end of one, the close of one
- * of its pages or a page from one, stands in the rail as a row of its own from the
- * press until the thread that
- * answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a
- * notice, which is gone before an answer that takes the agent a minute). Requests lead
- * the rail in a band of their own, and one that failed or waits on the user leads Needs
- * attention instead (`requestNeedsUser`), moving by the same rule as a page's row:
- * while the reader is in the sidebar, those in Needs attention are the ones that stood
- * there as they entered, so a request they make then stays where it was drawn. A
- * request about a page or session listed in the rail (`about`) shows where the user
- * pressed for it, and so does its answer (`lf-fleet.ts`), so its row joins once they
- * leave the sidebar rather than push down the list they are working through
+ * What the user asks of Fleet's agent stands in the rail from the press until the thread
+ * that answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over
+ * a notice, which is gone before an answer that takes the agent a minute). A new session
+ * has nowhere else to show, so its request is a row, in a band that leads the rail. The
+ * end of a session, the close of one of its pages or a page from one is about a row
+ * already there (`about`), which says how the request stands, so the list stays where it
+ * is as the user asks, as they leave the sidebar and as the agent answers (the
+ * maintainer's pick, 28 Dec 2026, over a row for every request; a page beneath its
+ * session's row says it after the title, on its one line). A request
+ * that failed or waits on the user leads Needs attention with a row of its own
+ * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
+ * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
 import { counted } from "/runtime/lib/words.js";
 import {
@@ -107,7 +107,7 @@ export type StandingMark =
   | "idle";
 
 /** Where a page stands, in words. `dated` words read with the page's age after them,
- *  as "Last checked in 5m ago". */
+ *  as "Claude went quiet 20m ago". */
 export type Standing = Readonly<{
   mark: StandingMark;
   text: string;
@@ -160,7 +160,8 @@ export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
 export type RailOrder = Readonly<Record<string, RailSlot>>;
 
-export type ParkedMap = Readonly<Record<string, string>>;
+/** The signature each entry was parked at, or null once unparked. */
+export type ParkedMap = Readonly<Record<string, string | null>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 
@@ -316,8 +317,8 @@ export function describeStanding(page: ServedLivePage): Standing {
     return act.reason === "stopped"
       ? { mark: "stalled", text: "Stopped", dated: Boolean(act.ts) }
       : act.ts
-        ? { mark: "stalled", text: "Last checked in", dated: true }
-        : said("stalled", "Haven’t checked in yet");
+        ? { mark: "stalled", text: `${page.agent} went quiet`, dated: true }
+        : said("stalled", `Not heard from ${page.agent} yet`);
   }
   if (act.state === "running") return said("running", act.detail || "Working");
   if (page.questions.length > 0) {
@@ -522,25 +523,6 @@ export function parkedPages(
   );
 }
 
-export function toggleParked(
-  entries: readonly RailEntry[],
-  parked: ParkedMap,
-  target: RailEntry,
-): { readonly parked: ParkedMap; readonly nowParked: boolean } {
-  // A park whose entry is missing from `entries` (offline, restarting) carries forward:
-  // only a live entry whose standing changed has outlived its park.
-  const next: Record<string, string> = { ...parked };
-  for (const entry of entries) {
-    if (Object.hasOwn(next, entry.key) && !isParked(entry, parked)) {
-      delete next[entry.key];
-    }
-  }
-  const nowParked = !Object.hasOwn(next, target.key);
-  if (nowParked) next[target.key] = target.parkSignature;
-  else delete next[target.key];
-  return { parked: next, nowParked };
-}
-
 function pageMatches(page: FleetPage, needle: string): boolean {
   return (
     page.title.toLowerCase().includes(needle) ||
@@ -633,12 +615,20 @@ const compareEntries = (a: RailEntry, b: RailEntry) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
-/** Whether a request's own row stands in the rail: at once, unless it is about a listed
- *  page or session and came after the reader entered the sidebar (`held`). */
-export const requestJoins = (
-  { id, about }: FleetRequest,
+/** Whether a request stands in Needs attention: it needs the user, or did as the reader
+ *  entered the sidebar (`held`). */
+const inAttention = (
+  request: FleetRequest,
   held: Readonly<Record<string, boolean>> | null,
-) => !held || about === null || Object.hasOwn(held, id);
+) => (held ? held[request.id] === true : requestNeedsUser(request));
+
+/** Whether a request has a row of its own: one for a new session does, and one about a
+ *  page or session only where it needs the user. Until then the row it is about says how
+ *  it stands, and that row leaving the list is what the user asked for. */
+export const requestJoins = (
+  request: FleetRequest,
+  held: Readonly<Record<string, boolean>> | null,
+) => request.about === null || inAttention(request, held);
 
 export function buildRailSections(
   entries: readonly RailEntry[],
@@ -671,11 +661,10 @@ export function buildRailSections(
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
   const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
-  const inAttention = (request: FleetRequest) =>
-    options.group === "attention" &&
-    (heldRequests ? heldRequests[request.id] === true : requestNeedsUser(request));
-  const urgent = requests.filter(inAttention);
-  const asked = requests.filter((request) => !inAttention(request));
+  const leads = (request: FleetRequest) =>
+    options.group === "attention" && inAttention(request, heldRequests);
+  const urgent = requests.filter(leads);
+  const asked = requests.filter((request) => !leads(request));
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {

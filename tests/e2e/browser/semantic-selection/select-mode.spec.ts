@@ -125,6 +125,33 @@ test("a one- or two-character code term offers a comment", async ({ page, serve 
   });
 });
 
+test("a group widened to a block in it takes the pointer across its whole box", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Widened group",
+      '<lf-group id="group"><h2>Plan</h2><p id="words">Words.</p>' +
+        '<div data-width="available">Wide</div></lf-group>',
+    ),
+  );
+  await resized(page, 1400, 900);
+  await openPage(page, served.url);
+  const group = (await page.locator("#group").boundingBox())!;
+  const words = (await page.locator("#words").boundingBox())!;
+  expect(group.x).toBeLessThan(words.x - 40);
+
+  await page.keyboard.press("s");
+  await expect(hintsOf(page).first()).toBeVisible();
+  for (const x of [group.x + 10, group.x + group.width - 10]) {
+    await page.mouse.move(700, 5);
+    await expect(page.locator(AIMED)).toHaveCount(0);
+    await page.mouse.move(x, words.y + words.height / 2);
+    await expect(page.locator(AIMED)).toHaveId("group");
+  }
+});
+
 test("Select mode arms the page for the mouse as Alt does", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
@@ -137,9 +164,11 @@ test("Select mode arms the page for the mouse as Alt does", async ({ page, serve
   const link = page.getByRole("link", { name: "Follow this link" });
   await link.hover();
   await expect(page.locator(AIMED)).toHaveCount(0);
-  // Opened under a still mouse, the promise paints without waiting for a move.
+  // A mouse the user left where it was marks nothing, since they may choose by letter.
   await page.keyboard.press("s");
   await expect(hints).not.toHaveCount(0);
+  expect(await page.locator(AIMED).count()).toBe(0);
+  await link.hover({ position: { x: 5, y: 5 } });
   await expect(page.locator(AIMED)).toHaveId("link");
   // A middle press is armed too: it opens no tab and chooses nothing, so the picker stands.
   await link.click({ button: "middle" });
@@ -221,8 +250,8 @@ test("Select mode over a suggestion's Accept comments on the change", async ({
     .locator(".lf-margin-cluster [data-lf-margin-entry-key=accept]")
     .first();
   await accept.scrollIntoViewIfNeeded();
-  await accept.hover();
   await page.keyboard.press("s");
+  await accept.hover();
   await expect(page.locator(AIMED)).not.toHaveCount(0);
   const promised = await markedId(page, AIMED);
   expect(promised, "the picker painted no target over the margin row").toBeTruthy();
@@ -813,11 +842,16 @@ test("scrolling the hints measures no target inside a closed disclosure", async 
   await expect(hintsOf(page)).toHaveCount(3);
 
   const reads = await page.evaluateHandle(() => {
-    const counted = { hidden: 0, all: 0 };
+    // Each hidden read's stack names the caller in the failure message.
+    Error.stackTraceLimit = 40;
+    const counted = { hidden: 0, all: 0, stacks: [] as string[] };
     const read = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () {
       counted.all += 1;
-      if (this.id.startsWith("hidden-")) counted.hidden += 1;
+      if (this.id.startsWith("hidden-")) {
+        counted.hidden += 1;
+        counted.stacks.push(`${this.id}\n${new Error().stack}`);
+      }
       return read.call(this);
     };
     document.scrollingElement!.scrollTo({ top: 600, behavior: "smooth" });
@@ -830,7 +864,7 @@ test("scrolling the hints measures no target inside a closed disclosure", async 
   await rendered(page);
   const counted = await reads.jsonValue();
   expect(counted.all).toBeGreaterThan(0);
-  expect(counted.hidden).toBe(0);
+  expect(counted.hidden, counted.stacks.join("\n----\n")).toBe(0);
 });
 
 test("a partly clipped target keeps its hint in sight", async ({ page, serve }) => {

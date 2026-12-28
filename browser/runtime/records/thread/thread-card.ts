@@ -114,9 +114,8 @@ import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { MessageCommands } from "./messages.js";
-import type { ReplyCommands } from "./replies.js";
-import type { createReadTracking } from "./read.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
+import type { ThreadActs } from "./actions.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
 export type MessageReading = ReturnType<typeof messageReading>;
@@ -465,15 +464,7 @@ export const threadReadingAtom = Atom.family((key: string) =>
 );
 
 export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {
-  reply: ReplyCommands & MessageCommands["reply"];
-  read: Pick<
-    ReturnType<typeof createReadTracking>,
-    | "observeMessage"
-    | "observeFeedback"
-    | "observeSummary"
-    | "firstUnread"
-    | "afterPass"
-  >;
+  reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
   reaction: Omit<MessageCommands["reaction"], "pressed">;
   resolution: Omit<
     Parameters<typeof changeResolution>[0],

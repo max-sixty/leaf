@@ -220,6 +220,9 @@ for (const annotations of ["overlay", "page"] as const) {
     const bar = page.locator(BAR);
     await expect(bar.locator(".lf-response-options")).toBeVisible();
     await expect(bar.locator(".lf-react:visible")).toHaveCount(6);
+    // Digits are the reactions' keys once focus is on them, which the kit's Popover
+    // moves there in the frame after the options draw.
+    await expect(bar.locator(".lf-react-palette")).toBeFocused();
     await sending(page, "the reaction 2 chose", () => page.keyboard.press("2"));
     expect(await lastEvent(served)).toMatchObject({
       kind: "comment",
@@ -428,40 +431,92 @@ test("e with the other responses open moves to their reactions", async ({
   });
 });
 
-test(
-  "the other responses leave the box its keys and close from anywhere in it",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE);
-    await openPage(page, served.url);
-    await selectParagraph(page, "#how-cap");
-    const bar = page.locator(BAR);
-    const field = bar.locator(".lf-response-control");
-    const options = bar.locator(".lf-response-options");
+test("the other responses leave the box its keys and close from anywhere in it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await openPage(page, served.url);
+  await selectParagraph(page, "#how-cap");
+  const bar = page.locator(BAR);
+  const field = bar.locator(".lf-response-control");
+  const options = bar.locator(".lf-response-options");
+  await page.keyboard.press("c");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button(options, "Suggest")).toBeFocused();
+  // On the ⋯ that opened them, as Shift+Tab leaves the user where Tab reaches buttons.
+  await button(bar, "Other responses").focus();
+  await expect(options).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+  await expect(field).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(button(options, "Suggest")).toBeFocused();
+  await field.focus();
+  await expect(options).toBeVisible();
+  await page.keyboard.type("Why cap it?");
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  expect(await lastEvent(served)).toMatchObject({
+    kind: "comment",
+    text: "Why cap it?",
+    anchor: { element: "how-cap" },
+  });
+});
+
+test("an act on the other responses that closes them puts the user in the field", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(PANEL_PAGE)).url);
+  await selectParagraph(page, "#how-cap");
+  await page.keyboard.press("c");
+  const field = page.locator(`${BAR} .lf-response-control`);
+  const options = page.locator(`${BAR} .lf-response-options`);
+  // Named Suggest, or Comment once the draft is a suggestion.
+  const suggest = options.locator(".lf-anchored-comment-box-suggest");
+  let words = "Not on Friday";
+  await page.keyboard.type(words);
+  const open = async () => {
+    await page.keyboard.press("Tab");
+    await expect(suggest).toBeFocused();
+  };
+  const typesOn = async () => {
+    await expect(options).toBeHidden();
+    await page.keyboard.type(" too late");
+    words += " too late";
+    await expect(field).toHaveJSProperty("value", words);
+  };
+  const back = async () => {
+    await page.keyboard.press("Shift+Tab");
+    await expect(suggest).not.toBeFocused();
+    await expect(options).toBeVisible();
+  };
+
+  await test.step("Suggest pressed from the field", async () => {
+    await open();
     await page.keyboard.press("c");
     await expect(field).toBeFocused();
+    await suggest.click();
+    await typesOn();
+  });
+  await test.step("the choice pressed by key, come back to", async () => {
+    await open();
+    await back();
     await page.keyboard.press("Tab");
-    await expect(button(options, "Suggest")).toBeFocused();
-    // On the ⋯ that opened them, as Shift+Tab leaves the user where Tab reaches buttons.
-    await button(bar, "Other responses").focus();
-    await expect(options).toBeVisible();
+    await page.keyboard.press("Enter");
+    await typesOn();
+  });
+  await test.step("Escape, come back to", async () => {
+    await open();
+    await back();
+    await page.keyboard.press("Tab");
+    await expect(suggest).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(options).toBeHidden();
-    await expect(field).toBeFocused();
-
-    await page.keyboard.press("Tab");
-    await expect(button(options, "Suggest")).toBeFocused();
-    await field.focus();
-    await expect(options).toBeVisible();
-    await page.keyboard.type("Why cap it?");
-    await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    expect(await lastEvent(served)).toMatchObject({
-      kind: "comment",
-      text: "Why cap it?",
-      anchor: { element: "how-cap" },
-    });
-  },
-);
+    await typesOn();
+  });
+});
 
 test("Tab walks through the other responses and out of the box", async ({
   page,

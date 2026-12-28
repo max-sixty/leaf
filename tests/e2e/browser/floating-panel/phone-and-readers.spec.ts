@@ -10,15 +10,17 @@ import {
   openPage,
   panelSettled,
   panelTab,
+  panelView,
   rendered,
   resized,
   scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
-import { boxOf, widgetFixture } from "../widgets/helpers.ts";
+import { boxOf } from "../widgets/helpers.ts";
 import {
   agentSaid,
   expectRest,
@@ -503,6 +505,31 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
   });
 });
 
+test("a comment on the page over selected words leaves a folded panel folded", async ({
+  browser,
+  serve,
+}) => {
+  const html = leafPage(
+    "ferry",
+    '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>',
+    { layout: null },
+  );
+  const page = await openPhone(browser, (await serve(html)).url);
+  await selectOnTap(page.locator("#passage"));
+  await expectRest(page, "mark");
+  await page.locator("#passage").tap();
+  await expectRest(page, "row");
+  await (
+    await phoneMenu(page)
+  )
+    .locator('.lf-fp-item[data-lf-row="command:comment.page"]')
+    .tap();
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Say which pier");
+  await page.locator("#title").tap();
+  await expectRest(page, "mark");
+});
+
 test("touch selection unfolds folded panel unless over selected words or holding a draft", async ({
   browser,
   serve,
@@ -596,7 +623,7 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await leafBtn(page).tap();
     await field(page).tap();
     await page.keyboard.type("Ask about the tide");
-    await (await phoneMenu(page)).locator(FOLD_ROW).tap();
+    await press(page, "Escape");
     await expectRest(page, "mark");
 
     const passage = page.locator("#passage");
@@ -726,7 +753,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
 
   await test.step("late PrimaryReader takes open thread and preserves message focus", async () => {
     const served = await serve(LONG_PAGE, {
-      files: readerFiles("lf-whole-reader", "whole-reader.js"),
+      files: readerFiles("lf-whole-reader", "whole-reader"),
     });
     appendComment(served, "Is the window long enough?");
     await floating(page, served.baseUrl);
@@ -763,7 +790,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
   });
 
   await test.step("unfocused whole-thread PrimaryReader over LONG_PAGE holds news beside first message head", async () => {
-    const served = await serveReader(serve, "lf-whole-reader", "whole-reader.js");
+    const served = await serveReader(serve, "lf-whole-reader", "whole-reader");
     const root = appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
@@ -780,7 +807,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     const served = await serveReader(
       serve,
       "lf-whole-reader",
-      "whole-reader.js",
+      "whole-reader",
       PAGE_ANNOTATED,
     );
     const root = appendComment(served, "Should the rollout pause on Fridays?", {
@@ -812,11 +839,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
   });
 
   await test.step("switching PrimaryReader takes whole, split, and reply-only parts", async () => {
-    const served = await serveReader(
-      serve,
-      "lf-switching-reader",
-      "switching-reader.js",
-    );
+    const served = await serveReader(serve, "lf-switching-reader", "switching-reader");
     const root = appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
@@ -861,7 +884,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     const served = await serveReader(
       serve,
       "lf-overlapping-reader",
-      "overlapping-reader.js",
+      "overlapping-reader",
     );
     appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
@@ -897,7 +920,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
       '<main class="layout-column"><input id="elsewhere" style="position:fixed;top:8px;left:8px">',
     );
     const served = await serve(base, {
-      files: readerFiles("lf-quiet-reader", "quiet-reader.js"),
+      files: readerFiles("lf-quiet-reader", "quiet-reader"),
     });
     appendComment(served, "Is the window long enough?");
     await floating(page, served.baseUrl);
@@ -916,4 +939,85 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(viewOf(page, "thread")).toHaveCount(0);
     await expect(page.locator("#elsewhere")).toBeFocused();
   });
+});
+
+test("a phone gives a long draft its room without a press", async ({
+  browser,
+  serve,
+}) => {
+  const page = await floating(
+    await browser.newPage({ viewport: { width: 390, height: 800 } }),
+    (await serve(LONG_PAGE)).url,
+  );
+  await field(page).click();
+  await page.keyboard.insertText(
+    "A line of words long enough to wrap in the panel's field, ".repeat(16),
+  );
+  await settled(page);
+  await expect(page.locator(".lf-fp-expand")).toBeHidden();
+  expect((await boxOf(field(page))).height).toBeGreaterThan(400);
+});
+
+test("a sample shows the thread its host names, and a narrow Full view keeps its panel's controls", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A sample's threads",
+      `<style>#sample { height: 400px; }</style><h1>Containing page</h1>
+<button id="show-thread" type="button" commandfor="sample" command="--show-thread" value="panel:question">Show the thread</button>
+<script id="history" type="application/json">
+[{"id":"question","kind":"comment","author":"user","text":"Can we schedule lunch?"},
+ {"id":"answered","kind":"comment","author":"user","text":"Is the room booked?"},
+ {"id":"settled","kind":"resolve","author":"user","thread":"answered"}]
+</script>
+<lf-sample id="sample" window>
+  <template id="sample-page" data-sample data-sample-events="history">
+    <h1>Schedule</h1><p>Lunch is the remaining question.</p>
+  </template>
+</lf-sample>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await expect(page.locator("#sample")).toHaveAttribute("data-lf-load-state", "ready");
+  const child = page.frameLocator("#sample iframe");
+  const [threads, reader, close] = [
+    child.locator(panelView("threads")),
+    child.locator(panelView("thread")),
+    child.getByRole("button", { name: "Close", exact: true }),
+  ];
+  await page.locator("#show-thread").click();
+  await expect(reader.locator(".lf-msg")).toContainText("Can we schedule lunch?");
+
+  await resized(page, 390, 844);
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await child.getByRole("button", { name: "Back to Threads" }).click();
+  await expect(threads).toBeVisible();
+  const [bounds, button] = [
+    await boxOf(child.locator(".lf-fp-controls")),
+    await boxOf(close),
+  ];
+  expect(button.x).toBeGreaterThanOrEqual(bounds.x);
+  expect(button.x + button.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+
+  await threads.locator(".lf-fp-settled").click();
+  const rows = child.locator(".lf-fp-thread");
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: "Is the room booked?" }).click();
+  await expect(reader.locator(".lf-msg")).toContainText("Is the room booked?");
+  await expect(
+    child.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
+  await child.getByRole("button", { name: "Back to Threads" }).click();
+  await child
+    .getByRole("button", { name: "Find a thread or message", exact: true })
+    .click();
+  await child.getByRole("combobox", { name: "Search threads" }).fill("booked");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Is the room booked?");
+  await child.getByRole("button", { name: "Close search", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await close.click();
+  await expect(threads).toHaveCount(0);
 });

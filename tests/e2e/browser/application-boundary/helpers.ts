@@ -8,7 +8,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { holdMatching, roundTrip } from "../../harness/waits.ts";
-import { widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 
 export const boundary = inPage<typeof Boundary>(
@@ -43,17 +43,19 @@ export const workspacePage = (body: string): string =>
   });
 
 /** Serve the shipped package reader over a question and an answered thread. `editModule`
- *  changes its module's source. */
+ *  changes its module's source, and `reader: false` leaves the threads to Leaf's own
+ *  readers. */
 export function packageWorkspace(
   serve: ServeFixture,
   options: {
     readonly beforeReader?: string;
+    readonly reader?: boolean;
     readonly editModule?: (module: string) => string;
   } = {},
 ): Promise<ServedPage> {
   return serve(
     workspacePage(
-      `<p id="notes">Announcement notes</p>${options.beforeReader ?? ""}<lf-conversation-workspace id="workspace"></lf-conversation-workspace>`,
+      `<p id="notes">Announcement notes</p>${options.beforeReader ?? ""}${options.reader === false ? "" : '<lf-conversation-workspace id="workspace"></lf-conversation-workspace>'}`,
     ),
     {
       files: galleryWidget("lf-conversation-workspace", options.editModule),

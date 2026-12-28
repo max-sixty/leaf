@@ -73,7 +73,7 @@
    update, which may land after the check), what vendored bundles schedule for
    themselves, and a layout change no counted callback or observer takes part in. A
    reader outside the page that caused such a change lets one rendering update pass
-   before it asks (`rendered` in server/render/probes.ts).
+   before it asks (`rendered` in server/render/readiness.ts).
 
    A document nobody can see gets no rendering updates: a hidden page, and a child page
    whose frame is not on screen — scrolled away, or in an inactive tab's panel or a
@@ -92,6 +92,7 @@ import {
 } from "../lib/frame-pass.js";
 import { enqueueWork, runWork } from "../lib/queued-work.js";
 import { frameVisibility, onFrameVisibility } from "./frame-visibility.js";
+import { createStateAtom } from "./state-atom.js";
 
 import type { Work } from "../lib/queued-work.js";
 type ScriptWork = Work<[], unknown>;
@@ -105,7 +106,10 @@ type PreparationObserver = (
 let heard = false;
 let quiet = false;
 let checking = false;
-let preparations = 0;
+
+const preparing = createStateAtom(false);
+/** Whether a finite preparation is pending (`holdRendering`). */
+export const preparingAtom = preparing.atom;
 
 const preparationObservers: Set<PreparationObserver> = new Set();
 
@@ -117,9 +121,9 @@ export function observePreparations(observer: PreparationObserver) {
 
 /** Keep finite preparation pending until it commits or its owner retires. */
 export function holdRendering() {
-  preparations++;
   const serial = ++begun;
   pending.add(serial);
+  preparing.set(true);
   unsettle();
   const identity = Object.freeze({});
   const observers = [...preparationObservers];
@@ -128,8 +132,8 @@ export function holdRendering() {
   return (phase: Exclude<PreparationPhase, "begin"> = "settle") => {
     if (released) return;
     released = true;
-    preparations--;
     pending.delete(serial);
+    preparing.set(pending.size > 0);
     // Its commit owes a whole quiet update, even where a check is already waiting on
     // an update that ran before the release.
     if (updateChecking) heard = true;
@@ -190,7 +194,7 @@ export const renderingState = () => {
   const visible = rendered();
   return {
     updatesSettled: quiet || !visible,
-    preparationsSettled: preparations === 0 || !visible,
+    preparationsSettled: !pending.size || !visible,
   };
 };
 

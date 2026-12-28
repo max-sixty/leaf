@@ -168,14 +168,14 @@ end, for a log or live stream. Set its height with `max-block-size` or `--lf-bou
 comments on.
 
 `data-width` widens a block on a column page, overriding its widget default; put it on
-the block itself (`table`, playground). Leaf widens the block through its own width and
+the block itself (`table`, `lf-options`). Leaf widens the block through its own width and
 inline margins, so set neither in page CSS (even `inline-size: 100%` holds it to the
 column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
   `--lf-wide` (good for 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
-  boards, large drawings, or playgrounds).
+  boards, large drawings, or playgrounds with `controls`).
 
 Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<details>`
 around an `available`-width child, because `data-width="wide"` on the wrapper stops
@@ -184,9 +184,7 @@ breakout pass-through and caps the child at `wide`.
 Without a `data-width`, a `table` in the column or a flow widens to what its columns
 need, and a `pre` or `lf-code` to its longest line, up to `wide`, so none needs
 `data-width="wide"`. `data-width="available"` lets a table keep the prose's start edge
-and widen toward the end edge past `wide`, up to the full available margin. Breakout
-follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
-scrolling.
+and widen toward the end edge past `wide`, up to the full available margin.
 
 ## The rail and the margin
 

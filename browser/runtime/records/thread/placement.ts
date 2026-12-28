@@ -422,7 +422,7 @@ export function headingAfter(heading: Element) {
 // heading over it, else the nearest element holding it that the authoring contract
 // names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions'
 // bands and a link's preview read it as the header says, and a question's arrival
-// (records/questions/view.js, `arrivalRegion`) lands on it.
+// (features/question-view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
 // heading the reading met before the node that heads that container (readings/passages.js,

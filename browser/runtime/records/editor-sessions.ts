@@ -49,9 +49,11 @@
 import {
   Atom,
   AtomRegistry,
+  Cause,
   Context,
   Effect,
   Equal,
+  Exit,
   FiberMap,
   FiberSet,
   Layer,
@@ -66,13 +68,13 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { focusDestination, onCurrentLocation } from "../dom/focus.js";
-import { drawn } from "../dom/focus-targets.js";
-import { onPressAway } from "../dom/press.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { drawn, typesText } from "../dom/focus-targets.js";
+import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
 import { nextRender } from "../lib/frame-pass.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross, nativeLayerHolding } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -173,6 +175,28 @@ export const sessionAt = (node: Node | null | undefined) =>
 const NONE_ENGAGED: ReadonlySet<string> = new Set<string>();
 const engagements = Atom.make<ReadonlySet<string>>(NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom: Atom.Atom<ReadonlySet<string>> = engagements;
+/** Whether a user standing at `node` is writing there, with or without words yet. They
+ *  are in a box of Leaf's until a send accepted or a discard ends their writing there,
+ *  though the caret stays, so the version that answers what they sent shows at once; and
+ *  they are again once it holds a draft, as an Undo gives them their words back. They
+ *  are in any other field while they stand in it. */
+export const writingAt = (get: AtomRead, node: Element | null) => {
+  const session = sessionAt(node);
+  return session === null
+    ? typesText(node)
+    : get(engagedAtom).has(session) || activeDraft(get, session) !== null;
+};
+/** What the user has in hand, which has to stand where it is until they let go:
+ *  `"press"` while they press or hold something in a widget; else the node with focus
+ *  where it is in an open list, menu or dialog, or in a box they are writing in, its
+ *  Send, Save and Discard included; else null. A control that only holds focus, as the
+ *  one a press or a closed list leaves them on, is not in hand, nor is one the pointer
+ *  rests on. */
+export const inHandAtom = Atom.make((get) => {
+  if (pressHeld(get) || dragHeld(get)) return "press";
+  const at = focused(get);
+  return writingAt(get, at) || nativeLayerHolding(at) ? at : null;
+});
 
 type Dictation = {
   recognizer: ReturnType<typeof createDictation> | null;
@@ -596,21 +620,25 @@ export class EditorSessions extends Context.Service<
                   publish(session);
                 }),
               );
-              const uploaded = Effect.promise(() =>
-                Promise.allSettled(images.map((image) => uploadMedia(image))),
+              const uploaded = Effect.forEach(
+                images,
+                (image) => Effect.exit(uploadMedia(image)),
+                { concurrency: "unbounded" },
               );
               const [outcomes] = yield* Effect.all([uploaded, show], {
                 concurrency: "unbounded",
               });
               const paths = outcomes.flatMap((outcome) =>
-                outcome.status === "fulfilled" ? [outcome.value] : [],
+                Exit.isSuccess(outcome) ? [outcome.value] : [],
               );
               const refusals = outcomes.flatMap((outcome, index) => {
-                if (outcome.status === "fulfilled") return [];
+                if (Exit.isSuccess(outcome)) return [];
                 const image = images[index];
                 const name =
                   images.length > 1 && image instanceof File ? image.name : "Image";
-                return [`${name} not added — ${describeFailure(outcome.reason)}`];
+                return [
+                  `${name} not added — ${describeFailure(Cause.squash(outcome.cause))}`,
+                ];
               });
               yield* decoded(paths.map(scopedMediaUrl));
               const held = drafted(session);

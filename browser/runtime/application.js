@@ -5,53 +5,46 @@
    and the annotation overlay it loaded, if any, and mounts the document's root with the
    Layer, which holds what each owner hears, such as the document's events and the keys
    it offers, in the root's scope. The page then starts over what the root drew
-   (page-startup.js). Other modules reach an owner by its service: host/app-services.js's,
+   (page-startup.js). Other modules reach an owner by its service: records/app-services.js's,
    the page's thread acts (records/thread/actions.js, `ThreadActions`), the margin
    (annotations/overlay.js, `Margin`), and what boot and startup ask (page-startup.js,
    `Application`).
 
-   Each owner is made after what it uses. Anchor travel, version travel and the page's
-   state are services the rest are made from. The comment box, its modes and page geometry
-   are modules that import what they read, and take part only through their Layers. Work
-   an owner does on what a view draws binds where the view mounts, as the floating panel
-   binds to its box (panel/panel.js, `PanelHost`). The readers and the surfaces over the
-   page supply themselves to the thread opening and to travel as they stand
-   (records/thread/destination.js; features/anchor-travel.js).
+   An owner is a Layer, or an Effect one runs, that asks for the services it uses, and
+   this module only composes them. It makes the page's thread acts and the margin
+   itself, since each joins modules that no lower one may. The comment box, its modes
+   and page geometry are modules that import what they read, and take part only through
+   their Layers. Work an owner does on what a view draws binds where the view mounts, as
+   the floating panel binds to its box (panel/panel.js, `PanelHost`). The readers and
+   the surfaces over the page supply themselves to the thread opening and to travel as
+   they stand (records/thread/destination.js; features/anchor-travel.js).
 
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
-import { Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
-import { readAtom,               } from "./base/state-atom.js";
+import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
+
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
-import { offlineInteractive, runtimeAtoms } from "./state/context.js";
+import { offlineInteractive } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
-import { Notifications } from "./transport/notifications.js";
-import { isTask, questionScope } from "./state/work/source.js";
-import { answeredInWords } from "./records/questions/model.js";
+import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
-import {
-  createQuestionArrival,
-  createQuestionView,
-  stampQuestionHere,
-} from "./records/questions/view.js";
+import { bulkAnswers, stampQuestionHere } from "./features/question-view.js";
 import { Traffic } from "./transport/traffic.js";
 import {
-  createCommandDispatch,
-  createCommandLedger,
-  createSender,
-} from "./records/pending/dispatch.js";
-import { CommandDispatch, PageNavigation } from "./host/app-services.js";
+  ThreadDestinations,
+  AnchorTravel,
+  Undo,
+  WritingResume,
+} from "./records/app-services.js";
 import { syncScheduler } from "./base/effect-runtime.js";
-import { Delivery } from "./host/delivery.js";
+import { Delivery, sendingLayer } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
+import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
-import { createWritingResume } from "./records/draft-resume.js";
-import { projectionStamp } from "./records/projection/presentation.js";
-import { createUndo } from "./records/undo.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
 import { createDataProjection } from "./records/projection/data.js";
@@ -61,28 +54,25 @@ import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
-  createThreadDestinations,
   drawn,
   record,
   release,
   supplyCard,
+  threadDestinationsLayer,
 } from "./records/thread/destination.js";
 import {
-  createThreadActions,
   ThreadActions,
 
 
 
+  makeThreadActs,
 } from "./records/thread/actions.js";
-import { createReadTracking } from "./records/thread/read.js";
-import { showHeld } from "./records/thread/held-news.js";
 import { readerAt } from "./records/thread/primary-reader.js";
 import {
   composeThread as composeThreadAt,
   declareOutletSide,
 } from "./records/thread/surfaces.js";
-import { landInThread, landSent } from "./records/thread/landing.js";
-import { ThreadsHere, threadKeysLayer } from "./records/thread/thread-keys.js";
+import { threadKeysLayer } from "./records/thread/thread-keys.js";
 import {
   nodeInRegion,
   pendingPlacement,
@@ -91,18 +81,10 @@ import {
   threadsInSection,
 
 } from "./records/thread/placement.js";
-import { createWorkListActions } from "./state/work-list-api.js";
-import { isThreadEvent } from "./state/pending/model.js";
+import { annotationInventory, makeItemActs } from "./features/annotation-inventory.js";
 import {
-  annotationInventory,
-  createItemActs,
-} from "./features/annotation-inventory.js";
-import { contributionEntries } from "./features/contributions.js";
-import {
-  AnchorTravel,
   anchorTravelLayer,
-  focusForNavigation,
-  supplyClearance,
+  returnToThreadCommand,
   supplyFocus,
 } from "./features/anchor-travel.js";
 import { RevisionHost, Versions,                      } from "./features/version.js";
@@ -111,11 +93,13 @@ import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
   boxDraftOnPage,
+  boxField,
+  boxOnWidget,
   CommentBox,
   commentSeatAtom,
 } from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
-import { restoreSelectionLayer } from "./annotations/composing/capture.js";
+import { restoreSelectionCommand } from "./annotations/composing/capture.js";
 import {
   commentBox,
   commentLayer,
@@ -155,30 +139,35 @@ import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { panelShows } from "./panel/panel-state.js";
 import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
-import { createQuestionWalk } from "./panel/question-walk.js";
+import { pageNavigationLayer } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
-import { createThreadWalk } from "./panel/thread-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
-import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
+import {
+  commandReferenceRow,
+  openReferenceCommand,
+} from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { elementNamed } from "./readings/anchor-resolution.js";
-import { drawingOf, drawnWidget } from "./readings/references.js";
-import { elementById } from "./readings/passages.js";
+import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
-import { declareReading } from "./dom/focus-layers.js";
-import { landingPlace } from "./readings/reading-place.js";
-import { PageModes } from "./dom/page-modes.js";
+import { panelNodes } from "./panel/panel-nodes.js";
+import { TEXT_FIELD } from "./dom/control-selectors.js";
+import { onCurrentLocation } from "./dom/focus.js";
+import { takesWords } from "./dom/focus-targets.js";
+import { PageModes, pageModesStand, pageModeStands } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
 import { sourceHolds } from "./state/page-source.js";
-import { ServerClient } from "./transport/server-client.js";
 import { Application } from "./page-startup.js";
 
 import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
 
+import { commandDispatchLayer } from "./records/pending/dispatch.js";
+import { undoLayer } from "./records/undo.js";
+import { writingResumeLayer } from "./records/draft-resume.js";
+import { showTask } from "./panel/work-lists.js";
 
 
 
@@ -273,6 +262,27 @@ function readThreadsWithComposing(get          , region               ) {
   })                               ;
 }
 
+// Going to write ends the modes (dom/page-modes.js).
+const writingEndsModes = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const modes = yield* PageModes;
+    const get           = (atom) => registry.get(atom);
+    yield* registered(() =>
+      onCurrentLocation((at) => {
+        if (
+          pageModesStand(get) &&
+          takesWords(at) &&
+          (at.matches(TEXT_FIELD) || !leafOwn(at)) &&
+          at !== get(boxField) &&
+          (!pageModeStands(get, "changes") || panelNodes(get)?.editorSeat.contains(at))
+        )
+          modes.leaveAll();
+      }),
+    );
+  }),
+);
+
 const trafficWatchLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const traffic = yield* Traffic;
@@ -282,8 +292,6 @@ const trafficWatchLayer = Layer.effectDiscard(
     yield* Effect.addFinalizer(() => Effect.sync(stop));
   }),
 );
-// The gestures this tab has sent that the log hasn't answered, read through `get`.
-const pendingEntries = (get          ) => get(runtimeAtoms.unresolved);
 // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
 // until the page has drawn the answer, so no place of the thread takes the gesture's
 // own logged words for news to hold back (records/thread/held-news.js). Every surface
@@ -301,62 +309,17 @@ export function applicationLayer({
   initialDocument,
   annotationRenderer,
 }                    ) {
-  const ledger = createCommandLedger();
-  const threadDestinations = createThreadDestinations({
-    threadIdsAt: annotationInventory.threadIdsAt,
-  });
-  // The controls that act for a widget where a surface shows them now: each action
-  // its contributions offer, as the margin's Accept and Reject for a suggestion.
-  const sourceControls = (source         ) =>
-    [...contributionEntries()].flatMap((offered) =>
-      offered.source() === source
-        ? offered.reading.entries.flatMap((entry) =>
-            entry.behavior === "status"
-              ? []
-              : (offered.registration.control(entry.key, null, true) ?? []),
-          )
-        : [],
-    );
-  const questionArrival = createQuestionArrival({ focusForNavigation, sourceControls });
-
   const versionsLayer = Versions.layer(initialDocument).pipe(
-    Layer.provide(
-      Layer.succeed(RevisionHost, {
-        midComposition,
-        refreshLayout,
-        captureQuestionCurrentLocation: questionArrival.captureCurrentLocation,
-        restoreQuestionCurrentLocation: questionArrival.restoreCurrentLocation,
-      }),
-    ),
+    Layer.provide(Layer.succeed(RevisionHost, { midComposition, refreshLayout })),
   );
-  const deliveryLayer = Layer.unwrap(
-    Effect.gen(function* () {
-      const { receiveState, runSerialized } = yield* StateApplication;
-      const { reportCarried } = yield* ServerClient;
-      return Delivery.layer({
-        ledger,
-        applyAcceptedState: receiveState,
-        settleRejected: async (entry, state, cover) => {
-          if (state)
-            await receiveState(state).catch((error) =>
-              reportCarried(error, "state in refused event response"),
-            );
-          return runSerialized(async () => {
-            const dependents = ledger.refuse(entry, cover);
-            drawnAnswers([
-              entry.event.attempt,
-              ...dependents.map(({ attempt }) => attempt),
-            ]);
-            return dependents;
-          });
-        },
-      });
-    }),
-  );
-  const stateLayer = Layer.mergeAll(StateFeed.layer({}), deliveryLayer).pipe(
+  const stateLayer = Layer.mergeAll(
+    StateFeed.layer,
+    Delivery.layer({ accountRefused: drawnAnswers }),
+  ).pipe(
     Layer.provideMerge(
       StateApplication.layer({
-        accountPending: (events) => drawnAnswers(ledger.present(events)),
+        accountPending: (events) =>
+          drawnAnswers(events.flatMap(({ attempt }) => attempt ?? [])),
       }),
     ),
     Layer.provideMerge(versionsLayer),
@@ -364,19 +327,16 @@ export function applicationLayer({
 
   const owners = Layer.unwrap(
     Effect.gen(function* () {
-      const travel = yield* AnchorTravel;
+      const { moveThread, openPageThread } = yield* AnchorTravel;
+      const threadDestinations = yield* ThreadDestinations;
+      const writingResume = yield* WritingResume;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const get           = (atom) => registry.get(atom);
       const delivery = yield* Delivery;
-      const { receiveState } = yield* StateApplication;
-      const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
       const comment = yield* CommentBox;
-      const serverClient = yield* ServerClient;
       const modes = yield* PageModes;
-      const { arrive, moveThread, openPageThread, showElement } = travel;
 
-      // Where a landing in the document goes, which is version continuity's reading of
-      // what is on screen.
-      declareReading(landingPlace);
       declareContainerScope((get, container) => {
         const held = readWork(get, container).all;
         return held.length === 1 ? questionScope(held[0] .id) : null;
@@ -388,41 +348,9 @@ export function applicationLayer({
           window.addEventListener(aim, shutUnanswered);
       }
 
-      const writingResume = createWritingResume({
-        modes,
-        arriveEditor: travel.arriveEditor,
-      });
-      const threadWalk = createThreadWalk({
-        openPageThread,
-        threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
-        showDraft: writingResume.showDraft,
-      });
-      const questions = createQuestionView({
-        arrivalFocus: questionArrival.arrivalFocus,
-        arrive,
-        openPageThread,
-        sourceControls,
-      });
-      const questionWalk = yield* createQuestionWalk({
-        notifications,
-        arriveAtRecord: questions.arriveAtRecord,
-        openPageThread,
-        arrive,
-      });
-      const workListActions = createWorkListActions({
-        arrive: questionWalk.arriveAtItem,
-      });
-      // A press on an item of the inventory, in the margin or the Page Map, runs the act
-      // it carries through the owners that do it.
-      const actOn = createItemActs({
-        modes,
-        openThread: openPageThread,
-        goToQuestion: questionWalk.goToQuestion,
-        resumeDraft: writingResume.resumeDraft,
-      });
       const overlay = annotationRenderer?.createMarginProjection({
         inventory: annotationInventory,
-        act: actOn,
+        act: yield* makeItemActs,
         openPageThread,
         openPageMap: pageMap.open,
         pageMapDialogContains: pageMap.contains,
@@ -433,174 +361,61 @@ export function applicationLayer({
       });
       const margin = overlay?.margin ?? (yield* Margin);
 
-      const { send, post } = createSender({
-        ledger,
-        afterEnqueue: (entry) => {
-          // Enqueue has already published, and each owner that draws what it published
-          // reports a failed draw of its own. The entry's answer describes the server's
-          // durable decision, so a local announcement failure is reported here rather
-          // than turning an accepted gesture into an apparent refusal, and it cannot strand
-          // the gesture before transport or leave later sends behind an unanswered entry.
-          try {
-            // A reaction announces its own emoji and place as it is sent
-            // (records/thread/actions.js).
-            if (isThreadEvent(entry.event) && !entry.event.emoji)
-              notifications.announce("Message added");
-            if (entry.event.kind === "edit") notifications.announce("Message edited");
-          } catch (error) {
-            serverClient.reportPageError(error, "optimistic presentation");
-          } finally {
-            delivery.drain(entry);
-          }
+      const acts = yield* makeThreadActs;
+      const threadActions = ThreadActions.of({
+        readThreads: readThreadsWithComposing,
+        composeThread: (caller, datum) =>
+          composeThreadAt(caller, datum, comment.commentOn),
+        pressMark: (widget) => {
+          if (margin.pressMark(widget)) return true;
+          if (!boxOnWidget(get, widget)) return false;
+          comment.putAway();
+          return true;
         },
-      });
-      const undo = createUndo({
-        post,
-        openThread: openPageThread,
-        showElement,
-        resumeDraft: writingResume.resumeDraft,
-      });
-      const commandDispatch = createCommandDispatch({
-        send,
-        // A widget's gesture is announced by the name the widget gave it, the name its
-        // undo is announced by too. The live region alone says it: the pick is drawn
-        // where the user made it.
-        sent: (entry, wrote) => {
-          if (wrote) undo.retainGesture(entry.event.attempt, { wrote });
-          const says = entry.event.kind === "action" && entry.event.says;
-          if (!says) return;
-          void entry.answer.then((admitted) => {
-            if (admitted) notifications.announce(says);
+        registerThreadPresentation: (owner, open) =>
+          attachPrimary({ owner, open, reader: readerAt(owner) }),
+        // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
+        // user on the thread it starts as a send from Leaf's own comment box does
+        // (annotations/composing/box.js), with the page left where it stands, and
+        // only while the user hasn't moved on.
+        startThread: (command               ) => {
+          const intent = retainUserIntent();
+          const started = acts.create({
+            ...command,
+            ...(command.anchor && { anchor: comment.shown(command.anchor) }),
           });
+          if (started)
+            void acts.open(started.key, {
+              part: "thread",
+              travel: false,
+              intent,
+            });
+          return started;
         },
-        withdraw: undo.withdraw,
-      });
-
-      const read = createReadTracking({
-        modes,
-        // The one bookkeeping door (delivery.js): the page draws the versions read as it
-        // sends them, and they stand read or unread again by whatever the answer says.
-        markRead: async (messages                  ) => {
-          applicationState.markRead(messages);
-          try {
-            return await delivery.deliverBookkeeping(
-              { kind: "read", messages },
-              receiveState,
-            );
-          } finally {
-            applicationState.settleMarkRead(messages);
-          }
+        threadActions: acts,
+        commands: {
+          reply: { actions: acts },
+          reaction: { actions: acts },
+          resolution: {
+            actions: acts,
+            undo: yield* Undo,
+            scope: yield* Effect.scope,
+          },
+          showTask,
         },
-        openThread: openPageThread,
       });
-      const threadActions = createThreadActions({
-        post,
-        withdraw: undo.withdraw,
-        open: openPageThread,
-      });
-      const messageCommands = {
-        reply: { actions: threadActions, landSent, landInThread },
-        resolution: {
-          pendingEntries,
-          actions: threadActions,
-          undo,
-          scope: yield* Effect.scope,
-        },
-        reaction: { actions: threadActions },
-        read,
-        openThread: openPageThread,
-      };
       // The outlet the open box stands in, by the id its element wears.
       declareOutletSide((get) => get(commentSeatAtom)?.outlet ?? null);
-      const floatingPanel = createPanel({
-        comment,
-        modes,
-        read,
-        threadActions,
-        workListActions,
-        withdraw: undo.withdraw,
-        threadOpening: threadDestinations,
-        showElement,
-        moveThread,
-        supplyClearance,
-        resumeDraft: writingResume.resumeDraft,
-        messageCommands,
-      });
-
-      // Where the user is among the threads, as the comment box's `c` and a drawn
-      // thread's keys read it (records/thread/thread-keys.js, `ThreadsHere`): the
-      // opening's readings of the thread the user is at.
-      const threadsHere = {
-        threadHere: threadDestinations.threadHere,
-        threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
-      };
+      const floatingPanel = yield* createPanel.pipe(
+        Effect.provideService(ThreadActions, threadActions),
+      );
 
       // The owners the Layers below reach.
       const services = Layer.mergeAll(
-        Layer.succeed(Application, {
-          floatingPanel,
-          questionArrival,
-          writingResume,
-          threadDestinations,
-        }),
+        Layer.succeed(Application, { floatingPanel }),
         Layer.succeed(Margin, margin),
-        Layer.succeed(ThreadActions, {
-          readThreads: readThreadsWithComposing,
-          composeThread: (caller, datum) =>
-            composeThreadAt(caller, datum, comment.commentOn),
-          pressMark: margin.pressMark,
-          registerThreadPresentation: (owner, open) =>
-            attachPrimary({ owner, open, reader: readerAt(owner) }),
-          // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
-          // user on the thread it starts as a send from Leaf's own comment box does
-          // (annotations/composing/box.js), with the page left where it stands, and
-          // only while the user hasn't moved on.
-          startThread: (command               ) => {
-            const intent = retainUserIntent();
-            const started = threadActions.create({
-              ...command,
-              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
-            });
-            if (started)
-              void threadActions.open(started.key, {
-                part: "thread",
-                travel: false,
-                intent,
-              });
-            return started;
-          },
-          threadActions,
-          commands: { ...messageCommands, showTask: floatingPanel.showTask },
-        }),
-        Layer.succeed(ThreadsHere, threadsHere),
+        Layer.succeed(ThreadActions, threadActions),
         Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
-        // What a widget asks of travel and the walks (host/leaf-services.js).
-        Layer.succeed(PageNavigation, {
-          navigateToDatum: travel.navigateToDatum,
-          restoreSelection: travel.restoreSelection,
-          // Goes to a question or task by its id, which is also its row's on a work list:
-          // a task at its row's arrival, a question asked in words at its message, and
-          // any other where the walk would, from the widget that asks (`caller`).
-          openWork: (id, caller) => {
-            const item = readWork(readAtom).byId.get(id);
-            if (!item) return Promise.resolve(false);
-            if (isTask(item)) return workListActions.open(id);
-            if (item.thread !== null && answeredInWords(item)) {
-              showHeld(item.thread);
-              return openPageThread(item.message, {
-                part: "message",
-                focus: "visible",
-              });
-            }
-            return questionWalk.goToQuestion(item, drawnWidget(caller));
-          },
-          nextQuestion: (within, caller) => {
-            const drawing = drawingOf(caller.scope);
-            const region = drawing && elementNamed(readAtom, within, drawing);
-            return region ? questionWalk.nextWithin(region) : Promise.resolve(false);
-          },
-        }),
-        Layer.succeed(CommandDispatch, commandDispatch),
         Draw.layer,
         Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
           Layer.provideMerge(SelectMode.layer),
@@ -608,20 +423,16 @@ export function applicationLayer({
         ),
       );
       const heard = Layer.mergeAll(
-        // What the owners hear on every page, the keys they offer among it, in the order
-        // the reference lists them.
-        projectionStamp,
+        // What the owners hear on every page.
         sampleStepsLayer,
-        undo.layer,
-        read.layer,
         overlay?.layer ?? Layer.empty,
-        threadDestinations.layer,
-        restoreSelectionLayer,
+        restoreSelectionCommand,
+        returnToThreadCommand,
+        openReferenceCommand,
         commentLayer,
         threadKeysLayer,
         BoxAct.layer,
         reactionsLayer,
-        writingResume.layer,
         trafficWatchLayer,
         revealOnShrink,
         createDataProjection({ placeAgain, refuse: refuseData }),
@@ -631,7 +442,7 @@ export function applicationLayer({
               touchControlsLayer,
               stampQuestionHere,
               // The page's blanket answers, one row of its controls per outcome.
-              questions.bulkAnswers,
+              bulkAnswers,
               walkPublication,
               // What shows where `c` goes.
               showWhereCommentGoes,
@@ -654,14 +465,14 @@ export function applicationLayer({
         // Nothing draws it ahead of the answer.
         sinceSeenLayer({
           markSeen: (revision) =>
-            delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
+            delivery.deliverBookkeeping({ kind: "seen", revision }),
           versionsShown: (get) => panelShows("versions", get),
           sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
         }),
         openThreadLayer,
-        pressMapItemLayer(actOn),
+        pressMapItemLayer,
         visualActionsLayer(comment.commentOn),
-        walkKeysLayer(threadWalk, questionWalk.walk),
+        walkKeysLayer,
         pickerLayer,
         searchMarksLayer,
         // The surfaces that give way to page modes, each by its own close.
@@ -677,6 +488,7 @@ export function applicationLayer({
             }),
           ),
         ),
+        writingEndsModes,
         // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,
@@ -691,15 +503,14 @@ export function applicationLayer({
               selectionLayer,
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
-              read.watching,
               pageMapRow,
-              commandReferenceDoors,
+              commandReferenceRow,
             ]),
       ).pipe(
         Layer.provideMerge(
           GoToSequence.layer({
             heldByMode: floatingPanel.heldByMode,
-            commentBox: (get) => commentBox(get, threadsHere),
+            commentBox: (get) => commentBox(get, threadDestinations),
           }),
         ),
         Layer.provideMerge(services),
@@ -735,11 +546,20 @@ export function applicationLayer({
   );
   return owners.pipe(
     Layer.provideMerge(
+      Layer.mergeAll(pageNavigationLayer, readTrackingLayer, commandDispatchLayer),
+    ),
+    Layer.provideMerge(undoLayer),
+    Layer.provideMerge(writingResumeLayer),
+    Layer.provideMerge(
       Layer.mergeAll(
-        anchorTravelLayer(threadDestinations),
+        anchorTravelLayer.pipe(
+          Layer.provideMerge(
+            threadDestinationsLayer({ threadIdsAt: annotationInventory.threadIdsAt }),
+          ),
+        ),
         PageMapDoor.layer,
         Walks.layer,
-        stateLayer,
+        sendingLayer.pipe(Layer.provideMerge(stateLayer)),
         // What reaches the floating panel's view from outside it, which its tellers and
         // the view share (panel/panel-events.js, `viewChannel`).
         viewChannel(PanelActs),

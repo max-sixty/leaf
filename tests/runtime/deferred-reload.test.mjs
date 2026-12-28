@@ -1,8 +1,8 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
-   user types or presses, or has only just stopped (`dom/focus.js`, `midUse`), and while anything they did
-   is still being sent, says that it waits (`reloadOwedAtom`), and runs once neither
-   holds and the server has a document to give. A user who takes it ends only the first
-   wait. */
+   user types, presses or holds something, or has only just stopped (`dom/focus.js`,
+   `midUse`), and while anything they did is still being sent, says that it waits
+   (`reloadOwedAtom`), and runs once neither holds and the server has a document to give.
+   A user who takes it ends only the first wait. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { servedState } from "../served.mjs";
@@ -45,7 +45,8 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
 const { onCurrentLocation, midUse } = await import("/runtime/dom/focus.js");
-const { Atom } = await import("/vendor/effect-ui.js");
+const { hold } = await import("/runtime/lib/widget-events.js");
+const { Atom, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
@@ -163,6 +164,26 @@ test("a press that takes the user out of a field counts as typing until its clic
     button.blur();
     field.remove();
     button.remove();
+  }
+});
+
+test("a user holding something in a widget by keys is in the middle of something until they let go", async () => {
+  const now = Atom.make(midUse);
+  const stop = documentRuntime.registry.mount(now);
+  const busy = () => documentRuntime.registry.get(now);
+  const board = document.createElement("div");
+  document.body.append(board);
+
+  try {
+    assert.equal(busy(), false);
+    const release = hold(board);
+    assert.equal(busy(), true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(busy(), false);
+  } finally {
+    stop();
+    board.remove();
   }
 });
 
@@ -333,7 +354,7 @@ test("another Leaf's answer says what became of an event, and its state goes unr
   const answered = (answer, status, release) => {
     respond = () =>
       Response.json(answer, { status, headers: { "Leaf-Release": release } });
-    return serverClient().postEvent(event);
+    return Effect.runPromise(serverClient().postEvent(event));
   };
 
   // This document's own release is read, which a refusal shows however a reload stands.

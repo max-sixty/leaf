@@ -2,7 +2,7 @@
   "$data": {
     "contracts": {
       "fleet-answers": {
-        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its `launch` or `end` action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows as the request's second line, and whether it `failed`. Fleet shows a request until its thread is resolved, and as asked until it is answered.",
+        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows on the row of the page or session it is about, or on the request's own, and whether it `failed`. Fleet shows a request until its thread is resolved, and as asked until it is answered.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet answer.ts`, as the fleet package's instructions say, rather than by hand: the script keeps the answers already recorded."
         },
@@ -89,7 +89,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session holding the Fleet page, or null where none does. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu.",
+        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu.",
 
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.ts watch`, as the fleet package's instructions say, rather than by hand."
@@ -199,15 +199,16 @@
       "park": {
         "detail": {
           "properties": {
-            "parked": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
+            "entry": {
+              "type": "string"
+            },
+            "as": {
+              "type": ["string", "null"]
             }
           },
-          "required": ["parked"]
+          "required": ["entry", "as"]
         },
+        "unit": "entry",
         "unsent": true
       },
       "launch": {

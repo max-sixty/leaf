@@ -23,7 +23,6 @@ import {
   PageMatchSteps,
   PanelFocus,
   PanelSearchField,
-  PanelWalk,
   PresentView,
   panelWalkModel,
   SettleThreads,
@@ -34,7 +33,7 @@ import {
 } from "/runtime/annotations/composing/page-search.js";
 import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
-import { pressesOn } from "/runtime/panel/presses.js";
+import { DoPress, pressesOn } from "/runtime/panel/presses.js";
 import {
   LATEST_VERSION_COMMAND,
   VERSIONS_COMPARE_COMMAND,
@@ -124,7 +123,6 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
-  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 
@@ -141,7 +139,6 @@ const scene = (props, steps) =>
     // No comment box stands in the panel's row (box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
-    const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"
@@ -155,15 +152,6 @@ const scene = (props, steps) =>
     const activeKey =
       listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
     s.expectMount(PanelFocus({}));
-    s.expectMount(
-      PanelWalk({
-        openingKey: props.stage?.openingKey ?? null,
-        walkable: walkModel.stops.length > 0,
-        rovingKeys: walkModel.rovingKeys,
-        defaultAtKey: walkModel.defaultAtKey,
-        walkTo: null,
-      }),
-    );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
     s.expectMount(ActiveIcon({ seated: false }));
     // The row of filters scrolls sideways, marked as a scroll surface.
@@ -1375,7 +1363,7 @@ test("mountChrome preserves .lf-fp-editors and the field's editor across stage o
   }
 });
 
-test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
+test("drawn data-lf-walk-key markers match panelWalkModel across every view kind, and Tab reaches one of them", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
   const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
@@ -1629,6 +1617,67 @@ test("each press of Threads' notice settles the list through the panel's host an
     assert.deepEqual(settles, [false, false]);
     assert.equal(document.activeElement, row("t-3"));
     assert.equal(row("t-3")?.getAttribute("tabindex"), "0");
+  } finally {
+    root.close();
+    props.dispose();
+    host.remove();
+  }
+});
+
+test("peek renders waiting revisions and staying errors with clickable presses", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const pressed = [];
+  const props = createStateAtom(
+    baseProps({
+      field: pageField,
+      peek: { kind: "ready", words: "A newer page is ready" },
+    }),
+  );
+  const view = Component.provide(
+    FloatingPanelView(share(props.atom), shownAnew(props.atom)),
+    Layer.merge(
+      channels,
+      DoPress.toLayer(
+        Effect.succeed(({ press }) => Effect.sync(() => pressed.push(press._tag))),
+      ),
+    ),
+  );
+  const root = mountChrome(view, host, Atom.make({}));
+  try {
+    await settled();
+    const peek = host.querySelector(".lf-fp-peek");
+    assert.equal(peek?.hasAttribute("data-lf-shown"), true);
+    assert.equal(peek?.getAttribute("data-lf-kind"), "ready");
+    assert.match(peek?.textContent ?? "", /A newer page is ready/);
+    peek?.querySelector("button.lf-compose-press")?.click();
+    peek?.querySelector("[data-lf-voice]")?.click();
+    await settled();
+    assert.deepEqual(pressed, ["PressedReady", "PressedReady"]);
+
+    props.set(
+      baseProps({
+        field: pageField,
+        peek: {
+          kind: "error",
+          id: 7,
+          words: "Not sent: Chose “North”",
+          action: "show",
+        },
+      }),
+    );
+    await settled();
+    assert.equal(peek?.getAttribute("data-lf-kind"), "error");
+    assert.match(peek?.textContent ?? "", /Not sent: Chose “North”/);
+    peek?.querySelector("button.lf-compose-press")?.click();
+    peek?.querySelector("[data-lf-voice]")?.click();
+    await settled();
+    assert.deepEqual(pressed, [
+      "PressedReady",
+      "PressedReady",
+      "PressedError",
+      "PressedError",
+    ]);
   } finally {
     root.close();
     props.dispose();

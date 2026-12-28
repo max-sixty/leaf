@@ -31,14 +31,14 @@ _PROBES_SETTLED = (
 _PROBE = "call => globalThis.__leafRenderDriver.call(call)"
 _REQUEST_FRAME = "() => globalThis.__leafRenderDriver?.requestFrame() ?? null"
 _FRAME_PRESENTED = "asked => globalThis.__leafRenderDriver.framePresented(asked)"
-_RENDERING_SETTLED = """facts => {
+_RENDERING_SETTLED = """() => {
   const state = globalThis.__leafRenderDriver.renderingState();
-  return (facts ?? Object.keys(state)).every(fact => state[fact])
+  return Object.values(state).every(Boolean)
     && (!window.lfInputRenderingOpen || !window.lfInputRenderingOpen());
 }"""
 _FRAME_AND_SETTLED = (
-    "({asked, facts}) => globalThis.__leafRenderDriver.framePresented(asked)"
-    f" && ({_RENDERING_SETTLED})(facts)"
+    "asked => globalThis.__leafRenderDriver.framePresented(asked)"
+    f" && ({_RENDERING_SETTLED})()"
 )
 
 
@@ -154,7 +154,7 @@ def one_frame(page) -> None:
     )
 
 
-def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
+def rendered(page) -> None:
     """Wait until the runtime has rendered what the input so far asked for."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -163,7 +163,7 @@ def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
         _wait_for_driver(
             page,
             _FRAME_AND_SETTLED,
-            {"asked": requested, "facts": facts},
+            requested,
             "the page's rendering never settled",
         )
     except PlaywrightTimeout as error:
@@ -198,9 +198,10 @@ OUTSTANDING = f"""asked => {{
   return standing === 'ready' ? standing : standing[0];
 }}"""
 UNREADY = {
-    "answering": "the page stopped answering",
+    "answering": "the page stopped answering, as when a script of its own never stops"
+    " running",
     "started": "the runtime never started",
-    "upgraded": "the widget layer never finished upgrading",
+    "upgraded": "the page's widgets and scripts never finished starting",
     "state": "the runtime never applied the state the server held (reading {reading})",
     "presented": "the runtime never presented the page after applying its current state",
     "arrived": "work the page deferred past presentation never landed",
@@ -235,11 +236,6 @@ class HandoverProgress:
             return False
         self._fewest[stage] = left
         return True
-
-
-def asked_again(url: str) -> str:
-    """`url` marked with `_leaf-recovered` so a fixed-server check does not reload."""
-    return f"{url}{'&' if '?' in url else '?'}_leaf-recovered"
 
 
 def wait_until_ready(
@@ -311,7 +307,10 @@ def wait_until_ready(
         if waiting := presenting["pending"]:
             message += f", and its presentation still waited on {', '.join(waiting)}"
         else:
-            message += ", with its presentation complete"
+            message += (
+                ", though its widgets are drawn, as when a script file it loads"
+                " never arrives"
+            )
     raise PageNotReady(stage, message)
 
 
@@ -326,12 +325,6 @@ def _bounded_read(page, script):
         return page.wait_for_function(script, timeout=_STAGE_READ_MS).json_value()
     except PlaywrightTimeout:
         return None
-
-
-def refuse_unstarted(page) -> None:
-    """Raise `PageNotReady` as stage `refused` where the page declared it cannot start."""
-    if (reason := page.evaluate(_REFUSED)) is not None:
-        raise PageNotReady("refused", f"the runtime could not start: {reason}")
 
 
 _FORCED_LAYOUT = (

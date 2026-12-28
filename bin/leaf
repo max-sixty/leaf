@@ -3,8 +3,8 @@
 # PATH; hooks and Codex resolve this launcher from the plugin or skill directory.
 #
 # Every launcher runs the tree it sits in on Bun (>= 1.5.0) from
-# `server/platform/start.js`: `server/main.ts`, or the bundle Claude Code's copy makes of
-# it at its first hook (`server/platform/build.ts`), with
+# `server/platform/start.js`, which goes on to `server/main.ts` or to the bundle an
+# installed copy keeps of it in the user's cache (`server/platform/compiled.ts`), with
 # `--tsconfig-override="$root/server/vendor/tsconfig.json"`. So a harness session runs
 # the copy it loaded (`server/agents/session-lifetime.md`, "Which Leaf runs
 # a session"). Which harness session is running, and under what id, is the hook
@@ -79,12 +79,12 @@ while [ -n "$rest" ]; do
 done
 why=""
 if [ -n "$old" ] && [ -z "$bun" ]; then
-    why="Leaf needs Bun 1.5.0 or later, and found $old. Install the latest:"
+    why="Leaf needs Bun 1.5.0 or later, and found $old."
 elif [ -z "$bun" ]; then
-    why="Leaf needs Bun to run, and it isn't in ~/.bun/bin or on the PATH your agent started with. Install it to finish setting up Leaf:"
+    why="Leaf needs Bun 1.5.0 or later, and it isn't in ~/.bun/bin or on the PATH your agent started with."
 fi
 if [ -n "$why" ]; then
-    why="$why curl -fsSL https://bun.sh/install | bash"
+    why="$why To finish setting up Leaf, ask your agent to install Bun (references/installing-bun.md in the leaf skill), or see https://bun.sh/docs/installation"
     case "$*" in
     "hook --harness codex"*)
         case "$(cat)" in
@@ -104,16 +104,6 @@ _watch-rewake)
     ;;
 esac
 run_bun() {
-    case "$root $*" in
-    # Claude Code keeps each version in a new folder here, so no update changes the source
-    # under a bundle. Any other copy runs from source, since a `git pull` could change it,
-    # and since Codex stops running the hooks of a plugin whose files have changed.
-    */plugins/cache/*" hook --harness claude-code"*)
-        if [ ! -e "$root/server/platform/start.js.jsc" ] && [ -w "$root/server/platform" ]; then
-            "$bun" --no-install --no-env-file --config=/dev/null "$root/server/platform/build.ts" </dev/null >/dev/null 2>&1 &
-        fi
-        ;;
-    esac
     exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/platform/start.js" "$@"
 }
 case "${1:-}" in

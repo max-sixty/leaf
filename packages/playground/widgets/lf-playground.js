@@ -21,7 +21,9 @@
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
  * and on live samples), fills `<output for>`, marks what a preset would change, undoes a
- * reset, and records. */
+ * reset, and records. A radio button's label and a preset hold the properties of what they
+ * set, so that a style query, which takes the nearest value, draws what is in them as it
+ * would stand once picked. */
 import {
   Atom,
   AtomRegistry,
@@ -1009,6 +1011,8 @@ const Form = Mount.makeStream(
 
 
 
+
+
 const attrOf = (node               , name        ) =>
   (node.attrs[name] ?? "").toLowerCase();
 
@@ -1074,14 +1078,31 @@ function partsOf({ children = [] }       )        {
       ? [node]
       : [],
   );
+  const picks = new Map                              ();
+  const byId = new Map                                   ();
+  for (const { node, around } of all) {
+    if (!isControl(node) || attrOf(node, "type") !== "radio" || !node.attrs.name)
+      continue;
+    byId.set(node.attrs.id, node);
+    const label = around.find(({ tag }) => tag === "label");
+    if (label) picks.set(label, node);
+  }
+  for (const { node } of all) {
+    const radio = node.tag === "label" && node.attrs.for && byId.get(node.attrs.for);
+    if (radio) picks.set(node, radio);
+  }
   return {
     submits: submits.map(({ node }) => node),
+    picks,
     sent: submits[0]?.form,
     resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
     said,
     drawn: new Set(
       all.flatMap(({ node, around }) =>
-        ["button", "form"].includes(node.tag) || isControl(node) || said.includes(node)
+        ["button", "form"].includes(node.tag) ||
+        isControl(node) ||
+        said.includes(node) ||
+        picks.has(node)
           ? [...around, node]
           : [],
       ),
@@ -1192,7 +1213,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   },
   Paused: {},
   ReadLog: {},
-  Recorded: { values: Values, admitted: Schema.Boolean },
+  Recorded: { values: Values, delivery: Schema.String },
   PressedPreset: { query: Schema.String, time: Schema.Number },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
@@ -1230,13 +1251,13 @@ const Model = Schema.Struct({
   needs: Schema.Boolean,
   buttons: Buttons,
   acted: Schema.Boolean,
-  /** What the log held of them, but for the ones this tab gave it last that it has yet to
+  /** What the log held of them, but for the ones this tab has given it that it has yet to
    *  answer (`sent`), and whether it has yet to be given `mine`. */
   logged: Values,
-  sent: Schema.NullOr(Values),
+  sent: Schema.Array(Values),
   unsent: Schema.Boolean,
-  /** What `mine` was before its last change, which an undo puts back. */
-  had: Values,
+  /** The last of those it refused, until it takes a later one or all are answered. */
+  owed: Schema.NullOr(Values),
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
    *  and what they left there. */
   replaced: Schema.NullOr(
@@ -1304,7 +1325,7 @@ const heldIn = ({ kept }       ) =>
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props       , model       , mine        ) =>
   [
-    { ...model, mine, had: model.mine, unsent: true, acted: true },
+    { ...model, mine, unsent: true, acted: true },
     [Pause.make(), ...hold(props, { mine, logged: model.logged })],
   ]         ;
 
@@ -1341,11 +1362,7 @@ const record = (props       , mine        ) => [
     verb: "tune",
     detail: { values: mine },
     says: `Changed ${named(props)}`,
-  }).pipe(
-    Command.map((delivery) =>
-      Message.Recorded({ values: mine, admitted: delivery === "admitted" }),
-    ),
-  ),
+  }).pipe(Command.map((delivery) => Message.Recorded({ values: mine, delivery }))),
 ];
 
 /** The same for a single press, recorded at once where the page can, so that Leaf's own
@@ -1353,13 +1370,10 @@ const record = (props       , mine        ) => [
 const press = (props       , model       , mine        ) => {
   const [next, waits] = set(props, model, mine);
   if (!props.state?.tune?.available) return [next, waits]         ;
+  const given = model.unsent ? [model.mine, mine] : [mine];
   return [
-    { ...next, unsent: false, sent: mine },
-    [
-      ...hold(props, next),
-      ...(model.unsent ? record(props, model.mine) : []),
-      ...record(props, mine),
-    ],
+    { ...next, unsent: false, sent: [...model.sent, ...given] },
+    [...hold(props, next), ...given.flatMap((values) => record(props, values))],
   ]         ;
 };
 
@@ -1497,19 +1511,18 @@ export const Playground = Html.component({
 }).make({
   init: ({ props }) => {
     const held = heldIn(props);
-    const mine = held?.mine ?? tunedIn(props.state);
     return {
       fields: [],
       seen: 0,
       sampleFocused: false,
       needs: false,
       buttons: [],
-      mine,
+      mine: held?.mine ?? tunedIn(props.state),
       acted: false,
       logged: held?.logged ?? tunedIn(props.state),
-      sent: null,
+      sent: [],
       unsent: Boolean(held),
-      had: mine,
+      owed: null,
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
@@ -1554,50 +1567,45 @@ export const Playground = Html.component({
       if (!model.unsent || !props.state?.tune?.available) return $;
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false, sent: model.mine }).run(
+      return $.evolve({ unsent: false, sent: [...model.sent, model.mine] }).run(
         ...record(props, model.mine),
       );
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
-      const { mine, logged, sent, unsent, had } = $.model;
+      const { mine, logged, sent, unsent } = $.model;
       const next = tunedIn($.props.state);
       // The page shows what this tab gave the log at once.
-      if (sent && same(sent, next))
+      if (sent.length && same(sent.at(-1), next))
         return $.evolve({ ...(!unsent && { mine: next }), acted: false });
-      if (!unsent) {
-        // After an undo, only what it left unsent goes again. Settings refused over
-        // another device's are held until `Recorded` puts them over those.
-        const held = heldIn($.props);
-        const over =
-          held &&
-          !same(held.mine, next) &&
-          (!sent ||
-            same(had, next) ||
-            same(rebased(logged, held.mine, next), held.mine));
+      if (!unsent)
         return $.evolve({
           mine: next,
-          ...(!sent && { logged: next }),
+          ...(!sent.length && { logged: next }),
           acted: false,
-        }).run(
-          ...(over ? hold($.props, sent ? { mine: next, logged } : undefined) : []),
-        );
-      }
+        });
       // What this tab has set or put back since stands over what another one recorded.
       const merged = rebased(logged, mine, next);
       return $.evolve({ mine: merged, logged: next, acted: false }).run(Pause.make());
     },
     // Kept until the server has it. Refused, it is theirs still, with what they have set
     // since over it, and goes again where another device's settings had come first.
-    Recorded: ($, { values, admitted }) => {
-      const { mine, logged, sent, unsent } = $.model;
-      // A later one holds the whole form too, and can hold the same settings.
-      if (values !== sent) return $;
+    Recorded: ($, { values, delivery }) => {
+      const { mine, unsent } = $.model;
+      const sent = $.model.sent.filter((each) => each !== values);
+      // Each holds the whole form, so it is all the log held as it took it.
+      const [logged, owed] =
+        delivery === "admitted"
+          ? [values, null]
+          : [$.model.logged, delivery === "refused" ? values : $.model.owed];
+      if (sent.length)
+        return $.evolve({ sent, owed, logged }).run(
+          ...(unsent ? [] : hold($.props, { mine: sent.at(-1) , logged })),
+        );
       const now = tunedIn($.props.state);
-      const settled = $.evolve({ sent: null, logged: now });
-      if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));
-      const held = same(now, logged) ? null : heldIn($.props);
-      const still = rebased(logged, held?.mine ?? (unsent ? mine : values), now);
+      const settled = $.evolve({ sent, owed: null, logged: now });
+      if (!owed) return unsent ? settled : settled.run(...hold($.props, undefined));
+      const still = rebased(logged, unsent ? mine : owed, now);
       return settled
         .evolve({ mine: still, unsent: true, acted: false })
         .run(
@@ -1706,7 +1714,7 @@ export const Playground = Html.component({
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
       return $.evolve({
-        ...(model.unsent && { unsent: false, sent: model.mine }),
+        ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
         replaced: null,
         pressed: { chosen, at: time },
       }).run(
@@ -1743,7 +1751,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, sent: sending, resets, said, drawn } = partsOf(props);
+    const { submits, sent: sending, resets, said, picks, drawn } = partsOf(props);
     const children = props.children ?? [];
     const named = Object.hasOwn(props.attrs ?? {}, "controls")
       ? headed(children, sending)
@@ -1890,14 +1898,30 @@ export const Playground = Html.component({
             ),
         );
     };
+    // The style of an option or a preset: what it sets, under the author's own.
+    const asPicked = (node               , settings        ) => {
+      const { properties } = appearanceOf(
+        model.fields.flatMap((field) =>
+          Object.hasOwn(settings, field.name)
+            ? [{ ...field, value: settings[field.name]  }]
+            : [],
+        ),
+      );
+      const own = Object.entries(properties).map(
+        ([name, value]) => `${name}: ${value}; `,
+      );
+      return own.join("") + (node.attrs.style ?? "") || undefined;
+    };
     const drawPreset = (node               ) => {
       const query = node.attrs.value ?? "";
-      const settings = Object.entries(settingsOf(query, model.fields));
+      const sets = settingsOf(query, model.fields);
+      const settings = Object.entries(sets);
       const button = asButton(
         drawSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
+            style: asPicked(node, sets),
             ...(laidOut && { class: actionClass("word", node.attrs.class) }),
             "aria-pressed": String(
               settings.length > 0 &&
@@ -1980,7 +2004,11 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node            )                                     => {
       if (typeof node === "string") return drawSource(h, node);
+      const radio = picks.get(node)?.attrs;
       const attrs = {
+        ...(radio && {
+          style: asPicked(node, { [radio.name ]: radio.value ?? "on" }),
+        }),
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
         ...(named.has(node) && { "aria-label": named.get(node) }),

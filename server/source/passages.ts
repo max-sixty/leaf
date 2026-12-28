@@ -11,15 +11,13 @@ import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { openingTitle, titleWords } from "../../browser/runtime/lib/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
 import {
   type AuthoringElement,
-  type AuthoringNode,
-  HEADINGS,
   type HtmlElement,
   type HtmlNode,
   type LfElementRecord,
-  SECTION_TAGS,
   type SourceDocument,
   VOID_TAGS,
   elementAttrs,
@@ -216,7 +214,10 @@ const entryFor = (
 export interface Passages {
   readonly text: string;
   readonly owner: ReadonlyArray<ReadonlyArray<string>>;
+  /** Where the words kept beside a quote stop. */
   readonly fences: ReadonlySet<number>;
+  /** The fences no quote crosses. */
+  readonly walls: ReadonlySet<number>;
   readonly retired: ReadonlyMap<string, string>;
   readonly gone: ReadonlyMap<string, string>;
   readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -263,6 +264,7 @@ export const pagePassages = (
   const owner: Array<ReadonlyArray<string>> = [];
   const spans = new Map<string, [number, number]>();
   const fences = new Set<number>();
+  const walls = new Set<number>();
   const breaks = new Set<number>();
   const retired = new Map<string, string>();
   const gone = new Map<string, string>();
@@ -348,9 +350,12 @@ export const pagePassages = (
       if (val === "" || val === "true" || val === "plaintext-only") editable = true;
       else if (val === "false") editable = false;
     }
-    const fenced =
-      opaque || Boolean(parent?.opaque) || editable !== Boolean(parent?.editable);
+    // Words on either side of a data body have what its module draws between them.
+    const data = opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">);
+    const walled = data || editable !== Boolean(parent?.editable);
+    const fenced = walled || opaque || Boolean(parent?.opaque);
     if (fenced) fences.add(owner.length);
+    if (walled) walls.add(owner.length);
 
     const parentId = parent?.wid;
     let retiredBy = parent?.retiredBy;
@@ -379,9 +384,7 @@ export const pagePassages = (
       Array.isArray(entry.owners) &&
       entry.owners.includes(parent.node.tagName) &&
       entry.content === "markup";
-    const withheld =
-      (Boolean(parent?.withheld) && !member) ||
-      (opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">));
+    const withheld = data || (Boolean(parent?.withheld) && !member);
     const sub =
       !silenced && !popover && wid !== undefined ? rewrites.get(wid) : undefined;
 
@@ -417,6 +420,7 @@ export const pagePassages = (
     for (const child of children) visit(child, context);
 
     if (fenced) fences.add(owner.length);
+    if (walled) walls.add(owner.length);
     if (
       wid !== undefined &&
       decided.has(wid) &&
@@ -437,6 +441,7 @@ export const pagePassages = (
     text,
     owner,
     fences,
+    walls,
     retired,
     gone,
     enclosing,
@@ -472,85 +477,34 @@ export const enclosingIds = (
 // --- Element naming ---
 
 export type NameableNode = AuthoringElement | HtmlElement | LfElementRecord;
-type NameableChild = AuthoringNode | HtmlNode;
 
-const isNameableElement = (node: NameableChild | NameableNode): node is NameableNode =>
-  typeof node !== "string" &&
-  (("tag" in node && typeof node.tag === "string") ||
-    ("tagName" in node && typeof node.tagName === "string"));
-
-const isTextChild = (
-  node: NameableChild | NameableNode,
-): node is HtmlNode & { readonly value: string } =>
-  typeof node !== "string" && "nodeName" in node && node.nodeName === "#text";
-
-const nodeTag = (node: NameableNode): string =>
-  "tagName" in node ? node.tagName : node.tag;
-
-const nodeAttrs = (node: NameableNode): Readonly<Record<string, string>> =>
-  "tagName" in node ? elementAttrs(node) : node.attrs;
-
-const nodeChildren = (node: NameableNode): ReadonlyArray<NameableChild> => {
-  if ("tagName" in node) return node.childNodes;
-  if ("content" in node) return node.content;
-  return [];
+const MARKUP = {
+  tagOf: (node: NameableNode): string => ("tagName" in node ? node.tagName : node.tag),
+  attrsOf: (node: NameableNode): Readonly<Record<string, string>> =>
+    "tagName" in node ? elementAttrs(node) : node.attrs,
+  childrenOf: (node: NameableNode): ReadonlyArray<NameableNode | string> => {
+    if ("tagName" in node)
+      return node.childNodes.flatMap((child): ReadonlyArray<HtmlElement | string> =>
+        isHtmlText(child) ? [child.value] : isHtmlElement(child) ? [child] : [],
+      );
+    return "content" in node ? node.content : [];
+  },
 };
 
-const isBlankChild = (node: NameableChild): boolean => {
-  if (typeof node === "string") return node.trim().length === 0;
-  if (isTextChild(node)) return node.value.trim().length === 0;
-  return !isNameableElement(node);
-};
-
-const nameText = (node: NameableChild | NameableNode, root = true): string => {
-  if (typeof node === "string") return node;
-  if (isTextChild(node)) return node.value;
-  if (!isNameableElement(node)) return "";
-  const attrs = nodeAttrs(node);
-  if (
-    !root &&
-    (Object.hasOwn(attrs, "popover") ||
-      (attrs.class ?? "").split(/\s+/).includes("lf-tag"))
-  ) {
-    return "";
-  }
-  return nodeChildren(node)
-    .map((child) => nameText(child, false))
-    .join("");
-};
-
-const captionNode = (node: NameableNode, group = false): NameableNode | undefined => {
-  const tag = nodeTag(node);
-  const children = nodeChildren(node);
-  const elements: Array<NameableNode> = [];
-  for (const child of children) {
-    if (isNameableElement(child)) elements.push(child);
-  }
-  if (tag === "details") return elements.find((child) => nodeTag(child) === "summary");
-  if (tag === "hgroup") return elements.find((child) => HEADINGS.has(nodeTag(child)));
-  if (!group && !SECTION_TAGS.has(tag)) return undefined;
-  const first = children.find((child) => !isBlankChild(child));
-  if (first === undefined || !isNameableElement(first)) return undefined;
-  if (nodeTag(first) === "hgroup") return captionNode(first);
-  return HEADINGS.has(nodeTag(first)) ? first : undefined;
-};
-
-/** Author-facing element name, matching `browser/runtime/readings/passages.js:addressableName`. */
+/** Author-facing element name, matching `addressableName` in
+ * `browser/runtime/readings/addressable-names.ts`. */
 export const elementName = (
   node: NameableNode,
   registry: ComposedRegistry | RegistryObject,
 ): string => {
-  const tag = nodeTag(node);
-  const entry = elementDeclaration(registry, tag);
+  const entry = elementDeclaration(registry, MARKUP.tagOf(node));
   if (entry !== undefined) {
-    const label = (nodeAttrs(node)[NAME_ATTRIBUTE] ?? "").trim();
+    const label = (MARKUP.attrsOf(node)[NAME_ATTRIBUTE] ?? "").trim();
     if (label.length > 0) return label;
     if (entry["reading-role"] !== "group") return "";
-    const caption = captionNode(node, true);
-    return caption !== undefined ? collapse(nameText(caption)) : "";
   }
-  const caption = captionNode(node);
-  return caption !== undefined ? collapse(nameText(caption)) : "";
+  const title = openingTitle(MARKUP, node, entry !== undefined);
+  return title !== null ? collapse(titleWords(MARKUP, title)) : "";
 };
 
 interface WalkContext {

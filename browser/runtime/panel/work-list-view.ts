@@ -81,7 +81,8 @@ import {
   BandedGroups,
   PanelAge,
   PanelRowRef,
-  PanelRowSectionRef,
+  walkRow,
+  PanelRowCardRef,
   VoiceWord,
 } from "./panel-helpers.js";
 
@@ -110,9 +111,9 @@ export interface PlanStepProps {
   readonly detail: readonly VoiceWord[] | null;
   readonly steps: readonly PlanStepProps[];
 }
-type WorkListReading = Atom.Type<ReturnType<typeof createWorkLists>["list"]>;
+type WorkListReading = Atom.Type<Effect.Success<typeof createWorkLists>["list"]>;
 type Listed = Extract<WorkListReading, { kind: "list" }>;
-type WorkListItem = ReturnType<ReturnType<typeof createWorkLists>["item"]>;
+type WorkListItem = ReturnType<Effect.Success<typeof createWorkLists>["item"]>;
 type AnsweredWords = Extract<WorkListItem["answers"], { kind: "answered" }>["ending"];
 type PlanCard = Exclude<Listed["groups"][number]["items"][number], WorkListItem>;
 type WorkSummary = Extract<WorkListReading, { kind: "summary" }>["summary"];
@@ -165,7 +166,7 @@ const planStepView = <Msg>(
     );
 
 const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
-  h.section
+  h.div
     .key(goal.key)
     .class("lf-fp-plan")
     .children(
@@ -276,10 +277,9 @@ const choiceView = <Msg>(
         .children(
           told
             ? [
-                h.span.class("lf-fp-choice-name").children(name),
-                ...(recommended
-                  ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
-                  : []),
+                h.span
+                  .class(`lf-fp-choice-name${recommended ? " lf-recommended" : ""}`)
+                  .children(name),
                 description &&
                   h.span
                     .class("lf-fp-choice-says")
@@ -449,6 +449,7 @@ const askedMessage = <Msg>(
             notice: !drawn,
             replies: false,
             commands: parts.commands,
+            name: h.id(`asked:${threadKey}:${messageKey}`),
           },
         }),
     );
@@ -458,6 +459,7 @@ const workListItemView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   item: WorkListItem,
   drawn: Parts | null,
+  stop: string | null,
 ) => {
   const { key, message, answers: offered, discussThread, commentTarget } = item;
   const answered = offered.kind === "answered";
@@ -483,7 +485,7 @@ const workListItemView = <Msg>(
     item.prompt && h.p.key("prompt").class("lf-fp-prompt").children(item.prompt);
   const asked = () =>
     message && askedMessage(h, message.threadKey, message.messageKey, drawn);
-  const place = h.section
+  const place = h.div
     .key(key)
     .class("lf-fp-work-item")
     .attrs({
@@ -529,9 +531,9 @@ const workListItemView = <Msg>(
         show,
       );
     return place
-      .ref(PanelRowSectionRef.at(`card:${key}`))
+      .ref(PanelRowCardRef.at(`card:${key}`))
       .attrs({
-        "data-lf-walk-key": `card:${key}`,
+        ...walkRow(`card:${key}`, stop === `card:${key}`),
         "data-lf-card": "",
         "data-lf-answered": answered ? "" : undefined,
       })
@@ -578,7 +580,7 @@ const workListItemView = <Msg>(
         h.button
           .ref(PanelRowRef.at(`line:${item.key}`))
           .attrs(pressAttributes("row", "lf-fp-item lf-fp-work-line"))
-          .attr("data-lf-walk-key", `line:${item.key}`)
+          .attrs(walkRow(`line:${item.key}`, stop === `line:${item.key}`))
           .attr("aria-expanded", item.opened ? "true" : "false")
           .attr(
             "data-lf-resolved",
@@ -631,6 +633,7 @@ export const workListView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   props: WorkListReading,
   commands: PartCommands | null,
+  stop: string | null = null,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
   const { empty, groups, latest } = props;
@@ -639,8 +642,9 @@ export const workListView = <Msg>(
     h,
     groups,
     (item) =>
-      "steps" in item ? planCardView(h, item) : workListItemView(h, item, parts),
+      "steps" in item ? planCardView(h, item) : workListItemView(h, item, parts, stop),
     (key) => PanelEvents.ToggledGroup({ key }),
+    { stop },
   );
   const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
     thread,

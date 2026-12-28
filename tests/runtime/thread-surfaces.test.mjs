@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
 import { placeThreads } from "./boot.mjs";
 import {
@@ -53,11 +54,6 @@ const surfaceCommands = (composition = {}) => ({
     open: () => {},
     ...composition,
   },
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-  },
   reply: {},
   reaction: {},
   placedAt: () => null,
@@ -110,6 +106,13 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
     const row = offeredOutlet(owner, { datum: "row" });
     assert.equal(seatedIn(readAtom, own), null);
     row.withdraw();
+    // A revision's seat for the same widget takes over before the old one goes.
+    const was = offeredOutlet(owner);
+    const now = offeredOutlet(owner);
+    was.withdraw();
+    assert.equal(seatedIn(readAtom, own), now.offer);
+    now.withdraw();
+    assert.equal(seatedIn(readAtom, own), null);
   } finally {
     owner.remove();
   }
@@ -179,6 +182,7 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
     `<div class="lf-chrome"><div class="lf-msg-body"><div data-lf-drawing="1">
       <lf-owner id="owner">${row("a")}${row("b")}</lf-owner></div></div></div>` +
     `<main><lf-owner id="owner">${row("a")}${row("twice")}${row("twice")}</lf-owner></main>`;
+  seatWidgets(document.querySelectorAll("lf-owner"));
   const page = document.querySelector("main lf-owner");
   /** @type {any[]} */
   const opened = [];

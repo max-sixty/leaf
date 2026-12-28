@@ -2,10 +2,15 @@
  * the geometry of both. */
 import { getService } from "../base/document-context.js";
 import { invalidate } from "../base/state-atom.js";
-import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { drawnMarkBox, inkedBox, shownBox, watchCovers } from "../dom/geometry.js";
+import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { drawnMarkBox, inkedBox, watchCovers } from "../dom/geometry.js";
 import { layoutPx } from "../lib/keeps.js";
-import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
+import {
+  drawStands,
+  paintHomes,
+  placement,
+  type SetPaint,
+} from "../readings/target-paint-geometry.js";
 import { Aim } from "./composing/aim.js";
 import { choosingTarget } from "./composing/select-mode.js";
 import { enterDesignMode, designStands } from "./design-mode.js";
@@ -37,7 +42,6 @@ import { inChrome } from "../base/ui-marks.js";
 import { builtIn } from "../lib/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
 import { PageModes } from "../dom/page-modes.js";
-import type { Box } from "../base/box.js";
 import type { AimPlacement } from "../readings/target-paint.js";
 
 const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" });
@@ -140,9 +144,9 @@ export const DesignKeys = reportedKeys("DesignKeys", designScopes, ({ command })
 // moved. What moves it (page-geometry.js, `pageLaidOut`): a replay (paintAnchors), a
 // resize, the page's markup changing under it (a diagram finishing its draw, a details
 // opening, a card dragged), and a size changing with no mutation to say so (an image
-// landing inside an element, a font swapping in), which the legend's own observers hear
-// (`PlaceLegend`), and the shell observer in page-geometry hears of the body's own size
-// and margin motion, all through pageShifted.
+// landing inside an element, a font swapping in), which the set's Mount hears
+// (readings/target-paint-geometry.js, `paintHomes`). The shell observer in page-geometry
+// hears of the body's own size and margin motion.
 //
 // A scroll is none of these. Each box stands in the frames of the boxes that clip what
 // it names, anchored to what it names (readings/target-paint-geometry.js, `paintHomes`),
@@ -189,273 +193,185 @@ const LegendFaces = UiAtom.share(
 // The legend's stands and boxes (readings/target-paint-geometry.js, `paintHomes`).
 const legend = paintHomes("Design.legend");
 const LegendHomes = UiAtom.share(legend.atom, { name: "Design.legendHomes" });
-// The tag each standing box draws, by its box's key (`StandTag`), which the legend
-// places once the draw that brings it has committed.
-const tags = new Map<string, HTMLElement>();
-let queueTags = () => {};
-const StandTag = Mount.make(
-  "Design.tag",
-  { args: { key: Schema.String } },
-  (tag: HTMLElement, { key }) => {
-    tags.set(key, tag);
-    queueTags();
-    return Effect.never.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (tags.get(key) === tag) tags.delete(key);
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
-);
 
-// The legend's placement, in `root`, the box the chrome draws while Design mode stands,
-// for as long as that box stands. Reads before writes: a box's geometry is a DOM write,
-// and an element's rect read after one is a layout forced per element — the thrash a
-// legend of a few hundred boxes cannot afford. So every box is measured and placed
-// (`place` reads them all before it writes), and only the tags are left, once their boxes
-// stand.
-//
-// The legend's own writes are mutations too, inside the chrome, and so is the runtime's
-// paint on page elements: a mark rewrites its classes, in the runtime's namespace, on
-// every repaint, which a shift starts, and the aim, the trace, the rings and the
-// cursor's paint stand in attributes of their own (base/page-paint.js). A repaint that
-// heard either would never stop, and on a page with reactions it didn't, at thousands of
-// mutations a second. Naming the start of a scroller's words (`data-lf-content-start`)
-// or the elements holding marked words moves nothing either, and nor do Leaf's own
-// nodes coming and going in `body`, the chrome and the probes that measure there
-// (dom/element-frame.js, dom/css-anchors.js), which take no room in the page.
-function legendPlacement(root: HTMLElement) {
-  type Entry = {
-    key: string;
-    target: Element;
-    cuts: { holder: Element | null; from: number }[];
-  };
-  const radii = new WeakMap<Element, string>();
-  const widths = new WeakMap<HTMLElement, number>();
-  let entries: Entry[] = [];
-  let shown: readonly { target: Element; face: { key: string } }[] = [];
-  const legendSizes = sizeObserver(() => pageShifted());
-  let sized = new Set<Element>();
-  const authoredClasses = (value: string | null) =>
-    (value ?? "")
-      .split(/\s+/)
-      .filter((name) => name && !name.startsWith("lf-"))
-      .sort()
-      .join(" ");
-  const {
-    contentStart,
-    aimed,
-    traced,
-    proxied,
-    focusFace,
-    overMark,
-    overItem,
-    crosshair,
-    markedWords,
-    searchWords,
-  } = RUNTIME_PAINT_ATTRIBUTE;
-  const unmoving = new Set<string>([
-    contentStart,
-    aimed,
-    traced,
-    proxied,
-    focusFace,
-    overMark,
-    overItem,
-    crosshair,
-    markedWords,
-    searchWords,
-  ]);
-  const movesPage = (r: MutationRecord) =>
-    !inChrome(r.target) &&
-    !(r.target === document.body && movesOnlyLeaf(r)) &&
-    !unmoving.has(r.attributeName ?? "") &&
-    !(
-      r.attributeName === "class" &&
-      r.target instanceof Element &&
-      authoredClasses(r.oldValue) === authoredClasses(r.target.getAttribute("class"))
-    );
-  const legendMoves = new MutationObserver((records) => {
-    if (records.some(movesPage)) pageShifted();
-  });
-  legendMoves.observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeOldValue: true,
-    characterData: true,
-  });
-  let frame = 0;
-  let tagFrame = 0;
-  // One tag's height, measured once: where a box's top is nearer the window's head than
-  // this, the tag sits inside.
-  let tagH = 0;
-
-  // Hidden targets retain their frames until scrolling brings them back. A box takes
-  // its element's corners, read once the element shows: Chromium answers a style read
-  // inside a closed tab by styling everything the tab holds, which can take tens of
-  // seconds on a page of large text documents in closed tabs.
-  function place() {
-    frame = 0;
-    const standing = shown.filter(({ target }) => target.checkVisibility());
-    const placed = legend
-      .place(
-        root,
-        standing.map(({ target, face }) => {
-          let radius = radii.get(target);
-          if (radius === undefined) {
-            radius = getComputedStyle(target).borderRadius;
-            radii.set(target, radius);
-          }
-          return {
-            node: face.key,
-            target,
-            rect: ({ rect }: { rect: Box }) => ({
-              left: rect.left - 1,
-              top: rect.top - 1,
-              right: rect.right + 1,
-              bottom: rect.bottom + 1,
-            }),
-            style: { borderRadius: radius },
-          };
-        }),
-      )
-      .values();
-    entries = standing.map(({ target, face }) => ({
-      key: face.key,
-      target,
-      cuts: (placed.next().value?.levels ?? [])
-        .filter(({ axes }) => axes.y)
-        .map(({ holder, from }) => ({ holder, from: from.top })),
-    }));
-    const watched = new Set(shown.map(({ target }) => target));
-    for (const target of sized) if (!watched.has(target)) legendSizes.unobserve(target);
-    for (const target of watched) if (!sized.has(target)) legendSizes.observe(target);
-    sized = watched;
-    queueTags();
-  }
-
-  // Names that would land on one spot step apart: a suggestion and the block it wraps
-  // share a top-left corner, and two tags written there garble both — the longer peeking
-  // out past the shorter as fragments of a word nobody wrote. The later tag (document
-  // order, so the part's over its widget's) steps away from the corner by tag heights
-  // until it stands clear. A tag stands above its box, or inside its corner, unbordered,
-  // where the window or a frame cutting the box leaves no room above. Read where the
-  // elements and the cuts stand now, on every scroll, since a sticky or fixed element's
-  // tag and the tags the page carries past it move apart; a tag is written only where its
-  // step or its side changed.
-  function placeTags(scrolled = false) {
-    tagFrame = 0;
-    const holders = new Map<Element, number>();
-    const standing = [];
-    for (const entry of entries) {
-      const tag = tags.get(entry.key);
-      if (!tag?.isConnected) continue;
-      tagH ||= tag.getBoundingClientRect().height;
-      let width = widths.get(tag);
-      if (!scrolled || width === undefined) {
-        width = tag.offsetWidth;
-        widths.set(tag, width);
-      }
-      const rect = shownBox(entry.target);
-      const room = Math.max(
-        0,
-        ...entry.cuts.map(({ holder, from }) => {
-          if (!holder) return from;
-          let top = holders.get(holder);
-          if (top === undefined) {
-            top = holder.getBoundingClientRect().top;
-            holders.set(holder, top);
-          }
-          return top + from;
-        }),
-      );
-      standing.push({ tag, rect, width, inward: rect.top - 1 - tagH < room });
-    }
-    const said: { left: number; top: number; width: number }[] = [];
-    for (const { tag, rect, width, inward } of standing) {
-      const left = rect.left - 1;
-      const step = inward ? tagH : -tagH;
-      let top = inward ? rect.top - 1 : rect.top - 1 - tagH;
-      let shift = 0;
-      while (
-        said.some(
-          (t) =>
-            left < t.left + t.width &&
-            t.left < left + width &&
-            top < t.top + tagH &&
-            t.top < top + tagH,
-        )
-      ) {
-        top += step;
-        shift += step;
-      }
-      Object.assign(tag.style, {
-        transform: shift ? `translateY(${layoutPx(shift)})` : "",
-        top: inward ? "0" : "",
-        bottom: inward ? "auto" : "",
-        borderWidth: inward ? "0" : "",
-      });
-      said.push({ left, top, width });
-    }
-  }
-
+// A box one pixel outside each element that shows, taking its corners. An element in a
+// closed tab gives none: Chromium answers a style read inside one by styling everything
+// the tab holds, which can take tens of seconds on a page of large text documents in
+// closed tabs.
+const legendPaint = Atom.make((get): SetPaint => {
+  const shown = get(legendAtom);
   return {
-    follow(next: typeof shown) {
-      shown = next;
-      if (!frame) frame = nextRender(place);
-    },
-    queueTags() {
-      if (!tagFrame) tagFrame = nextRender(() => placeTags());
-    },
-    scrolled: () => placeTags(true),
-    destroy() {
-      cancelRender(frame);
-      cancelRender(tagFrame);
-      legendSizes.disconnect();
-      legendMoves.disconnect();
-    },
+    items: () =>
+      shown
+        .filter(({ target }) => target.checkVisibility())
+        .map(({ target, face }) => ({
+          node: face.key,
+          target,
+          rect: ({ rect }) => ({
+            left: rect.left - 1,
+            top: rect.top - 1,
+            right: rect.right + 1,
+            bottom: rect.bottom + 1,
+          }),
+          style: { borderRadius: getComputedStyle(target).borderRadius },
+        })),
+    watches: shown.map(({ target }) => target),
   };
+});
+
+// Whether a mutation can move what the legend names. The legend's own writes are
+// mutations too, inside the chrome, and so is the runtime's paint on page elements: a
+// mark rewrites its classes, in the runtime's namespace, on every repaint, which a shift
+// starts, and the aim, the trace, the rings and the cursor's paint stand in attributes of
+// their own (base/page-paint.js). A repaint that heard either would never stop, and on a
+// page with reactions it didn't, at thousands of mutations a second. Naming the start of
+// a scroller's words (`data-lf-content-start`) or the elements holding marked words moves
+// nothing either, and nor do Leaf's own nodes coming and going in `body`, the chrome and
+// the probes that measure there (dom/element-frame.js, dom/css-anchors.js), which take no
+// room in the page.
+const UNMOVING = new Set<string>([
+  RUNTIME_PAINT_ATTRIBUTE.contentStart,
+  RUNTIME_PAINT_ATTRIBUTE.aimed,
+  RUNTIME_PAINT_ATTRIBUTE.traced,
+  RUNTIME_PAINT_ATTRIBUTE.proxied,
+  RUNTIME_PAINT_ATTRIBUTE.focusFace,
+  RUNTIME_PAINT_ATTRIBUTE.overMark,
+  RUNTIME_PAINT_ATTRIBUTE.overItem,
+  RUNTIME_PAINT_ATTRIBUTE.crosshair,
+  RUNTIME_PAINT_ATTRIBUTE.markedWords,
+  RUNTIME_PAINT_ATTRIBUTE.searchWords,
+]);
+const authoredClasses = (value: string | null) =>
+  (value ?? "")
+    .split(/\s+/)
+    .filter((name) => name && !name.startsWith("lf-"))
+    .sort()
+    .join(" ");
+const movesPage = (r: MutationRecord) =>
+  !inChrome(r.target) &&
+  !(r.target === document.body && movesOnlyLeaf(r)) &&
+  !UNMOVING.has(r.attributeName ?? "") &&
+  !(
+    r.attributeName === "class" &&
+    r.target instanceof Element &&
+    authoredClasses(r.oldValue) === authoredClasses(r.target.getAttribute("class"))
+  );
+
+// Names that would land on one spot step apart: a suggestion and the block it wraps
+// share a top-left corner, and two tags written there garble both — the longer peeking
+// out past the shorter as fragments of a word nobody wrote. The later tag (document
+// order, so the part's over its widget's) steps away from the corner by tag heights
+// until it stands clear. A tag stands above its box, or inside its corner, unbordered,
+// where the window or a frame cutting the box leaves no room above. Read where the
+// elements and the cuts stand now, on every scroll, since a sticky or fixed element's
+// tag and the tags the page carries past it move apart. Every tag is measured before any
+// is written, since an element's rect read after a write is a layout forced per element.
+// A tag above its box is `tagH` tall.
+function placeTags(
+  named: readonly { target: Element; face: { key: string } }[],
+  tagH: number,
+) {
+  const clips = new Map();
+  const standing = named.flatMap(({ target, face }) => {
+    const tag = legend
+      .node(face.key)
+      ?.querySelector<HTMLElement>(":scope > .lf-legend-tag");
+    if (!tag) return [];
+    const { rect, levels } = placement(target, false, clips);
+    const room = Math.max(
+      0,
+      ...levels.filter(({ axes }) => axes.y).map(({ band }) => band.top),
+    );
+    return [{ tag, rect, room, width: tag.offsetWidth }];
+  });
+  const said: { left: number; top: number; width: number }[] = [];
+  for (const { tag, rect, room, width } of standing) {
+    const inward = rect.top - 1 - tagH < room;
+    const left = rect.left - 1;
+    const step = inward ? tagH : -tagH;
+    let top = inward ? rect.top - 1 : rect.top - 1 - tagH;
+    let shift = 0;
+    while (
+      said.some(
+        (t) =>
+          left < t.left + t.width &&
+          t.left < left + width &&
+          top < t.top + tagH &&
+          t.top < top + tagH,
+      )
+    ) {
+      top += step;
+      shift += step;
+    }
+    Object.assign(tag.style, {
+      transform: shift ? `translateY(${layoutPx(shift)})` : "",
+      top: inward ? "0" : "",
+      bottom: inward ? "auto" : "",
+      borderWidth: inward ? "0" : "",
+    });
+    said.push({ left, top, width });
+  }
 }
 
-// The legend stands on the box the chrome draws while the mode stands, from the first
-// draw, and follows what moves it until the box goes with the mode. The aim reads what
-// the pointer is over as the legend comes and as it goes, once the draw that brings or
-// takes it has committed, so the name it shows is read from the page that draw left, not
-// from a view the same act is putting away, as a menu row that turns the mode on is.
-// Under full motion the panel's card that held the row still covers the point as that
-// draw commits, so the aim reads it again each time the chrome's cover moves
-// (dom/geometry.js, `watchCovers`, which the panel's motion announces as it starts and
-// ends), and a pointer left where the row was names what it stands over once the card
-// has gone.
+// What stands beside the boxes while the mode does. It hears the page's mutations, and
+// places the tags in a rendering pass as the page moves and as a draw brings one, its
+// args being the boxes and names the view drew. The aim reads what the pointer is over as
+// the legend comes and as it goes, once the draw that brings or takes it has committed,
+// so the name it shows is read from the page that draw left, not from a view the same act
+// is putting away, as a menu row that turns the mode on is. Under full motion the panel's
+// card that held the row still covers the point as that draw commits, so the aim reads it
+// again each time the chrome's cover moves (dom/geometry.js, `watchCovers`, which the
+// panel's motion announces as it starts and ends), and a pointer left where the row was
+// names what it stands over once the card has gone. The aim and the tags also follow the
+// legend's boxes, since an element changing size can move others without a word.
 const readAim = () => invalidate(pageMoved);
-const PlaceLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const placement = legendPlacement(root);
-    queueTags = placement.queueTags;
-    const stop = [
-      registry.subscribe(pageMoved, () => placement.scrolled()),
-      watchCovers(readAim),
-    ];
-    readAim();
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        for (const end of stop) end();
-        placement.destroy();
-        queueTags = () => {};
-        legend.place(root, []);
-        readAim();
-      }),
-    );
-    yield* Atom.toStream(legendAtom).pipe(
-      Stream.runForEach((next) => Effect.sync(() => placement.follow(next))),
-      Effect.forkScoped,
-    );
-    return Component.noop;
-  }),
+const NameLegend = Mount.make(
+  "Design.names",
+  { args: { homes: Schema.Any, faces: Schema.Array(LegendFace) } },
+  (root: HTMLElement, _first, drawn) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      let frame = 0;
+      // Measured before any tag stands inside its box, which takes its border off.
+      let tagH = 0;
+      const queueTags = () => {
+        frame ||= nextRender(() => {
+          frame = 0;
+          tagH ||=
+            root.querySelector(".lf-legend-tag")?.getBoundingClientRect().height ?? 0;
+          placeTags(registry.get(legendAtom), tagH);
+        });
+      };
+      const mutations = new MutationObserver((records) => {
+        if (records.some(movesPage)) pageShifted();
+      });
+      mutations.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeOldValue: true,
+        characterData: true,
+      });
+      const stop = [
+        registry.subscribe(pageMoved, queueTags),
+        registry.subscribe(legendPaint, readAim),
+        watchCovers(readAim),
+      ];
+      readAim();
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const end of stop) end();
+          mutations.disconnect();
+          cancelRender(frame);
+          readAim();
+        }),
+      );
+      yield* drawn.pipe(
+        Stream.runForEach(() => Effect.sync(queueTags)),
+        Effect.forkScoped,
+      );
+      return Component.noop;
+    }),
 );
 // The design name under the pointer, at the aim's top-left corner, in a paint set of its
 // own (readings/target-paint-geometry.js, `paintHomes`), which `AimLabel` draws while
@@ -601,19 +517,23 @@ const LegendLayer = Html.component({
           .children(
             face.name === null
               ? null
-              : h.span
-                  .class("lf-legend-tag")
-                  .onMount(StandTag({ key }))
-                  .children(face.name),
+              : h.span.class("lf-legend-tag").children(face.name),
           )
       );
     };
     return h.div
-      .class("lf-ui lf-legend")
-      .class(h.props.picking && "lf-picking")
+      .class("lf-ui")
       .attr("aria-hidden", "true")
-      .onMount(PlaceLegend({}))
-      .children(drawStands(h, h.reads.homes, (key) => box(key) ?? null, legend.Stand));
+      .onMount(NameLegend({ homes: h.reads.homes, faces: h.props.faces }))
+      .children(
+        h.div
+          .class("lf-ui lf-legend")
+          .class(h.props.picking && "lf-picking")
+          .onMount(legend.Place({ paint: legendPaint }))
+          .children(
+            drawStands(h, h.reads.homes, (key) => box(key) ?? null, legend.Stand),
+          ),
+      );
   },
 });
 /** Design mode's legend: a box for every addressable element near the window while the

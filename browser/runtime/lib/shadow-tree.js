@@ -492,7 +492,7 @@ export const skipped = (element         ) => Boolean(skipper(element));
 // The closed boxes Leaf's travel opens (dom/widget-elements.js, `reveal`): a closed
 // `<details>`, a closed popover, a box `hidden="until-found"` (a file a diff filters
 // out), and a member of a widget's views it doesn't show (an unchosen tab's panel,
-// which its holder marks `data-lf-view` and hides). The
+// marked `data-lf-view`, which its holder hides). The
 // browser's find opens only the disclosure and the fold. Each is read from the markup,
 // whatever a stylesheet draws in its place. A popover alone is also asked its style,
 // since a page may draw one in flow where it stands as no popover, as a tab list's rail

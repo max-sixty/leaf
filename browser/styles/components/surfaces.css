@@ -726,18 +726,19 @@ summary {
 }
 /* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
    where words only get taller, so beside one a scrollbar could come and go on every
-   frame. A thread that holds one keeps the bar's room, in a margin card and in the
-   panel. */
+   frame. A fold can bring the bar as the user opens it, which would move the message's
+   controls. A thread that holds either keeps the bar's room, in a margin card and in
+   the panel. */
 .lf-margin-thread
   .lf-thread-transcript:has(
     .lf-msg-text > :not([data-lf-gap], span),
     :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, iframe, img, svg:not([data-lf-symbol]), video)
+      :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
   ),
 .lf-fp-view[data-lf-route="thread"]:has(
     .lf-msg-text > :not([data-lf-gap], span),
     :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, iframe, img, svg:not([data-lf-symbol]), video)
+      :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
   ) {
   scrollbar-gutter: stable;
 }
@@ -1084,7 +1085,7 @@ summary {
 .lf-thread-working[data-lf-live] .lf-thread-working-words,
 .lf-thread-name-pending {
   --lf-sheen-ink: var(--lf-ink);
-  animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
+  animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
 }
 /* A thread's name while its title is on its way (records/thread/messages.js, `threadHeadingNodes`):
    the working message's face, its sheen included, at the words' own weight rather
@@ -1133,6 +1134,8 @@ summary {
   }
   from {
     mask-position: 100% 0;
+    /* The maintainer chose 12 steps a second over a smooth highlight, which costs more. */
+    animation-timing-function: steps(24);
   }
   to {
     mask-position: 0% 0;

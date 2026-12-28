@@ -20,15 +20,8 @@ const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { StateApplication } = await import("/runtime/host/state-application.js");
-const {
-  StateFeed,
-  documentRead,
-  readState,
-  requestRead,
-  releaseReadSlot,
-  observeNews,
-  nextTickAction,
-} = await import("/runtime/host/state-feed.js");
+const { StateFeed, documentRead, readState } =
+  await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
 const { Atom } = await import("/vendor/effect-ui.js");
@@ -39,19 +32,35 @@ const { DocumentConfig, runtime } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Versions } = await import("/runtime/features/version.js");
 // No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
-const startFeed = (t, options, firstRead, rereads = Stream.empty) => {
+// When `app` is null, wires the real `StateApplication.layer` over `prepareActivation`.
+const startFeed = (
+  t,
+  app,
+  firstRead,
+  rereads = Stream.empty,
+  prepareActivation = () => Effect.succeed(null),
+) => {
   const revisions = Layer.succeed(
     Versions,
-    /** @type {any} */ ({ prepareActivation: () => Effect.succeed(null), rereads }),
+    /** @type {any} */ ({ prepareActivation, rereads }),
   );
   const core = coreServicesLayer;
-  const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
-    Layer.provideMerge(revisions),
-    Layer.provideMerge(core),
-  );
-  const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
+  const appLayer = (
+    app
+      ? Layer.succeed(StateApplication, {
+          stateInHand: app.stateInHand,
+          receiveState: app.receiveState,
+          settle: (commit) => Effect.sync(commit),
+        })
+      : StateApplication.layer({ accountPending: () => {} })
+  ).pipe(Layer.provideMerge(revisions), Layer.provideMerge(core));
+  const feedLayer = StateFeed.layer.pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
-  getService(StateFeed).startFeed(firstRead);
+  Effect.runFork(getService(StateFeed).startFeed(firstRead));
+};
+// The feed's fibers hand work to one another over several turns of the event loop.
+const settle = async () => {
+  for (let turn = 0; turn < 10; turn++) await setImmediate();
 };
 const read = () =>
   Effect.runPromise(
@@ -257,23 +266,27 @@ test("a return stays interrupted until its refreshed reading is actually present
       const preparation = Promise.withResolvers();
       const paint = Promise.withResolvers();
       const painted = [];
-      const receiveState = async (answer) => {
-        if (answer.reading === "initial") {
-          applicationState.adopt(answer);
-          return;
-        }
-        if (mode === "rejected") throw new Error("state presentation failed");
-        if (mode === "overtaken" && answer.reading === "first") {
-          await preparation.promise;
-          assert.equal(applicationState.overtaken(answer), true);
-          return;
-        }
-        stateApplying.now = true;
-        applicationState.adopt(answer);
-        await paint.promise;
-        painted.push(readingIsContinuous());
-        stateApplying.now = false;
-      };
+      const receiveState = (answer) =>
+        Effect.tryPromise({
+          try: async () => {
+            if (answer.reading === "initial") {
+              applicationState.adopt(answer);
+              return;
+            }
+            if (mode === "rejected") throw new Error("state presentation failed");
+            if (mode === "overtaken" && answer.reading === "first") {
+              await preparation.promise;
+              assert.equal(applicationState.overtaken(answer), true);
+              return;
+            }
+            stateApplying.now = true;
+            applicationState.adopt(answer);
+            await paint.promise;
+            painted.push(readingIsContinuous());
+            stateApplying.now = false;
+          },
+          catch: (error) => error,
+        });
       startFeed(
         t,
         {
@@ -282,11 +295,11 @@ test("a return stays interrupted until its refreshed reading is actually present
         },
         { state: state("initial"), fault: null },
       );
-      await setImmediate();
+      await settle();
       visibility("hidden");
       news = "first";
       visibility("visible");
-      await setImmediate();
+      await settle();
       assert.equal(reads, 1);
       assert.equal(readingIsContinuous(), false);
 
@@ -295,18 +308,18 @@ test("a return stays interrupted until its refreshed reading is actually present
         return;
       }
       if (mode !== "painting") server.say((news = "second"));
-      await setImmediate();
+      await settle();
       assert.equal(reads, mode === "painting" ? 1 : 2);
       // A read that brings nothing says so to whatever reads the server's reach.
       if (mode === "offline")
         assert.equal(applicationState.peek().reach.reach, "unreachable");
       if (mode === "overtaken") {
         preparation.resolve();
-        await setImmediate();
+        await settle();
       }
       assert.equal(readingIsContinuous(), false);
       paint.resolve();
-      await setImmediate();
+      await settle();
       assert.deepEqual(painted, [false]);
       assert.equal(readingIsContinuous(), true);
     });
@@ -349,26 +362,24 @@ test("a return the news found current while a read was out closes on the clock",
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (state) => applicationState.adopt(state),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
-  await setImmediate();
+  await settle();
   // A read goes out for news the page hears, and the reader looks away and back
   // while it is out; the stream that opens on their return names the same reading.
   server.say((news = "moved"));
-  await setImmediate();
+  await settle();
   visibility("hidden");
   visibility("visible");
-  await setImmediate();
+  await settle();
   answer.resolve(Response.json(state("moved")));
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(runtime.reading, "moved");
   assert.equal(readingIsContinuous(), false);
   run(2000);
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(readingIsContinuous(), true);
 });
 
@@ -408,27 +419,26 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
-  await setImmediate();
+  await settle();
   const halfMinute = async () => {
     run(30_000);
-    await setImmediate();
-    await setImmediate();
+    await settle();
   };
   await halfMinute();
   assert.equal(reads, 0);
   visibility("hidden");
-  await setImmediate();
+  await settle();
   assert.equal(server.streams.at(-1).signal.aborted, true);
   news = "asked";
   await halfMinute();
   assert.equal(reads, 1);
   assert.equal(runtime.reading, "asked");
   visibility("visible");
-  await setImmediate();
+  await settle();
   assert.equal(readingIsContinuous(), true);
   await halfMinute();
   assert.equal(reads, 1);
@@ -468,12 +478,13 @@ test("the page asks for no reading it already has in hand", async (t) => {
   // names it; until then the answer is in hand, as `host/state-application.js` keeps it.
   const preparing = new Map();
   let inHand = null;
-  const receiveState = async (answer) => {
-    inHand = answer;
-    await preparing.get(answer.reading)?.promise;
-    applicationState.adopt(answer);
-    if (inHand === answer) inHand = null;
-  };
+  const receiveState = (answer) =>
+    Effect.promise(async () => {
+      inHand = answer;
+      await preparing.get(answer.reading)?.promise;
+      applicationState.adopt(answer);
+      if (inHand === answer) inHand = null;
+    });
   const prepare = (reading) => {
     preparing.set(reading, Promise.withResolvers());
     return () => preparing.get(reading).resolve();
@@ -486,7 +497,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
     },
     { state: state("initial"), fault: null },
   );
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 0);
 
   // A saved revision: the news asks once, and neither the clock nor the news said
@@ -495,24 +506,24 @@ test("the page asks for no reading it already has in hand", async (t) => {
   news = "revised";
   answers.push("revised");
   look();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 1);
   clock();
   look();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 1, "the page asked again for the revision being prepared");
   revised();
-  await setImmediate();
+  await settle();
 
   // A gesture's POST answer arrives outside the feed, and the news names it.
   const posted = prepare("posted");
-  const applying = receiveState(state("posted"));
+  const applying = Effect.runPromise(receiveState(state("posted")));
   news = "posted";
   clock();
   look();
-  await setImmediate();
+  await settle();
   clock();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 1, "the page asked again for the gesture's own answer");
   posted();
   await applying;
@@ -521,12 +532,12 @@ test("the page asks for no reading it already has in hand", async (t) => {
   answers.push("crossed", "leased");
   news = "leased";
   look();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 2);
   look();
-  await setImmediate();
+  await settle();
   clock();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 3, "the clock left a crossed reading standing");
 
   // A read still out when the next save lands can wait out its activation and answer
@@ -535,14 +546,13 @@ test("the page asks for no reading it already has in hand", async (t) => {
   answers.push("saved again");
   news = "saved";
   look();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 4);
   news = "saved again";
   look();
-  await setImmediate();
+  await settle();
   answering.resolve();
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(
     reads(),
     4,
@@ -560,17 +570,17 @@ test("the page asks for no reading it already has in hand", async (t) => {
   );
   news = "due";
   look();
-  await setImmediate();
+  await settle();
   const aged = prepare("aged");
   answers.push("aged");
   clock();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 5);
   clock();
-  await setImmediate();
+  await settle();
   assert.equal(reads(), 5, "the clock read again for a transition its answer settles");
   aged();
-  await setImmediate();
+  await settle();
 });
 
 test("a read and a send wait while the news stream stands and end when the stream fails", async (t) => {
@@ -599,26 +609,29 @@ test("a read and a send wait while the news stream stands and end when the strea
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
-  await setImmediate();
+  await settle();
   const serverClient = getService(ServerClient);
   let ended = false;
-  const sent = serverClient
-    .postEvent({ kind: "comment", text: "sent", attempt: "attempt-sent" })
-    .catch(() => {
-      ended = true;
-    });
+  const sent = Effect.runPromise(
+    serverClient.postEvent({
+      kind: "comment",
+      text: "sent",
+      attempt: "attempt-sent",
+    }),
+  ).catch(() => {
+    ended = true;
+  });
   server.say("moved");
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(applicationState.peek().reach.reach, "reached");
   assert.equal(ended, false);
   server.drop();
   await sent;
-  await setImmediate();
+  await settle();
   assert.equal(applicationState.peek().reach.reach, "unreachable");
   assert.equal(ended, true);
 });
@@ -700,128 +713,142 @@ test("a state body lost in transit is no answer, while malformed JSON remains a 
   await assert.rejects(read(), SyntaxError);
 });
 
-test("read slot coalesces token and unconditional requests and skips settled tokens", () => {
-  const idle = { phase: "idle" };
-  const started = requestRead(idle, "r1");
-  assert.deepEqual(started, {
-    slot: { phase: "in-flight", queued: null },
-    startRead: true,
+test("a burst of news while a read is out makes one more read, for the last reading named", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  heldTimers(t);
+  const server = newsServer(() => "initial");
+  const answers = [];
+  serve(t, async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    const answer = Promise.withResolvers();
+    answers.push(answer);
+    return answer.promise;
   });
-
-  // Token-specific requests keep the newest token; unconditional dominates both ways.
-  const q1 = requestRead(started.slot, "r2");
-  assert.deepEqual(q1, {
-    slot: { phase: "in-flight", queued: { kind: "reading", token: "r2" } },
-    startRead: false,
-  });
-  const q2 = requestRead(q1.slot, "r3");
-  assert.deepEqual(q2.slot, {
-    phase: "in-flight",
-    queued: { kind: "reading", token: "r3" },
-  });
-  // Releasing when r3 is already in hand drops the trailing read.
-  assert.deepEqual(releaseReadSlot(q2.slot, "r3"), {
-    slot: { phase: "idle" },
-    startRead: false,
-  });
-  // Releasing when another token is in hand starts a trailing read in-flight.
-  assert.deepEqual(releaseReadSlot(q2.slot, "r1"), {
-    slot: { phase: "in-flight", queued: null },
-    startRead: true,
-  });
-
-  // An unconditional request dominates earlier and later token-specific requests,
-  // and always runs on release even when the page holds a token.
-  const qAny = requestRead(q2.slot, null);
-  assert.deepEqual(qAny.slot, { phase: "in-flight", queued: { kind: "any" } });
-  const qAfterAny = requestRead(qAny.slot, "r4");
-  assert.deepEqual(qAfterAny.slot, { phase: "in-flight", queued: { kind: "any" } });
-  assert.deepEqual(releaseReadSlot(qAfterAny.slot, "r4"), {
-    slot: { phase: "in-flight", queued: null },
-    startRead: true,
-  });
-  // Releasing an idle or unqueued in-flight slot stays idle.
-  assert.deepEqual(releaseReadSlot(started.slot, "r1"), {
-    slot: { phase: "idle" },
-    startRead: false,
-  });
-  assert.deepEqual(releaseReadSlot(idle, "r1"), {
-    slot: { phase: "idle" },
-    startRead: false,
-  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    },
+    { state: state("initial"), fault: null },
+  );
+  await settle();
+  for (const reading of ["one", "two", "three"]) {
+    server.say(reading);
+    await settle();
+  }
+  assert.equal(answers.length, 1);
+  answers[0].resolve(Response.json(state("one")));
+  await settle();
+  assert.equal(answers.length, 2);
+  answers[1].resolve(Response.json(state("three")));
+  await settle();
+  assert.equal(answers.length, 2);
+  assert.equal(runtime.reading, "three");
 });
 
-test("freshness transitions and tick action decisions stay pure across states", () => {
-  const initial = { token: null, crossed: null };
-  // Matching what is already held requests no read and clears crossed.
-  const same = observeNews(initial, "r1", "r1");
-  assert.deepEqual(same, {
-    freshness: { token: "r1", crossed: null },
-    shouldRead: false,
+test("a read asked for whatever its reading still runs after news names the reading in hand", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
   });
-  // A new token not in hand triggers a read and records the crossed held token.
-  const moved = observeNews(same.freshness, "r2", "r1");
-  assert.deepEqual(moved, {
-    freshness: { token: "r2", crossed: { held: "r1" } },
-    shouldRead: true,
+  t.after(() => delete document.visibilityState);
+  const visibility = (value) => {
+    visible = value;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const run = heldTimers(t);
+  let news = "initial";
+  const server = newsServer(() => news);
+  const answers = [];
+  serve(t, async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    const answer = Promise.withResolvers();
+    answers.push(answer);
+    return answer.promise;
   });
-  // Repeating the same unseen token does not re-trigger via news, leaving crossed for the clock.
-  const repeat = observeNews(moved.freshness, "r2", "r1");
-  assert.deepEqual(repeat, {
-    freshness: { token: "r2", crossed: { held: "r1" } },
-    shouldRead: false,
-  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    },
+    { state: state("initial"), fault: null },
+  );
+  await settle();
+  server.say((news = "moved"));
+  await settle();
+  assert.equal(answers.length, 1);
 
-  const idle = { phase: "idle" };
-  const busy = { phase: "in-flight", queued: null };
-  // Crossed reading still in hand triggers a read when idle, the clock's tick when
-  // in-flight.
-  assert.equal(
-    nextTickAction({
-      readAnswered: true,
-      sessionActive: true,
-      activityDue: false,
-      crossed: repeat.freshness.crossed,
-      readingInHand: "r1",
-      slot: idle,
-    }),
-    "read",
+  // The hidden page's look asks behind that read, and the stream that opens on the
+  // return names the reading the read then brings.
+  visibility("hidden");
+  await settle();
+  run(30_000);
+  await settle();
+  visibility("visible");
+  await settle();
+  assert.equal(server.streams.length, 2);
+  assert.equal(answers.length, 1);
+  answers[0].resolve(Response.json(state("moved")));
+  await settle();
+  assert.equal(runtime.reading, "moved");
+  assert.equal(answers.length, 2);
+  answers[1].resolve(Response.json(state("moved")));
+  await settle();
+  assert.equal(answers.length, 2);
+});
+
+test("news heard while a send waits for its answer is read only where the answer didn't bring it", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  heldTimers(t);
+  const server = newsServer(() => "initial");
+  let reads = 0;
+  serve(t, async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    reads += 1;
+    return Response.json(state("another tab's"));
+  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    },
+    { state: state("initial"), fault: null },
   );
-  assert.equal(
-    nextTickAction({
-      readAnswered: true,
-      sessionActive: true,
-      activityDue: false,
-      crossed: repeat.freshness.crossed,
-      readingInHand: "r1",
-      slot: busy,
-    }),
-    "tick",
-  );
-  // Once a newer reading arrives in hand, crossed no longer triggers a read.
-  assert.equal(
-    nextTickAction({
-      readAnswered: true,
-      sessionActive: true,
-      activityDue: false,
-      crossed: repeat.freshness.crossed,
-      readingInHand: "r2",
-      slot: idle,
-    }),
-    "tick",
-  );
-  // Unanswered read while in-flight takes no action.
-  assert.equal(
-    nextTickAction({
-      readAnswered: false,
-      sessionActive: true,
-      activityDue: false,
-      crossed: null,
-      readingInHand: null,
-      slot: busy,
-    }),
-    "none",
-  );
+  await settle();
+  const send = (attempt) =>
+    applicationState.enqueue(
+      { kind: "comment", text: "words", attempt },
+      "2026-12-01T00:00:00Z",
+    );
+
+  send("attempt-brought");
+  server.say("written");
+  await settle();
+  assert.equal(reads, 0);
+  applicationState.adopt(state("written"));
+  applicationState.accept("attempt-brought", {
+    id: "ev-1",
+    attempt: "attempt-brought",
+  });
+  await settle();
+  assert.equal(reads, 0);
+
+  send("attempt-lacking");
+  server.say("another tab's");
+  await settle();
+  assert.equal(reads, 0);
+  applicationState.accept("attempt-lacking", {
+    id: "ev-2",
+    attempt: "attempt-lacking",
+  });
+  await settle();
+  assert.equal(reads, 1);
+  assert.equal(runtime.reading, "another tab's");
 });
 
 test("a stalled state body aborts on cancellation and frees the read slot, and a silent stream connects again", async (t) => {
@@ -860,23 +887,21 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
-  await setImmediate();
+  await settle();
 
   // Trigger a state read whose headers arrive immediately but body stalls.
   server.say("moved");
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(stateSignals.length, 1);
   assert.equal(stateSignals[0].aborted, false);
 
   // Its bound coming due after headers arrived must abort the wire request signal and free the slot.
   run(120_000);
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(
     stateSignals[0].aborted,
     true,
@@ -886,8 +911,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   // Because the read slot was freed, the next news starts another state read and recovers.
   stallState = false;
   server.say("recovered");
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(stateSignals.length, 2);
   assert.equal(runtime.reading, "recovered");
 
@@ -898,16 +922,14 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   const now = Date.now();
   t.mock.method(Date, "now", () => now + 10_000);
   run(10_000);
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(
     silent.signal.aborted,
     true,
     "the silent stream aborted its wire signal",
   );
   run(2000);
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(server.streams.length, 2);
   assert.equal(applicationState.peek().reach.reach, "reached");
 });
@@ -931,29 +953,26 @@ test("a hold's end reads the page at once, in place of a read still out", async 
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
-    Promise.resolve({ state: state("initial") }),
+    { state: state("initial"), fault: null },
     Stream.fromEffect(Effect.promise(() => holdEnds)),
   );
-  await setImmediate();
+  await settle();
   server.say("moved");
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(reads.length, 1);
   assert.equal(reads[0].aborted, false);
 
   endHold();
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(reads[0].aborted, true);
   assert.equal(reads.length, 2);
   assert.equal(runtime.reading, "latest");
 
   // The read it replaced gives back no slot of the newer one's: news reads again.
   server.say("later");
-  await setImmediate();
-  await setImmediate();
+  await settle();
   assert.equal(reads.length, 3);
 });
 
@@ -1000,14 +1019,11 @@ test("a reader of the other live pages follows them on the page's news stream", 
     unread_threads: [],
   });
   const titles = () => readLivePages(readAtom)?.map((row) => row.title) ?? null;
-  const settle = async () => {
-    for (let step = 0; step < 4; step += 1) await setImmediate();
-  };
   startFeed(
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -1069,4 +1085,127 @@ test("a reader of the other live pages follows them on the page's news stream", 
     "unsubscribing left the list's stream",
   );
   assert.equal(server.streams.at(-1).pages, false);
+});
+
+test("a reread during an in-flight state application does not cancel the application", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  heldTimers(t);
+  const localState = (reading) => {
+    const answer = state(reading);
+    answer.layer.identity = undefined;
+    return answer;
+  };
+  const drawGate = Promise.withResolvers();
+  const rereadGate = Promise.withResolvers();
+  const steps = [];
+  /** @type {AbortSignal[]} */
+  const fetchSignals = [];
+  const server = newsServer(() => "initial");
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/event") return Response.json({ ok: true });
+    assert.equal(path, "/api/state");
+    fetchSignals.push(init.signal);
+    if (fetchSignals.length === 1) return Response.json(localState("first"));
+    if (fetchSignals.length === 2)
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+      );
+    return Response.json(localState("latest"));
+  });
+
+  startFeed(
+    t,
+    null,
+    { state: localState("initial"), fault: null },
+    Stream.fromEffect(Effect.promise(() => rereadGate.promise)),
+    (candidate) =>
+      Effect.succeed(
+        candidate.reading === "first"
+          ? () => ({
+              revision: candidate.active.revision,
+              install: Effect.sync(() => {
+                steps.push("install");
+                return {
+                  document: applicationState.peek().document,
+                  draw: Effect.promise(() => drawGate.promise).pipe(
+                    Effect.andThen(Effect.sync(() => steps.push("draw"))),
+                  ),
+                  land: Effect.sync(() => steps.push("land")),
+                };
+              }),
+            })
+          : null,
+      ),
+  );
+  await settle();
+
+  // First state enters draw and pauses while a second state read hangs on the network.
+  server.say("first");
+  await settle();
+  assert.deepEqual(steps, ["install"]);
+  assert.equal(runtime.reading, "first");
+
+  server.say("second");
+  await settle();
+  assert.equal(fetchSignals.length, 2);
+  assert.equal(fetchSignals[1].aborted, false);
+
+  // Reread replaces the read loop and aborts the hung fetch, without cancelling "first".
+  rereadGate.resolve();
+  await settle();
+  assert.equal(fetchSignals[1].aborted, true);
+  assert.equal(fetchSignals.length, 3);
+  assert.deepEqual(steps, ["install"]);
+
+  // Completing the paused draw finishes landing "first", then adopts the reread's "latest".
+  drawGate.resolve();
+  await settle();
+  assert.deepEqual(steps, ["install", "draw", "land"]);
+  assert.equal(runtime.reading, "latest");
+  assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a throw inside adopt marks reach broken and removes the state from inHand", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  t.mock.method(console, "error", () => {});
+  heldTimers(t);
+  const localState = (reading) => {
+    const answer = state(reading);
+    answer.layer.identity = undefined;
+    return answer;
+  };
+  const server = newsServer(() => "initial");
+  let reads = 0;
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/event") return Response.json({ ok: true });
+    assert.equal(path, "/api/state");
+    reads += 1;
+    // `events: null` passes preparation and `canAdopt`, then throws synchronously inside
+    // `applicationState.adopt` (a defect that `Effect.catch` alone would miss).
+    return Response.json(
+      reads === 1
+        ? { ...localState("exploding"), events: null }
+        : localState("recovered"),
+    );
+  });
+
+  startFeed(t, null, { state: localState("initial"), fault: null });
+  await settle();
+  assert.equal(runtime.reading, "initial");
+
+  server.say("exploding");
+  await settle();
+  assert.equal(applicationState.peek().reach.reach, "broken");
+  assert.equal(getService(StateApplication).stateInHand()?.reading, "initial");
+  assert.equal(stateApplying.now, false);
+
+  // The admission permit was released on the defect, so a later reading adopts cleanly.
+  server.say("recovered");
+  await settle();
+  assert.equal(runtime.reading, "recovered");
+  assert.equal(applicationState.peek().reach.reach, "reached");
 });

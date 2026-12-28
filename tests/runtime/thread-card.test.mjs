@@ -7,7 +7,6 @@ import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
@@ -17,13 +16,6 @@ const drawn = () => new Promise((committed) => setTimeout(committed));
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-    firstUnread: () => Promise.resolve(),
-    afterPass() {},
-  },
   reply: { actions: {} },
   reaction: { actions: {} },
   resolution: {},
@@ -157,7 +149,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
 // theirs. The choice is the thread's, so the thread's next card shows the fold as the
 // user left it.
 test("a fold the user opens or closes stays as they left it, and a find or a rewrite inside opens it", async () => {
-  const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+  const { openRewriteAt } = await import("/runtime/records/thread/message-edit.js");
   pagePart("card-folds");
   const said = (id, seq, author, text) => ({
     id,
@@ -214,7 +206,11 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     toggle().click();
     await turns();
     assert.equal(open(), false);
-    void openMessageEditIn(card.host, "f3");
+    void openRewriteAt(
+      card.host.querySelector('[data-lf-message="f3"]'),
+      "f3",
+      thread.key,
+    );
     await turns();
     assert.equal(open(), true, "a rewrite of a covered message opens its fold");
   } finally {
@@ -225,13 +221,6 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
 
 const previewCommands = {
   reply: { actions: {} },
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
-    firstUnread: () => Promise.resolve(),
-    afterPass: () => {},
-  },
   reaction: { actions: {} },
   resolution: {},
   openThread() {},
@@ -266,7 +255,7 @@ const mountPreview = async (preview) => {
   const host = document.createElement("div");
   document.body.append(host);
   const view = mountChrome(
-    Component.provide(Margin, preview.chrome(NoRail, Layer.empty)),
+    Component.provide(Margin, preview.chrome(NoRail, [], Layer.empty)),
     host,
     Atom.make({}),
   );
@@ -312,7 +301,7 @@ const previewThread = (id, attempt = id) => ({
 // Delete and stays live, among the message's head controls after Discard, rather than
 // Save drawn live and doing nothing.
 test("a rewrite's Save shares the message's head with Discard, and turns to Delete once emptied", async () => {
-  const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+  const { openRewriteAt } = await import("/runtime/records/thread/message-edit.js");
   const { type } = await import("./comment-fields.mjs");
   pagePart("card-rewrite");
   const [thread] = serveThreads("card-rewrite", [
@@ -321,7 +310,11 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   const card = mountCard(thread.key, cardCommands);
   try {
     await turns();
-    void openMessageEditIn(card.host, "rewritten");
+    void openRewriteAt(
+      card.host.querySelector('[data-lf-message="rewritten"]'),
+      "rewritten",
+      thread.key,
+    );
     await turns();
     const actions = card.host.querySelector(".lf-msg-edit-actions");
     const editor = card.host.querySelector(".lf-msg-editor leaf-text");
@@ -351,7 +344,7 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   }
 });
 
-test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
+test("a thread preview mounts with nothing shown before any conversation is selected", async (t) => {
   const { createMarginCard } =
     await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
@@ -379,15 +372,6 @@ test("a thread preview mounts with no thread's commands before any conversation 
   t.after(() => {
     unmount();
   });
-  // With no thread selected, no thread's command stands.
-  t.after(documentRuntime.registry.mount(OutsideScopes.atom));
-  assert.deepEqual(
-    documentRuntime.registry
-      .get(OutsideScopes.atom)
-      .flatMap(({ rows }) => rows.map(({ command }) => command))
-      .filter((command) => command.startsWith("thread.")),
-    [],
-  );
 });
 
 test("the card's selection tracks open, switch without transient null, canonical-ID refresh, a step on from a thread the inventory drops, and close", async (t) => {
@@ -665,7 +649,6 @@ test("the page presents a thread message once its code is dressed, and again aft
   const host = document.createElement("div");
   document.body.append(host);
   const commands = {
-    read: { observeMessage: () => () => {} },
     reply: {},
     reaction: { actions: { setReaction: () => {} } },
     edit: {

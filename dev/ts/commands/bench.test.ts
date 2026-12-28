@@ -9,7 +9,6 @@ import os from "node:os";
 import path from "node:path";
 import { Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Arms } from "../lib/arms.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { mainThread } from "../lib/visits.ts";
 import { mainThreadMs } from "./_bench/clock.ts";
@@ -119,12 +118,7 @@ describe("bench report", () => {
         return rec;
       }),
     );
-    const arms: Arms = {
-      base: { directory: ".", commit: "base" },
-      head: { directory: ".", commit: "head" },
-    };
-
-    const lines = formatReport(records, arms, false).join("\n").split("\n");
+    const lines = formatReport(records).join("\n").split("\n");
     expect(lines).toEqual([
       "seated (chromium), lowest of 1 rounds",
       "                 32 base     32 head     64 base     64 head" +
@@ -159,9 +153,7 @@ describe("bench report", () => {
     expect(exponent([32, 64, 128], [100, 110, 120], 16)).toBeNull();
     // Jagged linear script counts that took an extra pass at 32 and 256:
     const raw = exponent([32, 64, 128, 256], [531, 787, 1555, 4115], 24);
-    const damped = exponent([32, 64, 128, 256], [531, 787, 1555, 4115], 24, {
-      script: true,
-    });
+    const damped = exponent([32, 64, 128, 256], [531, 787, 1555, 4115], 24, true);
     expect(raw!).toBeGreaterThan(1.5);
     expect(damped!).toBeLessThan(1.1);
   });
@@ -195,8 +187,8 @@ describe("bench report", () => {
 
   it("reports unfitted sizes, missing inputs, budget overruns, and paint summaries", () => {
     const rec = createRecord("asks", 64, "head", 0, "chromium");
-    rec.elements = 512;
     rec.readings = {
+      elements: 512,
       "load blocks": 50_000,
       "click shown": 140,
     };
@@ -216,8 +208,7 @@ describe("bench report", () => {
         asked: 1,
       },
     ];
-    const arms: Arms = { head: { directory: ".", commit: "head" } };
-    const text = formatReport([rec], arms, false).join("\n");
+    const text = formatReport([rec]).join("\n");
     expect(text).toContain("no growth column: growth is fitted over 3 sizes or more");
     expect(text).toContain("missing, with nothing on the page they need: move");
     expect(text).toContain(
@@ -320,65 +311,57 @@ describe("bench profile & clock", () => {
       samples: [3, 3, 2],
       timeDeltas: [0, 500, 1500],
     };
-    const profile = parseProfile(rawProfile);
-    expect(dominantPaths(profile, 1_000_000, 1_003_000)).toEqual([
+    const samples = parseProfile(rawProfile);
+    expect(dominantPaths(samples, 1_000_000, 1_003_000)).toEqual([
       "outer a.js:10 > outer a.js:10",
       "outer a.js:10",
     ]);
-    const { own, inclusive } = profileFunctions(profile, 1_000_000, 1_003_000);
+    const { own, inclusive } = profileFunctions(samples, 1_000_000, 1_003_000);
     // Recursive frames are counted once per sample for inclusive time.
     expect(own.get("outer a.js:10")).toBe(2000);
     expect(inclusive.get("outer a.js:10")).toBe(2000);
 
-    const dir = makeTemp();
-    const tracePath = path.join(dir, "trace.json");
-    writeFileSync(
-      tracePath,
-      JSON.stringify({
-        traceEvents: [
-          {
-            pid: 1,
-            tid: 1,
-            ts: 999_000,
-            ph: "M",
-            name: "thread_name",
-            args: { name: "CrRendererMain" },
-          },
-          { pid: 1, tid: 1, ts: 1_000_000, dur: 5000, ph: "X", name: "RunTask" },
-          { pid: 1, tid: 1, ts: 1_000_100, dur: 2000, ph: "X", name: "FunctionCall" },
-          {
-            pid: 1,
-            tid: 1,
-            ts: 1_000_200,
-            dur: 1000,
-            ph: "X",
-            name: "UpdateLayoutTree",
-            args: {
-              elementCount: 42,
-              beginData: { stackTrace: [{ functionName: "f", lineNumber: 7 }] },
-            },
-          },
-          {
-            pid: 1,
-            tid: 1,
-            ts: 1_001_500,
-            ph: "I",
-            name: "custom-mark",
-            cat: "blink.user_timing",
-          },
-          {
-            pid: 1,
-            tid: 1,
-            ts: 1_004_000,
-            ph: "I",
-            name: "lf-bench:painted",
-            cat: "blink.user_timing",
-          },
-        ],
-      }),
-      "utf8",
-    );
-    const attributed = attribute(tracePath, profile, 1000, [
+    const trace = [
+      {
+        pid: 1,
+        tid: 1,
+        ts: 999_000,
+        ph: "M",
+        name: "thread_name",
+        args: { name: "CrRendererMain" },
+      },
+      { pid: 1, tid: 1, ts: 1_000_000, dur: 5000, ph: "X", name: "RunTask" },
+      { pid: 1, tid: 1, ts: 1_000_100, dur: 2000, ph: "X", name: "FunctionCall" },
+      {
+        pid: 1,
+        tid: 1,
+        ts: 1_000_200,
+        dur: 1000,
+        ph: "X",
+        name: "UpdateLayoutTree",
+        args: {
+          elementCount: 42,
+          beginData: { stackTrace: [{ functionName: "f", lineNumber: 7 }] },
+        },
+      },
+      {
+        pid: 1,
+        tid: 1,
+        ts: 1_001_500,
+        ph: "I",
+        name: "custom-mark",
+        cat: "blink.user_timing",
+      },
+      {
+        pid: 1,
+        tid: 1,
+        ts: 1_004_000,
+        ph: "I",
+        name: "lf-bench:painted",
+        cat: "blink.user_timing",
+      },
+    ];
+    const attributed = attribute({ trace, samples }, 1000, [
       { name: "painted", at: 1004 },
     ]);
     expect(attributed.window).toBe(4000);
@@ -446,7 +429,7 @@ describe("bench server formatting & CLI resolution", () => {
         "state blocks": 16000,
       },
     ];
-    const lines = formatServerPage("widgets", rows, new Map());
+    const lines = formatServerPage("widgets", rows, [{}, {}, {}]);
     const text = lines.join("\n");
     expect(text).toContain("widgets");
     expect(text).toContain("state blocks");
@@ -455,9 +438,9 @@ describe("bench server formatting & CLI resolution", () => {
   });
 
   it("validates CLI flags and resolves default read modes", () => {
-    expect(Effect.runSync(parseSizes("16,32,64", [32]))).toEqual([16, 32, 64]);
-    expect(Exit.isFailure(Effect.runSyncExit(parseSizes("0,32", [32])))).toBe(true);
-    expect(Exit.isFailure(Effect.runSyncExit(parseSizes("abc", [32])))).toBe(true);
+    expect(Effect.runSync(parseSizes("16,32,64"))).toEqual([16, 32, 64]);
+    expect(Exit.isFailure(Effect.runSyncExit(parseSizes("0,32")))).toBe(true);
+    expect(Exit.isFailure(Effect.runSyncExit(parseSizes("abc")))).toBe(true);
 
     const defaultHead = Effect.runSync(
       resolveBenchPlan({
@@ -470,7 +453,7 @@ describe("bench server formatting & CLI resolution", () => {
         rounds: undefined,
       }),
     );
-    expect([...defaultHead.chosenReads]).toEqual(["count", "cpu", "paint"]);
+    expect([...defaultHead.reads]).toEqual(["count", "cpu", "paint"]);
 
     const withBase = Effect.runSync(
       resolveBenchPlan({
@@ -483,7 +466,7 @@ describe("bench server formatting & CLI resolution", () => {
         rounds: undefined,
       }),
     );
-    expect([...withBase.chosenReads]).toEqual(["count"]);
+    expect([...withBase.reads]).toEqual(["count"]);
 
     const firefox = Effect.runSync(
       resolveBenchPlan({
@@ -496,7 +479,7 @@ describe("bench server formatting & CLI resolution", () => {
         rounds: 2,
       }),
     );
-    expect([...firefox.chosenReads]).toEqual(["cpu"]);
+    expect([...firefox.reads]).toEqual(["cpu"]);
     // Filtered inputs preserve INPUTS' canonical pass order (`scroll` before `hover`).
     expect(firefox.inputs).toEqual(["click", "scroll", "hover"]);
 
@@ -512,7 +495,7 @@ describe("bench server formatting & CLI resolution", () => {
         rounds: 1,
       }),
     );
-    expect(nonPaint.chosenReads.has("paint")).toBe(false);
+    expect(nonPaint.reads.has("paint")).toBe(false);
     expect(
       Exit.isFailure(
         Effect.runSyncExit(

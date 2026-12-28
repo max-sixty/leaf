@@ -34,12 +34,12 @@ import {
 
   createStateAtom,
   firstReading,
-  stateOf,
+  stateUntil,
 
   until,
 } from "../../base/state-atom.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
-import { letGo } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
@@ -290,6 +290,9 @@ export const commentSeatAtom = Atom.make((get) => {
   const offered = get(offeredSeat);
   return offered?.takes ? offered.offer : null;
 }).pipe(Atom.withEquality(alike));
+/** Whether the open comment box writes on `widget` itself, read through `get`. */
+export const boxOnWidget = (get          , widget        ) =>
+  get(box.atom).on?.draft === anchoredCommentBoxCtx({ element: widget });
 /** The box's home, where it stands while no outlet takes it. A page offline has none. */
 export const HOME = offlineInteractive
   ? null
@@ -321,6 +324,8 @@ export const boxElement = (get          ) =>
 
 
 
+/** The draft the floating box is placed for (`standsBy`), which a box just opened
+ *  elsewhere isn't yet, and where, as Floating UI names it (`bottom-start`). */
 
 const placing = createStateAtom                     (null);
 export const placement                                    = placing;
@@ -340,8 +345,8 @@ export const boxStands = Atom.make((get) => {
   const outlet = get(commentSeatAtom)?.outlet ?? null;
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
-  if (outlet === null && HOME === "floating" && !(placed && get(placed.atom)))
-    return false;
+  const placedFor = placed && get(placed.atom)?.by;
+  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -450,15 +455,7 @@ const offerNow = (get          ) => {
 };
 const offers = Atom.make((get) => offerNow(get).opens);
 // Closed again whenever the offer begins or ends.
-const options = stateOf(
-  Atom.writable                                        (
-    (get) => {
-      get(offers);
-      return null;
-    },
-    (ctx, next) => ctx.setSelf(next),
-  ),
-);
+const options = stateUntil                    (offers, null);
 /** Other responses on the open box, read through `get`: Suggest, for a comment on quoted
  *  words that carries no drawing and isn't about the interface; whether any stands,
  *  Suggest or a reaction on a live page; and how they stand open, or null. */
@@ -478,6 +475,7 @@ export const commentKeys = (get          ) => {
 // ---------------------------------------------------------------------------
 // What it does
 // ---------------------------------------------------------------------------
+
 
 
 
@@ -696,11 +694,11 @@ const make = Effect.gen(function* () {
    *  the user in its field. Any visible part of the subject is enough, since the box owns
    *  its attachment; one wholly out of view, as from a stale location, is travelled to
    *  first. */
-  const commentOn = ({ anchor, element = null, point = null }        ) => {
+  const commentOn = ({ anchor, revision, element = null, point = null }        ) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
     const selection = getSelection();
     if (selection?.rangeCount) selection.removeAllRanges();
-    open(anchor, { point });
+    open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */
   const enter = () => {
@@ -821,13 +819,19 @@ const make = Effect.gen(function* () {
   const openOptions = (opening             ) => {
     if (get(offers)) options.set(opening);
   };
-  const closeOptions = () => options.set(null);
+  /** Closes Other responses for an act of the user's on them, and puts the user in the
+   *  field. */
+  const closeOptions = () => {
+    options.set(null);
+    const field = get(boxField);
+    if (field) focusDestination(field, "return");
+  };
   const toggleOptions = (method                        = "keyboard") =>
     get(options.atom) ? closeOptions() : openOptions({ focus: "first", method });
-  /** Focus went outside Other responses: they stay open while the user is in the box, and
-   *  close as focus leaves it, leaving the user where focus went. */
-  const leaveOptions = () => {
-    if (!heldAt()) closeOptions();
+  /** The user went outside Other responses, by a press or by focus alone (`byFocus`),
+   *  which leaves them open while it is in the box. */
+  const leaveOptions = (byFocus         ) => {
+    if (!byFocus || !heldAt()) options.set(null);
   };
 
   // ---------- Send ----------
@@ -884,7 +888,7 @@ const make = Effect.gen(function* () {
     // The thread the send starts is its acknowledgement. The hold says what its press did
     // beyond sending, and names the comment too, since it is the later write to the live
     // region and would otherwise be all a listener heard.
-    if (holds) notifications.notice("Held until resolved");
+    if (holds) notifications.notice("On hold until the thread is resolved");
     // A later draft or selection keeps its focus. The accepted comment still belongs in an
     // open panel, including when revealing it must widen the panel's filter.
     const available = () =>

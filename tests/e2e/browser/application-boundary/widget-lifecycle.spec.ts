@@ -1,5 +1,6 @@
 /** A widget's controller across the page's boundary: its readiness, its actions before and
  *  after the server answers, its lifetime in the document, and its preparation. */
+import { expectOpenThreads, openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -10,11 +11,8 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import {
-  expectQuestionsAnswered,
-  LIVE_V1,
-  widgetFixture,
-} from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { expectQuestionsAnswered, LIVE_V1 } from "../projection/helpers.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,
@@ -340,4 +338,71 @@ test("failed preparation is reported while the widget's other work still holds t
   await preparation.call("finish", page, "sibling");
   await rendered(page);
   await expect(local.getByRole("status")).toHaveText("chosen");
+});
+
+test("a thread presents once its own widgets have, whatever the page still prepares", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Preparation", `<h1>Preparation</h1>${LOCAL}`), {
+    files: LOCAL_FILES,
+    events: ["one", "two"].map((id) => ({
+      id,
+      kind: "comment",
+      author: "user" as const,
+      revision: 1,
+      text: `Show widget ${id}.`,
+    })),
+  });
+  await openPage(page, served.url);
+  await preparation.call(
+    "prepare",
+    page.locator("#page-local").locator("button"),
+    "page",
+  );
+  // A held preparation keeps the page from being told, so what the log adds shows
+  // through the panel's own drawing.
+  const answers = async (thread: string, widget: string) => {
+    await preparation.call("prepareOnMount", page, widget, widget);
+    await openPanelThread(page, thread);
+    served.appendEvent({
+      id: `answer-${thread}`,
+      kind: "reply",
+      author: "agent",
+      revision: 1,
+      parent: thread,
+      text: `Here it is.\n\n<lf-local id="${widget}" choice="idle"></lf-local>`,
+    });
+    const drawn = page.locator(`.lf-floating-panel #${widget}`);
+    await expect(drawn).toHaveCount(1);
+    await preparation.waitFor("drawingsPending", page, [widget]);
+    await preparation.call("watchPresented", page, `widget:${widget}:render`);
+    return drawn;
+  };
+
+  await answers("one", "prepares");
+  await preparation.call("watchPresented", page, null);
+  expect(await preparation.call("presentedSince", page, "widget:prepares:render")).toBe(
+    false,
+  );
+  await preparation.call("finish", page, "prepares");
+  await preparation.waitFor("presentedSince", page, ["widget:prepares:render"]);
+  expect(await preparation.call("presentedSince", page, null)).toBe(false);
+  expect(await preparation.call("drawingsPending", page, "page-local")).toBeGreaterThan(
+    0,
+  );
+  await preparation.call("finish", page, "page");
+  await preparation.waitFor("presentedSince", page, [null]);
+
+  await test.step("a widget that fails settles alone", async () => {
+    const failing = await answers("two", "fails");
+    await preparation.call("fail", page, "fails", "thread descendant failure");
+    await preparation.waitFor("presentedSince", page, ["widget:fails:render"]);
+    await expect(failing).toHaveCount(1);
+    await expectOpenThreads(page, 2);
+    await consumeBrowserErrors(
+      page,
+      'leaf: <lf-local id="fails"> failed: thread descendant failure',
+    );
+  });
 });

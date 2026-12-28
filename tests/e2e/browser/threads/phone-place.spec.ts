@@ -544,6 +544,34 @@ test(
   },
 );
 
+test("a message corrected on a phone stays in sight as it is saved", async ({
+  browser,
+  serve,
+}) => {
+  const { served, roots } = await serveThreads(serve, ["p20"]);
+  const root = roots["p20"]!;
+  const { id: mine } = appendUserReply(served, root, "And the south one? ".repeat(12));
+  const page = await openPhone(browser, served.url);
+  const about = page.locator("#p20");
+  await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 480));
+  await rendered(page);
+  await page.touchscreen.tap(60, 492);
+  await threadOpens(page, root);
+  const message = byEvent(panelThread(page, root), mine);
+  await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+  await page.keyboard.type("Please say. ");
+  await rendered(page);
+  await sending(page, "the edit", () =>
+    message.getByRole("button", { name: "Save" }).tap(),
+  );
+  await expect(message.locator(".lf-msg-text")).toContainText("Please say.");
+  await rendered(page);
+  const words = (await message.locator(".lf-msg-text").boundingBox())!;
+  const reply = (await page.locator(REPLY).boundingBox())!;
+  expect(words.y + words.height).toBeLessThanOrEqual(reply.y);
+});
+
 for (const keyboard of KEYBOARD_WAYS)
   test(
     `a phone's thread shows an edit's Save where its words leave it little room, as the keyboard ${keyboard}`,
@@ -593,6 +621,40 @@ for (const keyboard of KEYBOARD_WAYS)
       expectStands(await standing(about), "foot", { top: 0, bottom: HEIGHT - 420 });
     },
   );
+
+test(
+  "an edit's Save stays in view as an answer arrives, with the window moved up behind the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const root = appendComment(served, "Say how fresh please", {
+      anchor: { element: "p10", quote: "Paragraph 10." },
+    });
+    const page = await openPhone(browser, served.url);
+    const about = page.locator("#p10");
+    await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 180));
+    await rendered(page);
+    await page.touchscreen.tap(60, 192);
+    await threadOpens(page, root);
+    const message = panelThread(page, root).locator(".lf-msg").first();
+    await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await cover(page, KEYBOARD, KEYBOARD);
+    appendAgentReply(served, root, "The reports read it. ".repeat(12));
+    await told(page);
+    const save = message.getByRole("button", { name: "Save" });
+    for (const words of [", in weeks", ", or in days where that is simpler for you"]) {
+      await page.keyboard.insertText(words);
+      await rendered(page);
+      const at = (await save.boundingBox())!;
+      const { close, field } = await standing(about);
+      expect(at.y).toBeGreaterThanOrEqual(close.bottom);
+      expect(at.y + at.height).toBeLessThanOrEqual(field.top);
+    }
+    // The panel goes with the window a keyboard pans, and moves nothing itself.
+    drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
 
 test(
   "a reply on a phone stays put for an answer once the keyboard has moved its thread",

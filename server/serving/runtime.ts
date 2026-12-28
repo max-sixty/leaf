@@ -20,6 +20,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
 import {
   canonicalJsonBytes,
@@ -34,7 +35,10 @@ import {
   LAYER_FILE,
   orLayerUnavailable,
   type PackageSnapshot,
+  packagesBase,
   packageStamp,
+  type PayloadProvenance,
+  payloadProvenance,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -304,7 +308,15 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const kernelDir = pathService.join(rootDir, "dist", "kernel");
+  const inCopy = pathService.join(rootDir, "dist", "kernel");
+  const inCache = pathService.join(
+    compiledFolder(rootDir) ?? rootDir,
+    "dist",
+    "kernel",
+  );
+  // A sandbox may refuse to read the cache.
+  const cached = yield* fs.exists(inCache).pipe(Effect.orElseSucceed(() => false));
+  const kernelDir = cached ? inCache : inCopy;
   const text = yield* fs
     .readFileString(pathService.join(kernelDir, "kernel.json"))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
@@ -346,15 +358,16 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
 const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageCopies")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
-    canonicalPageDir: string,
+    canonicalPageDir: string | null,
   ): Effect.fn.Return<
     ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
     const pathService = yield* Path.Path;
-    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     const out = new Map<string, ReadonlyMap<string, Uint8Array>>();
+    if (canonicalPageDir === null) return out;
+    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     for (const pkg of packages) {
       const canonicalPkg = yield* canonicalPath(pkg.root);
       if (!isWithinDir(canonicalPkg, copiesDir)) continue;
@@ -398,7 +411,7 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
 );
 
 class LayerKey extends Data.Class<{
-  readonly pageDir: string;
+  readonly pageDir: string | null;
   readonly pkgStamp: string;
   readonly packages: string;
 }> {}
@@ -415,6 +428,8 @@ class PendingArtifact extends Context.Service<PendingArtifact, RevisionArtifact>
 
 export interface ServingRuntimeService {
   readonly identity: string;
+  /** Where this copy of Leaf came from, read once: a checkout asks Git three times. */
+  readonly producer: Effect.Effect<PayloadProvenance>;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
   readonly executing: (
@@ -516,8 +531,9 @@ export class ServingRuntime extends Context.Service<
   > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
   /**
-   * Read `browser/`, `dist/kernel/`, `packages/`, and `server/render/render-probes/`
-   * from `explicitRootDir` (`pluginRoot()` by default). `resources` is for the
+   * Read `browser/`, `packages/`, and `server/render/render-probes/` from
+   * `explicitRootDir` (`pluginRoot()` by default), and `dist/kernel/` from there or from
+   * what that copy compiled (`platform/compiled.ts`). `resources` is for the
    * distribution checks and no part of the service.
    */
   static make(explicitRootDir?: string) {
@@ -616,7 +632,7 @@ export class ServingRuntime extends Context.Service<
               const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
               const packages = yield* readLayerPackages(
                 { packages: packageNames },
-                key.pageDir,
+                key.pageDir ?? "",
               );
               const { files } = yield* checkLayer(packages, []).pipe(
                 orLayerUnavailable,
@@ -640,7 +656,7 @@ export class ServingRuntime extends Context.Service<
         pkgStamp: string,
       ) {
         const key = new LayerKey({
-          pageDir,
+          pageDir: packagesBase(packages, pageDir),
           pkgStamp,
           packages: JSON.stringify(packages),
         });
@@ -778,18 +794,20 @@ export class ServingRuntime extends Context.Service<
         return yield* provideFs(
           Effect.gen(function* () {
             const canonicalDir = yield* canonicalPath(pageDir);
-            const packages = yield* readLayerPackages(
-              { packages: packageNames },
-              canonicalDir,
-            );
-            const id = yield* computeLayerIdentity(packages);
-            return { packages: [...packageNames], identity: id };
+            const pkgStamp = yield* packageStamp(packageNames, canonicalDir);
+            const { identity } = yield* heldLayer(packageNames, canonicalDir, pkgStamp);
+            return { packages: [...packageNames], identity };
           }),
         );
       });
 
       return {
         identity: runtimeIdentity,
+        producer: yield* Effect.cached(
+          provideFs(payloadProvenance({ root: rootDir })).pipe(
+            Effect.orElseSucceed(() => ({})),
+          ),
+        ),
         source,
         probes,
         resources: selectResources,

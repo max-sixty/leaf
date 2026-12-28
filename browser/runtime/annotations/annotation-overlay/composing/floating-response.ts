@@ -7,8 +7,9 @@
    scroll and solving it again writes nothing; where an edge of the room
    holds it in, it stands in that edge's plane (floating.js). It never leaves the window
    for want of room: it is held in, and sized to the room there is. An open box whose
-   subject a decision took off the page stands beside what held it. One whose subject the
-   page doesn't draw stands at the window's top-left corner until it is drawn again.
+   subject a decision took off the page stands beside what held it, and one on words a
+   version took out beside their gap. One whose subject the page doesn't draw stands at
+   the window's top-left corner until it is drawn again.
 
    The box at rest stands where its editor will, so opening it moves nothing, and only in
    the margin the rail stands in: anywhere else it would lie on the page's own words and
@@ -19,6 +20,7 @@ import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
+import { sameFields } from "../../../base/snapshot.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
 import { shownBox } from "../../../dom/geometry.js";
 import {
@@ -74,10 +76,12 @@ import {
   boxField as inputField,
   boxSubject,
   commentSeatAtom,
+  type Placed,
   placedBy,
   pointIn,
   resolveSubject,
   resting,
+  standsBy,
   targetAt,
 } from "../../composing/box.js";
 import type { SendFrame } from "../../../records/thread/destination.js";
@@ -102,7 +106,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // stands by too (comment-placement.js).
   const boxPlacement = commentPlacement();
   let boxPositionFrame = 0;
-  const boxPosition = floatingPlacement({
+  const boxPosition = yield* floatingPlacement({
     floating: boxElement,
     update: () => scheduleBoxPosition(),
   });
@@ -146,13 +150,16 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       place();
     },
   });
-  const placed = stateOf(Atom.make<string | null>(null), { registry });
+  const placed = stateOf(Atom.make<Placed | null>(null), {
+    registry,
+    equals: sameFields,
+  });
   yield* Atom.mount(placed.atom);
   // The box shows before anything hears that it stands, since a field still hidden takes
   // no user (box.js, `boxStands`).
   const standAt = (placement: string | null) => {
     keeps(boxElement, "data-lf-placement", placement);
-    placed.set(placement);
+    placed.set(placement === null ? null : { by: standsBy(get), at: placement });
   };
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
@@ -252,7 +259,6 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // would drop a user its new field has just taken in the same draw.
   function restart() {
     carry.placed();
-    boxPosition.supersede();
     editingAttachment = null;
     pointedAt = null;
     boxContext = null;
@@ -271,7 +277,10 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       boxElement.style.removeProperty(property);
   }
 
-  const place = () => solving.set(solve() || boxPositionFrame !== 0);
+  const place = () => {
+    const placing = boxPosition.place(solve);
+    solving.set(placing.pollUnsafe() === undefined || boxPositionFrame !== 0);
+  };
   function scheduleBoxPosition() {
     if (boxPositionFrame || !floats() || boxElement.hasAttribute("data-lf-carried"))
       return;
@@ -384,11 +393,10 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // beside that whole place, or above/below it when the rail is too narrow. A window too
   // narrow for cards keeps only the words themselves clear (comment-placement.js,
   // `commentAttachment`).
-  // `solve` says whether a solve is under way.
-  function solve() {
+  const solve = Effect.gen(function* () {
     // An open box on no subject, as a capture of no target opens, stands at the window's
     // corner too.
-    if (!floats()) return false;
+    if (!floats()) return;
     const anchor = subject();
     // A gesture pointing at another row of the open box's target stands it afresh there.
     const point = get(pointed);
@@ -397,7 +405,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       boxPlacement.forget();
     }
     const geometry = anchor && anchorGeometry(anchor);
-    if (!geometry && !isOpen()) return false;
+    if (!geometry && !isOpen()) return;
     // Placement needs the actual block holding the native selection, independently
     // of whether those words can be uniquely named by a durable anchor.
     const context = geometry?.contextNode;
@@ -407,7 +415,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       (targetAt(get, anchor) ??
         blockAt(context ?? null) ??
         (context instanceof Element ? context : context?.parentElement) ??
-        (settledAway(get, named) ? named : null));
+        (settledAway(get, named) ? named : get(pointed)));
     while (owner && settledAway(get, owner)) owner = upFrom(owner);
     const drawnPlace =
       owner &&
@@ -421,9 +429,11 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
             : false,
         },
       });
-    // An open box whose subject isn't drawn stands at the window's corner; the box at
-    // rest has nothing to show there.
-    if (!drawnPlace && !isOpen()) return standAside();
+    // An open box whose subject isn't drawn stands at the window's corner. The box at rest
+    // stands nowhere until a placement can stand it beside the rail, and neither does a
+    // box whose placement failed. It keeps the watch on its target, whose next change can
+    // stand it there.
+    if (!drawnPlace && !isOpen()) return standAt(null);
     const place = drawnPlace ?? windowCorner();
     const seatedOwner = drawnPlace ? owner : null;
     const attachment = { owner: seatedOwner, passage: Boolean(geometry?.attachment) };
@@ -447,7 +457,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       scroller: place.scroller,
       context: place.contextNode,
     });
-    if (boundary.width <= 0 || boundary.height <= 0) return false;
+    if (boundary.width <= 0 || boundary.height <= 0) return;
     boxContext = place.contextNode;
     boxRegion = boundary.frame;
     watchRegion();
@@ -490,59 +500,47 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
         seat.side !== "right" ||
         place.clear.right < marginBeside(place.contextNode) - 1)
     )
-      return standAside();
+      return standAt(null);
 
-    const epoch = boxPosition.begin();
-    const stillCurrent = () => boxPosition.current(epoch) && floats();
-    const land = async () => {
-      const watched = owner ?? document.documentElement;
-      boxPosition.watch(watched, pointIn(get, watched) ?? watched, observe);
-      const { reference, placement, middleware, plane } = seat.options({
-        ...place,
-        boundary,
-        fit({ width, room, scale }) {
-          if (!stillCurrent()) return;
-          setWidth(width, scale.x);
-          setHeight(room, scale.y);
-        },
-      });
-      const position = await boxPosition.position(
-        floatingUi.computePosition,
-        commentReference(place, reference),
-        { placement, middleware },
-        plane,
-        seatedOwner ?? document.documentElement,
-      );
-      if (!position || !stillCurrent()) return;
-      boxPlacement.landed(position);
-      editingAttachment = isOpen() ? attachment : null;
-      // A scroll carries the box beside its words by CSS anchors, and its solve moves
-      // it only where an edge takes it in or lets it go. A drag the grip carried ends
-      // where the placement stands the box.
-      const hang = mediaSide(position.placement, boundary);
-      boxPosition.stand(position);
-      standAt(position.placement);
-      keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
-      carry.placed();
-      solving.set(boxPositionFrame !== 0);
-    };
-    void land().catch((error) => {
-      if (stillCurrent()) {
-        standAside();
-        solving.set(false);
-      }
-      throw error;
+    const watched = owner ?? document.documentElement;
+    boxPosition.watch(watched, pointIn(get, watched) ?? watched, observe);
+    const signal = yield* Effect.abortSignal;
+    const { reference, placement, middleware, plane } = seat.options({
+      ...place,
+      boundary,
+      fit({ width, room, scale }) {
+        if (signal.aborted) return;
+        setWidth(width, scale.x);
+        setHeight(room, scale.y);
+      },
     });
-    return true;
-  }
-  // The box at rest stands nowhere until a placement can stand it beside the rail, and
-  // neither does a box whose placement failed. It keeps the watch on its target, whose
-  // next change can stand it there.
-  function standAside() {
-    boxPosition.supersede();
-    standAt(null);
-    return false;
-  }
+    const position = yield* boxPosition.position(
+      floatingUi.computePosition,
+      commentReference(place, reference),
+      { placement, middleware },
+      plane,
+      seatedOwner ?? document.documentElement,
+    );
+    boxPlacement.landed(position);
+    editingAttachment = isOpen() ? attachment : null;
+    // A scroll carries the box beside its words by CSS anchors, and its solve moves
+    // it only where an edge takes it in or lets it go. A drag the grip carried ends
+    // where the placement stands the box.
+    const hang = mediaSide(position.placement, boundary);
+    boxPosition.stand(position);
+    standAt(position.placement);
+    keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
+    carry.placed();
+    solving.set(boxPositionFrame !== 0);
+  }).pipe(
+    Effect.scoped,
+    Effect.tapDefect(() =>
+      Effect.sync(() => {
+        standAt(null);
+        solving.set(false);
+      }),
+    ),
+  );
   // Floating, the box is carried away with its passage and comes back with it, by the
   // passage's first line, which a block taller than the window would not bring back;
   // inline, it is in flow and the browser's own reveals reach it.
@@ -596,23 +594,14 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       carry.stop();
     }),
   );
-  // What the box as drawn stands by. A box moved to another subject stands there once it
-  // is drawn for it.
-  let drawnFor: string | null = null;
   // The gesture that opened the box again can point at another row of its target.
-  yield* registered(() =>
-    registry.subscribe(pointed, () => {
-      if (get(commentBox.atom).on?.draft === drawnFor) place();
-    }),
-  );
+  yield* registered(() => registry.subscribe(pointed, place));
   // A changed room places the box at once, so it never overhangs the shell; a scroll, a
   // layout or a move a widget declares inside its own box, in the next frame's pass.
   yield* registered(() => registry.subscribe(roomChanged, place));
   yield* registered(() => registry.subscribe(pageMoved, scheduleBoxPosition));
-  return (standsBy: string | null) => {
-    if (standsBy === drawnFor) return;
-    drawnFor = standsBy;
-    if (standsBy === null) return clear();
+  return (subject: string | null) => {
+    if (subject === null) return clear();
     restart();
     place();
   };

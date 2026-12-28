@@ -1,6 +1,5 @@
-/** Page readiness, rendering, traffic round-trip, scroll settle, and panel/UI
- *  interaction waits ported from `render_probes.py`, `render_harness.py`, and
- *  `dev/leaf_dev/browser.py`. */
+/** Traffic round-trip, layout and panel/UI interaction waits, beside the readiness
+ *  driver's own (`server/render/readiness.ts`) as these specs call them. */
 import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
@@ -20,37 +19,36 @@ import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
+import * as readiness from "../../../server/render/readiness.ts";
+import {
+  evaluateProbe,
+  type HeldServerState,
+  oneFrame,
+  type ProbeTarget,
+} from "../../../server/render/readiness.ts";
 import { inPage } from "./in-page.ts";
+import {
+  openMenu,
+  openPanel,
+  PANEL,
+  PANEL_ICON,
+  panelTabButton,
+  panelView,
+  scrollSettled,
+} from "./panel.ts";
 import {
   HANDOVER_DEADLINE_MS,
   PROBE_POLL_MS,
   REPO_ROOT,
   SERVED_TIMEOUT_MS,
 } from "./session.ts";
-import {
-  confirmingResizeNotices,
-  DRIVER_SOURCE_PATH,
-  installRenderDriver,
-} from "./watches.ts";
+import { confirmingResizeNotices } from "./watches.ts";
+
+export { evaluateProbe, oneFrame, panelView, scrollSettled };
 
 const READ_TRAFFIC_SOURCE = fs
   .readFileSync(path.join(REPO_ROOT, "tests", "in_page", "traffic.js"), "utf8")
   .trim();
-const DRIVER_SOURCE = fs.readFileSync(DRIVER_SOURCE_PATH, "utf8");
-
-const STAGE_READ_MS = 5_000;
-const DOCUMENT_REPLACED = "Execution context was destroyed";
-const SCROLL_STILL_FRAMES = 3;
-
-const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
-  answering: "the page stopped answering",
-  started: "the runtime never started",
-  upgraded: "the widget layer never finished upgrading",
-  state: "the runtime never applied the state the server held",
-  presented: "the runtime never presented the page after applying its current state",
-  arrived: "work the page deferred past presentation never landed",
-  rendering: "the page's rendering never settled",
-};
 
 const layoutPassesInPage = inPage<typeof LayoutPasses>(
   "dev/leaf_dev/in_page/layout_passes.js",
@@ -72,205 +70,24 @@ const LEAVE_MS = 300;
 interface WatchGlobals extends Window {
   lfInputRenderingOpen?: () => boolean;
   lfShiftsConnected?: () => Promise<void> | void;
-  __lfScrollStill?: { at: number; frames: number };
 }
 
-type ReadyTarget = Page | Frame;
-
-function ownerPage(target: ReadyTarget): Page {
-  return "mainFrame" in target ? target : target.page();
-}
-
-async function ensureRenderDriver(target: ReadyTarget): Promise<void> {
-  await installRenderDriver(ownerPage(target));
-  const present = await target.evaluate(() => Boolean(globalThis.__leafRenderDriver));
-  if (!present) {
-    await target.evaluate(DRIVER_SOURCE);
-  }
-}
-
-async function requestFrame(target: ReadyTarget): Promise<number> {
-  const first = await target.evaluate(
-    () => globalThis.__leafRenderDriver?.requestFrame() ?? null,
-  );
-  if (first !== null) return first;
-  await ensureRenderDriver(target);
-  const second = await target.evaluate(
-    () => globalThis.__leafRenderDriver?.requestFrame() ?? null,
-  );
-  if (second === null) {
-    throw new Error("render-probe driver failed to install");
-  }
-  return second;
-}
-
-/** Wait until one full rendering update (layout + ResizeObserver + IntersectionObserver)
- *  has run since the call (`render_probes.py:one_frame`). */
-export async function oneFrame(target: ReadyTarget): Promise<void> {
-  const asked = await requestFrame(target);
-  const handle = await target.waitForFunction(
-    (frame: number) => globalThis.__leafRenderDriver.framePresented(frame),
-    asked,
-    { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-  );
-  await handle.dispose();
-}
-
-/** Wait until the runtime has rendered every update queued by input so far
- *  (`render_probes.py:rendered`). By default every fact in `renderingState()` must be
- *  settled; pass `facts` to select specific facts, such as `["updatesSettled"]` while
- *  holding a preparation open. */
-export async function rendered(
-  target: ReadyTarget,
+export const rendered = (
+  target: ProbeTarget,
   facts?: readonly string[],
-): Promise<void> {
-  const asked = await requestFrame(target);
-  const handle = await target.waitForFunction(
-    ([frame, selected]: readonly [number, readonly string[] | null]) => {
-      if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
-      const state = globalThis.__leafRenderDriver.renderingState() as Readonly<
-        Record<string, boolean>
-      >;
-      const settled = selected
-        ? selected.every((fact) => Boolean(state[fact]))
-        : Object.values(state).every(Boolean);
-      const win = window as WatchGlobals;
-      return settled && (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen());
-    },
-    [asked, facts ?? null] as const,
-    { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-  );
-  await handle.dispose();
-}
+): Promise<void> => readiness.rendered(target, { facts });
 
-class PageNotReadyError extends Error {
-  readonly stage: string;
+export const waitUntilReady = (
+  target: ProbeTarget,
+  held?: HeldServerState,
+  timeoutMs?: number,
+): Promise<void> =>
+  readiness.waitUntilReady(target, held, {
+    timeoutMs,
+    through: held && "state",
+  });
 
-  constructor(stage: string, message: string) {
-    super(message);
-    this.name = "PageNotReadyError";
-    this.stage = stage;
-  }
-}
-
-class HandoverProgress {
-  private readonly fewest = new Map<string, number>();
-
-  moved(stage: string, left: number): boolean {
-    const prev = this.fewest.get(stage);
-    if (prev !== undefined && left >= prev) return false;
-    this.fewest.set(stage, left);
-    return true;
-  }
-}
-
-type Standing = "ready" | readonly [stage: string, arrivalsLeft: number];
-
-interface HeldState {
-  readonly reading: string;
-  readonly taken: number;
-}
-
-/** Wait until the page states every readiness stage (`render_probes.py:wait_until_ready`),
- *  or through the `state` stage when a held `/api/state` reading is supplied. */
-export async function waitUntilReady(
-  target: ReadyTarget,
-  held?: HeldState,
-): Promise<void> {
-  const timeoutMs = HANDOVER_DEADLINE_MS;
-  const state = held ?? null;
-  const through = held ? "state" : undefined;
-  const progress = new HandoverProgress();
-  let standing: Standing | null = null;
-  let stallsAt = Date.now() + timeoutMs;
-  let left = timeoutMs;
-
-  while (left > 0) {
-    try {
-      const handle = await target.waitForFunction(
-        ({
-          last,
-          expected,
-          throughStage,
-        }: {
-          last: Standing | null;
-          expected: HeldState | null;
-          throughStage: string | undefined;
-        }): Standing | false => {
-          const entry = document.querySelector<HTMLScriptElement>(
-            "script[data-lf-entry]",
-          );
-          let now: Standing;
-          if (!entry?.lfReadiness) {
-            now = ["started", 0];
-          } else {
-            const stage = entry.lfReadiness(expected, throughStage);
-            now =
-              stage === null || stage === undefined
-                ? "ready"
-                : [stage, entry.lfArrivalsOutstanding?.() ?? 0];
-          }
-          return JSON.stringify(now) !== JSON.stringify(last) ? now : false;
-        },
-        { last: standing, expected: state, throughStage: through },
-        { polling: PROBE_POLL_MS, timeout: left },
-      );
-      standing = (await handle.jsonValue()) as Standing;
-      await handle.dispose();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (message.includes(DOCUMENT_REPLACED)) {
-        standing = null;
-        left = Math.round(stallsAt - Date.now());
-        continue;
-      }
-      if (message.includes("Timeout")) break;
-      throw err;
-    }
-
-    if (standing === "ready") return;
-    if (progress.moved(standing[0], standing[1])) {
-      stallsAt = Date.now() + timeoutMs;
-      left = timeoutMs;
-    } else {
-      left = Math.round(stallsAt - Date.now());
-    }
-  }
-
-  let stage = "answering";
-  try {
-    const handle = await target.waitForFunction(
-      ({
-        expected,
-        throughStage,
-      }: {
-        expected: HeldState | null;
-        throughStage: string | undefined;
-      }) => {
-        const entry = document.querySelector<HTMLScriptElement>(
-          "script[data-lf-entry]",
-        );
-        if (!entry?.lfReadiness) return "started";
-        return entry.lfReadiness(expected, throughStage) ?? "ready";
-      },
-      { expected: state, throughStage: through },
-      { timeout: STAGE_READ_MS },
-    );
-    stage = (await handle.jsonValue()) as string;
-    await handle.dispose();
-  } catch {
-    stage = "answering";
-  }
-
-  if (stage === "ready") return;
-  const words =
-    stage === "state" && state
-      ? `the runtime never applied the state the server held (reading ${state.reading})`
-      : (UNREADY_MESSAGES[stage] ?? `page unready at stage ${stage}`);
-  throw new PageNotReadyError(stage, `${words}: no progress in ${timeoutMs}ms`);
-}
-
-/** Wait until `page` has taken in everything the server now holds (`render_harness.py:told`).
+/** Wait until `page` has taken in everything the server now holds.
  *  Reads `/api/state` through `page.request` so page routes and the traffic watcher do
  *  not see the probe. */
 export async function told(page: Page): Promise<void> {
@@ -285,7 +102,7 @@ export async function told(page: Page): Promise<void> {
     if (!answer.ok()) {
       throw new Error(`the server would not say what it holds: ${answer.status()}`);
     }
-    const body = (await answer.json()) as HeldState;
+    const body = (await answer.json()) as HeldServerState;
     await waitUntilReady(page, { reading: body.reading, taken: body.taken });
   } finally {
     await answer.dispose();
@@ -413,6 +230,36 @@ export async function holdFetches(
       });
     }
   }
+}
+
+/** Take the signal from `page`, now and in each document it loads: a fetch of an address
+ *  holding `under` fails as it does with no network. The returned function brings the
+ *  signal back. The page's own `fetch` fails, since a route can't keep an event from the
+ *  server as its page closes: the browser then lets go of what the route was still to
+ *  refuse, and a `keepalive` request, as Leaf's events are, outlives the page. */
+export async function loseSignal(
+  page: Page,
+  under: string = "/api/",
+): Promise<() => Promise<void>> {
+  const lose = (under: string) => {
+    const win = window as SignalWindow;
+    const fetch = window.fetch;
+    win.lfSignalBack = () => (window.fetch = fetch);
+    window.fetch = (input, init) =>
+      new Request(input, init).url.includes(under)
+        ? Promise.reject(new TypeError("no signal"))
+        : fetch.call(window, input, init);
+  };
+  const later = await page.addInitScript(lose, under);
+  await page.evaluate(lose, under);
+  return async () => {
+    await later.dispose();
+    await page.evaluate(() => (window as SignalWindow).lfSignalBack?.());
+  };
+}
+
+interface SignalWindow extends Window {
+  lfSignalBack?: () => void;
 }
 
 /** Fetch a held state read, or a held event with the state its answer carries, as a
@@ -570,12 +417,12 @@ interface TrafficReading extends Checks.TrafficLedger {
 
 const EVAL_TRAFFIC = `(${READ_TRAFFIC_SOURCE.replace(/;$/, "")})()`;
 
-export async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
+export async function readTraffic(target: ProbeTarget): Promise<TrafficReading> {
   return (await target.evaluate(EVAL_TRAFFIC)) as TrafficReading;
 }
 
 async function waitTraffic(
-  target: ReadyTarget,
+  target: ProbeTarget,
   predicate: (reading: TrafficReading) => boolean,
   wanted: string,
 ): Promise<void> {
@@ -605,13 +452,13 @@ async function waitTraffic(
 }
 
 /** Wait for every sent event on `page` to return and finish applying its reading. */
-export async function roundTrip(target: ReadyTarget): Promise<void> {
+export async function roundTrip(target: ProbeTarget): Promise<void> {
   await waitTraffic(target, (traffic) => traffic.heardBack, "heard back what it sent");
 }
 
 /** Run `action`, waiting for its event to enter the wire and complete its round trip. */
 export async function sending<T>(
-  target: ReadyTarget,
+  target: ProbeTarget,
   what: string,
   action: () => Promise<T>,
 ): Promise<T> {
@@ -620,51 +467,6 @@ export async function sending<T>(
   await waitTraffic(target, (traffic) => traffic.sends > before, `sent ${what}`);
   await roundTrip(target);
   return result;
-}
-
-/** Wait until `scroller` (default: document) holds one scroll position for 3 frames. */
-export async function scrollSettled(
-  page: Page,
-  scroller: string | null = null,
-  axis: "x" | "y" = "y",
-): Promise<void> {
-  await page.evaluate(() => {
-    delete (window as WatchGlobals).__lfScrollStill;
-  });
-  try {
-    const handle = await page.waitForFunction(
-      ([selector, dir, frames]: [string | null, "x" | "y", number]) => {
-        const box = selector
-          ? document.querySelector(selector)
-          : document.scrollingElement;
-        if (!box) return false;
-        const at = dir === "x" ? box.scrollLeft : box.scrollTop;
-        const win = window as WatchGlobals;
-        const held = win.__lfScrollStill;
-        win.__lfScrollStill =
-          held && held.at === at ? { at, frames: held.frames + 1 } : { at, frames: 0 };
-        return win.__lfScrollStill.frames >= frames;
-      },
-      [scroller, axis, SCROLL_STILL_FRAMES] as [string | null, "x" | "y", number],
-      { timeout: SERVED_TIMEOUT_MS },
-    );
-    await handle.dispose();
-  } catch {
-    const where = scroller ?? "the document";
-    const held = await page.evaluate(
-      () => (window as WatchGlobals).__lfScrollStill ?? null,
-    );
-    throw new Error(
-      `${where} never held one position for ${SCROLL_STILL_FRAMES} frames: gave up on ${JSON.stringify(held)}`,
-    );
-  }
-}
-
-const ICON = ".lf-fp-icon";
-const PANEL = ".lf-floating-panel";
-
-export function panelView(name: string): string {
-  return `.lf-fp-view[data-lf-route="${name}"]`;
 }
 
 export function draftControl(
@@ -755,33 +557,15 @@ export async function panelTab(
   name: "Menu" | "Questions" | "Threads",
   options?: PressOptions,
 ): Promise<Locator> {
-  await rendered(page, ["updatesSettled"]);
-  const host = page.locator(PANEL);
-  const open = await host.getAttribute("data-lf-open");
-  if (open !== "menu" && open !== "work-list" && open !== "threads") {
-    const icon = page.locator(ICON);
-    await pressPanelTarget(page, icon, options);
-    if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, icon, options);
-    }
-  }
-  return page
-    .locator(".lf-fp-controls .lf-fp-filters button")
-    .filter({ hasText: name });
+  await openPanel(page, (control) => pressPanelTarget(page, control, options));
+  return panelTabButton(page, name);
 }
 
 /** Open the Leaf menu by pointer (or touch tap) and return its view once settled. */
 export async function panelMenu(page: Page, options?: PressOptions): Promise<Locator> {
-  const menu = page.locator(panelView("menu"));
-  if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
-    const back = page
-      .locator(".lf-fp-head")
-      .getByRole("button", { name: "Back to Menu", exact: true });
-    const target =
-      (await back.count()) > 0 ? back : await panelTab(page, "Menu", options);
-    await pressPanelTarget(page, target, options);
-  }
-  await menu.waitFor();
+  const menu = await openMenu(page, (control) =>
+    pressPanelTarget(page, control, options),
+  );
   await panelSettled(page, true, "menu");
   return menu;
 }
@@ -861,7 +645,7 @@ export async function addressCode(
 
 /** Put the Leaf menu away by pressing the icon and wait until no view stands. */
 export async function closePanelMenu(page: Page): Promise<void> {
-  await pressVisible(page, page.locator(ICON));
+  await pressVisible(page, page.locator(PANEL_ICON));
   await panelSettled(page, false);
 }
 
@@ -970,51 +754,6 @@ export async function previewParts(
     await expect(tip).toHaveCount(0);
   }
   return parts;
-}
-
-const PROBE_ROUTE = "/probes/index.js";
-
-/** Invoke one named export from Leaf's served browser probe module
- *  (`server/render/render-probes/index.js`). */
-export async function evaluateProbe<T>(
-  target: ReadyTarget,
-  name: string,
-  ...args: readonly unknown[]
-): Promise<T> {
-  let loaded = await target.evaluate(
-    (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
-    PROBE_ROUTE,
-  );
-  if (loaded === null) {
-    await ensureRenderDriver(target);
-    loaded = await target.evaluate(
-      (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
-      PROBE_ROUTE,
-    );
-  }
-  if (!loaded) {
-    const handle = await target.waitForFunction(
-      (route: string) => {
-        try {
-          return globalThis.__leafRenderDriver.load(route);
-        } catch {
-          return true;
-        }
-      },
-      PROBE_ROUTE,
-      { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-    );
-    await handle.dispose();
-    await target.evaluate(
-      (route: string) => globalThis.__leafRenderDriver.load(route),
-      PROBE_ROUTE,
-    );
-  }
-  return (await target.evaluate(
-    (request: { readonly name: string; args: unknown[] }) =>
-      globalThis.__leafRenderDriver.call(request),
-    { name, args: [...args] },
-  )) as T;
 }
 
 /** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
@@ -1139,7 +878,7 @@ export async function observeLiveRegion(page: Page): Promise<() => Promise<strin
     const changes: string[] = [];
     (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
     new MutationObserver(() => {
-      changes.push(live.textContent ?? "");
+      changes.push((live.textContent ?? "").trim());
     }).observe(live, { childList: true, characterData: true, subtree: true });
   });
   return () =>

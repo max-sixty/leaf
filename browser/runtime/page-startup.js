@@ -52,17 +52,15 @@ import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
 import { readNavigationKind } from "./records/document-arrival.js";
-import { arrive, beginArrival, mountHistory } from "./records/history.js";
+import { beginArrival, mountHistory } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
-import { entryView } from "./records/views.js";
 import {
   createThreadAddress,
   urlThreadId,
 
 } from "./records/thread/address.js";
-import { AnchorTravel } from "./features/anchor-travel.js";
 import { focusModeLayer } from "./features/focus-mode.js";
 import { Versions,                      } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
@@ -82,15 +80,15 @@ import { Notifications } from "./transport/notifications.js";
 import { ServerClient,                          } from "./transport/server-client.js";
 import { Margin } from "./annotations/overlay.js";
 
-
-
-
+import { arrivalFocusIn } from "./features/question-view.js";
+import {
+  ThreadDestinations,
+  AnchorTravel,
+  WritingResume,
+} from "./records/app-services.js";
 
 /** The owners the page's boot and startup act through. */
 export class Application extends Context.Service
-
-
-
 
 
 
@@ -151,8 +149,9 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read           = (atom) => registry.get(atom);
-      const { floatingPanel, questionArrival, writingResume, threadDestinations } =
-        yield* Application;
+      const { floatingPanel } = yield* Application;
+      const writingResume = yield* WritingResume;
+      const threadDestinations = yield* ThreadDestinations;
       const margin = yield* Margin;
       const comment = yield* CommentBox;
       const modes = yield* PageModes;
@@ -196,9 +195,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
         mountHistory({
           followFragment: (url) =>
             threadAddress.follow(url) ?? anchorTravel.followFragment(url),
-          returnToFragment: anchorTravel.returnToFragment,
           returnUnder: anchorTravel.returnUnder,
-          view: entryView,
           thread: {
             claim: threadAddress.claim,
             open: () => read(openThreadAtom),
@@ -236,8 +233,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
             }
           }
           if (!host) return;
-          const target =
-            (!offlineInteractive && questionArrival.arrivalFocusIn(host)) || host;
+          const target = (!offlineInteractive && arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
@@ -250,7 +246,6 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
             threadId: urlThreadId(arrivalUrl),
             landAutofocus,
             releaseInitialFocus: () => bootIntent.handoff(releaseFocus),
-            get: read,
           });
         threadAddress.followOpenThread();
         const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
@@ -279,9 +274,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
             openThread: (threadId) =>
               void anchorTravel.openPageThread(threadId, { intent: arrivalIntent }),
             landSlice: (slice) => {
-              const target = !offlineInteractive
-                ? questionArrival.arrivalFocusIn(slice)
-                : null;
+              const target = !offlineInteractive ? arrivalFocusIn(slice) : null;
               if (!target) return false;
               if (focused(read) !== target) focusDestination(target, "move");
               return true;
@@ -316,7 +309,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
           // snapshot.
           if (!restoration) {
             landFragment();
-            void landArrival(async () => {});
+            void arriving(landArrival);
             return;
           }
           // The reader's snapshot takes no geometry on the path that gives the reader
@@ -328,9 +321,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
           );
           margin.flushLayout();
           landFragment();
-          yield* Effect.promise(() =>
-            deferredArrival(arrive(restoration, landArrival)),
-          );
+          yield* Effect.promise(() => deferredArrival(arriving(landArrival)));
           if (arrival.showsUpdatedNotice(runtime.currentRevision))
             notifications.notice("Page updated", {
               background: true,

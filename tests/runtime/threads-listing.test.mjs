@@ -12,6 +12,7 @@ import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { setQuery, toggleUnfolded } from "/runtime/panel/panel-state.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { createThreads } from "/runtime/panel/threads.js";
+import { answering } from "./acts.mjs";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
@@ -44,7 +45,7 @@ const comment = (/** @type {string} */ id) => ({
 /** Threads' list, as the panel reads it. */
 async function threadsView() {
   await standingPanel();
-  const threads = createThreads(() => {});
+  const threads = answering(createThreads);
   const view = Atom.make((get) => threads.list(get));
   let latest;
   let heard = () => {};
@@ -179,7 +180,7 @@ test("only an open thread says New in Threads", async () => {
       const openRow = s.get(Locator.attr("data-lf-key", "open-msg"));
       const closedRow = s.get(Locator.attr("data-lf-key", "closed-msg"));
       assert.equal(openRow.attrs["data-lf-unread"], "");
-      assert.equal(Locator.textOf(Locator.get(openRow, markSel)), "New");
+      assert.equal(Locator.textOf(Locator.get(openRow, markSel)), "New\u00a0");
       assert.equal(closedRow.attrs["data-lf-resolved"], "");
       assert.equal(closedRow.attrs["data-lf-unread"], undefined);
       assert.equal(Locator.textOf(Locator.get(closedRow, markSel)), "");

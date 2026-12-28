@@ -20,7 +20,7 @@ import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import { spanIn, wholePage } from "./passages.js";
 
-import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
+import { EDGE, neighbourhood, spanOf, unparted } from "./segment-text.js";
 
 const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -170,7 +170,7 @@ function searchableWords() {
 // anchor resolution: a search is allowed to find repeated words, while a stored anchor
 // must identify one occurrence or detach. It does keep the passage reader's other rules —
 // elastic whitespace, an edge read inside a word or as a gap between two
-// (quote-search.js), and no match crossing an opaque passage fence — so choosing a result
+// (quote-search.js), and no match crossing a wall — so choosing a result
 // produces exactly the kind of segments capture and resolution use.
 function findText(text             , query        )              {
   const words = foldLetters(query).text.split(COLLAPSE).filter(Boolean);
@@ -195,7 +195,7 @@ function findText(text             , query        )              {
     while (places[end] === places[end - 1]) end++;
     const to = places[end] ?? text.raw.length;
     const segments = spanOf(text, from, to);
-    if (withinCell(text, from, to) && segments.every(searchable)) {
+    if (unparted(text, from, to) && segments.every(searchable)) {
       pattern.lastIndex = end;
       found.push(segments);
       // A rejected match must not consume the beginning of a reachable one.

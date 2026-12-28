@@ -26,6 +26,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Announce,
   asReadingRegion,
   Busy,
 
@@ -472,6 +473,18 @@ const onReading = (
     ? commit($, change(reading, standOf(reading, $.model)))
     : commit($, $.model);
 };
+function stepTo($        , pick                                            ) {
+  const reading = recordingOf($.props);
+  const stand = reading && standOf(reading, $.model);
+  const point = stand && pick(stand);
+  if (!point) return commit($, paused($.model));
+  const { points, positions } = stand.scope;
+  return commit($, goTo(reading, $.model, point)).run(
+    Announce.make({
+      words: `Step ${positions.get(point.id)  + 1} of ${points.length}. ${joined([reading.targets.get(point.id)?.label, point.call && clock(point.time)])}`,
+    }),
+  );
+}
 function visit($        , index        , travel         ) {
   const reading = recordingOf($.props);
   const moment = reading?.moments.find((one) => one.index === index);
@@ -740,7 +753,7 @@ function MomentList(
     .filter(({ point }) => point && !quoted)
     .map((one) => ({
       id: command(one),
-      title: one.label ? `${one.label} (moment ${one.number})` : `moment ${one.number}`,
+      title: `${one.label} (moment ${one.number})`,
       when: here.includes(one),
       message: pressed(one),
       travels: true,
@@ -768,7 +781,7 @@ function MomentList(
                   h.span.class("lf-trace-moment-number").children(String(one.number)),
                 ),
               " ",
-              h.span.class("lf-row-main").children(one.label ?? ""),
+              h.span.class("lf-row-main").children(one.label),
               " ",
               h.span.class("lf-trace-moment-time lf-row-end").children(at),
             );
@@ -859,8 +872,8 @@ function drawToolbar({ h, props, model, stand, quoted }         ) {
   return {
     bar,
     steps: [
-      keyed("previous", "ArrowLeft", "previous timeline point", back),
-      keyed("next", "ArrowRight", "next timeline point", on),
+      keyed("previous", "ArrowLeft", "previous capture", back),
+      keyed("next", "ArrowRight", "next capture", on),
     ],
     onTimeline: [
       keyed("zoom-in", "=", "zoom the timeline in", zoomIn),
@@ -901,9 +914,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }         ) {
       ...(displayed && {
         tabindex: "0",
         role: "group",
-        "aria-label": quoted
-          ? "Captured image"
-          : "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
+        "aria-label": "Captured image",
       }),
     });
   const canvas =
@@ -1064,13 +1075,10 @@ function drawDetails({ h, props, model, reading, stand, origin }         ) {
             ),
           h.lazy(TreeRows, saved, model.treeOpen, origin, reading),
         ),
-      h.p
-        .class("lf-trace-note")
-        .children(
-          point
-            ? `Step ${position + 1} of ${scope.points.length}`
-            : "Nothing recorded.",
-        ),
+      point &&
+        h.p
+          .class("lf-trace-note")
+          .children(`Step ${position + 1} of ${scope.points.length}`),
       call &&
         phase && [
           h.p
@@ -1136,9 +1144,6 @@ function drawRecording(drawing         ) {
                   tabindex: quoted ? "-1" : "0",
                   role: "group",
                   "aria-label": "Recording timeline",
-                  "aria-description": quoted
-                    ? undefined
-                    : "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
                 }),
           )
         : null,
@@ -1253,7 +1258,6 @@ export const Trace = Html.component({
       : [];
     return [
       pending &&
-        (model.playing || model.canvas) &&
         Subscription.make(
           `picture:${pending.id}`,
           Stream.fromEffect(
@@ -1310,17 +1314,9 @@ export const Trace = Html.component({
       }),
     PressedWhole: ($) => commit($, withPlace(paused($.model), { zoom: 1, start: 0 })),
     PressedEnd: ($, { end }) =>
-      onReading($, (reading, { scope }) =>
-        goTo(reading, $.model, scope.points.at(end === "first" ? 0 : -1)),
-      ),
-    Stepped: ($, { delta }) =>
-      onReading($, (reading, stand) =>
-        goTo(reading, $.model, pointBeside(stand, delta)),
-      ),
-    SteppedEvent: ($, { delta }) =>
-      onReading($, (reading, stand) =>
-        goTo(reading, $.model, stopBeside(stand, delta)),
-      ),
+      stepTo($, ({ scope }) => scope.points.at(end === "first" ? 0 : -1)),
+    Stepped: ($, { delta }) => stepTo($, (stand) => pointBeside(stand, delta)),
+    SteppedEvent: ($, { delta }) => stepTo($, (stand) => stopBeside(stand, delta)),
     PressedPlay: ($) =>
       onReading($, (_, stand) => {
         const { points } = stand.scope;

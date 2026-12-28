@@ -18,7 +18,6 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import type { ServedReading } from "../../browser/types/contract";
 import { stoppedActions } from "../agents/advice";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
@@ -53,6 +52,7 @@ import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
+import type { ServedReading } from "../serving/served-state";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
@@ -76,7 +76,14 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
-import { isRunningLeaf, payloadProvenance, userInstructions } from "../source/layer";
+import {
+  isRunningLeaf,
+  orLayerUnavailable,
+  payloadProvenance,
+  readLayerPackages,
+  userInstructions,
+} from "../source/layer";
+import { checkLayer } from "../source/layer-sheets";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -601,7 +608,7 @@ export interface ManagedServerOptions {
 }
 
 export interface ManagedServerHandle extends PageServerHandle {
-  /** Wait until `service@15.json` stop/replacement, orphan timeout, or shutdown ends the server. */
+  /** Wait until `service.json` stop/replacement, orphan timeout, or shutdown ends the server. */
   readonly waitUntilEnded: Effect.Effect<string>;
 }
 
@@ -637,7 +644,7 @@ export const knownPages = Effect.fn("hosting.knownPages")(function* () {
 
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
- * acquires `server.lock` writing `serverId`, writes `service@15.json`, starts
+ * acquires `server.lock` writing `serverId`, writes `service.json`, starts
  * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
  * expires the old observation logs of every page the state home knows.
  */
@@ -1079,7 +1086,8 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
 /**
  * Have this copy of Leaf replace `pageDir`'s running server at its recorded
  * address without blocking on startup completion. A page this copy can't serve is
- * refused, and stays with the server it has.
+ * refused, and stays with the server it has. This process has no `ServingRuntime`, so it
+ * makes `judgePage`'s check itself.
  */
 export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   pageDir: string,
@@ -1096,7 +1104,10 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   const running = yield* pageServices.runningServer(canonicalDir);
   if (running === undefined) return;
-  yield* judgePage(canonicalDir);
+  const record = yield* requireLayerRecord(canonicalDir);
+  const packages = yield* readLayerPackages(record, canonicalDir);
+  yield* checkLayer(packages, []).pipe(orLayerUnavailable);
+  yield* readEvents(canonicalDir);
   yield* restartServer(canonicalDir, running, lock, Duration.zero);
 });
 
@@ -1187,7 +1198,7 @@ const watchCallerExit = (
   });
 
 /**
- * Start a loopback-only temporary `PageServer` with no durable `service@15.json`
+ * Start a loopback-only temporary `PageServer` with no durable `service.json`
  * or claim. When `watchCaller` is true, shuts down automatically if the parent
  * process exits.
  */

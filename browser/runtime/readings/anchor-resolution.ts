@@ -24,7 +24,7 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
-import { clippedContents } from "../dom/geometry.js";
+import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
   builtIn,
@@ -65,7 +65,6 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
-  dataOwner,
   elementById,
   excerpt,
   findQuote,
@@ -75,6 +74,7 @@ import {
   quoteCopies,
   readingParts,
   holdsEditedValue,
+  leafOwn,
   leafSurface,
   pageDocument,
   pageQueryAll,
@@ -112,6 +112,8 @@ export type AimTarget = {
   element: Element;
   anchor: Anchor;
   label: string;
+  /** The revision the anchor names it in, where that isn't the one shown. */
+  revision?: number;
   surface?: Element | null;
   controlElement?: Element;
   controlFaces?: Element[];
@@ -207,33 +209,36 @@ export const projectedDatum = (source: Element | null, key: string) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: what its widget's module calls the item its key
-// names (`datumLabel`, a `defineWidget` option), from the key and the widget's data, so
-// a thread on a line of a closed file is named as its row would be, whether or not the
-// row is drawn; else the label its projection gave the element drawn for it, found as
-// resolution finds it, as the page stands. A passage across data is named by its first
-// datum and its last. Read through `get`, it follows the page's Source, the module's
-// options and the widget: each layout it tells of where the module names the item, as
-// where a change to its data moves one, and else each draw.
+// What an anchor's datum is called: the label its projection gave the element drawn for
+// it, found as resolution finds it, as the page stands; else, as for a line of a closed
+// file, what its widget's module calls the item its key names (`datumLabel`, a
+// `defineWidget` option), from the key and the widget's data. A passage across data is
+// named by its first datum and its last. Where either has no name now, the anchor goes
+// by the label it was made with (`shown`). Read through `get`, it follows the page's
+// Source, the module's options and the widget: each draw, and each layout it tells of
+// where the module names items, as where a change to its data moves one undrawn.
 export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.datum) return "";
   const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);
-  if (source) (named ? followLayout : followDrawn)(get, source);
+  if (source) followDrawn(get, source);
+  if (source && named) followLayout(get, source);
   const drawnLabel = (key: string, identity: string | null) => {
     const datums = currentDatums(source, key, identity, anchor.source ?? null);
     return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
   const labelOf = (key: string, identity: string | null) =>
     (
-      named?.(key, source ? widgetDataOf(source) : {}) ??
       drawnLabel(key, identity) ??
+      named?.(key, source ? widgetDataOf(source) : {}) ??
       ""
     ).trim();
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
+  const kept = anchor.shown?.label;
+  if (kept && (!last || (anchor.from && !first))) return kept;
   return first && last ? `${first} – ${last}` : last;
 }
 
@@ -532,7 +537,7 @@ const anchorForDatum = (
   datum: Element,
   fields: { quote?: string; from?: string } = {},
 ): Anchor | null => {
-  const owner = dataOwner(datum);
+  const owner = drawingWidget(datum);
   const section = owner?.id;
   const key = datum.getAttribute("data-lf-datum");
   if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
@@ -563,7 +568,7 @@ const anchorForDatum = (
 // Whether a widget drew two datums from one source, as both ends of a passage across
 // its data are: the passage's own words say whether what stands between them still holds.
 const drawnTogether = (a: Element, b: Element) =>
-  dataOwner(a) === dataOwner(b) &&
+  drawingWidget(a) === drawingWidget(b) &&
   a.getAttribute("data-lf-source") === b.getAttribute("data-lf-source");
 
 export function datumAimTarget(datum: Node | null): AimTarget | null {
@@ -901,7 +906,9 @@ function designTargetAt(
   const authored = surface && closestAcross(at, '[id]:not([id^="lf-"])');
   const element =
     standsFor ||
-    (surface ? authored && under(authored, surface) && authored : addressableAt(at));
+    (surface
+      ? authored && under(authored, surface) && !leafOwn(authored) && authored
+      : addressableAt(at));
   if (!element) return null;
   const partElement =
     control &&
@@ -1351,13 +1358,14 @@ export function resolveAnchor(
       });
     // A declared part the visual draws only in another state stands in for the whole
     // visual, as a lazy datum does, until travel reveals it or the visual draws it. It
-    // keeps the name its visual gives it there.
+    // keeps the name its visual gives it there, or else the one the comment was made
+    // with.
     return admitsVisualPart(section, anchor.part) && drawsAbsentParts(section)
       ? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),
-            label: visualPartLabel(section, anchor.part),
+            label: visualPartLabel(section, anchor.part) ?? anchor.shown?.label ?? null,
           }),
           exact: false,
           status: "fallback",
@@ -1435,6 +1443,30 @@ export function fragmentAddress(
     key: keyed.key,
     place: addressedElement(element, keyed.key),
   };
+}
+
+/** Whether the page shows the place a fragment names. A widget's key names no shown place
+ *  until the widget draws its part and shows it: a file view keeps an unselected file's
+ *  node hidden until found, so a node existing is not the widget having drawn it. */
+export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
+  Boolean(
+    address?.place &&
+    showsContents(address.place) &&
+    !address.place.matches("details:not([open])"),
+  );
+
+/** Shows the place a fragment names, asking its widget for a key's part, and answers what
+ *  to wait for, or null for nothing. Moves no scroller. */
+export function revealFragment(
+  fragment: string,
+  mayReveal: () => boolean,
+): Promise<unknown> | null {
+  const named = fragmentAddress(fragment);
+  if (!named || fragmentShown(named)) return null;
+  const { id, element, key } = named;
+  return key === null
+    ? reveal(element, mayReveal).ready
+    : revealAddressed(element, { id, scope: PAGE_OUTPUT_SCOPE }, key, mayReveal);
 }
 
 // The page element a fragment names: for a widget's key, the part the widget has drawn

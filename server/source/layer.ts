@@ -268,11 +268,11 @@ export const layerRoots = Effect.fn("layer.layerRoots")(function* (
 });
 
 export interface PayloadProvenance {
-  readonly path?: string | undefined;
-  readonly commit?: string | undefined;
-  readonly dirty?: boolean | undefined;
-  readonly committed?: string | undefined;
-  readonly installed?: string | undefined;
+  readonly path?: string;
+  readonly commit?: string;
+  readonly dirty?: boolean;
+  readonly committed?: string;
+  readonly installed?: string;
 }
 
 const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
@@ -868,7 +868,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
               return yield* new RefusedError({
                 reason:
                   `unknown package '${value}'; \`leaf package list\` prints the names ` +
-                  `this machine can select, or use './${value}' for a project-relative package path`,
+                  `this machine can select, or write './${value}' for a package directory here`,
               });
             }
             return named === defaultPackageDir ? null : named;
@@ -876,9 +876,8 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
           if (pathService.isAbsolute(value)) {
             return yield* new RefusedError({
               reason:
-                `package '${value}' is absolute; use a bundled name, ` +
-                "explicit project-relative path, or ~ path so the page " +
-                "does not publish a machine path",
+                `package '${value}' is absolute; write it relative to this directory (./dir or ` +
+                "../dir) or to home (~/dir), so the page does not publish a machine path",
             });
           }
           const expanded = expandHome(value, pathService);
@@ -887,7 +886,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
             : pathService.resolve(baseDir, expanded);
           if ((yield* lstatIfExists(target)) === undefined) {
             return yield* new RefusedError({
-              reason: `package '${value}' is not a directory`,
+              reason: `package '${value}' is not a directory: nothing is at ${target}`,
             });
           }
           return target;
@@ -987,6 +986,14 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   const dirs = roots.map((path) => ({ prefix: path, path }));
   return `sel:${selected.join(",")}|${yield* metadataStamp({ dirs })}`;
 });
+
+/** Where a package chosen by path is found, or null where each is chosen by name, which
+ *  makes the same layer on every page. */
+export const packagesBase = (
+  packages: ReadonlyArray<string>,
+  pageDir: string,
+): string | null =>
+  packages.every((value) => HTML_NAME_RE.test(value)) ? null : pageDir;
 
 /** Words a refusal while reading a page's layer as that layer being unavailable. */
 export const orLayerUnavailable = <A, E, R>(
@@ -1187,10 +1194,11 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   );
   const unnamed = pageWidgets.filter((p) => !moduleValues.has(p)).sort();
   if (unnamed.length > 0) {
-    const origin =
-      Object.keys(composed.declarations).length > 0 ? pageRegistryPath : layerPath;
     return yield* findingsToRefusedError([
-      registryFinding("unnamed-module", { registry: origin, modules: unnamed }),
+      registryFinding("unnamed-module", {
+        registry: pageRegistryPath,
+        modules: unnamed,
+      }),
     ]);
   }
 
@@ -1242,7 +1250,7 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   const candidate = yield* readPageCandidate(pageDir);
   if (candidate === null) {
     return yield* new RefusedError({
-      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init\` first`,
+      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
     });
   }
   // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.

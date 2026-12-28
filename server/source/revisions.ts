@@ -16,7 +16,6 @@ import {
   Result,
   Schema,
 } from "effect";
-import type { ServedRevision } from "../../browser/types/contract";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
@@ -25,6 +24,7 @@ import {
   toStructuredFinding,
 } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
+import type { ServedRevision } from "../records/served-readings";
 import {
   EVENTS_FILE,
   REVISION_NAME_RE,
@@ -49,10 +49,10 @@ import {
 } from "./html";
 import {
   type ComposedPage,
-  HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
   orLayerUnavailable,
+  packagesBase,
   packageStamp,
   readLayerPackages,
 } from "./layer";
@@ -160,12 +160,13 @@ export const latestRevision = (events: ReadonlyArray<EventRecord>): number | nul
 export const requireRevision = Effect.fn("revisions.requireRevision")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-): Effect.fn.Return<number, RefusedError, Path.Path> {
+): Effect.fn.Return<number, RefusedError> {
   const revision = latestRevision(events);
   if (revision !== null) return revision;
-  const pathService = yield* Path.Path;
   return yield* new RefusedError({
-    reason: `no active revision; write ${pathService.join(pageDir, "index.html")} first`,
+    reason:
+      `${pageDir} has no live revision yet: its index.html is missing or has an error, ` +
+      `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
   });
 });
 
@@ -271,8 +272,8 @@ export const pageUnreadable = (
       "new log holds no answers, so a question they answered asks them again, " +
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
-      `resolved. Move ${pageDir} to an unused name, which ends its server. Write ` +
-      `the page at ${pageDir}, with the old ` +
+      `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
+      `\`leaf page init ${pageDir}\` and write the page there, with the old ` +
       "`drafts@*.json` copied in. It holds words the user hasn't sent, so leave " +
       "them out of the page and your messages. Then " +
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
@@ -1227,9 +1228,7 @@ export class RevisionCache extends Context.Service<
           pageDir,
         );
         const key = new VocabularyKey({
-          pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
-            ? null
-            : pageDir,
+          pageDir: packagesBase(artifact.packages, pageDir),
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
           declarations,

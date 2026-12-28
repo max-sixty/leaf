@@ -60,9 +60,16 @@ const noPanel = FloatingPanel.toLayer(
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, none here, as on a page that presents its own annotations
-// (annotations/margin-chrome.js), and the floating panel, none here.
+// (annotations/margin-chrome.js), the floating panel, none here, and anchor travel, which
+// no test here asks for.
 const withChrome = (layer) =>
-  Layer.mergeAll(layer, noMarginChrome, noPanel, PageModes.layer);
+  Layer.mergeAll(
+    layer,
+    noMarginChrome,
+    noPanel,
+    PageModes.layer,
+    Layer.succeed(AnchorTravel, /** @type {any} */ ({})),
+  );
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
@@ -75,6 +82,7 @@ import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountRoot, withDevToolsFrame } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
+import { AnchorTravel } from "/runtime/records/app-services.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });

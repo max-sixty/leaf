@@ -1,8 +1,9 @@
 /**
- * Arm-scoped server helper for `dev/ts/lib/visits.ts`, plus the shared
- * missing-media and event-batch admission rules reused by `dev/ts/lib/fixtures.ts`.
+ * Missing-media discovery and event-batch admission, for a page built in process
+ * (`dev/ts/lib/fixtures.ts`) or against an arm (`dev/ts/lib/visits.ts` through this
+ * file's CLI, the Python evals through `dev/ts/server-bridge.ts`).
  *
- * Executed with `bun --tsconfig-override=<arm>/server/vendor/tsconfig.json` so every
+ * An arm's run is `bun --tsconfig-override=<arm>/server/vendor/tsconfig.json`, so every
  * candidate media check, observation write, seed admission, and `--log` event
  * admission uses the selected arm's own `server/` modules and protocol version
  * rather than the host checkout's.
@@ -18,23 +19,25 @@ import type * as LayerMod from "../../../server/source/layer.ts";
 import type * as RevisionsMod from "../../../server/source/revisions.ts";
 import type * as UrlsMod from "../../../server/source/urls.ts";
 
+interface MissingMediaRequest {
+  readonly armDir: string;
+  readonly pageDir: string;
+  readonly documents: ReadonlyArray<string>;
+}
+
+interface RecordsRequest {
+  readonly armDir: string;
+  readonly pageDir: string;
+  readonly observations?: ReadonlyArray<Record<string, unknown>>;
+  readonly events?: ReadonlyArray<Record<string, unknown>>;
+  readonly logPath?: string | null;
+  readonly stamped?: boolean;
+  readonly acknowledge?: boolean;
+}
+
 type ArmRequest =
-  | {
-      readonly action: "missing-media";
-      readonly armDir: string;
-      readonly pageDir: string;
-      readonly documents: ReadonlyArray<string>;
-    }
-  | {
-      readonly action: "records";
-      readonly armDir: string;
-      readonly pageDir: string;
-      readonly observations?: ReadonlyArray<Record<string, unknown>>;
-      readonly events?: ReadonlyArray<Record<string, unknown>>;
-      readonly logPath?: string | null;
-      readonly stamped?: boolean;
-      readonly acknowledge?: boolean;
-    };
+  | ({ readonly action: "missing-media" } & MissingMediaRequest)
+  | ({ readonly action: "records" } & RecordsRequest);
 
 class ArmRecordError extends Data.TaggedError("ArmRecordError")<{
   readonly message: string;
@@ -49,19 +52,18 @@ interface MissingMediaDeps {
 
 interface AdmitEventsDeps {
   readonly withPageTransaction: typeof TransactionMod.withPageTransaction;
-  readonly listRevisions: typeof RevisionsMod.listRevisions;
+  readonly latestRevision: typeof RevisionsMod.latestRevision;
 }
 
 interface AdmitEventsOptions {
-  readonly logLabel: string;
   readonly stamped: boolean;
   readonly acknowledge: boolean;
 }
 
-const loadArm = <T>(armDir: string, rel: string): Promise<T> =>
+export const loadArm = <T>(armDir: string, rel: string): Promise<T> =>
   import(path.join(armDir, "server", rel)) as Promise<T>;
 
-const conciseError = (error: unknown): string => {
+export const conciseError = (error: unknown): string => {
   if (error instanceof Error) {
     const cause = (error as { cause?: unknown }).cause;
     if (cause instanceof Error && cause.message && !error.message) {
@@ -72,7 +74,8 @@ const conciseError = (error: unknown): string => {
   return String(error);
 };
 
-/** Collect missing `/media/` filenames reported by candidate capture across `documents`. */
+/** Collect missing `/media/` filenames reported by candidate capture across `documents`,
+ *  refusing a page without a layer, whose references nothing can read. */
 export const collectMissingMedia = (
   pageDir: string,
   documents: ReadonlyArray<string>,
@@ -80,7 +83,11 @@ export const collectMissingMedia = (
 ) =>
   Effect.gen(function* () {
     const composed = yield* deps.readPageCandidate(pageDir);
-    if (composed === null) return [] as Array<string>;
+    if (composed === null) {
+      return yield* new ArmRecordError({
+        message: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
+      });
+    }
     const mediaPrefix = `/${deps.mediaDir}/`;
     const found = new Set<string>();
     for (const html of documents) {
@@ -110,58 +117,56 @@ export const admitEventBatch = (
 ) =>
   deps.withPageTransaction(pageDir, {}, (tx) =>
     Effect.gen(function* () {
-      const newest = deps.listRevisions(tx.events).at(-1) ?? 0;
+      const newest = deps.latestRevision(tx.events) ?? 0;
       let count = 0;
       for (const event of events) {
-        const rev = typeof event["revision"] === "number" ? event["revision"] : newest;
-        if (options.stamped && rev > newest) break;
-        const outcome = yield* tx.appendAdmitted(event).pipe(Effect.result);
-        if (Result.isFailure(outcome)) {
-          const id = JSON.stringify(event["id"] ?? null);
-          return yield* new ArmRecordError({
-            message: `admitting ${options.logLabel}: event ${id} refused: ${conciseError(outcome.failure)}`,
-          });
-        }
+        const revision = event["revision"];
+        if (options.stamped && typeof revision === "number" && revision > newest) break;
+        yield* tx.appendAdmitted(event).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ArmRecordError({
+                message: `event ${JSON.stringify(event["id"] ?? null)} refused: ${conciseError(cause)}`,
+              }),
+          ),
+        );
         count += 1;
       }
-      if (options.acknowledge && tx.events.length > 0) {
-        const through = tx.events.at(-1)!.seq;
-        if (through > tx.cursor) {
-          const outcome = yield* tx
-            .appendAdmitted({ kind: "ack", author: "page", through })
-            .pipe(Effect.result);
-          if (Result.isFailure(outcome)) {
-            return yield* new ArmRecordError({
-              message: `admitting ${options.logLabel}: ${conciseError(outcome.failure)}`,
-            });
-          }
-        }
+      const last = tx.events.at(-1);
+      if (options.acknowledge && last !== undefined) {
+        yield* tx.appendAdmitted({ kind: "ack", author: "page", through: last.seq });
       }
       return count;
     }),
   );
 
-const handle = async (request: ArmRequest): Promise<unknown> => {
-  if (request.action === "missing-media") {
-    const [layerMod, htmlMod, revisionsMod, urlsMod, fileLockMod] = await Promise.all([
-      loadArm<typeof LayerMod>(request.armDir, "source/layer.ts"),
-      loadArm<typeof HtmlMod>(request.armDir, "source/html.ts"),
-      loadArm<typeof RevisionsMod>(request.armDir, "source/revisions.ts"),
-      loadArm<typeof UrlsMod>(request.armDir, "source/urls.ts"),
-      loadArm<typeof FileLockMod>(request.armDir, "platform/file-lock.ts"),
-    ]);
-    const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
-    const missing = await Effect.runPromise(
-      collectMissingMedia(request.pageDir, request.documents, {
-        readPageCandidate: layerMod.readPageCandidate,
-        captureCandidateArtifact: revisionsMod.captureCandidateArtifact,
-        parseSourceDocument: htmlMod.parseSourceDocument,
-        mediaDir: urlsMod.MEDIA_DIR,
-      }).pipe(Effect.scoped, Effect.provide(layer)),
-    );
-    return { missing };
-  }
+/** `collectMissingMedia` by the arm's own `server/`. */
+export const armMissingMedia = async ({
+  armDir,
+  pageDir,
+  documents,
+}: MissingMediaRequest): Promise<ReadonlyArray<string>> => {
+  const [layerMod, htmlMod, revisionsMod, urlsMod, fileLockMod] = await Promise.all([
+    loadArm<typeof LayerMod>(armDir, "source/layer.ts"),
+    loadArm<typeof HtmlMod>(armDir, "source/html.ts"),
+    loadArm<typeof RevisionsMod>(armDir, "source/revisions.ts"),
+    loadArm<typeof UrlsMod>(armDir, "source/urls.ts"),
+    loadArm<typeof FileLockMod>(armDir, "platform/file-lock.ts"),
+  ]);
+  const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
+  return Effect.runPromise(
+    collectMissingMedia(pageDir, documents, {
+      readPageCandidate: layerMod.readPageCandidate,
+      captureCandidateArtifact: revisionsMod.captureCandidateArtifact,
+      parseSourceDocument: htmlMod.parseSourceDocument,
+      mediaDir: urlsMod.MEDIA_DIR,
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+};
 
+/** Record observations, then `admitEventBatch`, by the arm's own `server/`, returning
+ *  how many events it admitted. */
+export const armRecords = async (request: RecordsRequest): Promise<number> => {
   const observations = request.observations ?? [];
   const events = request.events ?? [];
   const stamped = request.stamped ?? false;
@@ -184,7 +189,7 @@ const handle = async (request: ArmRequest): Promise<unknown> => {
     revisionsMod.RevisionCache.layer,
   ).pipe(Layer.provideMerge(BunServices.layer));
 
-  const admitted = await Effect.runPromise(
+  return Effect.runPromise(
     Effect.gen(function* () {
       if (obsMod !== null && observations.length > 0) {
         yield* obsMod.appendObservations(request.pageDir, observations);
@@ -195,19 +200,29 @@ const handle = async (request: ArmRequest): Promise<unknown> => {
         events,
         {
           withPageTransaction: txMod.withPageTransaction,
-          listRevisions: revisionsMod.listRevisions,
+          latestRevision: revisionsMod.latestRevision,
         },
-        { logLabel: request.logPath ?? "log", stamped, acknowledge },
+        { stamped, acknowledge },
+      ).pipe(
+        Effect.mapError((cause) =>
+          request.logPath
+            ? new ArmRecordError({
+                message: `admitting ${request.logPath}: ${conciseError(cause)}`,
+              })
+            : cause,
+        ),
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
-  return { admitted };
 };
 
 if (import.meta.main) {
   try {
     const request = JSON.parse(await Bun.stdin.text()) as ArmRequest;
-    const result = await handle(request);
+    const result =
+      request.action === "missing-media"
+        ? { missing: await armMissingMedia(request) }
+        : { admitted: await armRecords(request) };
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     process.stderr.write(`${conciseError(error)}\n`);

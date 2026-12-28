@@ -8,13 +8,9 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Path, Result } from "effect";
 import { beforeAll, describe, expect, test } from "vitest";
-import type {
-  ServedReading,
-  ServedTail,
-  ServedThread,
-} from "../../browser/types/contract";
 import type { PagePresence } from "../agents/presence";
 import { buildServedReading } from "../serving/served-page";
+import type { ServedReading, ServedTail, ServedThread } from "../serving/served-state";
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "../serving/tail";
 import { type StoredData, dataVersion, valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
@@ -679,7 +675,6 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     );
     const expected = [[], ["e1"], ["e2"], ["e3"], ["e2"], [], [], ["e2"]];
     expect(projs.map((p) => p.desired)).toEqual(expected);
-    expect(projs.map((p) => p.actions)).toEqual(expected);
     expect(
       Object.fromEntries(projs[4]!.entries.map((e) => [e.event.id, e.in_force])),
     ).toEqual({

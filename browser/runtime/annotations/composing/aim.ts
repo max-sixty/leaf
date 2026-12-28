@@ -1,10 +1,11 @@
 /* The aim: what a press on the page would comment on, shown before the press.
  *
- * While the user holds ⌥, or Select mode or Design mode stands, the item under the pointer
- * wears a box, and in Design mode a name (annotations/design.js); while Draw mode or
- * Capture area stands, the page shows a crosshair instead. All of it is one reading,
- * `pointed`, and `press` answers from the same tests, so the box can't promise what the
- * press doesn't do. The pointer claim (pointer-claim.js) takes the press from the page.
+ * While the user holds ⌥, points in Select mode (`pointsAtTarget`) or is in Design mode,
+ * the item under the pointer wears a box, and in Design mode a name
+ * (annotations/design.js); while Draw mode or Capture area stands, the page shows a
+ * crosshair instead. All of it is one reading, `pointed`, and `press` answers from the
+ * same tests, so the box can't promise what the press doesn't do. The pointer claim
+ * (pointer-claim.js) takes the press from the page.
  *
  * What is armed is the page rather than its items: a press where nothing can be commented
  * on does nothing, so the user never has to read the box to find out whether a press would
@@ -31,7 +32,7 @@ import {
 import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
+import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
@@ -52,7 +53,7 @@ import { designStands, designTarget, takesDesignPress } from "../design-mode.js"
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
-import { choosingTarget, SelectMode } from "./select-mode.js";
+import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
 export const pointerModeStands = (get: AtomRead) =>
@@ -70,8 +71,8 @@ const pointerLeft = eventInvalidation(document, "pointerout");
 // Whether ⌥ aims: not in Design mode, whose own presses comment, except under Select mode.
 const aims = (get: AtomRead) =>
   !pointerModeStands(get) && (!designStands(get) || choosingTarget(get));
-const armed = (get: AtomRead) =>
-  aims(get) && (get(modifierHeld.atom) || choosingTarget(get));
+const showsAim = (get: AtomRead) =>
+  aims(get) && (get(modifierHeld.atom) || pointsAtTarget(get));
 
 type AimTarget = NonNullable<ReturnType<typeof aimTargetAt>>;
 type Pointed = Readonly<{
@@ -141,7 +142,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         const { x, y } = pointerAt();
         const pointerMode = pointerModeStands(get);
         const design = designStands(get);
-        const shows = armed(get);
+        const shows = showsAim(get);
         if (x < 0 || !(pointerMode || design || shows)) return NOTHING;
         if (pointerMode) {
           // A press shows the cursor of the element it began on, which holds the pointer
@@ -226,26 +227,22 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
   );
 }
 
-// Whether ⌥ is held, and its row among the keys. It binds no key: the browser's click
-// answers it.
-const holdModifier = Effect.gen(function* () {
-  yield* registered(() =>
-    watchModifier(
-      (event) =>
-        event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
-      modifierHeld.set,
-    ),
-  );
-  yield* registered(() =>
-    declarePageCommand(
-      (get) => ({
-        command: "aim.comment",
-        title: "Comment under the pointer",
-        keys: [],
-        label: `${spell(AIM_MODIFIER)} click`,
-        does: aims(get) ? "browser" : "unavailable",
-      }),
-      () => {},
-    ),
-  );
-});
+const holdModifier = registered(() =>
+  watchModifier(
+    (event) =>
+      event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
+    modifierHeld.set,
+  ),
+);
+/** The aim's row among the keys. It binds no key: the browser's click answers it. */
+export const AimKeys = pageCommand(
+  "AimKeys",
+  (get) => ({
+    command: "aim.comment",
+    title: "Comment under the pointer",
+    keys: [],
+    label: `${spell(AIM_MODIFIER)} click`,
+    does: aims(get) ? "browser" : "unavailable",
+  }),
+  () => null,
+);

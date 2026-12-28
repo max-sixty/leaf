@@ -56,10 +56,13 @@ export function addTestWidgetPackage(
   );
 }
 
-const DEFAULT_SERVE_PACKAGES: readonly string[] = [
-  ...EXAMPLE_PACKAGES,
-  "./tests/fixtures/packages/work",
-];
+// The work fixture's name once installed, since Leaf ships a `work` of its own.
+const WORK_FIXTURE = "test-work";
+
+const DEFAULT_SERVE_PACKAGES: readonly string[] = [...EXAMPLE_PACKAGES, WORK_FIXTURE];
+
+const installedPackage = (env: NodeJS.ProcessEnv, name: string): string =>
+  path.join(env["XDG_STATE_HOME"]!, "leaf", "packages", "names", name);
 
 function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
@@ -166,16 +169,31 @@ export interface PageTemplateCache {
     destination: string,
     options?: { readonly packages?: readonly string[]; readonly reading?: boolean },
   ): Promise<string>;
+  /** Let a test's session select the work fixture its worker installed. */
+  shareInstalled(env: NodeJS.ProcessEnv): void;
 }
 
 /** Worker-scoped cache of `leaf page init` templates, keyed by package selection, so
- *  vendoring runs once per worker instead of once per test. */
+ *  vendoring runs once per worker instead of once per test. It also installs the work
+ *  fixture, as a person installs a package: Leaf keeps one layer for every page that
+ *  selects its packages by name, but composes one again for each page that has a package
+ *  chosen by path. */
 export function createPageTemplateCache(
   host: LeafHost,
   session: IsolatedSession,
 ): PageTemplateCache {
   const templatesDir = path.join(session.dir, "templates");
   fs.mkdirSync(templatesDir);
+  const workFixture = path.join(session.dir, WORK_FIXTURE);
+  fs.cpSync(
+    path.join(REPO_ROOT, "tests", "fixtures", "packages", "work"),
+    workFixture,
+    {
+      recursive: true,
+    },
+  );
+  execFileSync(LEAF, ["package", "install", workFixture], { env: session.env });
+  const installed = fs.realpathSync(installedPackage(session.env, WORK_FIXTURE));
   const templates = new Map<string, Promise<string>>();
   let counter = 0;
 
@@ -197,6 +215,12 @@ export function createPageTemplateCache(
       const templateDir = await pending;
       fs.cpSync(templateDir, destination, { recursive: true });
       return destination;
+    },
+    shareInstalled(env) {
+      const link = installedPackage(env, WORK_FIXTURE);
+      if (fs.existsSync(link)) return;
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(installed, link);
     },
   };
 }
@@ -242,7 +266,7 @@ interface LeafEvent {
 
 type PageLayout = "column" | "workspace" | null;
 
-/** Build a complete authored HTML document matching `tests/model_folds.py:leaf_page`. */
+/** Build a complete authored HTML document around `body`. */
 export function leafPage(
   title: string,
   body: string,
@@ -323,6 +347,7 @@ export interface ServedPage {
   failAnswer(responds: string): Promise<PostedReply>;
   /** Freeze one logged event into a delivery batch JSON string. */
   freezeEvent(eventId: string): Promise<string>;
+  takeWaitLease(): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
    *  `postReply` helper voiced as Codex. */
   claimForCodex(): Promise<
@@ -464,43 +489,8 @@ export async function startServer(
   }
 }
 
-const PREPARE_AUTHORED_SCRIPT = `
-import fs from "node:fs";
-import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import { namedSource, preparePage, readFixture } from "./dev/ts/lib/page-fixtures.ts";
-import { runChecked } from "./dev/ts/lib/process.ts";
-import { FileLock } from "./server/platform/file-lock.ts";
-import { RevisionCache } from "./server/source/revisions.ts";
-
-const [given, pageDir] = process.argv.slice(1);
-const runLeaf = (args, stdin) =>
-  runChecked(path.resolve("bin/leaf"), args, {
-    cwd: process.cwd(),
-    label: "leaf " + args.join(" "),
-    ...(stdin === undefined ? {} : { stdin }),
-  });
-const { versions } = await Effect.runPromise(
-  Effect.gen(function* () {
-    const source = fs.existsSync(given) ? given : yield* namedSource(given);
-    const fixture = yield* readFixture(source, { runLeaf });
-    return yield* preparePage(pageDir, fixture, runLeaf, { currentNote: "t" });
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-  ),
-);
-process.stdout.write(JSON.stringify({ versions }));
-`;
-
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
-  /** Prepare one authored example, fixture page, or generated `corpus` through
-   *  `dev/ts/lib/page-fixtures.ts` and serve it via the worker's `leafHost`. */
   authored(sourceOrName: string): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
@@ -512,6 +502,7 @@ export function createServeFixture(
   templates: PageTemplateCache,
   host: LeafHost,
 ): ServeFixture {
+  templates.shareInstalled(env);
   const servers: ServedPage[] = [];
   let nextPageIndex = 0;
 
@@ -597,6 +588,7 @@ export function createServeFixture(
         host.postReply(pageDir, address, text, env, replyOptions),
       failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
       freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
+      takeWaitLease: () => host.takeWaitLease(pageDir, env),
       async claimForCodex() {
         await host.claimCodex(running.baseUrl, pageDir, env);
         return (address, text, replyOptions) =>
@@ -669,23 +661,7 @@ export function createServeFixture(
     servers,
     async authored(sourceOrName: string): Promise<ServedPage> {
       const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-      const { versions } = await new Promise<{ versions: number }>(
-        (resolve, reject) => {
-          execFile(
-            "bun",
-            ["-e", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
-            { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
-            (err, stdout, stderr) =>
-              err
-                ? reject(
-                    new Error(
-                      `serve.authored failed: ${stderr || stdout || err.message}`,
-                    ),
-                  )
-                : resolve(JSON.parse(stdout) as { versions: number }),
-          );
-        },
-      );
+      const versions = await host.prepareAuthored(sourceOrName, pageDir, env);
       const running = await host.serve(pageDir, env);
       return wrapRunning(pageDir, running, versions);
     },

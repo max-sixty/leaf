@@ -545,7 +545,7 @@ const testOwnershipAndDelegation = Effect.fnUntraced(function* ({
   assert.strictEqual(foreignCli.exitCode, 1);
   assert.include(
     JSON.parse(foreignCli.stdout).error,
-    "response page claim no longer matches its delivery",
+    "the session this reference was delivered to no longer holds",
   );
 
   const ownerRef = (
@@ -590,7 +590,7 @@ const testOwnershipAndDelegation = Effect.fnUntraced(function* ({
     .postAnswer(ref3, { text: "Old worker", done: true })
     .pipe(Effect.flip);
   assert.strictEqual(refused3._tag, "DeliveryRefusedError");
-  assert.include(refused3.message, "claim no longer matches its delivery");
+  assert.include(refused3.message, "delivered to no longer holds");
   assert.deepStrictEqual(yield* readEvents(p3), before3);
 
   // 4. Delegated write survives same-owner process restart (new generation).

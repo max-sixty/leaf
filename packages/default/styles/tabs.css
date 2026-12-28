@@ -17,6 +17,7 @@ lf-text-document {
 lf-tab::before {
   content: attr(label);
   display: block;
+  break-after: avoid;
   flex: 1 0 100%;
   margin: 18px 0 8px;
   font: var(--lf-font-heading);
@@ -244,7 +245,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     lf-tabs[list="side"][data-lf-views] {
       container-type: inline-size;
       display: grid;
-      grid-template: auto minmax(0, 1fr) / clamp(12rem, 26%, 18rem) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: clamp(min(12rem, 100%), 26%, 18rem) minmax(0, 1fr);
       align-items: start;
       & > lf-tab {
         grid-area: 1 / 2 / -1;

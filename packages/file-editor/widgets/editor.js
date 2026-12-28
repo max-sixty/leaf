@@ -5,11 +5,10 @@
 
 
 import { langForPath, leafEditorView } from "/runtime/widget-api.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { hangColumns, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 import * as codemirror from "/vendor/file-editor.esm.js";
 import {
-  Annotation,
   ChangeSet,
   Compartment,
   Decoration,
@@ -29,6 +28,7 @@ import {
   drawSelection,
   history,
   historyKeymap,
+  isolateHistory,
   defaultKeymap,
   HighlightStyle,
   StreamLanguage,
@@ -38,6 +38,7 @@ import {
   bracketMatching,
   diff,
   unifiedMergeView,
+  getChunks,
   getOriginalDoc,
   originalDocChangeEffect,
   closeBrackets,
@@ -46,9 +47,18 @@ import {
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 
 const LeafEditorView = leafEditorView(codemirror);
-// Put the editor's scroller where a file was left, unless it stands there.
-const placeScroll = (port         , at                               ) => {
-  if (scrollMoves(port, at)) port.scrollTo({ ...at, behavior: "instant" });
+// Put the editor's scroller where a file was left, unless it stands there. CodeMirror
+// guesses the height of a line it hasn't drawn, so the second pass places the scroller by
+// the lines the first drew (`lineBlockAtHeight` measures them).
+const placeScroll = (view            , { from, by }        ) => {
+  for (let pass = 0; pass < 2; pass++) {
+    view.requestMeasure();
+    view.lineBlockAtHeight(0);
+    const line = view.lineBlockAt(Math.min(from, view.state.doc.length));
+    const at = { top: line.top + by };
+    if (scrollMoves(view.scrollDOM, at))
+      view.scrollDOM.scrollTo({ ...at, behavior: "instant" });
+  }
 };
 
 const theme = EditorView.theme({
@@ -229,7 +239,6 @@ const hangs = ViewPlugin.fromClass(
 // The lines the last write from elsewhere changed, such as an agent's: shown until
 // the next one replaces them, and each until the reader edits that line, so a reader
 // whose file changed under them sees where. A file's first reading marks nothing.
-const fromElsewhere = Annotation.define         ();
 const markWritten = StateEffect.define               ();
 const writtenLine = Decoration.line({ class: "lf-written" });
 // Where it took whole lines away: the line after the gap, or the last line where the
@@ -243,7 +252,6 @@ const written = StateField.define({
       if (effect.is(markWritten)) return effect.value;
     if (!transaction.docChanged) return marks;
     marks = marks.map(transaction.changes);
-    if (transaction.annotation(fromElsewhere)) return marks;
     // The reader's edit takes the mark off each line it touches.
     const doc = transaction.state.doc;
     const touched                     = [];
@@ -293,38 +301,6 @@ const writtenMarks = (changes           , before      , after      ) => {
     [...marks].sort(([a], [b]) => a - b).map(([at, mark]) => mark.range(at)),
   );
 };
-// Every editor's undo history, in one compartment the module shares, so a write from
-// elsewhere restarts a kept file's history as it restarts the shown one's.
-const undoHistory = new Compartment();
-// The transactions a write from elsewhere makes of `changes` on `state`: the change,
-// not the reader's to undo, marking the lines it changed (or with `mark` false taking
-// every mark away), then a new undo history. CodeMirror maps the history it keeps
-// through a change it doesn't record, and an earlier edit the change overlaps then
-// undoes into neither version: "one" typed over as "user" and then written "agent"
-// elsewhere undid to "agonent", which autosave would write to disk. So the edits before
-// a write from elsewhere belong to the version it replaced, whether the editor follows
-// the write or merges it into a draft, and whether the file is shown or kept.
-const writeFromElsewhere = (
-  state             ,
-  changes           ,
-  mark = true,
-)                    => [
-  {
-    changes,
-    effects: [
-      undoHistory.reconfigure([]),
-      markWritten.of(
-        mark
-          ? writtenMarks(changes, state.doc, changes.apply(state.doc))
-          : Decoration.none,
-      ),
-    ],
-    annotations: [Transaction.addToHistory.of(false), fromElsewhere.of(true)],
-  },
-  { effects: undoHistory.reconfigure(history()) },
-];
-const applied = (state             , specs                   ) =>
-  specs.reduce((at, spec) => at.update(spec).state, state);
 /** The changes that turn `from` into `to`, in CodeMirror's terms. */
 const changesBetween = (from        , to        ) =>
   ChangeSet.of(
@@ -336,10 +312,60 @@ const changesBetween = (from        , to        ) =>
     from.length,
   );
 
+// The places Undo and Redo would edit, in the text as it stands.
+const undoable = StateField.define                                        ({
+  create: () => [],
+  update(places, transaction) {
+    const { changes } = transaction;
+    if (changes.empty) return places;
+    const next = places.map(
+      ([from, to]) => [changes.mapPos(from, -1), changes.mapPos(to, 1)]         ,
+    );
+    if (transaction.annotation(Transaction.addToHistory) !== false)
+      changes.iterChangedRanges((_fromA, _toA, from, to) => {
+        if (!next.some(([start, end]) => start <= from && to <= end))
+          next.push([from, to]);
+      });
+    return next;
+  },
+});
+// The transaction that takes `state` to `value`, a version written elsewhere. Where it
+// leaves alone every line that Undo or Redo would edit, the history maps through it and
+// takes back the reader's own typing. Where it changes one, mapping would undo into
+// neither version, which autosave would write to disk, so the write is a step of the
+// history itself: Undo first brings back the lines it took. `step` makes it one
+// regardless, and `mark` marks the lines it changed or else takes every mark away.
+const writeFromElsewhere = (
+  state             ,
+  value        ,
+  { mark = true, step = false } = {},
+)                  => {
+  const { doc } = state;
+  const changes = changesBetween(doc.toString(), value);
+  const line = (at        ) => doc.lineAt(at).number;
+  changes.iterChangedRanges((from, to) => {
+    step ||= state
+      .field(undoable)
+      .some(([start, end]) => line(from) <= line(end) && line(start) <= line(to));
+  });
+  return {
+    changes,
+    effects: markWritten.of(
+      mark ? writtenMarks(changes, doc, changes.apply(doc)) : Decoration.none,
+    ),
+    annotations: [
+      Transaction.remote.of(true),
+      step ? isolateHistory.of("full") : Transaction.addToHistory.of(false),
+    ],
+  };
+};
+
+/** How far an editor is scrolled: where a line starts in the text, and the pixels from
+ * that line's top, since a file shown afresh only guesses the heights above it. */
+
 /** What the editor holds of one file while another is open (`suspend`). */
 
-
-
+/** Where the reader is in the open file: the ends of their selection and the scroll. */
 
 
 /** Folds `theirs`, a version of `base` written elsewhere, into `ours`, the reader's edit
@@ -390,17 +416,15 @@ export function mergeFileText(base        , ours        , theirs        ) {
 
 /** What the editor keeps of a file while another is open, taken to `text`, written
  * elsewhere, as `follow` takes the open file. */
-export function followKept(kept          , text        )           {
-  const changes = changesBetween(kept.state.doc.toString(), text);
-  return {
-    ...kept,
-    state: applied(kept.state, writeFromElsewhere(kept.state, changes)),
-  };
+export function followKept({ state, scroll }          , text        )           {
+  const written = state.update(writeFromElsewhere(state, text));
+  const from = written.changes.mapPos(scroll.from);
+  return { state: written.state, scroll: { ...scroll, from } };
 }
 
 /** Create a file editor. External text changes use CodeMirror transactions,
- * mapping selection through the dependency's diff. Taking in text written elsewhere,
- * followed or merged, starts a new undo history (`writeFromElsewhere`). */
+ * mapping selection through the dependency's diff. `writeFromElsewhere` says what Undo
+ * does after one. */
 export function createEditor(
   parent             ,
   {
@@ -409,7 +433,7 @@ export function createEditor(
     original = null,
     readOnly = false,
     label = "File contents",
-    description = "Saves automatically",
+    description = "",
     keys = {},
     onChange,
   }
@@ -444,7 +468,6 @@ export function createEditor(
   let readonly = readOnly,
     shownLanguage                            = null,
     conflict = original,
-    replacing = false,
     // Where `goToLine` put the caret, until the caret moves or the view scrolls. A
     // reveal of the caret meanwhile keeps it in the middle of the view: CodeMirror
     // scrolls once a frame, to the last request, and a link's landing asks to reveal
@@ -457,14 +480,20 @@ export function createEditor(
     EditorView.editable.of(!readonly),
     EditorView.contentAttributes.of({
       "aria-readonly": String(readonly),
-      ...(readonly ? { tabindex: "0" } : {}),
+      "aria-description": readonly ? description : "Auto-saves",
+      tabindex: "0",
     }),
   ];
+  // The scroll as it stands by the line at `from`, the view's top line unless given.
+  const scrolledBy = (
+    from = view.lineBlockAtHeight(view.scrollDOM.scrollTop).from,
+  )         => ({ from, by: view.scrollDOM.scrollTop - view.lineBlockAt(from).top });
   const state = (value        ) =>
     EditorState.create({
       doc: value,
       extensions: [
-        undoHistory.of(history()),
+        history(),
+        undoable,
         written,
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -486,7 +515,6 @@ export function createEditor(
           "data-lf-focus-face": "control",
           role: "textbox",
           "aria-label": label,
-          "aria-description": description,
           "aria-multiline": "true",
           spellcheck: "false",
           autocapitalize: "off",
@@ -514,7 +542,11 @@ export function createEditor(
         EditorView.updateListener.of((update) => {
           if (update.selectionSet && update.state.selection.main.head !== centred)
             centred = -1;
-          if (update.docChanged && !replacing) onChange?.(update.state.doc.toString());
+          if (
+            update.docChanged &&
+            !update.transactions.some((each) => each.annotation(Transaction.remote))
+          )
+            onChange?.(update.state.doc.toString());
         }),
       ],
     });
@@ -536,25 +568,24 @@ export function createEditor(
       });
     return language.reconfigure(ready || []);
   };
-  // Take the text through `changes`, written elsewhere (`writeFromElsewhere`).
-  const write = (changes           , mark          ) => {
-    replacing = true;
-    try {
-      for (const spec of writeFromElsewhere(view.state, changes, mark))
-        view.dispatch(spec);
-    } finally {
-      replacing = false;
-    }
-  };
-  // Adopt `value` as the file's text; `mark` marks the lines it changed as written
-  // elsewhere, and otherwise every mark goes.
-  const adopt = (value        , mark         ) => {
+  // One transaction, since CodeMirror holds the view's top line in place through one and
+  // loses it through two in a frame. While the user types, the line they are in is held,
+  // once CodeMirror has measured: a scroll any sooner falls inside the hold Leaf takes on
+  // the user's place (user-place.js), which then moves the page to undo it.
+  const adopt = (value        , how                                           ) => {
     if (value === view.state.doc.toString()) return;
-    write(changesBetween(view.state.doc.toString(), value), mark);
+    const { from, height } = view.lineBlockAt(view.state.selection.main.head);
+    const { by } = scrolledBy(from);
+    view.dispatch(writeFromElsewhere(view.state, value, how));
+    if (view.hasFocus && by < height && -by < view.scrollDOM.clientHeight)
+      nextRender(() => placeScroll(view, { from: view.state.selection.main.head, by }));
   };
   let destroyed = false;
   const view = new LeafEditorView({ state: state(text), parent });
   showLanguage(langForPath(filename));
+  const first = getChunks(view.state)?.chunks[0];
+  if (first)
+    view.dispatch({ effects: EditorView.scrollIntoView(first.fromB, { y: "center" }) });
   const revealCaret = () => {
     const head = view.state.selection.main.head;
     view.dispatch({
@@ -572,25 +603,32 @@ export function createEditor(
   resize?.observe(view.scrollDOM);
   return {
     set value(value        ) {
-      adopt(value, false);
+      if (value !== view.state.doc.toString())
+        view.dispatch(writeFromElsewhere(view.state, value, { mark: false }));
     },
-    // Take the text to `value`, which the reader chose over their own words. It starts a
-    // new undo history as `value` does, but is the first change in it, so Undo gives the
-    // words back.
+    // Take the text to `value`, which the reader chose over their own words, as one step
+    // of the undo history, so Undo gives the words back.
     choose(value        ) {
-      const text = view.state.doc.toString();
-      if (value === text) return;
-      write(ChangeSet.empty(text.length), false);
-      view.dispatch({ changes: changesBetween(text, value) });
+      adopt(value, { mark: false, step: true });
     },
     // Take the text to `value`, a version written elsewhere, as `value` does, and mark
     // the lines it changed (`written`).
     follow(value        ) {
-      adopt(value, true);
+      adopt(value);
     },
     // What the editor would keep of `text` read afresh, for a file not yet shown.
     keep(text        )           {
-      return { state: state(text), scroll: { top: 0, left: 0 } };
+      return { state: state(text), scroll: { from: 0, by: 0 } };
+    },
+    get place()        {
+      const { anchor, head } = view.state.selection.main;
+      return { anchor, head, ...scrolledBy() };
+    },
+    set place({ anchor, head, ...scroll }       ) {
+      const end = view.state.doc.length;
+      const selection = { anchor: Math.min(anchor, end), head: Math.min(head, end) };
+      view.setState(view.state.update({ selection }).state);
+      placeScroll(view, scroll);
     },
     // Words an empty editor shows in place of the file, such as why no file is there.
     set placeholder(text        ) {
@@ -635,14 +673,11 @@ export function createEditor(
     // Everything the editor holds of one file, its text, selection, undo history and
     // scroll, for `resume` to put back when the reader returns to that file.
     suspend()           {
-      const { scrollTop, scrollLeft } = view.scrollDOM;
-      return { state: view.state, scroll: { top: scrollTop, left: scrollLeft } };
+      return { state: view.state, scroll: scrolledBy() };
     },
-    // Show another file: what `suspend` kept of it, or else `text` with a history of
-    // its own, read from the top. Neither is an edit, so neither reports a change.
-    resume(kept                 , text        , name        ) {
-      const next = kept?.state ?? state(text);
-      const scroll = kept?.scroll ?? { top: 0, left: 0 };
+    // Show another file, as `suspend` or `keep` gave it. It is no edit, so it reports no
+    // change.
+    resume({ state: next, scroll }          , name        ) {
       centred = -1;
       // The state shown takes this file's language with its other settings, in the one
       // update, since it may hold another file's or none yet.
@@ -655,7 +690,7 @@ export function createEditor(
         ],
       }).state;
       view.setState(settings);
-      placeScroll(view.scrollDOM, scroll);
+      placeScroll(view, scroll);
     },
     // Put the caret at the start of line `number`, or the last line where the file is
     // shorter, and bring that line to the middle of the editor's view.

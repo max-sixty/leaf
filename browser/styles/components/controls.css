@@ -419,9 +419,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* Where nothing is unread, the icon and a thread's margin entry wear it in a faint grey
-   for an unsent draft (panel/icon-press.js, `marks`;
-   features/annotation-inventory.js; tokens.css, `--lf-faint`). */
+/* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
+   a standalone margin-rail draft, or a widget's Thread button) wear it in a faint grey
+   (panel/icon-press.js, `marks`; features/margin-model.js, `hasDrafts`; tokens.css,
+   `--lf-faint`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-faint);
 }
@@ -673,6 +674,31 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-disclosure-marker::before {
     visibility: hidden;
   }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  hgroup,
+  header,
+  summary,
+  legend,
+  caption,
+  thead {
+    break-after: avoid;
+  }
+  hgroup,
+  tr {
+    break-inside: avoid;
+  }
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  :root {
+    --lf-page-pad-end: 0px;
+  }
 }
 /* Leaf's disclosure arrow, on each summary Leaf draws and each aria-expanded button
    that opens what follows it (`.lf-disclosure-marker`): Leaf's chevron (symbols.js,
@@ -891,6 +917,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * reasonable design from a UI library to a look of Leaf's own. */
 :where(.lf-choice input:is([type="checkbox"], [type="radio"])) {
   appearance: none;
+  print-color-adjust: exact;
   display: inline-flex;
   flex: none;
   justify-content: center;
@@ -1715,24 +1742,18 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-border);
   }
 }
-/* A draft's entry, words the user wrote here and hasn't sent (the `draft` kind,
-   base/contribution-model.js), draws its symbol in the muted grey, in the rail and as a
-   pin, so it reads apart from a thread's entry in the thread's colour. The user chose
-   the grey over a dashed contour. It stands a step further from the ground than the
-   Questions mark's dot for a draft (`--lf-faint`), since a press's symbol needs the muted
-   ink to read as one. */
-.lf-margin-face[data-lf-kinds="draft"] {
-  --lf-entry-ink: var(--lf-muted);
-}
-/* A press that starts a thread wears the same bubble as a thread's or a draft's mark, so
-   it draws it in the faint grey, and takes its face's own ink under the pointer. A
-   widget's Thread button (`ThreadMark`, threads.ts) has a kind once a thread or a draft
-   is there, and its shared hover and focus rules above outrank this one. The user chose
-   the faint bubble over the muted grey, which looks the same as a draft's, and over a
+/* A press that starts a thread draws its bubble in the faint grey, taking stronger ink
+   under a pointer or focus. While its empty comment box stands open
+   (`aria-expanded="true"`), `--lf-entry-ink` keeps the bubble faint even under the
+   pointer that opened it until a draft (`data-lf-kinds="draft"`) lets the disclosure
+   rule's standing ink apply. The user chose the faint bubble over muted grey and over a
    plus in the bubble. */
 .lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds]),
 .lf-symbol-action:has(> [data-lf-symbol="comment"]) {
   color: var(--lf-faint);
+}
+.lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds])[aria-expanded="true"] {
+  --lf-entry-ink: var(--lf-faint);
 }
 @media (hover: hover) {
   .lf-symbol-action:has(> [data-lf-symbol="comment"]):hover {
@@ -2490,7 +2511,7 @@ input[data-lf-voice="leaf"]::placeholder {
   );
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
-   annotations/comment-marks.js, `row`) wears the wash of its lit words, so the row
+   annotations/comment-marks.js, `paintRow`) wears the wash of its lit words, so the row
    and the words read as one thread. The muted ink holds 4.5:1 on paper, not on this
    wash, so what qualifies the row, such as its time, steps up. */
 .lf-row.lf-mark-hover {

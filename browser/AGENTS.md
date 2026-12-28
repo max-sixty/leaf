@@ -39,6 +39,8 @@ they are in and the secondary controls named below.
   failed save, takes over a place that already shows something else, so no blank room is
   kept for it. A control does keep room at rest for what it will show itself, such as
   its longest label (`data-lf-room`) or its key badge, so its size never changes.
+  While an on-screen keyboard is up, the room it leaves belongs to the words being
+  written, and a notice that stands until it is answered shows once the keyboard has gone.
 - **Shared containers determine control dimensions.** Where several modes of a surface
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.
@@ -58,9 +60,9 @@ they are in and the secondary controls named below.
   or a shape) stays put too. The browser's scroll anchoring keeps the place through a
   re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
-  `runtime/readings/reading-place.js` through a revision or a change of layout. No other
-  code scrolls to put the reader back, except to place a fold before it closes
-  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
+  `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
+  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `standAgain`
+  (`runtime/records/thread/answers.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.
@@ -109,9 +111,6 @@ they are in and the secondary controls named below.
   even where first-time readers do better with them.
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
-  The one exception is news the user has to act on while the words they are writing cover
-  its place: with no view open it takes a line for as long as it waits, on the side that
-  moves none of them (`runtime/panel/panel-view.ts`, `readyLine`).
   What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
@@ -144,9 +143,12 @@ page and never in a tooltip alone.
 - **No block wears a coloured rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
-  alone. A line that draws structure stays, such as a quotation's rule, a tree's
-  branches, a patch's gutter, a divider between columns, the current row's mark in a menu
-  or the tick that stands a label at its time on an axis.
+  alone. Leaf's margin bars (`runtime/features/margin-bars.ts`) are no such rule: they
+  stand in a lane beside the block that Leaf keeps to show whose move it is and what
+  changed, and each leaves once that is settled. Widgets draw nothing in that lane. A
+  line that draws structure stays, such as a quotation's rule, a tree's branches, a
+  patch's gutter, a divider between columns, the current row's mark in a menu or the
+  tick that stands a label at its time on an axis.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets
   the edge takes the frame's rounding at the corners they share and is square at the
   others. One that stands clear does so by `--lf-clear` or more.
@@ -325,7 +327,7 @@ follow one interaction from the user's act to what it draws, and check who decid
 result now and which owner is gone. Don't draw more surfaces from Effect UI while their
 old owners still decide what a press does. Add no mechanism the old surface lacked
 unless the commit says what it gives the user. Fix a fault in a surface that hasn't
-moved in its existing owner, or move the surface. `uv run leaf-dev effect-census
+moved in its existing owner, or move the surface. `dev/leaf-dev effect-census
 --check` refuses a rise in the total of the imperative forms it counts.
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first

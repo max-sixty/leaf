@@ -1,7 +1,7 @@
 # The `leaf-dev` package
 
-`leaf_dev` is Leaf's developer tooling: the code the suite and the eval harnesses share,
-and the `leaf-dev` commands built on it.
+`dev/` is Leaf's developer tooling: the code its commands and the eval harnesses
+share, and the `leaf-dev` commands built on it.
 
 Keep developer tools cheap to change: let a failed local run show what needs fixing
 rather than defending an experiment like a product, and leave to Promptfoo what it
@@ -18,22 +18,16 @@ Each mechanism has one home, so a new tool starts from the one that exists:
   existing Python commands and groups remain in `dev/leaf_dev/commands/` until migrated
   (`cli.py` lists both). A group gathers the commands a developer reaches for together
   about one subject; a command used across subjects, such as `probe`, stands at the top.
-- One tool's mechanism stays in its file or a `_<command>/` package beside it; one
-  group's shared code is the group's `_name.py`; code two tools share is a module
-  beside `cli.py`, imported normally, never through `sys.path`, `PYTHONPATH` or a file
-  path. Only the CLI and tests import a command module.
+- One tool's mechanism, or one group's shared code, stays in its file or a
+  `_<command>/` folder beside it; code two tools share is a module in `dev/ts/lib/`, or
+  beside `cli.py` for Python, imported normally, never through `sys.path`, `PYTHONPATH`
+  or a file path. Only the CLI and tests import a command module.
 
 A command is named for what it examines, so the code a new tool needs may sit in a
-command whose name doesn't suggest it, or in a shared module (page directories in
-`dev/ts/lib/page-fixtures.ts` and `page_fixtures.py`, the browser in
-`dev/ts/lib/browser.ts` and `browser.py`, subprocesses in `dev/ts/lib/process.ts`,
-arms in `dev/ts/lib/arms.ts` and `arms.py`, visits and catalogue states in
-`dev/ts/lib/visits.ts`, `dev/ts/lib/states/`, `visits.py`, and `states.py`, a Leaf page
-of captures in `dev/ts/lib/gallery.ts` and `gallery.py`). Before writing a mechanism,
-search `dev/`, `evals/` and `server/` by
-the calls it has to make (the widget whose markup it writes, the library it draws or
-measures with) rather than by name, and move what you find into a module both tools
-import.
+command whose name doesn't suggest it, or in a shared module. Before writing a
+mechanism, search `dev/`, `evals/` and `server/` by the calls it has to make (the widget
+whose markup it writes, the library it draws or measures with) rather than by name, and
+move what you find into a module both tools import.
 
 ## Experiments
 
@@ -43,7 +37,7 @@ import.
 saying how to run it and read the results, run by a `pnpm run eval:<name>` script, as
 `evals/control-legibility/` is. A comparison is another provider in the config, never an
 option on `eval run`, which would outlive the experiment. An experiment gets no
-`leaf-dev` command of its own: a mechanism moves from its folder into `leaf_dev`, with a
+`leaf-dev` command of its own: a mechanism moves from its folder into `dev/`, with a
 command if it runs on its own, when a second experiment needs it. An experiment's folder
 and script stay while someone will run them again; once it has answered its question,
 delete them, and have the pull request name the last commit that holds them.

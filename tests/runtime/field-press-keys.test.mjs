@@ -8,15 +8,15 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createField } from "/runtime/panel/field.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedWorkListRow } from "../served.mjs";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
 import { restPanel } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { answering } from "./acts.mjs";
 import { byUser } from "./user-event.mjs";
 import "./first-answer.mjs";
 
@@ -24,17 +24,14 @@ import "./first-answer.mjs";
 async function pageField() {
   await standingPanel();
   restPanel("row");
-  return createField({
-    threadActions: {},
-    showThread: () => {},
-  });
+  return answering(createField(() => {}));
 }
 
 test("the field offers a notice's press once its owner says the command runs", async (t) => {
   await hostKeyboard(t);
   // A page command that can't run until `open` says it can.
   const open = createStateAtom(false);
-  const withdraw = declareKeys(
+  const withdraw = offerKeys(
     Atom.make((get) => [
       {
         scope: "page",
@@ -116,7 +113,7 @@ test("window blur keeps a press between actions and keeps it cleared while the c
   let windowFocused = true;
   document.hasFocus = () => windowFocused;
   window.dispatchEvent(new window.Event("focus"));
-  const withdraw = declareKeys(
+  const withdraw = offerKeys(
     Atom.make(() => [
       {
         scope: "page",

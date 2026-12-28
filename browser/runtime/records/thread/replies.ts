@@ -17,8 +17,7 @@
    which only their own act begins, as that module says: words typed, a press in the
    box, a Tab into its row, or a command that takes them there (`c`, Enter on a thread,
    or Dictate; `beginReplyAt`, landing.js). Everything that asks whether the user is
-   writing reads it (`replyIsEditing`), a margin card's news as a margin's entry
-   (annotations/annotation-overlay/margin-card.js, `endNewsMoves`); the line the card
+   writing reads it (`replyIsEditing`), as a margin's entry does; the line a margin card
    keeps asks only whether the user is typing words in its reply box (`keptLine`), not
    the engagement, which stands through a send until the server accepts it. Rejected:
    beginning on every `focusin`, which made an opening's caret a session nobody began
@@ -49,21 +48,7 @@ import { threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
 
 import type { InputField } from "../editor-sessions.js";
-import type { createThreadActions } from "./actions.js";
 import type { ThreadRecord } from "./thread-card.js";
-import type { landInThread, landSent } from "./landing.js";
-
-export type ReplyCommands = {
-  actions: {
-    reply: (
-      key: string,
-      text: string,
-      options: { attempt: string },
-    ) => ReturnType<ReturnType<typeof createThreadActions>["reply"]>;
-  };
-  landSent: typeof landSent;
-  landInThread: typeof landInThread;
-};
 
 const sessions = () => getService(EditorSessions);
 // The reply draft the box or Send `node` stands in names (editor-sessions.js,

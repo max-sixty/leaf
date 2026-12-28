@@ -33,7 +33,6 @@ widget module or vendored bundle, can change or go in any Leaf update, and
 
 - **Hold still under the pointer.** Redraws, new data and tooltips move nothing the user
   is about to press.
-- **Never lose typed words**, and show what a press did at once.
 - **Few, quiet controls**, built by role from `/runtime/lib/controls.js`. Draw none that
   nobody asked for.
 - **Nothing essential in a tooltip**, since a touch screen has none. An element with a
@@ -89,11 +88,12 @@ yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
 ## Widget components and lifecycle
 
 A widget is an Effect UI component that its module exports as `default` through
-`defineWidget`. Keep `init(props)`, `update` and `view(h, model)` pure.
+`defineWidget`. Keep `init({ props })`, `update` and `view(h, model)` pure. Read an
+attribute as `h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
-These mistakes pass every check:
+Checks can miss these mistakes:
 
 - **Draw the tag with `drawRoot`.** Without it the page holds no `<lf-…>` element, so
   its `id` and its CSS are gone.
@@ -119,7 +119,7 @@ These mistakes pass every check:
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the
-widget at a later draw. Draw a custom element with `Html.customElement({ tag })`. Draw
+widget. Draw a custom element with `Html.customElement({ tag })`. Draw
 `Busy` while something is still loading, which the page then waits for, and `ShowFailure`
 while the widget can't draw what it was given: Leaf then shows the reason and tells the
 agent. For a failure that leaves the drawing whole, tell the agent with `reportFailure`
@@ -141,16 +141,16 @@ there that would stand above the thread's own reply box.
 Record what Undo should reverse, or what the agent or another tab should see. Keep the
 rest in the tab.
 
-| State                                    | Keep it in                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
-| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
-| Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
-| An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
-| Which of the author's views is showing   | `views`, with `viewsOf`, so that the address, Back and links into a hidden view work |
-| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
-| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
+| State                                    | Keep it in                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
+| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                 |
+| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
+| Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
+| An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
+| Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-page-views` for Back                 |
+| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                        |
+| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
 closes first, the page's next opening sends it where its verb is `unsent`, and otherwise
@@ -159,20 +159,20 @@ tells the user it wasn't sent. What a failed `SaveFile` would have written isn't
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
 finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
 `$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init` reading `props.kept?.[name]`. An open `<details>` needs only a
+and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs only a
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-Words such as "12m ago" or "overdue" go stale. For what time changes, read `Clock` under
-`reads`.
+For words that time changes, such as "12m ago", read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 
 **What a verb records.** `record: { attr: "choice" }` keeps one value in an attribute,
 and `record: { kind: "attribute", attr }` a list of the members that carry it. Words and
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
-`h.props.state.<verb>` gives `available`, and `value`, `detail` and `undoable`, which a
-verb with a `unit` gives for each unit in `units[id]`.
+`h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
+verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
+`units[id]`.
 
 **What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
 options, or the lists say only "Answered".
@@ -232,10 +232,13 @@ WidgetField(h, {
 })
 ```
 
+Where a press opens the field, start it open on kept words:
+`open: Boolean(draft(id, "answer").read()?.text)` in `init`.
+
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
-own: pass `unit`, the value the action's `detail` will name, in `WidgetField`'s props
-and as the third argument of each `draft`, or every row shows the same words. Leave it
-out only where a field's words start a new unit.
+own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and as
+the third argument of each `draft`, or every row shows the same words. Omit it only
+where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
@@ -243,16 +246,15 @@ only where the verb declares `record: { kind: "body" }`, or `words: true` for wo
 beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so that Resume writing (`g i`) finds it. Set it
-from `draft(id, verb).read()?.text` as it mounts, since `watch` calls back only with
-later changes, and a key pressed in the empty field would replace the words kept. A
-Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
+`watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from
+`draft(id, verb).read()?.text` as it mounts, or the next key there replaces the words
+kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
+which Undo reverses, unlike `clear()`.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
 an answer whose `unit` is the key goes to the row. `label` is the row's name. `origin`
-comes from the input's reading, or is `null` for data the page didn't bind. The tag must
-declare `inputs` even then, or its rows aren't data. Then:
+comes from the input's reading, or is `null` for data the page didn't bind. Then:
 
 - With `identity`, a comment follows that subject wherever it moves and whatever its
   numbers become. Give one where a row is a lasting thing, such as a server or a room.
@@ -270,11 +272,12 @@ declare `inputs` even then, or its rows aren't data. Then:
   on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
-Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
-page binds nothing. Leaf shows the user why data is missing. Values are frozen, so copy
-before you sort. A widget that draws a value late, as after parsing it, draws it with
-the `origin` it came with. A widget that shows one part of a large value names it in
-`defineWidget`'s `select`, so that other parts changing doesn't redraw it.
+Have the view say so, since Leaf shows the user only why a source fails. Declare its
+prop as `Schema.optional(InputReading())`, since it is `undefined` where the page binds
+nothing. Values are frozen, so copy before you sort. A widget that draws a value late,
+as after parsing it, draws it with the `origin` it came with. A widget that shows one
+part of a large value names it in `defineWidget`'s `select`, so that other parts
+changing doesn't redraw it.
 
 **Places drawn on demand.** Where a row or page is drawn only once opened, a link to
 `#<widget id>:<key>` or a thread can't reach it until the widget answers Leaf's request
@@ -355,8 +358,9 @@ resolves clashes. Each row has an `id` such as `signoff.next`, `title`, `keys` i
 `KeyboardEvent.key`'s names (`"ArrowLeft"`, `" "`), the `message` the matching button
 sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
 on the part where they work, or `at: "host"` beside `rows` for the whole widget, and
-`keys.control(button, id)` on the button. A text field keeps Enter and editing keys from
-the scopes around it, so for such a key put the scope on the field.
+`keys.control(button, id)` on the button. A text field keeps Enter, editing keys and
+every character, `Mod+s` included, from the scopes around it, so for such a key put the
+scope on the field.
 `keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
@@ -367,7 +371,9 @@ on the widget's own words.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
-question's thread, where the row's `contextKeys` work too.
+question's thread, where the row's `contextKeys` work too. Where the widget draws a
+recommended answer, give the element that holds the answer's name the class
+`lf-recommended`, which adds the “recommended” chip that Questions shows.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from
@@ -386,8 +392,9 @@ the current one, with `step` raised at each landing.
 
 ## Scrolling, sizing, and motion
 
-- **A log or feed** declares `"bound": "end"` and takes its height from `--lf-bound`. To
-  keep a heading outside the part that scrolls, put `data-lf-bound-box` on that part.
+- **A log or feed** declares `"bound": "end"`. Leaf caps its height at `--lf-bound`, or
+  `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
+  part that scrolls, put `data-lf-bound-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
   rules ask about its own box, which may be a narrow column of a wide window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
@@ -452,11 +459,10 @@ From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a 
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
-id of a drawing that declares its parts in `visual`. From `effect-widget.js`,
-`.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
-take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
-resolved threads under one line, which you style by `.lf-resolved-threads` and
-`.lf-resolved-summary`.
+id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
+`effect-widget.js`, `.onMount(Contribute({ margin }))` puts an entry in the margin.
+`ThreadCards` folds resolved threads under one line, which you style by
+`.lf-resolved-threads` and `.lf-resolved-summary`.
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
@@ -535,10 +541,6 @@ and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.
-
-For what a page's own rules reach here, see [page-authoring.md](page-authoring.md),
-"Style the page", and [page-margins-and-layers.md](page-margins-and-layers.md), "Page CSS
-and Leaf's controls".
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 

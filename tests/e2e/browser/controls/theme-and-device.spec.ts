@@ -3,13 +3,13 @@
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_and_device.ts";
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
 import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
-  evaluateProbe,
   heldFrames,
   openPage,
   panelMenu,
@@ -20,11 +20,8 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
-import {
-  pageWidgets,
-  SHADOW_VISUAL_REGISTRY,
-  widgetFixture,
-} from "../widgets/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -34,6 +31,7 @@ const controlsTheme = inPage<typeof ControlsThemeAndDevice>(
 const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
 }>("tests/in_page/motion_timing.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const shownGeometry = inPage<typeof ShownGeometry>("tests/in_page/shown_geometry.js");
 
 function faceOf(locator: Locator) {
@@ -848,7 +846,7 @@ test("shadow tree elements keep widget faces while markdown bodies and slots tak
     ),
     {
       files: pageWidgets(SHADOW_VISUAL_REGISTRY, {
-        "lf-test-shadow-visual.js": widgetFixture("shadow-visual.js"),
+        "lf-test-shadow-visual.js": widgetFixture("shadow-visual"),
       }),
       reading: true,
     },
@@ -1169,7 +1167,7 @@ test(
       expect(lum, `dark copy ${name}`).toBeLessThan(0.1);
     }
 
-    const unreadSyntax = await evaluateProbe<unknown[]>(page, "unreadSyntax");
+    const unreadSyntax = await renderedWords.call("unreadSyntax", page);
     expect(unreadSyntax).toEqual([]);
   },
 );

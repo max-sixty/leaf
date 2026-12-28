@@ -34,7 +34,7 @@
    acts below. */
 import { fieldEditor, shownView, threadView,                 } from "./panel-nodes.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
-import { isPanelAnchored } from "./icon.js";
+import { panelAnchoredAtom } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
@@ -290,12 +290,13 @@ export function standBox({ host, card, restBox, field }            , read       
   // When a command closed the panel synchronously (e.g. `putAwayThen` before Effect UI's
   // microtask commit removes `data-lf-open`), report the resting row box rather than the
   // outgoing open view so commands like Align measure the cleared page immediately.
-  const closedRowRect = (goes = !panelTop()) =>
-    goes && host.hasAttribute("data-lf-open")
-      ? isPanelAnchored() && panelRow().restsFolded
-        ? new DOMRect()
-        : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
-      : null;
+  const closedRowRect = (goes = !panelTop()) => {
+    if (!goes || !host.hasAttribute("data-lf-open")) return null;
+    const { anchored, restsFolded, overFold } = panelRow();
+    return anchored && restsFolded && !overFold
+      ? new DOMRect()
+      : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null);
+  };
 
   // The fixed rest box follows the destination of the CSS width and left rules.
   // The height transition supplies its destination in the card's own layout pixels.
@@ -303,7 +304,9 @@ export function standBox({ host, card, restBox, field }            , read       
     const closed = closedRowRect(!panelTop() || leaving());
     if (closed) return closed;
     const rect = card.getBoundingClientRect();
-    const { left, width } = isPanelAnchored() ? rect : restBox.getBoundingClientRect();
+    const { left, width } = read(panelAnchoredAtom)
+      ? rect
+      : restBox.getBoundingClientRect();
     const target = heightMotion.targetHeight();
     if (target === null) return new DOMRect(left, rect.top, width, rect.height);
     const { height } = elementBorderFrame(card);
@@ -323,7 +326,7 @@ export function standBox({ host, card, restBox, field }            , read       
     // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
     // resting heights at the destination width.
     clearBoxMotion();
-    const anchored = isPanelAnchored();
+    const anchored = read(panelAnchoredAtom);
     if (anchored && kind === "fold") {
       heightMotion.cancel();
       announceReach();
@@ -492,7 +495,7 @@ export function standBox({ host, card, restBox, field }            , read       
   length.observe(field);
   // Whether CSS Anchor Positioning flipped the open anchored panel below its seat.
   const flips = () =>
-    isPanelAnchored() &&
+    read(panelAnchoredAtom) &&
     !panelRow().folded &&
     getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);
@@ -542,7 +545,7 @@ export function standBox({ host, card, restBox, field }            , read       
   // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
   // to rest as its motion starts, and comes again as the motion ends, since a reading
   // of where the box is drawn now, such as what a message under the closing panel
-  // shows (records/thread/read.js), changes then too.
+  // shows (host/read-tracking.js), changes then too.
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
     // A leaving view rests where it will, though it is drawn until it goes.

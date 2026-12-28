@@ -30,25 +30,27 @@ import {
   askedAgain,
   evaluateProbe,
   firstLine,
-  type HeldServerState,
   installWindowErrors,
   observeOutputs,
   oneFrame,
   outputValues,
-  PageNotReadyError,
   type PlaywrightOpError,
-  ProbeTimeoutError,
   RENDER_VIEWPORT,
   rendered,
   scopedRenderPage,
-  SERVED_TIMEOUT_MS,
-  setPageProbeTimeout,
   startNearWork,
   tryPlaywright,
   type Viewport,
   waitForProbe,
   waitUntilReady,
 } from "./probes";
+import {
+  type HeldServerState,
+  PageNotReadyError,
+  ProbeTimeoutError,
+  SERVED_TIMEOUT_MS,
+  setPageProbeTimeout,
+} from "./readiness";
 import {
   type ArrangementChange,
   arrangementChanges,
@@ -206,8 +208,7 @@ export const renderPage = <T = void>(
 
       yield* standInOtherPages(page, options?.liveOrigins ?? []);
       yield* installWindowErrors(page, (error) => {
-        const problem = windowFinding(error);
-        if (problem.code !== "resize-loop") errors.push(problem);
+        if (!error.resizeLoop) errors.push(windowFinding(error));
       });
       yield* observeOutputs(page);
       if (options?.hooks?.onPage !== undefined) {
@@ -231,8 +232,19 @@ export const renderPage = <T = void>(
       if (startOutcome._tag === "Failure") {
         const err = startOutcome.failure;
         if (err._tag === "PageNotReadyError") return yield* neverReady(err);
-        if (err._tag === "ProbeTimeoutError" || err.isTimeout) {
-          return notReady("started", "the runtime never started");
+        if (err._tag === "ProbeTimeoutError") {
+          return notReady(
+            "started",
+            "Leaf's panel never appeared in the page; a page script that replaces what" +
+              " <body> holds, as document.body.innerHTML = … does, takes it out",
+          );
+        }
+        if (err.isTimeout) {
+          return notReady(
+            "started",
+            "the page never finished loading, as when a stylesheet it links never arrives: " +
+              firstLine(err.message),
+          );
         }
         return probeFailure(err.message);
       }
@@ -324,7 +336,7 @@ export const renderPage = <T = void>(
         if (readyStateOutcome.failure._tag === "PageNotReadyError") {
           unready = readyStateOutcome.failure;
         } else {
-          return yield* readyStateOutcome.failure;
+          return yield* Effect.fail(readyStateOutcome.failure);
         }
       }
 

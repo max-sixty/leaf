@@ -522,6 +522,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("side-tab-drawer", "alert-review", widgets.sideTabDrawer, {
     window: win(603, 800),
   }),
+  makeState("pane-at-work", "alert-review", cards.paneAtWork),
   makeState("alert-narrow-pane", "alert-review", undefined, {
     window: win(640, 900),
   }),
@@ -763,6 +764,20 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("section-ring-keyboard", "review-a-plan", cards.sectionRingByKeyboard),
   makeState("plan-marks", "review-a-plan", cards.planMarks),
   makeState("plan-marks-draft", "review-a-plan", cards.planMarksDraft),
+  makeState(
+    "group-thread-mark-draft",
+    "review-a-plan",
+    cards.groupThreadMarkOpenDraft,
+    {
+      region: "#plan-shared",
+    },
+  ),
+  makeState(
+    "group-thread-mark-put-away",
+    "review-a-plan",
+    cards.groupThreadMarkPutAway,
+    { region: "#plan-shared" },
+  ),
   makeState(
     "plan-card-reply-resolved-elsewhere",
     "review-a-plan",

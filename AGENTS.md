@@ -203,15 +203,14 @@ it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 
 The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
 is, something to look at, and how to install it. Leaving a fact out of them needs no
-reason, and one that some readers will look for goes in the other site pages.
+reason. The table of guides in `docs/internals.html` (`#topic-map`) says what each of
+the other guides is for.
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
-`notes/` holds research the work draws on and plans for designs under way. Work being
-built on a branch keeps its contract in its own code rather than in a note, and a
-design's note is deleted once the design lands. Open work, parked designs included,
-lives in GitHub issues. Keep tool config under `.config/` unless a tool requires a root
-file. Commit no binary or large file apart from generated `vendor/` bundles; publish
-images to `max-sixty/leaf-assets` as part of the change, without separate approval
-(`dev/ts/lib/leaf-assets.ts`).
+`notes/` holds research, and plans for designs under way. Open work, parked designs
+included, lives in GitHub issues. Keep tool config under `.config/` unless a tool
+requires a root file. Commit no binary or large file apart from generated `vendor/`
+bundles; publish images to `max-sixty/leaf-assets` as part of the change, without
+separate approval (`dev/ts/lib/leaf-assets.ts`).
 
 ### Where instructions live
 
@@ -365,13 +364,12 @@ adds another branch or flag, ask first whether the approach is wrong.
   After changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
   that harness.
 - Run focused tests for what the change touches, including the browser tests of whatever
-  uses it, since a pull request's CI runs only the browser tests the change edits and
-  the rest run after the merge. Never run the broad suite or whole browser tiers by hand
-  on a shared host (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run
-  check`).
+  uses it, since a pull request's CI runs few of them and the rest run after the merge.
+  Never run the broad suite or whole browser tiers by hand on a shared host
+  (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run check`).
 - Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
   hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
-  seconds. `npx prettier` or a bare `ruff format` rewraps lines the hooks won't restore.
+  seconds. `npx prettier` rewraps lines the hooks won't restore.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has

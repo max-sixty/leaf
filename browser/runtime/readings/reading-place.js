@@ -18,10 +18,11 @@
  *   while the pointer rests on it. A pointer that named their place last and rests on
  *   another control, or on a question (user-place.js, `underPointer`), makes that the
  *   place while it stays there. So a field they type in or an option they are about to press
- *   stays put, and the words above it move. What follows stands in once the control is
- *   gone, hidden or left, and where the control can't mark a place: where it rides a
- *   stuck box (dom/geometry.js, `stuckBox`) or a margin row Leaf anchors to words
- *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
+ *   stays put, and the words above it move. A control a version draws anew is the same one
+ *   by its name (control-name.js). What follows stands in once the control is gone,
+ *   hidden or left, and where the control can't mark a place: where it rides a
+ *   stuck box (dom/geometry.js, `stuckBox`) or a margin row, which the margin seats by
+ *   its words only after they have moved, or holds the passage being read, as a section a
  *   fragment landed on does.
  * - While focus is on a surface floating over the page, as the comment box and a thread's
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
@@ -123,10 +124,10 @@ import {
   scrolledSinceFocus,
 } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
+import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
-
 
 
 
@@ -162,25 +163,26 @@ import { pointerAt } from "../base/pointer.js";
 
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the ordinary passage reading remains the
-// fallback when a replacement or a later gesture has given focus elsewhere. The node
-// and its reading surface are held weakly: a place outlives the revision that removes
-// them until the reader next records one.
+// fallback when a replacement or a later gesture has given focus elsewhere. A control
+// drawn anew in the same reading surface stands for the one it was (control-name.js,
+// `sameControl`).
 const FOCUSED_PLACE = Symbol("live focused place");
 const rests = ({ x, y }                              ) =>
   pointerAt().x === x && pointerAt().y === y;
+const surfaceOf = (node         ) =>
+  containingReadingRegionFor(node)?.host ?? pageDocument();
 const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
-  const on = place?.on.deref();
+  const on = place?.on();
   if (!place || !on) return null;
   const mark = subjectOf(on) ?? on;
-  if (place.mark ? mark !== place.mark.deref() : mark instanceof Element) return null;
+  if (place.mark ? mark !== place.mark() : mark instanceof Element) return null;
   const node = placeHolder(mark);
   const { pointer, top: was } = place;
   return node?.checkVisibility() &&
     !stuckBox(node) &&
     (pointer ? rests(pointer) : on === focused(readAtom)) &&
-    under(node, place.body.deref()) &&
-    containingReadingRegionFor(node)?.id === place.region &&
+    surfaceOf(node) === place.surface.deref() &&
     place.intent()
     ? { node, on, mark, pointer, was, top: () => placeBox(mark).top }
     : null;
@@ -212,6 +214,7 @@ const LANDMARK_CAP = 160;
 // Navigation as HTML and ARIA declare it, whose words name no reading place
 // (`capturePlace`).
 const NAVIGATION = "nav, [role='navigation']";
+const MARGIN_ROW = "[data-lf-margin-row]";
 
 // What the reader can see of a region, or with none given of the page: null where they
 // see none of it. A flowing region is read through the part of the window the page
@@ -696,13 +699,13 @@ export function capturePlace(region                       = null)               
     !stuckBox(currentLocation) &&
     (!about || seenAtRest(about)) &&
     [...scrollersOf(mark)].includes(box) &&
+    !closestAcross(currentLocation, MARGIN_ROW) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
-          on: new WeakRef(at),
-          mark: mark instanceof Element ? new WeakRef(mark) : null,
-          body: new WeakRef(body),
-          region: containingReadingRegionFor(currentLocation)?.id,
+          on: sameControl(at),
+          mark: mark instanceof Element ? sameControl(mark) : null,
+          surface: new WeakRef(surfaceOf(currentLocation)),
           intent: retainUserIntent(onHeld ? { source: at } : {}),
           pointer: onHeld ? null : pointerAt(),
           top: placeBox(mark).top - boxTop,

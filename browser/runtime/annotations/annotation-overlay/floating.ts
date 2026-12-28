@@ -14,8 +14,11 @@
    `floatingPlacement` is one box's lifecycle around those two calls: it watches the
    element the box stands against, re-arming when that element or its observation
    contract changes, including attribute-driven visibility changes in its composed
-   ancestry, and numbers each placement so an earlier answer is dropped. A placement lands in
-   the microtasks after the rendering pass that asks for it, before the frame paints.
+   ancestry, for as many placements as stand it there. Each placement is one fiber in its
+   handle (`place`), so the next one, or the box's `stop`, interrupts it, and an answer
+   that arrives afterwards writes nothing. Floating UI itself runs on, so a middleware
+   that writes checks the fiber's abort signal first. A placement lands in the microtasks
+   after the rendering pass that asks for it, before the frame paints.
 
    A fixed box stands in the plane of whatever holds it, so the scroll that moves that
    holder carries the box and a placement after it finds the same insets: the `page`'s
@@ -81,7 +84,8 @@ import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { Layer } from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../../base/effect-runtime.js";
+import { Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -233,14 +237,16 @@ export const floatingEditorFollows = Layer.effectDiscard(
   registered(() => onCurrentLocation(readFloatingEditor)),
 );
 
-export function floatingPlacement({
+export const floatingPlacement = Effect.fnUntraced(function* ({
   floating,
   update,
 }: {
   floating: HTMLElement;
   update: () => void;
 }) {
-  let epoch = 0;
+  const place = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+    Effect.map(unhandledRunner),
+  );
   let watched: Element | null = null;
   let observer: object | null = null;
   let tenure = Object.freeze({});
@@ -407,22 +413,19 @@ export function floatingPlacement({
         stopGeometry();
       };
     },
-    begin: () => ++epoch,
-    current: (placement: number) => placement === epoch,
+    // Runs a placement in place of the one under way.
+    place,
     // Computes the answer, in the window's positioning space, and the constraint
     // `planeOf` reads as binding it: `"page"`, `"window"`, or the box whose edge holds it
     // in, which names the region's plane. `beside` is the element the box stands beside
-    // in the page's plane. `stand` then writes that answer's spot in its plane. An
-    // answer a later placement superseded while it was computed is null, and writes
-    // nothing.
-    async position(
+    // in the page's plane. `stand` then writes that answer's spot in its plane.
+    position: Effect.fnUntraced(function* (
       computePosition: typeof ComputePosition,
       reference: FloatingReference,
       options: Partial<ComputePositionConfig> & { middleware: Middleware[] },
       planeOf: (answer: Position) => "page" | "window" | Element,
       beside: Element,
     ) {
-      const placement = epoch;
       const context = reference.contextNode ?? beside;
       const anchor = anchorFor(context);
       const client = reference.getBoundingClientRect();
@@ -436,12 +439,13 @@ export function floatingPlacement({
         contextElement: reference.contextElement ?? beside,
         getBoundingClientRect: () => client,
       };
-      const answer = await computePosition(measured, floating, {
-        ...options,
-        strategy: "fixed",
-        middleware: [...options.middleware, held, anchorAt(measured)],
-      });
-      if (placement !== epoch) return null;
+      const answer = yield* Effect.promise(() =>
+        computePosition(measured, floating, {
+          ...options,
+          strategy: "fixed",
+          middleware: [...options.middleware, held, anchorAt(measured)],
+        }),
+      );
       const { offset, scale }: AnchorAtData = answer.middlewareData.anchorAt;
       const wanted = planeOf(answer);
       const holder = offset && wanted instanceof Element ? wanted : null;
@@ -469,7 +473,7 @@ export function floatingPlacement({
         ? { subject: watched, anchor, frame: frameAnchor, plane, at }
         : null;
       return answer;
-    },
+    }),
     // Writes the answer's spot in its plane.
     stand(answer: Position) {
       stand(answer);
@@ -542,12 +546,8 @@ export function floatingPlacement({
       stoodSize !== null &&
       (Math.abs(floating.offsetWidth - stoodSize.width) >= 1 ||
         Math.abs(floating.offsetHeight - stoodSize.height) >= 1),
-    // Discards any placement in flight, leaving the box where it stands.
-    supersede() {
-      epoch += 1;
-    },
     stop() {
-      epoch += 1;
+      place(Effect.void);
       // The last placement's writer holds the element it anchored to.
       stand = placedAt;
       lastAnchorStand = null;
@@ -567,4 +567,4 @@ export function floatingPlacement({
         floating.style.removeProperty(property);
     },
   };
-}
+});

@@ -308,13 +308,13 @@ const SuggestionMount = Mount.makeStream(
         const newSlot = () => host.querySelector(":scope > lf-new");
 
         // What the change is about, for the button's label and failure receipt: the
-        // proposal where there is one, since that is what accepting brings about —
-        // a deletion has only the markup it would remove.
+        // proposal where there is one, since that is what accepting brings about.
+        // A deletion has only the words it would remove, so it says it is one.
         const label = () => {
-          const slot =
-            slotIn(current.children, "lf-new") || slotIn(current.children, "lf-old");
+          const put = slotIn(current.children, "lf-new");
+          const slot = put || slotIn(current.children, "lf-old");
           const text = (slot && inlineText(named(readAtom, slot))) || current.id;
-          return text.length > 48 ? text.slice(0, 48) + "…" : text;
+          return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
         };
 
         const subject = () => changeSubject(current.children, current.id, readAtom);
@@ -346,7 +346,7 @@ const SuggestionMount = Mount.makeStream(
             key: "undo",
             action: "undo",
             label: "Undo",
-            accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested change: ${change()}`,
+            accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested ${change()}`,
             rank: "primary",
             activation: "undo",
             command: commandOf("undo"),
@@ -357,7 +357,7 @@ const SuggestionMount = Mount.makeStream(
             key: kind,
             ...FACE[kind],
             label: WORDS[kind],
-            accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
+            accessibleLabel: `${WORDS[kind]} the suggested ${change()}`,
             disabled: !current.available,
             activation: kind,
             command: commandOf(kind),
@@ -468,7 +468,7 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // Bridge for `questions/view.ts` (`answerAll` / "Accept all"), which currently
+        // Bridge for `question-view.ts` (`answerAll` / "Accept all"), which currently
         // reflects `source[decision.verb](outcome)` on the host element.
         Reflect.set(host, "decide", (outcome         ) => triggerDecide(outcome));
 
@@ -576,7 +576,7 @@ export const Suggestion = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { outcome },
-          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
+          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
         }).pipe(Command.asNoop),
       );
     },

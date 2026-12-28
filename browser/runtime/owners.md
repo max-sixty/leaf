@@ -3,7 +3,7 @@
 The owner tables `AGENTS.md` points to: the authority for each mutable fact the browser
 holds, and the owner every caller asks for a question the runtime asks in many places.
 `AGENTS.md`, under the same headings, states the rules these tables serve.
-`../../tests/model/test_owner_index.py` checks that each owner the question table names
+`../../build/repo-contracts.test.mjs` checks that each owner the question table names
 is an export of its module.
 
 ## One writer for each fact
@@ -20,7 +20,7 @@ is an export of its module.
 | the machine's other live pages                                                                                 | the `pages` events of the page's news stream (`host/state-feed.js`), which asks for them while a reader follows the list (`host/live-pages.js`); nothing this page reads waits for them                                                                                         |
 | focused decision slice (`?focus=`)                                                                             | `features/focus-mode.js` (`focusModeLayer`)                                                                                                                                                                                                                                     |
 | the user's unsent drafts                                                                                       | the page server's drafts (`server/serving/drafts.ts`, `records/drafts.js`); the browser keeps only words the server may not hold                                                                                                                                                |
-| what the DOM shows                                                                                             | the work each owner holds on the page's presentation from the step that makes it until it has drawn it (`base/presentation.js`), and preparation regions                                                                                                                        |
+| what the DOM shows                                                                                             | the work each owner holds on the page's presentation from the step that makes it until it has drawn it (`base/presentation.js`)                                                                                                                                                 |
 | where each thread's passage is                                                                                 | `records/thread/anchor-placement.js`, resolving its anchor in this version                                                                                                                                                                                                      |
 | the line inside a target that a comment sits by                                                                | `readings/pointed-place.js` (`placePoints`); presentation only                                                                                                                                                                                                                  |
 | the side and line a comment box and its thread card sit by                                                     | `annotations/annotation-overlay/comment-placement.js` (`commentSide`)                                                                                                                                                                                                           |
@@ -45,18 +45,19 @@ where a package answers with the browser's own call instead.
 
 | Question                                                                                                   | Owner                                                                                  |
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| What is focused, inside open shadow trees or while a press is under way                                    | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
+| What is focused, inside open shadow trees or while a press is under way                                    | `dom/focus.js` `focused(get, tree)` (_lint_)                                           |
 | Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                    |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                            |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
-| Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelIcon`                     |
+| Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`                                       |
+| The button the panel's icon stands as, in its row or a page's seat                                         | `panel/panel-nodes.js` `drawnPanelIcon`                                                |
 | Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `threadPlaceAtom`                                              |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                           | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment or thread route owns arrival                       | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names            | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                     | `records/thread/address.js` `messageLink`                                              |
-| Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
+| Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`                                        |
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
@@ -74,14 +75,15 @@ where a package answers with the browser's own call instead.
 | Move a node, keeping the user's place in it                                                                | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                             | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                              | `lib/sibling-match.js` `matchSiblings`                                                 |
-| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
-| Whether the user is typing, pressing or only just done, which a reload would cut short, read through `get` | `dom/focus.js` `midUse(get)`                                                           |
+| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesWords`, `takesLetters`                       |
+| Whether the user types, has hold of something or has only just stopped, which a reload waits out, by `get` | `dom/focus.js` `midUse(get)`                                                           |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included                   | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                    |
 | The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                        |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                     |
+| Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                               |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                  |
 | What the user reads where focus isn't where they are, in their column                                      | `readings/reading-place.js` `pageReadingBlock`                                         |
 | What stands at the reading line, and holding a node across a change anchoring can't keep still             | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                    |
@@ -136,7 +138,8 @@ where a package answers with the browser's own call instead.
 | Move a box to its end, take a reading step or apply a relative move                                        | `dom/scrolling.js` `scrollToEnd`, `stepTo`, `moveScrollerBy` (_lint_)                  |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`                   | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there              | `dom/scrolling.js` `followEnd`                                                         |
-| Open or close a native modal or popover                                                                    | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
+| Open a native modal or popover                                                                             | `dom/layer-stack.js` `showNativeLayer` (_lint_)                                        |
+| Close one, handing back a user it held                                                                     | `readings/let-go.js` `closeNativeLayer` (_lint_)                                       |
 | A popover control's `aria-expanded`                                                                        | `dom/layer-stack.js` `hearLayers`                                                      |
 | Whether a node is, or is inside, an open native layer, and of which kind                                   | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws      | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |
@@ -156,7 +159,6 @@ where a package answers with the browser's own call instead.
 | Paint on the next frame, or watch a size                                                                   | `lib/frame-pass.js` `nextRender`, `nextFrame`, `sizeObserver` (_lint_)                 |
 | Write a DOM value only when it changed; a style property needs no guard (`lib/keeps.js` header)            | `lib/keeps.js` `keeps`                                                                 |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                              |
-| Threads, workflow, leading record, questions, tasks, and whether they are answered                         | the server's state, with this tab's gestures' word, under "One writer for each fact"   |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                  |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
@@ -165,6 +167,9 @@ where a package answers with the browser's own call instead.
 | Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                   |
 | The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
+| Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `lib/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
+| Whether a declared fact holds for an element with given attributes                                         | `lib/declared-fact.js` `holdsFor`, `matchesWhen`                                       |
+| The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `titleWords`                                    |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                  |
 | How the runtime asks the page's server for anything                                                        | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through       |
 | A workflow's word, and its progress face on a control; an open task's word                                 | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`             |
@@ -195,8 +200,9 @@ where a package answers with the browser's own call instead.
 | Whether the user is writing a reply                                                                        | `records/thread/replies.js` `replyIsEditing`                                           |
 | A draft's editing session: its caret and history between fields, its upload, dictation and engagement      | `records/editor-sessions.js` `EditorSessions`, `engagedAtom`                           |
 | The editing session a box or its Send belongs to                                                           | `records/editor-sessions.js` `sessionAt`                                               |
+| What the user has in hand: a press, an open list or menu, or a box they are writing in                     | `records/editor-sessions.js` `inHandAtom`                                              |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                            | `records/thread/replies.js` `standsOnPage`                                             |
-| Which threads and put-away drafts a widget's `<ThreadMark />` owns instead of the margin rail              | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
+| Which threads and drafts a widget's `<ThreadMark />` owns instead of the margin rail                       | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
 | The draft a thread holds: its reply box or a rewrite                                                       | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                          | `state/registry-contract.js` `declaredWords`                                           |

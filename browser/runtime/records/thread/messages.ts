@@ -122,10 +122,9 @@ import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
-import type { createReadTracking } from "./read.js";
-import type { createThreadActions } from "./actions.js";
 import type { threadRewrites } from "./message-edit.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
+import type { ThreadActs } from "./actions.js";
 
 // A message's words, drawn into `element`, the box the view draws them in, and
 // reconciled as a revision reconciles authored markup (dom/dom-children.js,
@@ -1004,9 +1003,8 @@ export function messageReading(
 }
 
 export type MessageCommands = {
-  read: Pick<ReturnType<typeof createReadTracking>, "observeMessage">;
   reply: {
-    actions: Pick<ReturnType<typeof createThreadActions>, "edit">;
+    actions: Pick<ThreadActs, "edit">;
   };
   reaction: ReactionCommands;
   edit: ReturnType<typeof threadRewrites>["edit"];
@@ -1056,11 +1054,12 @@ function coordinatePlace(
   const source = sourceNodeById(get, anchor.element);
   const absent = gone || anchor.element;
   if (anchor.part) {
-    // A picture's part is named as its drawing registers it. Once the picture has gone,
-    // nothing can word the part's id, so the picture is named alone.
+    // A picture's part is named as its drawing registers it, or else by the label the
+    // comment was made with (`shown`). Once the picture has gone, it is named alone.
     const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
-    const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
+    const part =
+      visualPartLabel(addressable, anchor.part) ?? anchor.shown?.label ?? anchor.part;
     const named = source ?? addressable;
     if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
   }

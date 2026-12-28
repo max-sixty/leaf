@@ -20,10 +20,14 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { collectStreamText, runProcess } from "../commands/cli-test-helpers";
+import {
+  collectStreamText,
+  runMainCli,
+  runProcess,
+  servicesWithEnv,
+} from "../commands/cli-test-helpers";
 import { LiveLayer } from "../live-layer";
 import { cmdStop } from "../pages/hosting";
-import { ResultWriter } from "../platform/command-result";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
 import { type EventRecord, readEvents } from "../records/events";
 import { appendEvent } from "../records/test-helpers";
@@ -150,35 +154,16 @@ export const makeJourneyEnv = Effect.fnUntraced(function* (
   return { dirs, env };
 });
 
-/** The platform, with every child starting from `env`, as from a real process's own. */
-const journeyServices = (env: EnvRecord) =>
-  Layer.effect(
-    ChildProcessSpawner.ChildProcessSpawner,
-    Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
-      ChildProcessSpawner.make((c) =>
-        real.spawn(
-          ChildProcess.isStandardCommand(c)
-            ? ChildProcess.make(c.command, c.args, {
-                ...c.options,
-                env: { ...env, ...c.options.env },
-                extendEnv: true,
-              })
-            : c,
-        ),
-      ),
-    ),
-  ).pipe(Layer.provideMerge(BunServices.layer));
-
 export const makeRealLiveLayer = (env: EnvRecord) =>
   LiveLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(journeyServices(env)),
+    Layer.provideMerge(servicesWithEnv(env)),
   );
 
 export const makeRealServingLayer = (env: EnvRecord) =>
   LiveServingLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(journeyServices(env)),
+    Layer.provideMerge(servicesWithEnv(env)),
   );
 
 export const buildLiveContext = (env: EnvRecord) =>
@@ -231,9 +216,16 @@ export const writeLayer = (pageDir: string, protocol = KERNEL_PROTOCOL) =>
 export const createJourneyPage = (pageDir: string, html = JOURNEY_PAGE_HTML) =>
   Path.Path.use((p) => initTestPage(p.dirname(pageDir), p.basename(pageDir), { html }));
 
-export const runLeaf = Effect.fnUntraced(function* (
+/** Run `leaf` in this process, from a clean environment (`runMainCli`). */
+export const runLeaf = (
   args: ReadonlyArray<string>,
-  options: { readonly env: EnvRecord; readonly stdin?: string },
+  options: { readonly env: EnvRecord },
+) => runMainCli(args, { env: { ...SCRUBBED_ENV, ...options.env } });
+
+/** Run a hook through `bin/leaf`, as a harness does. */
+export const runHook = Effect.fnUntraced(function* (
+  args: ReadonlyArray<string>,
+  options: { readonly env: EnvRecord; readonly stdin: string },
 ) {
   return yield* runScrubbed(yield* launcher(), args, options);
 });
@@ -260,12 +252,11 @@ export const startHook = (sessionId = "s1", source = "resume") =>
 
 export const waitEmitted = (pageDir?: string) =>
   cmdWait(pageDir).pipe(
-    Effect.provideService(ResultWriter, () => Effect.void),
     Effect.map((res) => ({
       ...res,
       batch:
         res.delivery !== undefined
-          ? (res.delivery["batches"] as ReadonlyArray<DeliveryBatchView>)[0]
+          ? (res.delivery.batches as unknown as ReadonlyArray<DeliveryBatchView>)[0]
           : undefined,
     })),
   );
@@ -430,6 +421,6 @@ import { findingToJson } from "./server/platform/refusals.ts";`,
     matchExpr: `lp === ${JSON.stringify(`${opts.targetPage}/events.jsonl`)}`,
     onHit: `yield* Effect.promise(async () => { await Bun.write(${JSON.stringify(opts.marker)}, "1"); for await (const _ of console) break; });`,
     body: `const out = yield* cmdWait(${JSON.stringify(opts.explicitPage ?? null)} ?? undefined);
-if (out.exitCode !== 0 && out.findings.length > 0) console.log(JSON.stringify({ findings: out.findings.map((f) => findingToJson(f, { text: true })) }));
+console.log(JSON.stringify(out.delivery ?? { findings: out.findings.map((f) => findingToJson(f, { text: true })) }));
 process.exit(out.exitCode);`,
   });

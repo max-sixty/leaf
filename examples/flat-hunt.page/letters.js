@@ -107,7 +107,7 @@ export function changes(stops, asking, homes, told) {
 }
 
 const what = ({ place }) =>
-  `${["", "one", "two", "three"][place.beds] ?? place.beds}-bedroom on ${place.street} (${place.block}) at ${money(place.rent)}`;
+  `${inWords(place.beds)}-bedroom on ${place.street} (${place.block}) at ${money(place.rent)}`;
 
 const question = (key, home) => {
   const { facts, place } = home;

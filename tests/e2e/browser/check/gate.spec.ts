@@ -11,12 +11,8 @@ import {
   runLeaf,
 } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
-import {
-  evaluateProbe,
-  REPLY_HOST_PAGE,
-  serveDrift,
-  widgetFixture,
-} from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { evaluateProbe, REPLY_HOST_PAGE, serveDrift } from "../projection/helpers.ts";
 import {
   EXPECTED_STALL_MS,
   REPLAY_THROWS_PAGE,
@@ -807,6 +803,15 @@ const IN_FORCE_PAGE = leafPage(
   "state in force",
   `
 <h1 id="ab-t">The v1 cutover</h1>
+<p id="ab-moves">Moved by the page's own script</p>
+<script>
+  // Moves each time the tally draws, so it always moves within the check's replay.
+  let moves = 0;
+  new MutationObserver((records) => {
+    if (records.some(({ target }) => (target.closest ? target : target.parentElement)?.closest("#tally-fitted")))
+      document.getElementById("ab-moves").style.opacity = String(1 / (2 + (++moves % 7)));
+  }).observe(document, { attributes: true, characterData: true, childList: true, subtree: true });
+</script>
 <lf-group id="ab-pick-decision" label="How should the schema migrate?"><h2 id="ab-pick-decision-h">How should the schema migrate?</h2>
 <lf-options id="ab-pick">
   <lf-option id="ab-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
@@ -856,7 +861,7 @@ const IN_FORCE_PAGE = leafPage(
 <lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
 <lf-table id="ab-callers" answers="Delete, Keep"><table>
   <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
-  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
+  <tbody><tr id="ab-feeder" data-recommended="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
 </table></lf-table></lf-group>
 <lf-fleet id="ab-fleet"></lf-fleet>
 <lf-inbox id="ab-inbox"></lf-inbox>
@@ -912,8 +917,8 @@ const ACTIONS_IN_FORCE: readonly [
     { answered: { "ab-feeder": "Keep" }, changed: ["ab-feeder"], left: {} },
     { answered: true },
   ],
-  ["ab-fleet", "park", { parked: { elsewhere: "parked at its last revision" } }, {}],
-  ["ab-inbox", "snooze", { snoozed: { elsewhere: "Which baffle first?" } }, {}],
+  ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }, {}],
+  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }, {}],
   [
     "ab-fleet",
     "launch",

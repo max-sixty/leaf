@@ -12,6 +12,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import {
   FileLock,
@@ -35,7 +36,6 @@ import {
   isAnswer,
   threadNames,
   threadStructure,
-  turnMessage,
   withdrawnIds,
 } from "../records/threads";
 import {
@@ -79,7 +79,9 @@ import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { fallbackTitle, titleEvent } from "./thread-titles";
 
-const REFS_HINT = "; `leaf page state <page>` lists the one for each answer you owe";
+const REFS_HINT =
+  "; `leaf page state <page>` lists, under `activity.answers`, the `answer.ref` of each " +
+  "update you have acknowledged and still owe an answer";
 
 export class OwedAnswerError extends Schema.TaggedError<
   OwedAnswerError,
@@ -87,6 +89,8 @@ export class OwedAnswerError extends Schema.TaggedError<
 >()("OwedAnswerError", {
   thread: Schema.String,
   reason: Schema.String,
+  /** Whether the question was asked in words, which only `--question <id>` asks again. */
+  inWords: Schema.Boolean,
 }) {
   override get message(): string {
     return this.reason;
@@ -555,6 +559,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 threadId,
                 yield* provide(answerHere(owed, txn.pageDir)),
               ).text,
+              inWords,
             });
           }
 
@@ -603,7 +608,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 }
                 if (address.ref !== answerRef(txn.pageDir, respondsId, owner)) {
                   return yield* new DeliveryRefusedError({
-                    reason: `response page claim no longer matches its delivery${REFS_HINT}`,
+                    reason:
+                      `the session this reference was delivered to no longer holds ${txn.pageDir}; ` +
+                      `\`leaf page claim ${txn.pageDir}\` takes the page, and the session that ` +
+                      "holds it answers by the reference in its own delivery",
                   });
                 }
               }
@@ -894,7 +902,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           const parsed = parseAnswerRef(reference);
           if (parsed === undefined) {
             return yield* new DeliveryRefusedError({
-              reason: `unknown answer reference ${JSON.stringify(reference)}${REFS_HINT}`,
+              reason:
+                `unknown answer reference ${JSON.stringify(reference)}${REFS_HINT}. ` +
+                "To add to a thread, give the page and the id of a message in it",
             });
           }
           const canonical = yield* provide(canonicalPath(parsed.pageDir)).pipe(

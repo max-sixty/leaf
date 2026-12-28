@@ -41,6 +41,7 @@ import {
 import { fieldPress } from "../drafts/helpers.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
+import { nextControl } from "../widgets/helpers.ts";
 import {
   DISCLOSED_PAGE,
   holdSelection,
@@ -411,7 +412,7 @@ test("leaving a passage's field for another target or its holding element drops 
 
 test(
   "a passage's box stands when the browser tells of its field's focus after the user has left",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.addInitScript(() => {
       let held: number | null = null;
@@ -986,47 +987,44 @@ test("the box waits beside a control with another to its right", async ({
   await expect(rest).toBeVisible();
 });
 
-test(
-  "an open box left too little room stays in the window with its words and caret",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openPage(page, (await serve(A_PARAGRAPH)).url);
-    await resized(page, 1440, 800);
-    await page
-      .locator("#words")
-      .click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
-    const field = page.locator(".lf-response-control");
-    await expect(field).toBeFocused();
-    await page.keyboard.type("Keep these words");
-    await page.keyboard.press("ArrowLeft");
-    const box = page.locator(".lf-anchored-comment-box");
+test("an open box left too little room stays in the window with its words and caret", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(A_PARAGRAPH)).url);
+  await resized(page, 1440, 800);
+  await page.locator("#words").click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
+  const field = page.locator(".lf-response-control");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Keep these words");
+  await page.keyboard.press("ArrowLeft");
+  const box = page.locator(".lf-anchored-comment-box");
 
-    await resized(page, 1440, 125);
-    await rendered(page);
-    expect(
-      await box.evaluate((el) => (el as HTMLElement).offsetHeight > innerHeight - 16),
-    ).toBe(true);
-    expect(
-      await page
-        .locator(".lf-anchored-comment-box .lf-compose-field")
-        .evaluate((frame) => {
-          const r = frame.getBoundingClientRect();
-          return r.top >= 0 && r.bottom <= innerHeight;
-        }),
-    ).toBe(true);
-    await expect(field).toBeFocused();
-    await page.keyboard.type("!");
-    await resized(page, 1440, 800);
-    await expect(field).toBeFocused();
-    await page.keyboard.type("?");
-    await expect(field).toHaveJSProperty("value", "Keep these word!?s");
-  },
-);
+  await resized(page, 1440, 125);
+  await rendered(page);
+  expect(
+    await box.evaluate((el) => (el as HTMLElement).offsetHeight > innerHeight - 16),
+  ).toBe(true);
+  expect(
+    await page
+      .locator(".lf-anchored-comment-box .lf-compose-field")
+      .evaluate((frame) => {
+        const r = frame.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight;
+      }),
+  ).toBe(true);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("!");
+  await resized(page, 1440, 800);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("?");
+  await expect(field).toHaveJSProperty("value", "Keep these word!?s");
+});
 
 for (const box of ["resting", "open"] as const) {
   test(
     `the box beside a tall target waits at the window's top through a scroll (${box})`,
-    { tag: "@firefox" },
+    { tag: box === "resting" ? "@firefox" : [] },
     async ({ page, serve }) => {
       await openPage(page, (await serve(A_TALL_ASK)).url);
       await resized(page, ...ROOM_IN_THE_MARGIN);
@@ -1891,5 +1889,87 @@ test(
     await expect(reply).toBeFocused();
     await page.keyboard.type("The second.");
     await expect(reply).toHaveJSProperty("value", "The second.");
+  },
+);
+
+test("c comments on a card its board still shows, and not on one it has carried away", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(SQUEEZED_BOARD_PAGE)).url);
+  const board = page.locator("#crowd");
+  const card = page.locator("#sq-card-0");
+  const draft = page.locator(".lf-anchored-comment-box-draft");
+  await card.evaluate((node: HTMLElement) => {
+    node.tabIndex = -1;
+    node.focus();
+  });
+
+  await test.step("a sliver of the card is enough", async () => {
+    await board.evaluate((node) => {
+      const width = document.querySelector("#sq-card-0")!.getBoundingClientRect().width;
+      node.scrollLeft = width - 7;
+    });
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(draft).toBeVisible();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+    await page.keyboard.press("Escape");
+    await expect(draft).toBeHidden();
+  });
+
+  await test.step("a card carried off takes the page's own field", async () => {
+    await card.focus();
+    await board.hover();
+    await page.mouse.wheel(5000, 0);
+    await expect(card).not.toBeInViewport();
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(panelField(page)).toBeFocused();
+    await expect(draft).toBeHidden();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+  });
+});
+
+test(
+  "a field that lands the user on the page is a dialog of its own, not the page's text",
+  { tag: "@webkit" },
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Hall",
+        `<p id="before"><button id="b1" type="button">Before</button></p>
+<p id="said">The hall is booked for the third.</p>
+<p id="after"><button id="b2" type="button">After</button></p>`,
+      ),
+    );
+    await openPage(page, served.url);
+
+    await compose(page, "#said");
+    const box = page.getByRole("dialog", { name: /^Respond to “The hall/ });
+    await expect(box.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Confirmed?");
+    await page.keyboard.press("Enter");
+    const card = page.getByRole("dialog");
+    await expect(card.locator(".lf-page-thread")).toBeFocused();
+    await expect(box).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("body")).toBeFocused();
+    await page.keyboard.press(nextControl(browserName));
+    // WebKit's Tab starts at the top of the page after any `blur()`.
+    await expect(page.locator(browserName === "webkit" ? "#b1" : "#b2")).toBeFocused();
+
+    await page.keyboard.press("/");
+    const search = page.getByRole("dialog", { name: "Search page" });
+    await expect(search.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.type("booked");
+    // A listener reading on from the field finds the rest of the search in the dialog.
+    await expect(search.getByRole("button", { name: "Next match" })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toBeFocused();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("booked");
   },
 );

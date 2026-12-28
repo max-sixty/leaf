@@ -1,8 +1,6 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works: someone
-  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
-  Extending: whoever builds pages and packages.
+  For whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -795,10 +793,10 @@ h3 {
               id="page-check-command"
             ><code class="language-bash">leaf page check PAGE --render</code></pre>
             <p id="page-package-copy">
-              <code>--render</code> also saves screenshots of the page on a desktop, in
-              light and dark, and on a phone. To use the page, ask the agent to serve
-              it. The page keeps a copy of a package selected by path, which running the
-              same <code>page init</code> command again updates.
+              The check saves screenshots of the page on a desktop and a phone, and
+              <code>--render</code> adds dark mode and a wide window. To use the page,
+              ask the agent to serve it. The page keeps a copy of a package selected by
+              path, which running the same <code>page init</code> command again updates.
             </p>
           </section>
           <section id="share">
@@ -824,7 +822,9 @@ leaf page init --package reading --package signoff PAGE</code></pre>
             <h3 id="sharing">Sharing</h3>
             <p id="package-share">
               Share the package’s directory, for example as a Git repository. Whoever
-              gets it runs <code>leaf package install DIR</code> on their copy.
+              gets it runs <code>leaf package install DIR</code> on their copy. That
+              trusts you with their pages, since a package’s scripts have their access
+              to Leaf.
             </p>
             <p id="author-instructions">
               In <code>instructions/author.md</code>, say when to use the package,
@@ -1108,10 +1108,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               blocks inside then drop their outer margins, so the padding looks even.
             </p>
             <p id="styles-buttons">
-              A rule such as <code>lf-signoff button</code> restyles buttons drawn with
-              <code>pressAttributes("word")</code> or <code>"commit"</code>, but loses
-              to Leaf’s look for an <code>"answer"</code>. To adjust one button, give it
-              a class, <code>pressAttributes("answer", "step")</code>, and style
+              A rule such as <code>lf-signoff button</code> restyles the buttons you
+              draw with <code>pressAttributes</code>, except the colors of a chosen one.
+              To adjust one button, give it a class,
+              <code>pressAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
             <h2 id="styles-packages">Nested widgets</h2>
@@ -1177,8 +1177,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>),
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
               A page’s own CSS beats all of them, except what it puts in a layer named
-              <code>base</code> or <code>reset</code>, and a rule on a bare control such
-              as <code>button</code>, which stops at the ones Leaf draws:
+              <code>base</code> or <code>reset</code>, and a rule on a bare
+              <code>button</code>, field, <code>details</code>, <code>pre</code> or
+              <code>code</code>, which stops at the ones Leaf draws:
             </p>
             <figure id="cascade-figure" data-width="wide">
               <div class="lf-scroll" id="cascade-scroll">

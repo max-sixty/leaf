@@ -16,7 +16,7 @@ import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-
+import { PageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -35,6 +35,8 @@ import {
   resumeWritingPlace,
   saveDraft,
   savedWritingSelection,
+  standsInWidget,
+  writingCaret,
 } from "./drafts.js";
 import {
   draftDestination,
@@ -44,13 +46,14 @@ import {
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
+import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
-import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
-import { Layer } from "/vendor/effect-ui.js";
-import { registered } from "../lib/effect-helpers.js";
+import { pageCommand } from "../dom/keyboard/key-scopes.js";
+import { Command, Effect, Layer } from "/vendor/effect-ui.js";
 
 
 
+import { AnchorTravel, WritingResume } from "./app-services.js";
 
 // The page's own draft with `words` after the words it already holds.
 const onPage = (words        ) =>
@@ -125,32 +128,32 @@ function promoteSavedPageDraft(ctx        , selection              )          {
   return true;
 }
 
+class ResumeWriting extends Command.Service               ()("leaf/ResumeWriting", {
+  args: {},
+}) {}
+export const ResumeWritingKeys = pageCommand(
+  "ResumeWritingKeys",
+  (get) => ({
+    command: "writing.resume",
+    title: "Resume writing",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "i" },
+    does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+    travels: true,
+    touch: { words: "Resume writing", group: "navigate" },
+  }),
+  () => ResumeWriting.make({}),
+);
+
 // The command resumes the writing place; `resumeDraft` resumes the draft a press names,
 // as a row of Threads' Drafts does, at the caret the place last kept for it, else at its
 // words' end, or on a control inside its box the route names (`control`), as history
 // returns the user to one (`draftFocus`). Opening a draft is no content edit, so it
-// leaves the writing place where it was. Each travels to the draft, a Back step, except where the caller opens it
-// where the user stands (`travel: false`), as a press on its passage's margin marker
-// does (thread/destination.js).
-export function createWritingResume({
-  modes,
-  arriveEditor,
-}
-
-
-
-
-
-
-
-
-
-
- )
-
-
-
-  {
+// leaves the writing place where it was. Each travels to the draft, a Back step, except
+// where the caller opens it where the user stands (`travel: false`), as a press on its
+// passage's margin marker does (thread/destination.js).
+export const makeWritingResume = Effect.gen(function* () {
+  const { arriveEditor } = yield* AnchorTravel;
   const holdsBox = (ctx        ) => {
     const host = findDraftHost(ctx);
     if (host) return host.holds ? host.holds(ctx) : true;
@@ -170,14 +173,10 @@ export function createWritingResume({
     dropWritingPlace(ctx);
     getService(Errors).raiseError("No draft here");
   };
-  const resume = () => {
-    const place = resumeWritingPlace();
-    return place ? resumeDraft(place.context) : Promise.resolve();
-  };
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
   const resumeDraft = async (ctx        , route             = {})                => {
-    const selection = route.caret ?? savedWritingSelection(ctx) ?? atEnd(ctx);
+    const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {
@@ -227,9 +226,17 @@ export function createWritingResume({
     }
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
-    if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
-      getService(Notifications).notice("Draft moved to the page's comment box");
-      return resumeDraft(PAGE_DRAFT);
+    if (runtime.showsActive && !holdsBox(target)) {
+      // A reload doesn't ask for the words, so they stay with a widget that still stands,
+      // as they do until the page has drawn the box they may have there.
+      if ((route.travel === false || !pagePresented()) && standsInWidget(target)) {
+        noticeDraftKept(target);
+        return;
+      }
+      if (moveToPage(target)) {
+        getService(Notifications).notice("Draft moved to the page's comment box");
+        return resumeDraft(PAGE_DRAFT);
+      }
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
@@ -256,25 +263,18 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  // Resume writing's row, for as long as the document's root stands.
-  const layer = Layer.effectDiscard(
-    registered(() =>
-      declarePageCommand(
-        (get) => ({
-          command: "writing.resume",
-          title: "Resume writing",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "i" },
-          does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
-          travels: true,
-          touch: { words: "Resume writing", group: "navigate" },
-        }),
-        () => {
-          modes.leaveAll();
-          void resume();
-        },
-      ),
-    ),
-  );
-  return { resumeDraft, showDraft, layer };
-}
+  return { resumeDraft, showDraft };
+});
+
+export const writingResumeLayer = ResumeWriting.toLayer(
+  Effect.gen(function* () {
+    const modes = yield* PageModes;
+    const { resumeDraft } = yield* WritingResume;
+    return () =>
+      Effect.sync(() => {
+        modes.leaveAll();
+        const place = resumeWritingPlace();
+        if (place) void resumeDraft(place.context);
+      });
+  }),
+).pipe(Layer.provideMerge(Layer.effect(WritingResume, makeWritingResume)));

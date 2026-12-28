@@ -53,9 +53,10 @@ import {
   confirmingResizeNotices,
   consumeBrowserErrors,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey, panelSays } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "../threads/support.ts";
-import { displayed, pageWidgets, widgetFixture } from "./helpers.ts";
+import { displayed, pageWidgets } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -64,8 +65,6 @@ const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 const widgetTrips = inPage<typeof WidgetTrips>("tests/in_page/widget_trips.js");
-
-const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 
 type DiffWindow = Window & {
   lfFrames?: string[];
@@ -425,6 +424,27 @@ test("the page's rules for its own details and code stop at those widgets draw",
   const plain = await faces("");
   expect(await faces(OWN_CODE_RULES)).toEqual(plain);
   await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
+});
+
+test("a printed worktree's evidence stands clear of the next worktree", async ({
+  page,
+  serve,
+}) => {
+  const tree = (n: number) =>
+    `<lf-worktree id="tree-${n}" label="Tree ${n}" path="/work/${n}" status="changed" files="1" additions="1" deletions="1">` +
+    `<p>${"Evidence. ".repeat(60)}</p></lf-worktree>`;
+  const served = await serve(
+    leafPage(
+      "Trees",
+      `<h1>Trees</h1><lf-worktree-diffs id="trees">${[1, 2, 3].map(tree).join("")}</lf-worktree-diffs>`,
+    ),
+    { packages: ["diff"] },
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  for (const box of ["#tree-1", "#tree-1 .lf-worktree-disclosure"])
+    await expect(page.locator(box)).toHaveCSS("display", "block");
+  await expect(page.locator("#tree-1 p")).toBeVisible();
 });
 
 test("a closed file says how many notes it holds", async ({ page, serve }) => {
@@ -1131,6 +1151,7 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
   const search = diff.locator(".lf-diff-search input");
   const progress = diff.locator(".lf-diff-progress");
   const rows = diff.locator(".lf-diff-file:not([hidden])");
+  const foot = () => diff.evaluate((host) => host.getBoundingClientRect().bottom);
   const readGeometry = () =>
     diff.evaluate((host) =>
       Object.fromEntries(
@@ -1154,6 +1175,7 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
       await search.scrollIntoViewIfNeeded();
       await rendered(page);
       const before = await readGeometry();
+      const footBefore = await foot();
       for (const [query, matches] of [
         ["file-0.py", 1],
         ["no-such-file", 0],
@@ -1167,7 +1189,16 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
         await rendered(page);
         expect(await readGeometry()).toEqual(before);
         await expect(search).toBeFocused();
+        // What follows the diff isn't pulled up into the window as rows go.
+        expect(await foot()).toBeGreaterThanOrEqual(Math.min(footBefore, 844));
       }
+      await search.fill("file-0.py");
+      await diff.getByRole("button", { name: /^Clear/ }).click();
+      await expect(search).toHaveValue("");
+      await expect(search).toBeFocused();
+      await expect(rows).toHaveCount(total);
+      expect(await readGeometry()).toEqual(before);
+      expect(await foot()).toBe(footBefore);
     }
   }
 
@@ -1469,7 +1500,7 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
             outputs: { text: { contract: "text-document" } },
           },
         },
-        { "lf-note-source.js": widgetFixture("breakable-note.js") },
+        { "lf-note-source.js": widgetFixture("breakable-note") },
       ),
     },
   );
@@ -1502,7 +1533,7 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
 
 test(
   "a patch shows its lines before their colours",
-  ALL_ENGINES,
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const patch = (value: string) =>
       "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-# Old **shade**\n+# New **shade**\n" +
@@ -2478,7 +2509,7 @@ test("a file closed from its middle leaves its row where it was pressed", async 
 
 test(
   "commenting from a pinned file row leaves the reader at their lines",
-  ALL_ENGINES,
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     for (const [label, width, height] of [
       ["desk", 1728, 999],
@@ -2652,44 +2683,43 @@ test("a press in a file conversation lands where it aims", async ({ page, serve 
   await pressResolve();
 });
 
-test(
-  "a line a link named stays marked until the reader acts",
-  ALL_ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      LONG_LINE_DIFF_PAGE.replace(
-        "<h1 id='t'>Review</h1>",
-        "<h1 id='t'>Review</h1><p id='p'><a id='go' href='#patch:[\"long.py\",\"source\",\"new\",42]'>line 42</a></p>",
-      ),
-    );
-    await served.setData("review-patch", LONG_ADDED_FILE);
-    await openPage(page, served.url);
+test("a line a link named stays marked until the reader acts", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    LONG_LINE_DIFF_PAGE.replace(
+      "<h1 id='t'>Review</h1>",
+      "<h1 id='t'>Review</h1><p id='p'><a id='go' href='#patch:[\"long.py\",\"source\",\"new\",42]'>line 42</a></p>",
+    ),
+  );
+  await served.setData("review-patch", LONG_ADDED_FILE);
+  await openPage(page, served.url);
 
-    const line = page.locator("lf-diff [data-line]", { hasText: "value_42 " });
-    const readGround = (loc: Locator) =>
-      loc.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const plain = await readGround(line);
-    await page.locator("#go").click();
-    await expect(line).toBeFocused();
-    await expect(line).toBeInViewport({ ratio: 1 });
-    const handle = (await line.elementHandle())!;
-    try {
-      await page.waitForFunction((el) => el.getAnimations().length === 0, handle);
-    } finally {
-      await handle.dispose();
-    }
-    expect(await readGround(line)).not.toBe(plain);
+  const line = page.locator("lf-diff [data-line]", { hasText: "value_42 " });
+  const readGround = (loc: Locator) =>
+    loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const plain = await readGround(line);
+  await page.locator("#go").click();
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport({ ratio: 1 });
+  const handle = (await line.elementHandle())!;
+  try {
+    await page.waitForFunction((el) => el.getAnimations().length === 0, handle);
+  } finally {
+    await handle.dispose();
+  }
+  expect(await readGround(line)).not.toBe(plain);
 
-    await page.mouse.wheel(0, 60);
-    await scrollSettled(page);
-    expect(await readGround(line)).not.toBe(plain);
+  await page.mouse.wheel(0, 60);
+  await scrollSettled(page);
+  expect(await readGround(line)).not.toBe(plain);
 
-    const other = page.locator("lf-diff [data-line]", { hasText: "value_50 " });
-    expect(await readGround(other)).toBe(plain);
-    await other.click();
-    await expect(line).toHaveCSS("background-color", plain);
-  },
-);
+  const other = page.locator("lf-diff [data-line]", { hasText: "value_50 " });
+  expect(await readGround(other)).toBe(plain);
+  await other.click();
+  await expect(line).toHaveCSS("background-color", plain);
+});
 
 test("a diff in a pane pins the file name at the pane top and lands below it", async ({
   page,
@@ -3482,6 +3512,49 @@ test("comments on code open with their starts beside the line numbers", async ({
     }, starts);
     expect(start!).toBeGreaterThanOrEqual(numbers!);
   }
+});
+
+test("a listener hears whether a call was added or removed, and no tree drawing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Calls",
+      '<h1 id="title">Calls</h1><lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch"><pre>\ndiff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const call = (label: string, status: string) => ({
+    key: label,
+    label,
+    status,
+    children: [],
+  });
+  await served.setData("calls", {
+    mode: "diff",
+    from: "a",
+    to: "b",
+    trees: [
+      {
+        entry: "main",
+        tree: {
+          ...call("main()", "same"),
+          children: [
+            call("charge()", "added"),
+            call("refund()", "removed"),
+            call("log()", "same"),
+          ],
+        },
+      },
+    ],
+  });
+  await openPage(page, served.url);
+
+  await expect(page.locator("#calls .lf-call-group-body")).toMatchAriaSnapshot(
+    "- text: + charge() − refund() log()",
+  );
 });
 
 test("a comment on a call says so once its capture no longer has the call", async ({

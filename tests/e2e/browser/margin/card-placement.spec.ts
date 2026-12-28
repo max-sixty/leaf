@@ -35,6 +35,7 @@ import {
 import { expectKeyFaces } from "../widgets/helpers.ts";
 import {
   ACTION_ON_QUESTION,
+  cardWrites,
   claimPage,
   COMMENT_ON_QUESTION,
   commentOn,
@@ -45,6 +46,7 @@ import {
   openNewPage,
   PARAGRAPH_ON_QUESTION,
   readFixturePage,
+  scrollWrites,
 } from "./helpers.ts";
 
 const marginCardPlacement = inPage<typeof MarginCardPlacement>(
@@ -155,9 +157,6 @@ const readPaneCard = (page: Page, footId = "pane-body") =>
     footId,
   );
 
-const cardWrites = (writes: readonly ScrollWrite[]) =>
-  writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview")));
-
 async function startWorking(
   pageDir: string,
   env: NodeJS.ProcessEnv,
@@ -170,60 +169,6 @@ async function startWorking(
   );
   const { id } = JSON.parse(out.trim().split("\n").at(-1)!) as { id: string };
   await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
-}
-
-interface ScrollWrite {
-  readonly type: string;
-  readonly attribute?: string;
-  readonly target: readonly string[];
-}
-
-interface WriteWatchWindow extends Window {
-  lfWrites?: ScrollWrite[] | null;
-  lfWriteStep?: number | null;
-}
-
-async function scrollWrites(
-  page: Page,
-  steps: readonly number[],
-  scrollerId?: string,
-): Promise<ScrollWrite[]> {
-  await page.mouse.move(2, 300);
-  await rendered(page);
-  await page.evaluate(() => {
-    const win = window as WriteWatchWindow;
-    win.lfWrites = [];
-    win.lfWriteStep = null;
-  });
-  const readTop = () =>
-    page.evaluate(
-      (id) =>
-        (id ? document.getElementById(id)! : document.scrollingElement!).scrollTop,
-      scrollerId,
-    );
-  const start = await readTop();
-  for (const [index, step] of steps.entries()) {
-    await page.evaluate(
-      ([i, dy, id]: readonly [number, number, string | undefined]) => {
-        (window as WriteWatchWindow).lfWriteStep = i;
-        (id ? document.getElementById(id)! : document.scrollingElement!).scrollBy(
-          0,
-          dy,
-        );
-      },
-      [index, step, scrollerId] as const,
-    );
-    await rendered(page);
-  }
-  expect(await readTop(), "the scroll did not go where its steps lead").toBe(
-    start + steps.reduce((a, b) => a + b, 0),
-  );
-  return page.evaluate(() => {
-    const win = window as WriteWatchWindow;
-    const writes = win.lfWrites ?? [];
-    win.lfWrites = null;
-    return writes;
-  });
 }
 
 async function assertHeadLineWithNews(
@@ -692,114 +637,113 @@ test.describe("margin card placement", () => {
     await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
   });
 
-  test(
-    "a reopened thread's card stands where a press on its words stands it",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const root = "c-words";
-      const served = await serve(LEAVING_PANEL_PAGE, {
-        events: [
-          {
-            ...commentOn(
-              "words",
-              "A comment on this.",
-              "nobody has borrowed them in nine years",
-            ),
-            id: root,
-          },
-        ],
-      });
-      appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
-      await openPage(page, served.url);
-      await resized(page, 1100, 860);
-      const card = page.locator(".lf-margin-preview");
-
-      const stands = async () => {
-        await expect(card).toHaveAttribute("data-lf-thread-placement", /.+/);
-        await rendered(page);
-        return (await card.boundingBox())!;
-      };
-
-      await markerFor(page, "words").click();
-      const pressed = await stands();
-      await page.keyboard.press("Escape");
-      await sending(page, "the resolution", () => page.keyboard.press("r"));
-      await openPage(page, `${page.url().split("?")[0]}?thread=${root}`);
-      await panelSettled(page, true, "thread");
-      await sending(page, "the reopening", () =>
-        page.locator(PANEL).getByRole("button", { name: "Reopen" }).first().click(),
-      );
-      await showOnPage(page);
-      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-      expectBoxNear(await stands(), pressed, 0.5);
-
-      await page.mouse.move(60, 500);
-      await page.mouse.wheel(0, 150);
-      await page.waitForFunction(() => scrollY === 150);
-      await scrollSettled(page);
-      const moved = await stands();
-      const at = (await page.locator("#words").boundingBox())!;
-      expect(moved.y).toBeGreaterThanOrEqual(at.y + at.height);
-    },
-  );
-
-  test(
-    "Show on page lands a passage far below where a walk lands it",
-    { tag: "@firefox" },
-    async ({ browserName, page, serve }) => {
-      const served = await serve(
-        LEAVING_PANEL_PAGE.replace("height: 200px", "height: 1400px"),
+  test("a reopened thread's card stands where a press on its words stands it", async ({
+    page,
+    serve,
+  }) => {
+    const root = "c-words";
+    const served = await serve(LEAVING_PANEL_PAGE, {
+      events: [
         {
-          events: [
-            commentOn(
-              "words",
-              "A comment on this.",
-              "nobody has borrowed them in nine years",
-            ),
-          ],
+          ...commentOn(
+            "words",
+            "A comment on this.",
+            "nobody has borrowed them in nine years",
+          ),
+          id: root,
         },
+      ],
+    });
+    appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
+    await openPage(page, served.url);
+    await resized(page, 1100, 860);
+    const card = page.locator(".lf-margin-preview");
+
+    const stands = async () => {
+      await expect(card).toHaveAttribute("data-lf-thread-placement", /.+/);
+      await rendered(page);
+      return (await card.boundingBox())!;
+    };
+
+    await markerFor(page, "words").click();
+    const pressed = await stands();
+    await page.keyboard.press("Escape");
+    await sending(page, "the resolution", () => page.keyboard.press("r"));
+    await openPage(page, `${page.url().split("?")[0]}?thread=${root}`);
+    await panelSettled(page, true, "thread");
+    await sending(page, "the reopening", () =>
+      page.locator(PANEL).getByRole("button", { name: "Reopen" }).first().click(),
+    );
+    await showOnPage(page);
+    await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+    expectBoxNear(await stands(), pressed, 0.5);
+
+    await page.mouse.move(60, 500);
+    await page.mouse.wheel(0, 150);
+    await page.waitForFunction(() => scrollY === 150);
+    await scrollSettled(page);
+    const moved = await stands();
+    const at = (await page.locator("#words").boundingBox())!;
+    expect(moved.y).toBeGreaterThanOrEqual(at.y + at.height);
+  });
+
+  test("Show on page lands a passage far below where a walk lands it", async ({
+    browserName,
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      LEAVING_PANEL_PAGE.replace("height: 200px", "height: 1400px"),
+      {
+        events: [
+          commentOn(
+            "words",
+            "A comment on this.",
+            "nobody has borrowed them in nine years",
+          ),
+        ],
+      },
+    );
+    await openPage(page, served.url);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await resized(page, 1100, 860);
+    const card = page.locator(".lf-margin-preview");
+
+    const landed = async (): Promise<readonly [number, number]> => {
+      await expect(card).toHaveAttribute("data-lf-thread-placement", /.+/);
+      await expect(card.locator(".lf-page-thread")).toBeFocused();
+      await rendered(page);
+      return [await page.evaluate(() => scrollY), (await card.boundingBox())!.y];
+    };
+
+    await page.keyboard.press("t");
+    const walked = await landed();
+    await card.getByRole("button", { name: "Open in panel" }).click();
+    await expect(page.locator(PANEL_THREAD)).toBeVisible();
+    await page.mouse.move(60, 300);
+    // Chromium's wheel animation keeps draining past scrollY === 0 until scrollend;
+    // Firefox's synthetic wheel settles at scrollY === 0 without firing scrollend.
+    if (browserName === "chromium") {
+      await page.evaluate(() => {
+        (window as Window & { __lfWheelEnd?: Promise<void> }).__lfWheelEnd =
+          new Promise((resolve) =>
+            document.addEventListener("scrollend", () => resolve(), { once: true }),
+          );
+      });
+    }
+    await page.mouse.wheel(0, -3000);
+    await page.waitForFunction(() => scrollY === 0);
+    if (browserName === "chromium") {
+      await page.evaluate(
+        () => (window as Window & { __lfWheelEnd?: Promise<void> }).__lfWheelEnd,
       );
-      await openPage(page, served.url);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await resized(page, 1100, 860);
-      const card = page.locator(".lf-margin-preview");
-
-      const landed = async (): Promise<readonly [number, number]> => {
-        await expect(card).toHaveAttribute("data-lf-thread-placement", /.+/);
-        await expect(card.locator(".lf-page-thread")).toBeFocused();
-        await rendered(page);
-        return [await page.evaluate(() => scrollY), (await card.boundingBox())!.y];
-      };
-
-      await page.keyboard.press("t");
-      const walked = await landed();
-      await card.getByRole("button", { name: "Open in panel" }).click();
-      await expect(page.locator(PANEL_THREAD)).toBeVisible();
-      await page.mouse.move(60, 300);
-      // Chromium's wheel animation keeps draining past scrollY === 0 until scrollend;
-      // Firefox's synthetic wheel settles at scrollY === 0 without firing scrollend.
-      if (browserName === "chromium") {
-        await page.evaluate(() => {
-          (window as Window & { __lfWheelEnd?: Promise<void> }).__lfWheelEnd =
-            new Promise((resolve) =>
-              document.addEventListener("scrollend", () => resolve(), { once: true }),
-            );
-        });
-      }
-      await page.mouse.wheel(0, -3000);
-      await page.waitForFunction(() => scrollY === 0);
-      if (browserName === "chromium") {
-        await page.evaluate(
-          () => (window as Window & { __lfWheelEnd?: Promise<void> }).__lfWheelEnd,
-        );
-      }
-      await showOnPage(page);
-      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-      const shown = await landed();
-      expectNear(shown[0], walked[0], 1, { walked, shown });
-      expectNear(shown[1], walked[1], 1, { walked, shown });
-    },
-  );
+    }
+    await showOnPage(page);
+    await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+    const shown = await landed();
+    expectNear(shown[0], walked[0], 1, { walked, shown });
+    expectNear(shown[1], walked[1], 1, { walked, shown });
+  });
 
   test("a reflow that moves a marker carries its open card", async ({
     page,

@@ -6,7 +6,7 @@
    admission path, so a stale or unavailable command returns null. A new comment
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
-import { Context } from "/vendor/effect-ui.js";
+import { Context, Effect } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
@@ -15,8 +15,7 @@ import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
-import type { createSender } from "../pending/dispatch.js";
-import type { createUndo } from "../undo.js";
+import type { Post } from "../pending/dispatch.js";
 import type { OpenPrimary, OpenThread } from "./destination.js";
 import type { ThreadRegion } from "./placement.js";
 import type { ThreadCollection } from "./state.js";
@@ -24,8 +23,8 @@ import type { ThreadCommands } from "./thread-card.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import type { Anchor } from "../../../types/domain.js";
 import { readAtom } from "../../base/state-atom.js";
+import { AnchorTravel, Sending, Undo } from "../app-services.js";
 
-type Post = ReturnType<typeof createSender>["post"];
 type CommentInput<T> = T extends unknown
   ? Omit<T, "kind" | "revision"> & { revision?: number | null }
   : never;
@@ -35,15 +34,10 @@ export type CreateComment = CommentInput<Extract<PendingCommand, { kind: "commen
 export const reactionAvailable = (get: AtomRead) =>
   get(threadCollectionAtom).phase === "ready";
 
-export function createThreadActions({
-  post,
-  withdraw,
-  open,
-}: {
-  post: Post;
-  withdraw: ReturnType<typeof createUndo>["withdraw"];
-  open: OpenThread;
-}) {
+export const makeThreadActs = Effect.gen(function* () {
+  const { post } = yield* Sending;
+  const { withdraw } = yield* Undo;
+  const { openPageThread } = yield* AnchorTravel;
   const create = (command: CreateComment) => {
     if (!command.text && !command.drawing) return null;
     const {
@@ -169,7 +163,7 @@ export function createThreadActions({
       const target =
         message === null ? thread : thread.msgs.find((item) => item.key === message);
       if (!target) return null;
-      return open(
+      return openPageThread(
         target.id,
         message === null ? options : { ...options, part: "message" },
       );
@@ -182,7 +176,8 @@ export function createThreadActions({
     react,
     withdraw,
   });
-}
+});
+export type ThreadActs = Effect.Success<typeof makeThreadActs>;
 
 export type ActiveComposition = Readonly<{
   anchor: Anchor;
@@ -207,8 +202,6 @@ export type ReadThreads = {
   (get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 };
 
-type ThreadActionMethods = ReturnType<typeof createThreadActions>;
-
 /** The page's thread acts, which the application provides (`application.ts`): the
  *  commands above (`threadActions`), what widgets read and start threads by, and the
  *  acts a thread's card takes (`commands`). */
@@ -226,8 +219,8 @@ export class ThreadActions extends Context.Service<
      *  returned end (records/thread/destination.js, `attachPrimary`), opening a thread
      *  as `open` does. */
     registerThreadPresentation: (owner: Element, open: OpenPrimary) => () => void;
-    startThread: (command: CreateComment) => ReturnType<ThreadActionMethods["create"]>;
-    threadActions: ThreadActionMethods;
+    startThread: (command: CreateComment) => ReturnType<ThreadActs["create"]>;
+    threadActions: ThreadActs;
     commands: ThreadCommands;
   }>
 >()("leaf/ThreadActions") {}

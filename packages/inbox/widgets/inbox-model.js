@@ -9,6 +9,7 @@ import {
 import { Schema } from "/vendor/effect-ui.js";
 
 
+/** The signature each decision was snoozed at, or null once unsnoozed. */
 
 
 export const InboxDecision = Schema.Struct({
@@ -51,7 +52,7 @@ export function flattenLiveDecisions(
         sessionName: page.session_name,
         id: item.id,
         kind: item.kind,
-        title: item.title?.trim() || page.title || "Untitled decision",
+        title: item.title?.trim() || page.title || "Untitled question",
         target: item.target,
         thread: item.thread,
       });
@@ -92,20 +93,6 @@ export function snoozeSignature(decision               )         {
 
 export function isSnoozed(decision               , snoozed            )          {
   return snoozed[decision.key] === snoozeSignature(decision);
-}
-
-export function toggleSnoozed(
-  snoozed            ,
-  decision               ,
-)                                                              {
-  const copy                         = { ...snoozed };
-  const sig = snoozeSignature(decision);
-  if (copy[decision.key] === sig) {
-    delete copy[decision.key];
-    return { next: copy, nowSnoozed: false };
-  }
-  copy[decision.key] = sig;
-  return { next: copy, nowSnoozed: true };
 }
 
 /** Partition live decisions into open and snoozed lists, applying the filter query. */

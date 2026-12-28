@@ -16,6 +16,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { REPORT_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   draftControl,
@@ -96,7 +97,7 @@ function reportState(
   );
 }
 
-test("worker report paints live, supersedes, ends at the overruling version, and diffs against the reported base", async ({
+test("worker report paints live, supersedes, ends at the overruling version, and stands in a version stamped under it", async ({
   isolatedSession,
   page,
   serve,
@@ -139,29 +140,27 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   expect(said).not.toContain("review");
   await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
-  const v2 = REPORT_PAGE.replace(
+  const v2 = REPORT_PAGE.replace("</main>", '<p id="new-copy">New prose.</p></main>');
+  await served.publish(2, v2, "added prose");
+  const v3 = v2.replace(
     '<lf-test-task id="t-parser" status="active">',
     '<lf-test-task id="t-parser" status="active" overruled>',
   );
-  await served.publish(2, v2, "not done yet");
+  await served.publish(3, v3, "not done yet");
   const lastEvent = (await served.readEvents()).at(-1);
   expect(
     Array.isArray(lastEvent?.["settles"]) ? lastEvent["settles"] : [],
   ).toHaveLength(2);
-  await waitForRevision(page, 2);
+  await waitForRevision(page, 3);
   await expect(task).toHaveAttribute("status", "active");
   await expect(task).not.toHaveAttribute("data-lf-reported", "1");
 
-  await compareWith(page);
-  await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
-  expect(
-    await page
-      .locator("[data-lf-ins-block]")
-      .evaluateAll((els) => els.map((e) => e.id)),
-  ).toEqual(["t-parser"]);
+  await compareWith(page, 2);
+  await expect(changeBar(page, "t-parser")).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
 });
 
-test("comparison retries a stale base view when the live projection advances", async ({
+test("a pick made while a comparison loads is a change since its version", async ({
   page,
   serve,
 }) => {
@@ -180,26 +179,17 @@ test("comparison retries a stale base view when the live projection advances", a
   await openPage(page, served.versionUrl(2));
 
   const firstView = Promise.withResolvers<Route>();
-  let viewRequests = 0;
   let pending: Route | null = null;
 
-  await page.route("**/api/view?*", async (route) => {
-    viewRequests += 1;
-    if (viewRequests === 1) {
-      pending = route;
-      firstView.resolve(route);
-      return;
-    }
-    await route.continue();
+  await page.route("**/api/view?*", (route) => {
+    pending = route;
+    firstView.resolve(route);
   });
 
   try {
     await compareWith(page, 1);
     const route = await firstView.promise;
-    const staleResponse = await route.fetch();
 
-    // Admit a revision-1 user action while v2 is open so both v1 and v2 carry it once
-    // the comparison retries at the new sequence.
     await postUserEvent(served.baseUrl, {
       kind: "action",
       revision: 1,
@@ -211,17 +201,11 @@ test("comparison retries a stale base view when the live projection advances", a
     await told(page);
     await expect(page.locator("#route-a")).toHaveAttribute("selected", "");
 
-    const retryRequest = page.waitForRequest((req) => req.url().includes("/api/view?"));
     pending = null;
-    await route.fulfill({ response: staleResponse });
-    await retryRequest;
+    await route.continue();
 
-    await expect(page.locator("#new-copy")).toHaveAttribute("data-lf-ins-block", "");
-    await expect(page.locator("#route-a")).not.toHaveAttribute(
-      "data-lf-ins-block",
-      /.*/,
-    );
-    expect(viewRequests).toBeGreaterThanOrEqual(2);
+    await expect(changeBar(page, "new-copy")).toHaveCount(1);
+    await expect(changeBar(page, "route-a")).toHaveCount(1);
 
     const versions = await goToVersions(page);
     await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(
@@ -253,14 +237,14 @@ test("comparison reaches a version stamped before a re-vendor", async ({
 
   await compareWith(page, 1);
 
-  await expect(page.locator("#new-copy")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "new-copy")).toHaveCount(1);
   await expect(panelField(page)).not.toHaveAttribute(
     "placeholder",
     /Waiting for the server to finish updating/,
   );
 });
 
-test("worker note paints on its row, coverage waits for its own preparation, and an absorbing version clears it", async ({
+test("worker note paints on its row, its drawing waits for its own preparation, and an absorbing version clears it", async ({
   isolatedSession,
   page,
   serve,
@@ -268,7 +252,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   const served = await serve(ROSTER_PAGE);
   await openPage(page, served.baseUrl);
   const wren = page.locator("#ag-wren");
-  const body = page.locator("body");
 
   await expect(wren.locator(".lf-state")).toHaveText("working");
   await expect(wren.locator(".lf-doing")).toHaveCount(0);
@@ -282,7 +265,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   );
   await told(page);
   await expect(wren.locator(".lf-doing")).toHaveText("first report");
-  await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("prepare", page.locator("#ag-wren strong"), "wren");
   await widgetPreparation.call("prepare", page.locator("#ag-finch strong"), "finch");
@@ -300,13 +282,14 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   expect(
     await widgetPreparation.call("drawingsPending", page, "ag-wren"),
   ).toBeGreaterThan(0);
-  await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("finish", page, "wren");
-  await expect(body).toHaveAttribute("data-lf-applied", "2");
+  await expect
+    .poll(() => widgetPreparation.call("drawingsPending", page, "ag-wren"))
+    .toBe(0);
   expect(
     await widgetPreparation.call("drawingsPending", page, "ag-finch"),
-    "an unrelated widget's preparation must not hold the report's coverage",
+    "an unrelated widget's preparation must not hold the report's drawing",
   ).toBeGreaterThan(0);
   await widgetPreparation.call("finish", page, "finch");
 

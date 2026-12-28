@@ -21,12 +21,12 @@
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom` and
      `peek()`, the acts, and a thread's arrival as `arrive()`. */
-import { panelNodes, viewStanding } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes, viewStanding } from "./panel-nodes.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { sameFields } from "../base/snapshot.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, readAtom, stateUntil } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import {
   offeredWords,
@@ -37,7 +37,6 @@ import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
-import { lineError } from "../transport/errors.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
   drawn,
@@ -50,7 +49,7 @@ import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
-import { drawnPanelIcon, hasAuthoredIcon, panelAnchoredAtom } from "./icon.js";
+import { panelAnchoredAtom } from "./icon.js";
 import {
   panelRouteKey,
   panelRouteOver,
@@ -88,10 +87,12 @@ export interface PanelUiState {
   } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
-  // Temporarily unfolds a folded panel to show the page draft as a `t` walk stop without
-  // mutating the user's resting fold state (`restAtom`), cleared on step-off, Escape, or
-  // entering the page editor.
-  readonly draftShown: boolean;
+  // How the row stands on this page for now, over the rest the user keeps (`keptRest`),
+  // which it leaves as it is. "row" from when they go to write on the page, or stand on
+  // its draft as a `t` walk stop, until they are done (`doneWriting`) or a view opens.
+  // "mark" once the row gave way to where the user went (keys.ts, `giveWay`), until
+  // they unfold it or it stands for writing.
+  readonly restHere: ChromeRest | null;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
   readonly entry: PanelEntry | null;
@@ -139,7 +140,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   under: null,
   left: null,
   openItem: null,
-  draftShown: false,
+  restHere: null,
   entry: null,
 });
 
@@ -152,9 +153,11 @@ type Turned = Pick<PanelUiState, "trail"> &
   Partial<
     Pick<
       PanelUiState,
-      "searching" | "threadExpanded" | "fieldExpanded" | "unfolded" | "draftShown"
+      "searching" | "threadExpanded" | "fieldExpanded" | "unfolded" | "restHere"
     >
   >;
+// How the row stands here once the user is done writing.
+const written = ({ restHere }: PanelUiState) => (restHere === "row" ? null : restHere);
 // `state` with other views standing, entered as the act says (`entry`), or the same
 // `state` where nothing changes.
 function withTrail(
@@ -174,7 +177,7 @@ function withTrail(
     // over it).
     searching: state.searching && trail.some((level) => level.view === "threads"),
     threadExpanded: state.threadExpanded && Boolean(after),
-    draftShown: false,
+    restHere: written(state),
     ...turned,
     trail,
     openingId,
@@ -229,13 +232,17 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         unfolded: state.unfolded.size ? EMPTY_UNFOLDED : state.unfolded,
       }),
     ),
-  /** Takes every view away for the row, keeping the unfolded sections. */
-  clearRoutes: () => act((state) => withTrail(state, AWAY)),
-  /** Takes every view away as the panel rests at `rest`. */
-  restRoutes: (rest: ChromeRest) =>
+  /** Takes every view away for the row, where the user writes on the page. */
+  standRow: () => act((state) => withTrail(state, { ...AWAY, restHere: "row" })),
+  /** The user is done writing on the page. */
+  doneWriting: () => act((state) => withTrail(state, { trail: state.trail })),
+  /** Takes every view away as the panel rests at `rest`, which `restHere` says where the
+   *  user doesn't keep it so. */
+  restRoutes: (rest: ChromeRest, restHere: ChromeRest | null) =>
     act((state) =>
       withTrail(state, {
         ...AWAY,
+        restHere,
         fieldExpanded: rest !== "mark" && state.fieldExpanded,
       }),
     ),
@@ -304,14 +311,6 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
       (key !== null && state.trail.at(-1)?.view !== "work-list")
         ? state
         : { ...state, openItem: key },
-    ),
-  showPageDraft: (shown: boolean) =>
-    act((state) =>
-      shown
-        ? withTrail(state, { ...AWAY, draftShown: true })
-        : state.draftShown
-          ? { ...state, draftShown: false }
-          : state,
     ),
 });
 
@@ -492,7 +491,7 @@ export function createPanelStore(
       left: null,
       searching: lists.some((route) => route.view === "threads") && before.searching,
       threadExpanded: open && before.threadExpanded,
-      draftShown: false,
+      restHere: written(before),
     });
   };
   return { atom, peek, arrive, ...actsOn(act) };
@@ -500,31 +499,35 @@ export function createPanelStore(
 
 export type SearchMode = "" | "menu" | "threads" | "page";
 
-// Page-local rest state when `<lf-icon>` seats the panel, keeping the shared
-// `chromeRest` preference untouched while anchored. Pages without a seat never write
-// `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
-// an open row carries across fallback (and `onCurrentLocation` below carries an active
-// editor back onto the seat and clears an empty blurred row).
-const anchoredRest = createStateAtom<ChromeRest>("mark");
-// The words the user folded the panel over, which don't unfold it again until they are
-// let go and selected afresh.
-const foldedOver = createStateAtom<Atom.Type<typeof offeredWords>>(null);
-const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
-  (get) =>
-    get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
-      ? get(anchoredRest.atom)
-      : get(chromeRest),
-  (ctx, next) => {
-    foldedOver.set(next === "mark" ? ctx.get(offeredWords) : null);
-    if (hasAuthoredIcon()) anchoredRest.set(next);
-    if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
-  },
+/** How the user keeps the panel: folded at its icon where the page seats it, else as
+ *  their own fold or unfold left it on every page. The row stands while the page holds
+ *  unsent words they haven't folded it over (`foldedOver`), else as this page last
+ *  needed it (`restHere`), else as they keep it. */
+export const keptRest = (get: AtomRead = readAtom): ChromeRest =>
+  get(panelAnchoredAtom) ? "mark" : get(chromeRest);
+// The words that stand the row over a fold: the page's unsent ones, else those a finger
+// has selected.
+const wordsHeld = Atom.make((get) =>
+  holdsDraft(get, PAGE_DRAFT) ? PAGE_DRAFT : offersToFinger(get) && get(offeredWords),
 );
-/** Folds the row to the icon or stands it, where the panel is drawn now. */
-export const restPanel = (rest: ChromeRest) =>
-  documentRuntime.registry.set(restAtom, rest);
-/** The same for a panel seated in the page, now or once its seat returns. */
-export const restSeated = (rest: ChromeRest) => anchoredRest.set(rest);
+// Whether the user folded the row over those words, until they give way to others or
+// go.
+const foldedOver = stateUntil(wordsHeld, false);
+/** Folds the row to the icon or stands it: as the user keeps it, by their own fold or
+ *  unfold while the panel floats, else on this page alone (`here`). */
+export const restPanel = (rest: ChromeRest, here: boolean) => {
+  foldedOver.set(rest === "mark");
+  if (!here && !readAtom(panelAnchoredAtom))
+    documentRuntime.registry.set(chromeRest, rest);
+  restRoutes(rest, rest === keptRest() ? null : rest);
+};
+/** Puts away the row standing over the fold the user keeps, with the words it holds. */
+export const putRowAway = () => {
+  foldedOver.set(true);
+  doneWriting();
+};
+/** Takes the page's unsent words up again, as the user goes back to write in them. */
+export const takeUpWords = () => foldedOver.set(false);
 
 // The panel's view of a thread is the thread the reading of where the open thread is
 // drawn puts in the primary, while the panel is the primary, or one the reading has
@@ -556,8 +559,8 @@ export const {
   pushRoute,
   popRoute,
   closeRoutes,
-  clearRoutes,
-  restRoutes,
+  standRow,
+  doneWriting,
   dropErrors,
   setQuery,
   openThreadsSearch,
@@ -569,8 +572,8 @@ export const {
   offerUnread,
   toggleOpenItem,
   setOpenItem,
-  showPageDraft,
 } = store;
+const { restRoutes } = store;
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get: AtomRead = readAtom) => get(panelAtom).trail;
@@ -597,12 +600,12 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
 // its gap where it opens above or below a seated icon rather than on the icon's line.
 const HANDLE_REACH = 32;
 const SEATED_REACH = HANDLE_REACH + 62;
-// Whether words a finger selects may unfold a folded panel to offer them: not where the
-// row would cover them, nor where the user folded it over them. A press on the icon
-// offers those, in the field under Threads. Read as words are offered rather than as
-// they scroll, so the row doesn't come and go under a scroll.
-const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get) || get(offeredWords) === get(foldedOver.atom)) return false;
+// Whether a folded panel has room to unfold and offer the words a finger selects: not
+// where the row would cover them. A press on the icon offers those, in the field under
+// Threads. Read as words are offered rather than as they scroll, so the row doesn't
+// come and go under a scroll.
+const roomToOffer = Atom.make((get) => {
+  get(offeredWords);
   const icon = drawnPanelIcon()?.getBoundingClientRect();
   const words = selectedBox();
   if (!icon || !words) return true;
@@ -613,7 +616,7 @@ export const panelRow = (get: AtomRead = readAtom) => {
   const anchored = get(panelAnchoredAtom);
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
-  const bare = !panelTop(get) && !panelSearch(get);
+  const bare = !panelTop(get) && !panelSearch(get) && !response;
   // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
   // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
   // disturbs nothing, leaves a fold as it stands. A page opened at an older version holds
@@ -622,12 +625,12 @@ export const panelRow = (get: AtomRead = readAtom) => {
   const older = shown !== null && ready === null;
   const held = pageModesStand(get) || older;
   const canClose = !panelSearch(get) && !inMode && !response && !older;
-  // Not with a draft in the field, whose lines can make the row tall enough to cover them.
-  const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
-  const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
-  const folded = restsFolded && bare && !get(panelAtom).draftShown && !lineError(get);
-  const bareAnchored =
-    anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
+  const words = !get(foldedOver.atom) && get(wordsHeld);
+  const stands = words === PAGE_DRAFT || (Boolean(words) && get(roomToOffer));
+  const { restHere } = get(panelAtom);
+  const keepsFolded = keptRest(get) === "mark";
+  const restsFolded = (restHere === "mark" || keepsFolded) && !held && !stands;
+  const folded = restsFolded && bare && restHere !== "row";
   return {
     anchored,
     response,
@@ -636,12 +639,13 @@ export const panelRow = (get: AtomRead = readAtom) => {
     // Whether the panel returns to the icon once the view over it is put away.
     restsFolded,
     folded,
-    bareAnchored,
+    // Whether the row stands over the fold the user keeps, until they put it away.
+    overFold: keepsFolded && bare && !held && (restHere === "row" || stands),
   };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.
-export const standingDraft = (get: AtomRead = readAtom) => {
+const standingDraft = (get: AtomRead = readAtom) => {
   const key = panelTop(get)?.thread;
   return !key ? PAGE_DRAFT : panelThread(get) ? replyContext(key) : null;
 };

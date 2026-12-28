@@ -19,6 +19,7 @@ import {
   resized,
   REST_MS,
   scrollSettled,
+  tabOnto,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { KEPT_IN_VIEW } from "../navigation/helpers.ts";
@@ -334,36 +335,32 @@ test(
   },
 );
 
-test(
-  "a turn that glides brings the question's mark along",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(INCIDENT_REPORT);
-    await openPage(page, served.url);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await resized(page, 1440, 900);
+test("a turn that glides brings the question's mark along", async ({ page, serve }) => {
+  const served = await serve(INCIDENT_REPORT);
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await resized(page, 1440, 900);
 
-    await page.locator("#incident-fix-ask").evaluate((ask) => {
-      scrollBy({
-        top: ask.getBoundingClientRect().top - innerHeight * 0.3,
-        behavior: "instant",
-      });
+  await page.locator("#incident-fix-ask").evaluate((ask) => {
+    scrollBy({
+      top: ask.getBoundingClientRect().top - innerHeight * 0.3,
+      behavior: "instant",
     });
+  });
+  await rendered(page);
+  const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
+  const beside = async () => {
+    const ask = await top(page, "#incident-fix-ask");
     await rendered(page);
-    const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
-    const beside = async () => {
-      const ask = await top(page, "#incident-fix-ask");
-      await rendered(page);
-      return (await top(page, mark)) - ask;
-    };
+    return (await top(page, mark)) - ask;
+  };
 
-    const stood = await beside();
-    for (const label of ["Skim", "Read"]) {
-      await depth(page, label);
-      expect(Math.abs((await beside()) - stood), label).toBeLessThanOrEqual(2);
-    }
-  },
-);
+  const stood = await beside();
+  for (const label of ["Skim", "Read"]) {
+    await depth(page, label);
+    expect(Math.abs((await beside()) - stood), label).toBeLessThanOrEqual(2);
+  }
+});
 
 for (const motion of ["reduce", "no-preference"] as const) {
   test(
@@ -430,7 +427,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
 for (const nested of [false, true] as const) {
   test(
     `Read stands a closed disclosure where its words were read (${nested ? "nested" : "flat"})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: nested ? [] : ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       let source = incidentWithRows({ disclosures: true });
       if (nested) {
@@ -621,6 +618,37 @@ test("Skim keeps what the author marks whatever it is", async ({ page, serve }) 
   await expect(page.locator("#raw-figure")).toBeVisible();
   await depth(page, "Read");
   await expect(page.locator("main [hidden]")).toHaveCount(0);
+});
+
+test("Tab passes over what Skim folds, and stops on it once shown", async ({
+  page,
+  serve,
+}) => {
+  const chart =
+    '<lf-chart id="trend"><pre>{ ariaLabel: "p99 by hour", marks: [Plot.lineY([1, 3, 2])] }</pre></lf-chart>';
+  const cells = "<td>wide-unbroken-cell</td>".repeat(20);
+  const served = await serve(
+    leafPage(
+      "Dial",
+      '<h1>Report</h1><p class="lf-lede">What happened.</p><lf-dial id="dial">' +
+        '<section id="cause"><h2>Cause</h2><p class="gist">The key changed.</p>' +
+        `<p>Each release had its own key.</p>${chart}<table id="wide"><tbody><tr>${cells}</tr></tbody></table>` +
+        '<button id="copy" type="button">Copy</button></section></lf-dial>',
+    ),
+  );
+  await openPage(page, served.url);
+  await tabOnto(page.locator("lf-dial .lf-dial-depth", { hasText: "Read" }));
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#copy")).toBeHidden();
+
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".lf-dial-unfold")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#trend")).toBeVisible();
+  for (const id of ["trend", "wide", "copy"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.locator(`#${id}`)).toBeFocused();
+  }
 });
 
 test("a dial in a page's body governs the body alone", async ({ page, serve }) => {

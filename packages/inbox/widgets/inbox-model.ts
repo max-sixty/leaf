@@ -9,7 +9,8 @@ import {
 import { Schema } from "/vendor/effect-ui.js";
 import type { ServedLivePage } from "../../../browser/types/contract.js";
 
-export type SnoozedMap = Readonly<Record<string, string>>;
+/** The signature each decision was snoozed at, or null once unsnoozed. */
+export type SnoozedMap = Readonly<Record<string, string | null>>;
 
 export const InboxDecision = Schema.Struct({
   key: Schema.String,
@@ -51,7 +52,7 @@ export function flattenLiveDecisions(
         sessionName: page.session_name,
         id: item.id,
         kind: item.kind,
-        title: item.title?.trim() || page.title || "Untitled decision",
+        title: item.title?.trim() || page.title || "Untitled question",
         target: item.target,
         thread: item.thread,
       });
@@ -92,20 +93,6 @@ export function snoozeSignature(decision: InboxDecision): string {
 
 export function isSnoozed(decision: InboxDecision, snoozed: SnoozedMap): boolean {
   return snoozed[decision.key] === snoozeSignature(decision);
-}
-
-export function toggleSnoozed(
-  snoozed: SnoozedMap,
-  decision: InboxDecision,
-): { readonly next: SnoozedMap; readonly nowSnoozed: boolean } {
-  const copy: Record<string, string> = { ...snoozed };
-  const sig = snoozeSignature(decision);
-  if (copy[decision.key] === sig) {
-    delete copy[decision.key];
-    return { next: copy, nowSnoozed: false };
-  }
-  copy[decision.key] = sig;
-  return { next: copy, nowSnoozed: true };
 }
 
 /** Partition live decisions into open and snoozed lists, applying the filter query. */

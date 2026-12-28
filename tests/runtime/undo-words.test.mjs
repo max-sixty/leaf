@@ -5,14 +5,15 @@ import test from "node:test";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
-import { createUndo } from "/runtime/records/undo.js";
+import { makeUndo } from "/runtime/records/undo.js";
+import { answering } from "./acts.mjs";
 import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import "./first-answer.mjs";
 
 test("Undo says what the widget called an action, else its verb", async () => {
   applicationState.identify(1);
-  const { withdraw } = createUndo({ post: () => Promise.resolve({}) });
+  const { withdraw } = answering(makeUndo, { post: () => Promise.resolve({}) });
   const event = {
     kind: "action",
     widget: "detail",

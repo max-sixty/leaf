@@ -7,24 +7,8 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
-import { Effect } from "effect";
-import type {
-  EventMap,
-  ServedBrowser,
-  ServedEvent,
-  ServedMessage,
-  ServedProjection,
-  ServedQuestion,
-  ServedReading,
-  ServedTask,
-  ServedThread,
-  ServedVerb,
-  ServedView,
-  ServedViewDocument,
-  ServedViewResponse,
-} from "../../browser/types/contract";
+import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
-import { RefusedError } from "../platform/refusals";
 import {
   type WorkState,
   goneElement,
@@ -42,6 +26,12 @@ import {
   pageReading,
 } from "../records/projection";
 import type { DocumentReading } from "../records/questions";
+import type {
+  ServedEvent,
+  ServedMessage,
+  ServedQuestion,
+  ServedTask,
+} from "../records/served-readings";
 import { answered } from "../records/standing";
 import { seenRevision, unreadContent } from "../records/read-state";
 import type { WorkReading } from "../records/workflows";
@@ -71,6 +61,16 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import { revisionDocument } from "../source/page-paths";
+import type {
+  ServedBrowser,
+  ServedProjection,
+  ServedReading,
+  ServedThread,
+  ServedVerb,
+  ServedView,
+  ServedViewDocument,
+  ServedViewResponse,
+} from "./served-state";
 
 /**
  * The event as the browser receives it: the logged record less its `facts`,
@@ -142,7 +142,6 @@ const browserProjection = (
   }
   return {
     entries,
-    actions: [...projection.actions.values()].map((e) => e.event.id),
     desired: [...projection.desired.values()].map((e) => e.event.id),
   };
 };
@@ -159,22 +158,19 @@ export const browserDocument = (page: PageReading): ServedViewDocument => ({
   }),
 });
 
-/** The view of `revision` as it stood once event `throughSeq` was appended. */
-export const servedView = Effect.fnUntraced(function* (
+/** The view of `revision` as it stood once event `throughSeq` was appended, or without
+ *  one, when a version stamped it, or as it stands now where none has. */
+export const servedView = (
   reading: SourceReading,
   events: ReadonlyArray<EventRecord>,
   revision: number,
-  throughSeq: number,
-): Effect.fn.Return<ServedViewResponse, RefusedError> {
-  const latest = events.at(-1)?.seq ?? 0;
-  if (throughSeq > latest) {
-    return yield* new RefusedError({
-      reason: `view sequence ${throughSeq} is newer than log sequence ${latest}`,
-    });
-  }
+  throughSeq = events.find(
+    (event) => event.kind === "version" && event.revision === revision,
+  )?.seq ?? Infinity,
+): ServedViewResponse => {
   const standing = events.filter((event) => event.seq <= throughSeq);
   return { document: browserDocument(pageReading(reading, standing, revision)) };
-});
+};
 
 /**
  * The user's undoable events this document can withdraw, newest first.

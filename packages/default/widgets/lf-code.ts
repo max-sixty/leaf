@@ -21,7 +21,6 @@ import {
   Query,
   Renderer,
   Schema,
-  Stream,
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -42,6 +41,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import {
   onCurrentLocation,
   onUserInput,
@@ -60,6 +60,7 @@ import {
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -77,23 +78,22 @@ let gestures = 0;
 const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
 
 const TrackPlayheadHands = Subscription.make("Code.trackPlayheadHands", [], () =>
-  Stream.callback<Msg>(() =>
-    Effect.acquireRelease(
-      Effect.sync(() => [
-        onUserInput((event: Event) => {
-          if (!HAND.has(event.type)) return;
-          gestures += 1;
-          for (const node of event.composedPath()) hands.set(node, gestures);
-        }),
-        onCurrentLocation((node) => {
-          gestures += 1;
-          let at = placeOf(readAtom, node);
-          for (; at; at = upFrom(at)) hands.set(at, gestures);
-        }),
-      ]),
-      (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
-    ),
-  ),
+  listenEvents<Msg>(() => {
+    const stopInput = onUserInput((event: Event) => {
+      if (!HAND.has(event.type)) return;
+      gestures += 1;
+      for (const node of event.composedPath()) hands.set(node, gestures);
+    });
+    const stopLocation = onCurrentLocation((node) => {
+      gestures += 1;
+      let at = placeOf(readAtom, node);
+      for (; at; at = upFrom(at)) hands.set(at, gestures);
+    });
+    return () => {
+      stopInput();
+      stopLocation();
+    };
+  }),
 );
 
 const notesOf = (children: readonly SourceNode[] | undefined) =>
@@ -349,7 +349,7 @@ function drawRow(
   if (elided) {
     const count = row.to - from + 1;
     return [
-      drawn.attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`).children(
+      drawn.attr("data-lf-elided", counted(count, "line")).children(
         quiet,
         noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
       ),
@@ -495,7 +495,7 @@ export const Code = Html.component({
     const hasNotes = notes.length > 0;
     const notesLabel = notesShown
       ? "Hide notes"
-      : `Show ${notes.length} note${notes.length === 1 ? "" : "s"}`;
+      : `Show ${counted(notes.length, "note")}`;
 
     const rowsOfKeys: DrawnRow<Msg>[] = [
       {

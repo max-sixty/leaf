@@ -1,5 +1,4 @@
-/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/application-boundary/ and
-   tests/journeys/test_render_application_boundary.py do inside the page. */
+/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/application-boundary/ does inside the page. */
 import {
   dispatchWidget,
   getService,
@@ -7,7 +6,7 @@ import {
   readingRegionFor,
   readWidget,
   ThreadActions,
-  watchPresentation,
+  whenApplicationPresented,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
@@ -179,18 +178,21 @@ export function createdKey()         {
 
 let presentedWithout           = [];
 
-/** Watch each pass that presents the page for the message `id`, which the reading holds
+/** Watch the page, at each frame that finds it presented, for the message `id`, which the reading holds
  *  but `reader`, a package's reader, hasn't drawn, with the widget `widget` its words
  *  hold rendered (`presentedBeforeParts`). */
 export function watchPresentedParts(reader         , id        , widget        )       {
-  presentedWithout = [];
-  watchPresentation(() => {
+  const missing           = (presentedWithout = []);
+  const look = async ()                => {
+    await whenApplicationPresented();
     const held = readThreads(readAtom).threads.some((thread) => thread.id === id);
     const drawn = reader.querySelector(
       `[data-lf-event="${id}"] #${widget}[data-lf-rendered]`,
     );
-    if (held && !drawn) presentedWithout.push(id);
-  });
+    if (held && !drawn) missing.push(id);
+    requestAnimationFrame(() => void look());
+  };
+  void look();
 }
 
 /** The messages a pass presented the page without, since `watchPresentedParts`. */

@@ -21,18 +21,18 @@
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
    thread it opens, the draft it resumes and the package reading it runs are its own,
    and the act adds the question it walks to or what to say as it reveals its target.
-   `createItemActs` runs an act through the owners application.js hands it, so the
-   margin and the Page Map run every press the same way.
+   `makeItemActs` runs an act through the owners that do it, so the margin and the Page
+   Map run every press the same way.
 
    Each collection reads the whole page's records, and the words of each target its
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Equal, Option } from "/vendor/effect-ui.js";
-
+import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
+import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline,             } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
@@ -41,7 +41,6 @@ import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
-  dataOwner,
   DATUM,
   elementByIdWith,
   followFiling,
@@ -93,14 +92,14 @@ import {
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
 import { declarationFor } from "../state/registry.js";
-import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { hasSource, isTask } from "../state/work/source.js";
+import { questionPlace, workAtom } from "../records/work/place.js";
+import { isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
 import {
   changeAccount,
   changeCard,
   changeSince,
-  comparisonBaseAtom,
+  comparisonAtom,
   comparisonChangesAtom,
   openedChangeAtom,
   toggleChangeCard,
@@ -108,6 +107,11 @@ import {
 import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
+
+
+
+
+
 
 
 
@@ -121,8 +125,12 @@ import {
 
 
 
-
-
+import { PageModes } from "../dom/page-modes.js";
+import {
+  AnchorTravel,
+  PageNavigation,
+  WritingResume,
+} from "../records/app-services.js";
 
 
 // The words of every question's row, one reading for all of them, so a collection
@@ -224,7 +232,7 @@ export const inventoryReading = (get          ) => {
     revision: get(runtimeAtoms.revision),
     agent: get(agentAtom),
     changes: get(comparisonChangesAtom),
-    comparedTo: get(comparisonBaseAtom),
+    comparison: get(comparisonAtom),
     openedChange: get(openedChangeAtom),
     currentStamp: get(runtimeAtoms.currentStamp),
   };
@@ -292,7 +300,7 @@ export function createAnnotationInventory({
       // A projected datum's node is generated, so it stands at no authored position
       // among its siblings; it is named by its widget and key, which also survive a
       // renderer replacing it (records/projection/data.js).
-      const projection = node.matches(DATUM) ? dataOwner(node)?.id : undefined;
+      const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
@@ -869,15 +877,15 @@ export function createAnnotationInventory({
     // a section rewritten whole gets one entry rather than one per paragraph. It says
     // what the change did in blocks (`changeAccount`): "2 paragraphs replaced by 3".
     // Its words and card read the comparison the reading holds (`changes`,
-    // `comparedTo`, `openedChange`, `currentStamp`).
+    // `comparison`, `openedChange`, `currentStamp`).
     const comparing = {
-      base: reading.comparedTo,
+      comparison: reading.comparison,
       opened: reading.openedChange,
       stamp: reading.currentStamp,
     };
     reading.changes.forEach((change, index) => {
       const target = change.at;
-      const did = changeAccount(change);
+      const did = changeAccount(change, comparing);
       const account = changeSince(change, comparing);
       const card = changeCard(change, comparing);
       const mapAccount = card ? did : account;
@@ -1116,22 +1124,20 @@ export function createAnnotationInventory({
 /** The page's annotation inventory (`createAnnotationInventory`). */
 export const annotationInventory = createAnnotationInventory();
 
+/** Whether an act goes somewhere and lands the user there itself (`makeItemActs`). */
+export const actGoes = ({ kind }         ) =>
+  kind === "thread" || kind === "draft" || kind === "question";
+
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
  *  open its thread, resume its draft, walk to its question, run its package's reading,
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
-export function createItemActs({
-  modes,
-  openThread,
-  goToQuestion,
-  resumeDraft,
-}
-
-
-
-
- ) {
+export const makeItemActs = Effect.gen(function* () {
+  const modes = yield* PageModes;
+  const { openPageThread } = yield* AnchorTravel;
+  const { goTo } = yield* PageNavigation;
+  const { resumeDraft } = yield* WritingResume;
   function reveal(entry              , account        ) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
@@ -1150,17 +1156,15 @@ export function createItemActs({
     const { act } = item;
     switch (act.kind) {
       case "thread":
-        return item.thread && openThread(item.thread.id);
+        return item.thread && openPageThread(item.thread.id);
       case "draft": {
         const context = item.kind === "draft" ? item.draft : undefined;
         if (!context) return undefined;
         modes.leaveAll();
         return resumeDraft(context, route);
       }
-      case "question": {
-        const next = readWork(readAtom).byId.get(act.id);
-        return hasSource(next, "widget") ? goToQuestion(next) : undefined;
-      }
+      case "question":
+        return goTo(act.id);
       case "reading":
         return entry.offers
           .find((offered) => offered.key === item.owner)
@@ -1177,4 +1181,4 @@ export function createItemActs({
         return reveal(entry, act.account);
     }
   };
-}
+});

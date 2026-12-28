@@ -43,9 +43,10 @@ import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { createThreadActions } from "./actions.js";
-import type { createUndo } from "../undo.js";
+import { readAtom } from "../../base/state-atom.js";
+import type { Undo } from "../app-services.js";
+import type { ThreadActs } from "./actions.js";
+import { runtimeAtoms } from "../../state/context.js";
 
 // What the notice calls the thread, cut as records/undo.js cuts the names its notices quote,
 // so a long name leaves the press beside it in view.
@@ -80,7 +81,6 @@ export const changeResolution = Effect.fnUntraced(function* ({
   key,
   resolved,
   prepareLanding,
-  pendingEntries,
   actions,
   undo,
   scope,
@@ -89,12 +89,8 @@ export const changeResolution = Effect.fnUntraced(function* ({
   key: string;
   resolved: boolean;
   prepareLanding?: (() => Landing | null) | null;
-  pendingEntries: (get: AtomRead) => readonly { event: { attempt: string } }[];
-  actions: Pick<ReturnType<typeof createThreadActions>, "setResolved">;
-  undo: Pick<
-    ReturnType<typeof createUndo>,
-    "offerUndo" | "retainGesture" | "returnToThread"
-  >;
+  actions: Pick<ThreadActs, "setResolved">;
+  undo: Pick<Undo["Service"], "offerUndo" | "retainGesture" | "returnToThread">;
   scope: Scope.Scope;
 }) {
   const land = prepareLanding?.();
@@ -105,17 +101,19 @@ export const changeResolution = Effect.fnUntraced(function* ({
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
   undo.retainGesture(attempt, { resolution: true });
+  const all = !resolved && !anyOpenThread(readAtom);
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
-    : anyOpenThread(readAtom)
-      ? inlineWords(joinInline(["Resolved ", named], ""))
-      : "All threads resolved";
+    : all
+      ? "All threads resolved"
+      : inlineWords(joinInline(["Resolved ", named], ""));
   getService(Notifications).notice(said, {
     about: "resolution",
+    stands: all ? (get) => !anyOpenThread(get) : null,
     press: nextStep(!resolved, undo.offerUndo(attempt)),
   });
   const pending = () =>
-    pendingEntries(readAtom).some((entry) => entry.event.attempt === attempt);
+    readAtom(runtimeAtoms.unresolved).some((entry) => entry.event.attempt === attempt);
   // The landing has moved focus, so the return is the user's while no input has come
   // since the gesture, wherever focus now stands.
   const refused = () => undo.returnToThread(parent(), retainUserIntent({ since }));

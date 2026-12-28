@@ -147,8 +147,13 @@ export function holdCurrentLocation() {
 // The node a hold carried the user to from the one it held, with the input count then:
 // the same place under a new node, so work waiting on the held node follows it there
 // while the user has done nothing since (user-intent.js).
-const carried: WeakMap<Element, { from: Element; inputs: number }> = new WeakMap();
-export const carriedFrom = (node: Element) => carried.get(node) ?? null;
+const carried: WeakMap<Element, { from: WeakRef<Element>; inputs: number }> =
+  new WeakMap();
+export const carriedFrom = (node: Element) => {
+  const { from, inputs } = carried.get(node) ?? {};
+  const held = from?.deref();
+  return held && inputs !== undefined ? { from: held, inputs } : null;
+};
 
 const isCompletion = (value: StandInResult): value is PromiseLike<StandInDestination> =>
   value !== null &&
@@ -174,7 +179,8 @@ function holdOn(held: Element): FocusRestore {
     if (to === held) return;
     const before = carriedFrom(held);
     const inputs = inputCount();
-    carried.set(to, before?.inputs === inputs ? before : { from: held, inputs });
+    const from = before?.inputs === inputs ? before.from : held;
+    carried.set(to, { from: new WeakRef(from), inputs });
   };
   return (...standIns) => {
     if (!stands()) return false;

@@ -45,6 +45,7 @@ import {
   viewThreadLeading,
   workLists,
 } from "../records/activity";
+import { ActivityCounts, ActivityDetailSource } from "../records/served-readings";
 import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
@@ -312,17 +313,10 @@ const ActivitySummarySchema = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   intervention: Schema.NullOr(Schema.Literals(["terminal", "nudge", "reclaim"])),
   detail: Schema.String,
-  detail_source: Schema.NullOr(
-    Schema.Struct({ event_id: Schema.String, item: Schema.String }),
-  ),
+  detail_source: ActivityDetailSource,
   observed: Schema.String,
   observed_kind: Schema.NullOr(Schema.String),
-  counts: Schema.Struct({
-    running: Schema.Int,
-    waiting: Schema.Int,
-    stalled: Schema.Int,
-    undelivered: Schema.Int,
-  }),
+  counts: ActivityCounts,
   ts: Schema.NullOr(Schema.String),
   next_transition_at: Schema.NullOr(Schema.String),
   answers: Schema.Array(OwedAnswerSchema).annotateKey({
@@ -1154,7 +1148,8 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 
   if (target === undefined && (after !== undefined || limit !== undefined)) {
     return yield* new RefusedError({
-      reason: "--after and --limit page a thread; name one as ID",
+      reason:
+        "--after and --limit choose among one thread's messages, so also give the id of a message in it",
     });
   }
   if (target !== undefined && includeFinished) {
@@ -1225,7 +1220,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
         if (subject.kind === "widget") {
           if (after !== undefined || limit !== undefined) {
             return yield* new RefusedError({
-              reason: `${formatQuoted(target)} is a widget; --after and --limit page a thread`,
+              reason: `${formatQuoted(target)} is a widget; --after and --limit choose among a thread's messages`,
             });
           }
           const projected = projectWidgetPage(ctx, subject.id, enclosing);
@@ -1273,7 +1268,10 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 
   if (activationError !== null) {
     yield* noteFindings(
-      makeCheckFinding("source-not-activated", "", { error: activationError }),
+      makeCheckFinding("source-not-activated", "", {
+        page: resolvedPageDir,
+        error: activationError,
+      }),
     );
   }
 

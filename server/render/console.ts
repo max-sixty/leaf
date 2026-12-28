@@ -6,13 +6,12 @@ import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
 import { makeFinding, type RenderFinding } from "./findings";
 import {
-  type PageNotReadyError,
   type PlaywrightOpError,
-  SERVED_TIMEOUT_MS,
   tryPlaywright,
   waitForProbe,
   type WindowErrorPayload,
 } from "./probes";
+import { type PageNotReadyError, SERVED_TIMEOUT_MS } from "./readiness";
 
 /** What a frame of another live Leaf page shows during a check. */
 const OTHER_LEAF = "<!doctype html><p>Another Leaf page, checked on its own.</p>";
@@ -301,9 +300,7 @@ export const consoleFinding = (
 };
 
 export const windowFinding = (error: WindowErrorPayload): RenderFinding =>
-  makeFinding(error.resizeLoop ? "resize-loop" : "page-exception", {
-    values: { text: error.text },
-  });
+  makeFinding("page-exception", { values: { text: error.text } });
 
 const exceptionFinding = (error: Error): RenderFinding => {
   const message = error.message || String(error);

@@ -21,6 +21,7 @@ import {
 } from "effect";
 import { CliError, Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { applyPalette, GIFEncoder, quantize } from "gifenc";
 import type * as Playwright from "playwright-core";
 import { Completions } from "../../../../server/agents/completions.ts";
 import { Delivery } from "../../../../server/agents/delivery.ts";
@@ -41,10 +42,8 @@ import {
 import { readObservations } from "../../../../server/records/observations.ts";
 import { cmdStamp } from "../../../../server/records/stamping.ts";
 import { renderedRevision } from "../../../../server/render/console.ts";
-import {
-  type HeldServerState,
-  waitUntilReady,
-} from "../../../../server/render/probes.ts";
+import { waitUntilReady } from "../../../../server/render/probes.ts";
+import { type HeldServerState } from "../../../../server/render/readiness.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
 import type * as QuotesMod from "../../../leaf_dev/in_page/quotes.ts";
 import {
@@ -58,9 +57,10 @@ import {
 import { asUserError, decodeJson, tryAsync, userError } from "../../lib/cli.ts";
 import { publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { packageSelectionArgs, sourcePackages } from "../../lib/page-fixtures.ts";
-import { collectText, runChecked } from "../../lib/process.ts";
+import { collectText } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { cleanEnvironment, makeLeafRunner } from "./common.ts";
+import { decodeImage } from "./images.ts";
 
 const DEMO_SOURCE = path.join(REPO_ROOT, "examples", "review-a-plan.html");
 const DEMO_STEP = "#plan-billing";
@@ -92,6 +92,8 @@ const CLAUDE_CODE_USAGE = {
 
 const WINDOW: ViewportWindow = { size: [456, 768] };
 const CARD_WINDOW: ViewportWindow = { size: [1200, 630] };
+// The README loads the GIF on every visit, and more colors add bytes without a visible gain.
+const GIF_COLORS = 96;
 
 const revisedDemoSource = (original: string): string => {
   const pattern = new RegExp(
@@ -359,42 +361,46 @@ const scopedClaudeCodeModule = (sessionId: string, replyJson: string) =>
     return failure;
   });
 
-/** Encode PNG frames with per-frame millisecond durations into a shared-palette GIF. */
+/** Encode same-sized PNG frames, each shown for its milliseconds, into a looping GIF
+ *  with one palette. */
 const encodeGif = Effect.fn("site.demo.encodeGif")(function* (
+  browser: Playwright.Browser,
   frames: ReadonlyArray<readonly [Uint8Array, number]>,
-  scratch: string,
 ) {
-  const dir = path.join(scratch, "gif-frames");
-  fs.mkdirSync(dir, { recursive: true });
-  const manifest = frames.map(([bytes, duration], index) => {
-    const file = path.join(dir, `frame-${index}.png`);
-    fs.writeFileSync(file, bytes);
-    return { file, duration };
-  });
-  const outPath = path.join(dir, "demo.gif");
-  const script = [
-    "import json, sys",
-    "from PIL import Image",
-    "items = json.loads(sys.argv[1])",
-    "stills = [Image.open(it['file']) for it in items]",
-    "w, h = stills[0].size",
-    "reel = Image.new('RGB', (w, h * len(stills)))",
-    "for i, still in enumerate(stills): reel.paste(still, (0, h * i))",
-    "reel = reel.quantize(colors=96, method=Image.Quantize.MAXCOVERAGE, kmeans=1)",
-    "first, *rest = (reel.crop((0, top, w, top + h)) for top in range(0, reel.height, h))",
-    "first.save(sys.argv[2], 'GIF', save_all=True, append_images=rest, " +
-      "duration=[it['duration'] for it in items], loop=0, optimize=True, disposal=1)",
-  ].join("\n");
-  yield* runChecked("uv", [
-    "run",
-    "--frozen",
-    "python",
-    "-c",
-    script,
-    JSON.stringify(manifest),
-    outPath,
-  ]);
-  return new Uint8Array(fs.readFileSync(outPath));
+  const stills = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const page = yield* openTab(browser, WINDOW);
+      return yield* tryAsync(() =>
+        Promise.all(frames.map(([png]) => decodeImage(page, png))),
+      );
+    }),
+  );
+  const { width, height } = stills[0]!;
+  const palette = quantize(Buffer.concat(stills.map((s) => s.rgba)), GIF_COLORS - 1);
+  // The last index draws nothing, so a frame spends bytes only on what it changes.
+  const unchanged = palette.length;
+  const gif = GIFEncoder();
+  let shown: Uint8Array | undefined;
+  for (const [index, { rgba }] of stills.entries()) {
+    const drawn = applyPalette(rgba, palette);
+    const before = shown;
+    gif.writeFrame(
+      before ? drawn.map((c, i) => (c === before[i] ? unchanged : c)) : drawn,
+      width,
+      height,
+      {
+        ...(before ? {} : { palette: [...palette, [0, 0, 0]] }),
+        delay: frames[index]![1],
+        transparent: before !== undefined,
+        transparentIndex: unchanged,
+        dispose: 1,
+        colorDepth: Math.ceil(Math.log2(GIF_COLORS)),
+      },
+    );
+    shown = drawn;
+  }
+  gif.finish();
+  return gif.bytes();
 });
 
 const timeCard = (browser: Playwright.Browser, still: Uint8Array, words: string) =>
@@ -617,7 +623,7 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
             pageDir,
             moduleFailure,
           );
-          const demoGif = yield* encodeGif(frames, scratch);
+          const demoGif = yield* encodeGif(browser, frames);
           const cardPng = yield* shootCard(browser, started.url);
           yield* waiter.stop;
           yield* run(["server", "stop", pageDir]);

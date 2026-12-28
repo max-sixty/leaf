@@ -7,6 +7,7 @@ import type * as NavigationThreads from "../../../in_page/navigation_threads.ts"
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openPanelThread,
+  openQuestions,
   openThreads,
   PANEL_THREAD,
   pageComment,
@@ -42,6 +43,7 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  told,
   waitUntilReady,
   wordPoint,
 } from "../../harness/waits.ts";
@@ -72,6 +74,7 @@ import {
   waitNavIdle,
   widgetFiles,
 } from "../threads/support.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "../widgets/helpers.ts";
 import {
   commentNote,
   expectWalkPosition,
@@ -1047,7 +1050,7 @@ test("the thread walk reaches a page draft hidden by a folded panel", async ({
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   const card = page.locator(MARGIN_THREAD);
   await expect(card).toBeFocused();
-  await press(page, "Escape", ".");
+  await press(page, "Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await page.keyboard.press("t");
@@ -1952,60 +1955,59 @@ for (const [label, anchor] of [
   });
 }
 
-test(
-  "Back from a thread opened from Threads returns to its row",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    for (const [n, text] of [
-      [1, "First question?"],
-      [2, "Second question?"],
-      [3, "Third?"],
-    ] as const) {
-      appendComment(served, text, {
-        anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
-      });
-    }
-    await openPage(page, served.url);
-    await threadsInPanel.call("choose", page);
-    await openThreads(page);
-    const rows = page.locator(".lf-fp-thread");
-    await expect(rows).toHaveCount(3);
-    const pressed = rows.nth(1);
-    const key = await pressed.getAttribute("data-lf-key");
-    await pressed.click();
-    const opened =
-      (await page.locator(PANEL_THREAD).getAttribute("data-lf-thread")) ?? "";
-    const thread = linkedThread(page, opened);
-    await expect(thread).toBeVisible();
-    await waitNavIdle(page);
+test("Back from a thread opened from Threads returns to its row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  for (const [n, text] of [
+    [1, "First question?"],
+    [2, "Second question?"],
+    [3, "Third?"],
+  ] as const) {
+    appendComment(served, text, {
+      anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
+    });
+  }
+  await openPage(page, served.url);
+  await threadsInPanel.call("choose", page);
+  await openThreads(page);
+  const rows = page.locator(".lf-fp-thread");
+  await expect(rows).toHaveCount(3);
+  const pressed = rows.nth(1);
+  const key = await pressed.getAttribute("data-lf-key");
+  await pressed.click();
+  const opened =
+    (await page.locator(PANEL_THREAD).getAttribute("data-lf-thread")) ?? "";
+  const thread = linkedThread(page, opened);
+  await expect(thread).toBeVisible();
+  await waitNavIdle(page);
 
-    const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
-    for (const doReload of [true, false]) {
-      if (doReload) {
-        await page.reload();
-        await waitUntilReady(page);
-        await expect(thread).toBeVisible();
-      }
-      await page.goBack();
-      await expect(page.locator(panelView("threads"))).toBeVisible();
-      await expect(row).toBeFocused();
-      await expect(thread).toBeHidden();
-      await waitNavIdle(page);
-      await page.goForward();
+  const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
+  for (const doReload of [true, false]) {
+    if (doReload) {
+      await page.reload();
+      await waitUntilReady(page);
       await expect(thread).toBeVisible();
-      await waitNavIdle(page);
     }
-
-    await page.keyboard.press("Escape");
-    if (await thread.isVisible()) await page.keyboard.press("Escape");
-    await expect(thread).toBeHidden();
-    await waitNavIdle(page);
     await page.goBack();
     await expect(page.locator(panelView("threads"))).toBeVisible();
     await expect(row).toBeFocused();
-  },
-);
+    await expect(thread).toBeHidden();
+    await waitNavIdle(page);
+    await page.goForward();
+    await expect(thread).toBeVisible();
+    await waitNavIdle(page);
+  }
+
+  await page.keyboard.press("Escape");
+  if (await thread.isVisible()) await page.keyboard.press("Escape");
+  await expect(thread).toBeHidden();
+  await waitNavIdle(page);
+  await page.goBack();
+  await expect(page.locator(panelView("threads"))).toBeVisible();
+  await expect(row).toBeFocused();
+});
 
 test("following a thread URL uses native history", async ({ page, serve }) => {
   await openPage(page, (await serveThreadPage(serve)).url);
@@ -2399,52 +2401,168 @@ test("g b goes back to a thread since resolved", async ({ page, serve }) => {
 
 // `e` opens the reactions on what the user named, and the space that ends a word typed at
 // the page rather than in a box follows it.
-test(
-  "a word typed with no box open sends no reaction",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE);
-    const { id: parent } = await served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Why forty?",
-      anchor: { element: "how-cap" },
-    });
-    await served.appendEvent({
-      kind: "reply",
-      author: "agent",
-      agent: "Claude",
-      parent,
-      text: "Forty is what the slowest device holds.",
-    });
-    await openPage(page, served.url);
-    // What the user sent, which opening a thread, recorded as a read, is no part of.
-    const sent = async () =>
-      (await served.readEvents()).filter(({ kind }) => kind !== "read").length;
-    const before = await sent();
-    const palette = page.locator(".lf-react-palette");
-    const nothingSent = async () => {
-      await expect(palette).toHaveCount(0);
-      await roundTrip(page);
-      expect(await sent()).toBe(before);
-    };
+test("a word typed with no box open sends no reaction", async ({ page, serve }) => {
+  const served = await serve(PANEL_PAGE);
+  const { id: parent } = await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Why forty?",
+    anchor: { element: "how-cap" },
+  });
+  await served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent,
+    text: "Forty is what the slowest device holds.",
+  });
+  await openPage(page, served.url);
+  // What the user sent, which opening a thread, recorded as a read, is no part of.
+  const sent = async () =>
+    (await served.readEvents()).filter(({ kind }) => kind !== "read").length;
+  const before = await sent();
+  const palette = page.locator(".lf-react-palette");
+  const nothingSent = async () => {
+    await expect(palette).toHaveCount(0);
+    await roundTrip(page);
+    expect(await sent()).toBe(before);
+  };
 
-    await test.step("the walk to a thread, then its reply's reactions", async () => {
-      await page.keyboard.type("the", { delay: 40 });
-      await expect(palette).toBeFocused();
-      await page.keyboard.press("Space");
-      await nothingSent();
+  await test.step("the walk to a thread, then its reply's reactions", async () => {
+    await page.keyboard.type("the", { delay: 40 });
+    await expect(palette).toBeFocused();
+    await page.keyboard.press("Space");
+    await nothingSent();
+  });
+
+  await test.step("selected words' comment box", async () => {
+    const word = await wordPoint(page.locator("#how-store"), "queue");
+    await page.mouse.dblclick(word.x, word.y);
+    await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+    await page.keyboard.press("e");
+    await expect(palette).toBeFocused();
+    await page.keyboard.press("Space");
+    await nothingSent();
+  });
+});
+
+test("a card the user scrolled away stays there until they go back into it", async ({
+  page,
+  serve,
+}) => {
+  const ctx = filler(40);
+  const served = await openAnchored(
+    page,
+    serve,
+    leafPage(
+      "A card away",
+      `<h1>A card away</h1><p id="near">The passage to review.</p>${ctx}`,
+    ),
+    [["near", "The passage"]],
+  );
+  await resized(page, 1440, 900);
+  await page.keyboard.press("t");
+  await expect(page.locator(MARGIN_THREAD)).toBeFocused();
+  await scrollSettled(page);
+  const before = await scrollYOf(page);
+  const card = page.locator(".lf-margin-preview");
+  const reply = card.locator("leaf-text");
+  /** Whether the whole card is in the window. */
+  const shown = () =>
+    card.evaluate((node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
     });
 
-    await test.step("selected words' comment box", async () => {
-      const word = await wordPoint(page.locator("#how-store"), "queue");
-      await page.mouse.dblclick(word.x, word.y);
-      await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
-      await page.keyboard.press("e");
-      await expect(palette).toBeFocused();
-      await page.keyboard.press("Space");
-      await nothingSent();
+  await test.step("commands and news at the page's foot leave the page there", async () => {
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+g");
+    await scrollSettled(page);
+    const foot = await scrollYOf(page);
+    expect(await shown()).toBe(false);
+    await page.keyboard.press("g");
+    await expect(page.locator("body")).toHaveAttribute("data-lf-go-to-active", "");
+    // A key Go to has no use for takes it down.
+    await page.keyboard.press("F2");
+    await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
+    const thread = (await page.locator(MARGIN_THREAD).getAttribute("data-lf-thread"))!;
+    appendAgentReply(served, thread, "A turn arriving while the card is away.");
+    await told(page);
+    await expect(card).toContainText("A turn arriving while the card is away.");
+    await page.keyboard.press("c");
+    await expect(panelField(page)).toBeFocused();
+    await rendered(page);
+    expect(await scrollYOf(page)).toBe(foot);
+    expect(await shown()).toBe(false);
+    await page.keyboard.press("Escape");
+  });
+
+  /** Scroll the page until the card's Reply crosses the window's top by more than the
+   *  pixel of slack that reads a card held flush at the edge as shown. */
+  const cutOffReply = async () => {
+    await reply.evaluate(async (box) => {
+      const frame = () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+      scrollBy(0, box.getBoundingClientRect().top - 20);
+      await frame();
+      while (box.getBoundingClientRect().top >= -1) {
+        scrollBy(0, 2);
+        await frame();
+      }
     });
-  },
-);
+    await rendered(page);
+  };
+
+  await test.step("c from a card half past the window's top brings it back", async () => {
+    await page.evaluate((top) => scrollTo(0, top), before);
+    await rendered(page);
+    await card.locator(".lf-msg-body").first().click();
+    await cutOffReply();
+    await page.keyboard.press("c");
+    await expect(reply).toBeFocused();
+    await expect.poll(shown).toBe(true);
+  });
+
+  await test.step("a click into a Reply cut off there, and typing, move nothing", async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.locator(MARGIN_THREAD)).toBeFocused();
+    await cutOffReply();
+    const at = (await reply.boundingBox())!;
+    const held = await scrollYOf(page);
+    expect(at.y + at.height).toBeGreaterThan(8);
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height - 6);
+    await expect(reply).toBeFocused();
+    await page.keyboard.type("S");
+    await expect(reply).toHaveJSProperty("value", "S");
+    await rendered(page);
+    expect(await scrollYOf(page)).toBe(held);
+    expectClose((await reply.boundingBox())!.y, at.y, 0.5);
+  });
+});
+
+test("a space parts New from a thread's title, and a folded group's title from its count", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
+  appendComment(served, "Has the hall confirmed?", {
+    author: "agent",
+    agent: "Claude",
+    title: "Booking",
+    anchor: { element: "storage-context-1" },
+  });
+  const closed = appendComment(served, "Is the band paid?", { title: "The band" });
+  served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  await openPage(page, served.url);
+  await openThreads(page);
+  const threads = page.locator(panelView("threads"));
+  await expect(threads.locator(".lf-fp-thread")).toHaveText("New Booking");
+  await expect(threads.locator(".lf-fp-settled")).toHaveText("Resolved 1");
+
+  await page.locator("#storage-stop").click();
+  const questions = await openQuestions(page);
+  await expect(questions.locator(".lf-fp-settled")).toHaveText("Done 1");
+});

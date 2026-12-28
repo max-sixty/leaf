@@ -5,7 +5,6 @@
  * Pure TypeScript functions with zero I/O or global caches.
  */
 import { Predicate, type Types } from "effect";
-import type { ServedQuestion } from "../../browser/types/contract";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import { type Spoken, collapse, enclosingOf, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
@@ -27,6 +26,7 @@ import {
   questionValue,
   retirementOutcomes,
 } from "./projection";
+import type { ServedQuestion } from "./served-readings";
 import {
   type DistributiveOmit,
   type WorkRecord,

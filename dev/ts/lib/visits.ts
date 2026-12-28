@@ -31,7 +31,7 @@ import {
   formatConsoleFinding,
   type RenderFinding,
 } from "../../../server/render/findings.ts";
-import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import {
   armEntries,
@@ -68,7 +68,12 @@ import { runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
-const MAIN_THREAD_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "main_thread.js");
+export const MAIN_THREAD_SCRIPT = path.join(
+  REPO_ROOT,
+  "dev",
+  "leaf_dev",
+  "main_thread.js",
+);
 
 export const VisitsLayer = Layer.mergeAll(
   FileLock.layer,

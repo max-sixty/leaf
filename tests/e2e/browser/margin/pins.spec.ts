@@ -16,6 +16,7 @@ import {
 } from "../../../../dev/ts/commands/_placement/pin-cases.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -23,7 +24,6 @@ import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
-  evaluateProbe,
   marginsLaidOut,
   openPage,
   panelControl,
@@ -50,6 +50,7 @@ import {
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPins = inPage<typeof MarginPins>("tests/in_page/margin_pins.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const pinReadingInPage = inPage<typeof PinReading>(
   "dev/leaf_dev/in_page/pin_reading.js",
 );
@@ -59,7 +60,7 @@ const PANEL = ".lf-floating-panel";
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 const paintedWords = (page: Page, selector: string) =>
-  evaluateProbe<Edges[]>(page, "paintedWords", selector);
+  renderedWords.call("paintedWords", page, selector);
 const readAllEdges = (loc: Locator) =>
   loc.evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON() as Edges));
 const visibleEntries = (page: Page, target: string) =>
@@ -278,62 +279,62 @@ test.describe("pin seating, folding, and controls", () => {
     expect(pinDistance(pair, parts)).toBeLessThanOrEqual(12);
   });
 
-  test(
-    "a pin before its target stands clear of the work's bar",
-    { tag: "@firefox" },
-    async ({ browser, isolatedSession, serve }) => {
-      for (const direction of ["ltr", "rtl"] as const) {
-        await test.step(direction, async () => {
-          const source = leafPage(
-            "Shop",
-            `<h1 id="t">Shop</h1><section id="card" dir="${direction}">` +
-              '<svg width="100%" height="80" role="img" aria-label="A mug">' +
-              '<rect width="100%" height="80" fill="#9cc"/></svg>' +
-              '<div class="row"><span>Mug</span><span id="price">$28</span></div>' +
-              "<button>Add to basket</button></section>",
-            {
-              head:
-                "<style>#card { border: 1px solid; padding: 8px } #card svg { display: block }" +
-                " #card button { width: 100%; height: 44px } .row { display: flex; justify-content: space-between }</style>",
-              layout: null,
-            },
-          );
-          const served = await serve(source);
-          const comment = await served.postEvent(commentOn("price"));
-          await claimPage(served.pageDir, isolatedSession.env);
-          const page = await openNewPage(browser, served.baseUrl, {
-            viewport: { width: 390, height: 800 },
-          });
-          await marginsLaidOut(page);
-
-          const row = rowFor(page, "price");
-          await expect(row).toHaveAttribute("data-lf-place", "pin");
-          const [before, price] = await Promise.all([
-            readEdges(row),
-            readEdges(page.locator("#price")),
-          ]);
-          const precedes = (a: Edges, b: Edges) =>
-            direction === "rtl" ? b.right <= a.left : a.right <= b.left;
-
-          expect(precedes(before, price)).toBe(true);
-          served.appendEvent({
-            kind: "start",
-            author: "agent",
-            agent: "Claude",
-            item: comment.id,
-            text: "Checking the price",
-          });
-          const barLoc = page.locator('.lf-at-work-bar[data-lf-for="price"]');
-          await expect(barLoc).toBeVisible();
-          await marginsLaidOut(page);
-          const [pin, bar] = await Promise.all([readEdges(row), readEdges(barLoc)]);
-          expect(bar.top < pin.bottom && pin.top < bar.bottom).toBe(true);
-          expect(precedes(pin, bar)).toBe(true);
-          expect(pin).toEqual(before);
+  test("a pin before its target stands clear of the work's bar", async ({
+    browser,
+    isolatedSession,
+    serve,
+  }) => {
+    for (const direction of ["ltr", "rtl"] as const) {
+      await test.step(direction, async () => {
+        const source = leafPage(
+          "Shop",
+          `<h1 id="t">Shop</h1><section id="card" dir="${direction}">` +
+            '<svg width="100%" height="80" role="img" aria-label="A mug">' +
+            '<rect width="100%" height="80" fill="#9cc"/></svg>' +
+            '<div class="row"><span>Mug</span><span id="price">$28</span></div>' +
+            "<button>Add to basket</button></section>",
+          {
+            head:
+              "<style>#card { border: 1px solid; padding: 8px } #card svg { display: block }" +
+              " #card button { width: 100%; height: 44px } .row { display: flex; justify-content: space-between }</style>",
+            layout: null,
+          },
+        );
+        const served = await serve(source);
+        const comment = await served.postEvent(commentOn("price"));
+        await claimPage(served.pageDir, isolatedSession.env);
+        const page = await openNewPage(browser, served.baseUrl, {
+          viewport: { width: 390, height: 800 },
         });
-      }
-    },
-  );
+        await marginsLaidOut(page);
+
+        const row = rowFor(page, "price");
+        await expect(row).toHaveAttribute("data-lf-place", "pin");
+        const [before, price] = await Promise.all([
+          readEdges(row),
+          readEdges(page.locator("#price")),
+        ]);
+        const precedes = (a: Edges, b: Edges) =>
+          direction === "rtl" ? b.right <= a.left : a.right <= b.left;
+
+        expect(precedes(before, price)).toBe(true);
+        served.appendEvent({
+          kind: "start",
+          author: "agent",
+          agent: "Claude",
+          item: comment.id,
+          text: "Checking the price",
+        });
+        const barLoc = page.locator('.lf-at-work-bar[data-lf-for="price"]');
+        await expect(barLoc).toBeVisible();
+        await marginsLaidOut(page);
+        const [pin, bar] = await Promise.all([readEdges(row), readEdges(barLoc)]);
+        expect(bar.top < pin.bottom && pin.top < bar.bottom).toBe(true);
+        expect(precedes(pin, bar)).toBe(true);
+        expect(pin).toEqual(before);
+      });
+    }
+  });
 
   test("release-notes pins under a finger stand by the words they decide", async ({
     browser,
@@ -582,37 +583,36 @@ test.describe("pin seating, folding, and controls", () => {
     }
   });
 
-  test(
-    "a comment on a level or upright line has a mark by it",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(
-        leafPage(
-          "lines",
-          `<h1 id="t">Lines</h1><svg viewBox="0 0 600 300" width="600" height="300"
+  test("a comment on a level or upright line has a mark by it", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "lines",
+        `<h1 id="t">Lines</h1><svg viewBox="0 0 600 300" width="600" height="300"
             role="img" aria-label="Lines" stroke="#444" stroke-width="4">
             <line id="level" x1="40" y1="60" x2="300" y2="60"/>
             <g id="held"><path id="upright" d="M500 100 V260"/></g></svg>`,
-        ),
-        { events: [commentOn("level"), commentOn("held")] },
-      );
-      await openPage(page, served.url);
-      await marginsLaidOut(page);
-      for (const id of ["level", "held"]) {
-        const marker = rowFor(page, id).locator(".lf-margin-marker");
-        await expect(marker).toBeVisible();
-        const [mark, line] = await Promise.all([
-          readEdges(marker),
-          readEdges(page.locator(`#${id}`)),
-        ]);
-        expectNear(mark.top, line.top, 16, { id, mark, line });
-      }
-      await rowFor(page, "level").locator(".lf-margin-marker").click();
-      await expect(
-        page.getByText("A comment on this.", { exact: true }).first(),
-      ).toBeVisible();
-    },
-  );
+      ),
+      { events: [commentOn("level"), commentOn("held")] },
+    );
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    for (const id of ["level", "held"]) {
+      const marker = rowFor(page, id).locator(".lf-margin-marker");
+      await expect(marker).toBeVisible();
+      const [mark, line] = await Promise.all([
+        readEdges(marker),
+        readEdges(page.locator(`#${id}`)),
+      ]);
+      expectNear(mark.top, line.top, 16, { id, mark, line });
+    }
+    await rowFor(page, "level").locator(".lf-margin-marker").click();
+    await expect(
+      page.getByText("A comment on this.", { exact: true }).first(),
+    ).toBeVisible();
+  });
 
   test("a pin in a scrolling box moves with it when a save pushes it far down", async ({
     page,
@@ -654,195 +654,193 @@ test.describe("pin seating, folding, and controls", () => {
     expectNear(afterDx, beforeDx, 1);
   });
 
-  test(
-    "a pin on a heading that sticks stays in the window",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const source = leafPage(
-        "Plan",
-        `<h1>Plan</h1>${"<p>Words.</p>".repeat(40)}<section>` +
-          '<h2 id="stuck" style="position: sticky; top: 0">A sticky heading that goes on</h2>' +
-          `${"<p>More words.</p>".repeat(80)}</section>`,
-        { layout: null },
-      );
-      const served = await serve(source, {
-        events: [commentOn("stuck", "A comment on this.", "sticky heading")],
-      });
-      await openPage(page, served.baseUrl);
+  test("a pin on a heading that sticks stays in the window", async ({
+    page,
+    serve,
+  }) => {
+    const source = leafPage(
+      "Plan",
+      `<h1>Plan</h1>${"<p>Words.</p>".repeat(40)}<section>` +
+        '<h2 id="stuck" style="position: sticky; top: 0">A sticky heading that goes on</h2>' +
+        `${"<p>More words.</p>".repeat(80)}</section>`,
+      { layout: null },
+    );
+    const served = await serve(source, {
+      events: [commentOn("stuck", "A comment on this.", "sticky heading")],
+    });
+    await openPage(page, served.baseUrl);
+    await marginsLaidOut(page);
+    const heading = page.locator("#stuck");
+    const row = rowFor(page, "stuck");
+    await expect(row).toHaveAttribute("data-lf-place", "pin");
+    const start = (await readEdges(heading)).top;
+    const beside = (await readEdges(row)).top - start;
+    for (const past of [-60, -30, 0, 30, 60, 400]) {
+      await scrollInstant(page, start + past);
       await marginsLaidOut(page);
-      const heading = page.locator("#stuck");
-      const row = rowFor(page, "stuck");
-      await expect(row).toHaveAttribute("data-lf-place", "pin");
-      const start = (await readEdges(heading)).top;
-      const beside = (await readEdges(row)).top - start;
-      for (const past of [-60, -30, 0, 30, 60, 400]) {
-        await scrollInstant(page, start + past);
-        await marginsLaidOut(page);
-        const [at, pinTop] = await Promise.all([readEdges(heading), readEdges(row)]);
-        expectNear(at.top, Math.max(-past, 0), 1, { past, at: at.top });
-        expectNear(pinTop.top, at.top + beside, 1, { past, at: at.top });
-      }
-      expect((await readEdges(row)).top).toBeGreaterThanOrEqual(0);
-    },
-  );
+      const [at, pinTop] = await Promise.all([readEdges(heading), readEdges(row)]);
+      expectNear(at.top, Math.max(-past, 0), 1, { past, at: at.top });
+      expectNear(pinTop.top, at.top + beside, 1, { past, at: at.top });
+    }
+    expect((await readEdges(row)).top).toBeGreaterThanOrEqual(0);
+  });
 
-  test(
-    "a distant pin keeps a new control reachable on arrival",
-    { tag: "@firefox" },
-    async ({ browser, serve }) => {
-      const arrivals = ["focus", "jump", "wheel"] as const;
-      const body =
-        "<h1>Distant pins</h1>" +
-        arrivals
-          .map(
-            (arrival) =>
-              '<div style="height: 3600px"></div><section style="position: relative">' +
-              '<div style="position: absolute; inset: 0">' +
-              '<button hidden style="position: absolute; margin: 0">New control</button>' +
-              `</div><p id="${arrival}">Words the comment is about.</p></section>`,
-          )
-          .join("") +
-        '<div style="height: 2400px"></div>';
-      const served = await serve(leafPage("Distant pins", body), {
-        events: arrivals.map((at) => commentOn(at)),
-      });
-      const page = await openNewPage(browser, served.url, {
-        viewport: { width: 390, height: 850 },
-      });
-      await marginsLaidOut(page);
+  test("a distant pin keeps a new control reachable on arrival", async ({
+    browser,
+    serve,
+  }) => {
+    const arrivals = ["focus", "jump", "wheel"] as const;
+    const body =
+      "<h1>Distant pins</h1>" +
+      arrivals
+        .map(
+          (arrival) =>
+            '<div style="height: 3600px"></div><section style="position: relative">' +
+            '<div style="position: absolute; inset: 0">' +
+            '<button hidden style="position: absolute; margin: 0">New control</button>' +
+            `</div><p id="${arrival}">Words the comment is about.</p></section>`,
+        )
+        .join("") +
+      '<div style="height: 2400px"></div>';
+    const served = await serve(leafPage("Distant pins", body), {
+      events: arrivals.map((at) => commentOn(at)),
+    });
+    const page = await openNewPage(browser, served.url, {
+      viewport: { width: 390, height: 850 },
+    });
+    await marginsLaidOut(page);
 
-      // Trigger focus/jump and read the seat in one evaluate so an extra round-trip
-      // cannot mask a stale first-frame placement.
-      const measureSeat = (
-        marker: Locator,
-        id: string,
-        act?:
-          | { readonly kind: "focus" }
-          | { readonly kind: "jump"; readonly top: number },
-      ) =>
-        marker.evaluate(
-          async (node, [targetId, trigger]) => {
-            let sameFrame: boolean | undefined;
-            if (trigger?.kind === "focus") {
-              (node as HTMLElement).focus({ preventScroll: true });
-              await Promise.resolve();
-            } else if (trigger?.kind === "jump") {
-              let frame: number | undefined;
-              requestAnimationFrame((t) => (frame = t));
-              scrollTo({ top: trigger.top, behavior: "instant" });
-              const after = await new Promise<number>((done) =>
-                document.addEventListener("scroll", () => requestAnimationFrame(done), {
-                  once: true,
-                }),
-              );
-              sameFrame = after === frame;
-            }
-            const target = document.getElementById(targetId)!;
-            const control = target.parentElement!.querySelector("button")!;
-            const b = control.getBoundingClientRect();
-            return {
-              seat: node.getBoundingClientRect().toJSON() as Edges & {
-                width: number;
-                height: number;
-              },
-              control: b.toJSON() as Edges,
-              target: target.getBoundingClientRect().toJSON() as Edges,
-              focused: node.matches(":focus"),
-              scroll: scrollY,
-              shown: node.checkVisibility() && control.checkVisibility(),
-              pressable:
-                control ===
-                document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2),
-              sameFrame,
-            };
-          },
-          [id, act] as const,
-        );
-
-      for (const arrival of arrivals) {
-        await test.step(arrival, async () => {
-          const row = rowFor(page, arrival);
-          expect(await row.count()).toBe(1);
-          expect(await row.getAttribute("data-lf-place")).toBe("pin");
-          const marker = row.locator(".lf-margin-marker");
-          if (arrival === "wheel") {
-            await marker.evaluate((node) =>
-              scrollTo({
-                top: node.getBoundingClientRect().bottom + scrollY + innerHeight + 140,
-                behavior: "instant",
+    // Trigger focus/jump and read the seat in one evaluate so an extra round-trip
+    // cannot mask a stale first-frame placement.
+    const measureSeat = (
+      marker: Locator,
+      id: string,
+      act?:
+        | { readonly kind: "focus" }
+        | { readonly kind: "jump"; readonly top: number },
+    ) =>
+      marker.evaluate(
+        async (node, [targetId, trigger]) => {
+          let sameFrame: boolean | undefined;
+          if (trigger?.kind === "focus") {
+            (node as HTMLElement).focus({ preventScroll: true });
+            await Promise.resolve();
+          } else if (trigger?.kind === "jump") {
+            let frame: number | undefined;
+            requestAnimationFrame((t) => (frame = t));
+            scrollTo({ top: trigger.top, behavior: "instant" });
+            const after = await new Promise<number>((done) =>
+              document.addEventListener("scroll", () => requestAnimationFrame(done), {
+                once: true,
               }),
             );
-            await rendered(page);
+            sameFrame = after === frame;
           }
-          const old = await marker.evaluate((node, id) => {
-            const button = document
-              .getElementById(id)!
-              .parentElement!.querySelector("button")!;
-            const box = node.getBoundingClientRect();
-            const holder = button.parentElement!.getBoundingClientRect();
-            Object.assign(button.style, {
-              left: `${box.left - holder.left - 8}px`,
-              top: `${box.top - holder.top - 4}px`,
-              width: `${box.width + 16}px`,
-              height: `${box.height + 8}px`,
-            });
-            button.hidden = false;
-            return {
-              seat: box.toJSON() as Edges & { width: number; height: number },
-              control: button.getBoundingClientRect().toJSON() as Edges,
-              scroll: scrollY,
-              window: innerHeight,
-            };
-          }, arrival);
+          const target = document.getElementById(targetId)!;
+          const control = target.parentElement!.querySelector("button")!;
+          const b = control.getBoundingClientRect();
+          return {
+            seat: node.getBoundingClientRect().toJSON() as Edges & {
+              width: number;
+              height: number;
+            },
+            control: b.toJSON() as Edges,
+            target: target.getBoundingClientRect().toJSON() as Edges,
+            focused: node.matches(":focus"),
+            scroll: scrollY,
+            shown: node.checkVisibility() && control.checkVisibility(),
+            pressable:
+              control ===
+              document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2),
+            sameFrame,
+          };
+        },
+        [id, act] as const,
+      );
 
-          if (arrival === "wheel") expect(old.seat.bottom).toBeLessThan(-old.window);
-          else expect(old.seat.top).toBeGreaterThan(2 * old.window);
-          expect(rectsMeet(old.seat, old.control)).toBe(true);
+    for (const arrival of arrivals) {
+      await test.step(arrival, async () => {
+        const row = rowFor(page, arrival);
+        expect(await row.count()).toBe(1);
+        expect(await row.getAttribute("data-lf-place")).toBe("pin");
+        const marker = row.locator(".lf-margin-marker");
+        if (arrival === "wheel") {
+          await marker.evaluate((node) =>
+            scrollTo({
+              top: node.getBoundingClientRect().bottom + scrollY + innerHeight + 140,
+              behavior: "instant",
+            }),
+          );
           await rendered(page);
+        }
+        const old = await marker.evaluate((node, id) => {
+          const button = document
+            .getElementById(id)!
+            .parentElement!.querySelector("button")!;
+          const box = node.getBoundingClientRect();
+          const holder = button.parentElement!.getBoundingClientRect();
+          Object.assign(button.style, {
+            left: `${box.left - holder.left - 8}px`,
+            top: `${box.top - holder.top - 4}px`,
+            width: `${box.width + 16}px`,
+            height: `${box.height + 8}px`,
+          });
+          button.hidden = false;
+          return {
+            seat: box.toJSON() as Edges & { width: number; height: number },
+            control: button.getBoundingClientRect().toJSON() as Edges,
+            scroll: scrollY,
+            window: innerHeight,
+          };
+        }, arrival);
 
-          let read!: Awaited<ReturnType<typeof measureSeat>>;
-          if (arrival === "wheel") {
-            await page.mouse.move(40, 300);
-            let approached = false;
-            for (let step = 0; step < 6; step += 1) {
-              await wheelStep(page, -260);
-              await rendered(page);
-              read = await measureSeat(marker, arrival);
-              if (-old.window < read.control.bottom && read.control.bottom < 0) {
-                expect(read.seat.bottom).toBeLessThan(0);
-                expect(rectsMeet(read.seat, read.control)).toBe(false);
-                approached = true;
-              }
-              if (read.pressable) break;
+        if (arrival === "wheel") expect(old.seat.bottom).toBeLessThan(-old.window);
+        else expect(old.seat.top).toBeGreaterThan(2 * old.window);
+        expect(rectsMeet(old.seat, old.control)).toBe(true);
+        await rendered(page);
+
+        let read!: Awaited<ReturnType<typeof measureSeat>>;
+        if (arrival === "wheel") {
+          await page.mouse.move(40, 300);
+          let approached = false;
+          for (let step = 0; step < 6; step += 1) {
+            await wheelStep(page, -260);
+            await rendered(page);
+            read = await measureSeat(marker, arrival);
+            if (-old.window < read.control.bottom && read.control.bottom < 0) {
+              expect(read.seat.bottom).toBeLessThan(0);
+              expect(rectsMeet(read.seat, read.control)).toBe(false);
+              approached = true;
             }
-            expect(approached, JSON.stringify(read)).toBe(true);
-          } else {
-            if (arrival === "jump") {
-              await page.mouse.move(old.seat.left + old.seat.width / 2, 220);
-            }
-            read = await measureSeat(
-              marker,
-              arrival,
-              arrival === "focus"
-                ? { kind: "focus" }
-                : {
-                    kind: "jump",
-                    top: old.seat.top + old.scroll + old.seat.height / 2 - 220,
-                  },
-            );
+            if (read.pressable) break;
           }
-          expect(read.shown && !rectsMeet(read.seat, read.control)).toBe(true);
-          expect(pinDistance(read.seat, [read.target])).toBeLessThanOrEqual(12);
-          if (arrival === "focus") {
-            expect(read.focused && read.scroll === old.scroll).toBe(true);
-          } else {
-            expect(read.pressable).toBe(true);
-            if (arrival === "jump") expect(read.sameFrame).toBe(true);
+          expect(approached, JSON.stringify(read)).toBe(true);
+        } else {
+          if (arrival === "jump") {
+            await page.mouse.move(old.seat.left + old.seat.width / 2, 220);
           }
-        });
-      }
-    },
-  );
+          read = await measureSeat(
+            marker,
+            arrival,
+            arrival === "focus"
+              ? { kind: "focus" }
+              : {
+                  kind: "jump",
+                  top: old.seat.top + old.scroll + old.seat.height / 2 - 220,
+                },
+          );
+        }
+        expect(read.shown && !rectsMeet(read.seat, read.control)).toBe(true);
+        expect(pinDistance(read.seat, [read.target])).toBeLessThanOrEqual(12);
+        if (arrival === "focus") {
+          expect(read.focused && read.scroll === old.scroll).toBe(true);
+        } else {
+          expect(read.pressable).toBe(true);
+          if (arrival === "jump") expect(read.sameFrame).toBe(true);
+        }
+      });
+    }
+  });
 
   test("a pin keeps off a control its target's own shadow tree gains", async ({
     isolatedSession,
@@ -1451,6 +1449,64 @@ test.describe("pin seating, folding, and controls", () => {
         () => (window as Window & { hiddenCoverReads?: string[] }).hiddenCoverReads,
       ),
     ).toEqual([]);
+  });
+
+  test("a pin under the pointer keeps beside its words as they move", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Held pin",
+        `<details id="more"><summary>What to bring</summary><p>${"Boots, a map and a torch. ".repeat(20)}</p></details>` +
+          '<p id="about">Rosa brings the soup.</p>',
+      ),
+      { events: [commentOn("about")] },
+    );
+    await openPage(page, served.url);
+    await resized(page, 700, 800);
+    const pin = rowFor(page, "about");
+    await expect(pin).toHaveAttribute("data-lf-place", "pin");
+    await marginsLaidOut(page);
+    const apart = async () =>
+      (await pin.boundingBox())!.y - (await page.locator("#about").boundingBox())!.y;
+    const before = await apart();
+    const words = (await page.locator("#about").boundingBox())!.y;
+    await pin.locator(".lf-margin-marker").hover();
+    await page.locator("#more > summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#more")).toHaveAttribute("open", "");
+    await marginsLaidOut(page);
+    expect((await page.locator("#about").boundingBox())!.y).toBeGreaterThan(words + 20);
+    expect(await apart()).toBeCloseTo(before, 0);
+  });
+
+  test("a page's marks load in the order of what they are about", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Crowded",
+        '<p id="a">Each of us puts in 45 pounds, and Tom keeps the tin.</p><p id="b">Rosa brings the soup.</p>' +
+          '<lf-group id="ask"><h2>Which hut?</h2><lf-options id="hut"><lf-option id="low" label="Low">Low</lf-option>' +
+          '<lf-option id="high" label="High">High</lf-option></lf-options></lf-group>',
+      ),
+      {
+        events: [
+          commentOn("a"),
+          { ...commentOn("a"), anchor: { element: "a", quote: "45 pounds" } },
+          { ...commentOn("a"), anchor: { element: "a", quote: "Tom keeps the tin" } },
+          commentOn("b"),
+        ],
+      },
+    );
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    const top = async (id: string) => (await rowFor(page, id).last().boundingBox())!.y;
+    expect(await top("a")).toBeLessThan(await top("b"));
+    expect(await top("b")).toBeLessThan(await top("ask"));
   });
 
   test("a pin keeps clear of a control's focus box face", async ({ page, serve }) => {

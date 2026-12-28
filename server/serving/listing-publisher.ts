@@ -20,23 +20,20 @@ import {
   Scope,
   Stream,
 } from "effect";
-import type {
-  ServedActivity,
-  ServedCompactActivity,
-  ServedThread,
-  ServedView,
-} from "../../browser/types/contract";
+import type { ServedActivity, ServedCompactActivity } from "../records/served-readings";
+import { isNews } from "../../browser/runtime/lib/thread-readings";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { FileLock } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
-import { unreadOpenThreads } from "../records/activity";
 import { collapse } from "../source/passages";
 import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
 import { pageReading } from "./page-inputs";
+import type { PageSourceError } from "./page-source";
+import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
 
 const textEncoder = new TextEncoder();
@@ -116,7 +113,7 @@ export const questionRows = (
 export const unreadThreadHeaders = (
   threads: ReadonlyArray<ServedThread>,
 ): ReadonlyArray<PageListingUnreadThread> =>
-  unreadOpenThreads(threads).map((thread) => ({
+  threads.filter(isNews).map((thread) => ({
     id: thread.id,
     title:
       thread.title !== null && thread.title.length > 0 ? collapse(thread.title) : null,
@@ -153,7 +150,7 @@ export const startListingPublisher = Effect.fn(
   readonly url: string;
   readonly readListing: Effect.Effect<
     { readonly listing: PageListingPayload },
-    unknown
+    PageSourceError
   >;
   readonly onMoved?: Effect.Effect<void> | undefined;
   readonly onFileChange?:
@@ -200,7 +197,7 @@ export const startListingPublisher = Effect.fn(
   let lastListing: PageListingPayload | null = null;
   let titledFor: readonly [string, string] | null = null;
 
-  const runRefresh = (fileChanged: boolean): Effect.Effect<void, unknown> =>
+  const runRefresh = (fileChanged: boolean): Effect.Effect<void, PageSourceError> =>
     Effect.gen(function* () {
       const scanFiles =
         fileChanged ||

@@ -17,7 +17,6 @@ import {
   Result,
   Stream,
 } from "effect";
-import type { ServedReading, ServedState } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
 import { type EventRecord, readEvents } from "../records/events";
@@ -39,16 +38,13 @@ import {
   type ServingResource,
 } from "../serving/runtime";
 import { buildServedReading, servedView } from "../serving/served-page";
+import type { ServedReading, ServedState } from "../serving/served-state";
 import { withoutHeldData } from "../serving/tail";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import {
-  type PayloadProvenance,
-  payloadProvenance,
-  readPageCandidate,
-} from "../source/layer";
+import { readPageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import {
   type LoadedRevision,
@@ -77,7 +73,6 @@ export interface CapturePageSnapshotOptions {
   readonly log?: ReadonlyArray<EventRecord> | undefined;
   readonly data?: StoredData | undefined;
   readonly events?: ReadonlyArray<EventRecord> | undefined;
-  readonly producer?: PayloadProvenance | undefined;
   readonly tx?: PageTransactionHandle | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
   readonly preview?: ServedReading["preview"] | undefined;
@@ -115,7 +110,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
   const candidate = yield* readPageCandidate(pageDir);
   if (candidate === null) {
     return yield* new RefusedError({
-      reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+      reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
     });
   }
   return yield* captureCandidateArtifact(pageDir, document, candidate);
@@ -148,9 +143,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const canonicalDir = yield* canonicalPath(pageDir);
   const useProcess = options.process ?? true;
 
-  const producer =
-    options.producer ??
-    (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
+  const producer = yield* runtime.producer;
 
   // Built before the log is taken, since a send waits for as long as it is held.
   const exec =
@@ -323,7 +316,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const source: PageSource = {
     pageDir: canonicalDir,
     writable: false,
-    producer,
     dataResources,
     activeRevision: Effect.succeed(revision),
     revisionNames: Effect.succeed(revisionNames),
@@ -354,7 +346,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           return yield* new RefusedError({ reason: `unknown view revision r${rev}` });
         }
         const loaded = yield* loadRev(rev);
-        return yield* servedView(loaded.reading, events, rev, throughSeq);
+        return servedView(loaded.reading, events, rev, throughSeq);
       }),
     pageListing: Effect.fail(
       new RefusedError({ reason: "snapshots do not publish page listings" }),

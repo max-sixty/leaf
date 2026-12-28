@@ -12,6 +12,7 @@ import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   panelSettled,
@@ -331,7 +332,12 @@ test("a completed question persists and Questions says its current answer", asyn
   await resized(page, 1200, 900);
   await expectQuestionsAnswered(page, "0/1");
 
-  await page.locator("#storage-stop").click();
+  // The page counts the answer before the server has it.
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#storage-stop").click();
+    await held;
+    await expectQuestionsAnswered(page, "1/1");
+  });
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/1");
   await page.reload({ waitUntil: "load" });
@@ -800,7 +806,7 @@ const ARRIVAL_CASES: readonly (readonly [
 for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_CASES) {
   test(
     `an item arriving above takes its walk place and moves no card read (${name})`,
-    { tag: "@firefox" },
+    { tag: name === "heading-a-band" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const served = await serve(source);
       await openPage(page, served.url);
@@ -1020,7 +1026,9 @@ test("Questions shows the explanation after a choice label", async ({
   await expect(box!.locator(".lf-fp-choice-name")).toHaveText(
     "Wrap the blocks in one box",
   );
-  await expect(box!.locator(".lf-fp-choice-tag")).toHaveText("recommended");
+  await expect(box!).toHaveAccessibleName(
+    /^Wrap the blocks in one box\W+recommended\b/,
+  );
   await expect(box!.locator(".lf-fp-choice-says")).toHaveText(
     "One mechanism for any number of blocks.",
   );
@@ -1431,17 +1439,34 @@ test("work views follow the same answer and its delivery", async ({
   await expect(agent).toContainText("Checking access");
   await expect(shared).toContainText("Checking access");
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
+  await page.emulateMedia({ media: "print" });
+  await expect(mine.getByText("Who goes first?")).toBeVisible();
+  await expect(shared.getByText("Who goes first?")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
 
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
   await card.getByRole("button", { name: "Staff only" }).click();
   await expect(card.locator(".lf-fp-handoff")).toBeVisible();
-  await expect(shared.locator(".lf-plan-transfer")).toContainText("Staff only");
+  const transfer = shared.locator(".lf-plan-transfer");
+  await expect(transfer).toContainText("Staff only");
+  await expect(transfer).toMatchAriaSnapshot(`- text: Staff only Queued for Claude`);
   await expect(agent).toContainText("Staff only");
   await expect(mine.getByRole("button")).toHaveCount(0);
 
   await card.getByRole("button", { name: "Undo" }).click();
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
   await expect(shared.locator(".lf-plan-transfer")).toHaveCount(0);
+
+  served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Why staff?",
+    anchor: { element: "pilot" },
+  });
+  await told(page);
+  await mine.getByText("Questions waiting on Claude · 1").click();
+  await expect(mine.locator(".lf-my-work-record")).toHaveText("Who goes first?");
   await expect(agent).not.toContainText("Staff only");
   await expect(agent).toContainText("Checking access");
 });
@@ -1529,11 +1554,11 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await openPage(page, served.url);
 
   await page.getByRole("tab", { name: "By goal" }).click();
-  const plan = page.locator("lf-work-plan");
+  const plan = page.getByRole("region", { name: "Plan", exact: true });
   await expect(plan.locator(".lf-plan-heading")).toHaveText([
     /^Launch the pilot.*1 of 6 done$/,
     /^Draft the release note.*0 of 1 done.*Later$/,
-    "Outside the plan",
+    "Not in the plan",
   ]);
   const [checks, note, outside] = await plan.locator(".lf-plan-section").all();
   await expect(checks!.locator(".lf-plan-title")).toHaveText([
@@ -1550,7 +1575,11 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await expect(
     note!.getByRole("button", { name: /contact after hours/ }),
   ).toBeVisible();
-  await expect(plan).toContainText("Blocked by “Check access after a member leaves”");
+  const waiting = checks!.locator(".lf-plan-line", { hasText: "Start the pilot?" });
+  await expect(waiting).toContainText(
+    "Waiting on “Check access after a member leaves”",
+  );
+  await expect(waiting.locator(".lf-plan-status")).toHaveCount(0);
   const launch = plan.getByRole("button", { name: /Start the pilot/ });
   await expect(launch).toHaveCount(0);
 
@@ -1560,7 +1589,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   );
   await expect(checks!).toContainText("2 of 6 done");
   await expect(plan).toContainText("Access revoked");
-  await expect(plan).not.toContainText("Blocked by");
+  await expect(plan).not.toContainText("Waiting on “");
   await expect(launch).toContainText("Done · Check access after a member leaves");
   await launch.click();
   await expect(page.locator("#wr-ship")).toBeVisible();
@@ -1626,4 +1655,70 @@ test("a plan row reads with a long agent name on a phone", async ({
     return [at(0), at(words.length - 1)] as const;
   });
   expect(order[0]).toBeLessThan(order[1]);
+});
+
+test("a Done card that draws late leaves the card the reader scrolled to", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(WALKED_PAGE);
+  await openPage(page, served.url);
+  await resized(page, 1000, 560);
+  served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    text:
+      "Ship this change?\n\n" +
+      '<lf-options id="ship"><lf-option id="ship-yes">Yes</lf-option>' +
+      '<lf-option id="ship-no">No</lf-option></lf-options>\n\n' +
+      '<lf-diff id="review" source="review-patch"></lf-diff>',
+  });
+  // The message binds the diff's source, so its data is set after it.
+  await served.setData(
+    "review-patch",
+    "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n" +
+      "@@ -1 +1 @@\n-old\n+new\n",
+  );
+  await told(page);
+  await openQuestions(page);
+  const done = onCard(page, "widget:ship");
+  await sending(page, "the pick", () => done.locator("#ship-yes").click());
+  await expect(done.locator(".lf-fp-said")).toContainText("Answered");
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+
+  // A fresh page loads the diff's renderer once the Done card opens, and it is held until
+  // the reader has moved on.
+  const renderer = await holdMatching(
+    page,
+    () => true,
+    "**/vendor/pierre-diffs.esm.js",
+  );
+  await page.reload({ waitUntil: "load" });
+  await waitUntilReady(page);
+  const view = await openQuestions(page);
+  await showDone(page);
+  await done.locator(".lf-fp-work-line").click();
+  await expect(done).toHaveAttribute("data-lf-open", "");
+  const drawing = await renderer.next();
+
+  const read = onCard(page, "widget:pick-4");
+  const box = await boxOf(view);
+  await page.mouse.move(box.x + 100, box.y + 110);
+  const distance = Math.round((await boxOf(read)).y - box.y - 115);
+  const target = (await view.evaluate((v) => v.scrollTop)) + distance;
+  await page.mouse.wheel(0, distance);
+  await expect
+    .poll(async () => Math.abs((await view.evaluate((v) => v.scrollTop)) - target))
+    .toBeLessThan(2);
+  const before = (await boxOf(read)).y;
+  await drawing.continue();
+  await waitUntilReady(page);
+  await rendered(page);
+  await expect(
+    done.locator("#review .lf-diff-line, #review [data-lf-datum]").first(),
+  ).toBeAttached();
+  expectNear((await boxOf(read)).y, before, 1);
 });

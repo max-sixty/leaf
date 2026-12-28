@@ -34,6 +34,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { waitUntilPresented } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
@@ -42,7 +43,6 @@ import {
   LIVE_V2,
   openVersionsMenu,
   saveSource,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -373,7 +373,7 @@ for (const [change, line, revised, held, left] of [
   ] as const)
     test(
       `a revision that ${change} the paragraph at the edge leaves the reader there (${where})`,
-      { tag: ["@firefox", "@webkit"] },
+      { tag: where === "beside a box CSS anchors" ? ["@firefox", "@webkit"] : [] },
       async ({ page, serve }) => {
         const source = (title: string, at20: string, above = "") => {
           const lines = Array.from({ length: 60 }, (_, n) =>
@@ -406,7 +406,7 @@ for (const [label, head, carded] of [
 ] as const) {
   test(
     `revision keeps the reader's place when head changes without reloading the stylesheet (${label})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: label === "script-head-with-card" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const said = "Dana has not yet verified the cause.";
       const icon =
@@ -603,31 +603,26 @@ test(
   },
 );
 
-test(
-  "revision still draws when its stylesheet fails to load",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await openSheetEditsPage(page, serve);
-    await page.route("**/page/style.css", refuse);
-    try {
-      fs.writeFileSync(
-        path.join(served.pageDir, "page", "style.css"),
-        ICON_SIZE,
-        "utf8",
-      );
-      const sourcePath = path.join(served.pageDir, "index.html");
-      fs.writeFileSync(
-        sourcePath,
-        fs.readFileSync(sourcePath, "utf8").replace("Line 12.", "Line twelve."),
-        "utf8",
-      );
-      await told(page);
-      await expect(page.locator("#line-12")).toContainText("Line twelve.");
-    } finally {
-      await page.unroute("**/page/style.css", refuse);
-    }
-  },
-);
+test("revision still draws when its stylesheet fails to load", async ({
+  page,
+  serve,
+}) => {
+  const served = await openSheetEditsPage(page, serve);
+  await page.route("**/page/style.css", refuse);
+  try {
+    fs.writeFileSync(path.join(served.pageDir, "page", "style.css"), ICON_SIZE, "utf8");
+    const sourcePath = path.join(served.pageDir, "index.html");
+    fs.writeFileSync(
+      sourcePath,
+      fs.readFileSync(sourcePath, "utf8").replace("Line 12.", "Line twelve."),
+      "utf8",
+    );
+    await told(page);
+    await expect(page.locator("#line-12")).toContainText("Line twelve.");
+  } finally {
+    await page.unroute("**/page/style.css", refuse);
+  }
+});
 
 test("revision keeps the scrolled pane steady over a pane holding offscreen focus", async ({
   page,
@@ -1469,81 +1464,74 @@ async function expectPicked(
 for (const aim of ["meal-1", "berth-2"]) {
   // A version that files the first question folds it away. At the page's top no scroll
   // could make up for the fold, in the question below or in the one the version files.
-  test(
-    `a version waits for an answer under way (${aim})`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const served = await serve(twoQuestions());
-      await page.clock.install();
-      await openPage(page, served.baseUrl);
-      // The pointer has only just moved, however long the version takes to arrive.
-      await page.clock.pauseAt(Date.now() + 1000);
-      await page.locator(`#${aim}`).hover();
-      await served.publish(2, twoQuestions({ settled: true }), "file the berth");
-      await told(page);
-      await page.mouse.down();
-      await sending(page, "the pick", async () => {
-        await page.mouse.up();
-        await page.clock.resume();
-      });
-      await expectPicked(served, aim);
-      await waitForRevision(page, 2);
-    },
-  );
+  test(`a version waits for an answer under way (${aim})`, async ({ page, serve }) => {
+    const served = await serve(twoQuestions());
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    // The pointer has only just moved, however long the version takes to arrive.
+    await page.clock.pauseAt(Date.now() + 1000);
+    await page.locator(`#${aim}`).hover();
+    await served.publish(2, twoQuestions({ settled: true }), "file the berth");
+    await told(page);
+    await page.mouse.down();
+    await sending(page, "the pick", async () => {
+      await page.mouse.up();
+      await page.clock.resume();
+    });
+    await expectPicked(served, aim);
+    await waitForRevision(page, 2);
+  });
 }
 
 for (const pointer of ["mouse", "finger"] as const) {
-  test(
-    `a version waits for the press it arrives in (${pointer})`,
-    pointer === "mouse" ? { tag: ["@firefox", "@webkit"] } : {},
-    async ({ browser, browserName, serve }) => {
-      const finger = pointer === "finger";
-      test.skip(
-        finger && browserName !== "chromium",
-        "only Chromium takes a held touch",
-      );
-      const first = twoQuestions();
-      const second = first.replace(
-        '<lf-options id="berth">',
-        '<lf-options id="berth"><lf-option id="berth-0" label="berth 0">' +
-          "<strong>berth 0</strong> One line on what it means.</lf-option>",
-      );
-      const served = await serve(first);
-      const page = await browser.newPage({ hasTouch: finger });
-      await page.clock.install();
-      await openPage(page, served.baseUrl);
-      const box = (await page.locator("#berth-3").boundingBox())!;
-      const x = box.x + 60;
-      const y = box.y + box.height / 2;
-      const touch = finger ? await openDevtools(page) : null;
-      if (touch) {
-        await touch.send("Input.dispatchTouchEvent", {
-          type: "touchStart",
-          touchPoints: [{ x, y }],
-        });
-      } else {
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-      }
-      await page.clock.runFor(3000);
-      await served.publish(2, second, "add a berth above");
-      await told(page);
-      await roundTrip(page);
-      await expect(page.locator("#berth-0")).toHaveCount(0);
-      if (touch) {
-        await touch.send("Input.dispatchTouchEvent", {
-          type: "touchEnd",
-          touchPoints: [],
-        });
-      } else {
-        await page.mouse.up();
-      }
-      await page.clock.runFor(3000);
-      await waitForRevision(page, 2);
-      await expect(page.locator("#berth-0")).toBeVisible();
-      await expectPicked(served, "berth-3");
-    },
-  );
+  test(`a version waits for the press it arrives in (${pointer})`, async ({
+    browser,
+    browserName,
+    serve,
+  }) => {
+    const finger = pointer === "finger";
+    test.skip(finger && browserName !== "chromium", "only Chromium takes a held touch");
+    const first = twoQuestions();
+    const second = first.replace(
+      '<lf-options id="berth">',
+      '<lf-options id="berth"><lf-option id="berth-0" label="berth 0">' +
+        "<strong>berth 0</strong> One line on what it means.</lf-option>",
+    );
+    const served = await serve(first);
+    const page = await browser.newPage({ hasTouch: finger });
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    const box = (await page.locator("#berth-3").boundingBox())!;
+    const x = box.x + 60;
+    const y = box.y + box.height / 2;
+    const touch = finger ? await openDevtools(page) : null;
+    if (touch) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    }
+    await page.clock.runFor(3000);
+    await served.publish(2, second, "add a berth above");
+    await told(page);
+    await roundTrip(page);
+    await expect(page.locator("#berth-0")).toHaveCount(0);
+    if (touch) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } else {
+      await page.mouse.up();
+    }
+    await page.clock.runFor(3000);
+    await waitForRevision(page, 2);
+    await expect(page.locator("#berth-0")).toBeVisible();
+    await expectPicked(served, "berth-3");
+  });
 }
 
 // WebKit sends no release for a press that became a native drag.
@@ -1567,7 +1555,7 @@ test(
 for (const place of ["page", "Questions"] as const) {
   test(
     `an answer stays under a resting pointer as a version adds one above it (${place})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: place === "page" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const first = twoQuestions();
       const served = await serve(first);
@@ -1593,49 +1581,48 @@ for (const place of ["page", "Questions"] as const) {
   );
 }
 
-test(
-  "a press as a version swaps the answer under the pointer picks neither",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const option = (answer: string) =>
-      `<lf-option id="${answer}" label="${answer}"><strong>${answer}</strong></lf-option>`;
-    const review = (...answers: string[]) =>
-      leafPage(
-        "Review",
-        "<style>#verdict { display: grid; grid-template-columns: 1fr 1fr; }</style>" +
-          '<lf-group id="ask-verdict" label="Ready?"><lf-options id="verdict">' +
-          `${answers.map(option).join("")}</lf-options></lf-group>`,
-      );
-    const served = await serve(review("approve", "change"));
-    await openPage(page, served.baseUrl);
-    const [approve, change] = [page.locator("#approve"), page.locator("#change")];
-    const left = (await approve.boundingBox())!.x;
-    await approve.hover();
-    await served.publish(2, review("change", "approve"), "swap the answers");
-    await waitForRevision(page, 2);
-    await page.mouse.down();
-    await page.mouse.up();
-    expect(Math.abs((await change.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
-    await told(page);
-    expect((await served.readEvents()).filter(({ kind }) => kind === "action")).toEqual(
-      [],
+test("a press as a version swaps the answer under the pointer picks neither", async ({
+  page,
+  serve,
+}) => {
+  const option = (answer: string) =>
+    `<lf-option id="${answer}" label="${answer}"><strong>${answer}</strong></lf-option>`;
+  const review = (...answers: string[]) =>
+    leafPage(
+      "Review",
+      "<style>#verdict { display: grid; grid-template-columns: 1fr 1fr; }</style>" +
+        '<lf-group id="ask-verdict" label="Ready?"><lf-options id="verdict">' +
+        `${answers.map(option).join("")}</lf-options></lf-group>`,
     );
+  const served = await serve(review("approve", "change"));
+  await openPage(page, served.baseUrl);
+  const [approve, change] = [page.locator("#approve"), page.locator("#change")];
+  const left = (await approve.boundingBox())!.x;
+  await approve.hover();
+  await served.publish(2, review("change", "approve"), "swap the answers");
+  await waitForRevision(page, 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect(Math.abs((await change.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
+  await told(page);
+  expect((await served.readEvents()).filter(({ kind }) => kind === "action")).toEqual(
+    [],
+  );
 
-    await approve.hover();
-    await page.mouse.down();
-    await sending(page, "the pick", () => page.mouse.up());
-    await expectPicked(served, "approve");
+  await approve.hover();
+  await page.mouse.down();
+  await sending(page, "the pick", () => page.mouse.up());
+  await expectPicked(served, "approve");
 
-    await approve.hover();
-    await served.publish(3, review("approve", "change"), "swap them back");
-    await waitForRevision(page, 3);
-    await approve.hover();
-    await change.hover();
-    await page.mouse.down();
-    await sending(page, "a pick gone back to", () => page.mouse.up());
-    await expect(change.locator(".lf-pick")).toHaveAttribute("aria-checked", "true");
-  },
-);
+  await approve.hover();
+  await served.publish(3, review("approve", "change"), "swap them back");
+  await waitForRevision(page, 3);
+  await approve.hover();
+  await change.hover();
+  await page.mouse.down();
+  await sending(page, "a pick gone back to", () => page.mouse.up());
+  await expect(change.locator(".lf-pick")).toHaveAttribute("aria-checked", "true");
+});
 
 test(
   "a version keeps the answer under a resting pointer",

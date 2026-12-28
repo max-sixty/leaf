@@ -26,20 +26,13 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import type { ServedReading } from "../../browser/types/contract";
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import type { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
-import {
-  orLayerUnavailable,
-  readLayerPackages,
-  readLayerRecord,
-} from "../source/layer";
-import { checkLayer } from "../source/layer-sheets";
+import { requireLayerRecord } from "../records/source-checks";
 import {
   type RevisionCache,
   latestRevision,
@@ -59,7 +52,11 @@ import {
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
-import { type PageSource, makeLivePageSource } from "./page-source";
+import {
+  type PageSource,
+  type PageSourceError,
+  makeLivePageSource,
+} from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
@@ -75,6 +72,7 @@ import {
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
 } from "./security";
+import type { ServedReading } from "./served-state";
 import {
   PageServices,
   type PreviewRecord,
@@ -113,9 +111,16 @@ type SourceServices =
   | RevisionCache
   | Presence;
 
-export type PageRouterEffect = Effect.Effect<
+/** What a shared page route can fail with, an early `HttpServerResponse` rejection included. */
+type PageRouteError =
+  | PageSourceError
+  | HttpServerError.HttpServerError
+  | HttpServerResponse.HttpServerResponse;
+
+/** A router over the shared page routes and any that fail with `E` besides. */
+export type PageRouterEffect<E = never> = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
-  unknown,
+  PageRouteError | E,
   PageRequest | HttpServerRequest.HttpServerRequest | Scope.Scope | PageRouteServices
 >;
 
@@ -330,8 +335,8 @@ export const makeFaultCauseHandler =
  * faults through `routeCtx.onFault` with `routeCtx.source.pageDir` stripped.
  */
 export const makePageRouteDispatcher =
-  (
-    app: PageRouterEffect,
+  <E>(
+    app: PageRouterEffect<E>,
     routeContext: Context.Context<PageRouteServices>,
     formatError: (error: unknown, pageDir: string) => string = browserFault,
   ): PageRequestContext["dispatch"] =>
@@ -476,14 +481,8 @@ export interface PageServerHandle {
 
 /** Refuse a page whose layer or log this Leaf can't serve, naming the repair. */
 export const judgePage = Effect.fn("pageServer.judgePage")(function* (pageDir: string) {
-  const record = yield* readLayerRecord(pageDir);
-  if (record === null) {
-    return yield* new RefusedError({
-      reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
-    });
-  }
-  const packages = yield* readLayerPackages(record, pageDir);
-  yield* checkLayer(packages, []).pipe(orLayerUnavailable);
+  const { packages } = yield* requireLayerRecord(pageDir);
+  yield* (yield* ServingRuntime).layerMetadata(pageDir, packages);
   yield* readEvents(pageDir);
 });
 
@@ -520,11 +519,9 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
   const liveSamples = yield* makeSampleRegistry((childDir) =>
-    makeLivePageSource(childDir, { producer: source.producer }).pipe(
-      Effect.provideContext(routeContext),
-    ),
+    makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
-  const routerEffect = yield* exactRouter(PageRoutesLayer);
+  const routerEffect: PageRouterEffect = yield* exactRouter(PageRoutesLayer);
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
 
   const app: PageHttpApp = Effect.gen(function* () {

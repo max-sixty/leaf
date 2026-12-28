@@ -1,15 +1,11 @@
-/* Compiled from work-list-api.ts by build/typescript.mjs; edit that file. */ /* The work lists' complete selections of questions and tasks, and typed activation,
-   shared by core and packages.
+/* Compiled from work-list-api.ts by build/typescript.mjs; edit that file. */ /* The work lists' complete selections of questions and tasks, shared by core and
+   packages.
 
    The application publisher alone derives membership. This boundary selects its
    immutable lists and correlates workflow context, without folding events or
    keeping another state. A row is named by its record's id, which no other row of any
-   list shares; activation resolves that id against the current reading, so a stale
-   row cannot revive an old route. A question is answered only through its source,
-   so no list action answers one. Navigation is supplied once by the existing Questions
-   walk. */
+   list shares. */
 import { selectPart } from "./semantic-state.js";
-import { readAtom } from "../base/state-atom.js";
 
 
 
@@ -73,20 +69,3 @@ const planPart = selectPart((root)                      => {
   return goals.filter((goal) => !under.has(goal.id)).map(read);
 });
 export const planAtom = planPart.atom;
-
-
-export function createWorkListActions({
-  arrive,
-}
-
- ) {
-  return Object.freeze({
-    open(id        ) {
-      const reading = readAtom(workListsAtom);
-      const item = [...reading.questions, ...reading.tasks, ...reading.done].find(
-        (candidate) => candidate.id === id,
-      );
-      return item ? arrive(item) : Promise.resolve(false);
-    },
-  });
-}

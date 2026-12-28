@@ -434,9 +434,9 @@ test(
 );
 
 for (const [leave, keys] of [
-  ["Escape", ["Backspace", "z", "Space", "Enter"]],
+  ["Escape", ["Delete", "z", "Space", "Enter"]],
   // Tab goes on to Add, which Space and Enter press.
-  ["Tab", ["Backspace", "z"]],
+  ["Tab", ["Delete", "z"]],
 ] as const) {
   test(
     `keys pressed after leaving the field with ${leave} leave its words alone`,
@@ -473,7 +473,7 @@ test(
     await page.keyboard.press("Escape");
     await rendered(page);
     expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
-    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
     await rendered(page);
     expect(await field.evaluate((el: HTMLInputElement) => el.value)).toBe(
       "Oil the gate",
@@ -684,6 +684,53 @@ test("an option mark keeps the field and clarification as separate routes", asyn
   await expect(picked).toHaveCount(0);
 });
 
+test("a question's keys reach its field by number and by Tab, and Enter sends its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
+  await openPage(page, served.url);
+  const field = page.locator("#storage-options .lf-options-write leaf-text");
+  const [evict, stop] = ["#storage-evict", "#storage-stop"].map((option) =>
+    page.locator(`${option} .lf-pick`),
+  );
+  const badges = page.locator("#storage-options lf-option .lf-key-badge");
+  const fieldBadge = page.locator("#storage-options .lf-options-write > .lf-key-badge");
+
+  await page.keyboard.press("q");
+  await expectKeyFaces(badges, "1", "2");
+  await expectKeyFaces(fieldBadge, "3");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#storage-decision")).toBeFocused();
+  await page.keyboard.press("3");
+  await expect(field).toBeFocused();
+  await expect(fieldBadge).toBeHidden();
+
+  // The same numbers stand while Tab walks the marks, and a number picks without
+  // moving the user off the mark they are on.
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await page.keyboard.press("Tab");
+  await expect(evict!).toBeFocused();
+  await expectKeyFaces(badges, "1", "2");
+  await page.keyboard.press("2");
+  await expect(stop!).toHaveAttribute("aria-checked", "true");
+  await expect(evict!).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(stop!).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+  await writeField(field, "Keep both layers");
+  await sending(page, "the user's own words", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#storage-options lf-option[data-lf-gen]")).toContainText(
+    "Keep both layers",
+  );
+  expect((await answers(served, "storage-options")).at(-1)).toMatchObject({
+    words: ["Keep both layers"],
+  });
+});
+
 test("the field hands its words to the answer it drew", async ({ page, serve }) => {
   const { served, field, own, first, held, words } = await startHeldAdd(page, serve);
   try {
@@ -800,41 +847,40 @@ for (const across of [false, true] as const) {
   }
 }
 
-test(
-  "pressing Send by keyboard or pointer puts the user back in the field",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openQ(page, serve, QUESTION_PAGE, true);
-    const { form, field, own } = optGroup(page, "jobs");
-    const send = form.locator(".lf-compose-submit");
+test("pressing Send by keyboard or pointer puts the user back in the field", async ({
+  page,
+  serve,
+}) => {
+  await openQ(page, serve, QUESTION_PAGE, true);
+  const { form, field, own } = optGroup(page, "jobs");
+  const send = form.locator(".lf-compose-submit");
 
-    await test.step("keyboard Space on Send", async () => {
-      await writeField(field, "Ask the neighbours first");
-      await send.focus();
-      await sending(page, "the keyboard-pressed send", () =>
-        page.keyboard.press("Space"),
-      );
-      await expect(own).toHaveCount(1);
-      await expect(field).toBeFocused();
-    });
+  await test.step("keyboard Space on Send", async () => {
+    await writeField(field, "Ask the neighbours first");
+    await send.focus();
+    await sending(page, "the keyboard-pressed send", () =>
+      page.keyboard.press("Space"),
+    );
+    await expect(own).toHaveCount(1);
+    await expect(field).toBeFocused();
+  });
 
-    await test.step("pointer click on Send that takes no focus", async () => {
-      await writeField(field, "Ask the neighbours next");
-      await page.keyboard.press("Escape");
-      await expect(field).not.toBeFocused();
-      await send.hover();
-      await expect(form.locator(".lf-compose-field")).toHaveAttribute(
-        "data-lf-send-armed",
-        "",
-      );
-      await sending(page, "the pressed send", () => send.click());
-      await expect(own).toHaveCount(2);
-      await expect(field).toBeFocused();
-      await page.keyboard.type("Then the council");
-      await expect(field).toHaveJSProperty("value", "Then the council");
-    });
-  },
-);
+  await test.step("pointer click on Send that takes no focus", async () => {
+    await writeField(field, "Ask the neighbours next");
+    await page.keyboard.press("Escape");
+    await expect(field).not.toBeFocused();
+    await send.hover();
+    await expect(form.locator(".lf-compose-field")).toHaveAttribute(
+      "data-lf-send-armed",
+      "",
+    );
+    await sending(page, "the pressed send", () => send.click());
+    await expect(own).toHaveCount(2);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Then the council");
+    await expect(field).toHaveJSProperty("value", "Then the council");
+  });
+});
 
 test("the field says why it will not take a pasted image", async ({ page, serve }) => {
   const served = await openQ(page, serve);

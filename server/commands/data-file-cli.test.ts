@@ -418,7 +418,7 @@ describe("commands/data and commands/file CLI", () => {
           [
             runMainCli(["data", "set", pageDir, "mystery", "--text", "[]"], { env }),
             1,
-            "not bound by the saved source",
+            "is named by no element of index.html",
           ],
           [
             runMainCli(["data", "set", pageDir, "Bad Name", "--text", "[]"], { env }),

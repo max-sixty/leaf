@@ -113,8 +113,8 @@ test("a location's press travels to its line in the linked diff, taking focus th
           to: {
             reference: "for",
             datum: key,
-            success: "Opened app.py:2 in the exact patch",
-            missing: "app.py:2 is not present in the exact patch",
+            success: "Opened app.py:2.",
+            missing: "app.py:2 is not in the patch.",
             focus: true,
           },
         }),
@@ -366,6 +366,12 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
       mounted.element().querySelector("[data-lf-meta] .lf-call-body")?.textContent,
       "No call changes.",
     );
+
+    await setCallData("sha-source", null);
+    await drawSettled();
+    const missing = mounted.element().querySelector(".lf-call-missing");
+    assert.equal(missing?.textContent, "No data yet.");
+    assert.equal(missing?.getAttribute("data-lf-datum-label"), "No data yet");
   } finally {
     mounted.tree.close();
     mounted.host.remove();

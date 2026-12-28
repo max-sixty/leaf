@@ -1,6 +1,7 @@
 /** Settled-options disclosure and presentation tests. */
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Locator } from "playwright/test";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -10,13 +11,15 @@ import {
   SETTLED_QUESTION_PAGE,
 } from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
-import { runLeaf } from "../harness/serve.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
 import {
   compareWith,
   openPage,
   select,
   sending,
+  told,
   waitForRevision,
+  waitUntilReady,
 } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -224,49 +227,85 @@ for (const [picked, picks] of [
   ["the pick it replaced", ["c-redis"]],
   ["a pick made after another", ["c-files", "c-redis"]],
 ] as const)
-  test(
-    `a settled question names the option chosen in words over ${picked}, and Undo leaves it`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const asked = QUESTION_SHAPES_PAGE.replace(
-        '<lf-option id="c-pg"',
-        '<lf-option id="c-files" label="Files"><strong>Files</strong></lf-option>$&',
+  test(`a settled question names the option chosen in words over ${picked}, and Undo leaves it`, async ({
+    page,
+    serve,
+  }) => {
+    const asked = QUESTION_SHAPES_PAGE.replace(
+      '<lf-option id="c-pg"',
+      '<lf-option id="c-files" label="Files"><strong>Files</strong></lf-option>$&',
+    );
+    const served = await serve(asked);
+    await openPage(page, served.baseUrl);
+    const selected = page.locator("#cards lf-option[selected]");
+    for (const option of picks) {
+      await sending(page, "the pick", () =>
+        page.locator(`#${option} .lf-pick`).click(),
       );
-      const served = await serve(asked);
-      await openPage(page, served.baseUrl);
-      const selected = page.locator("#cards lf-option[selected]");
-      for (const option of picks) {
-        await sending(page, "the pick", () =>
-          page.locator(`#${option} .lf-pick`).click(),
-        );
-        await expect(selected).toHaveId(option);
-      }
+      await expect(selected).toHaveId(option);
+    }
 
-      await served.publish(
-        2,
-        asked
-          .replace('id="cards"', 'id="cards" settled')
-          .replace('id="c-redis"', 'id="c-redis" restated')
-          .replace('id="c-pg"', 'id="c-pg" selected'),
-        "Took Postgres, as you said in chat",
-      );
-      await waitForRevision(page, 2);
-      const row = page.locator("#cards .lf-settled");
-      await expect(row).toHaveText("Settled: Postgres");
-      await expect(selected).toHaveId("c-pg");
+    await served.publish(
+      2,
+      asked
+        .replace('id="cards"', 'id="cards" settled')
+        .replace('id="c-redis"', 'id="c-redis" restated')
+        .replace('id="c-pg"', 'id="c-pg" selected'),
+      "Took Postgres, as you said in chat",
+    );
+    await waitForRevision(page, 2);
+    const row = page.locator("#cards .lf-settled");
+    await expect(row).toHaveText("Settled: Postgres");
+    await expect(selected).toHaveId("c-pg");
 
-      // The pick made next reaches the log after anything the press sent.
-      await page.keyboard.press("ControlOrMeta+z");
-      await sending(page, "a later pick", () =>
-        page.locator("#r-drill .lf-pick").click(),
-      );
-      const log = fs.readFileSync(path.join(served.pageDir, "events.jsonl"), "utf8");
-      expect(log).toContain("r-drill");
-      expect(log).not.toContain('"undoes"');
-      await expect(row).toHaveText("Settled: Postgres");
-      await expect(selected).toHaveId("c-pg");
-    },
+    // The pick made next reaches the log after anything the press sent.
+    await page.keyboard.press("ControlOrMeta+z");
+    await sending(page, "a later pick", () =>
+      page.locator("#r-drill .lf-pick").click(),
+    );
+    const log = fs.readFileSync(path.join(served.pageDir, "events.jsonl"), "utf8");
+    expect(log).toContain("r-drill");
+    expect(log).not.toContain('"undoes"');
+    await expect(row).toHaveText("Settled: Postgres");
+    await expect(selected).toHaveId("c-pg");
+  });
+
+test("a question settled over half-typed words stands open on them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_SHAPES_PAGE);
+  await openPage(page, served.baseUrl);
+  const group = page.locator("#cards");
+  const field = group.locator("leaf-text");
+  const row = group.locator(".lf-settled");
+  await writeField(field, "Half an ans");
+  await page.keyboard.press("Escape");
+  await served.publish(
+    2,
+    QUESTION_SHAPES_PAGE.replace('id="cards"', 'id="cards" settled'),
+    "Settled the store",
   );
+  await waitForRevision(page, 2);
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(field).toBeVisible();
+
+  await row.click();
+  await expect(field).toBeHidden();
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(field).toBeFocused();
+
+  await row.click();
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(field).toBeVisible();
+  await expect(field).toHaveJSProperty("value", "Half an ans");
+  await expect(page.locator("#done .lf-settled")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
 
 test("a printed page says which option carries the pick", async ({ page, serve }) => {
   const served = await serve(SETTLED_PAGE);
@@ -331,4 +370,59 @@ test("a settled question keeps its heading above the answer", async ({
       `#${group}'s question is drawn at ${Math.round(question)} and its answer at ${Math.round(summary)}`,
     ).toBeLessThan(summary);
   }
+});
+
+test("a settled pick reads from the log, at its version's address and in an export, until undone", async ({
+  browser,
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const source = leafPage(
+    "Rollout choice",
+    '<lf-group id="rollout-q" label="How should it roll out?"><h2>How should it roll out?</h2>' +
+      '<lf-options id="rollout"><lf-option id="flag" label="Flag first"><strong>Flag first</strong></lf-option>' +
+      '<lf-option id="backfill" label="Backfill first"><strong>Backfill first</strong></lf-option></lf-options></lf-group>',
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the pick", () => page.locator("#backfill").click());
+  const pick = (await served.readEvents()).find((event) => event.kind === "action")!;
+
+  // The agent settles the question without writing `selected` into the markup.
+  await served.publish(
+    2,
+    source.replace('id="rollout">', 'id="rollout" settled>'),
+    "Applied the backfill",
+  );
+  await waitForRevision(page, 2);
+  await runLeaf(
+    ["task", "status", served.pageDir, String(pick.id), "done"],
+    isolatedSession.env,
+  );
+  await told(page);
+  const said = "Settled: Backfill first";
+  const row = page.locator("#rollout .lf-settled");
+  await expect(row).toHaveText(said);
+
+  const exported = path.join(isolatedSession.dir, "rollout.html");
+  await runLeaf(
+    ["page", "export", served.pageDir, "--runtime", "--out", exported],
+    isolatedSession.env,
+  );
+  for (const url of [served.versionUrl(2), pathToFileURL(exported).href]) {
+    const copy = await browser.newPage();
+    await copy.goto(url);
+    await waitUntilReady(copy);
+    await expect(copy.locator("#rollout .lf-settled")).toHaveText(said);
+    await copy.context().close();
+  }
+
+  await undo(page);
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "undo",
+    undoes: pick.id,
+  });
+  await expect(row).toHaveText("Settled");
+  await expect(page.locator("#rollout lf-option[selected]")).toHaveCount(0);
 });

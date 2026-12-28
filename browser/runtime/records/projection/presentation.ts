@@ -1,73 +1,9 @@
-/* Page-level projection coverage stamp and authored DOM signature helper.
-
-   Each widget's `Seat` computes its settlement marks (`data-lf-state`, `data-lf-retired`)
-   and provenance origin marks (`data-lf-restated`, `data-lf-user-override`,
-   `data-lf-reported`), which the widget's `<tag>` draws inside its Effect UI tree. This
-   module stamps `document.body` with how many log events the projection covers once every
-   widget they touch has painted; a waiter outside the page reads that stamp to know the
-   page has caught up. */
-import {
-  applicationState,
-  selectPart,
-  whenProjectionRegionsPresented,
-} from "../../state/semantic-state.js";
+/* The signature of the page's authored markup, which `page check --render` compares
+   across a replay (server/render/render-probes/replay.js): each authored element with an
+   id, with its attributes less the ones the runtime paints. */
 import { authored } from "../../readings/passages.js";
 import { isPagePaint } from "../../readings/declared-marks.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { keeps } from "../../lib/keeps.js";
-import { registered } from "../../lib/effect-helpers.js";
 import { builtIn } from "../../lib/shadow-tree.js";
-import { Effect, Layer } from "/vendor/effect-ui.js";
-
-/** The coverage stamp, kept for as long as the document's root stands. */
-export const projectionStamp = Layer.effectDiscard(
-  Effect.gen(function* () {
-    // The stamp keeps the last complete coverage. It waits only for the widgets whose
-    // events it covers (both owner and member unit) to paint: each such seat holds its
-    // region from the publication that moves its origin marks until it has drawn them
-    // (host/widget-seat.js, `makeSeatLayer`). A live revision keeps that reading until
-    // its next projection completes. Current document readiness belongs to the page's
-    // presentation, whose document:revision region holds the revision
-    // (features/version.js), rather than to erasing and restoring this count. The
-    // selection compares coverage records structurally (`Equal.equals`), so a
-    // presentation that moves no widget event, such as a thread's repaint, waits for
-    // nothing and walks no log.
-    const covered = selectPart((root) =>
-      root.authoritative === null ? null : root.effective.coverage,
-    );
-    // The coverage a stamp waits on; none once the scope closes, so a wait still out
-    // stamps nothing.
-    let latest: unknown = null;
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        latest = null;
-      }),
-    );
-    yield* registered(() =>
-      covered.subscribe((records) => {
-        latest = records;
-        if (records === null) return;
-        const projection = applicationState.peek().effective.projection;
-        const widgets = records.flatMap((record) => {
-          if (record.coordinate === null) return [];
-          const e = record.event;
-          const target = projection.classified.get(e.kind === "undo" ? e.undoes : e.id);
-          return !target || target.terminal ? [] : record.coordinate.slice(0, 2);
-        });
-        void whenProjectionRegionsPresented(widgets, () => latest === records).then(
-          (outcome) => {
-            if (outcome === "presented" && latest === records)
-              keeps(
-                document.body,
-                PAGE_PAINT_ATTRIBUTE.applied,
-                String(records.length),
-              );
-          },
-        );
-      }),
-    );
-  }),
-);
 
 export function shallowSigs(root: Element) {
   const sigs = new Map();

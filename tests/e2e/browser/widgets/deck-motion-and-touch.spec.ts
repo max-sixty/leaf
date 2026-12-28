@@ -161,6 +161,16 @@ test("answering to a taller card keeps the page still when the deck is in view",
       () => win.__scrollMoved?.push(Math.round(scrollY)),
       { passive: true },
     );
+    // A layout read on every frame of the slide, as any script on the page may make,
+    // lets Firefox count each fraction a sliding card moves as a scroll anchoring
+    // adjustment and turn anchoring off for the page, which the browser watch reports.
+    const cards = document.querySelectorAll("lf-deck > [data-lf-view]");
+    const until = performance.now() + 3_000;
+    const readEachFrame = (now: number) => {
+      for (const card of cards) card.getBoundingClientRect();
+      if (now < until) requestAnimationFrame(readEachFrame);
+    };
+    requestAnimationFrame(readEachFrame);
   });
   await page.keyboard.press("1");
   await openCard(page, "tall-ask");

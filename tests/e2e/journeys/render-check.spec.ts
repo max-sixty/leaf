@@ -11,8 +11,7 @@ import {
   expectNotReady,
   names,
   renderRevision,
-  startNearWorkProbe,
-  waitUntilReadyProbe,
+  startNearWork,
   WIDE_TABLE_PAGE,
 } from "../browser/check/helpers.ts";
 import {
@@ -475,7 +474,7 @@ test.describe("Firefox corpus console warnings", () => {
     );
     const served = await serve.authored("corpus");
     await openPage(page, served.url);
-    await startNearWorkProbe(page);
+    await startNearWork(page);
     for (const sample of await page
       .locator("lf-sample:has(template[data-sample])")
       .all()) {
@@ -996,7 +995,7 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("inner-word")).toEqual([]);
   expect(
     reported("clipped-out", "<div id=off-window>").filter(
-      (f) => f.values["container"] === "<root scrollport>",
+      (f) => f.values["container"] === "the window",
     ),
     JSON.stringify(findings),
   ).not.toEqual([]);
@@ -1394,7 +1393,7 @@ test("a handover waits while arrivals land and ends once they stop", async ({
   const stepMs = Math.floor(EXPECTED_STALL_MS / 10);
 
   await renderCheck.call("arriveInSteps", page, 15, stepMs);
-  await waitUntilReadyProbe(page, { timeoutMs: EXPECTED_STALL_MS });
+  await waitUntilReady(page, undefined, EXPECTED_STALL_MS);
 
   await renderCheck.call("churnArrivals", page, stepMs);
   try {

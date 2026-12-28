@@ -56,12 +56,10 @@ export const WORKED_EXAMPLES = "examples";
 
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
 const KERNEL_REGISTRY_PATH = path.join(ASSETS_DIR, "runtime", "kernel-registry.json");
-export const SERVED_SCHEMA_PATH = path.join(
-  REPO_ROOT,
-  "server",
-  "serving",
-  "state.schema.json",
-);
+const SERVED_SCHEMA_SOURCES = [
+  path.join(REPO_ROOT, "server", "serving", "served-state.ts"),
+  path.join(REPO_ROOT, "server", "records", "served-readings.ts"),
+];
 const INTERACTION_SCHEMA_PATH = path.join(
   REPO_ROOT,
   "server",
@@ -376,9 +374,6 @@ const schemaReference = (ref: string): string => {
         : name || "served state";
     return `<a href="#served-${target || "state"}">${label}</a>`;
   }
-  if (uri === "leaf:verb") {
-    return '<a href="/extending/#verbs">verb (<code>verbs</code>)</a>';
-  }
   if (uri === "leaf:event") {
     return '<a href="#events">event</a>';
   }
@@ -495,13 +490,44 @@ type FieldRow =
   | readonly [note: string]
   | readonly [fieldPath: string, type: string, required: boolean, description: string];
 
+/**
+ * A union of structs with the fields every branch holds alike at its top, so each
+ * variant lists only what differs.
+ */
+const factorUnion = (obj: JsonObject): JsonObject => {
+  const branches = obj["anyOf"] as ReadonlyArray<JsonObject> | undefined;
+  if (Object.hasOwn(obj, "properties") || !branches?.every((b) => b["properties"])) {
+    return obj;
+  }
+  const names = (b: JsonObject) => (b["required"] ?? []) as ReadonlyArray<string>;
+  const fields = (b: JsonObject) => b["properties"] as JsonObject;
+  const [first, ...rest] = branches as [JsonObject, ...Array<JsonObject>];
+  const shared = new Set(
+    Object.keys(fields(first)).filter((name) =>
+      rest.every(
+        (b) =>
+          Equal.equals(fields(b)[name], fields(first)[name]) &&
+          names(b).includes(name) === names(first).includes(name),
+      ),
+    ),
+  );
+  const pick = (b: JsonObject, held: boolean): JsonObject => ({
+    ...b,
+    properties: Object.fromEntries(
+      Object.entries(fields(b)).filter(([name]) => shared.has(name) === held),
+    ),
+    required: names(b).filter((name) => shared.has(name) === held),
+  });
+  return { ...pick(first, true), ...obj, anyOf: branches.map((b) => pick(b, false)) };
+};
+
 const fieldRows = (
   schema: unknown,
   fieldPath = "",
   skip: ReadonlySet<string> = new Set(),
 ): Array<FieldRow> => {
   if (!Predicate.isObject(schema)) return [];
-  const obj = schema as JsonObject;
+  const obj = factorUnion(schema as JsonObject);
   const rows: Array<FieldRow> = [];
   const required = new Set(
     Array.isArray(obj["required"]) ? (obj["required"] as ReadonlyArray<string>) : [],
@@ -578,11 +604,11 @@ const fieldRows = (
   for (let i = 0; i < clauses.length; i++) {
     const [branch, condition, alternative] = clauses[i]!;
     const nested = adding[i]!;
-    if (nested.length > 0) {
+    const description = keyProse(
+      typeof branch["description"] === "string" ? branch["description"] : "",
+    );
+    if (nested.length > 0 || description) {
       const label = condition || `variant ${i + 1}`;
-      const description = keyProse(
-        typeof branch["description"] === "string" ? branch["description"] : "",
-      );
       if (condition || description || nonEmptyAdding > 1) {
         rows.push([`${where}${label}. ${description}`.trim()]);
       }
@@ -667,39 +693,45 @@ const schemaEntry = (
 
 interface ServerSchemasModule {
   readonly readServerSchemas: () => Promise<{
+    readonly served: JsonObject;
     readonly records: Readonly<
       Record<string, { readonly since: number; readonly schema: JsonObject }>
     >;
   }>;
 }
 
+const loadServerSchemas = tryAsync(async () => {
+  const mod = (await import(
+    pathToFileURL(SERVER_SCHEMAS_MODULE).href
+  )) as ServerSchemasModule;
+  return mod.readServerSchemas();
+});
+
 /** Every numbered `@<since>` record declared across `server/`, from `build/browser/server-schemas.mjs`. */
 export const declaredRecordSchemas: Effect.Effect<
   ReadonlyMap<string, { readonly since: number; readonly schema: JsonObject }>,
   CliError.UserError
-> = tryAsync(async () => {
-  const mod = (await import(
-    pathToFileURL(SERVER_SCHEMAS_MODULE).href
-  )) as ServerSchemasModule;
-  const { records } = await mod.readServerSchemas();
-  return new Map(Object.entries(records));
-});
+> = Effect.map(loadServerSchemas, ({ records }) => new Map(Object.entries(records)));
 
-const servedEntries = (): Array<string> => {
-  const schema = structuredClone(readJsonObject(SERVED_SCHEMA_PATH));
-  const definitions = schema["$defs"] as Record<string, JsonObject>;
-  delete schema["$defs"];
-  delete schema["$schema"];
-  return [
-    schemaEntry("served-state", "<code>GET /api/state</code>", schema, [], {
-      collapsed: false,
-      gist: true,
-    }),
-    ...Object.entries(definitions).map(([name, definition]) =>
-      schemaEntry(`served-${name}`, `<code>${name}</code>`, definition),
-    ),
-  ];
-};
+/** The served-state JSON Schema compiled from `server/serving/served-state.ts`. */
+export const servedStateSchema: Effect.Effect<JsonObject, CliError.UserError> =
+  Effect.map(loadServerSchemas, ({ served }) => served);
+
+const servedEntries: Effect.Effect<Array<string>, CliError.UserError> = Effect.map(
+  servedStateSchema,
+  (raw) => {
+    const { $defs, ...schema } = raw;
+    return [
+      schemaEntry("served-state", "<code>GET /api/state</code>", schema, [], {
+        collapsed: false,
+        gist: true,
+      }),
+      ...Object.entries($defs as Record<string, JsonObject>).map(([name, definition]) =>
+        schemaEntry(`served-${name}`, `<code>${name}</code>`, definition),
+      ),
+    ];
+  },
+);
 
 const eventEntries = (): Array<string> => {
   const kinds = (kernelRegistry()["$events"] as JsonObject)["kinds"] as Record<
@@ -800,7 +832,7 @@ const renderSchemaList = (
 ): Effect.Effect<Array<string>, CliError.UserError> => {
   switch (name) {
     case "served":
-      return tryUser(servedEntries);
+      return servedEntries;
     case "events":
       return tryUser(eventEntries);
     case "records":
@@ -855,7 +887,7 @@ export const productDocInputs = (source: string): Array<string> => {
     ...examples,
     ...(hasComposed || hasPackaged ? registries() : []),
     ...(hasSchemas
-      ? [SERVED_SCHEMA_PATH, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
+      ? [...SERVED_SCHEMA_SOURCES, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
       : []),
     ...(hasQuoted ? promptReferences() : []),
   ];

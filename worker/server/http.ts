@@ -5,17 +5,7 @@
  * assets, `Leaf-Session`/`Leaf-Release`/`Leaf-Body-SHA256` stamping,
  * `page_fault` logging, and `Publications`.
  */
-import {
-  Cache,
-  Clock,
-  Context,
-  Deferred,
-  Effect,
-  Layer,
-  Option,
-  Schema,
-  Scope,
-} from "effect";
+import { Cache, Clock, Context, Deferred, Effect, Layer, Option, Scope } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { Presence } from "../../server/agents/presence";
 import { RefusedError } from "../../server/platform/refusals";
@@ -23,7 +13,6 @@ import { elapsedMs } from "../../server/platform/util";
 import { resourceResponse } from "../../server/serving/assets";
 import {
   PageRequest,
-  type PageRequestContext,
   browserWords,
   decodeJsonSchema,
   httpError,
@@ -36,6 +25,7 @@ import { PUBLIC_IMMUTABLE_ASSET_HEADERS } from "../../server/serving/http-policy
 import {
   type PageHttpApp,
   type PageRouteServices,
+  type PageRouterEffect,
   isSamplePath,
   isSupportedPageMethod,
   makeFaultCauseHandler,
@@ -59,43 +49,37 @@ import { canonicalPath, REVISION_NAME_RE } from "../../server/storage/files";
 import type { StateHome } from "../../server/storage/state-home";
 import {
   type AgentHarnessService,
-  FAILURE_ANSWERS,
-  type FailureCode,
+  type HostedAgentError,
   WebsiteCodexHarness,
 } from "./agent";
 import {
-  AGENT_FAIL_PATH,
-  AGENT_PREWARM_PATH,
-  AGENT_START_PATH,
   PUBLICATION,
-  type SiteManifest,
-  type SitePageEntry,
   errorClassName,
   errorDetailMessage,
   faultFields,
+  hostedPageRequest,
   logAgent,
   pageRoutes,
   publishedPage,
-  publishedRevisionRoot,
   readSiteManifest,
   releasedPath,
-  siteMetadata,
+  serverIdOf,
 } from "./manifest";
+import {
+  AGENT_PATHS,
+  type AgentAnswer,
+  AgentFailSchema,
+  AgentStartSchema,
+  HEALTH_PATH,
+  type SiteManifest,
+  type SitePage,
+} from "./protocol";
 import { Publications } from "./storage";
 import { revisionPath } from "../../server/source/page-paths";
 
 const RELEASED_RESOURCE_RE = new RegExp(
   `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,
 );
-
-const AgentStartPayloadSchema = Schema.Struct({
-  event: Schema.String.check(Schema.isNonEmpty()),
-});
-
-const AgentFailPayloadSchema = Schema.Struct({
-  event: Schema.String.check(Schema.isNonEmpty()),
-  failure: Schema.Literals(Object.keys(FAILURE_ANSWERS) as Array<FailureCode>),
-});
 
 type WebsiteRouteServices = PageRouteServices | StateHome | ServingRuntime | Presence;
 
@@ -114,6 +98,8 @@ const formatBrowserFault = (error: unknown): string => {
 const formatWebsiteFault = (error: unknown, pageDir: string): string =>
   browserWords(formatBrowserFault(error), pageDir);
 
+const agentAnswer = (answer: AgentAnswer) => jsonOk(answer);
+
 const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
   HttpRouter.use((router) =>
     Effect.gen(function* () {
@@ -130,7 +116,7 @@ const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
 
       yield* router.add(
         "POST",
-        AGENT_PREWARM_PATH,
+        AGENT_PATHS.prewarm,
         Effect.gen(function* () {
           const ctx = yield* PageRequest;
           if (ctx.isSample) return yield* notFound;
@@ -150,28 +136,28 @@ const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
 
       yield* router.add(
         "POST",
-        AGENT_START_PATH,
+        AGENT_PATHS.start,
         Effect.gen(function* () {
           const { ctx, harness } = yield* requireAgentHarness;
           const { event } = yield* decodeJsonSchema(
-            AgentStartPayloadSchema,
+            AgentStartSchema,
             "invalid agent start payload",
           );
           const threadId = yield* harness.attach(ctx.source.pageDir, event);
           return threadId === null
-            ? jsonOk({ status: "settled" })
-            : jsonOk({ status: "started", thread: threadId });
+            ? agentAnswer({ status: "settled" })
+            : agentAnswer({ status: "started", thread: threadId });
         }),
         { uninterruptible: true },
       );
 
       yield* router.add(
         "POST",
-        AGENT_FAIL_PATH,
+        AGENT_PATHS.fail,
         Effect.gen(function* () {
           const { ctx, harness } = yield* requireAgentHarness;
           const { event, failure } = yield* decodeJsonSchema(
-            AgentFailPayloadSchema,
+            AgentFailSchema,
             "invalid agent failure payload",
           );
           const appended = yield* harness
@@ -183,8 +169,8 @@ const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
               ),
             );
           return appended === null
-            ? jsonOk({ status: "settled" })
-            : jsonOk({ status: "appended", event: appended.id });
+            ? agentAnswer({ status: "settled" })
+            : agentAnswer({ status: "appended", event: appended.id });
         }),
         { uninterruptible: true },
       );
@@ -214,7 +200,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
     const agentHarness = Option.getOrNull(
       yield* Effect.serviceOption(WebsiteCodexHarness),
     );
-    const routerEffect = yield* exactRouter(
+    const routerEffect: PageRouterEffect<HostedAgentError> = yield* exactRouter(
       Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
     );
     const dispatch = makePageRouteDispatcher(
@@ -223,7 +209,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       formatWebsiteFault,
     );
     const shutdownSignal = yield* Deferred.make<void>();
-    const serverId = `website-${manifest.release}`;
+    const serverId = serverIdOf(manifest);
     const hostHeaders = {
       "Leaf-Session": "active",
       "Leaf-Release": manifest.release,
@@ -236,7 +222,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           const layerRec = yield* readLayerRecord(pageDir).pipe(withServices);
           if (layerRec === null) {
             return yield* new RefusedError({
-              reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+              reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
             });
           }
           const preview = yield* pageServices
@@ -249,7 +235,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           }).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           const liveSamples = yield* makeSampleRegistry((childDir) =>
             makeLivePageSource(childDir, {
-              producer: source.producer,
               release: manifest.release,
             }).pipe(withServices),
           ).pipe(withServices, Effect.provideService(Scope.Scope, scope));
@@ -264,7 +249,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
 
     const serveReleasedResource = Effect.fnUntraced(function* (
       holder: BoundPageHolder,
-      pageEntry: SitePageEntry,
+      pageEntry: SitePage,
       pageRoot: string,
       inside: string,
       method: string,
@@ -273,7 +258,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const match = RELEASED_RESOURCE_RE.exec(inside);
       if (match === null) return null;
       const [, name, revText, resourceRel] = match;
-      if (!(pageEntry.revisions ?? []).includes(name!)) return null;
+      if (!pageEntry.revisions.includes(name!)) return null;
       const revision = Number.parseInt(revText!, 10);
       if ((yield* holder.source.revisionNames).get(revision) !== `${name}.html`) {
         return null;
@@ -297,7 +282,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const rawUrl = new URL(request.url, `${effective.scheme}://${effective.host}`);
       const method = request.method;
       const rawPathname = rawUrl.pathname;
-      const isHealth = method === "GET" && rawPathname === "/health";
+      const isHealth = method === "GET" && rawPathname === HEALTH_PATH;
       const released = isHealth ? null : releasedPath(manifest.pages, rawPathname);
       const selected = isHealth ? null : publishedPage(routes, released ?? rawPathname);
       const decodedInside =
@@ -349,29 +334,18 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           }
 
           const executeRoute = () => {
-            const ctx: PageRequestContext = {
+            const ctx = hostedPageRequest(manifest, routeLabel, {
               source: holder.source,
-              ownerSource: holder.source,
               liveSamples: holder.liveSamples,
-              pageRoot,
-              ownerRoot: pageRoot,
-              pageScope: "",
-              isSample: false,
-              keyed: false,
-              release: manifest.release,
               requestUrl: rawUrl,
               runtime,
-              serverId,
-              token: "",
               shutdownSignal,
+              dispatch,
               noteEventFindings: (codes) => {
                 if (codes.length > 0) eventFindingCodes = codes;
               },
-              extraHead: siteMetadata(pageRoot, pageEntry),
-              assetRoot: (rev) => publishedRevisionRoot(holder.source, pageEntry, rev),
               onFault: recordFault,
-              dispatch,
-            };
+            });
             return dispatch(
               ctx,
               request.modify({ url: `${encodedInside}${rawUrl.search}` }),

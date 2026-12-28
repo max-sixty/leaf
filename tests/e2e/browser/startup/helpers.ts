@@ -1,21 +1,22 @@
-/** Shared startup-spec helpers: widget fixtures, readiness/path utilities, SSE news
- *  peek, visibility toggles, aria-details comment notes, and hover previews. */
-import { spawn } from "node:child_process";
+/** Shared startup-spec helpers: readiness/path utilities, SSE news peek,
+ *  visibility toggles, aria-details comment notes, and hover previews. */
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
-import { expect, type Frame, type Locator, type Page } from "playwright/test";
+import {
+  expect,
+  type Frame,
+  type Locator,
+  type Page,
+  type Route,
+} from "playwright/test";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { holdRoutes } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-
-const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 export const askedAgain = (url: string) =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
-
-export const widgetFixture = (name: string) =>
-  fs.readFileSync(path.join(WIDGET_FIXTURES, name), "utf8");
 
 export const pagePath = (url: string) =>
   new URL(url).pathname.replace(/^\/[0-9a-f]{16}(?=\/)/, "");
@@ -186,7 +187,7 @@ export const DATA_PROJECTION_FILES = {
       },
     },
   }),
-  "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
+  "page/widgets/lf-feed.js": widgetFixture("data-feed"),
 };
 
 export async function serveDataProjection(serve: ServeFixture) {
@@ -210,42 +211,68 @@ export const KERNEL_PROTOCOL = (
   }
 ).$events.protocol;
 
-/** Hold the lease a running `leaf wait` holds on a page no session claims, until the
- *  answer is called. */
-export async function takeWaitLease(pageDir: string): Promise<() => Promise<void>> {
-  const script =
-    'import fs from "node:fs"; import { Effect, Option } from "effect";' +
-    'import { FileLock } from "./server/platform/file-lock.ts";' +
-    'import { writeAllSync } from "./server/platform/fs-ops.ts";' +
-    "await Effect.runPromise(Effect.scoped(Effect.gen(function* () {" +
-    "const lock = yield* (yield* FileLock).takeLease(process.argv[1], { prepare: (fd) => Effect.sync(() => {" +
-    "fs.ftruncateSync(fd, 0); writeAllSync(fd, new TextEncoder().encode(process.argv[2])); fs.fsyncSync(fd);" +
-    "}) }); if (Option.isNone(lock)) process.exit(2);" +
-    'process.stdout.write("locked\\n");' +
-    'yield* Effect.promise(() => new Promise<void>((r) => { process.stdin.resume(); process.stdin.once("end", r); }));' +
-    "})).pipe(Effect.provide(FileLock.layer)));";
-  const child = spawn(
-    "bun",
-    ["-e", script, path.join(pageDir, "waiter.lock"), String(KERNEL_PROTOCOL)],
-    { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "inherit"] },
-  );
-  const exited = new Promise<number | null>((r) =>
-    child.once("exit", (code) => r(code)),
-  );
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (l) =>
-      l.trim() === "locked" ? resolve() : reject(new Error(l)),
-    );
-    child.once("error", reject);
-    void exited.then((c) => reject(new Error(`lease helper exited (${String(c)})`)));
-  });
-  lines.close();
-  let released = false;
-  return async () => {
-    if (released) return;
-    released = true;
-    child.stdin.end();
-    await exited;
+type Served = Awaited<ReturnType<ServeFixture>>;
+
+/** Answer the page's next API reads as a server under another Leaf would, which makes
+ *  the page reload, until the reloaded page asks for its registry. */
+export async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<void>> {
+  let answers = true;
+  const handler = async (route: Route) => {
+    const url = route.request().url();
+    if (!answers || url.includes("/api/news")) {
+      await route.continue().catch(() => {});
+      return;
+    }
+    try {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
+      });
+      if (url.endsWith("/registry.json")) answers = false;
+    } catch {
+      await route.abort("failed").catch(() => {});
+    }
   };
+  const apiRoute = await page.route("**/api/**", handler);
+  const regRoute = await page.route("**/registry.json", handler);
+  return async () => {
+    if (!page.isClosed()) {
+      await apiRoute.dispose().catch(() => {});
+      await regRoute.dispose().catch(() => {});
+    }
+  };
+}
+
+export function wakePage(served: Served, text = "Wake.") {
+  served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
+}
+
+export function afterWake<T>(
+  wait: Promise<T>,
+  served: Served,
+  text?: string,
+): Promise<T> {
+  wakePage(served, text);
+  return wait;
+}
+
+/** Run `whileHeld` while a reload another Leaf's server causes waits for the arriving
+ *  document's entry module. */
+export async function holdRuntimeReloadAtLeaf(
+  page: Page,
+  served: Served,
+  whileHeld: () => Promise<void>,
+) {
+  const unroute = await answerAsAnotherRuntime(page);
+  try {
+    await holdRoutes(page, "**/leaf.js", async (held) => {
+      await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+      await held;
+      await page.waitForFunction(() => document.readyState !== "loading");
+      await whileHeld();
+    });
+  } finally {
+    await unroute();
+  }
 }

@@ -1,6 +1,6 @@
 ---
 name: play-users
-description: Finds what goes wrong for people using Leaf by having agents play them for a working day or a first session, or test one of Leaf's promises across many cases. Use before a release, after large changes to the runtime, or for "play a day", "play newcomers" or "what do people trip over".
+description: Finds what goes wrong for people using Leaf by having agents play them for a working day, a first session or a week on one page, or test one of Leaf's promises across many cases. Use before a release, after large changes to the runtime, or for "play a day", "play a week", "play newcomers" or "what do people trip over".
 ---
 
 # Play users
@@ -25,6 +25,9 @@ Each kind of run has instructions that its agent reads itself, after
 - [`references/phone.md`](references/phone.md): someone with a job to finish on a
   simulated iPhone or Android phone. It finds what the keyboard, a finger and the
   browser's bars do to a page.
+- [`references/week.md`](references/week.md): one page that a Claude keeps through 50
+  updates, read by people who come back after a day. It finds what makes a long-kept page
+  slow to use. Run it after a change to how the skill tells an agent to keep a page.
 
 An agent that builds something with Leaf, such as an example page, finds what authors trip
 over. Ask it to keep a list as it works: what it tried, what Leaf said, how to repeat it
@@ -64,6 +67,9 @@ what differs:
 - **For first sessions**: the job, such as a review or a plan; five projects of real size
   that a cloud machine can reach, on GitLab for instance; and the model for each.
 - **For a probe**: which promise.
+- **For a week**: the person, their job and the kind of work that arrives. One agent plays
+  the week, in two to three hours, and a second measures it from the first one's branch,
+  in about one more. A week costs about $50 at list prices, readers included.
 - **For a phone**: the person and their job; the phone's SSH file; two to four pages made
   for that job; and a folder for pictures. No login goes on the phone's machine, so a
   second agent, which can be a cheaper model, answers on the pages
@@ -95,7 +101,10 @@ Then weigh each fault by what it cost the person and how often a real one would 
 Where the agent on the page puts a matter right once the person says so, that usually
 needs no new code.
 
-Fix a fault's cause, or hand it to whoever is working in that area. Give each such owner
-one list when the round ends, worst first: what the person saw, how often in how many
-tries, its cause, and the branch that holds the steps. Report to the user what the round
-found, where each fix stands, and what held up, since that is what a release rests on.
+Fix a fault's cause, or hand it to whoever is working in that area. Before a second fix
+to the same file or condition, say in a sentence what is missing there, and run that
+case in a different widget. If it fails too, fix what the two share, and take out the
+first fix if that replaces it. Give each such owner one list when the round ends, worst
+first: what the person saw, how often in how many tries, its cause, and the branch that
+holds the steps. Report to the user what the round found, where each fix stands, and
+what held up, since that is what a release rests on.

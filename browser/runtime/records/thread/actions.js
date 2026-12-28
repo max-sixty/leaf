@@ -6,7 +6,7 @@
    admission path, so a stale or unavailable command returns null. A new comment
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
-import { Context } from "/vendor/effect-ui.js";
+import { Context, Effect } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
@@ -22,9 +22,8 @@ import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 
 
 
-
 import { readAtom } from "../../base/state-atom.js";
-
+import { AnchorTravel, Sending, Undo } from "../app-services.js";
 
 
 
@@ -35,15 +34,10 @@ import { readAtom } from "../../base/state-atom.js";
 export const reactionAvailable = (get          ) =>
   get(threadCollectionAtom).phase === "ready";
 
-export function createThreadActions({
-  post,
-  withdraw,
-  open,
-}
-
-
-
- ) {
+export const makeThreadActs = Effect.gen(function* () {
+  const { post } = yield* Sending;
+  const { withdraw } = yield* Undo;
+  const { openPageThread } = yield* AnchorTravel;
   const create = (command               ) => {
     if (!command.text && !command.drawing) return null;
     const {
@@ -169,7 +163,7 @@ export function createThreadActions({
       const target =
         message === null ? thread : thread.msgs.find((item) => item.key === message);
       if (!target) return null;
-      return open(
+      return openPageThread(
         target.id,
         message === null ? options : { ...options, part: "message" },
       );
@@ -182,8 +176,7 @@ export function createThreadActions({
     react,
     withdraw,
   });
-}
-
+});
 
 
 

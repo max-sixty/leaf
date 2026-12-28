@@ -9,12 +9,12 @@
    both by one order (`openingOf`) over one store, `lastShownAtom`.
 
    The widget's Model holds the member it shows. It tells Leaf with
-   `viewsOf(holder).show(member, from)`, run in a Command or Mount of its own, `from`
-   being the member it moved off, so Leaf holds no copy of the live member. On a
-   page-flow holder (`inPageFlow`) a switch saves the reader's place in `from` at once,
-   while it is still drawn, and restores their place in `member` once a flush of the
-   widget's tree draws it (Effect UI's `Renderer.onFlush`): the flush Leaf's own write
-   sets going, since such a widget draws the member its `activeView` names.
+   `viewsOf(holder).show(member)`, run in a Command or Mount of its own, for the member
+   it opens on and at each switch, which leaves the member `lastShownAtom` names. On a
+   page-flow holder (`inPageFlow`) a switch saves the reader's place in the member it
+   leaves at once, while it is still drawn, and restores their place in `member` once a
+   flush of the widget's tree draws it (Effect UI's `Renderer.onFlush`): the flush Leaf's
+   own write sets going, since such a widget draws the member its `activeView` names.
 
    Travel to a place inside a hidden member asks `Views.reveal`: Leaf shows the member
    and publishes it to the holder's widget (`reveals`), and the reveal waits for the
@@ -37,7 +37,6 @@ import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
-import { reveal } from "../dom/widget-elements.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -131,6 +130,11 @@ function openingOf<M>(
   }
   return null;
 }
+
+// The member of `holder` drawn now, other than `member`.
+const drawnBeside = (holder: Element, member: Element): Element | null =>
+  viewMembers(holder).find((each) => each !== member && !each.hasAttribute("hidden")) ??
+  null;
 
 const showDomMembers = (holder: Element, member: Element | null) => {
   const members = viewMembers(holder);
@@ -249,18 +253,23 @@ export const viewsLayer = Layer.effect(
       stateOf(openedIn(holder.id)).set(memberId ?? undefined);
     };
 
-    // Whether showing `member` changes the member `holder` shows, whether that moves
-    // the holder off `from`, and the member whose place the reader leaves, on a
-    // page-flow holder.
-    const plan = (holder: Element, member: Element | null, from: Element | null) => {
+    // Whether showing `member` changes the member `holder` shows, whether that moves the
+    // holder off another, and the member whose place the reader leaves, on a page-flow
+    // holder. Where a revision took away the member last shown, the holder moves off the
+    // one drawn in its place.
+    const plan = (holder: Element, member: Element | null) => {
       // A store that names no member, as for members with no id, says nothing of which
       // one shows.
       const shown = holder.id ? registry.get(lastShownAtom(holder.id)) : null;
       const changes =
         member !== null && (shown === null || shown !== memberIdOf(member));
-      const switched = changes && from !== null && member !== from;
-      const left = switched && from.id && member.id && inPageFlow(holder) ? from : null;
-      return { changes, switched, left };
+      const from =
+        changes && shown !== null
+          ? (viewMembers(holder).find((each) => memberIdOf(each) === shown) ??
+            drawnBeside(holder, member))
+          : null;
+      const left = from?.id && member?.id && inPageFlow(holder) ? from : null;
+      return { changes, switched: from !== null, left };
     };
 
     // Name `member` in the address and keep it as the member last shown. A switch that
@@ -292,9 +301,9 @@ export const viewsLayer = Layer.effect(
             member.id === id ||
             member.querySelector(`[id="${CSS.escape(id)}"]`) !== null,
         ),
-      show: (holder, member, from) =>
+      show: (holder, member) =>
         Effect.gen(function* () {
-          const switching = plan(holder, member, from);
+          const switching = plan(holder, member);
           if (!switching.left || !member)
             return begin(holder, member, switching, false);
           const top = scrollerFor(holder).scrollTop;
@@ -320,12 +329,9 @@ export const viewsLayer = Layer.effect(
           begin(holder, member, switching, false, restored.promise);
         }),
       reveal: (holder, member) => {
-        const from =
-          viewMembers(holder).find(
-            (each) => each !== member && !each.hasAttribute("hidden"),
-          ) ?? null;
+        const from = drawnBeside(holder, member);
         if (!from && !member.hasAttribute("hidden")) return Promise.resolve();
-        const switching = plan(holder, member, from);
+        const switching = plan(holder, member);
         // A reveal of the member the holder already keeps, which its widget hasn't
         // drawn yet while another still shows, as one link's travel asks twice for its
         // destination and its focus, waits for the draw the first asked for.
@@ -421,21 +427,4 @@ function open(holder: Element, member: Element, from: number) {
     )
       scrollIntoView(active, { block: "nearest" });
   }
-}
-
-export function entryView(url: URL, mayReveal: () => boolean, folded: boolean) {
-  const marked = document.querySelector(`[${PAGE_VIEWS}]`);
-  const holder = marked?.closest("[data-lf-views]") ?? marked;
-  const target = elementNamed(readAtom, url.hash);
-  const member =
-    holder && target && viewMembers(holder).find((each) => under(target, each));
-  const shut =
-    !folded && target?.matches("details:not([open])")
-      ? target
-      : member?.hasAttribute("hidden") && member;
-  if (!shut) return null;
-  return async () => {
-    await reveal(shut, mayReveal).ready;
-    return false;
-  };
 }

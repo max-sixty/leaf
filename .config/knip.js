@@ -37,12 +37,11 @@ export default {
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
     "tests/fixtures/**/*.js",
-    // The in-page modules, whose exports Python calls by name
+    // The in-page modules, whose exports `inPage` and `leaf_dev`'s Python call by name
     // (dev/leaf_dev/in_page/__init__.py).
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
-    "tests/render-check.ts",
     "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).
@@ -58,9 +57,11 @@ export default {
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",
     "dev/ts/panel-paint.ts",
+    "dev/ts/drawn-parts.ts",
     "dev/ts/lib/arm-records.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
+    "evals/control-legibility/views.ts",
     "dev/ts/server-bridge.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
@@ -86,7 +87,7 @@ export default {
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
-  ignore: ["browser/types/contract.ts"],
+  ignore: ["browser/types/{contract,kernel}.ts"],
   paths: {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),

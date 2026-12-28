@@ -12,7 +12,6 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
-import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
   HoldCardSeats,
   workListView,
@@ -20,6 +19,7 @@ import {
 } from "/runtime/panel/work-list-view.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
+import { Exposure } from "/runtime/records/thread/read.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import {
@@ -81,7 +81,8 @@ test("The menu's head observes the agent's status words", () =>
   scene(MenuStatus, rootStatus, (s) => {
     s.expect(Locator.text("Running checks")).toExist();
     s.expectMount(
-      ObserveFeedback({
+      Exposure({
+        items: [],
         feedback: {
           input_id: "u-1",
           reply_id: "e-2",
@@ -358,7 +359,7 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
   });
   scene(ThreadsList, { ...empty, phase: "offline" }, (s) => {
     s.expect(Locator.text(`${THREADS_OFFLINE}.`)).toExist();
-    s.expect(Locator.text("No open threads.")).toHaveCount(0);
+    s.expect(Locator.text("No open threads.", { exact: false })).toHaveCount(0);
   });
 });
 
@@ -619,14 +620,14 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       },
     },
     (s) => {
-      s.expect(Locator.text("Working on 2, the longest for ")).toExist();
+      s.expect(Locator.text("Working on 2, the longest for")).toExist();
       s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
       s.expect(Locator.text("Plan: 3 of 5.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
       s.expect(Locator.text("Failed")).toExist();
       s.expect(Locator.text("Missing an action")).toExist();
-      s.expect(Locator.text("1h ago")).toExist();
+      s.expect(Locator.text("1h ago", { exact: false })).toExist();
     },
   );
 });

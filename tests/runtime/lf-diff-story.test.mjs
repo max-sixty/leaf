@@ -6,11 +6,12 @@
    Pierre's drawing and the acts on the drawn nodes are the browser suite's
    (tests/e2e/browser/widgets/diffs.spec.ts). */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -47,7 +48,6 @@ const props = {
   pinned: true,
   host: document.createElement("lf-diff"),
   commentable: true,
-  notes: [],
   value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
@@ -556,15 +556,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      kept: {
-        expanded: {
-          "a.py": [
-            { start: 20, end: 32 },
-            { start: 13, end: 19 },
-            { start: 10, end: 5 },
-          ],
-        },
-      },
+      kept: { expanded: { "a.py": [{ start: 13, end: 32 }] } },
     },
   );
 });
@@ -669,9 +661,9 @@ test("a draw of the diff that changes no file hands each file's component the pr
     for (const path of ["a.py", "b.py"]) {
       const [was, is] = [first, second].map((view) => keyed(view, path, true));
       assert.ok(was, path);
-      // Effect UI draws a child again only where a prop differs from the one it holds.
+      // Effect UI draws a child again only where a prop isn't equal to the one it holds.
       for (const [name, value] of Object.entries(is.props))
-        assert.equal(value, was.props[name], `${path} ${name}`);
+        assert.ok(Equal.equals(value, was.props[name]), `${path} ${name}`);
     }
   }));
 
@@ -685,9 +677,9 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     opener: true,
     runStart: true,
     runEnd: true,
-    seats: "",
-    lineNotes: "",
-    footNotes: "",
+    seats: [],
+    lineNotes: [],
+    footNotes: [],
     before: null,
     after: null,
   };
@@ -707,7 +699,7 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
   const first = draw({});
   // A draw that changes none of the file's rows.
   draw({ runEnd: false });
-  const third = draw({ seats: "a:2" });
+  const third = draw({ seats: ["a:2"] });
   assert.ok(keyed(third, "outlet:a:2"));
   for (const line of [1, 2, 3]) {
     const row = keyed(first, `row:a:${line}`);
@@ -1024,4 +1016,136 @@ test("a revision draws again only the files whose text it changes", () => {
     s.props(third);
     assert.equal(drawing().length, 1);
   }, first);
+});
+
+/** `tests/diff_patch_cases.json`: a patch with the paths of its files, or with what the
+ *  widget says of one it can't draw.
+ *  @type {{ id: string, patch: string, files?: string[], widget?: string }[]} */
+const PATCH_CASES = JSON.parse(
+  readFileSync(new URL("../diff_patch_cases.json", import.meta.url), "utf8"),
+).cases;
+
+let dataSequence = 100;
+
+/** The diff of each of `documents`, by its id, mounted together: the files it lists, and
+ *  what its error box says is wrong.
+ *  @param {string} form @param {Record<string, unknown>} documents */
+const readDiffs = async (form, documents) => {
+  adoptRegistry({
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-diff": true },
+  });
+  const ids = Object.keys(documents);
+  acceptData(
+    {
+      version: form,
+      sources: Object.fromEntries(
+        ids.map((id) => [
+          `${form}-${id}`,
+          { contract: "unified-diff", revision: `${form}-${id}`, value: documents[id] },
+        ]),
+      ),
+    },
+    (dataSequence += 1),
+  );
+  await notifyDataSubscribers();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = ids
+    .map((id) => `<lf-diff id="${form}-${id}" source="${form}-${id}"></lf-diff>`)
+    .join("");
+  const tree = mountTree(host, walkSource(tpl.content));
+  try {
+    const said = ".lf-diff-path, .lf-rows-empty, .lf-error";
+    const diffs = () => [...host.querySelectorAll("lf-diff")];
+    while (!diffs().every((diff) => diff.querySelector(said))) await drawSettled();
+    return Object.fromEntries(
+      diffs().map((diff, at) => [
+        ids[at],
+        {
+          files: [...diff.querySelectorAll(".lf-diff-path")].map((path) =>
+            (
+              (path.querySelector(".lf-diff-destination-path") ?? path).textContent ??
+              ""
+            ).replaceAll("\u200b", ""),
+          ),
+          error:
+            (
+              diff.querySelector(".lf-error-reason") ??
+              diff.querySelector(".lf-error")?.firstChild
+            )?.textContent ?? null,
+          source: diff.querySelector(".lf-error pre")?.textContent ?? null,
+        },
+      ]),
+    );
+  } finally {
+    tree.close();
+    host.remove();
+  }
+};
+
+test("a diff draws or refuses each patch in the table, as text and as a stored file", async (t) => {
+  // Each refusal is also posted to the page's agent.
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const text = await readDiffs(
+    "text",
+    Object.fromEntries(PATCH_CASES.map(({ id, patch }) => [id, patch])),
+  );
+  // A manifest holds each file's patch beside its path, and an empty patch has no file.
+  const stored = await readDiffs(
+    "stored",
+    Object.fromEntries(
+      PATCH_CASES.filter(({ patch }) => patch !== "").map(({ id, patch, files }) => [
+        id,
+        {
+          files: files
+            ? patch
+                .split(/^(?=diff --git )/m)
+                .map((part, at) => ({ path: files[at], patch: part }))
+            : [{ path: patch.match(/^\+\+\+ (?:b\/)?(.+)$/m)?.[1], patch }],
+        },
+      ]),
+    ),
+  );
+  for (const { id, patch, files, widget } of PATCH_CASES) {
+    // Refused text quotes the patch; a refused file keeps its row and says why in it.
+    const drawn = { files, error: null, source: null };
+    assert.deepEqual(
+      text[id],
+      files ? drawn : { files: [], error: widget, source: patch || null },
+      id,
+    );
+    if (files) assert.deepEqual(stored[id], drawn, id);
+    else if (patch) {
+      assert.equal(stored[id]?.files.length, 1, id);
+      assert.equal(stored[id]?.error, `Couldn't be shown: ${widget}`, id);
+    }
+  }
+});
+
+test("markup in a diffed file stays its words", async () => {
+  const markup = "<img src=x onerror=globalThis.pwned=1>";
+  const mounted = mountDiff(
+    "inert",
+    "diff --git a/example.html b/example.html\n--- a/example.html\n+++ b/example.html\n" +
+      `@@ -1 +1 @@\n-old\n+${markup}\n`,
+  );
+  try {
+    const details = () => mounted.element()?.querySelector("details");
+    while (!details()) await drawSettled();
+    const fold = /** @type {HTMLDetailsElement} */ (details());
+    fold.open = true;
+    fold.dispatchEvent(new Event("toggle"));
+    while (!mounted.element().textContent?.includes(markup)) await drawSettled();
+    assert.equal(mounted.element().querySelector("img"), null);
+  } finally {
+    mounted.tree.close();
+    mounted.host.remove();
+  }
 });

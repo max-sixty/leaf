@@ -43,7 +43,7 @@ An example's markup is its current version. Beside it may sit:
   decision or a widget in a message. The page admits each through the append door, so
   write it as its writer would send it, without what admission derives, such as an
   action's `meaning`;
-- `<stem>.data.json`: each page-owned data source's value (`example_data.py`);
+- `<stem>.data.json`: each page-owned data source's value (`dev/ts/lib/fixtures.ts`);
 - `<stem>.files/` and `<stem>.files.json`: the files the page's editors edit, laid out
   like their project, and a map from each binding id named in the markup to its path
   under `<stem>.files/`. Every builder copies them into the page directory, so each

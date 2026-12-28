@@ -71,7 +71,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import type { Caret } from "../base/held-place.js";
-import { onPress, pressAtom, pressHeld } from "./press.js";
+import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
   boxless,
@@ -177,6 +177,9 @@ const pressOn = (path: readonly EventTarget[]): Press => {
 };
 const latestInput = createStateAtom<Press | "tab" | "key">("key");
 const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string");
+// Whether the browser's own focus for a press went unseen, with no key and no focus shown
+// since. Chromium then keeps focus unseen by itself until the next key.
+const pressFocused = createStateAtom(false);
 
 // ---------- reading them ----------
 
@@ -344,11 +347,11 @@ export const documentHoldsKeysAtom = Atom.make((get) => {
 });
 
 /** Whether the user is in the middle of something a reload would cut short: typing,
- *  pressing, or only just done with a move the next press or key often follows
- *  (user-inputs.ts, `handsBusy`). An input method composes only in the editor holding
- *  focus, so typing covers it. */
+ *  pressing, holding something in a widget, or only just done with a move the next press
+ *  or key often follows (user-inputs.ts, `handsBusy`). An input method composes only in
+ *  the editor holding focus, so typing covers it. */
 export const midUse = (get: AtomRead) =>
-  typesText(focused(get)) || pressHeld(get) || handsBusy(get);
+  typesText(focused(get)) || pressHeld(get) || dragHeld(get) || handsBusy(get);
 
 // ---------- writing them ----------
 
@@ -378,7 +381,7 @@ function arrive(read: AtomRead, place: Place) {
   moved(read);
 }
 /** Record that focus moved with no arrival to say so, as a let-go does
- *  (focus-layers.ts, `landAtReading`). */
+ *  (readings/let-go.ts, `landAtReading`). */
 export const arriveWhereFocusIs = (pressed: Press | null = null) =>
   arrive(readAtom, put(browserAt(), "move", { pressed }));
 
@@ -416,6 +419,7 @@ function arrival(read: AtomRead, node: Element, how?: PlacementCause | null): Pl
   if (cause) return put(node, cause);
   const input = read(latestInput.atom);
   const pressed = typeof input !== "string" && pressedOn(input, node);
+  pressFocused.set(pressed && !node.matches(SHOWS_FOCUS));
   // A press that closes a layer around the user, as light dismissal does, still takes
   // them where it lands.
   if (!pressed || !read(pressAtom)) {
@@ -504,23 +508,13 @@ export function focusDestination(
 }
 
 // Focus shows after a key, and in a field that takes typing. After a press it is asked to
-// stay unseen only where the browser would show it: after focus that showed, after a press
-// in an earlier document, which it knows nothing of, and after a press that left nothing
-// focused, as one on an answer's words does. An explicit `focusVisible: false` also keeps
-// the user's next key from showing it in Chromium.
+// stay unseen only where the browser might show it, as after a press on plain words or in
+// an earlier document, since in Chromium the user's next key then doesn't show it either.
 function placeOn(node: Element, showFocus: boolean): Element | null {
-  const input = readAtom(latestInput.atom);
-  const at = browserAt();
-  const visible =
-    showFocus || typeof input === "string" || typesText(node)
-      ? true
-      : input.on.length === 0 || !at || at.matches(SHOWS_FOCUS)
-        ? false
-        : undefined;
-  const options = {
-    preventScroll: true,
-    ...(visible !== undefined && { focusVisible: visible }),
-  };
+  const shows = showFocus || !pressLed() || typesText(node);
+  if (shows) pressFocused.set(false);
+  const asks = shows || !readAtom(pressFocused.atom);
+  const options = { preventScroll: true, ...(asks && { focusVisible: shows }) };
   nativeFocusTarget(node).focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
   // doesn't change.
@@ -676,6 +670,7 @@ export const currentLocationLayer = Layer.effectDiscard(
             const { key, altKey, ctrlKey, metaKey } = event;
             const tab = key === "Tab" && !altKey && !ctrlKey && !metaKey;
             latestInput.set(tab ? "tab" : "key");
+            pressFocused.set(false);
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.

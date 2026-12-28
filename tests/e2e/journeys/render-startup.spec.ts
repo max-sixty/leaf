@@ -9,18 +9,11 @@ import {
   KERNEL_PROTOCOL,
   serveDataProjection,
   setVisibility,
-  widgetFixture,
 } from "../browser/startup/helpers.ts";
 import { pageComment, selectWords, writeField } from "../harness/actions.ts";
-import { expect, test as base } from "../harness/fixtures.ts";
+import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import {
-  leafPage,
-  LONG_PAGE,
-  runLeaf,
-  type ServeFixture,
-  startServer,
-} from "../harness/serve.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import {
   contentFrameOf,
@@ -33,7 +26,7 @@ import {
   waitUntilReady,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-import { prepareFixture } from "./fixtures-helper.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 
 const renderStartup = inPage<typeof RenderStartup>("tests/in_page/render_startup.js");
 
@@ -43,33 +36,6 @@ const FEATURE_GALLERY = path.join(
   "developer",
   "feature-gallery.html",
 );
-
-type PreparedServe = ServeFixture & {
-  servePrepared(source: string): Promise<{ readonly baseUrl: string }>;
-};
-
-/** Extend `serve` so temporary servers for prepared fixtures stop AFTER `watchedBrowser`
- *  drains layout-shift watches (leaving `page` open until teardown). */
-const test = base.extend<{ serve: PreparedServe }>({
-  serve: async ({ isolatedSession: session, serve }, use) => {
-    const extraStops: Array<() => Promise<void>> = [];
-    let count = 0;
-    const extended: PreparedServe = Object.assign(serve, {
-      async servePrepared(source: string) {
-        const pageDir = path.join(session.dir, `prepared-${count++}`);
-        prepareFixture(source, pageDir, session.env, { cwd: session.dir });
-        const started = await startServer(pageDir, session.env, "temporary");
-        extraStops.push(started.stop);
-        return started;
-      },
-    });
-    try {
-      await use(extended);
-    } finally {
-      for (const stop of extraStops.slice().reverse()) await stop();
-    }
-  },
-});
 
 interface IdleWindow extends Window {
   idleDeliveries?: number;
@@ -81,7 +47,7 @@ test.describe("layout-shift watched", () => {
   test.use({ watchShifts: true });
 
   test("the gallery embeds an ordinary stamped page", async ({ page, serve }) => {
-    const server = await serve.servePrepared(FEATURE_GALLERY);
+    const server = await serve.authored(FEATURE_GALLERY);
     await openPage(page, `${server.baseUrl}#bg-durable-embedding`);
     await expect(page.locator("#bg-durable-embedding")).toBeInViewport();
     await page.locator("#bg-durable-frame-open").click();
@@ -371,7 +337,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       {
         files: {
           "page/registry.json": JSON.stringify({ "lf-probe": entry }),
-          "page/widgets/lf-probe.js": widgetFixture("inner-shadow-stage.js"),
+          "page/widgets/lf-probe.js": widgetFixture("inner-shadow-stage"),
         },
       },
     );

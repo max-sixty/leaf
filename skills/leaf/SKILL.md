@@ -201,9 +201,10 @@ page state <page>` prints an error in it as `source.error`. Check again after a 
 that adds what only a browser can fail to draw, such as a chart or a script.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
-back doesn't take it out. So try its controls on a copy of the page's directory, made
-before you serve the page: `leaf server start <copy> --lifetime persistent`, then
-`leaf server stop <copy>`.
+back doesn't take it out. So try its controls on a copy of its directory: `leaf server
+start <copy> --lifetime persistent`, then `leaf server stop <copy>`. Once the user has the
+page, save a revision before trying its controls on a copy: they are waiting, and a fault
+takes one more save.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
@@ -235,9 +236,13 @@ on it:
 Put a question you'd ask next, such as whether to commit, on the page.
 
 Give the exact page URL, or the `sidecar_url` where `leaf server start` prints one. In
-Claude Code, a message you send before a tool call keeps its URL only if it is under 200
-characters: longer text reaches the user as a summary without it. Where Claude Desktop offers its Browser pane (`preview_start` with `url`, or
-`browser_repl`) or Codex offers `open_in_codex`, also open the page there, beside the chat.
+Claude Code, a message before a tool call keeps its URL only if under 200
+characters: longer text reaches the user as a summary without it. Where Claude Desktop
+offers its Browser pane (`preview_start` with `url`, or `browser_repl`) or Codex offers
+`open_in_codex`, open it there too.
+
+If someone else will read the page, or it's for a phone, give a one-file copy with the
+first link (`references/serving-pages.md`, "Copies"), and say it won't follow the page.
 
 A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a line
 of its own, outside a code block and at most 200 characters, by which `claude agents`
@@ -288,9 +293,9 @@ message to does the same.
 
 ## Commands
 
-Every command takes the page's directory explicitly. Where `leaf` isn't on `PATH`, run
-`../../bin/leaf` from the directory holding this `SKILL.md`; if that is missing, report
-that the plugin payload is incomplete.
+Every command names the page's directory. Where `leaf` isn't on `PATH`, run
+`../../bin/leaf` from this file's directory; if that is missing, report that the plugin is
+incomplete. If it needs Bun, install it (`references/installing-bun.md`).
 
 When Leaf blocks the work, tell the user what you wanted to do and how the interface
 blocked it, and offer to file an issue in the Leaf repository with the improvement and how

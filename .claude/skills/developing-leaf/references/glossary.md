@@ -121,7 +121,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude for it” once the server is gone too |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
@@ -194,7 +194,7 @@ protocol and each record's format.
 | **Action** | A user's update through a widget | `action`, `verb` |
 | **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent's change” |
 | **Gesture** | Pointer or key input, in the platform's sense | |
-| **In force** | An event that no undo, restating revision or version note has taken back (`events.InForce`) | `in_force` |
+| **In force** | An event that no undo, restating revision or version note has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
 
@@ -294,7 +294,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Pin** | A margin row drawn over the page beside its target where the rail has no room; a **folded pin** shows its options toggle alone | `rowPlacement`, `data-lf-folded` |
 | **Margin lane** | The layer holding one scroller's margin rows | |
 | **Margin content** | Anything beside the prose: annotations, the reading map and notes | |
-| **Margin bars** | Bars beside the blocks the agent is working on, or that changed since the comparison's base | `features/margin-bars.ts` |
+| **Margin bars** | Bars beside a question waiting on the user, the blocks the agent is working on, and those that changed since the comparison's base | `features/margin-bars.ts` |
 | **Contents outline** | Navigation built from the page's headings; under a mouse, beside a column with room for it, it is the **reading map** | `lf-toc` |
 | **Section marks** | What a contents row says of its section: questions, open threads and changes | |
 

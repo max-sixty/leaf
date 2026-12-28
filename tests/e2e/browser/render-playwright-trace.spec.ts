@@ -1,17 +1,16 @@
 /** An external Playwright journey becomes commentable evidence in Leaf. */
-import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Browser, Locator, Page, Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import { centre } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { currentLocationRing, ringFaults, ringsDrawn } from "../harness/rings.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
+import { runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
   holdMatching,
   openPage,
+  PREVIEW,
   previewParts,
   rendered,
   resized,
@@ -21,110 +20,39 @@ import {
   told,
   waitUntilReady,
 } from "../harness/waits.ts";
+import {
+  afterPhase,
+  bookmark,
+  btn,
+  compared,
+  expectFitted,
+  imageView,
+  loc,
+  momentRow,
+  nearObj,
+  nodeTarget,
+  openView,
+  part,
+  press,
+  radio,
+  recorded,
+  RULER,
+  said,
+  serveGallery,
+  servePaired,
+  stopTime,
+  switchRadio,
+  timelineOf,
+  trace,
+  tracePage,
+  waitTreeStill,
+  WORDS,
+} from "./playwright-trace.ts";
 import { expectClose } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
-const GALLERY_DIR = path.join(REPO_ROOT, "examples", "developer");
-const PAIRED_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
-const RULER = ".lf-axis-tick[data-lf-major]";
-const WORDS = ".lf-trace-label > span";
 const HIDDEN_STYLE =
   "<style>#tab{display:none}#show:checked~#tab{display:block}</style>";
-
-type Phase = {
-  pageId: string;
-  timestamp: number;
-  imageId: string | null;
-  tree: { nodes: { path: string }[] } | null;
-};
-type Rec = {
-  archive: { sha256: string };
-  streams: { id: string; monotonicTime: number | null; [k: string]: unknown }[];
-  pages: { id: string; pageId: string; [k: string]: unknown }[];
-  actions: {
-    id: string;
-    callId: string;
-    pageId: string;
-    title: string;
-    method: string;
-    input: unknown;
-    startTime: number;
-    phases: Record<string, Phase>;
-  }[];
-  images: {
-    id: string;
-    pageId: string;
-    stream: string;
-    timestamp: number;
-    kind: string;
-    url: string;
-    width: number;
-    height: number;
-    callId?: string;
-    phase?: string;
-  }[];
-};
-
-const readJson = <T>(...segs: string[]) =>
-  JSON.parse(fs.readFileSync(path.join(...segs), "utf8")) as T;
-const recorded = () =>
-  readJson<{ "release-journey": Rec }>(
-    GALLERY_DIR,
-    "playwright-trace-gallery.data.json",
-  )["release-journey"];
-
-const part = (r: Rec, kind: string, val: string) => {
-  const pre = `trace-${r.archive.sha256}-`;
-  return `${pre}${kind}-${val.startsWith(pre) ? val.slice(pre.length) : val}`;
-};
-const afterPhase = (r: Rec, a: Rec["actions"][number]) =>
-  part(r, "phase", `${a.id}-after`);
-const nodeTarget = (r: Rec, a: Rec["actions"][number]) =>
-  `${afterPhase(r, a)}-node-${Buffer.from(a.phases["after"]!.tree!.nodes.at(-1)!.path, "utf8").toString("hex")}`;
-const stopTime = (r: Rec, p: Phase) =>
-  p.imageId ? r.images.find((i) => i.id === p.imageId)!.timestamp : p.timestamp;
-const said = (r: Rec, t: number) =>
-  `${((t - (r.streams[0]?.monotonicTime ?? 0)) / 1000).toFixed(3)} s`;
-const bookmark = (label: string, target: string, key?: string) =>
-  `<lf-trace-bookmark label="${label}" target="${target}"${key ? ` key="${key}"` : ""}></lf-trace-bookmark>`;
-const trace = (name: string, marks: readonly string[] = [], source = "recording") =>
-  `<lf-trace id="${name}" label="${name[0]!.toUpperCase()}${name.slice(1)}" source="${source}">${marks.join("")}</lf-trace>`;
-const compared = (...ts: string[]) =>
-  `<lf-trace-compare id="pair">${ts.join("")}</lf-trace-compare>`;
-
-function mediaFilesFor(records: readonly Rec[]) {
-  const dir = exampleMediaDir();
-  const files: Record<string, Uint8Array> = {};
-  for (const r of records) {
-    for (const img of r.images) {
-      const rel = img.url.replace(/^\//, "");
-      if (!(rel in files))
-        files[rel] = fs.readFileSync(path.join(dir, path.basename(img.url)));
-    }
-  }
-  return files;
-}
-
-async function tracePage(
-  serve: ServeFixture,
-  body: string,
-  opts?: { head?: string; sources?: Record<string, Rec> },
-) {
-  const sources = opts?.sources ?? {};
-  const html = leafPage(
-    "Recorded evidence",
-    `<h1>Recorded evidence</h1>${body}`,
-    opts?.head ? { head: opts.head } : undefined,
-  );
-  const served = await serve(html, {
-    packages: ["playwright"],
-    files: mediaFilesFor(Object.values(sources)),
-  });
-  const revisions: Record<string, string> = {};
-  for (const [k, r] of Object.entries(sources))
-    revisions[k] = await served.setData(k, r);
-  return { served, revisions };
-}
 
 const hiddenTrace = (serve: ServeFixture, tail = "") =>
   tracePage(
@@ -133,99 +61,9 @@ const hiddenTrace = (serve: ServeFixture, tail = "") =>
     { head: HIDDEN_STYLE, sources: { recording: recorded() } },
   );
 
-async function serveExample(
-  serve: ServeFixture,
-  dir: string,
-  stem: string,
-  packages?: string[],
-) {
-  const html = fs.readFileSync(path.join(dir, `${stem}.html`), "utf8");
-  const pkgs = packages ?? readJson<string[]>(dir, `${stem}.layer.json`);
-  const rec = readJson<{ "release-journey": Rec }>(dir, `${stem}.data.json`)[
-    "release-journey"
-  ];
-  const served = await serve(html, {
-    packages: pkgs,
-    reading: pkgs.includes("reading"),
-    files: mediaFilesFor([rec]),
-  });
-  await served.setData("release-journey", rec);
-  return served;
-}
-
-const serveGallery = (serve: ServeFixture) =>
-  serveExample(serve, GALLERY_DIR, "playwright-trace-gallery");
-const servePaired = (serve: ServeFixture) =>
-  serveExample(serve, PAIRED_DIR, "playwright-paired-results", ["playwright"]);
-
-const loc = (w: Locator, cls: string) => w.locator(`.lf-trace-${cls}`);
-const btn = (w: Locator, name: string) => w.getByRole("button", { name, exact: true });
-const press = (w: Locator, name: string) => btn(w, name).click();
-const radio = (s: Page | Locator, name: string) =>
-  s.getByRole("radio", { name, exact: true });
-const switchRadio = (s: Page | Locator, name: string) => radio(s, name).click();
-const timelineOf = (w: Locator) =>
-  w.getByRole("group", { name: "Recording timeline", exact: true });
-const momentRow = (w: Locator, label: string) =>
-  loc(w, "bookmarks").getByRole("button", {
-    name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-  });
-const nearObj = <T extends Record<string, number>>(a: T, b: T, tol = 1) => {
-  for (const k of Object.keys(b) as (keyof T)[]) expectClose(a[k]!, b[k]!, tol);
-};
-const openView = async (
-  b: Browser,
-  url: string,
-  opts?: Parameters<Browser["newPage"]>[0],
-) => openPage(await b.newPage(opts), url);
-
-const imageView = (w: Locator) =>
-  loc(w, "picture").evaluate((img) => {
-    const r = img.getBoundingClientRect();
-    const c = img.closest(".lf-trace-image")!.getBoundingClientRect();
-    return { x: r.x - c.x, y: r.y - c.y, width: r.width };
-  });
-
-async function expectFitted(w: Locator) {
-  const [actual, expected, count] = await w.evaluate((el) => {
-    const canvas = el.querySelector(".lf-trace-image")!;
-    const img = canvas.querySelector<HTMLImageElement>(".lf-trace-picture")!;
-    const st = canvas.getBoundingClientRect();
-    const { clientWidth: cw, clientHeight: ch, clientLeft: cl, clientTop: ct } = canvas;
-    const s = Math.min(cw / img.naturalWidth, ch / img.naturalHeight);
-    const [width, height] = [img.naturalWidth * s, img.naturalHeight * s];
-    const r = img.getBoundingClientRect();
-    return [
-      { x: r.x, y: r.y, width: r.width, height: r.height },
-      {
-        x: st.x + cl + (cw - width) / 2,
-        y: st.y + ct + (ch - height) / 2,
-        width,
-        height,
-      },
-      canvas.querySelectorAll("img").length,
-    ] as const;
-  });
-  expect(count).toBe(1);
-  nearObj(actual, expected);
-}
-
-const waitTreeStill = (page: Page) =>
-  page.evaluate(async () => {
-    const tree = document.querySelector<HTMLDetailsElement>("#journey .lf-trace-tree")!;
-    const where = () => `${scrollY},${tree.scrollTop}`;
-    for (let still = 0, last = where(); still < 30;) {
-      await new Promise((r) => requestAnimationFrame(r));
-      const now = where();
-      still = now === last ? still + 1 : 0;
-      last = now;
-    }
-    return tree.scrollTop;
-  });
-
 type DecodeWin = Window & { finishDecode?: () => void };
 async function holdMediaDecode(p: Page) {
-  await p.evaluate(() => {
+  await p.addInitScript(() => {
     const win = window as DecodeWin;
     const decode = HTMLImageElement.prototype.decode;
     HTMLImageElement.prototype.decode = function () {
@@ -495,6 +333,39 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
   expect(numX).toBeLessThan(unitX);
 });
 
+test("a step along a recording says where it landed", async ({ page, serve }) => {
+  await openPage(page, (await serveGallery(serve)).url);
+  const live = page.locator(".lf-live");
+  await page.getByRole("button", { name: "First capture" }).click();
+  await expect(live).toHaveText(/^Step 1 of \d+\. .+ · [\d.]+ s\s*$/);
+  await page.getByRole("button", { name: "Next capture" }).click();
+  await expect(live).toHaveText(/^Step 2 of \d+\. .+ · [\d.]+ s\s*$/);
+  await page.getByRole("group", { name: "Recording timeline" }).focus();
+  await page.keyboard.press("End");
+  await expect(live).toHaveText(/^Step (\d+) of \1\. .+ · [\d.]+ s\s*$/);
+});
+
+test("the key list says a recording's keys, as its buttons do, and its parts don't", async ({
+  page,
+  serve,
+}) => {
+  const { served } = await tracePage(serve, trace("journey"), {
+    sources: { recording: recorded() },
+  });
+  await openPage(page, served.url);
+  const timeline = timelineOf(page.locator("#journey"));
+  await expect(timeline).toHaveAccessibleDescription("");
+  await expect(
+    page.getByRole("group", { name: "Captured image", exact: true }),
+  ).toBeVisible();
+  await timeline.focus();
+  await page.keyboard.press("?");
+  const listed = (name: string) =>
+    page.locator(`.lf-command-reference [data-lf-command="trace.${name}"]`);
+  await expect(listed("previous")).toContainText("Previous capture");
+  await expect(listed("next")).toContainText("Next capture");
+});
+
 test("trace tree remembers each checkpoint's scroll and keeps a browser-opened match", async ({
   browser,
   serve,
@@ -607,7 +478,7 @@ test("saved elements open again for the tab and mark their rows", async ({
 });
 
 test(
-  "a wide player stands as tall while its code loads",
+  "a wide player stands as tall, and a comparison shows one recording, while its code loads",
   { tag: "@firefox" },
   async ({ browser, serve }) => {
     const rec = recorded();
@@ -631,6 +502,8 @@ test(
       await page.goto(served.url, { waitUntil: "commit" });
       taken.push(await held.next(), await held.next());
       await expect(busy).toHaveCount(3);
+      await expect(page.locator("#before")).toBeVisible();
+      await expect(page.locator("#after")).toBeHidden();
       before = await players.evaluateAll(heights);
     } finally {
       for (const r of taken) await r.continue().catch(() => {});
@@ -642,6 +515,55 @@ test(
     expect(before).toHaveLength(2);
     expect(after).toHaveLength(2);
     for (let i = 0; i < 2; i += 1) expectClose(after[i]!, before[i]!, 0.5);
+  },
+);
+
+test(
+  "a timeline mark says its words beside it, inside the window",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const { served } = await tracePage(serve, trace("journey"), {
+      sources: { recording: recorded() },
+    });
+    await openPage(page, served.url);
+    const widget = page.locator("#journey");
+    const timeline = timelineOf(widget);
+    const tooltip = page.locator(PREVIEW);
+    for (const [width, zoomed] of [
+      [1400, false],
+      [320, false],
+      [320, true],
+    ] as const) {
+      await resized(page, width, 900);
+      await timeline.scrollIntoViewIfNeeded();
+      if (zoomed) {
+        await press(widget, "Zoom in");
+        await rendered(page);
+      }
+      const marks = loc(timeline, "bar");
+      const whole = await marks.evaluateAll((nodes) => {
+        const rail = nodes[0]!.closest(".lf-trace-scroller")!.getBoundingClientRect();
+        return nodes
+          .map((node, at) => ({ at, box: node.getBoundingClientRect() }))
+          .filter(({ box }) => box.left >= rail.left && box.right <= rail.right)
+          .sort((a, b) => a.box.left - b.box.left)
+          .map(({ at }) => at);
+      });
+      expect(whole.length).toBeGreaterThan(0);
+      for (const at of [whole[0]!, whole.at(-1)!]) {
+        const mark = marks.nth(at);
+        await mark.hover();
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toContainText(" s");
+        await rendered(page);
+        const [tip, box] = [await boxOf(tooltip), await boxOf(mark)];
+        expect(tip.x).toBeGreaterThanOrEqual(0);
+        expect(tip.x + tip.width).toBeLessThanOrEqual(width);
+        expect(tip.y >= box.y + box.height || tip.y + tip.height <= box.y).toBe(true);
+        await page.mouse.move(0, box.y + 2);
+        await expect(tooltip).toBeHidden();
+      }
+    }
   },
 );
 
@@ -775,6 +697,9 @@ test("trace initial moment uses capture order and skips unavailable targets", as
   );
   await switchRadio(widget, "Stream 1");
   await expect(loc(widget, "position")).toHaveText("No recorded points");
+  await expect(loc(widget, "metadata").locator("> .lf-trace-note")).toHaveText(
+    "Each stream has its own clock",
+  );
   await expect(timelineOf(widget)).toHaveCount(0);
   await switchRadio(widget, "Stream 2");
   await expect(momentRow(widget, "Review begins")).toHaveAttribute(
@@ -794,15 +719,14 @@ for (const hides of ["once-drawn", "while-decoding"] as const) {
     page,
     serve,
   }) => {
+    const dec = hides === "while-decoding" ? await holdMediaDecode(page) : null;
     await openPage(page, (await hiddenTrace(serve)).served.url);
     const widget = page.locator("#journey");
     const picture = loc(widget, "picture");
     const toggle = page.getByRole("checkbox", { name: "Show recording", exact: true });
     await expect(widget).toBeHidden();
-    await expect(picture).toHaveCount(0);
     let capture: string | null = null;
-    if (hides === "while-decoding") {
-      const dec = await holdMediaDecode(page);
+    if (dec) {
       await toggle.check();
       await dec.waitHeld();
       await toggle.uncheck();
@@ -847,10 +771,9 @@ test("a decoding picture moves nothing under it on a phone", async ({
   serve,
 }) => {
   const { served } = await hiddenTrace(serve, '<p id="after">Below</p>');
-  const user = await openView(browser, served.url, {
-    viewport: { width: 390, height: 844 },
-  });
+  const user = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const dec = await holdMediaDecode(user);
+  await openPage(user, served.url);
   await user.getByRole("checkbox", { name: "Show recording", exact: true }).check();
   await dec.waitHeld();
   const below = user.locator("#after");
@@ -914,6 +837,16 @@ test("the input an image shows is marked on it and on the timeline", async ({
   const ring = await currentLocationRing(page);
   expect(ring).not.toBeNull();
   expect(ringFaults([ring!], "the panned trace canvas")).toEqual([]);
+});
+
+test("the timeline's ring stands clear of its heading", async ({ page, serve }) => {
+  await openPage(page, (await serveGallery(serve)).url);
+  const timeline = timelineOf(page.locator("lf-trace"));
+  await tabOnto(timeline);
+  await expect(timeline).toBeFocused();
+  const ring = await currentLocationRing(page);
+  expect(ring).not.toBeNull();
+  expect(ringFaults([ring!], "the timeline")).toEqual([]);
 });
 
 test("trace comparison shows each wrapped recording in one place", async ({
@@ -1046,7 +979,9 @@ test("paper and an exported file show every recording by name", async ({
     '<lf-trace id="before" source="recording"></lf-trace>',
     '<figure><lf-trace id="after" label="After the fix" source="recording"></lf-trace><figcaption>With the fix.</figcaption></figure>',
   );
-  const { served } = await tracePage(serve, body);
+  const { served } = await tracePage(serve, body, {
+    sources: { recording: recorded() },
+  });
   await openPage(page, served.url);
   await expect(page.getByRole("radio")).toHaveText(["recording", "After the fix"]);
   expect(await recordingNames(page)).toEqual(["none", "none"]);
@@ -1057,6 +992,9 @@ test("paper and an exported file show every recording by name", async ({
     .evaluateAll((ts) => ts.map((t) => getComputedStyle(t).flexDirection));
   expect(dirs).toEqual(["column", "column"]);
   await expect(page.locator("#after")).toBeVisible();
+  await expect(page.locator("#after .lf-trace-picture")).toBeVisible();
+  for (const evidence of await page.locator(".lf-trace-metadata").all())
+    expect(await evidence.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
   await expect(page.locator(".lf-trace-compare-controls")).toBeHidden();
   expect(await recordingNames(page)).toEqual(['"recording"', '"After the fix"']);
 

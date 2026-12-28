@@ -382,6 +382,42 @@ test("lf-scroll uncaps direct media but keeps table images fitted", async ({
   expect(r.imgW).toBeLessThan(r.tableClientW / 2);
 });
 
+test("a column on a child of main measures main as its shell", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Layout box",
+      '<section id="box" class="layout-column"><h1>Migration plan</h1>' +
+        '<p id="prose">Shift one cohort at a time.</p>' +
+        '<div id="room" data-width="available">Available evidence.</div>' +
+        '<div style="height: 1200px"></div></section>',
+      {
+        layout: null,
+        head:
+          "<style>main { max-width: 1200px; margin-inline: auto; border-inline: 100px solid;" +
+          " height: 700px; overflow-y: auto; scrollbar-gutter: stable both-edges; }" +
+          " main::-webkit-scrollbar { width: 40px; }</style>",
+      },
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1440, 800);
+  const { prose, room } = await readMainIdEdges(page);
+  const shell = await page.locator("main").evaluate((main) => {
+    const left = main.getBoundingClientRect().left + main.clientLeft;
+    return [left, left + main.clientWidth] as const;
+  });
+  // Each edge holds a gutter: 40px where `::-webkit-scrollbar` sets the bar's width, and
+  // none in Firefox, whose bars there take no room.
+  expect([1120, 1200]).toContain(shell[1] - shell[0]);
+  expect(room).toEqual([shell[0] + 24, shell[1] - 24]);
+  expect(prose![1] - prose![0]).toBe(720);
+  expect(prose![0]).toBeGreaterThan(room![0]);
+  expect(await rootOverflow(page)).toBe(0);
+});
+
 test("annotations read the native prose track with authored geometry", async ({
   browser,
   serve,
@@ -642,4 +678,34 @@ test("a page's own motion is the page's to stop for a reader who prefers less", 
     "animation-iteration-count",
     "infinite",
   );
+});
+
+test("paper keeps a heading with what follows and wraps plain preformatted text", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Paper",
+      `<h1>Paper</h1><h2 id="heading">Output</h2><pre id="log">${"word ".repeat(80)}</pre>` +
+        '<lf-group id="which" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option></lf-options></lf-group>' +
+        '<div id="rest"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#heading")).toHaveCSS("break-after", "avoid");
+  await expect(page.locator("#one")).toHaveCSS("break-inside", "avoid");
+  const log = page.locator("#log");
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+
+  test.skip(browserName !== "chromium", "Only Chromium prints to a PDF");
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await page.locator("#rest").evaluate((rest) => {
+    const { bottom } = document.querySelector("main")!.getBoundingClientRect();
+    rest.style.blockSize = `${950 - (bottom + scrollY)}px`;
+  });
+  const pdf = (await page.pdf({ width: "800px", height: "1000px" })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(1);
 });

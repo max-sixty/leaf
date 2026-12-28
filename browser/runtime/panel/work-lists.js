@@ -17,17 +17,14 @@ import {
 import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
 
-import { Atom,               Option } from "/vendor/effect-ui.js";
+import { Atom, Option, Effect } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf,               } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
-
-
 import { inlineText, joinInline,             } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
-
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -85,6 +82,8 @@ import {
   questionGroupsWith,
   questionStop,
 } from "./question-groups.js";
+import { CommentBox } from "../annotations/composing/box.js";
+import { PageNavigation, Undo } from "../records/app-services.js";
 
 
 // The word before the goals' names, which `dir="auto"` passes over, so the names say
@@ -269,15 +268,27 @@ const walkedStop = (get           = readAtom) => {
   return walk?.kind === "work-list" ? walk.target : null;
 };
 
-export function createWorkLists({
-  commentOn,
-  workListActions,
-  withdraw,
+// An own task's word in a message's head hands its task here
+// (records/thread/messages.js): Tasks opens at the task's row with its card
+// open, which says what the agent is doing about it and where it stands among the
+// rest. The keys land on the row's line, as `g Q` lands on a list's first row; a
+// pointer leaves focus on the view (panel-view.js, `TaskShown`), and the card stands in
+// view either way (`fitter`). Only the List layout draws rows, so the press turns a
+// Summary to it, as its chooser would, and the chooser turns it back.
+export function showTask(task        ) {
+  Atom.batch(() => {
+    layOutAgentList("list");
+    selectWorkListTab("agent");
+    if (!panelShows("work-list")) openPanel({ view: "work-list" }, { focus: false });
+    setOpenItem(task);
+  });
+  tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
 }
 
-
-
- ) {
+export const createWorkLists = Effect.gen(function* () {
+  const { commentOn } = yield* CommentBox;
+  const { goTo } = yield* PageNavigation;
+  const { withdraw } = yield* Undo;
   const tab = (get          ) => get(panelAtom).workListTab;
   const unfolded = (get          ) => get(panelAtom).unfolded;
 
@@ -463,7 +474,7 @@ export function createWorkLists({
             : inWords && thread
               ? { kind: "reply", thread: thread.key }
               : NO_ANSWERS;
-    const stop = questionStop(item);
+    const stop = questionStop(item.record);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : placeWith(get, item);
     const walked = leads && tab(get) === "user" && walkedStop(get) === stop.key;
@@ -806,26 +817,9 @@ export function createWorkLists({
     toggleOpenItem(key);
     tellView(PanelAct.ItemFolded({ key }));
   }
-  // An own task's word in a message's head hands its task here
-  // (records/thread/messages.js): Tasks opens at the task's row with its card
-  // open, which says what the agent is doing about it and where it stands among the
-  // rest. The keys land on the row's line, as `g Q` lands on a list's first row; a
-  // pointer leaves focus on the view (panel-view.js, `TaskShown`), and the card stands in
-  // view either way (`fitter`). Only the List layout draws rows, so the press turns a
-  // Summary to it, as its chooser would, and the chooser turns it back.
-  function showTask(task        ) {
-    Atom.batch(() => {
-      layOutAgentList("list");
-      selectWorkListTab("agent");
-      if (!panelShows("work-list")) openPanel({ view: "work-list" }, { focus: false });
-      setOpenItem(task);
-    });
-    tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
-  }
-
   const arrive = (key        , then            ) => {
     const route = panelTop();
-    void workListActions.open(key).then((arrived) => {
+    void goTo(key).then((arrived) => {
       if (arrived && panelTop() === route) then();
     });
   };
@@ -862,9 +856,8 @@ export function createWorkLists({
     show,
     undo,
     foldItem,
-    showTask,
     fitter,
     // Questions' seats follow the lists while the panel's box stands.
     bind: () => documentRuntime.registry.mount(seatsAtom),
   };
-}
+});

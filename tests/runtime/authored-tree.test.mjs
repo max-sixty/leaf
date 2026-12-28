@@ -847,6 +847,26 @@ test("code a widget draws holds that widget's drawing until it is dressed", asyn
   }
 });
 
+test("code on a page whose theme marks no code blocks keeps the author's colors", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(
+    host,
+    parseNodes('<pre><code class="language-json">{"a": 1}\n</code></pre>'),
+  );
+  try {
+    await settled();
+    await whenApplicationPresented();
+    const code = host.querySelector("code");
+    assert.ok(code);
+    assert.equal(code.getAttribute("data-lf-syntax"), null);
+    assert.deepEqual(tokenRangesIn(code), []);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
 test("CodeBlock unmount clears highlights synchronously, keeps lf-syntax-* separate from lf-token-*, and detached blocks add no ranges", async () => {
   const { clearHighlights, highlightBlocks } =
     await import("/runtime/readings/syntax.js");

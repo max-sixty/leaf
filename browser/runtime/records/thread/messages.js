@@ -126,7 +126,6 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
-
 // A message's words, drawn into `element`, the box the view draws them in, and
 // reconciled as a revision reconciles authored markup (dom/dom-children.js,
 // `setRenderedChildren`): an edit keeps every node it leaves alone and rewrites a changed
@@ -1012,7 +1011,6 @@ export function messageReading(
 
 
 
-
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).
 // CSS resolves the tint and resting colour at the node after insertion; Firefox's Web
@@ -1056,11 +1054,12 @@ function coordinatePlace(
   const source = sourceNodeById(get, anchor.element);
   const absent = gone || anchor.element;
   if (anchor.part) {
-    // A picture's part is named as its drawing registers it. Once the picture has gone,
-    // nothing can word the part's id, so the picture is named alone.
+    // A picture's part is named as its drawing registers it, or else by the label the
+    // comment was made with (`shown`). Once the picture has gone, it is named alone.
     const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
-    const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
+    const part =
+      visualPartLabel(addressable, anchor.part) ?? anchor.shown?.label ?? anchor.part;
     const named = source ?? addressable;
     if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
   }

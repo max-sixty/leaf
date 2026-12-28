@@ -23,9 +23,8 @@ what they need for their next move? For what waits on the user, look at the firs
 `q` stops (`authoring-questions.md`, "On the page"). Check the page against the request and
 its evidence. After a fix, reopen only the captures it could change.
 
-Try controls on a copy of the page (`SKILL.md`, "Check and review"), adding `--port` with
-a free port once the page itself has been served. Leaf ships `playwright-core` under
-`$(leaf --root)/server/vendor/` for Bun scripts run with
+Try controls on a copy of the page (`SKILL.md`, "Check and review"). Leaf ships
+`playwright-core` under `$(leaf --root)/server/vendor/` for Bun scripts run with
 `--tsconfig-override="$(leaf --root)/server/vendor/tsconfig.json"`. A visible served page holds a request
 open for its updates, so a `networkidle` wait times out; wait for the element you are
 checking instead.

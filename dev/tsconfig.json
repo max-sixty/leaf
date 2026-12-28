@@ -46,5 +46,11 @@
       }
     ]
   },
-  "include": ["../browser/types/*.ts", "ts/**/*.ts", "ts/dom-compat.d.ts"]
+  "include": [
+    "../browser/types/*.ts",
+    "ts/**/*.ts",
+    "ts/dom-compat.d.ts",
+    "../tests/e2e/leaf-host/*.ts",
+    "../evals/control-legibility/*.ts"
+  ]
 }

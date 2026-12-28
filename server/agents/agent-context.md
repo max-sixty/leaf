@@ -27,9 +27,8 @@ keeps a turn going.
   follows the turn.
 - **A session's start** (`SessionStart`): after a compaction or a clear, which pages the
   session holds, what to read again before work on them and the user's `instructions`
-  from `~/.config/leaf/config.toml`, if it holds any (`reloadSkill` in `hooks.ts`). In a
-  session that carries on from another, the pages it couldn't take (`serveResumed` in
-  `reconnect.ts`).
+  from `~/.config/leaf/config.toml`, if it holds any (`reloadSkill` in `hooks.ts`). Also
+  the pages a start couldn't take (`serveResumed` in `reconnect.ts`).
 
 ### Turns that Leaf starts
 

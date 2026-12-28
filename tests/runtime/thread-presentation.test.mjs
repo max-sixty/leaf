@@ -11,6 +11,7 @@ import {
 } from "./seated-threads.mjs";
 
 import { readAtom } from "/runtime/base/state-atom.js";
+import { endUnless } from "/runtime/dom/user-intent.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import {
@@ -49,11 +50,6 @@ const surfaceView = {
   composition: {
     outlet: () => null,
     open: () => {},
-  },
-  read: {
-    observeMessage: () => () => {},
-    observeFeedback: () => () => {},
-    observeSummary: () => () => {},
   },
   reply: {},
   reaction: {},
@@ -249,10 +245,10 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
       scrollToThread: () =>
         Effect.sync(() => {
           travelled += 1;
-          // Simulate a later gesture superseding the walk before `open` runs.
+          // A later gesture supersedes the walk while travel waits, before `open` runs.
           live = false;
           return false;
-        }),
+        }).pipe(endUnless(intent)),
     },
   );
   t.after(() => destinations.end());

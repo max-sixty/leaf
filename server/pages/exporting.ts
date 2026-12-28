@@ -15,7 +15,6 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
-import type { ServedState } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
@@ -48,6 +47,7 @@ import {
 import { randomHex } from "../platform/util";
 import { agentFindings } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
+import type { ServedState } from "../serving/served-state";
 import { type StoredData, dataBindings, dataOf, readData } from "../source/data";
 import {
   type HtmlElement,
@@ -854,10 +854,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   if (revision === undefined || revision === null) {
     const list = stamped.map(([version]) => `v${version}`).join(", ") || "none";
     return yield* new RefusedError({
-      reason:
-        asked === undefined
-          ? `no active revision in ${canonicalDir}`
-          : `v${asked} is not stamped — stamped: ${list}`,
+      reason: `v${asked} is not stamped — stamped: ${list}`,
     });
   }
   const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;

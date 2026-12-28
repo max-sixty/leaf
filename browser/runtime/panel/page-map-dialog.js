@@ -35,7 +35,7 @@ import { elementRef, noop, registered, strictRef } from "../lib/effect-helpers.j
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
-import { handBack } from "../dom/focus-layers.js";
+import { handBack } from "../readings/let-go.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
@@ -97,7 +97,8 @@ import {
 
 
 
-
+  actGoes,
+  makeItemActs,
 } from "../features/annotation-inventory.js";
 
 
@@ -389,14 +390,13 @@ const PageMapEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
 const DialogRef = Html.ref("PageMap.dialog", "dialog");
 const RowRef = Html.ref("PageMap.row", "button");
-const GroupRef = Html.ref("PageMap.group", "section");
+const GroupRef = Html.ref("PageMap.group", "div");
 const SearchRef = Html.ref("PageMap.search", "input");
 const CloseRef = Html.ref("PageMap.close", "button");
 
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
   label: "Find an action, status or location in Page Map",
-  placeholder: "Find…",
 });
 
 /** Hand the user back to `land`, else to their reading position, as the map closes
@@ -406,10 +406,10 @@ class DismissMap extends UiCommand.Service            ()("PageMap.dismiss", {
   args: { land: Schema.NullOr(ElementRefSchema) },
 }) {}
 
-/** Run a row's act on an item as the map closes: land the user on the margin's place
- *  for its entry, else on the exact element a location without one is about, and run
- *  the act the item carries, which may open a thread or a question of its own. The
- *  application provides it from the owners that run the acts and the margin
+/** Run a row's act on an item as the map closes. An act that goes to a thread, a draft or
+ *  a question lands the user itself, and reads where they were for Back as it leaves, so
+ *  it runs from where the map opened. Any other runs from the margin's place for the
+ *  entry, else from the exact element a location without one is about
  *  (`pressMapItemLayer`). */
 class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
   args: {
@@ -421,26 +421,25 @@ class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
 }) {}
 
 /** `PressMapItem` running the item's act (features/annotation-inventory.js,
- *  `createItemActs`), with what the margin does where it stands: letting go of its own
+ *  `makeItemActs`), with what the margin does where it stands: letting go of its own
  *  hold on the entry, and its place for the entry, which the user lands on. */
-export const pressMapItemLayer = (act            ) =>
-  PressMapItem.toLayer(
-    Effect.map(
-      Margin,
-      ({ releaseForMap, mapFocusTarget }) =>
-        ({ item, entry, target, returnTo }) =>
-          Effect.gen(function* () {
-            releaseForMap(entry);
-            const destination = mapFocusTarget(entry);
-            yield* handOn(readAtom, DialogRef, () =>
-              !destination && target?.isConnected
-                ? focusDestination(target, "move")
-                : handBack(destination, returnTo),
-            );
-            act(item, entry);
-          }),
-    ),
-  );
+export const pressMapItemLayer = PressMapItem.toLayer(
+  Effect.gen(function* () {
+    const { releaseForMap, mapFocusTarget } = yield* Margin;
+    const act = yield* makeItemActs;
+    return ({ item, entry, target, returnTo }) =>
+      Effect.gen(function* () {
+        releaseForMap(entry);
+        yield* handOn(readAtom, DialogRef, () =>
+          handBack(
+            actGoes(item.act) ? null : (mapFocusTarget(entry) ?? target),
+            returnTo,
+          ),
+        );
+        act(item, entry);
+      });
+  }),
+);
 
 /** Press a contributed row: run its contribution as the map closes, handing the user back
  *  to `returnTo`. A disclosure of other entries unfolds in the map, which may be the only
@@ -769,7 +768,7 @@ const groupView = (
   { headings, agent }                                                           ,
   query        ,
 ) =>
-  h.section
+  h.div
     .key(group.key)
     .ref(GroupRef.at(group.key))
     .class("lf-page-map-group lf-rows-group")

@@ -1,7 +1,6 @@
 /**
  * Locate the installed Leaf plugin root by walking upward from this module
- * until `bin/leaf` is found. Kept free of `bun:*` and lock imports so both
- * Bun (`server/`) and Node (`tests/e2e/`) can load `server/render/` probes.
+ * until `bin/leaf` is found.
  */
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 

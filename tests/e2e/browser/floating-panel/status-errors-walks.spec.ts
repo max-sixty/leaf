@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Response } from "playwright/test";
-import { openQuestions, writeField } from "../../harness/actions.ts";
+import { openQuestions, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -14,6 +14,7 @@ import {
   openPage,
   panelMenu,
   panelSettled,
+  panelTab,
   PREVIEW,
   rendered,
   sending,
@@ -21,6 +22,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { ticked } from "../projection/helpers.ts";
+import { expectPreviewWords } from "../startup/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
@@ -442,14 +445,14 @@ test("a refused key stands as an error in the field and menu", async ({
   try {
     served.appendEvent({ kind: "handover", author: "agent" });
     await expectSays(page, "error");
-    await expectPlaceholder(page, /^This tab lost access/);
+    await expectPlaceholder(page, /^Lost access/);
     const found = /\/\s*([\d.]+)\)$/.exec(
       await words.evaluate((n) => getComputedStyle(n).color),
     );
     expect(found ? Number(found[1]) : 1).toBeGreaterThan(0.6);
     await expect(peek).toBeHidden();
     await expect(await panelMenu(page)).toContainText(
-      "This tab lost access — open its link in a new tab",
+      "Lost access — open the agent's link in a new tab",
     );
     await press(page, "Escape");
     await field(page).click();
@@ -962,4 +965,125 @@ test("annotation toggle notices show where no standing words say it and outlast 
     await press(p, "ArrowDown");
     await expect(offered).toHaveCount(0);
   });
+});
+
+test("the folded icon's status keeps its words while shown and reads the current ones next time", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(served, "Can we simplify the logging?");
+  const say = await served.claimForCodex();
+  await floating(page, served.url);
+  await fromBody(page, ".");
+  const progress = await say({ responds: root }, "Reading the diagnostic transport.", {
+    ephemeral: true,
+  });
+  await told(page);
+  const peek = page.locator(PREVIEW);
+  const showAgain = async (words: string) => {
+    await page.mouse.move(5, 5);
+    await expect(peek).toBeHidden();
+    await leafBtn(page).hover();
+    await expect(peek).toContainText(words);
+  };
+  await showAgain("Reading the diagnostic transport.");
+
+  // The page's clock and the server's times move on together, a minute at a time.
+  let now = new Date(progress.ts);
+  await page.route("**/api/state*", async (route) => {
+    const response = await route.fetch();
+    const state = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...state, now: now.toISOString() } });
+  });
+  const expectHeldForAMinute = async () => {
+    const [words, box] = [await peek.innerText(), await boxOf(peek)];
+    now = new Date(now.getTime() + 60_000);
+    await page.clock.setFixedTime(now);
+    await ticked(page);
+    expect(await peek.innerText()).toBe(words);
+    expect(await boxOf(peek)).toEqual(box);
+  };
+  await expectHeldForAMinute();
+  await showAgain("(1m ago)");
+  await say({ responds: root }, "Tracing the reply acknowledgements.", {
+    ephemeral: true,
+  });
+  await told(page);
+  await expect(peek).toContainText("(1m ago)");
+  await showAgain("Tracing the reply acknowledgements.");
+  await expectHeldForAMinute();
+  await renderFloatingPanel.call("notice", page, "Saved for later");
+  await expect(page.locator(".lf-fp-peek")).toHaveText("Saved for later");
+});
+
+test("the field's title gives a status whole only where the field cuts it short", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await floating(page, served.url);
+  const title = async () => {
+    await page.mouse.move(5, 5);
+    await field(page).hover();
+    return field(page).getAttribute("title");
+  };
+  await expectPlaceholder(page, /^No agent\b/);
+  expect(await title()).toBeNull();
+
+  const { env } = isolatedSession;
+  const cut = `Editing the README for your 17 comments: ${"cuts, headings and checks; ".repeat(5)}`;
+  await claimPage(served.pageDir, env);
+  let task: string | undefined;
+  const working = async (status: string) => {
+    await page.mouse.move(5, 5);
+    task = await startWork(served.pageDir, status, env, task);
+    await expect(field(page)).toHaveAttribute("placeholder", new RegExp(status.trim()));
+  };
+  await working(cut);
+  expect(await title()).toContain(cut.trim());
+  await working("Drafting the rollout");
+  expect((await title()) ?? "").not.toContain("Drafting the rollout");
+  await working(cut);
+  await writeField(field(page), "Keep my unfinished question");
+  await page.mouse.click(5, 5);
+  expect(await title()).toBeNull();
+});
+
+test("a pointer press on the joined notice moves the walk, and focus where it stood in the list", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 3 });
+  await floating(page, served.url);
+  await openThreads(page);
+  const view = viewOf(page, "threads");
+  const rows = view.locator(".lf-fp-thread");
+  await expect(rows).toHaveCount(3);
+  /** Let a thread join, press its notice and return its row, where the walk now stands. */
+  const pressJoined = async (words: string) => {
+    appendComment(served, words, { author: "agent", agent: "Claude" });
+    await told(page);
+    const notice = page.locator(".lf-fp-joined .lf-thread-news");
+    await expectPreviewWords(notice, "1 new thread");
+    await notice.click();
+    const joined = rows.filter({ hasText: words });
+    await expect(joined).toHaveAttribute("tabindex", "0");
+    return joined;
+  };
+
+  await rows.first().focus();
+  await press(page, "ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(await pressJoined("Should the close name the rollout?")).toBeFocused();
+
+  await press(page, "/", "Escape");
+  await expect(view).toBeFocused();
+  await expect(await pressJoined("Is the retry window documented?")).toBeFocused();
+
+  const tab = await panelTab(page, "Threads");
+  await tab.focus();
+  await pressJoined("Does the summary need a date?");
+  await expect(tab).toBeFocused();
 });

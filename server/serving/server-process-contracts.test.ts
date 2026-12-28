@@ -20,7 +20,6 @@ import {
   type Layer,
   Option,
   Path,
-  Schema,
   Scope,
 } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -52,12 +51,12 @@ import * as renderCheckMod from "../render/check";
 import { readData } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { VerbSpecSchema, kernelEventKinds } from "../source/registry";
 import {
-  LEAF_RESOURCES,
-  type JsonSchema,
   type JsonSchemaObject,
+  checkSchema,
   dereferenceSchema,
+  unresolvedSchemaReference,
+  withLeafResources,
 } from "../source/schema";
 import {
   EVENTS_FILE,
@@ -77,60 +76,17 @@ import {
   checkKeyAuthorization,
   keyCookieName,
 } from "./security";
+import {
+  ServedEventResponse,
+  ServedNewsEvent,
+  ServedPagesEvent,
+  ServedState,
+  ServedTail,
+  ServedViewResponse,
+  servedStateJsonSchema,
+} from "./served-state";
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
-import { openSseReader, readNewsSnapshot } from "./serving-test-helpers";
-import stateSchema from "./state.schema.json";
-
-const STATE_DEREF = dereferenceSchema(
-  ((): JsonSchemaObject => {
-    const messages: Record<string, JsonSchemaObject> = {};
-    for (const [kind, contract] of Object.entries(kernelEventKinds())) {
-      if (contract.message) {
-        const base = LEAF_RESOURCES[`leaf:event/${kind}`]!;
-        messages[`leaf:message/${kind}`] = {
-          ...base,
-          $id: `leaf:message/${kind}`,
-          properties: {
-            ...(base["properties"] as Record<string, JsonSchema>),
-            text: { type: "string" },
-          },
-        };
-      }
-    }
-    const verbDoc = Schema.toJsonSchemaDocument(VerbSpecSchema, {
-      onExcessProperty: "error",
-    });
-    const leafVerb: JsonSchemaObject = {
-      $id: "leaf:verb",
-      ...(verbDoc.schema as JsonSchemaObject),
-      ...(Object.keys(verbDoc.definitions).length > 0
-        ? { $defs: verbDoc.definitions as Record<string, JsonSchema> }
-        : {}),
-    };
-    const root = stateSchema as JsonSchemaObject;
-    return {
-      ...root,
-      $defs: {
-        ...(root["$defs"] as Record<string, JsonSchema>),
-        ...LEAF_RESOURCES,
-        ...messages,
-        "leaf:event": {
-          $id: "leaf:event",
-          anyOf: Object.keys(LEAF_RESOURCES)
-            .sort()
-            .map((id) => ({ $ref: id })),
-        },
-        "leaf:verb": leafVerb,
-      },
-    };
-  })(),
-);
-const STATE_DEFS = (STATE_DEREF.root as Record<string, unknown>)["$defs"] as Record<
-  string,
-  JsonSchema
->;
-const validateState = (instance: unknown) =>
-  STATE_DEREF.validateSubschema(STATE_DEREF.root, instance);
+import { decodeStrict, openSseReader, readNewsSnapshot } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -1659,7 +1615,7 @@ describe("media chunked upload deduplication, boundary refusals, and CSP policie
 // ============================================================================
 
 describe("event door, state schema, data patches, layers, and source errors", () => {
-  it("validates every state, event, view, and pages answer against state.schema.json, serves selective data tail patches, and isolates neighbor scans", async () => {
+  it("validates every state, event, view, and pages answer against ServedState schemas, serves selective data tail patches, and isolates neighbor scans", async () => {
     await runIsolated(() =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1680,7 +1636,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           null,
         ]);
         expect(unrevised["source_error"]).toBeTruthy();
-        expect(validateState(unrevised)).toBeNull();
+        decodeStrict(ServedState, unrevised);
 
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), BASE_HTML);
         yield* declareDataOnPage(
@@ -1719,32 +1675,37 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           { kind: "comment", revision: 1, text: "Is this right?" },
         );
         expect(evSt).toBe(200);
-        expect(validateState(evAns.state)).toBeNull();
+        decodeStrict(ServedEventResponse, evAns);
+        decodeStrict(ServedState, evAns.state);
 
         const [stFull, served] = yield* c.getJson("/api/state");
         expect(stFull).toBe(200);
-        expect(validateState(served)).toBeNull();
+        decodeStrict(ServedState, served);
         expect(served["handover"]).toEqual({});
 
-        const seq = (served["browser"] as { basis: { through_seq: number } }).basis
-          .through_seq;
-        const [vSt, viewed] = yield* c.getJson(
-          `/api/view?revision=1&through_seq=${seq}`,
-        );
+        // The exported JSON Schema reads the same answers, with every reference resolved.
+        const exported = withLeafResources(servedStateJsonSchema());
+        checkSchema(exported);
+        expect(unresolvedSchemaReference(exported)).toBeNull();
+        const { root, validateSubschema } = dereferenceSchema(exported);
+        const { EventResponse } = (root as JsonSchemaObject)["$defs"] as Record<
+          string,
+          JsonSchemaObject
+        >;
+        expect(validateSubschema(root, unrevised)).toBeNull();
+        expect(validateSubschema(root, served)).toBeNull();
+        expect(validateSubschema(root, { ...served, bogus: 1 })).not.toBeNull();
+        expect(validateSubschema(EventResponse!, evAns)).toBeNull();
+
+        const [vSt, viewed] = yield* c.getJson("/api/view?revision=1");
         expect(vSt).toBe(200);
-        expect(
-          STATE_DEREF.validateSubschema(STATE_DEFS["ViewResponse"]!, viewed),
-        ).toBeNull();
+        decodeStrict(ServedViewResponse, viewed);
 
         const newsSnap = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
           Cookie: c.cookie,
         });
-        expect(
-          STATE_DEREF.validateSubschema(STATE_DEFS["NewsEvent"]!, newsSnap["news"]),
-        ).toBeNull();
-        expect(
-          STATE_DEREF.validateSubschema(STATE_DEFS["PagesEvent"]!, newsSnap["pages"]),
-        ).toBeNull();
+        decodeStrict(ServedNewsEvent, newsSnap["news"]);
+        decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
         // Selective two-source data tail patch (only changed `builds`, not `notes`).
         const dataObj = served["data"] as {
@@ -1766,6 +1727,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           "Leaf-Data-Version": dataObj.version,
           "Leaf-Held-Basis": heldKey,
         });
+        decodeStrict(ServedTail, tail);
         expect(tail["since"]).toEqual({ key: heldKey });
         expect("data" in tail).toBe(false);
         const patches = tail["patch"] as ReadonlyArray<{
@@ -2299,7 +2261,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         }
 
         // 5. Own words action + retry + forged meaning; Leaf-Held-Basis tail on POST /api/event;
-        //    undo head action summary vs prior winner omitting action; comparison view at pick1.seq.
+        //    undo head action summary vs prior winner omitting action; comparison view at the stamp.
         const ownWordsCmd = {
           kind: "action",
           revision: 1,
@@ -2354,7 +2316,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(
           p1State.patch.some((p) => p.at.join(".") === "browser.views.1.undo"),
         ).toBe(true);
-        const pick1 = p1State.events[0]!;
 
         const [, p2Body] = yield* postEv({
           kind: "action",
@@ -2380,11 +2341,9 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         const compView = yield* c.json<{
           document: { projection: { desired: string[] } };
-        }>(`/api/view?revision=1&through_seq=${pick1.seq}`);
-        expect(compView.document.projection.desired).toContain(pick1.id);
-        expect(compView.document.projection.desired).not.toContain(
-          (p2Body["event"] as { id: string }).id,
-        );
+        }>("/api/view?revision=1");
+        // Both picks came after the stamp.
+        expect(compView.document.projection.desired).toEqual([]);
 
         // 6. Line separators stay on one JSONL line; kind:"error" stamps author:"page" with user_unacknowledged=0.
         const sepText = "one\u2028two\u2029three\u0085four";
@@ -2598,9 +2557,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const { pageDir: emptyDir } = yield* initPage({ activate: false });
         yield* fs.remove(pathService.join(emptyDir, "index.html"));
         const ec = makeClient(yield* startPageServer({ pageDir: emptyDir }));
-        const [unpubSt, unpubBody] = yield* ec.getJson(
-          "/api/view?revision=1&through_seq=0",
-        );
+        const [unpubSt, unpubBody] = yield* ec.getJson("/api/view?revision=1");
         expect([
           unpubSt,
           String(unpubBody["error"]).includes("no active revision"),
@@ -2993,7 +2950,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         expect(
           snap.state.browser!.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
-        const compBefore = yield* snap.source.viewComparison(2, picked.seq);
+        const compBefore = yield* snap.source.viewComparison(2);
 
         // Mutate media, data, events, and stamp v3 AFTER capture.
         yield* fs.writeFileString(
@@ -3037,7 +2994,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         expect(
           previewState.browser.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
-        expect(yield* snap.source.viewComparison(2, picked.seq)).toEqual(compBefore);
+        expect(yield* snap.source.viewComparison(2)).toEqual(compBefore);
         for (const path of [
           "/",
           "/versions/v1.html",

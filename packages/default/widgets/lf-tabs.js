@@ -286,7 +286,7 @@ export const OpenPanel = Command.make(
         (how === "press" || how === "step") &&
         host.getBoundingClientRect().top <
           (bar?.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
-      if (switched && how !== "reveal") yield* views.show(panel, left);
+      if (switched && how !== "reveal") yield* views.show(panel);
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
       if (tab) {
@@ -343,19 +343,23 @@ export const FollowStrip = Mount.makeStream(
       listenEvents     ((send) => {
         send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
         const top = (tab                ) => tab?.getBoundingClientRect().top;
+        let height = strip.clientHeight;
         const measure = () => {
           if (!side) {
             const wrapped =
               top(strip.firstElementChild) !== top(strip.lastElementChild);
             send(Msg.Wrapped({ wrapped }));
-          } else if (
-            strip.matches(":popover-open") &&
-            !strip.previousElementSibling?.checkVisibility()
-          )
-            send(Msg.Resized());
+            return;
+          }
+          const was = height;
+          height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
+          if (strip.previousElementSibling?.checkVisibility()) return;
+          const open = strip.querySelector('[aria-selected="true"]');
+          const at = top(open)  - top(strip) ;
+          if (!was || (at >= 0 && at < was)) send(Msg.Resized());
         };
         const sizes = sizeObserver(measure);
-        sizes.observe(side ? host : strip);
+        sizes.observe(strip);
         return () => sizes.disconnect();
       }),
     );

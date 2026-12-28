@@ -27,7 +27,6 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
-import { drainBrowserErrors } from "../../harness/watches.ts";
 import { CHIPS } from "../navigation/helpers.ts";
 import { appendComment } from "../threads/support.ts";
 
@@ -105,73 +104,72 @@ function bandOver(row: Locator): Locator {
   );
 }
 
-test(
-  "modal tooltips take Escape before the modal and placed focus opens no tooltip until hover or Tab",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const image = await page.screenshot({
-      clip: { x: 0, y: 0, width: 400, height: 300 },
-    });
-    const mediaRel = `media/${crypto.createHash("sha256").update(image).digest("hex").slice(0, 16)}.png`;
-    const imageUrl = `/${mediaRel}`;
-    const served = await serve(
-      leafPage(
-        "Image",
-        `<p><a href="${imageUrl}"><img src="${imageUrl}" alt="A chart"></a></p>`,
-      ),
-      { files: { [mediaRel]: image } },
-    );
-    await page.clock.install();
-    await openPage(page, served.url);
+test("modal tooltips take Escape before the modal and placed focus opens no tooltip until hover or Tab", async ({
+  page,
+  serve,
+}) => {
+  const image = await page.screenshot({
+    clip: { x: 0, y: 0, width: 400, height: 300 },
+  });
+  const mediaRel = `media/${crypto.createHash("sha256").update(image).digest("hex").slice(0, 16)}.png`;
+  const imageUrl = `/${mediaRel}`;
+  const served = await serve(
+    leafPage(
+      "Image",
+      `<p><a href="${imageUrl}"><img src="${imageUrl}" alt="A chart"></a></p>`,
+    ),
+    { files: { [mediaRel]: image } },
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
 
-    const picture = page.getByRole("link", { name: "A chart" });
-    const viewer = page.getByRole("dialog", { name: "Image viewer" });
-    const close = viewer.getByRole("button", { name: "Close image viewer" });
-    const tip = page.locator(PREVIEW);
+  const picture = page.getByRole("link", { name: "A chart" });
+  const viewer = page.getByRole("dialog", { name: "Image viewer" });
+  const close = viewer.getByRole("button", { name: "Close image viewer" });
+  const tip = page.locator(PREVIEW);
 
-    // Clicking opens the viewer; hovering Close shows its tooltip, which takes the first Escape.
-    await picture.click();
+  // Clicking opens the viewer; hovering Close shows its tooltip, which takes the first Escape.
+  await picture.click();
+  await expect(viewer).toBeVisible();
+  await close.hover();
+  await dwelt(page);
+  await expect(page.locator(NAME)).toHaveText("Close image viewer");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+
+  // Focus placed by pressing Enter on the image opens no tooltip, so one Escape closes the viewer.
+  const openByEnter = async () => {
+    await picture.focus();
+    await page.keyboard.press("Enter");
     await expect(viewer).toBeVisible();
-    await close.hover();
-    await dwelt(page);
-    await expect(page.locator(NAME)).toHaveText("Close image viewer");
-    await page.keyboard.press("Escape");
-    await expect(tip).toHaveCount(0);
-    await expect(viewer).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(viewer).toBeHidden();
-
-    // Focus placed by pressing Enter on the image opens no tooltip, so one Escape closes the viewer.
-    const openByEnter = async () => {
-      await picture.focus();
-      await page.keyboard.press("Enter");
-      await expect(viewer).toBeVisible();
-      await expect(viewer.locator(":focus")).toHaveCount(1);
-      await page.mouse.move(40, 500);
-      await page.mouse.move(60, 520, { steps: 3 });
-      await dwelt(page);
-      await expect(tip).toHaveCount(0);
-    };
-
-    await openByEnter();
-    await page.keyboard.press("Escape");
-    await expect(viewer).toBeHidden();
-
-    // Hovering Close while focused opens the tooltip; Escape hides it; Tab onto Close opens it too.
-    await openByEnter();
-    await close.focus();
+    await expect(viewer.locator(":focus")).toHaveCount(1);
+    await page.mouse.move(40, 500);
+    await page.mouse.move(60, 520, { steps: 3 });
     await dwelt(page);
     await expect(tip).toHaveCount(0);
-    await close.hover();
-    await dwelt(page);
-    await expect(page.locator(NAME)).toHaveText("Close image viewer");
-    await putPreviewAway(page);
-    await expect(viewer).toBeVisible();
-    await page.mouse.move(60, 520);
-    await tabOnto(close);
-    await expect(page.locator(NAME)).toHaveText("Close image viewer");
-  },
-);
+  };
+
+  await openByEnter();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+
+  // Hovering Close while focused opens the tooltip; Escape hides it; Tab onto Close opens it too.
+  await openByEnter();
+  await close.focus();
+  await dwelt(page);
+  await expect(tip).toHaveCount(0);
+  await close.hover();
+  await dwelt(page);
+  await expect(page.locator(NAME)).toHaveText("Close image viewer");
+  await putPreviewAway(page);
+  await expect(viewer).toBeVisible();
+  await page.mouse.move(60, 520);
+  await tabOnto(close);
+  await expect(page.locator(NAME)).toHaveText("Close image viewer");
+});
 
 test("walk landings open no tooltip until Tab steps back onto the row", async ({
   isolatedSession,
@@ -323,76 +321,102 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
   await expect(page.locator(PREVIEW)).toHaveCount(0);
 });
 
-test(
-  "commented words preview their thread beside the line and clear on Escape, scroll, or card open",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
+test("commented words preview their thread beside the line and clear on Escape, scroll, or card open", async ({
+  page,
+  serve,
+}) => {
+  const served = await serveThreadOnPassage(serve, 80);
+  await page.clock.install();
+  await openPage(page, served.url);
+
+  const tip = page.locator(PREVIEW);
+  const line = await markLine(page, MARKED);
+  await rendered(page);
+  const x = line.left + 10;
+  const y = line.top + line.height / 2;
+
+  await page.mouse.move(line.left - 20, line.top - 20);
+  await page.mouse.move(x, y, { steps: 3 });
+  await dwelt(page);
+  await expect(tip.locator(".lf-preview-word")).toHaveText("Why ship with that?");
+  const lines = tip.locator(".lf-preview-detail");
+  await expect(lines).toHaveText([
+    "Claude · 3h ago",
+    "No edits were lost in 8,412 sessions.",
+    "Your turn · 1 unread · 2 messages",
+  ]);
+  await expect(lines.last().locator("[data-lf-turn]")).toHaveAttribute(
+    "data-lf-turn",
+    "user",
+  );
+
+  const box = await tip.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(line.bottom - 1);
+  expect(
+    Math.abs(box!.x + box!.width / 2 - (line.left + line.width / 2)),
+  ).toBeLessThanOrEqual(1);
+
+  // Moving onto the preview keeps it visible (WCAG 1.4.13); Escape puts it away.
+  await page.mouse.move(box!.x + 10, box!.y + box!.height / 2, { steps: 3 });
+  await dwelt(page);
+  await expect(tip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+
+  // Scrolling the words out from under the pointer puts the preview away and leaves it closed.
+  await page.mouse.move(2, 2);
+  await dwelt(page);
+  await page.mouse.move(x, y, { steps: 3 });
+  await dwelt(page);
+  await expect(tip).toBeVisible();
+  await page.mouse.wheel(0, 400);
+  await expect(tip).toHaveCount(0);
+  await dwelt(page);
+  await expect(tip).toHaveCount(0);
+
+  // Scrolling back and clicking the words opens the card and suppresses hover preview while open.
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await rendered(page);
+  await page.mouse.move(2, 2);
+  await dwelt(page);
+  await page.mouse.move(x, y, { steps: 3 });
+  await dwelt(page);
+  await expect(tip).toBeVisible();
+  await page.mouse.click(x, y);
+  await expect(page.locator(CARD)).toBeVisible();
+  await expect(tip).toHaveCount(0);
+  await page.mouse.move(x + 20, y, { steps: 3 });
+  await dwelt(page);
+  await expect(tip).toHaveCount(0);
+});
+
+for (const [typing, key] of [
+  ["a comment", "c"],
+  ["a search", "/"],
+] as const)
+  test(`Escape leaves ${typing} being typed while the pointer rests on commented words`, async ({
+    page,
+    serve,
+  }) => {
     const served = await serveThreadOnPassage(serve, 80);
     await page.clock.install();
     await openPage(page, served.url);
-
     const tip = page.locator(PREVIEW);
+    await page.keyboard.press(key);
+    const field = page.locator("leaf-text:focus, input:focus");
+    await expect(field).toHaveCount(1);
+    await page.keyboard.type("ship");
     const line = await markLine(page, MARKED);
-    await rendered(page);
-    const x = line.left + 10;
-    const y = line.top + line.height / 2;
-
     await page.mouse.move(line.left - 20, line.top - 20);
-    await page.mouse.move(x, y, { steps: 3 });
-    await dwelt(page);
-    await expect(tip.locator(".lf-preview-word")).toHaveText("Why ship with that?");
-    const lines = tip.locator(".lf-preview-detail");
-    await expect(lines).toHaveText([
-      "Claude · 3h ago",
-      "No edits were lost in 8,412 sessions.",
-      "Your turn · 1 unread · 2 messages",
-    ]);
-    await expect(lines.last().locator("[data-lf-turn]")).toHaveAttribute(
-      "data-lf-turn",
-      "user",
-    );
-
-    const box = await tip.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.y).toBeGreaterThanOrEqual(line.bottom - 1);
-    expect(
-      Math.abs(box!.x + box!.width / 2 - (line.left + line.width / 2)),
-    ).toBeLessThanOrEqual(1);
-
-    // Moving onto the preview keeps it visible (WCAG 1.4.13); Escape puts it away.
-    await page.mouse.move(box!.x + 10, box!.y + box!.height / 2, { steps: 3 });
+    await page.mouse.move(line.left + 10, line.top + line.height / 2, { steps: 3 });
     await dwelt(page);
     await expect(tip).toBeVisible();
+    await expect(field).toHaveJSProperty("value", "ship");
+
     await page.keyboard.press("Escape");
-    await expect(tip).toHaveCount(0);
-
-    // Scrolling the words out from under the pointer puts the preview away and leaves it closed.
-    await page.mouse.move(2, 2);
-    await dwelt(page);
-    await page.mouse.move(x, y, { steps: 3 });
-    await dwelt(page);
-    await expect(tip).toBeVisible();
-    await page.mouse.wheel(0, 400);
-    await expect(tip).toHaveCount(0);
-    await dwelt(page);
-    await expect(tip).toHaveCount(0);
-
-    // Scrolling back and clicking the words opens the card and suppresses hover preview while open.
-    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-    await rendered(page);
-    await page.mouse.move(2, 2);
-    await dwelt(page);
-    await page.mouse.move(x, y, { steps: 3 });
-    await dwelt(page);
-    await expect(tip).toBeVisible();
-    await page.mouse.click(x, y);
-    await expect(page.locator(CARD)).toBeVisible();
-    await expect(tip).toHaveCount(0);
-    await page.mouse.move(x + 20, y, { steps: 3 });
-    await dwelt(page);
-    await expect(tip).toHaveCount(0);
-  },
-);
+    await expect(field).toHaveCount(0);
+  });
 
 test("tapping commented words on a phone opens their thread with no hover preview", async ({
   browser,
@@ -416,46 +440,45 @@ test("tapping commented words on a phone opens their thread with no hover previe
   await expect(page.locator(PREVIEW)).toHaveCount(0);
 });
 
-test(
-  "a thread arriving under a stationary pointer previews nothing until the pointer moves",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Passages",
-        `<p id="passage">${PASSAGE}</p>${"<p>More words.</p>".repeat(12)}`,
-      ),
-    );
-    await page.clock.install();
-    await openPage(page, served.url);
-    const preview = page.locator(PREVIEW);
-    const line = await markLine(page, MARKED);
-    await rendered(page);
-    await page.mouse.move(line.left - 20, line.top - 20);
-    await page.mouse.move(line.left + 10, line.top + line.height / 2, {
-      steps: 3,
-    });
-    await dwelt(page);
+test("a thread arriving under a stationary pointer previews nothing until the pointer moves", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Passages",
+      `<p id="passage">${PASSAGE}</p>${"<p>More words.</p>".repeat(12)}`,
+    ),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const preview = page.locator(PREVIEW);
+  const line = await markLine(page, MARKED);
+  await rendered(page);
+  await page.mouse.move(line.left - 20, line.top - 20);
+  await page.mouse.move(line.left + 10, line.top + line.height / 2, {
+    steps: 3,
+  });
+  await dwelt(page);
 
-    await served.postEvent({
-      kind: "comment",
-      revision: 1,
-      text: "Why ship with that?",
-      anchor: { element: "passage", quote: MARKED },
-    });
-    await expect
-      .poll(() => page.evaluate(() => CSS.highlights.get("lf-mark")?.size ?? 0))
-      .toBeGreaterThan(0);
-    await dwelt(page);
-    await expect(preview).toHaveCount(0);
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Why ship with that?",
+    anchor: { element: "passage", quote: MARKED },
+  });
+  await expect
+    .poll(() => page.evaluate(() => CSS.highlights.get("lf-mark")?.size ?? 0))
+    .toBeGreaterThan(0);
+  await dwelt(page);
+  await expect(preview).toHaveCount(0);
 
-    await page.mouse.move(line.left + 30, line.top + line.height / 2, {
-      steps: 3,
-    });
-    await dwelt(page);
-    await expect(preview.locator(".lf-preview-word")).toHaveText("Why ship with that?");
-  },
-);
+  await page.mouse.move(line.left + 30, line.top + line.height / 2, {
+    steps: 3,
+  });
+  await dwelt(page);
+  await expect(preview.locator(".lf-preview-word")).toHaveText("Why ship with that?");
+});
 
 test("overlapping passages list their threads in reading order and click opens the first", async ({
   page,
@@ -1007,11 +1030,7 @@ async function readsHoverWord(
     : null;
 }
 
-test("a link into the page previews where it points", async ({
-  browserName,
-  page,
-  serve,
-}) => {
+test("a link into the page previews where it points", async ({ page, serve }) => {
   const served = await serve(LINKS_PAGE);
   // A question is answered by the user's pick in the log, never by the markup's own.
   await served.postEvent({
@@ -1113,72 +1132,59 @@ test("a link into the page previews where it points", async ({
   await page.keyboard.press("Enter");
   await expect(preview).toBeHidden();
   await page.waitForFunction(() => location.hash === "#stall");
-  if (browserName === "firefox") {
-    // Effect UI places a popup from its scroll listener (#10213), and this scroll may
-    // begin before the preview is gone.
-    await rendered(page);
-    drainBrowserErrors(page, "scroll-linked positioning effect");
-  }
 });
 
-test(
-  "a link's preview shows only what the page draws",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(DRAWN_PAGE);
-    await page.clock.install();
-    await openPage(page, served.url);
-    // Words Leaf writes into a block, as the paint pass writes a comment's count.
-    await page.evaluate(() => {
-      const words = document.createElement("span");
-      words.className = "lf-ui";
-      words.textContent = "COPY CONTROL";
-      document.querySelector('#code span[style="display: none"]')!.after(words);
-    });
+test("a link's preview shows only what the page draws", async ({ page, serve }) => {
+  const served = await serve(DRAWN_PAGE);
+  await page.clock.install();
+  await openPage(page, served.url);
+  // Words Leaf writes into a block, as the paint pass writes a comment's count.
+  await page.evaluate(() => {
+    const words = document.createElement("span");
+    words.className = "lf-ui";
+    words.textContent = "COPY CONTROL";
+    document.querySelector('#code span[style="display: none"]')!.after(words);
+  });
 
-    const preview = page.locator(PREVIEW);
-    const parts = preview.locator(".lf-preview-detail");
-    for (const [link, expectedName, said] of [
-      ["#to-closed", "Method", null],
-      ["#to-held", null, "Intro More"],
-      ["#to-spans", null, "Before After"],
-      ["#to-titled", "Public", "Body words."],
-      ["#to-skipped", null, "Shown words."],
-      ["#to-shown", null, "Plain Shown words."],
-      ["#to-contents", null, "Boxed words."],
-      ["#to-untitled", null, "Visible body."],
-      ["#to-code", null, "one two three four…"],
-      ["#to-broken", null, "first second"],
-      ["#to-skipping", null, "Shown words."],
-      ["#to-folded", "Folded title", "Folded body."],
-      ["#to-far", null, "Far words."],
-      ["#to-joined", null, "const value = 1;"],
-    ] as const) {
-      await page.mouse.move(0, 0);
-      await dwelt(page);
-      await expect(preview).toBeHidden();
-      await page.locator(link).hover();
-      await dwelt(page);
-      await expect(preview).toBeVisible();
-      if (expectedName) {
-        await expect(preview.locator(".lf-preview-word")).toHaveText(expectedName);
-      }
-      if (said) {
-        const text = (await parts.allInnerTexts())
-          .join(" ")
-          .replace(/\s+/g, " ")
-          .trim();
-        expect(text, link).toBe(said);
-      } else {
-        await expect(parts).toHaveCount(0);
-      }
-      const words = new Set((await preview.innerText()).split(/\s+/));
-      for (const secret of ["SECRET", "HIDDEN", "CONTROL"]) {
-        expect(words.has(secret), `${link} leaked ${secret}`).toBe(false);
-      }
+  const preview = page.locator(PREVIEW);
+  const parts = preview.locator(".lf-preview-detail");
+  for (const [link, expectedName, said] of [
+    ["#to-closed", "Method", null],
+    ["#to-held", null, "Intro More"],
+    ["#to-spans", null, "Before After"],
+    ["#to-titled", "Public", "Body words."],
+    ["#to-skipped", null, "Shown words."],
+    ["#to-shown", null, "Plain Shown words."],
+    ["#to-contents", null, "Boxed words."],
+    ["#to-untitled", null, "Visible body."],
+    ["#to-code", null, "one two three four…"],
+    ["#to-broken", null, "first second"],
+    ["#to-skipping", null, "Shown words."],
+    ["#to-folded", "Folded title", "Folded body."],
+    ["#to-far", null, "Far words."],
+    ["#to-joined", null, "const value = 1;"],
+  ] as const) {
+    await page.mouse.move(0, 0);
+    await dwelt(page);
+    await expect(preview).toBeHidden();
+    await page.locator(link).hover();
+    await dwelt(page);
+    await expect(preview).toBeVisible();
+    if (expectedName) {
+      await expect(preview.locator(".lf-preview-word")).toHaveText(expectedName);
     }
-  },
-);
+    if (said) {
+      const text = (await parts.allInnerTexts()).join(" ").replace(/\s+/g, " ").trim();
+      expect(text, link).toBe(said);
+    } else {
+      await expect(parts).toHaveCount(0);
+    }
+    const words = new Set((await preview.innerText()).split(/\s+/));
+    for (const secret of ["SECRET", "HIDDEN", "CONTROL"]) {
+      expect(words.has(secret), `${link} leaked ${secret}`).toBe(false);
+    }
+  }
+});
 
 test("a thread's words where something else takes the pointer preview that", async ({
   page,

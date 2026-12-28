@@ -31,12 +31,11 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { PageNavigation } from "../../host/app-services.js";
+import { PageNavigation } from "../../records/app-services.js";
 import type { Anchor, CapturedAnchor } from "../../readings/anchor-resolution.js";
 import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
-import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
-import { type Context, Effect, Layer } from "/vendor/effect-ui.js";
-import { registered } from "../../lib/effect-helpers.js";
+import { pageCommand } from "../../dom/keyboard/key-scopes.js";
+import { Command, type Context, Effect } from "/vendor/effect-ui.js";
 import type { PageReading } from "../../readings/passages.js";
 
 // Selection and control-context capture use the same durable passage producer.
@@ -113,24 +112,29 @@ async function restoreSelection(
       "That selected passage is unavailable on this version",
     );
 }
-/** Restore selection's row, for as long as the document's root stands. */
-export const restoreSelectionLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const { restoreSelection: restore } = yield* PageNavigation;
-    yield* registered(() =>
-      declarePageCommand(
-        (get) => ({
-          command: "selection.restore",
-          title: "Restore selection",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "v" },
-          does: get(previous.atom) !== null ? "runs" : "unavailable",
-          touch: { words: "Restore selection", group: "navigate" },
-        }),
-        () => void restoreSelection(restore),
-      ),
-    );
+class RestoreSelection extends Command.Service<RestoreSelection>()(
+  "leaf/RestoreSelection",
+  { args: {} },
+) {}
+export const restoreSelectionCommand = RestoreSelection.toLayer(
+  Effect.map(
+    PageNavigation,
+    ({ restoreSelection: restore }) =>
+      () =>
+        Effect.sync(() => void restoreSelection(restore)),
+  ),
+);
+export const RestoreSelectionKeys = pageCommand(
+  "RestoreSelectionKeys",
+  (get) => ({
+    command: "selection.restore",
+    title: "Restore selection",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "v" },
+    does: get(previous.atom) !== null ? "runs" : "unavailable",
+    touch: { words: "Restore selection", group: "navigate" },
   }),
+  () => RestoreSelection.make({}),
 );
 // Where a selection ends, as against where it began: the near end is what `pageSelection`
 // asks about, and the far end is the one a drag can throw. The layer stands after and to

@@ -15,7 +15,8 @@
    `CommandReference` for each opening (document-root.js), and it stands open while it
    is drawn, as the guides' modal for a self-contained task does
    (`05_state/30_popups-and-modals.ts`). As it starts, before the dialog takes focus,
-   its `CaptureReference` Command returns the user to a place they held and, once the
+   its `CaptureReference` Command returns the user to a place they held, in a thread's
+   card drawn again where the panel's opening put it away, and, once the
    draw that return causes has committed, sets on the opening where the user stood
    (`origin`), which a picked command runs from, and whether a passage the user holds
    keeps the selection. The owners there have reported their keys by then, so the
@@ -82,7 +83,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
-import { dismissPopovers } from "../../dom/layer-stack.js";
+import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -91,8 +92,8 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
-import { handBack } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
+import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Caret } from "../../base/held-place.js";
@@ -119,8 +120,8 @@ import {
   KeyPresses,
   KeyPressesMessage,
   KeyScopeRows,
+  pageCommand,
 } from "../../dom/keyboard/key-scopes.js";
-import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
@@ -144,6 +145,7 @@ import {
 } from "../../records/dialog-opening.js";
 import type { WorkingPlace } from "../../base/held-place.js";
 import { ReadingRegions } from "../../readings/reading-regions.js";
+import { AnchorTravel } from "../../records/app-services.js";
 
 // ---------------------------------------------------------------------------
 // The catalog: what works where `?` was pressed
@@ -541,7 +543,6 @@ const RowRef = Html.ref("CommandReference.row", "button");
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
-  placeholder: "Find…",
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening
@@ -551,7 +552,7 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
  *  so the popovers go first and the catalog is read from where that leaves the user. A
  *  user working from the page stands on `body`, which is no place to hand back to:
  *  focusing it resets the browser's sequential focus navigation starting point to the
- *  top of the document, so closing lands them where they read (dom/focus-layers.js,
+ *  top of the document, so closing lands them where they read (readings/let-go.js,
  *  `handBack`). */
 export class CaptureReference extends UiCommand.Service<CaptureReference>()(
   "CommandReference.capture",
@@ -588,13 +589,29 @@ export class ReopenReference extends UiCommand.Service<ReopenReference>()(
 export const commandReferenceLayer = Layer.mergeAll(
   CaptureReference.toLayer(
     Effect.gen(function* () {
+      const { openPageThread } = yield* AnchorTravel;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get: AtomRead = (atom) => registry.get(atom);
       return ({ key }) =>
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key) return;
-          if (current.held) returnPlace(current.held);
+          const { held } = current;
+          if (held) {
+            const at = held.focus?.deref();
+            const { thread } = held;
+            if (thread && !(at && presented(at)))
+              yield* Effect.promise(() =>
+                openPageThread(thread.id, {
+                  part: "thread",
+                  reader: "card",
+                  travel: false,
+                  history: false,
+                  scroll: false,
+                }),
+              );
+            returnPlace(held);
+          }
           dismissPopovers(focused(get));
           const at = focused(get);
           const captured = {
@@ -1238,50 +1255,61 @@ export const CommandReference = Html.component({
 // The doors
 // ---------------------------------------------------------------------------
 
-/** The reference's doors, for as long as a live page's root stands: `?` from wherever a
- *  key reaches, and the page's Keyboard shortcuts row. Opening first ends what a press
- *  must end before the reference opens over it, an armed Go-to sequence or react mode
- *  (`GoToSequence`, `putAwayReactions`), so the catalog lists what works once it has. */
-export const commandReferenceDoors = Layer.effectDiscard(
+// `?` answers through a modal and a scope that claims every key (`everywhere`), and the
+// reference lists it for its key alone.
+const OPEN: KeyRow = {
+  command: "command.reference.open",
+  title: "Keyboard shortcuts",
+  keys: ["?"],
+  does: "runs",
+  everywhere: true,
+  listed: "keys",
+};
+// Opening first ends what a press must end before the reference opens over it, an armed
+// Go-to sequence or react mode, so the catalog lists what works once it has.
+const beforeOpening = Effect.map(GoToSequence, (goTo) => () => {
+  goTo.rest();
+  putAwayReactions(true);
+});
+class OpenReference extends UiCommand.Service<OpenReference>()(
+  "CommandReference.open",
+  {
+    args: {},
+  },
+) {}
+export const openReferenceCommand = OpenReference.toLayer(
+  Effect.map(
+    beforeOpening,
+    (ready) => () =>
+      Effect.sync(() => {
+        ready();
+        openCommandReference();
+      }),
+  ),
+);
+/** The reference's door by key, `?` from wherever a key reaches. */
+export const ReferenceKeys = pageCommand(
+  "ReferenceKeys",
+  () => OPEN,
+  () => OpenReference.make({}),
+);
+/** The page's Keyboard shortcuts row, for as long as a live page's root stands. Its press
+ *  stands where the user pressed it, such as the icon, and is handed the location they had
+ *  before stepping in. The reference opens from that place, so its commands act there, as
+ *  `?` pressed there would; closing it unrun returns to the control that opened it. */
+export const commandReferenceRow = Layer.effectDiscard(
   Effect.gen(function* () {
-    const goTo = yield* GoToSequence;
-    const beforeOpening = () => {
-      goTo.rest();
-      putAwayReactions(true);
-    };
-    // `?` answers through a modal and a scope that claims every key (`everywhere`), and
-    // the reference lists it for its key alone.
-    const open: KeyRow = {
-      command: "command.reference.open",
-      title: "Keyboard shortcuts",
-      keys: ["?"],
-      does: "runs",
-      everywhere: true,
-      listed: "keys",
-    };
-    yield* registered(() =>
-      declarePageCommand(
-        () => open,
-        () => {
-          beforeOpening();
-          openCommandReference();
-        },
-      ),
-    );
-    // The row's press stands where the user pressed it, such as the icon,
-    // and is handed the location they had before stepping in. The reference opens from
-    // that place, so its commands act there, as `?` pressed there would; closing it
-    // unrun returns to the control that opened it.
+    const ready = yield* beforeOpening;
     yield* registered(() =>
       registerPageControl({
         key: "keyboard",
         rank: PAGE_CONTROL_RANK.keyboard,
         label: "Keyboard shortcuts",
-        keysOf: open.command,
+        keysOf: OPEN.command,
         group: "page",
         press: (held) => {
           const door = focused(readAtom);
-          beforeOpening();
+          ready();
           openCommandReference({ held, returnTo: door });
         },
       }),

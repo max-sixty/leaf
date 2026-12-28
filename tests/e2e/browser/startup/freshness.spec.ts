@@ -22,13 +22,12 @@ import {
   drainBrowserErrors,
   httpErrorConsole,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   expectPreviewWords,
   pagePath,
   readFirstNews,
   setVisibility,
-  takeWaitLease,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -295,7 +294,7 @@ test("a presence read crossing freshness returns to the current lease", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const releaseInitial = await takeWaitLease(served.pageDir);
+  const releaseInitial = await served.takeWaitLease();
   try {
     await page.addInitScript(COUNT_ASKS);
     await openPage(page, served.baseUrl);
@@ -306,7 +305,7 @@ test("a presence read crossing freshness returns to the current lease", async ({
     await page.route("**/api/state*", async (route) => {
       if (pagePath(route.request().url()) !== "/api/state" || crossed.length)
         return route.continue();
-      const releaseTemp = await takeWaitLease(served.pageDir);
+      const releaseTemp = await served.takeWaitLease();
       let response;
       try {
         const whole = await fetchWholeState<{ listening?: boolean; reading: string }>(
@@ -442,6 +441,41 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
   await consumeBrowserErrors(recoveryPage, httpErrorConsole(503));
 });
 
+test("a page whose state read failed asks again on its own tick, once a round", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await page.addInitScript(COUNT_ASKS);
+  await openPage(page, served.url);
+  await openThreads(page);
+  const unreachable = await page.route("**/api/state*", refuse);
+  const failed = page.waitForEvent("requestfailed", (req) =>
+    req.url().includes("/api/state"),
+  );
+  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Missed." });
+  await failed;
+  await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
+  const reading = () =>
+    page.evaluate(() => ({
+      asked: (window as FreshnessWindow).__lfAsked!.state,
+      at: performance.now(),
+    }));
+  const before = await reading();
+  for (let round = 0; round < 2; round += 1) await ranItsClock(page);
+  const after = await reading();
+  expect(after.asked - before.asked).toBeLessThanOrEqual(
+    Math.floor((after.at - before.at) / TICK_MS) + 1,
+  );
+  await unreachable.dispose();
+  await told(page);
+  await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
+  const notice = page.locator(".lf-fp-joined .lf-thread-news");
+  await expectPreviewWords(notice, "1 new thread");
+  await notice.click();
+  await expect(page.locator(".lf-fp-thread", { hasText: "Missed." })).toHaveCount(1);
+});
+
 test("a page asks its source before reloading, and retries a failed startup module once", async ({
   browser,
   page,
@@ -517,8 +551,8 @@ test("a page asks its source before reloading, and retries a failed startup modu
 
   // 2. A failed startup module or stylesheet asks its server once more, then stops asking if still broken.
   for (const { lost, fails } of [
-    { lost: "runtime/base/rendering.js", fails: "once" as const },
-    { lost: "runtime/base/rendering.js", fails: "every time" as const },
+    { lost: "vendor/effect-ui.js", fails: "once" as const },
+    { lost: "vendor/effect-ui.js", fails: "every time" as const },
     { lost: "theme.css", fails: "once" as const },
   ]) {
     const retryPage = await browser.newPage(
@@ -616,9 +650,7 @@ test("a failing clock selector on calibration does not abort state application",
             example: '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe>',
           },
         }),
-        "page/widgets/lf-failing-clock-probe.js": widgetFixture(
-          "failing-clock-probe.js",
-        ),
+        "page/widgets/lf-failing-clock-probe.js": widgetFixture("failing-clock-probe"),
       },
     },
   );

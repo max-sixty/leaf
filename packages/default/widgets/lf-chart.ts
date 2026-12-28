@@ -60,14 +60,7 @@ import {
   pointWords,
   TEXT,
 } from "./chart-drawing.js";
-import {
-  cross,
-  datumOf,
-  datumWords,
-  sayPoint,
-  shapeOf,
-  unwritten,
-} from "./chart-points.js";
+import { cross, sayPoint, shapeOf, unwritten } from "./chart-points.js";
 import type { Margins } from "./chart-drawing.js";
 import type { Point, PlotBundle, Reading } from "./chart-points.js";
 
@@ -391,8 +384,8 @@ const ChartSurface = Mount.makeStream(
             find: (id) => {
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
-              const point = at && POINT + datumOf(at) === id ? at : plot?.datum(id);
-              return point && plot?.partAt(point);
+              const point = plot?.datum(id);
+              return point && plot?.partAt(point, id);
             },
             at: (target) => {
               if (!drawing) return null;
@@ -414,15 +407,13 @@ const ChartSurface = Mount.makeStream(
               if (point) select(point, "placed");
             },
             label: (id) =>
-              id.startsWith(POINT)
-                ? datumWords(id.slice(POINT.length))
-                : id.startsWith(AXIS)
-                  ? axisName(id.slice(AXIS.length))
-                  : id.startsWith(LEGEND)
-                    ? `legend, ${unwritten(id.slice(LEGEND.length))}`
-                    : id.startsWith(TEXT)
-                      ? unwritten(id.slice(TEXT.length))
-                      : null,
+              id.startsWith(AXIS)
+                ? axisName(id.slice(AXIS.length))
+                : id.startsWith(LEGEND)
+                  ? `legend, ${unwritten(id.slice(LEGEND.length))}`
+                  : id.startsWith(TEXT)
+                    ? unwritten(id.slice(TEXT.length))
+                    : null,
           },
         });
         yield* Effect.addFinalizer(() =>
@@ -523,7 +514,7 @@ const ChartSurface = Mount.makeStream(
               next = drawn(wider);
             }
             const again = (point: Point | null) =>
-              point && next.datum(POINT + datumOf(point));
+              point && next.datum(before!.idOf(point));
             at = again(at);
             place = again(place);
             away = again(away);
@@ -640,7 +631,10 @@ export const Chart = Html.component({
       root
         .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.
-        .attr("tabindex", info?.lengths.length ? "0" : undefined)
+        .attr(
+          "tabindex",
+          root.elementAttrs.tabindex ?? (info?.lengths.length ? "0" : undefined),
+        )
         .children(
           withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
             hold,

@@ -1,4 +1,4 @@
-"""Leaf's developer tooling: what the suite and the eval harnesses share, and the
+"""Leaf's developer tooling: what its commands and the eval harnesses share, and the
 `leaf-dev` commands (`cli.py`).
 
 Nothing here ships to a harness's environment: the package is a workspace member only
@@ -36,25 +36,11 @@ def _typescript(*args: str) -> str:
     return result.stdout
 
 
-def compile_typescript(root: Path = ROOT) -> None:
-    """Compile changed TypeScript modules in `root` to their sibling `.js` files."""
-    if (root / "build" / "typescript.mjs").is_file():
-        _typescript(str(root))
-
-
 def ensure_typescript(root: Path = ROOT) -> None:
     """Compile any missing or out-of-date TypeScript outputs in `root` and remove
     orphans, refusing if a differing `.js` was hand-edited or lacks the compiled
     banner."""
     _typescript("--ensure", str(root))
-
-
-def typescript_modules(root: Path = ROOT) -> list[Path]:
-    """Every TypeScript source module `build/typescript.mjs` compiles in `root`."""
-    if not (root / "build" / "typescript.mjs").is_file():
-        return []
-    listing = _typescript("--list", str(root))
-    return [(root / line).resolve() for line in listing.splitlines() if line]
 
 
 def state_home() -> Path:

@@ -16,16 +16,22 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   compose,
+  draftControl,
   expectPanelSays,
   oneFrame,
   openPage,
+  panelTab,
+  panelView,
   rendered,
   resized,
   scrollSettled,
+  sending,
   told,
   waitForRevision,
   waitUntilReady,
@@ -60,11 +66,8 @@ function revise(
   return reviseSource(served, revised(fs.readFileSync(indexPath, "utf8"), ...edits));
 }
 
-const insBlocks = (page: Page) => page.locator("main [data-lf-ins-block]");
 const changeEntry = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] [data-lf-kinds~="change"]`);
-const markedIds = (page: Page) =>
-  insBlocks(page).evaluateAll((els) => els.map((b) => b.id));
 const pressKeys = async (page: Page, ...keys: readonly string[]) => {
   for (const key of keys) await page.keyboard.press(key);
 };
@@ -161,7 +164,10 @@ test(
     await test.step("brings distant change into view alone and during PageDown", async () => {
       const page = await openPage(await browser.newPage(), served.baseUrl);
       await compareWith(page, 1);
-      await expect(insBlocks(page)).toHaveCount(1);
+      await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+        "aria-label",
+        "1 change since v1",
+      );
       const delta = page.locator("#d");
       await expect(delta).not.toBeInViewport();
       await page.keyboard.press("h");
@@ -186,7 +192,10 @@ test(
       const page = await openPage(await browser.newPage(), served.baseUrl);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await compareWith(page, 1);
-      await expect(insBlocks(page)).toHaveCount(1);
+      await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+        "aria-label",
+        "1 change since v1",
+      );
       const delta = page.locator("#d");
       await page.keyboard.press("h");
       await expect(delta).toBeFocused();
@@ -235,8 +244,8 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   await waitForRevision(page, 3);
   await compareWith(page, 1);
 
-  await expect(insBlocks(page)).toHaveCount(2);
-  expect(await markedIds(page)).toEqual(["b", "d"]);
+  await expect(changeBars(page)).toHaveCount(2);
+  expect(await barredIds(page)).toEqual(["b", "d"]);
   const bars = page.locator(".lf-change-bar");
   await expect(bars).toHaveCount(2);
   expect(
@@ -298,7 +307,7 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   ).toEqual({ shared: true, clear: true, covers: true });
 
   await page.keyboard.press("Escape");
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
 });
 
 test("versions controls changes navigation, Escape unwind, and latest target", async ({
@@ -350,7 +359,7 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
   await expect(items.nth(1)).toBeFocused();
 
   await page.keyboard.press("v");
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
   await expect(page.locator(".lf-fp-row .lf-fp-exit")).toHaveAccessibleName(
     "Hide changes",
@@ -362,19 +371,19 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
   await expect(hideV2).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(page.locator('.lf-fp-view[data-lf-route="menu"]')).toBeVisible();
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-fp-view")).toHaveCount(0);
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
   await expect(page.locator(".lf-fp-mode")).toHaveText("");
 
   await pressKeys(page, "g", "Shift+V", "v");
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await pressKeys(page, "g", "Shift+V");
   await items.first().click();
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
   expect(page.url()).toBe(live);
 
   await pressKeys(page, "g", "Shift+V");
@@ -392,7 +401,12 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
 test("c comments on words selected while the page was busy", async ({
   page,
   serve,
+  browserName,
 }) => {
+  test.skip(
+    browserName === "firefox",
+    "Playwright's Firefox fires a busy page's selectionchange before a key pressed meanwhile",
+  );
   const served = await serve(PAGE);
   await openPage(page, served.baseUrl);
   await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
@@ -401,19 +415,26 @@ test("c comments on words selected while the page was busy", async ({
   await pressKeys(page, "g", "Shift+V", "v");
   await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
 
-  // A busy page gets the key before the selection's `selectionchange`, as one task does
-  // here.
-  await page.locator("#a").evaluate((el) => {
-    getSelection()!.selectAllChildren(el);
-    document.body.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "c",
-        code: "KeyC",
-        bubbles: true,
-        cancelable: true,
+  // A busy page gets a key pressed meanwhile before the selection's `selectionchange`.
+  const begun = page.waitForEvent("console", (said) => said.text() === "busy");
+  const busy = page.evaluate(
+    () =>
+      new Promise((heard) => {
+        const order: string[] = [];
+        addEventListener("keydown", () => order.push("key"), { capture: true });
+        document.addEventListener("selectionchange", () => {
+          order.push("selection");
+          heard(order);
+        });
+        getSelection()!.selectAllChildren(document.querySelector("#a")!);
+        console.log("busy");
+        const until = performance.now() + 500;
+        while (performance.now() < until);
       }),
-    );
-  });
+  );
+  await begun;
+  await page.keyboard.press("c");
+  expect((await busy) as string[]).toEqual(["key", "selection"]);
   await expect(page.locator(".lf-anchored-comment-box-draft blockquote")).toContainText(
     "Alpha stays as it was.",
   );
@@ -431,7 +452,7 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await revise(served, ["<title>Since</title>", "<title>Plan</title>"]);
   await waitForRevision(page, 4);
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(2);
+  await expect(changeBars(page)).toHaveCount(2);
   await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 
   const press = page.locator(".lf-fp-field .lf-compose-press");
@@ -477,15 +498,15 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await expect(page.locator(".lf-fp-mode")).toHaveText("Draw");
   await expect(press.locator(".lf-compose-press-word")).toHaveText("Close");
   await expect(press.locator("kbd")).toHaveText("esc");
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-fp-mode")).toHaveText("");
 
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(2);
+  await expect(changeBars(page)).toHaveCount(2);
   await pressKeys(page, "g", "Shift+T");
   await expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).toBeVisible();
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
 });
 
 for (const count of [8, 20])
@@ -509,7 +530,7 @@ for (const count of [8, 20])
     );
     await waitForRevision(page, 2);
     await compareWith(page, 1);
-    await expect(insBlocks(page)).toHaveCount(count);
+    await expect(changeBars(page)).toHaveCount(count);
     await page.keyboard.press("Shift+h");
     await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
       "aria-label",
@@ -602,8 +623,8 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await attention(page, true);
     await expect(page.locator(".lf-live")).toHaveText("1 change since v2");
     await pressKeys(page, "g", "Shift+V", "v");
-    await expect(insBlocks(page)).toHaveCount(1);
-    expect(await markedIds(page)).toEqual(["d"]);
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["d"]);
   });
 
   await test.step("on the folded icon, a press on the words marks the changes", async () => {
@@ -620,8 +641,8 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await waitForRevision(page, 2);
     await attention(page, true);
     await page.getByRole("button", { name: "1 change since v1" }).click();
-    await expect(insBlocks(page)).toHaveCount(1);
-    expect(await markedIds(page)).toEqual(["b"]);
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["b"]);
     await page.context().clearCookies({ name: "lf-chrome-rest" });
   });
 
@@ -664,185 +685,330 @@ test("returning after working elsewhere counts unseen changes once, even during 
   });
 });
 
-test(
-  "returning to drafts says the last one's first words once, and a press on them opens it",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+/** Leave the page at its first revision, and revise it past a second version. */
+async function leaveWhileRevised(page: Page, served: Served) {
+  await attention(page, false);
+  await waitForSeen(served, [1]);
+  await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
+  await revise(served, DELTA);
+  await waitForRevision(page, 3);
+}
+
+test("g V v marks changes since the latest version, and takes any comparison off", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
+  await revise(served, DELTA);
+  await waitForRevision(page, 3);
+  const live = page.locator(".lf-live");
+  const field = panelField(page);
+  await expect(field).toHaveAttribute("data-lf-says", "status");
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(changeBar(page, "d")).toHaveCount(1);
+  expect(await barredIds(page)).toEqual(["d"]);
+  await rendered(page);
+  await expect(field).toHaveAttribute("placeholder", /^1 change since v2 · /);
+  await expect(field).toHaveAttribute("data-lf-says", "status");
+  await expect(live).toHaveText("1 change since v2");
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(changeBars(page)).toHaveCount(0);
+  await expect(live).toHaveText("Changes hidden");
+  await compareWith(page, 1);
+  await expect(changeBars(page)).toHaveCount(2);
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(changeBars(page)).toHaveCount(0);
+});
+
+test("coming back offers the changes since the version last seen, which g V v marks", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await leaveWhileRevised(page, served);
+  await attention(page, true);
+  await expect(page.locator(".lf-live")).toHaveText("2 changes since v1");
+  await expectPanelSays(page, "2 changes since v1 · Show changes g V v");
+  await expect(changeBars(page)).toHaveCount(0);
+  await pressKeys(page, "g", "Shift+V");
+  await expect(page.locator(".lf-fp-version > .lf-fp-item:focus")).toHaveAccessibleName(
+    /^v1 \(last seen\)/,
+  );
+  // In Versions `v` compares whichever version the user is on, so the news offers no
+  // press there.
+  await expectPanelSays(page, "2 changes since v1");
+  await expectPanelSays(page, "Show changes", false);
+  await page.keyboard.press("v");
+  await expect(changeBars(page)).toHaveCount(2);
+  expect(await barredIds(page)).toEqual(["b", "d"]);
+  await rendered(page);
+  await expect(panelField(page)).not.toHaveAttribute("placeholder", /Show changes/);
+});
+
+test("the news's press leaves with its words under a resting pointer", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await leaveWhileRevised(page, served);
+  const field = (await panelField(page).boundingBox())!;
+  await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2);
+  const show = page.locator(".lf-fp-field .lf-compose-press", {
+    hasText: "Show changes",
+  });
+  await attention(page, true);
+  await expectPanelSays(page, "2 changes since v1");
+  await expect(show).toHaveCount(1);
+  await expectPanelSays(page, "2 changes since v1", false);
+  await expect(show).toHaveCount(0);
+});
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("on a touchscreen the news offers no press, and Versions compares", async ({
+    page,
+    serve,
+  }) => {
     const served = await serve(PAGE);
     await openPage(page, served.baseUrl);
-    const live = page.locator(".lf-live");
-    const box = page.locator(".lf-anchored-comment-box .lf-response-control");
-    const peek = page.locator(".lf-fp-peek");
-    const putAway = async () => {
-      await page.keyboard.press("Escape");
-      await expect(box).toHaveCount(0);
-    };
-    const comeBack = async () => {
-      await page.reload();
-      await waitUntilReady(page);
-    };
-    const draft = async (passage: string, words: string) => {
-      await compose(page, passage);
-      await writeField(box, words);
-      await putAway();
-    };
+    await leaveWhileRevised(page, served);
+    await attention(page, true);
+    await expectPanelSays(page, "2 changes since v1");
+    await expect(page.locator(".lf-fp-field .lf-compose-press")).toHaveCount(0);
+    await page.locator(".lf-fp-icon").tap();
+    await (await panelTab(page, "Menu")).tap();
+    await page.locator('.lf-fp-item[data-lf-row="versions"]').tap();
+    await page.getByRole("button", { name: "Compare with v1 (last seen)" }).tap();
+    await expect(changeBars(page)).toHaveCount(2);
+  });
+});
 
-    await test.step("a reload that brings the open box back says nothing over it", async () => {
-      await compose(page, "#b");
-      await writeField(box, "Which way does Beta read");
+test("a page with no version counts changes from the user's last visit", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  fs.writeFileSync(path.join(served.pageDir, "events.jsonl"), "");
+  expect(await revise(served)).toBe(1);
+  await openPage(page, served.baseUrl);
+  const live = page.locator(".lf-live");
+  await attention(page, false);
+  await waitForSeen(served, [1]);
+  await revise(served, BETA);
+  await waitForRevision(page, 2);
+  await attention(page, true);
+  await expect(live).toHaveText("1 change since your last visit");
+
+  await attention(page, false);
+  await waitForSeen(served, [1, 2]);
+  await page.reload();
+  await waitUntilReady(page);
+  await pressKeys(page, "g", "Shift+V");
+  await page.getByRole("button", { name: "Compare with An earlier visit" }).click();
+  await expect(changeBars(page)).toHaveCount(1);
+  expect(await barredIds(page)).toEqual(["b"]);
+
+  // The comparison follows the visits.
+  await attention(page, false);
+  await revise(served, DELTA);
+  await waitForRevision(page, 3);
+  await attention(page, true);
+  await expect(changeBars(page)).toHaveCount(1);
+  await expect(changeBar(page, "d")).toHaveCount(1);
+  await pressKeys(page, "g", "Shift+V");
+  const hide = page.getByRole("button", { name: "Hide changes since" });
+  await expect(hide).toHaveAccessibleName("Hide changes since Your last visit");
+  await attention(page, false);
+  await waitForSeen(served, [1, 2, 3]);
+  await attention(page, true);
+  await expect(hide).toHaveAccessibleName("Hide changes since An earlier visit");
+  await hide.click();
+  await expect(changeBars(page)).toHaveCount(0);
+});
+
+test("returning to drafts says the last one's first words once, and a press on them opens it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  const live = page.locator(".lf-live");
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  const peek = page.locator(".lf-fp-peek");
+  const putAway = async () => {
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+  };
+  const comeBack = async () => {
+    await page.reload();
+    await waitUntilReady(page);
+  };
+  const draft = async (passage: string, words: string) => {
+    await compose(page, passage);
+    await writeField(box, words);
+    await putAway();
+  };
+
+  await test.step("a reload that brings the open box back says nothing over it", async () => {
+    await compose(page, "#b");
+    await writeField(box, "Which way does Beta read");
+    await comeBack();
+    await expect(box).toBeFocused();
+    await told(page);
+    await expect(live).not.toContainText("Draft");
+  });
+
+  await test.step("on the comment field", async () => {
+    await putAway();
+    await comeBack();
+    await expectPanelSays(page, "Draft “Which way does Beta read”");
+    await expect(box).toHaveCount(0);
+    await panelField(page).click();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", "Which way does Beta read");
+  });
+
+  await test.step("in Draw mode, which the press ends", async () => {
+    await page.keyboard.insertText(" now");
+    await putAway();
+    await comeBack();
+    await expectPanelSays(page, "Draft “Which way does Beta read now”");
+    const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
+    await page.keyboard.press("w");
+    await expect(mode).toBeVisible();
+    await panelField(page).click();
+    await expect(box).toBeFocused();
+    await expect(mode).toHaveCount(0);
+  });
+
+  await test.step("a second opening is silent", async () => {
+    await putAway();
+    await comeBack();
+    await told(page);
+    await expectPanelSays(page, "Draft", false);
+    await expect(live).not.toContainText("Draft");
+  });
+
+  await test.step("on the folded icon, with several and the last one's passage gone", async () => {
+    await draft("#a", "Alpha can stay");
+    await draft("#d", "Delta should say why");
+    await revise(served, ['<p id="d">Delta reads one way.</p>', ""]);
+    await waitForRevision(page, 2);
+    await page.evaluate(() => {
+      document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
+    });
+    await comeBack();
+    await expect(peek).toHaveText("2 drafts, last “Delta should say why”");
+    await peek.click();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", "Delta should say why");
+  });
+});
+
+test("a left draft's note is heard as it shows, keyed by its place, and pressed by a key", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  const live = page.locator(".lf-live");
+  const comeBack = async () => {
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await page.reload();
+    await waitUntilReady(page);
+  };
+  const draw = async (passage: string) => {
+    const at = (await page.locator(passage).boundingBox())!;
+    await page.keyboard.press("w");
+    await page.mouse.move(at.x + 20, at.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 90, at.y + 12, { steps: 4 });
+    await page.mouse.up();
+    await expect(box).toBeFocused();
+  };
+
+  await test.step("heard after the changes, as it takes their place", async () => {
+    await compose(page, "#b");
+    await writeField(box, "Say why");
+    await attention(page, false);
+    await waitForSeen(served, [1]);
+    await revise(served, DELTA);
+    await waitForRevision(page, 2);
+    await comeBack();
+    await expectPanelSays(page, "1 change since v1");
+    await expect(live).toHaveText("1 change since v1");
+    await expectPanelSays(page, "Draft “Say why”");
+    await expect(live).toHaveText("Draft “Say why”");
+  });
+
+  await test.step("the same words in another place are another draft", async () => {
+    await compose(page, "#a");
+    await writeField(box, "Say why");
+    await comeBack();
+    await expectPanelSays(page, "Draft “Say why”");
+  });
+
+  await test.step("each drawing without words is said as one", async () => {
+    for (const passage of ["#c", "#d"]) {
+      await draw(passage);
       await comeBack();
-      await expect(box).toBeFocused();
-      await told(page);
-      await expect(live).not.toContainText("Draft");
-    });
+      await expectPanelSays(page, "A drawing");
+      await expect(live).toHaveText("A drawing");
+    }
+  });
 
-    await test.step("on the comment field", async () => {
-      await putAway();
-      await comeBack();
-      await expectPanelSays(page, "Draft “Which way does Beta read”");
-      await expect(box).toHaveCount(0);
-      await panelField(page).click();
-      await expect(box).toBeFocused();
-      await expect(box).toHaveJSProperty("value", "Which way does Beta read");
-    });
+  await test.step("in a second browser, which g i opens it from", async () => {
+    const other = await browser.newContext();
+    const second = await other.newPage();
+    await openPage(second, served.baseUrl);
+    await expectPanelSays(second, "4 drafts, last a drawing");
+    await pressKeys(second, "g", "i");
+    await expect(
+      second.locator(".lf-anchored-comment-box .lf-response-control"),
+    ).toBeFocused();
+    await other.close();
+  });
 
-    await test.step("in Draw mode, which the press ends", async () => {
-      await page.keyboard.insertText(" now");
-      await putAway();
-      await comeBack();
-      await expectPanelSays(page, "Draft “Which way does Beta read now”");
-      const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
-      await page.keyboard.press("w");
-      await expect(mode).toBeVisible();
-      await panelField(page).click();
-      await expect(box).toBeFocused();
-      await expect(mode).toHaveCount(0);
+  await test.step("on the folded icon, as a button within a finger's reach", async () => {
+    await compose(page, "#a");
+    await writeField(box, "Say why not");
+    await page.evaluate(() => {
+      document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
     });
-
-    await test.step("a second opening is silent", async () => {
-      await putAway();
-      await comeBack();
-      await told(page);
-      await expectPanelSays(page, "Draft", false);
-      await expect(live).not.toContainText("Draft");
+    await comeBack();
+    const note = page.getByRole("button", { name: "Draft “Say why not”" });
+    await expect(note).toBeVisible();
+    const reach = await note.evaluate((button) => {
+      (button as HTMLElement).style.setProperty("--lf-aim-floor", "44px");
+      const { left, top, height } = button.getBoundingClientRect();
+      const middle = top + height / 2;
+      return [-21, 21].map((off) =>
+        button.contains(document.elementFromPoint(left + 20, middle + off)),
+      );
     });
+    expect(reach).toEqual([true, true]);
+    await note.press("Enter");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", "Say why not");
+  });
 
-    await test.step("on the folded icon, with several and the last one's passage gone", async () => {
-      await draft("#a", "Alpha can stay");
-      await draft("#d", "Delta should say why");
-      await revise(served, ['<p id="d">Delta reads one way.</p>', ""]);
-      await waitForRevision(page, 2);
-      await page.evaluate(() => {
-        document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
-      });
-      await comeBack();
-      await expect(peek).toHaveText("2 drafts, last “Delta should say why”");
-      await peek.click();
-      await expect(box).toBeFocused();
-      await expect(box).toHaveJSProperty("value", "Delta should say why");
-    });
-  },
-);
-
-test(
-  "a left draft's note is heard as it shows, keyed by its place, and pressed by a key",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browser, page, serve }) => {
-    const served = await serve(PAGE);
-    await openPage(page, served.baseUrl);
-    const box = page.locator(".lf-anchored-comment-box .lf-response-control");
-    const live = page.locator(".lf-live");
-    const comeBack = async () => {
-      await page.keyboard.press("Escape");
-      await expect(box).toHaveCount(0);
-      await page.reload();
-      await waitUntilReady(page);
-    };
-    const draw = async (passage: string) => {
-      const at = (await page.locator(passage).boundingBox())!;
-      await page.keyboard.press("w");
-      await page.mouse.move(at.x + 20, at.y + 4);
-      await page.mouse.down();
-      await page.mouse.move(at.x + 90, at.y + 12, { steps: 4 });
-      await page.mouse.up();
-      await expect(box).toBeFocused();
-    };
-
-    await test.step("heard after the changes, as it takes their place", async () => {
-      await compose(page, "#b");
-      await writeField(box, "Say why");
-      await attention(page, false);
-      await waitForSeen(served, [1]);
-      await revise(served, DELTA);
-      await waitForRevision(page, 2);
-      await comeBack();
-      await expectPanelSays(page, "1 change since v1");
-      await expect(live).toHaveText("1 change since v1");
-      await expectPanelSays(page, "Draft “Say why”");
-      await expect(live).toHaveText("Draft “Say why”");
-    });
-
-    await test.step("the same words in another place are another draft", async () => {
-      await compose(page, "#a");
-      await writeField(box, "Say why");
-      await comeBack();
-      await expectPanelSays(page, "Draft “Say why”");
-    });
-
-    await test.step("each drawing without words is said as one", async () => {
-      for (const passage of ["#c", "#d"]) {
-        await draw(passage);
-        await comeBack();
-        await expectPanelSays(page, "A drawing");
-        await expect(live).toHaveText("A drawing");
-      }
-    });
-
-    await test.step("in a second browser, which g i opens it from", async () => {
-      const other = await browser.newContext();
-      const second = await other.newPage();
-      await openPage(second, served.baseUrl);
-      await expectPanelSays(second, "4 drafts, last a drawing");
-      await pressKeys(second, "g", "i");
-      await expect(
-        second.locator(".lf-anchored-comment-box .lf-response-control"),
-      ).toBeFocused();
-      await other.close();
-    });
-
-    await test.step("on the folded icon, as a button within a finger's reach", async () => {
-      await compose(page, "#a");
-      await writeField(box, "Say why not");
-      await page.evaluate(() => {
-        document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
-      });
-      await comeBack();
-      const note = page.getByRole("button", { name: "Draft “Say why not”" });
-      await expect(note).toBeVisible();
-      const reach = await note.evaluate((button) => {
-        (button as HTMLElement).style.setProperty("--lf-aim-floor", "44px");
-        const { left, top, height } = button.getBoundingClientRect();
-        const middle = top + height / 2;
-        return [-21, 21].map((off) =>
-          button.contains(document.elementFromPoint(left + 20, middle + off)),
-        );
-      });
-      expect(reach).toEqual([true, true]);
-      await note.press("Enter");
-      await expect(box).toBeFocused();
-      await expect(box).toHaveJSProperty("value", "Say why not");
-    });
-
-    await test.step("which hands its focus to the icon as it leaves", async () => {
-      await writeField(box, "Say who");
-      await comeBack();
-      const note = page.getByRole("button", { name: "Draft “Say who”" });
-      await note.focus();
-      await expect(note).toHaveCount(0);
-      await expect(page.locator(".lf-fp-icon")).toBeFocused();
-    });
-  },
-);
+  await test.step("which hands its focus to the icon as it leaves", async () => {
+    await writeField(box, "Say who");
+    await comeBack();
+    const note = page.getByRole("button", { name: "Draft “Say who”" });
+    await note.focus();
+    await expect(note).toHaveCount(0);
+    await expect(page.locator(".lf-fp-icon")).toBeFocused();
+  });
+});
 
 test("section rewritten whole is grouped as one change separated by untouched blocks", async ({
   page,
@@ -860,8 +1026,7 @@ test("section rewritten whole is grouped as one change separated by untouched bl
   await revise(served, [section, rewritten], DELTA);
   await openPage(page, served.baseUrl);
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(8);
-  await expect(page.locator("#owners [data-lf-ins-block]")).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(8);
   await expect(page.locator('.lf-margin-marker[data-lf-kinds~="change"]')).toHaveCount(
     2,
   );
@@ -892,7 +1057,10 @@ test("disclosures and tabs bound changes, mark closed summaries, and open on h w
       await revise(served, ["Gamma reads one way.", "Gamma reads another way."], DELTA);
       await openPage(page, served.baseUrl);
       await compareWith(page, 1);
-      await expect(insBlocks(page)).toHaveCount(2);
+      await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+        "aria-label",
+        "2 changes since v1",
+      );
       await expect(changeEntry(page, "d")).toBeVisible();
     });
   }
@@ -972,7 +1140,7 @@ test("paragraph removed stands as a change at its gap with ring, outline, and ca
   );
   await openPage(page, served.baseUrl);
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await expect(
     page.locator('.lf-change-bar[data-lf-gap="before"][data-lf-for="d"]'),
   ).toHaveCount(1);
@@ -1038,6 +1206,328 @@ test("paragraph removed stands as a change at its gap with ring, outline, and ca
   await expect(card).toHaveCount(0);
 });
 
+test("removals stand in the part of the page they left, each at its own gap", async ({
+  page,
+  serve,
+}) => {
+  const long = (words: string, times: number) => Array(times).fill(words).join(" ");
+  const served = await serve(
+    leafPage(
+      "Since",
+      `<h1 id="t">Plan</h1>
+<p id="a">Alpha stays.</p>
+<p id="b">Beta goes.</p>
+<details id="more"><summary id="s">More</summary>
+<p id="first">The first goes.</p><p id="k">Kappa stays.</p><p id="last">The last goes.</p>
+</details>
+<p id="d">Delta reads one way.</p>
+<lf-tabs id="views"><lf-tab id="notes" label="Notes"><p id="note">The only note goes.</p>
+</lf-tab><lf-tab id="others" label="Others"><p id="other">Another stays.</p></lf-tab></lf-tabs>
+<div id="pane" class="lf-scroll" style="max-height: 8rem; overflow-y: auto">
+<p id="lead">The lead goes.</p><p id="tall">${long("Mu runs on in its pane.", 60)}</p></div>
+<p id="long">${long("Lambda runs long.", 400)}</p>
+<p id="end">The end goes.</p>
+`,
+    ),
+  );
+  await revise(
+    served,
+    ['<p id="b">Beta goes.</p>\n', ""],
+    ['<p id="first">The first goes.</p>', ""],
+    ['<p id="last">The last goes.</p>', ""],
+    ["Delta reads one way.</p>", "Delta reads another way.</p></div>"],
+    ['<details id="more">', '<div id="wrap"><details id="more">'],
+    ['<p id="note">The only note goes.</p>', ""],
+    ['<p id="lead">The lead goes.</p>', ""],
+    ['\n<p id="end">The end goes.</p>', ""],
+  );
+  await openPage(page, served.baseUrl);
+  const pane = page.locator("#pane");
+  await pane.evaluate((box) => {
+    box.scrollTop = box.scrollHeight;
+  });
+  await compareWith(page, 1);
+  await expect(page.locator('[aria-controls="notes"]')).toHaveAccessibleDescription(
+    "1 change",
+  );
+  await expect(page.locator('[aria-controls="others"]')).toHaveAccessibleDescription(
+    "",
+  );
+  await rendered(page);
+
+  await test.step("the walk rings each gap in view, in page order", async () => {
+    const tops: number[] = [];
+    for (let stop = 1; stop <= 8; stop += 1) {
+      await page.keyboard.press("h");
+      await rendered(page);
+      await scrollSettled(page);
+      const { gap, on, top, shown } = await page.evaluate(() => {
+        const box = document.querySelector(".lf-change-ring")?.getBoundingClientRect();
+        return {
+          gap: document.activeElement!.matches(".lf-change-gap"),
+          on: document.activeElement!.id,
+          top: (box?.top ?? NaN) + scrollY,
+          shown: box !== undefined && box.top >= 0 && box.bottom <= innerHeight,
+        };
+      });
+      if (stop === 4) {
+        expect(on).toBe("d");
+        continue;
+      }
+      expect({ stop, gap, shown }).toEqual({ stop, gap: true, shown: true });
+      tops.push(top);
+      if (stop === 1)
+        await expect(page.locator("#more")).not.toHaveAttribute("open", "");
+      if (stop === 6)
+        expect(await pane.evaluate((box) => box.scrollTop)).toBeLessThan(20);
+    }
+    const round = tops.slice(0, 6);
+    expect([...new Set(round)].sort((x, y) => x - y)).toEqual(round);
+    expect(tops[6]).toBe(tops[0]);
+    await expect(page.locator("#more")).toHaveAttribute("open", "");
+  });
+
+  await focus.call("releaseFocus", page);
+  await page.evaluate(() => scrollTo(0, 0));
+  await scrollSettled(page);
+  await rendered(page);
+  await test.step("each bar stands between the boxes beside its gap", async () => {
+    for (const [side, block, above, below] of [
+      ["before", "more", "a bottom", "more top"],
+      ["before", "k", "s bottom", "k top"],
+      ["after", "k", "k bottom", "more bottom"],
+      ["in", "notes", "notes top", null],
+    ] as const) {
+      const bar = page.locator(
+        `.lf-change-bar[data-lf-gap="${side}"][data-lf-for="${block}"]`,
+      );
+      await expect(bar).toBeAttached();
+      const [clearsAbove, clearsBelow] = await bar.evaluate(
+        (node, edges) => {
+          const at = (edge: string) => {
+            const [id, end] = edge.split(" ") as [string, "top" | "bottom"];
+            return document.getElementById(id)!.getBoundingClientRect()[end];
+          };
+          const box = node.getBoundingClientRect();
+          const [over, under] = edges;
+          return [
+            box.top - at(over!),
+            under === null ? 0 : at(under!) - box.bottom,
+          ] as const;
+        },
+        [above, below],
+      );
+      expect(clearsAbove).toBeGreaterThanOrEqual(-1);
+      expect(clearsBelow).toBeGreaterThanOrEqual(-1);
+    }
+  });
+
+  await test.step("two entries beside one block outline their own gaps", async () => {
+    const outline = page.locator(".lf-change-outline:not(.lf-change-ring)");
+    const entries = changeEntry(page, "k");
+    await expect(entries).toHaveCount(2);
+    const tops: number[] = [];
+    for (const entry of await entries.all()) {
+      await entry.hover();
+      await expect(outline).toBeVisible();
+      tops.push((await outline.boundingBox())!.y);
+    }
+    expect(tops[0]).not.toBe(tops[1]);
+  });
+});
+
+test("a comment on removed blocks is about them, not the block beside their gap", async ({
+  page,
+  serve,
+}) => {
+  const quoted = async (served: Served) =>
+    (await served.readEvents())
+      .filter((e) => e.kind === "comment" && e["text"] === "Why did this go?")
+      .map((e) => [e["revision"], e["anchor"]]);
+  const send = async () => {
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Why did this go?");
+    await sending(page, "a comment on removed words", () =>
+      page.keyboard.press("Enter"),
+    );
+  };
+  const gap = page.locator(".lf-change-bar[data-lf-gap]");
+  const thread = page.locator(panelView("thread"));
+
+  await test.step("from the walk, on both blocks a gap holds", async () => {
+    const served = await serve(PAGE);
+    await revise(
+      served,
+      ['<p id="b">Beta reads one way.</p>\n', ""],
+      ['<p id="c">Gamma stays as it was.</p>\n', ""],
+    );
+    commentOn(served, "d", "Delta reads one way.", 2);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await page.keyboard.press("h");
+    await expect(
+      page.getByRole("button", { name: "2 paragraphs removed since v1", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("c");
+    const [box, delta] = await Promise.all(
+      [".lf-anchored-comment-box", "#d"].map((at) => page.locator(at).boundingBox()),
+    );
+    expect(Math.abs(box!.y - delta!.y)).toBeLessThan(100);
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: null, quote: "Beta reads one way. Gamma stays as it was." }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+    await expect(thread).toContainText("Beta reads one way. Gamma stays as it was.");
+  });
+
+  await test.step("from the Change entry whose card shows the words", async () => {
+    const served = await serve(PAGE);
+    await revise(served, ['<p id="c">Gamma stays as it was.</p>\n', ""]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await changeEntry(page, "d").click();
+    await expect(page.locator("#lf-change-card")).toBeVisible();
+    await page.keyboard.press("c");
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: "c", quote: "Gamma stays as it was." }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+  });
+
+  await test.step("claims no other copy of the same words", async () => {
+    const source = PAGE.replace("Alpha stays", "Gamma stays").replace(' id="c"', "");
+    const served = await serve(source);
+    await revise(served, ["<p>Gamma stays as it was.</p>\n", ""]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await page.keyboard.press("h");
+    await page.keyboard.press("c");
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: null, quote: "Gamma stays as it was.", detached: true }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+  });
+});
+
+const LABELS = leafPage(
+  "Labels",
+  '<h1 id="t">Labels</h1>\n<lf-draft id="one"><pre>First label reads one way.</pre></lf-draft>\n<p id="between">Between the two.</p>\n<lf-draft id="two"><pre>Second label reads one way.</pre></lf-draft>\n',
+);
+const SECOND = [
+  "Second label reads one way.",
+  "Second label reads another way.",
+] as const;
+async function rewrite(page: Page, id: string, words: string) {
+  await draftControl(page, "edit", id).click();
+  await expect(page.locator(`#${id} leaf-text`)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(words);
+  await sending(page, "the rewritten label", () =>
+    page.keyboard.press("ControlOrMeta+s"),
+  );
+}
+
+test("what the user wrote after keeping a version is a change since it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LABELS);
+  await openPage(page, served.baseUrl);
+  await rewrite(page, "one", "First label in my own words.");
+  await revise(served, SECOND);
+  await waitForRevision(page, 2);
+  await compareWith(page, 1);
+  await expectPanelSays(page, "2 changes since v1");
+  await changeEntry(page, "one").click();
+  await expect(page.locator("#lf-change-card del").first()).toBeVisible();
+  await expect(page.locator("#lf-change-card")).toContainText("my own words");
+});
+
+test("coming back leaves out what the user did before they left", async ({
+  page,
+  serve,
+}) => {
+  const asked = PAGE.replace(
+    '<p id="d">',
+    '<lf-group id="ask"><h2>Which way?</h2><p>Both reach the hut.</p><lf-options id="pick"><lf-option id="north">North.</lf-option><lf-option id="south">South.</lf-option></lf-options></lf-group>\n<p id="d">',
+  );
+  const served = await serve(asked);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the answer", () => page.locator("#north").click());
+  await expect(page.locator("#north")).toHaveAttribute("selected", "");
+  await attention(page, false);
+  await waitForSeen(served, [1]);
+  await served.publish(2, revised(asked, BETA), "rewrote Beta");
+  await waitForRevision(page, 2);
+  await attention(page, true);
+  await expect(page.locator(".lf-live")).toHaveText("1 change since v1");
+
+  await test.step("Show changes marks what the notice counted", async () => {
+    await page.locator(".lf-fp-field .lf-compose-press").click();
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["b"]);
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(0);
+  });
+
+  await test.step("and so does Compare on the row last seen, but for what they do now", async () => {
+    await sending(page, "the changed answer", () => page.locator("#south").click());
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(2);
+    expect(await barredIds(page)).toEqual(["b", "south"]);
+  });
+});
+
+test("a letter edited while comparing shows what it now changes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LABELS);
+  await revise(served, SECOND);
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(changeBars(page)).toHaveCount(1);
+  await rewrite(page, "two", "Second label reads a third way.");
+  await changeEntry(page, "two").click();
+  const card = page.locator("#lf-change-card");
+  await expect(card.locator("ins")).toHaveText("a third");
+  await expect(card.locator("del")).toHaveText("one");
+});
+
+test("an option rewritten in one save with its question reads as edited, not removed", async ({
+  page,
+  serve,
+}) => {
+  const tag = ' <small class="lf-tag">in the draft now</small>';
+  const question = (heading: string, why: string, keep: string, cut: string) =>
+    leafPage(
+      "Bell",
+      `<h1 id="t">Bell</h1>
+<lf-group id="bell"><h2>${heading}</h2><p>${why}</p>
+<lf-options id="bell-line">
+<lf-option id="keep" label="Keep"><strong>Keep it</strong>${keep}<p>Keeps the words.</p></lf-option>
+<lf-option id="cut" label="Cut"><strong>Cut it</strong>${cut}<p>Drops the words.</p></lf-option>
+</lf-options></lf-group>
+`,
+    );
+  const served = await serve(question("Keep the bell?", "The label is long.", tag, ""));
+  await reviseSource(
+    served,
+    question("Is the bell line staying?", "It now fits on the board.", "", tag),
+  );
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(changeBar(page, "keep")).toHaveCount(1);
+  await expect(changeBar(page, "cut")).toHaveCount(1);
+  await expect(page.locator(".lf-change-bar[data-lf-gap]")).toHaveCount(0);
+});
+
 test("words change wherever they stand across divs, wrappers, lists, and form controls", async ({
   page,
   serve,
@@ -1085,9 +1575,7 @@ test("words change wherever they stand across divs, wrappers, lists, and form co
     "only",
     "field",
   ];
-  await expect(insBlocks(page)).toHaveCount(10);
-  expect(await markedIds(page)).toEqual([...blocks, "sizes"]);
-  const bars = page.locator(".lf-change-bar:not([data-lf-gap])");
+  const bars = changeBars(page);
   await expect(bars).toHaveCount(10);
   const beside = await bars.evaluateAll((els) =>
     Object.fromEntries(
@@ -1121,6 +1609,48 @@ test("words change wherever they stand across divs, wrappers, lists, and form co
   await expect(page.locator("#lf-change-card ins")).toHaveText(["Cy", "Tuesday"]);
   await expect(page.locator("#lf-change-card del")).toHaveText(["Ana", "Monday"]);
 });
+
+test(
+  "writing on the page leaves a comparison standing, and writing in the panel's field ends it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const letter = (side: string) =>
+      leafPage(
+        "Letter",
+        `<h1 id="t">Letter</h1><p id="a">The border runs down the ${side} side.</p>` +
+          `<lf-draft id="note"><pre>The border is on the ${side} side.</pre></lf-draft>` +
+          '<p><input id="own" aria-label="Notes" /></p>',
+      );
+    const served = await serve(letter("south"));
+    await openPage(page, served.baseUrl);
+    await served.publish(2, letter("north"), "moved the border");
+    await waitForRevision(page, 2);
+    await compareWith(page, 1);
+    const mode = page.locator(".lf-fp-mode");
+    await expect(mode).toHaveText("Changes");
+    await expect(changeBars(page)).toHaveCount(2);
+
+    const note = page.locator("#note");
+    await note.hover();
+    await note.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = note.locator("leaf-text");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("Dear Ana, ");
+    await expect
+      .poll(() => editor.evaluate((box) => (box as HTMLInputElement).value))
+      .toContain("Dear Ana, ");
+    await page.locator("#own").click();
+    await page.keyboard.type("ask Bo");
+    await expect(page.locator("#own")).toHaveValue("ask Bo");
+    await expect(mode).toHaveText("Changes");
+    await expect(changeBars(page)).toHaveCount(2);
+
+    await panelField(page).click();
+    await expect(panelField(page)).toBeFocused();
+    await expect(mode).toBeHidden();
+    await expect(changeBars(page)).toHaveCount(0);
+  },
+);
 
 test("drawings, charts, pictures, and authored controls mark changes from their source", async ({
   page,
@@ -1166,22 +1696,21 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
   await expect(page.locator("#moved")).toHaveValue("4");
   await compareWith(page, 1);
 
-  await expect(insBlocks(page)).toHaveCount(8);
-  expect(await markedIds(page)).toEqual([
-    "drawn",
+  await expect(changeBars(page)).toHaveCount(8);
+  expect(await barredIds(page)).toEqual([
     "",
-    "picture",
-    "inline",
     "chart",
+    "drawn",
+    "inline",
+    "labelled",
+    "picture",
     "size",
     "sources",
-    "labelled",
   ]);
   await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
     "aria-label",
     "8 changes since v1",
   );
-  // A bar is drawn a frame or more after its change is marked.
   for (const name of ["inline", "size", "sources", "labelled"])
     await expect(page.locator(`.lf-change-bar[data-lf-for="${name}"]`)).toBeVisible();
   for (const name of ["inline", "size", "sources"]) {
@@ -1307,7 +1836,7 @@ test("live revisions elsewhere keep change cards open and entries bound to curre
         await revise(served, DELTA);
         await waitForRevision(page, 3);
         if (openBefore) {
-          await expect(insBlocks(page)).toHaveCount(2);
+          await expect(changeBars(page)).toHaveCount(2);
         } else {
           await expect(changeEntry(page, "d")).toHaveCount(1);
           await entry.click();
@@ -1347,7 +1876,7 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     });
     await revise(served, ["Alpha stays as it was.", "Alpha reads another way."]);
     await waitForRevision(page, 3);
-    await expect(insBlocks(page)).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(1);
     await expect(standIn).toBeFocused();
     await expect(page.locator(".lf-change-ring")).toBeVisible();
     expect(
@@ -1360,9 +1889,11 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     await revise(served, BETA);
     await openPage(page, served.baseUrl);
     await compareWith(page, 1);
-    await expect(insBlocks(page)).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(1);
     await selectWords(page, "#a");
-    await expect(page.getByRole("group", { name: /^Respond to “Alpha/ })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: /^Respond to “Alpha/ }),
+    ).toBeVisible();
     await page.keyboard.press("c");
     const box = page.locator(".lf-response-control");
     const words = "Keep this while the page changes.";
@@ -1371,7 +1902,7 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     await expect(box).toHaveJSProperty("selectionStart", 1);
     await revise(served, DELTA);
     await waitForRevision(page, 3);
-    await expect(insBlocks(page)).toHaveCount(2);
+    await expect(changeBars(page)).toHaveCount(2);
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
     await expect(box).toHaveJSProperty("selectionStart", 1);
@@ -1476,6 +2007,76 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
       expect(clear, `#${String(target)}'s bar should clear the list marker`).toBe(true);
     }
     expect(placed.beside).toBe(true);
+  });
+
+  await test.step("stands in the pane that scrolls its block, cut at the pane's edge", async () => {
+    const served = await serve(
+      leafPage(
+        "Panes",
+        `<div id="split"><lf-pane id="list" label="Alerts"><div><p>Canary health check</p></div></lf-pane>
+<lf-pane id="detail" label="Alert"><div><section id="alert"><h2>Canary health check</h2>${"<p>One failed probe against the canary pod.</p>".repeat(6)}</section><div style="height: 1600px"></div></div></lf-pane></div>`,
+        { head: regionsSideBySide("split"), layout: "workspace" },
+      ),
+    );
+    await claimPage(served, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    startWork(served, addTask(served, "alert", "Reword it"), "Rewording it");
+    const bar = page.locator(".lf-at-work-bar");
+    await expect(bar).toHaveCount(1);
+    await rendered(page);
+    const placed = await bar.evaluate((el) => {
+      let scroller = document.getElementById("alert")!.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+        scroller = scroller.parentElement!;
+      scroller.scrollTop = 60;
+      return new Promise<Record<string, boolean>>((done) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            // Where the bar takes a press, once it takes any, is where it paints.
+            (el as HTMLElement).style.pointerEvents = "auto";
+            const { left, width, top, bottom } = el.getBoundingClientRect();
+            const edge = scroller.getBoundingClientRect().top;
+            const paints = (y: number) =>
+              document.elementsFromPoint(left + width / 2, y).includes(el);
+            done({
+              beside:
+                left >= document.getElementById("list")!.getBoundingClientRect().right,
+              crosses: top < edge - 4 && bottom > edge + 4,
+              above: paints(edge - 4),
+              below: paints(edge + 4),
+            });
+          }),
+        ),
+      );
+    });
+    expect(placed).toEqual({ beside: true, crosses: true, above: false, below: true });
+  });
+
+  await test.step("shows beside a cell of a table that scrolls sideways", async () => {
+    const cells = Array.from(
+      { length: 14 },
+      (_, i) => `<td>A fairly long cell ${i}</td>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Wide",
+        `<div class="lf-scroll"><table><tbody><tr><td id="cell">First.</td>${cells.join("")}</tr></tbody></table></div>`,
+      ),
+    );
+    await claimPage(served, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    startWork(served, addTask(served, "cell", "Reword it"), "Rewording it");
+    const bar = page.locator(".lf-at-work-bar");
+    await expect(bar).toHaveCount(1);
+    await rendered(page);
+    const paints = await bar.evaluate((el) => {
+      (el as HTMLElement).style.pointerEvents = "auto";
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return document
+        .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+        .includes(el);
+    });
+    expect(paints).toBe(true);
   });
 
   await test.step("follows block through scroll, resize, and print", async () => {

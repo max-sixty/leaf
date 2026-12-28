@@ -1,6 +1,6 @@
 /** Thread views inside the floating panel: sending, replying, resolving, notices,
  *  reactions, rewrites, unread navigation, summary folds, quotes, and card parity. */
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { openThreads, undo, writeField } from "../../harness/actions.ts";
 import { ringsDrawn } from "../../harness/rings.ts";
@@ -43,6 +43,7 @@ import {
   readSeats,
   renderFloatingPanel,
   settled,
+  showResolved,
   threadsInPanel,
   userSaid,
   viewOf,
@@ -147,6 +148,37 @@ test("one field starts a thread, replies, resolves, leaves on Escape, and preser
     await expect(thread).toBeFocused();
     await expect(field(page)).toHaveAttribute("name", "reply");
     await expectValue(page, "Make it the weekend.");
+
+    const expectReplying = async () => {
+      await expect(field(page)).toBeFocused();
+      await expect(field(page)).toHaveAttribute("name", "reply");
+      await expectValue(page, "Make it the weekend.");
+      await expect(thread).toBeVisible();
+    };
+    for (const key of ["Enter", "c"]) {
+      await press(page, key);
+      await expectReplying();
+      await press(page, "Escape");
+      await expect(thread).toBeFocused();
+    }
+    await thread.locator(".lf-msg").first().focus();
+    await press(page, "c");
+    await expectReplying();
+
+    await sending(page, "the resolve from a message", async () => {
+      await thread.locator(".lf-msg-text").first().click();
+      await press(page, "r");
+    });
+    await (await showResolved(page)).first().click();
+    const settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)");
+    await expect(settle).toHaveAccessibleName("Reopen");
+    await thread.focus();
+    await press(page, "Enter");
+    await expectReplying();
+    await expect(settle).toHaveAccessibleName("Reopen");
+
+    await press(page, "Escape");
+    await expect(thread).toBeFocused();
     await press(page, "Escape");
     await expect(page.locator(".lf-fp-view")).toHaveCount(0);
     expect(
@@ -290,7 +322,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
   page,
   serve,
 }) => {
-  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen drops Undo", async () => {
+  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen ends the notice", async () => {
     const served = await serve(LONG_PAGE);
     const [first, second, third] = [
       "Is the window long enough?",
@@ -359,7 +391,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
     served.appendEvent({ kind: "reopen", author: "user", thread: roots[second]! });
     await told(page);
     await expect(undoBtn).toHaveCount(0);
-    await expect(said).toHaveText("All threads resolved");
+    await expect(said).not.toHaveText("All threads resolved");
   });
 
   await test.step("refused resolve with sibling threads takes Next thread away under pointer", async () => {
@@ -499,7 +531,7 @@ test("clicking into the field moves no open thread controls and views fit their 
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE, { comments: 3 });
+  const served = await serve(LONG_PAGE, { comments: 12 });
   const longRoot = appendComment(served, "Walk me through the whole rollout.");
   for (let step = 0; step < 8; step += 1) {
     agentSaid(
@@ -526,6 +558,23 @@ test("clicking into the field moves no open thread controls and views fit their 
       };
     });
 
+  /** Expect the last of `parts` just above the padding at a view's end, and no words of
+   *  the panel's own over the view. */
+  const expectClearFoot = async (view: Locator, parts: string) => {
+    const below = await view.evaluate((v, sel) => {
+      v.scrollTop = v.scrollHeight;
+      const last = [...v.querySelectorAll(sel)].at(-1)!;
+      return (
+        v.getBoundingClientRect().bottom -
+        last.getBoundingClientRect().bottom -
+        Number.parseFloat(getComputedStyle(v).paddingBottom)
+      );
+    }, parts);
+    expect(below).toBeGreaterThanOrEqual(0);
+    expect(below).toBeLessThan(10);
+    await expect(page.locator(".lf-fp-peek").filter({ visible: true })).toHaveCount(0);
+  };
+
   await test.step("short bare comment fits one message tall", async () => {
     await writeField(field(page), "Could the rollback cover the weekend?");
     await sending(page, "the page comment", () => press(page, "ControlOrMeta+Enter"));
@@ -549,6 +598,7 @@ test("clicking into the field moves no open thread controls and views fit their 
     ]);
     expectClose(controls.y - (stands.y + stands.height), 0, 0.5);
     expectClose(row.y - (controls.y + controls.height), 0, 0.5);
+    await expectClearFoot(threads, ".lf-fp-thread");
 
     await threads.locator(".lf-fp-thread", { hasText: "Walk me through" }).click();
     const view = viewOf(page, "thread");
@@ -583,7 +633,148 @@ test("clicking into the field moves no open thread controls and views fit their 
     await settled(page);
     expect(await boxOf(page.locator(".lf-fp-close"))).toEqual(close);
     expect(await boxOf(view)).toEqual(viewBox);
+    await expectClearFoot(view, ".lf-msg");
   });
+});
+
+test("an answer the user waits for grows the view upward, its head rising with it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(
+    served,
+    `Walk me through the whole rollout: ${"which cohorts go first, and what holds the next wave back. ".repeat(3)}`,
+  );
+  await floating(page, served.url);
+  await fromBody(page, "t");
+  const view = viewOf(page, "thread");
+  const messages = view.locator(".lf-msg");
+  await expect(messages).toHaveCount(1);
+  await settled(page);
+  const read = async () => ({
+    view: await boxOf(view),
+    field: await boxOf(field(page)),
+    seats: await readSeats(page),
+  });
+  const stood = await read();
+  agentSaid(
+    served,
+    root,
+    `Internal first. ${"The second wave waits for the alarms to hold. ".repeat(3)}`,
+  );
+  await told(page);
+  await expect(messages).toHaveCount(2);
+  await settled(page);
+  const grown = await read();
+  const rise = stood.view.y - grown.view.y;
+  expect(rise).toBeGreaterThan(40);
+  expect(grown.view.y + grown.view.height).toBe(stood.view.y + stood.view.height);
+  expect(grown.field).toEqual(stood.field);
+  for (const name of ["name", "back", "on", "settle", "close"] as const) {
+    const [was, now] = [stood.seats[name], grown.seats[name]];
+    expect(now?.length, name).toBe(was?.length);
+    was?.forEach((at, i) => expectClose(now![i]!, i % 2 ? at - rise : at, 0.5, name));
+  }
+  const turn = await boxOf(messages.first());
+  expect(turn.y).toBeGreaterThanOrEqual(grown.view.y);
+  expect(turn.y + turn.height).toBeLessThanOrEqual(grown.view.y + grown.view.height);
+  await expect(view.locator(".lf-new-reply")).toHaveCount(0);
+});
+
+test("an answer past a full view waits behind New reply, with the user's turn whole above it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(served, "Would the rollout cover the weekend?");
+  agentSaid(
+    served,
+    root,
+    `It would. ${"Someone stays on call through Sunday, and Monday too. ".repeat(40)}`,
+  );
+  await floating(page, served.url);
+  await fromBody(page, "t");
+  const view = viewOf(page, "thread");
+  const [messages, newReply] = [view.locator(".lf-msg"), view.locator(".lf-new-reply")];
+  await expect(messages).toHaveCount(2);
+  await writeField(field(page), "And the holiday?");
+  await sending(page, "the reply", () => press(page, "ControlOrMeta+Enter"));
+  await expect(messages).toHaveCount(3);
+  await settled(page);
+  // Pressing in the thread since they sent leaves the answer below the fold.
+  await messages.last().locator(".lf-msg-body").click();
+  const answered = async (words: string, count: number) => {
+    agentSaid(served, root, words);
+    await told(page);
+    await expect(messages).toHaveCount(count);
+    await expect(newReply).toHaveText("New reply");
+    await settled(page);
+  };
+  await answered(
+    `That too. ${"The same person stays on call through the holiday. ".repeat(80)}`,
+    4,
+  );
+  await expect(page.locator(".lf-fp-peek").filter({ visible: true })).toHaveCount(0);
+  const [shown, turn, ground] = [
+    await boxOf(view),
+    await boxOf(messages.nth(2)),
+    await boxOf(view.locator(".lf-awaited")),
+  ];
+  expect(turn.y).toBeGreaterThanOrEqual(shown.y);
+  expect(turn.y + turn.height).toBeLessThanOrEqual(ground.y);
+  // The press's ground reaches the view's foot, so nothing scrolls by under it.
+  expectClose(ground.y + ground.height, shown.y + shown.height, 0.5);
+
+  await newReply.click();
+  await expect(newReply).toHaveCount(0);
+  await settled(page);
+  const start = await boxOf(messages.last());
+  expect(start.y).toBeGreaterThanOrEqual(shown.y);
+  expect(start.y).toBeLessThan(shown.y + shown.height - 40);
+
+  // A reply after the agent's own turn joins below without moving what is in sight.
+  await answered("One more thing: the alarms page the on-call too.", 5);
+  expect(await boxOf(messages.nth(3))).toEqual(start);
+  await expect(headOf(page, ".lf-thread-news").filter({ visible: true })).toHaveCount(
+    0,
+  );
+});
+
+test("a long reply takes its room from the thread's top", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(served, "Which job comes first?");
+  agentSaid(served, root, "The mounts come first. ".repeat(120));
+  await floating(page, served.url);
+  await fromBody(page, "t");
+  const view = viewOf(page, "thread");
+  await expect(view.locator(".lf-msg")).toHaveCount(2);
+  await settled(page);
+  await view.evaluate((v) => {
+    v.scrollTop = v.scrollHeight;
+  });
+  await settled(page);
+  const read = async () => {
+    const [box, last] = [
+      await boxOf(view),
+      await boxOf(view.locator(".lf-msg").last()),
+    ];
+    return { height: box.height, below: box.y + box.height - (last.y + last.height) };
+  };
+  const stood = await read();
+  await field(page).click();
+  for (let line = 1; line <= 12; line += 1) {
+    if (line > 1) await press(page, "Shift+Enter");
+    await page.keyboard.type(`Line ${line}`);
+    await settled(page);
+    expectClose((await read()).below, stood.below, 1, `line ${line}`);
+  }
+  expect((await read()).height).toBeLessThan(stood.height - 60);
+  await press(page, "ControlOrMeta+a", "Backspace");
+  await settled(page);
+  const back = await read();
+  expect(back.height).toBe(stood.height);
+  expectClose(back.below, stood.below, 1);
 });
 
 test("news in an open thread moves none of its controls", async ({ page, serve }) => {

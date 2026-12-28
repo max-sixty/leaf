@@ -148,7 +148,7 @@ Run status now shows on the run list itself.
     await page.keyboard.press("Escape");
     await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
     await page.locator("#ro-column-p").click();
-    await expect(option.locator(".lf-pick")).toHaveAccessibleName(/^selected: /);
+    await expect(option.locator(".lf-pick")).toBeChecked();
     await roundTrip(page);
     expect(await loggedValues(served)).toEqual([["ro-column"]]);
   });
@@ -608,24 +608,23 @@ for (const [earlier, first, later] of [
   ["first-b", "b", ""],
   ["later-b", "", "b"],
 ] as const) {
-  test(
-    `a dragged double press picks nothing while ${earlier}'s pick is on its way`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const served = await serve(TWO_QUESTIONS_PAGE);
-      await openPage(page, served.url);
-      await holdRoutes(page, "**/api/event", async (held) => {
-        await page.locator(`#${earlier} > [part~=mark]`).click();
-        await held;
-        await dragDoublePress(page, page.locator("#later-a"));
-        expect(await selectedWords(page)).toContain("Yes");
-      });
-      await roundTrip(page);
-      expect(await pickedOptions(page, "first")).toBe(first);
-      expect(await pickedOptions(page, "later")).toBe(later);
-      expect((await userEvents(served)).at(-1)).toBe("undo");
-    },
-  );
+  test(`a dragged double press picks nothing while ${earlier}'s pick is on its way`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(TWO_QUESTIONS_PAGE);
+    await openPage(page, served.url);
+    await holdRoutes(page, "**/api/event", async (held) => {
+      await page.locator(`#${earlier} > [part~=mark]`).click();
+      await held;
+      await dragDoublePress(page, page.locator("#later-a"));
+      expect(await selectedWords(page)).toContain("Yes");
+    });
+    await roundTrip(page);
+    expect(await pickedOptions(page, "first")).toBe(first);
+    expect(await pickedOptions(page, "later")).toBe(later);
+    expect((await userEvents(served)).at(-1)).toBe("undo");
+  });
 }
 
 test("undo takes the newest pick while an older is on its way", async ({

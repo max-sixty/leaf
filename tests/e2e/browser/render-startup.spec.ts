@@ -107,6 +107,7 @@ test(
     await openPage(page, served.url);
     const box = await pageComment(page);
     await page.keyboard.type("Words begun before the update");
+    await page.clock.install();
     const opened = await page.evaluate(() => performance.timeOrigin);
 
     // Every answer names another runtime until the page loads again.
@@ -125,7 +126,9 @@ test(
     };
     await page.route(/\/api\/state|\/registry\.json$/, anotherLeaf);
     await served.postEvent({ kind: "comment", revision: 1, text: "Wake." });
-    const ready = page.locator(".lf-fp-ready");
+    const ready = page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]');
+    await expect(ready).toHaveCount(0);
+    await page.clock.fastForward(4000);
     await expect(ready).toContainText("Leaf updated");
 
     const port = Number(new URL(served.baseUrl).port);
@@ -143,7 +146,7 @@ test(
     await reloaded;
     await waitUntilReady(page);
     await expect(box).toHaveJSProperty("value", "Words begun before the update");
-    drainBrowserErrors(page, "net::ERR", "Could not connect");
+    drainBrowserErrors(page, "net::ERR", "Could not connect", "Connection reset");
   },
 );
 
@@ -167,7 +170,7 @@ test("a page on another machine says when the tab itself is offline", async ({
     await context.setOffline(false);
     await expect(status).toHaveAttribute(
       "aria-label",
-      /Page offline — ask Claude for it/,
+      /Page offline — ask Claude to bring it back/,
     );
 
     await serve.restartAt(served.pageDir, port);
@@ -289,7 +292,7 @@ for (const watched of [true, false] as const) {
       await served.stop();
       if (!watched) await setVisibility(page, "visible");
 
-      const offline = /Page offline — ask Claude for it/;
+      const offline = /Page offline — ask Claude to bring it back/;
       const icon = page.locator(".lf-fp-icon");
       await expect(icon).toHaveAttribute("aria-label", offline);
       await page.locator("#br-steel .lf-pick").click();

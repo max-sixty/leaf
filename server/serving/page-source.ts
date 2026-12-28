@@ -22,12 +22,9 @@ import {
   Semaphore,
   Stream,
   SubscriptionRef,
+  SynchronizedRef,
 } from "effect";
-import type {
-  ServedReading,
-  ServedState,
-  ServedViewResponse,
-} from "../../browser/types/contract";
+import { threadCounts } from "../../browser/runtime/lib/thread-readings";
 import {
   FileLock,
   type FileLockError,
@@ -44,11 +41,7 @@ import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
-import {
-  type PayloadProvenance,
-  payloadProvenance,
-  readLayerRecord,
-} from "../source/layer";
+import { readLayerRecord } from "../source/layer";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import {
   type LoadedRevision,
@@ -64,8 +57,8 @@ import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
-import { threadCounts } from "../records/activity";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
+import type { ServedReading, ServedState, ServedViewResponse } from "./served-state";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
@@ -116,7 +109,6 @@ export interface NewsFrame {
 export interface PageSource {
   readonly pageDir: string;
   readonly writable: boolean;
-  readonly producer: PayloadProvenance;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
   readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, PageSourceError>;
@@ -157,7 +149,7 @@ export interface PageSource {
   ) => Effect.Effect<Readonly<Record<string, unknown>>>;
   readonly viewComparison: (
     revision: number,
-    throughSeq: number,
+    throughSeq?: number,
   ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
     { readonly listing: PageListingPayload },
@@ -285,7 +277,6 @@ type LivePageSourceDeps =
 export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly producer?: PayloadProvenance | undefined;
   readonly release?: string | undefined;
 }
 
@@ -313,11 +304,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     (yield* pageServices
       .readPreview(canonicalDir)
       .pipe(Effect.orElseSucceed(() => undefined)));
-  const producer =
-    options.producer ??
-    (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
+  const producer = yield* runtime.producer;
 
-  const heldRef = yield* Ref.make<HeldActivation | null>(null);
+  const heldRef = yield* SynchronizedRef.make<HeldActivation | null>(null);
   const tailStore = makeTailStore();
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const draftsBus = yield* PubSub.sliding<void>(1);
@@ -529,21 +518,17 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   ): Effect.Effect<A, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
-        const held = yield* Ref.get(heldRef);
-        const { nextHeld, files, moment } = yield* withActivatedPage(
-          canonicalDir,
-          (ctx) =>
-            Effect.map(filesMeta, (files) => ({
-              nextHeld: ctx.held,
-              files,
-              moment: {
-                events: ctx.tx.events,
-                activation: ctx.activation,
-              },
-            })),
-          { held: held ?? undefined },
+        const { files, moment } = yield* SynchronizedRef.modifyEffect(heldRef, (held) =>
+          withActivatedPage(
+            canonicalDir,
+            ({ activation, held, tx: { events } }) =>
+              Effect.map(filesMeta, (files) => [
+                { files, moment: { events, activation } },
+                held,
+              ]),
+            { held: held ?? undefined },
+          ),
         );
-        yield* Ref.set(heldRef, nextHeld);
         return yield* use({ ...moment, files: yield* keepFiles(files) });
       }),
     );
@@ -643,7 +628,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const viewComparison = (
     revision: number,
-    throughSeq: number,
+    throughSeq?: number,
   ): Effect.Effect<ServedViewResponse, PageSourceError> =>
     withMoment(({ events, activation }) =>
       Effect.gen(function* () {
@@ -659,7 +644,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           });
         }
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return yield* servedView(loaded.reading, events, revision, throughSeq);
+        return servedView(loaded.reading, events, revision, throughSeq);
       }),
     );
 
@@ -718,7 +703,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   return {
     pageDir: canonicalDir,
     writable: true,
-    producer,
     dataResources: new Map(),
     activeRevision: loadEvents.pipe(Effect.map(latestRevision)),
     revisionNames: loadEvents.pipe(Effect.map(revisionNamesMap)),

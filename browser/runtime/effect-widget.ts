@@ -613,9 +613,9 @@ export type HolderViews = {
   readonly members: readonly Element[];
   /** The member the holder opens on, else null, and the widget opens its first. */
   opening(): Effect.Effect<Element | null>;
-  /** Tell Leaf the widget shows `member`, having moved off `from`, from a Command or
-   *  Mount of the widget's own. */
-  show(member: Element | null, from?: Element | null): Effect.Effect<void>;
+  /** Tell Leaf the widget shows `member`, the one it opens on included, from a Command
+   *  or Mount of the widget's own. */
+  show(member: Element | null): Effect.Effect<void>;
   /** Each member of the holder that travel reveals. */
   readonly reveals: Stream.Stream<Element>;
 };
@@ -627,8 +627,7 @@ export function viewsOf(holder: Element): HolderViews {
       return viewMembers(holder);
     },
     opening: () => Effect.sync(() => views.opening(holder)),
-    show: (member: Element | null, from: Element | null = null) =>
-      views.show(holder, member, from),
+    show: (member) => views.show(holder, member),
     reveals: views.reveals(holder),
   };
 }
@@ -800,12 +799,29 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
  *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry, and returns `component` (export the return value as `default`). */
+ *  composed registry and that Leaf fills every prop `component` names, and returns
+ *  `component` (export the return value as `default`). */
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
   registerWidgetMeta(tag, saying(tag, options));
-  if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
+  const declared = registry[tag];
+  const filled = [
+    ...Object.keys(widgetProps),
+    ...(declared?.content === "data" ? ["value"] : []),
+    ...Object.values<{ property: string }>(declared?.inputs ?? {}).map(
+      ({ property }) => property,
+    ),
+  ];
+  const { props } = component;
+  const unfilled = Object.keys("fields" in props ? (props.fields as object) : {}).find(
+    (name) => !filled.includes(name),
+  );
+  if (declared && unfilled !== undefined)
+    throw new Error(
+      `leaf: nothing fills <${tag}>'s prop "${unfilled}"; h.props.attrs holds the attributes, by the names the tag declares, and bound data arrives under its input's property`,
+    );
+  if (Object.keys(registry).length > 0 && !declared) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
     );

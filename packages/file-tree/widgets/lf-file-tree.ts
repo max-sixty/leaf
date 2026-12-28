@@ -68,6 +68,7 @@ import {
   scrollIntoView,
   shadowStage,
 } from "/runtime/widget-api.js";
+import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
@@ -222,6 +223,7 @@ const DrawTrees = Mount.makeStream(
                 return file ? changeOf(file) : null;
               },
               itemHeight: ROW,
+              overscan: 200,
             });
             unfolded = made.getVisibleCount();
             for (const folder of args.closed) directory(made, folder)?.collapse();
@@ -298,9 +300,10 @@ const DrawTrees = Mount.makeStream(
           keeps(
             search,
             "aria-label",
-            next.label ? `Search ${next.label}` : "Search files",
+            next.label ? `Find in ${next.label}` : "Find a file",
           );
           keeps(search, "name", "files");
+          keeps(search, "placeholder", "Find…");
         };
         // Trees' tree takes its name, and the widget's keys stand on it, saying those
         // that run there now.
@@ -336,14 +339,11 @@ const DrawTrees = Mount.makeStream(
         // with the tree; a change of that number reads the fold of each folder of the
         // list, derived as the list arrives.
         const modelChanges = Stream.callback<void>((changed) =>
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              const stop = tree.subscribe(() => Queue.offerUnsafe(changed, undefined));
-              Queue.offerUnsafe(changed, undefined);
-              return stop;
-            }),
-            (stop) => Effect.sync(stop),
-          ),
+          registered(() => {
+            const stop = tree.subscribe(() => Queue.offerUnsafe(changed, undefined));
+            Queue.offerUnsafe(changed, undefined);
+            return stop;
+          }),
         );
         const listedFolders = changes.pipe(
           Stream.map((next) => next.files),
@@ -393,9 +393,9 @@ const DrawTrees = Mount.makeStream(
         node.addEventListener(
           "keydown",
           (event) => {
-            if (
+            if (composingKey(event)) event.stopPropagation();
+            else if (
               !event.defaultPrevented &&
-              !composingKey(event) &&
               !event.repeat &&
               event.key === "Enter" &&
               !event.altKey &&
@@ -414,14 +414,11 @@ const DrawTrees = Mount.makeStream(
         // aimed, so it stays there: focus arrives on the press's mousedown, and a reveal
         // there would move the row from under the pointer before the mouseup, which
         // would fall on another row and open neither.
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            onCurrentLocation((place, cause) => {
-              if (isRow(place) && stage.contains(place) && cause !== "press")
-                scrollIntoView(place, { block: "nearest" });
-            }),
-          ),
-          (stop) => Effect.sync(stop),
+        yield* registered(() =>
+          onCurrentLocation((place, cause) => {
+            if (isRow(place) && stage.contains(place) && cause !== "press")
+              scrollIntoView(place, { block: "nearest" });
+          }),
         );
       }),
     ),

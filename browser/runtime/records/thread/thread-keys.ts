@@ -22,12 +22,10 @@
    card beside the words it is about, a seat under a diff's line. From there it answers
    at the page's `card` place (key-reading.ts, `PLACES`), after the scopes around the
    user, as a thread drawn beside their place stands after what they are on. Which
-   thread that is the keys read from where the user is among the threads (`ThreadsHere`),
-   the same reading `c` writes to the thread's reply from
-   (annotations/composing/comment-destination.js). */
+   thread that is the keys read from the thread opening (`ThreadDestinations`), as `c`
+   does to write to the thread's reply (annotations/composing/comment-destination.js). */
 import {
   Atom,
-  Context,
   Effect,
   Equal,
   Html,
@@ -37,7 +35,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { randomId } from "../../base/ids.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
 import {
@@ -57,13 +54,16 @@ import { openQuestion, questionAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ThreadRecord } from "./workflow.js";
+import { ThreadDestinations } from "../app-services.js";
 
 const TITLE = "In a thread";
 
-/** The two scope names a new drawing of a thread gives the element standing for it: the
- *  thread's own, then its messages'. */
-export const threadScopes = () => {
-  const thread = `thread.${randomId()}`;
+/** The two scope names a drawing of a thread, `name` its own, gives the element
+ *  standing
+ *  for it: the thread's own, then its messages', which names the drawing to a rewrite
+ *  (message-edit.ts, `openRewrite`). */
+export const threadScopes = (name: string) => {
+  const thread = `thread.${name}`;
   return { thread, messages: `${thread}.messages` };
 };
 
@@ -99,28 +99,18 @@ export const drawingScopes = (names: string, question: string | null) =>
 // Where the user stands with a thread drawn beside them
 // ---------------------------------------------------------------------------
 
-/** Where the user is among the page's threads, the thread opening's readings of the
- *  place they stand at (destination.ts, `createThreadDestinations`), which the
- *  application provides: the thread drawn there (`threadHere`), and the thread there
- *  whether or not it is drawn (`threadAtCurrentLocation`). The keys of a drawing answer
- *  from the first (`threadKeysLayer`), and `c` from both
- *  (annotations/composing/comment-destination.js). */
-export class ThreadsHere extends Context.Service<
-  ThreadsHere,
-  Readonly<{
-    threadHere: (get: AtomRead) => Element | null | undefined;
-    threadAtCurrentLocation: (get: AtomRead) => string | null;
-  }>
->()("leaf/ThreadsHere") {}
 // The reading the keys answer from while `threadKeysLayer` stands, and each drawing's
 // element by its thread scope.
-const here = createStateAtom<Context.Service.Shape<typeof ThreadsHere> | null>(null);
+const here = createStateAtom<ThreadDestinations["Service"] | null>(null);
+/** `ThreadDestinations` for keys read as an atom, or null before the document's root
+ *  stands. */
+export const threadsHereAtom = here.atom;
 const drawn = new WeakMap<Element, string>();
 /** The drawings' keys answer at the place the user stands from where the user is among
  *  the threads, for as long as the document's root stands. */
 export const threadKeysLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    const threads = yield* ThreadsHere;
+    const threads = yield* ThreadDestinations;
     yield* registered(() => {
       here.set(threads);
       return () => {
@@ -313,7 +303,8 @@ export const nameMessage = (element: Element, id: string, scope: string) => {
   drawnMessages.set(element, { id, scope });
   return () => void drawnMessages.delete(element);
 };
-const messageAround = (node: Node | null) => {
+/** The message `node` stands in, and the drawing of it (`nameMessage`), else null. */
+export const messageAround = (node: Node | null) => {
   for (let at: Node | null = node; at; at = renderedParent(at)) {
     const drawn = at instanceof Element ? drawnMessages.get(at) : undefined;
     if (drawn !== undefined) return drawn;

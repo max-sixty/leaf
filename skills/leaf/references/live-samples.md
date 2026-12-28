@@ -49,8 +49,9 @@ answers inside.
 
 - **The template holds the sample page's content and `<style>`, and nothing outside it
   is drawn in the frame.** Leaf drops anything beside the template inside `<lf-sample>`,
-  without a finding, so labels, instructions and your own controls go outside the
-  sample.
+  without a finding, so instructions and your own controls go outside the sample. What
+  names a part of the sample, such as a row's heading, goes in the template beside that
+  part.
 - **Page-wide settings go on the template**: `class="layout-workspace"` for a Layout
   other than the column, or `data-annotations="page"`. On `<lf-sample>` they do nothing.
 - **Keep the sample in view with what you tell the user to do in it.** With `window`
@@ -96,8 +97,9 @@ A page script can't reach into the frame. It works a sample from outside:
 - **`thread-target`** on `<lf-sample>` takes the same values and opens that thread each
   time the sample loads.
 - **`lf-sample-ready`** bubbles from the sample after each load, Reset included, and
-  **`lf-sample-failed`** where one fails. Both carry `detail.sample`, and a failure its
-  reason in `detail.failure`.
+  **`lf-sample-failed`** where one fails. A sample in view as the page opens can send
+  its first `lf-sample-ready` before page scripts run. Both carry `detail.sample`, and a failure its reason in
+  `detail.failure`.
 
 ## In a thread message
 

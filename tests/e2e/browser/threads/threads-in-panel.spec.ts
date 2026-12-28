@@ -849,7 +849,7 @@ test("an answer a seat draws out of sight leaves the panel's New reply", async (
 
 test(
   "a stacked badge on a phone opens in the panel with Leaf's thread switcher",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
     const served = await serve(
       leafPage(

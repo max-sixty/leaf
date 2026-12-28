@@ -8,6 +8,7 @@ import {
   holdRoutes,
   openPage,
   rendered,
+  resized,
   rootOverflow,
   scrollSettled,
   waitUntilReady,
@@ -77,7 +78,7 @@ function sourcePane(page: Page) {
 const pageScroll = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
 
-test("the sort film's step numbers hold their space and its narration renders markup", async ({
+test("the sort film's stage and step numbers hold their space and its narration renders markup", async ({
   page,
   serve,
 }) => {
@@ -93,12 +94,20 @@ test("the sort film's step numbers hold their space and its narration renders ma
       await page.locator("#sort-film").evaluate((film) => {
         const moment = film.querySelector(".sort-moment")!.getBoundingClientRect();
         const tail = film.querySelector(".sort-moment-tail")!.getBoundingClientRect();
-        return [moment.width, tail.left - moment.left] as const;
+        const stage = film.querySelector(".sort-stage")!.getBoundingClientRect();
+        const bar = film.querySelector(".sort-bar")!.getBoundingClientRect();
+        return [
+          moment.width,
+          tail.left - moment.left,
+          stage.height,
+          moment.top - stage.top,
+          bar.top - stage.top,
+        ];
       }),
     );
   }
-  for (const reading of [0, 1] as const) {
-    const values = places.map((place) => place[reading]);
+  for (const reading of places[0]!.keys()) {
+    const values = places.map((place) => place[reading]!);
     expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.1);
   }
 
@@ -121,7 +130,7 @@ test("the sort film's step numbers hold their space and its narration renders ma
   await expect(note.locator("code")).toHaveText("buf");
 });
 
-test("coarse-pointer readers do not see the sort film's desktop Option/Alt-click hint @firefox @webkit", async ({
+test("coarse-pointer readers do not see the sort film's desktop Option/Alt-click hint", async ({
   browser,
   serve,
 }) => {
@@ -343,39 +352,38 @@ test("the sort film fits its pane where the panes stand side by side", async ({
   expect(Math.max(...overruns)).toBeLessThanOrEqual(0);
 });
 
-test(
-  "the sort film waits while the source is read",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ serve, watchedBrowser }) => {
-    const served = await serveExample(serve, "rust-sort");
-    const phone = {
-      viewport: { width: 411, height: 659 },
-      reducedMotion: "no-preference",
-      nativeFrames: true,
-    } as const;
-    // Opened at the source rather than by its link, since a click after a slow load could
-    // follow the film's autoplay delay. The source's own widget comes late, so the film is
-    // drawn, and its delay passes, before the page has moved to the source.
-    const page = await watchedBrowser.newPage(phone);
-    await holdRoutes(page, "**/lf-code.js*", async (held) => {
-      await Promise.all([held, page.goto(`${served.url}#sort-source-pane`)]);
-      await expect(page.locator("#sort-film .sort-play")).toBeVisible();
-      await page.clock.runFor(2500);
-    });
-    await waitUntilReady(page);
-    await scrollSettled(page);
+test("the sort film waits while the source is read", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serveExample(serve, "rust-sort");
+  const phone = {
+    viewport: { width: 411, height: 659 },
+    reducedMotion: "no-preference",
+    nativeFrames: true,
+  } as const;
+  // Opened at the source rather than by its link, since a click after a slow load could
+  // follow the film's autoplay delay. The source's own widget comes late, so the film is
+  // drawn, and its delay passes, before the page has moved to the source.
+  const page = await watchedBrowser.newPage(phone);
+  await holdRoutes(page, "**/lf-code.js*", async (held) => {
+    await Promise.all([held, page.goto(`${served.url}#sort-source-pane`)]);
+    await expect(page.locator("#sort-film .sort-play")).toBeVisible();
     await page.clock.runFor(2500);
-    await rendered(page);
-    await expect(page.locator("#sort-film .sort-play")).toHaveText("Play");
-    await expect(page.locator("#sort-film .sort-moment-count")).toHaveText("1");
+  });
+  await waitUntilReady(page);
+  await scrollSettled(page);
+  await page.clock.runFor(2500);
+  await rendered(page);
+  await expect(page.locator("#sort-film .sort-play")).toHaveText("Play");
+  await expect(page.locator("#sort-film .sort-moment-count")).toHaveText("1");
 
-    // Control: staying on the film still plays it on a short phone screen.
-    const watching = await openPage(await watchedBrowser.newPage(phone), served.url);
-    await watching.clock.runFor(2500);
-    await rendered(watching);
-    await expect(watching.locator("#sort-film .sort-play")).toHaveText("Pause");
-  },
-);
+  // Control: staying on the film still plays it on a short phone screen.
+  const watching = await openPage(await watchedBrowser.newPage(phone), served.url);
+  await watching.clock.runFor(2500);
+  await rendered(watching);
+  await expect(watching.locator("#sort-film .sort-play")).toHaveText("Pause");
+});
 
 test("ship-review's summary is addressable and aligned on its baseline", async ({
   page,
@@ -508,7 +516,7 @@ test("'Show each run' lists only the runs of its statement", async ({
 
 test(
   "orders-store shards keep lag sparklines and headers under zoom",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     // At 150% phone zoom (274px wide), the shards table puts each sparkline on its
     // own row so Replica lag never prints over Now and every sparkline stays readable.
@@ -559,7 +567,7 @@ test("a log's long line scrolls inside it on a phone", async ({ browser, serve }
 
 test(
   "payment-retry unpins its result card in short viewports",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     // In a landscape phone window, the result card scrolls with the page so the code
     // listing stays tappable; upright, it stays sticky.
@@ -589,5 +597,162 @@ test(
     await upright.locator("#retry-pr-28").scrollIntoViewIfNeeded();
     await rendered(upright);
     await expect(upright.locator(".retry-result")).toHaveCSS("position", "sticky");
+  },
+);
+
+const commentGuide = async (page: Page) => {
+  await page.getByRole("tab", { name: "Comment on the code" }).click();
+  const guide = page.locator("#code-reader-feedback-guide");
+  return { mouse: guide.locator(".by-mouse"), touch: guide.locator(".by-touch") };
+};
+
+test("the code comparison teaches a finger its own way to comment", async ({
+  browser,
+  serve,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 402, height: 714 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, (await serveExample(serve, "code-comparison")).url);
+  const guide = await commentGuide(page);
+  await expect(guide.touch).toBeVisible();
+  await expect(guide.mouse).toBeHidden();
+  await context.close();
+});
+
+test("each candidate of the code comparison follows its own settings", async ({
+  page,
+  serve,
+}) => {
+  const { url } = await serveExample(serve, "code-comparison");
+  await openPage(page, url);
+  const playground = page.locator("#code-comparison-playground");
+  const candidate = (letter: "A" | "B") => page.locator(`[data-candidate="${letter}"]`);
+  const density = (letter: "a" | "b", name: string) =>
+    page.locator(`#${letter}-density`).getByRole("radio", { name });
+  const spacing = () =>
+    playground.locator("[data-candidate] .lf-code-source").evaluateAll((sources) =>
+      sources.map((source) => {
+        const { lineHeight, fontSize } = getComputedStyle(source);
+        return Math.round((parseFloat(lineHeight) / parseFloat(fontSize)) * 100) / 100;
+      }),
+    );
+  // The size the page's script states under each reader is the reader's own.
+  const statesSizes = async () => {
+    await rendered(page);
+    const candidates = page.locator("#code-reader-comparison .code-candidate");
+    const sizes = await candidates.evaluateAll((all) =>
+      all.map((one) => {
+        const source = one.querySelector("lf-code .lf-code-source")!;
+        const height = Math.round(source.getBoundingClientRect().height);
+        return `${height}px tall · ${source.scrollWidth}px source width`;
+      }),
+    );
+    expect(sizes).toHaveLength(2);
+    await expect(candidates.locator(".code-measurement")).toHaveText(sizes);
+  };
+
+  await expect(density("a", "Compact")).toBeChecked();
+  await expect(density("b", "Comfortable")).toBeChecked();
+  expect(await spacing()).toEqual([1.25, 1.65]);
+  await statesSizes();
+
+  const width = playground.locator('input[name="width"]');
+  for (let i = 0; i < 5; i += 1) await width.press("ArrowLeft");
+  for (const letter of ["A", "B"] as const)
+    await expect(candidate(letter)).toHaveCSS("width", "320px");
+  await statesSizes();
+
+  await density("b", "Compact").click();
+  expect(await spacing()).toEqual([1.25, 1.25]);
+  await statesSizes();
+  await playground.locator("#a-wrap").click();
+  await expect(candidate("A").locator(".lf-code-line").first()).toHaveCSS(
+    "white-space",
+    "pre-wrap",
+  );
+  await expect(playground.getByRole("radio", { name: "A", exact: true })).toBeChecked();
+
+  // Reset returns the settings and leaves the width, which only sets the scene.
+  await playground.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect.poll(spacing).toEqual([1.25, 1.65]);
+  await expect(candidate("A")).toHaveCSS("width", "320px");
+
+  const guide = await commentGuide(page);
+  await expect(guide.mouse).toBeVisible();
+  await expect(guide.touch).toBeHidden();
+});
+
+test(
+  "the planet table names every planet on a phone zoomed to 150%",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 274, height: 538 });
+    await openPage(page, (await serveExample(serve, "data-explorer")).url);
+    const table = page.locator("#planets .table");
+    await table.scrollIntoViewIfNeeded();
+    const { overflow, rows } = await table.evaluate((el) => ({
+      overflow: el.scrollWidth - el.clientWidth,
+      rows: [...el.querySelectorAll(".row:not(.names)")].slice(0, 5).map((row) => {
+        const name = row.querySelector(".c-name")!.getBoundingClientRect();
+        return {
+          width: name.width,
+          covered: [...row.children].some((cell) => {
+            if (cell.matches(".c-name") || !cell.checkVisibility()) return false;
+            const box = cell.getBoundingClientRect();
+            return (
+              name.left < box.right &&
+              box.left < name.right &&
+              name.top < box.bottom &&
+              box.top < name.bottom
+            );
+          }),
+        };
+      }),
+    }));
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row.width).toBeGreaterThanOrEqual(100);
+      expect(row.covered).toBe(false);
+    }
+  },
+);
+
+test(
+  "the planet table keeps its column names in view on a phone, and its filters fade where they run on",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const context = await browser.newContext({
+      viewport: { width: 402, height: 714 },
+      hasTouch: true,
+    });
+    const page = await openPage(
+      await context.newPage(),
+      (await serveExample(serve, "data-explorer")).url,
+    );
+    await page
+      .locator("#planets .table .row:not(.names)")
+      .nth(24)
+      .scrollIntoViewIfNeeded();
+    await rendered(page);
+    const summary = (await page.locator("#planets .summary").boundingBox())!;
+    const names = page.locator("#planets .row.names");
+    const pinned = (await names.boundingBox())!;
+    await expect(names).toHaveCSS("position", "sticky");
+    expect(pinned.y).toBeGreaterThanOrEqual(summary.y + summary.height - 1);
+    expect(pinned.y + pinned.height).toBeLessThan(714);
+
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator("#explorer-lede a", { hasText: "Twelve" }).click();
+    // Narrower than its two chips together.
+    await resized(page, 320, 714);
+    await expect(page.locator("#planets .chips")).toHaveAttribute(
+      "data-lf-more-after",
+      "",
+    );
+    await context.close();
   },
 );

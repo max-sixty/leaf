@@ -390,10 +390,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // /api/view comparison
           const viewRes = yield* Effect.promise(() =>
-            fetch(
-              `${server.origin}${server.pageRoot}/api/view?revision=1&through_seq=${firstState.browser.basis.through_seq}`,
-              { headers: { Cookie: cookieHeader } },
-            ),
+            fetch(`${server.origin}${server.pageRoot}/api/view?revision=1`, {
+              headers: { Cookie: cookieHeader },
+            }),
           );
           expect(viewRes.status).toBe(200);
           const viewJson = (yield* Effect.promise(() => viewRes.json())) as {
@@ -1680,9 +1679,12 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
           );
-          const shown = server.source
-            .stateFor(undefined)
-            .pipe(Effect.map((state) => state.data.sources?.["feed"]?.value));
+          const shown = server.source.stateFor(undefined).pipe(
+            Effect.map((state) => {
+              const feed = state.data.sources?.["feed"];
+              return feed !== undefined && "value" in feed ? feed.value : undefined;
+            }),
+          );
           expect(yield* shown).toBe("as set");
           const first = (yield* tab.nextEvent("news")).data;
 
@@ -1714,9 +1716,21 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.writeFileString(style, "");
 
           const server = yield* startPageServer({ pageDir });
-          const tab = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news`,
-            { Cookie: `${server.cookieName}=${server.token}` },
+          const openTab = openSseReader(`${server.origin}${server.pageRoot}/api/news`, {
+            Cookie: `${server.cookieName}=${server.token}`,
+          });
+          let tab = yield* openTab;
+          // A reading taken while a folder is gone fails, which breaks the stream off
+          // (`sse.ts`), so reopen it as a tab does.
+          const nextNews = Effect.suspend(() => tab.nextEvent("news", 60_000)).pipe(
+            Effect.catchDefect((defect) =>
+              (defect as { code?: unknown }).code === "ECONNRESET"
+                ? Effect.gen(function* () {
+                    tab = yield* openTab;
+                    return yield* tab.nextEvent("news", 60_000);
+                  })
+                : Effect.die(defect),
+            ),
           );
 
           const copied = pathService.join(tempRoot, "copied");
@@ -1752,7 +1766,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               const { reading } = yield* unleasedPageReadingMeta(pageDir);
               let told = "";
               while (!told.startsWith(reading)) {
-                const frame = yield* tab.nextEvent("news", 60_000);
+                const frame = yield* nextNews;
                 told = (JSON.parse(frame.data) as { reading: string }).reading;
               }
             }
@@ -2039,17 +2053,6 @@ describe("what a live page's server answers", () => {
         expect((yield* say({ kind: "undo", undoes: "none" })).error).toBe(
           "unknown undoes 'none'",
         );
-      }),
-    ));
-
-  it("refuses a comparison past the end of the log", () =>
-    onLivePage(({ ask }) =>
-      Effect.gen(function* () {
-        const response = yield* ask("/api/view?revision=1&through_seq=999");
-        expect(response.status).toBe(400);
-        expect(yield* json(response)).toEqual({
-          error: "view sequence 999 is newer than log sequence 1",
-        });
       }),
     ));
 

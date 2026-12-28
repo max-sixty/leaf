@@ -230,6 +230,7 @@ type ReadingContext = {
   textBlock: Element | null;
   words: Element | null;
   cells: CellChain | null;
+  field: Element | null;
   part: Element | null;
 };
 export type Segment = RawSegment & {
@@ -238,6 +239,8 @@ export type Segment = RawSegment & {
   cut?: boolean;
   /** The passage cell candidates over it, nearest first. */
   cells: CellChain | null;
+  /** The editing host, or the readonly island in one, it stands in. */
+  field: Element | null;
   /** The datum its words are read apart from the prose in (`isPart`). */
   part: Element | null;
   /** Whether a part starts between it and the words before it. */
@@ -514,6 +517,7 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
   textBlock: null,
   words: null,
   cells: null,
+  field: null,
   part: null,
 });
 // The markers are the selectors the point readings climb with — `UI_MARKS` and `SAID`
@@ -556,8 +560,9 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // A cell candidate: an opaque widget or one of its authored children, which always
 // fence, or a generated element, which fences once a word of the page's reading is its
 // own (`indexed`). A module may rearrange its children and rewrite the words it
-// generates, so a cell keeps a selection's quote and context off what the module
-// draws next to it.
+// generates, so a cell keeps a selection's context off what the module draws next to
+// it, and a snapped end in the cell it was put in, as in one side of a suggestion. A
+// quote runs on from one authored child into the next (`indexed`, `walls`).
 //
 // An opaque widget is a mounted host whose module draws it (`upgrades`) and that does
 // not keep its markup as the author wrote it (`verbatim`). Its authored children stand
@@ -611,7 +616,8 @@ function enter(
   const hostGen = !markedGen && ctx.host !== null && !sourced && !explicitOwn;
   const textBlock = TEXT_BLOCK_TAGS.has(el.localName);
   const block = textBlock || el.matches(DATUM);
-  const fences = opaque(el) || editingBoundary(el);
+  const editing = editingBoundary(el);
+  const fences = opaque(el) || editing;
   const cell = fences || (marked && el.matches(GEN)) || hostGen;
   const silent = !ctx.silenced && silences(el);
   const apart = !phrasing(el);
@@ -645,6 +651,7 @@ function enter(
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
     cells: cell ? { el, fences, up: ctx.cells } : ctx.cells,
+    field: editing ? el : ctx.field,
     part: ctx.part ?? (block && isPart(el) ? el : null),
   };
 }
@@ -690,6 +697,7 @@ const segmentIn = (
   words: ctx.words,
   gen: ctx.gen,
   cells: ctx.cells,
+  field: ctx.field,
   part: ctx.part,
   breakBefore,
   partBefore,
@@ -1446,7 +1454,7 @@ export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
 // a disclosure's summary, a figure's, table's or fieldset's caption, a control's
 // <label>, and the attributes that name their own element. `for` and `type` name nothing
 // themselves, but a change to either decides which <label> names a control.
-export const SUMMARY = "summary";
+const SUMMARY = "summary";
 export const CAPTIONS = "figcaption, caption, legend";
 const NAMED_BY = ["label", "aria-label", "alt"];
 const NAMING_ATTRIBUTES = [...NAMED_BY, "for", "type"];
@@ -1491,6 +1499,10 @@ const WATCH_READING = {
 // outside its body, as the <head> Leaf writes a tab's title into. A node since taken off
 // the page stood in the page's.
 const DOCUMENTS = `${MESSAGE_BODY}, ${LEAF_SURFACE}`;
+/** Whether `node` is Leaf's own, rather than the page's or what a message's writer put
+ *  in it. */
+export const leafOwn = (node: Node) =>
+  Boolean(closestAcross(node, DOCUMENTS)?.matches(LEAF_SURFACE));
 const readingDocument = (node: Node): Element | null => {
   const at = closestAcross(node, DOCUMENTS);
   if (at) return at.matches(MESSAGE_BODY) ? at : null;
@@ -1637,13 +1649,6 @@ const filedHere = (element: Node) =>
 const some = (nodes: NodeList, test: (node: Node) => boolean) =>
   Array.prototype.some.call(nodes, test);
 
-/** The widget whose data `node` is part of: the nearest element up the composed tree,
- *  `node` aside, whose tag declares bound data (records/projection/data.js). */
-export const dataOwner = (node: Element) => {
-  for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (isElement(at) && registry[at.localName]?.inputs) return at;
-  return null;
-};
 /** The data a widget drew, by key and by identity. */
 export type DrawnData = {
   byKey: Map<string, Element[]>;
@@ -1652,7 +1657,7 @@ export type DrawnData = {
 // The data `source` draws as it stands, found in one search of the widget.
 function drawnData(source: Element): DrawnData {
   const datums = queryAllUnder(source, DATUM).filter(
-    (datum) => dataOwner(datum) === source,
+    (datum) => drawingWidget(datum) === source,
   );
   const by = (mark: string) =>
     Map.groupBy(
@@ -1784,7 +1789,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
     if (marked.has(node)) data.add(at);
     for (const tree of trees)
       for (const datum of elementsIn(tree, DATUM)) {
-        const owner = dataOwner(datum);
+        const owner = drawingWidget(datum);
         data.add(owner && under(owner, node) ? owner : at);
       }
   };
@@ -2448,9 +2453,10 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
 };
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage
-// cell or the part they stand in changes. The page's `prose` leaves out the words of
-// its parts, with a fence where they stood, and a run read only to find a selection of
-// it again is `one cell`.
+// cell or the part they stand in changes. A fence is a wall, which no quote crosses,
+// where the words start or stop being a part's, a module's or a field's. The page's
+// `prose` leaves out the words of its parts, with a fence where they stood, and a run
+// read only to find a selection of it again is `one cell`.
 function indexed(
   segments: readonly Segment[],
   read: "cells" | "prose" | "one cell",
@@ -2460,6 +2466,7 @@ function indexed(
   const placed: IndexedSegment[] = [];
   const positions = new WeakMap<Text, number>(); // text node -> its offset-zero position in raw
   const fences: number[] = [];
+  const walls: number[] = [];
   let length = 0;
   let previousCell: Element | null = null;
   let previousPart: Element | null = null;
@@ -2470,13 +2477,13 @@ function indexed(
       continue;
     }
     const cell = read === "one cell" ? null : cellOf(segment, own);
-    if (
-      cell !== previousCell ||
-      part !== previousPart ||
-      (read !== "one cell" && segment.partBefore)
-    )
-      fences.push(length);
     const previous = placed.at(-1);
+    const parted = part !== previousPart || (read !== "one cell" && segment.partBefore);
+    if (cell !== previousCell || parted) {
+      fences.push(length);
+      if (parted || segment.gen !== previous?.gen || segment.field !== previous?.field)
+        walls.push(length);
+    }
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);
       length += 1;
@@ -2489,7 +2496,7 @@ function indexed(
     previousPart = part;
   }
   if (previousCell || previousPart) fences.push(length);
-  return { raw: texts.join(""), positions, fences, segments: placed };
+  return { raw: texts.join(""), positions, fences, walls, segments: placed };
 }
 /** The outline of the document `scope` (`authoredScope`): the page's, kept with its
  * words, or a message's, walked as it is asked. */

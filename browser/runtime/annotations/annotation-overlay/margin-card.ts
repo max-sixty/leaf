@@ -74,22 +74,24 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down, and news waits behind the thread's notice until the
-   rewrite ends, since the card rises and widens for an answer. Below a subject it has room to stand clear of, the
-   card keeps its top even while the user writes, so it never grows up over it. Over its subject it
-   keeps its foot while the user writes too. What they type grows the card up, and once the
-   card fills the room above those words, the draft takes its room from the transcript. A
-   card that already covers those words, as where the window's head holds it over a section
-   taller than the window, grows down as the user types instead (comment-placement.js,
-   `stood`). Its send gives back the lines the draft took and leaves the box for the
-   thread, so the card rises, as beside its subject: it grows up from its foot until the
-   window's head holds it, then down past the box. Nothing else
-   chooses the line, whatever the user pressed, and the card remembers no press or send
-   (`keptLine`). News at the thread's end shows at once where that line keeps still what
-   the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
-   pointer resting on Resolve or a message's control is not where the user is, so that
-   news may carry the control from under it, as the floating panel's growth does
-   (panel/panel.js, the user's choice).
+   as well, so the rewrite grows down. Below a subject it has room to stand clear of,
+   the card keeps its top even while the user writes, so it never grows up over it. Over
+   its subject it keeps its foot while the user writes too. What they type grows the
+   card up, and once the card fills the room above those words, the draft takes its room
+   from the transcript. A card that already covers those words, as where the window's
+   head holds it over a section taller than the window, grows down as the user types
+   instead (comment-placement.js, `stood`). Its send gives back the lines the draft took
+   and leaves the box for the thread, so the card rises, as beside its subject: it grows
+   up from its foot until the window's head holds it, then down past the box. Nothing
+   else chooses the line, whatever the user pressed, and the card remembers no press or
+   send (`keptLine`). News at the thread's end waits behind the thread's notice while it
+   would move what the user has in hand, and shows once they let go (`endNewsMoves`;
+   records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
+   in, unless the line kept is that box's own. Held by its foot, the card also keeps
+   still what they read above it. Otherwise news shows at once. A pointer resting on
+   Resolve or a message's control has nothing in hand, so that news may carry the
+   control from under it, as the floating panel's growth does (panel/panel.js, the
+   user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI
@@ -277,8 +279,8 @@ import {
   ThreadCardEvents,
 } from "../../records/thread/card.js";
 import type { HeadLine } from "../../records/thread/thread-view.js";
-import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
-import { rewritingAtom } from "../../records/thread/message-edit.js";
+import { dismissReply } from "../../records/thread/replies.js";
+import { inHandAtom } from "../../records/editor-sessions.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
@@ -286,6 +288,7 @@ import { alike } from "../../records/drafts.js";
 import { MarginChrome } from "../margin-chrome.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import type { createMarginRail } from "./margin-rail.js";
+import type { createMarginRoving } from "./margin-roving.js";
 import {
   resolveCard,
   type CardIntent,
@@ -326,24 +329,24 @@ type PlacementSession = {
   positionFrame: number;
   withheldFocus: ReturnType<typeof holdFocus>;
   side: ReturnType<typeof commentPlacement>;
-  // What the card stands by, whose row or opener changing places it afresh.
-  subject: Subject | null;
+  // The opener the card was last placed from, whose change places it afresh.
+  opener: Element | null;
   width: number | null;
   wide: boolean;
   context: Node | null;
   followed: boolean;
 };
 
-/** What the card stands by, as its placement last read it: its thread's row, the opener
- *  there, and what the thread's `anchor` resolved to. An answer that moves the anchor
- *  leaves the card by the subject it had, which the page still draws, where the user
- *  reads that answer. The next showing of the card (`route`), as a route to the thread
- *  makes, stands it by the new one. */
+/** What the card stands by, which everything that asks where the card is reads
+ *  (`subjectNow`): its thread's row, and what the thread's `anchor` resolved to. An
+ *  answer that moves the anchor leaves the card by the subject it had, while the page
+ *  draws it, where the user reads that answer. The next showing of the card (`route`),
+ *  as a route to the thread makes, stands it by the new one. */
 type Subject = {
+  readonly threadKey: string;
   readonly route: string | null;
   readonly anchor: ThreadRecord["anchor"];
   readonly entry: Entry;
-  readonly control: Element;
   readonly target: Element | null;
   readonly point: Element | null;
   readonly placement: ReturnType<typeof placedThread>;
@@ -370,6 +373,7 @@ type ShownCardProps = {
 type GripBounds = Parameters<typeof surfaceGrip>[0]["bounds"];
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
 type RailView = ReturnType<typeof createMarginRail>["MarginRail"];
+type KeysView = ReturnType<typeof createMarginRoving>["MarginKeys"];
 /** The margin's chrome layer, as the card composes it with the rail. */
 export type MarginCardChrome = ReturnType<
   ReturnType<typeof createMarginCard>["chrome"]
@@ -474,7 +478,7 @@ const cardAutoUpdate = (
 const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
 
 // The card, its face and the list its thread stands in, as the view draws them.
-const CardRef = Html.ref("MarginCard.card", "aside");
+const CardRef = Html.ref("MarginCard.card", "div");
 const cardElement = () => document.getElementById(THREAD_CARD);
 const faceOf = (card: Element | null) =>
   card?.querySelector<HTMLElement>(":scope > .lf-margin-preview-card") ?? null;
@@ -593,9 +597,9 @@ export function createMarginCard({
     readonly route: string | null;
     readonly key: string;
     readonly side: Side;
-    // The row it stands by (`Subject`).
-    readonly entry: string;
   } | null>(null);
+  // What the card was last placed by; none while the card stands for no thread.
+  const placedBy = createStateAtom<Subject | null>(null, { equals: sameFields });
   // Whether the card stands for `key` as its place now asks, by a landing after
   // `before`: false once the reading puts another thread or none in the card, and null
   // until either holds.
@@ -670,55 +674,45 @@ export function createMarginCard({
     const shown = shownNow();
     const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
+    const hand = readAtom(inHandAtom);
+    if (hand === "press") return true;
     const { active, line } = keptLine(card, standing.side);
+    // Held by its top the card still rises for an answer that outgrows the room under it,
+    // and widens for a long one, so either moves what the user has in hand.
+    if (line === "top") return Boolean(hand && under(hand, card));
     const at = active && under(active, card) ? focusInSight() : null;
     const on = at && standingAt(at);
-    const inReply = Boolean(
-      on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
-    );
-    // Held by its top the card still rises for an answer that outgrows the room under it,
-    // and widens for a long one, so either moves the words of a message being rewritten.
-    return line !== "top"
-      ? !inReply
-      : readAtom(rewritingAtom(standing.key)) ||
-          (inReply && replyIsEditing(readAtom, standing.key));
+    return !(on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")));
   }
 
-  function threadCardCluster(entry: Entry, control: Element) {
+  // The margin row a card with no target stands by, for which its opener is drawn.
+  function threadCardCluster(entry: Entry) {
+    const control = openerControl(readAtom)!;
     const row = control.closest("[data-lf-margin-for]") ?? control;
     if (row.checkVisibility()) return row;
     return entryPlace(entry) ?? row;
   }
 
-  // What the card stands by for `shown`, against `last`, what it stood by (`Subject`).
-  function subjectFor(
-    { intent, entry, item: { thread } }: ResolvedCard,
-    control: Element,
-    last: Subject | null,
-  ): Subject {
-    if (
-      last?.target?.isConnected &&
-      last.route === intent.route &&
-      !alike(last.anchor, thread.anchor)
-    )
-      return last;
+  // What the card stands by now, against what it was last placed by (`Subject`).
+  function subjectAt(get: AtomRead): Subject | null {
+    const shown = get(shownCardAtom);
+    if (!shown) return null;
+    const { intent, entry, threadKey } = shown;
+    const { id, anchor } = shown.item.thread;
+    const by = get(placedBy.atom);
+    const last = by?.threadKey === threadKey && by.route === intent.route ? by : null;
+    if (last?.target?.isConnected && !alike(last.anchor, anchor)) return last;
     return {
+      threadKey,
       route: intent.route,
-      anchor: thread.anchor,
+      anchor,
       entry,
-      control,
       target: targetFor(entry),
       point: entryPoint(entry),
-      placement: placedThread(readAtom, thread.id),
+      placement: placedThread(get, id),
     };
   }
-
-  // What the card stands by now, against `last`.
-  function subjectNow(last: Subject | null) {
-    const shown = shownNow();
-    const control = openerControl(readAtom);
-    return shown && control && subjectFor(shown, control, last);
-  }
+  const subjectNow = () => subjectAt(readAtom);
 
   // The placement of the words the card stands by. Words a revision rewrote left their
   // ranges, and the card stands by their element.
@@ -728,9 +722,9 @@ export function createMarginCard({
       : null;
 
   function threadCardPlace(subject: Subject) {
-    const { entry, control, target, point } = subject;
+    const { entry, target, point } = subject;
     if (!target) {
-      const near = clusterClearance(threadCardCluster(entry, control));
+      const near = clusterClearance(threadCardCluster(entry));
       const { element: cluster, extent } = near;
       return {
         element: cluster,
@@ -757,10 +751,10 @@ export function createMarginCard({
     return { element: place?.element ?? target, place };
   }
 
-  function threadCardClearance({ entry, control, target, point }: Subject) {
+  function threadCardClearance({ entry, target, point }: Subject) {
     return target
       ? attachmentClearance(target, point)
-      : clusterClearance(threadCardCluster(entry, control));
+      : clusterClearance(threadCardCluster(entry));
   }
   function clusterClearance(cluster: Element) {
     const box = cluster.getBoundingClientRect();
@@ -806,7 +800,7 @@ export function createMarginCard({
                 moved(focused(readAtom));
                 return onCurrentLocation((node) => moved(node));
               });
-              // The opacity fade-out wait on `<aside>`. Reopening while fading replaces
+              // The opacity fade-out wait on the card. Reopening while fading replaces
               // `currentFade` and cancels completion.
               let currentFade: Animation | null = null;
               const fadeOut = (fading: boolean) => {
@@ -844,7 +838,7 @@ export function createMarginCard({
               const list = listOf(card)!;
               let session: PlacementSession | null = null;
               let carryPlaced: (() => void) | null = null;
-              const driver = floatingPlacement({
+              const driver = yield* floatingPlacement({
                 floating: card,
                 update: () => schedule(),
               });
@@ -965,7 +959,6 @@ export function createMarginCard({
                 });
               }
               function forget(active: PlacementSession, clearHeightCap = false) {
-                driver.supersede();
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
                 active.side.forget();
@@ -977,9 +970,10 @@ export function createMarginCard({
                 const active = session;
                 session = null;
                 landed.set(null);
+                placedBy.set(null);
                 if (!active) return;
                 cancelRender(active.positionFrame);
-                driver.supersede();
+                driver.place(Effect.void);
                 card.style.removeProperty("visibility");
               }
               function start(key: string, intent: CardIntent): PlacementSession {
@@ -993,7 +987,7 @@ export function createMarginCard({
                   positionFrame: 0,
                   withheldFocus: null,
                   side: commentPlacement(),
-                  subject: null,
+                  opener: null,
                   width: null,
                   wide: false,
                   context: null,
@@ -1081,32 +1075,33 @@ export function createMarginCard({
                 moveScrollerBy(transcript, -active.sent.fromEnd);
               }
 
-              function placeThread() {
+              // Says whether a placement is under way.
+              const placeThread = (): boolean =>
+                driver.place(placing).pollUnsafe() === undefined;
+              const placing = Effect.gen(function* () {
                 const active = session;
                 const shown = readAtom(shownCardAtom);
                 const control = openerControl(readAtom);
+                const subject = subjectNow();
                 if (
                   !active ||
                   !shown ||
                   active.threadKey !== shown.threadKey ||
-                  !control
+                  !control ||
+                  !subject
                 )
-                  return false;
+                  return;
                 // A row of its own, or an opener the margin drew anew, places the card afresh,
                 // and a row of its own lets go of the height its last row capped it at.
-                const last = active.subject;
-                const subject = subjectFor(shown, control, last);
-                active.subject = subject;
+                const last = placedBy.peek();
+                placedBy.set(subject);
                 if (last && last.entry.key !== subject.entry.key) forget(active, true);
-                else if (last && last.control !== subject.control) forget(active);
+                else if (last && last !== subject && active.opener !== control)
+                  forget(active);
+                active.opener = control;
                 const thread = shown.item.thread;
-                const run = driver.begin();
                 const { route, scroll } = shown.intent;
                 let reading: Reading | null = null;
-                const stillCurrent = () =>
-                  session === active &&
-                  driver.current(run) &&
-                  Boolean(openerControl(readAtom));
                 const { element, place } = threadCardPlace(subject);
                 const watch = () =>
                   driver.watch(
@@ -1114,7 +1109,7 @@ export function createMarginCard({
                     {
                       contextElement: element,
                       getBoundingClientRect: () => {
-                        const live = subjectNow(subject);
+                        const live = openerControl(readAtom) && subjectNow();
                         const box =
                           (live && threadCardPlace(live).place?.clear) ??
                           element.getBoundingClientRect();
@@ -1137,12 +1132,11 @@ export function createMarginCard({
                     cancelRender(active.positionFrame);
                     active.positionFrame = nextRender(() => {
                       active.positionFrame = 0;
-                      if (!stillCurrent()) return;
                       if (target.isConnected) placeThread();
-                      else withhold();
+                      else if (openerControl(readAtom)) withhold();
                     });
                   } else withhold();
-                  return false;
+                  return;
                 }
                 const boundary = commentBoundary({
                   scroller: place.scroller,
@@ -1152,7 +1146,7 @@ export function createMarginCard({
                 active.context = place.contextNode;
                 if (!boundary.width || !boundary.height) {
                   watch();
-                  return false;
+                  return;
                 }
                 const { scroller } = boundary;
                 const seat = active.side.choose({
@@ -1162,149 +1156,136 @@ export function createMarginCard({
                   coarse: coarsePointer.matches,
                 });
                 const { side, fresh, opening } = seat;
-                const land = async () => {
-                  const kept = keptLine(card, side);
-                  const line = seat.adopted ? attachedEdge(side) : kept.line;
-                  const rises =
-                    !seat.adopted &&
-                    (line === "top"
-                      ? kept.beside || seat.cramped
-                      : line === "foot" && !kept.writing);
-                  keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
-                  const { reference, placement, middleware, plane } = seat.options({
-                    ...place,
-                    boundary,
-                    fit({ width, height, stood: room, scale, stationary }) {
-                      if (!stillCurrent()) return;
-                      cardMotion.suspendForFit(Math.max(room, height));
-                      const prior =
-                        held?.key === active.threadKey && held.input === inputCount()
-                          ? held
-                          : null;
-                      const transcript = transcriptOf(card);
-                      reading ??= transcript && {
-                        scroll: prior?.scroll ?? transcript.scrollTop,
-                        keepTop: stationary && !fresh && line === "top" && !kept.typing,
-                        latest: active.arriving,
-                        transcript,
-                      };
-                      if (fresh) active.width = null;
-                      const carried = (active.width ?? Infinity) / scale.x;
-                      const narrow = Math.min(
-                        Math.max(cardMinimum(), active.sent?.width ?? 0),
-                        cardMeasure(),
-                        width,
-                        carried,
+                const kept = keptLine(card, side);
+                const line = seat.adopted ? attachedEdge(side) : kept.line;
+                const rises =
+                  !seat.adopted &&
+                  (line === "top"
+                    ? kept.beside || seat.cramped
+                    : line === "foot" && !kept.writing);
+                keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
+                const signal = yield* Effect.abortSignal;
+                const { reference, placement, middleware, plane } = seat.options({
+                  ...place,
+                  boundary,
+                  fit({ width, height, stood: room, scale, stationary }) {
+                    if (signal.aborted) return;
+                    cardMotion.suspendForFit(Math.max(room, height));
+                    const prior =
+                      held?.key === active.threadKey && held.input === inputCount()
+                        ? held
+                        : null;
+                    const transcript = transcriptOf(card);
+                    reading ??= transcript && {
+                      scroll: prior?.scroll ?? transcript.scrollTop,
+                      keepTop: stationary && !fresh && line === "top" && !kept.typing,
+                      latest: active.arriving,
+                      transcript,
+                    };
+                    if (fresh) active.width = null;
+                    const carried = (active.width ?? Infinity) / scale.x;
+                    const narrow = Math.min(
+                      Math.max(cardMinimum(), active.sent?.width ?? 0),
+                      cardMeasure(),
+                      width,
+                      carried,
+                    );
+                    const roomFor = () =>
+                      active.wide ? Math.min(cardMeasure(), width, carried) : narrow;
+                    const outgrown = () =>
+                      !kept.writing &&
+                      standsTall(card.querySelectorAll(".lf-msg-text:not([hidden] *)"));
+                    const stoodNarrow = Math.abs(card.offsetWidth - narrow) < 0.5;
+                    if (!active.wide && stoodNarrow && outgrown()) active.wide = true;
+                    const measure = () =>
+                      measureThreadCard(
+                        roomFor(),
+                        Math.max(room, height),
+                        reading,
+                        active,
+                        thread,
+                        line === "line",
                       );
-                      const roomFor = () =>
-                        active.wide ? Math.min(cardMeasure(), width, carried) : narrow;
-                      const outgrown = () =>
-                        !kept.writing &&
-                        standsTall(
-                          card.querySelectorAll(".lf-msg-text:not([hidden] *)"),
-                        );
-                      const stoodNarrow = Math.abs(card.offsetWidth - narrow) < 0.5;
-                      if (!active.wide && stoodNarrow && outgrown()) active.wide = true;
-                      const measure = () =>
-                        measureThreadCard(
-                          roomFor(),
-                          Math.max(room, height),
-                          reading,
-                          active,
-                          thread,
-                          line === "line",
-                        );
-                      let fitted = measure();
-                      if (!active.wide && !stoodNarrow && outgrown()) {
-                        active.wide = true;
-                        fitted = measure();
-                      }
-                      keeps(
-                        card,
-                        "data-lf-widens",
-                        roomFor() === narrow && narrow < cardMeasure() ? "" : null,
-                      );
-                      if (
-                        opening &&
-                        scroll &&
-                        (side === "top" || side === "bottom") &&
-                        makeRoom(
-                          side,
-                          threadCardClearance(subject),
-                          fitted,
-                          boundary,
-                          scroller,
-                        )
-                      ) {
-                        active.side.scrolled();
-                        placeThread();
-                      }
-                    },
-                    keeps: line,
-                    under: () =>
-                      list
-                        .querySelector(".lf-thread-reply .lf-compose-field")
-                        ?.getBoundingClientRect().height ?? 0,
-                    rises,
-                  });
-                  watch();
-                  return driver
-                    .position(
-                      floatingUi.computePosition,
-                      commentReference(place, reference),
-                      { placement, middleware },
-                      plane,
-                      place.element,
-                    )
-                    .then((position) => {
-                      if (!position || !stillCurrent()) return;
-                      active.arriving = false;
-                      if (held?.key === active.threadKey) held = null;
-                      const { scale } = active.side.landed(position);
-                      const anew = !active.followed;
-                      if (anew) active.followed = true;
-                      const region = boundary.cut;
-                      const reach = region ? shadowReach() : 0;
-                      driver.stand(position);
-                      carryPlaced?.();
-                      keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
-                      const box = driver.clientBox(position);
-                      if (anew && active.sent)
-                        cardMotion.play(box, scale.y, active.sent.field);
-                      card.style.removeProperty("visibility");
-                      if (region) {
-                        const cuts = {
-                          "--lf-cut-top": (region.top - box.top) / scale.y,
-                          "--lf-cut-right": (box.right - region.right) / scale.x,
-                          "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
-                          "--lf-cut-left": (region.left - box.left) / scale.x,
-                        };
-                        for (const [edge, cut] of Object.entries(cuts))
-                          card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
-                      } else
-                        for (const edge of CUT_EDGES) card.style.removeProperty(edge);
-                      active.withheldFocus?.();
-                      active.withheldFocus = null;
-                      cardAway.set(
-                        box.bottom <= boundary.top || box.top >= boundary.bottom,
-                      );
-                      // Its thread fits its answer to where the card stands in this task,
-                      // which may follow a draw that changed the card's content.
-                      landed.set({
-                        route,
-                        key: active.threadKey,
+                    let fitted = measure();
+                    if (!active.wide && !stoodNarrow && outgrown()) {
+                      active.wide = true;
+                      fitted = measure();
+                    }
+                    keeps(
+                      card,
+                      "data-lf-widens",
+                      roomFor() === narrow && narrow < cardMeasure() ? "" : null,
+                    );
+                    if (
+                      opening &&
+                      scroll &&
+                      (side === "top" || side === "bottom") &&
+                      makeRoom(
                         side,
-                        entry: subject.entry.key,
-                      });
-                      if (driver.resized()) placeNow(active);
-                    });
-                };
-                void land().catch((error) => {
-                  if (stillCurrent()) close();
-                  throw error;
+                        threadCardClearance(subject),
+                        fitted,
+                        boundary,
+                        scroller,
+                      )
+                    ) {
+                      active.side.scrolled();
+                      placeThread();
+                    }
+                  },
+                  keeps: line,
+                  under: () =>
+                    list
+                      .querySelector(".lf-thread-reply .lf-compose-field")
+                      ?.getBoundingClientRect().height ?? 0,
+                  rises,
                 });
-                return true;
-              }
+                watch();
+                const position = yield* driver.position(
+                  floatingUi.computePosition,
+                  commentReference(place, reference),
+                  { placement, middleware },
+                  plane,
+                  place.element,
+                );
+                active.arriving = false;
+                if (held?.key === active.threadKey) held = null;
+                const { scale } = active.side.landed(position);
+                const anew = !active.followed;
+                if (anew) active.followed = true;
+                const region = boundary.cut;
+                const reach = region ? shadowReach() : 0;
+                driver.stand(position);
+                carryPlaced?.();
+                keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
+                const box = driver.clientBox(position);
+                if (anew && active.sent)
+                  cardMotion.play(box, scale.y, active.sent.field);
+                card.style.removeProperty("visibility");
+                if (region) {
+                  const cuts = {
+                    "--lf-cut-top": (region.top - box.top) / scale.y,
+                    "--lf-cut-right": (box.right - region.right) / scale.x,
+                    "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
+                    "--lf-cut-left": (region.left - box.left) / scale.x,
+                  };
+                  for (const [edge, cut] of Object.entries(cuts))
+                    card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
+                } else for (const edge of CUT_EDGES) card.style.removeProperty(edge);
+                active.withheldFocus?.();
+                active.withheldFocus = null;
+                cardAway.set(box.bottom <= boundary.top || box.top >= boundary.bottom);
+                // Its thread fits its answer to where the card stands in this task,
+                // which may follow a draw that changed the card's content.
+                landed.set({
+                  route,
+                  key: active.threadKey,
+                  side,
+                });
+                if (driver.resized()) placeNow(active);
+              }).pipe(
+                Effect.scoped,
+                Effect.tapDefect(() => Effect.sync(close)),
+              );
 
               // The thread the card draws, as each draw that changes it commits: a thread of its
               // own starts a session, and the card places, unless it is fading out, when its
@@ -1404,7 +1385,7 @@ export function createMarginCard({
                       return scrollDrawn()?.then(() => session === active) ?? null;
                     },
                     subject: () => {
-                      const subject = subjectNow(session?.subject ?? null);
+                      const subject = subjectNow();
                       if (!subject) return null;
                       const words = targetRange(passageOf(subject));
                       return words && !words.collapsed
@@ -1412,7 +1393,7 @@ export function createMarginCard({
                         : (subject.point ?? subject.target);
                     },
                     bringBack: () => {
-                      const subject = session?.subject;
+                      const subject = subjectNow();
                       return scrollToElement(
                         subject?.point ?? subject?.target ?? openerControl(readAtom),
                         "nearest",
@@ -1540,7 +1521,7 @@ export function createMarginCard({
       const shown = h.props.shown;
       const active = shown ?? model.fading;
       const fading = shown === null && model.fading !== null;
-      return h.aside
+      return h.div
         .ref(CardRef)
         .attr("id", THREAD_CARD)
         .class("lf-ui lf-margin-preview")
@@ -1580,7 +1561,7 @@ export function createMarginCard({
             .children(
               h.div.class("lf-margin-preview-list").children(
                 active
-                  ? h.section
+                  ? h.div
                       .key(active.threadKey)
                       .class("lf-margin-thread")
                       .attr("data-lf-margin-entry", active.itemId)
@@ -1611,14 +1592,16 @@ export function createMarginCard({
   // The margin's chrome (annotations/margin-chrome.js): the rail (margin-rail.js), and
   // after it the card, which its thread asks the margin's growth rule as it decides
   // (card.ts, `FloatingThread`), with what follows the page's readings for them
-  // (`follows`), and the beacon toward a comment box a scroll carried away
-  // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
-  // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other. The application builds it on Effect UI's sync
-  // Scheduler, with the root's other views (application.js, `applicationLayer`): what
-  // the user types in the card's reply reaches its draft in the task they type in.
+  // (`follows`), the beacon toward a comment box a scroll carried away
+  // (writing-beacon.js), and the margin's keys. The card follows the rail so that Tab
+  // reaches it from the rail's stop and leaves it past the rail (`cardKeys`); their
+  // z-indexes, not this order, decide which paints over the other. The application
+  // builds it on Effect UI's sync Scheduler, with the root's other views
+  // (application.js, `applicationLayer`): what the user types in the card's reply
+  // reaches its draft in the task they type in.
   const chrome = (
     rail: RailView,
+    keys: readonly KeysView[],
     follows: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
   ) => {
     const MarginChromeView = Html.component({
@@ -1635,6 +1618,7 @@ export function createMarginCard({
           rail(h, { key: "rail", props: {} }),
           MarginCard(h, { key: "card", props: h.reads.card }),
           h.reads.writing ? WritingBeacon(h, { key: "beacon" }) : null,
+          ...keys.map((Keys) => Keys(h, {})),
         ]),
     });
     return MarginChrome.toLayer(
@@ -1785,8 +1769,11 @@ export function createMarginCard({
     },
     chrome,
     isOpen: previewOpen,
-    // The row the card stands by, once it stands (`Subject`).
-    standsBy: () => landed.peek()?.entry ?? null,
+    // What the card stands by, and what it was last placed by, which the reading of where
+    // its thread is drawn asks as it decides whether the card shows it (`Subject`).
+    subject: subjectAt,
+    subjectNow,
+    placedBy: placedBy.atom,
     // The place the reading puts in the card, whether or not the margin has drawn its
     // row yet, which the margin's pass moves on as the inventory changes.
     intent: placedNow,

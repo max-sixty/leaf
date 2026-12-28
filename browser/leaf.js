@@ -40,7 +40,7 @@ import { renderingState, observePreparations } from "./runtime/base/rendering.js
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { applicationLayer } from "./runtime/application.js";
-import { AnchorTravel } from "./runtime/features/anchor-travel.js";
+import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
 import { presentationStanding } from "./runtime/state/semantic-state.js";
 import {
@@ -247,10 +247,7 @@ async function boot() {
         if (inSample) yield* answerThreadCommand;
         const feed = yield* StateFeed;
         const answer = yield* documentRead;
-        yield* Effect.tryPromise({
-          try: () => feed.startFeed(answer),
-          catch: (error) => error,
-        });
+        yield* feed.startFeed(answer);
       }),
       pageStartup({ scripts: initialDocument.scripts, bootIntent }),
       entryScope,

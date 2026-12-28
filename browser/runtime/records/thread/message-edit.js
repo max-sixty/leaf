@@ -7,23 +7,26 @@
    - Its words are a draft under `rewrite:<message id>` (records/drafts.js), once the user
      changes them, so they survive a reload, reach every tab, and come back on a
      refusal. Discard and Save settle them; words left by Escape, Back, a reload, or a
-     refusal wait in the draft, the message saying it holds them (`KeptRewrite`), and
-     opening the rewrite again finds them. An edit that leaves the words exactly as the
-     message says them clears the draft, even while the box stands open. Those words,
-     and no words at all, are no rewrite to keep: neither is kept, and a box with no
-     draft holds the message's own words, in this tab and in every other.
+     refusal the user has acted since wait in the draft, the message saying it holds
+     them (`KeptRewrite`), and opening the rewrite again finds them. An edit that leaves
+     the words exactly as the message says them clears the draft, even while the box
+     stands open. Those words, and no words at all, are no rewrite to keep: neither is
+     kept, and a box with no draft holds the message's own words, in this tab and in
+     every other. A box the user is in keeps its words as another device saves or
+     discards them, and Save, Escape and Discard act on what it shows (`holdShown`).
    - That an editor stands open is disclosure, this document's mechanical state, held
-     here by message id. One view of the message draws it: the one it was opened in,
-     or, once that view starts to go while the editor holds changed words or the user
-     stands in it or on its Save or Discard, another
-     mounted view or the next view of the message, which takes the editor as a
-     replacement node takes words and caret. An unchanged editor the user has left closes
-     when its view goes. A view in another tab draws the
-     message as it was, since nothing the user did there asked it to change. A thread
-     holds one open editor whose words are the message's own: opening another closes
-     it, as ↑ to an earlier message does. One whose words the user changed stays open
-     until a key or press of theirs puts it away, so a second press elsewhere in the
-     thread opens a second editor beside it, each named for its message.
+     here by message id (`openRewrites`), with the drawing of the thread it stands in
+     and whether it has yet to take the user, which every way of opening one writes
+     (`openRewrite`). One view of the message draws it: the one it was opened in, or,
+     once that view starts to go while the editor holds changed words or the user
+     stands in it or on its Save or Discard, another mounted view or the next view of
+     the message, which takes the editor as a replacement node takes words and caret. An
+     unchanged editor the user has left closes when its view goes. A view in another tab
+     draws the message as it was, since nothing the user did there asked it to change. A
+     thread holds one open editor whose words are the message's own: opening another
+     closes it, as ↑ to an earlier message does. One whose words the user changed stays
+     open until a key or press of theirs puts it away, so a second press elsewhere in
+     the thread opens a second editor beside it, each named for its message.
 
    Only explicit Discard throws changed words away, and an accidental Discard loses
    nothing for good: ⌘Z puts the discarded words back in the rewrite's draft and opens its
@@ -62,7 +65,7 @@
    mode does among them: one owner per thread (`threadRewrites`) gives each the same
    ↑, landing and putting aside, over the views that reader draws. Resume writing
    (`g i`) opens a rewrite whose words were kept on the message where a message part
-   opens (`openMessageEditIn`). Opening brings the editor into view. Enter and Mod+s save;
+   opens (`openRewriteAt`). Opening brings the editor into view. Enter and Mod+s save;
    Discard closes it and throws away changed words; Escape and Back close it while
    keeping changed words (showing an "Edit kept" notice and an "unsaved edit" badge until
    reopened or resumed); opening another rewrite in the thread puts this one aside,
@@ -84,24 +87,25 @@
    Rejected: Save handing the user back to the reply box, ↑'s rung, where that letter
    landed, or, in a resolved thread the save reopens, to the box it then draws. Save sends
    through the one ledger, which draws the new words on the message in the gesture
-   (`foldThreads`), and a refusal gives its words back to the draft, the message saying
-   it holds them beside the words it stands at. A rewrite names the revision it was
-   written over, and the log refuses it once another tab has rewritten the message
-   since; opening a rewrite shows what its thread holds, so it starts from the words as
-   they stand. Until the user changes them, the editor follows the message: a rewrite
-   the reader draws on it, such as one held back as news until the editor opened,
-   moves the editor's words and revision too. Words the message already says are no
-   rewrite, so saving them closes the editor and sends nothing. Saving no words at all
-   deletes the message (events.md, "Messages"), which then reads Deleted in its place
-   (messages.js): a box emptied of words says so before the press, its field reading
-   Delete message and its Save turning to Delete, so no dialog asks again: ⌘Z takes a
-   saved rewrite back, a deletion as any other (records/undo.js).
-   Rejected: refusing an empty rewrite, which left a Save that drew as live and did
-   nothing, so the user typed a placeholder such as "[removed]" over their words (the
-   user's decision); and deleting by withdrawing the message (`undo`),
-   which nothing could then take back, as ⌘Z takes back a deletion. ⌘Z withdraws the
-   message the user sent last instead, and the empty save deletes an older one (the
-   user's decision). */
+   (`foldThreads`), and a refusal gives its words back to the draft and takes the user
+   who has done nothing since back into the box, where they left the caret; else the
+   message says it holds them beside the words it stands at. A rewrite names the
+   revision it was written over, and the log refuses it once another tab has
+   rewritten the message since; opening a rewrite shows what its thread holds, so it
+   starts from the words as they stand. Until the user changes them, the editor
+   follows the message: a rewrite the reader draws on it, such as one held back as
+   news until the editor opened, moves the editor's words and revision too. Words the
+   message already says are no rewrite, so saving them closes the editor and sends
+   nothing. Saving no words at all deletes the message (events.md, "Messages"), which
+   then reads Deleted in its place (messages.js): a box emptied of words says so
+   before the press, its field reading Delete message and its Save turning to Delete,
+   so no dialog asks again: ⌘Z takes a saved rewrite back, a deletion as any other
+   (records/undo.js). Rejected: refusing an empty rewrite, which left a Save that
+   drew as live and did nothing, so the user typed a placeholder such as "[removed]"
+   over their words (the user's decision); and deleting by withdrawing the message
+   (`undo`), which nothing could then take back, as ⌘Z takes back a deletion. ⌘Z
+   withdraws the message the user sent last instead, and the empty save deletes an
+   older one (the user's decision). */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import {
   clearDraft,
@@ -115,13 +119,16 @@ import {
   savedWritingSelection,
 } from "../drafts.js";
 import { discardDraft, sendDraft } from "../draft-delivery.js";
+import { readAttachedMedia, writeAttachedMedia } from "../media.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { messageWithId } from "./selectors.js";
 import { focusDestination } from "../../dom/focus.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landSent } from "./landing.js";
+import { showHeld } from "./held-news.js";
+import { openFoldOver } from "./summary-ranges.js";
+import { messageAround } from "./thread-keys.js";
 import { dismissReply } from "./replies.js";
 import { PENDING } from "../../state/thread/identity.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -130,9 +137,9 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, until } from "../../base/state-atom.js";
 
-
+import { firstEditorForContext } from "../draft-editors.js";
 import { sessionAt } from "../editor-sessions.js";
 
 
@@ -152,9 +159,9 @@ import { sessionAt } from "../editor-sessions.js";
 
 
 
-// What a message's view answers by opening its rewrite, as a press on its Edit control.
-// `detail.walked` is true when ↑ reached the message from the reply box or another rewrite.
-export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
+
+
+
 
 // The open rewrites, each by its message's id.
 const openRewrites = Atom.make                                  (new Map()).pipe(
@@ -162,12 +169,6 @@ const openRewrites = Atom.make                                  (new Map()).pipe
 );
 const rewriteOwnerAtom = Atom.family((id        ) =>
   Atom.make((get) => get(openRewrites).get(id) ?? null),
-);
-/** Whether a message of thread `thread` is being rewritten. */
-export const rewritingAtom = Atom.family((thread        ) =>
-  Atom.make((get) =>
-    [...get(openRewrites).values()].some((open) => open.thread === thread),
-  ),
 );
 /** Whether `node` stands in a message being rewritten: in its box, or on its Save or
  *  Discard (editor-sessions.js, `sessionAt`). */
@@ -210,101 +211,87 @@ function setOpen(id        , state                    ) {
   });
 }
 
-/** Claim a released open rewrite of `id` for `surface`. */
-export function claimReleasedRewrite(id        , surface        ) {
+/** Claim a released open rewrite of `id` for `drawing`. */
+export function claimReleasedRewrite(id        , drawing        ) {
   const state = readAtom(rewriteOwnerAtom(id));
   if (!state || state.owner !== null) return false;
-  setOpen(id, { owner: surface, thread: state.thread });
+  const { thread, entering } = state;
+  Atom.batch(() => {
+    setOpen(id, { thread, owner: drawing, entering, walked: false });
+    openFoldOver(thread, id);
+  });
   return true;
 }
 
-/** The surface drawing `id`'s editor unmounted or is leaving; if the user changed its
- *  words, or stands in it or on its Save or Discard, another mounted view or the next
- *  view of `id` takes it, otherwise the editor closes. */
-export function releaseRewrite(id        , surface        ) {
+/** The view drawing `id`'s editor in `drawing` unmounted or is leaving; if the user
+ *  changed its words, or stands in it or on its Save or Discard, another mounted
+ *  view or the next view of `id` takes it, otherwise the editor closes. */
+export function releaseRewrite(id        , drawing        ) {
   const state = readAtom(rewriteOwnerAtom(id));
-  if (state?.owner !== surface) return;
+  if (state?.owner !== drawing) return;
   const held = sessionAt(holdCurrentLocation()?.node) === rewriteContext(id);
   if (!held && isUnchanged(id)) {
     closeRewrite(id, { discard: true });
     return;
   }
-  setOpen(id, { owner: null, thread: state.thread, left: surface });
+  setOpen(id, { ...state, owner: null, left: drawing });
 }
 
-/** Open a rewrite of `id`, a message of thread `thread`, in `surface`. Another surface
- *  drawing `id` stops drawing its editor reactively, any unchanged open rewrite on
- *  another message in `thread` closes in the same batch, and the user is no longer
- *  writing the thread's reply, which keeps its words. */
-export function openRewrite(id        , surface        , thread        ) {
+/** Open a rewrite of `id`, a message of thread `thread`, in `drawing`, whose editor
+ *  takes
+ *  the user as it draws, and again where it stands already. In one change: a view of
+ *  `id` elsewhere stops drawing its editor, any unchanged open rewrite of another
+ *  message in `thread` closes, the thread shows what it holds and opens the fold over
+ *  `id`, and the user is no longer writing the thread's reply, which keeps its
+ *  words. */
+export function openRewrite(
+  id        ,
+  drawing        ,
+  thread        ,
+  { walked = false }                       = {},
+) {
   Atom.batch(() => {
+    showHeld(thread);
     for (const [other, open] of readAtom(openRewrites))
       if (other !== id && open.thread === thread && isUnchanged(other))
         closeRewrite(other, { discard: true });
-    setOpen(id, { owner: surface, thread });
+    setOpen(id, { thread, owner: drawing, entering: true, walked });
+    openFoldOver(thread, id);
     dismissReply(thread);
   });
 }
 
-// The requests from outside a thread to open a rewrite (`openMessageEditIn`), by the
-// message's id, each waiting for the rewrite's editor to take the user (`enter`).
-const entering                                                       = new Map();
-
-/** Close a rewrite if `surface` still owns it (leaving any draft kept) and settle any
- *  pending `openMessageEditIn` for `id` with null. */
-export function rejectRewrite(id        , surface        ) {
-  if (readAtom(rewriteOwnerAtom(id))?.owner === surface)
-    closeRewrite(id, { discard: false });
-  entering.get(id)?.(null);
-  entering.delete(id);
-}
-
-// Open the rewrite of message `id` where `thread`, a drawn thread, shows it, and answer
-// the box its words are in once its editor has taken the user: none where the thread
-// does not draw that message as one the user may rewrite, whose element leaves the
-// request uncancelled (records/thread/transcript.js), and none for a request a newer
-// one for the same message replaced.
-export function openMessageEditIn(thread                , id        ) {
-  const message = thread?.querySelector(messageWithId(id));
-  return new Promise                        ((entered) => {
-    entering.get(id)?.(null);
-    entering.set(id, entered);
-    const request = new CustomEvent(OPEN_MESSAGE_EDIT, { cancelable: true });
-    if (!message || message.dispatchEvent(request)) {
-      entering.delete(id);
-      entered(null);
-    }
+/** Open the rewrite of the message `id` of thread `thread` where a route landed on it,
+ *  at `landed`, and answer the box its words are in once its editor has taken the user:
+ *  none where `landed` draws another message, or one the user may not rewrite. */
+export async function openRewriteAt(landed         , id        , thread        ) {
+  const drawn = messageAround(landed);
+  if (drawn?.id !== id) return null;
+  openRewrite(id, drawn.scope, thread);
+  const { field } = await until((get) => {
+    const open = get(rewriteOwnerAtom(id));
+    return open?.entering
+      ? null
+      : { field: open && firstEditorForContext(rewriteContext(id))?.input };
   });
+  return field ?? null;
 }
-
-/** Open the rewrite of the message `node` draws, as ↑ reaches it from the box below,
- *  a thread's reply box or a rewrite open after it. */
-export const openWalkedRewrite = (node                ) =>
-  node?.dispatchEvent(
-    new CustomEvent(OPEN_MESSAGE_EDIT, {
-      cancelable: true,
-      detail: { walked: true },
-    }),
-  );
 
 /** One thread's rewrites as a reader draws them, whatever shape it lays the thread out
  * in: a whole card, or a package's parts, such as Feed mode's one message each. Each
  * message view takes `edit`, as its commands' `edit`.
  *
  * `messages` answers the reader's `MessageReading`s of the thread in its order;
- * `messageNode(id)` finds the drawn `.lf-msg` element for `id`;
+ * `drawing(message)` names the drawing the reader draws the message in (`openRewrite`);
  * `box` answers the thread's reply box, or null where the reader shows none; `home(node)`
  * answers the drawn thread around message `node`, which the user is on once the
- * editor goes where the box is out of view; `opening()` runs the reader's own share
- * when a rewrite opens, such as showing held news. */
+ * editor goes where the box is out of view. */
 export function threadRewrites({
   messages,
-  messageNode,
+  drawing,
   box,
   home,
-  opening = () => {},
 }
-
 
 
 
@@ -327,6 +314,10 @@ export function threadRewrites({
       );
     return message?.editable ? message : null;
   };
+  const walk = (message                                   ) => {
+    const at = message && drawing(message);
+    if (at) openRewrite(message.id, at, message.thread, { walked: true });
+  };
   return {
     edit: {
       // The rung above a rewrite Discard or unchanged Escape takes back is the thread's reply box,
@@ -342,11 +333,9 @@ export function threadRewrites({
       saved: (message         ) => landSent(home(message)),
       // Whether the user has words before message `id` that ↑ from its rewrite opens.
       hasPrevious: (id        ) => lastEditable(id) !== null,
-      previous: (id        ) => {
-        const before = lastEditable(id);
-        return before ? messageNode(before.id) : null;
-      },
-      opening,
+      previous: (id        ) => walk(lastEditable(id)),
+      // Opens message `id` as ↑ from the thread's empty reply box does.
+      walk: (id        ) => walk(messages().find((message) => message.id === id)),
       reveal: (message         , caretLine         ) =>
         revealEditor(message, caretLine),
     },
@@ -471,9 +460,26 @@ export const saveRewrite = (id        , value        , said        , base       
     ? clearDraft(rewriteContext(id))
     : saveDraft(rewriteContext(id), value, { over: rewriteBase(id, base) });
 
+/** The rewrite of message `id` holds the words its box shows, which it keeps under the
+ *  user as another device saves or discards them (records/comment-field.js, `follow`),
+ *  so every act on the rewrite, drawn in `message`, acts on what the user sees. */
+export function holdShown(
+  id        ,
+  said        ,
+  base        ,
+  message                ,
+) {
+  const field = message?.querySelector                 (`.lf-msg-editor ${TEXT_FIELD}`);
+  const { text, paths } = readAttachedMedia(rewriteWords(id, said));
+  if (field && field.value !== text)
+    saveRewrite(id, writeAttachedMedia(field.value, paths), said, base);
+}
+
 /** How a rewrite of the message `id`, which says `said`, ends: where the user lands as
- *  it closes, `land` for a close and `saved` for a save, the message view's own close
- *  (`closed`), and whether ↑ opened it (`walked`). */
+ *  it closes, `land` for a close and `saved` for a save, and `back` into it where
+ *  the log refuses that save, the message view's own close (`closed`), and whether ↑
+ *  opened it (`walked`). */
+
 
 
 
@@ -526,32 +532,37 @@ export function keepRewrite(ending               ) {
  *  go to the log over the revision they were written over, and an empty box deletes the
  *  message. The send's own paint, which draws the new words on the message, closes the
  *  editor too in the same flush, so the message changes once. Saved words leave nothing
- *  to resume; a refusal gives them back to the draft, which `KeptRewrite` reflects
- *  without opening the editor over a rewrite another tab may have made since. */
+ *  to resume; a refusal gives them back to the draft and opens the editor on them again
+ *  for the user who has done nothing since, saying what the message says now where
+ *  another tab has rewritten it (`openedRewrite`). */
 export async function sendRewrite(
-  { id, said, saved }               ,
-  raw        ,
+  { id, said, saved, back }               ,
   base        ,
   send             ,
 ) {
+  const raw = rewriteWords(id, said);
   if (raw === said) return leave(id, true, saved, "No change to save");
   const ctx = rewriteContext(id);
   const deleting = !raw.trim();
   const over = rewriteBase(id, base);
-  const flight = sendDraft(
-    ctx,
-    () => rewriteWords(id, said) === raw,
-    (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
-  );
-  leave(id, false, saved, deleting ? "Message deleted" : null);
+  // The message takes the words as its editor goes, in one change, so no draw has neither.
+  let flight                                 = null;
+  Atom.batch(() => {
+    flight = sendDraft(
+      ctx,
+      () => rewriteWords(id, said) === raw,
+      (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
+      { back },
+    );
+    leave(id, false, saved, deleting ? "Message deleted" : null);
+  });
   await flight;
 }
 
 /** The rewrite's editor takes the user, as ↑ or a press opening it does: the caret where
  *  the user left it in a kept edit, else after its words, the box's last line brought
  *  into view, and kept there while the box settles its size, until the user's word on
- *  seeing it changes; and a request from outside the thread to open it hears the box
- *  (`openMessageEditIn`). Gives back the settling's end. */
+ *  seeing it changes. Gives back the settling's end. */
 export function enterRewrite(
   id        ,
   node             ,
@@ -564,8 +575,10 @@ export function enterRewrite(
   focusDestination(input, "move", {
     caret: savedWritingSelection(rewriteContext(id)) ?? [end, end],
   });
-  entering.get(id)?.(input);
-  entering.delete(id);
+  documentRuntime.registry.update(openRewrites, (open) => {
+    const now = open.get(id);
+    return now ? new Map(open).set(id, { ...now, entering: false }) : open;
+  });
   reveal(foot);
   const mayReveal = retainUserIntent();
   const settling = sizeObserver((_entries, observer) => {

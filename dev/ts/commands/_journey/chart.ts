@@ -12,7 +12,7 @@ import type { ObservationInstant } from "../../../../server/records/observations
 import { escapeHtml } from "../../../../server/source/html.ts";
 import { userError } from "../../lib/cli.ts";
 import { instantUs, localIso, readText, timeFlag } from "../../lib/reply-phases.ts";
-import { CASES, HARNESS_TARGETS, samplesPath } from "./shared.ts";
+import { CASES, HARNESS_TITLES, isHarnessTarget, samplesPath } from "./shared.ts";
 
 export interface JourneySample {
   readonly target: string;
@@ -55,9 +55,9 @@ const PARTS = [
 ] as const;
 
 const chartTarget = (sample: JourneySample): string => {
-  const harness = HARNESS_TARGETS[sample.target];
+  const { target } = sample;
   return (
-    (harness === undefined ? sample.target : harness.title) +
+    (isHarnessTarget(target) ? HARNESS_TITLES[target] : target) +
     (sample.preview ? " through a preview" : "") +
     (sample.userEnd === "http" ? " over HTTP" : "")
   );
@@ -195,7 +195,7 @@ export const replyTable = (
   ].join("\n");
 };
 
-export interface ChartRow {
+interface ChartRow {
   readonly row: string;
   readonly sign: string;
   readonly s: number;

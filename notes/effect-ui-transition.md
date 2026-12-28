@@ -15,15 +15,16 @@ Leaf's browser code reads as if it had been designed around Effect UI from the s
 - Each change takes out an old owner, so the runtime ends with less logic than it
   started with. Lines of code are a rough measure of that, not the aim.
 
-`uv run leaf-dev effect-census` counts the old forms still in the code, and its `--check`
+`dev/leaf-dev effect-census` counts the old forms still in the code, and its `--check`
 refuses a change that raises their total.
 
 ## Where it stands
 
 One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
 and the separate chrome roots are gone. The floating panel, the comment box, thread
-opening and navigation, the margin's cards and layout, Versions, page search and the page
-modes have each been rebuilt whole.
+opening and navigation, the margin's cards, comment marks and layout, Versions and
+comparing them, page search and the page modes have each been rebuilt whole. Every owner
+offers its keys from a view.
 
 `CommentBox` (`annotations/composing/box.ts`) is the comment box's one owner. Its state is
 atoms, every gesture that opens or closes the box goes through the service, and a widget's
@@ -31,19 +32,12 @@ seat is judged before the box moves there.
 
 ## What's left
 
-In order.
+In order. `leaf-dev effect-census --check` guards the count of old forms. It isn't a list
+to work through, since most sites it counts are one read as the user acts.
 
-1. **Module state, service lookups, and `atom-read` sites.** Replace the module-level
-   `let` state left (Design mode's tags are `tags` and `queueTags` in
-   `annotations/design.ts`), unscoped registrations, `getService()` lookups, and
-   imperative `atom-read` sites, which `leaf-dev effect-census` lists by file. A read
-   that something drawn or kept depends on becomes a derived Atom, a view's read or a
-   Subscription, and the copy it kept in step goes. A read taken once, as the user acts,
-   becomes `registry.get` in the service that does the act. Renaming a read without
-   taking out what it kept in step doesn't count.
-2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
-   into `Layer.effect` only when their internals are rebuilt.
-3. **A last look.** For each boundary still standing, name what a user or a package relies
+1. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
+   still worth its size.
+2. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -66,25 +60,26 @@ The maintainer made these; don't reopen them.
 - What runs before the app loads (`prepaint.ts`, `bootstrap.ts`) stays outside it, so a
   page whose script fails can still be read and keeps the user's words.
 - Send keeps today's motion (`comment-placement.ts`).
+- The published site ships a `<noscript>` fallback in `live-shell.ts`, deferring
+  `HtmlServer` and `HtmlHydrate`.
 
 Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
-(`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
-CodeMirror's editing; the frame pass and the test harness.
-
-**Waiting on an Effect release after 4.2.1:** Back and Forward stay in
-`records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
-`#11760` and `#11931`; `#11759` is still open.
-
-**Left open by the maintainer:** whether the published site also ships HTML that shows
-before any script runs.
+(`host/state-feed.ts`, `host/delivery.ts`), apart from what the list above names; the
+algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
+harness; Copy as a button component and tooltips' order, which are small; and Back and
+Forward on Effect UI's Router, which keeps an entry's address and the window's scroll
+offset and nothing else that Leaf's entry holds (`records/history.ts`).
 
 ## How the work runs
 
-- One session keeps the overview, and each change gets a fresh builder. Changes are built
-  side by side unless one needs a contract another is still writing. No two builders own
-  one transition.
+- Two sessions keep the overview: one for the browser, one for the server and what joins
+  them (`notes/effect-server-transition.md`). Each file both need has one owner, agreed
+  before a builder starts. Each change gets a fresh builder. Before a builder starts, its
+  brief names the Effect or Effect UI form it uses, and the owner that goes. Changes are
+  built side by side unless one needs a contract another is still writing, and no two
+  builders own one transition.
 - Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
   what people meet in ordinary use.
 - Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by

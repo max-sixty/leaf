@@ -20,11 +20,12 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { boxOf, pageWidgets, widgetFixture } from "./helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { boxOf, pageWidgets } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
-const BREAKABLE_VIEW = widgetFixture("breakable-view.js");
+const BREAKABLE_VIEW = widgetFixture("breakable-view");
 const lifecycleInPage = inPage<typeof WidgetsLifecycleAndControls>(
   "tests/in_page/widgets_lifecycle_and_controls.js",
 );
@@ -99,8 +100,8 @@ test("a source widget releases its fallback face when it renders", async ({
           "lf-source-stage": { ...sourceDecl, content: "markup", shadow: true },
         },
         {
-          "lf-source-view.js": widgetFixture("rendered-evidence.js"),
-          "lf-source-stage.js": widgetFixture("shadow-source-stage.js"),
+          "lf-source-view.js": widgetFixture("rendered-evidence"),
+          "lf-source-stage.js": widgetFixture("shadow-source-stage"),
         },
       ),
     },
@@ -480,9 +481,9 @@ async function openFailedNote(
           },
         },
         {
-          "lf-note-source.js": widgetFixture("unreadable-note.js"),
-          "lf-answer.js": widgetFixture("word-or-press-answer.js"),
-          "lf-note-view.js": widgetFixture("note-input-view.js"),
+          "lf-note-source.js": widgetFixture("unreadable-note"),
+          "lf-answer.js": widgetFixture("word-or-press-answer"),
+          "lf-note-view.js": widgetFixture("note-input-view"),
         },
       ),
     },

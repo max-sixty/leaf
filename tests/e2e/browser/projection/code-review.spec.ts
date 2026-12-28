@@ -546,9 +546,7 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
       );
       await expect(target).toBeFocused();
       await expect(target).toBeInViewport();
-      await expect(page.locator(".lf-live")).toHaveText(
-        `Opened ${exactText} in the exact patch`,
-      );
+      await expect(page.locator(".lf-live")).toHaveText(`Opened ${exactText}.`);
     }
   }
 });
@@ -705,9 +703,7 @@ test("call locations link only into lines the patch holds, including compared an
       const target = `${id}.py:1`;
       await page.locator(`#calls-${id}`).getByRole("link", { name: target }).click();
       await expect(page.locator(`#patch-${id} :focus`)).toHaveCount(1);
-      await expect(page.locator(".lf-live")).toHaveText(
-        `Opened ${target} in the exact patch`,
-      );
+      await expect(page.locator(".lf-live")).toHaveText(`Opened ${target}.`);
     }
   });
 });
@@ -865,9 +861,7 @@ test("diff coordinates separate durable identity from source navigation and over
     const target = page.locator(`#patch [data-lf-datum-label='app.py · ${line}']`);
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport();
-    await expect(page.locator(".lf-live")).toHaveText(
-      `Opened ${location} in the exact patch`,
-    );
+    await expect(page.locator(".lf-live")).toHaveText(`Opened ${location}.`);
   }
 
   const keys = [
@@ -980,6 +974,59 @@ test("a diff line's comment follows the line an agent's reply quotes, once the u
     "data-lf-thread-datum",
     lineKey("badges.py", "new", line("run_time")),
   );
+});
+
+test("a box opened in a diff takes the sentence typed after it while another stands open", async ({
+  page,
+  serve,
+}) => {
+  const words = "Read the whole run before you name it";
+  const served = await serve(
+    leafPage(
+      "Badges",
+      '<h1 id="title">Badges</h1><p id="about">The badge says how long the run took.</p>' +
+        '<lf-diff id="patch"><script type="text/plain">\n' +
+        "diff --git a/badges.py b/badges.py\n--- a/badges.py\n+++ b/badges.py\n" +
+        "@@ -1,2 +1,2 @@\n import badge\n-passed = 3\n+passed = 4\n</script></lf-diff>",
+    ),
+    { packages: ["diff"] },
+  );
+  await openPage(page, served.baseUrl);
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  const file = page.locator("#patch summary", { hasText: "badges.py" });
+  // The box on the paragraph, left open with the user on the diff's file before it in the
+  // page's Tab order.
+  const leaveBoxOpen = async () => {
+    const word = await wordBox(page.locator("#about"), "badge");
+    const middle = word.y + word.height / 2;
+    await select(page, [word.x + 1, middle], [word.right - 1, middle]);
+    await page.keyboard.press("c");
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(file).toBeFocused();
+    await expect(box).toBeVisible();
+  };
+  const typesAtOnce = async () => {
+    await page.keyboard.press("c");
+    await page.keyboard.type(words);
+    const seated = page.locator("#patch .lf-response-control");
+    await expect(seated).toBeFocused();
+    await expect(seated).toHaveJSProperty("value", words);
+  };
+
+  await test.step("on a file", async () => {
+    await leaveBoxOpen();
+    await typesAtOnce();
+  });
+  await test.step("on a line", async () => {
+    await page.keyboard.press("Escape");
+    await leaveBoxOpen();
+    await page.keyboard.press("]");
+    await expect(file).not.toBeFocused();
+    await typesAtOnce();
+  });
+  const said = (await served.readEvents()).filter(({ author }) => author === "user");
+  expect(said.filter(({ kind }) => kind !== "read")).toEqual([]);
 });
 
 test("comment spanning two diff lines anchors both lines, places its outlet below the end line, and tracks data changes", async ({
@@ -1835,9 +1882,7 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
 
   await hideHolder();
   await page.locator("#calls .lf-call-location").last().click();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened app.py:2 in the exact patch",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened app.py:2.");
   const rebuilt = page.locator(
     "lf-diff [data-lf-datum-label='app.py · new line 2'][data-rebuilt]",
   );
@@ -1846,9 +1891,7 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
 
   await hideHolder();
   await page.locator("#calls .lf-call-location").last().click();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "app.py:2 is not present in the exact patch",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("app.py:2 is not in the patch.");
 });
 
 test("call diff projects stable commentable rows", async ({ page, serve }) => {
@@ -2059,9 +2102,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
     "lf-diff [data-lf-datum-label='gateway/limits.py · old line 38 · new line 38']",
   );
   await expect(context).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:38 in the exact patch",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:38.");
   await expect(context).toBeFocused();
   await summary.click();
   await expect(group).toHaveAttribute("open", "");
@@ -2075,9 +2116,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
     "lf-diff [data-lf-datum-label='gateway/limits.py · new line 40']",
   );
   await expect(added).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:40 in the exact patch",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:40.");
   await expect(added).toBeFocused();
   expect(await page.evaluate(() => history.length)).toBe(entries + 2);
 
@@ -2089,9 +2128,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   await expect(context).toContainText("class Limiter:  # raw source");
   await rootLocation.click();
   await expect(context).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:38 in the exact patch",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:38.");
 
   // Native tab order exposes source navigation even with the call tree closed.
   await summary.click();
@@ -2147,10 +2184,70 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   );
   await rootLocation.click();
   await expect(shifted).toBeInViewport();
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Opened gateway/limits.py:102 in the exact patch",
-  );
+  await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:102.");
 
   await resized(page, 390, 900);
   expect(await rootOverflow(page)).toBe(0);
+});
+
+test("a call opens its patch line in another tab, and either takes a reaction", async ({
+  page,
+  serve,
+}) => {
+  const file = "src/summary.rs";
+  const served = await serveCalls(serve, {
+    calls: callDiff(
+      callNode("handle(request)", file, 3, {
+        children: [callNode("summarize(request)", file, 1)],
+      }),
+    ),
+    patch: { files: [{ path: file, patch: newFilePatch(file, 3) }] },
+  });
+  await openPage(page, served.url);
+  const link = page.locator("#calls").getByRole("link", { name: `${file}:1` });
+  const line = page.locator(`#patch [data-lf-datum-label='${file} · new line 1']`);
+  const opened = page.url();
+
+  await test.step("the platform's own ways to open a tab leave this one where it was", async () => {
+    for (const press of [
+      () => link.click({ modifiers: ["ControlOrMeta"] }),
+      () => link.click({ button: "middle" }),
+    ]) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), press()]);
+      await expect(tab).toHaveURL(`${opened.split("#")[0]}#patch`);
+      await tab.close();
+      expect(page.url()).toBe(opened);
+    }
+  });
+
+  const reactsTo = async (target: Locator, element: string) => {
+    const datum = (await target.getAttribute("data-lf-datum"))!;
+    await page.keyboard.press("e");
+    await expect(
+      page.locator('[data-lf-margin-entry-owner="responses"]:visible').first(),
+    ).toBeVisible();
+    await sending(page, "the reaction", () => page.keyboard.press("1"));
+    const reaction = (await served.readEvents()).findLast(
+      (event) => event.kind === "comment" && event["emoji"],
+    )!;
+    expect(reaction["anchor"]).toMatchObject({ element, datum });
+    return (reaction["anchor"] as { value?: string }).value ?? null;
+  };
+
+  await test.step("a call's reaction names the value it showed as well as its place", async () => {
+    await link.focus();
+    const call = link.locator("xpath=ancestor::*[@data-lf-datum][1]");
+    const value = await call.getAttribute("data-lf-value");
+    expect(value).not.toBeNull();
+    expect(await reactsTo(call, "calls")).toBe(value);
+  });
+
+  await test.step("the line's address holds its key, and its reaction only that", async () => {
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(line).toBeFocused();
+    const key = `["${file}","source","new",1]`.replaceAll('"', "%22");
+    expect(page.url().endsWith(`#patch:${key}`), page.url()).toBe(true);
+    expect(await reactsTo(line, "patch")).toBeNull();
+  });
 });

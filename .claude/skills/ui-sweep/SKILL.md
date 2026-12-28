@@ -29,7 +29,7 @@ and candidate before the author's assessment.
 ## Derive
 
 For a recurring sweep, start from a user workflow in the examples.
-`browser/AGENTS.md` holds the UI contracts, render checks, and the
+`browser/AGENTS.md` holds the UI contracts, and `browser/runtime/owners.md` the
 ownership map. Read the source as part of the audit, including when delegating it.
 
 Keep a short working model of the interaction: the user's goal; the source, control,

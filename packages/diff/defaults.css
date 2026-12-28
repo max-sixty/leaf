@@ -63,7 +63,9 @@ lf-call-diff {
   align-items: center;
   justify-content: space-between;
   gap: var(--lf-sp-2);
-  padding: 5px 8px 0 12px;
+  /* The toggle's reach stays inside the box's clip when one line of summary leaves the
+     row no taller than the toggle's face (styles/geometry.css). */
+  padding: var(--lf-diff-action-top) 8px 0 12px;
   background: var(--lf-code-chrome);
   color: var(--lf-code-muted);
   font: var(--lf-font-ui);

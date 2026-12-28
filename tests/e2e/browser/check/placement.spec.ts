@@ -62,6 +62,44 @@ test("a box past the page is reported, and one an authored scroller reaches is n
   expect(await rootOverflow(page)).toBeGreaterThan(1);
 });
 
+test("a wide block over the page's own margin furniture is advised about, and one over a fixed contents list is not", async ({
+  page,
+  serve,
+}) => {
+  const block = '<div id="wide" data-width="available"><p>Wide comparison</p></div>';
+  const overMargin = async (body: string, head = "") => {
+    const served = await serve(leafPage("Margins", `<h1>Report</h1>${body}`, { head }));
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    return (await misplacedBoxes(page)).filter(({ at, code }) =>
+      [at, code].some((said) => said === "over-margin" || said.includes("own-rail")),
+    );
+  };
+  const rail =
+    '<div id="own-rail" style="position: absolute; left: 100%; top: 0; width: 160px;' +
+    ' margin-left: 22px; height: 600px">Mine.</div>';
+  expect(
+    await overMargin(
+      rail + block,
+      "<style>main { position: relative; max-inline-size: var(--lf-col); margin-inline: auto;" +
+        " grid-template-columns: [full-start prose-start] minmax(0, 1fr) [prose-end full-end]; }" +
+        " #wide { width: 1080px; max-inline-size: none; }</style>",
+    ),
+  ).toEqual([
+    expect.objectContaining({
+      code: "over-margin",
+      at: "<div id=wide>",
+      marginContent: "<div id=own-rail>",
+    }),
+  ]);
+  expect(
+    await overMargin(
+      `<lf-toc id="contents"></lf-toc><section id="one"><h2>One</h2>${block}</section>` +
+        '<section id="two"><h2>Two</h2><p>More reading.</p></section>',
+    ),
+  ).toEqual([]);
+});
+
 // Shared flows, room already allocated, ordinary tables, code listings and workspace
 // cells keep their containment without a word.
 test("declared width names the containers that withhold it, as advice", async ({
@@ -492,7 +530,7 @@ test("an item its content holds past the column is told to drop its minimum", as
   });
   expect(past.filter((f) => f["item"] && f["kind"])).toEqual([]);
 
-  const words = await worded(past.map(asFinding));
+  const words = worded(past.map(asFinding));
   const said = (at: string) => words.find((f) => f.at === at)!.text;
   expect(said("<div id=flexed>")).toMatch(/min-width: 0.*data-width="wide"/s);
   expect(said("<div id=sized>")).not.toContain("min-width: 0");

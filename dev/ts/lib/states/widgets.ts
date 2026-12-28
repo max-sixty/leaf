@@ -772,7 +772,7 @@ export async function contentsMarksChanges(
   for (const key of ["g", "Shift+V", "v"]) {
     await page.keyboard.press(key);
   }
-  await ctx.expect(page.locator("[data-lf-ins-block]").first()).toBeAttached();
+  await ctx.expect(page.locator(".lf-change-bar").first()).toBeAttached();
   await settle(page);
 }
 
@@ -1021,7 +1021,7 @@ export async function liveSampleFullView(
 ): Promise<void> {
   await liveSampleEmbedded(page, ctx);
   const sample = page.locator("#bg-live-sample");
-  await sample.getByRole("button", { name: "Full view", exact: true }).click();
+  await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await ctx
     .expect(sample.getByRole("dialog", { name: "practice release note" }))
     .toBeVisible();

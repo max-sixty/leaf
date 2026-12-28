@@ -20,7 +20,8 @@ import {
 } from "../../../../server/render/probes.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
 import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
-import { asUserError, tryUser, userError } from "../../lib/cli.ts";
+import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
+import type { PageStateSnapshot } from "../../lib/page-client.ts";
 import { checkFlag, type JourneyServices } from "../_journey/shared.ts";
 import {
   activationUrl,
@@ -33,10 +34,9 @@ import {
   saidErrors,
   startupProfile,
   startupReading,
-  tryPw,
   waitForHostNetwork,
 } from "../_journey/website.ts";
-import { SITE } from "./common.ts";
+import { builtRelease } from "./common.ts";
 
 const PAGES: ReadonlyArray<readonly [routePath: string, activate: boolean]> = [
   ["/", true],
@@ -114,19 +114,159 @@ export const startupLine = (
   return line;
 };
 
-const readJson = (
-  response: { json(): Promise<unknown> },
-  label: string,
-): Effect.Effect<Record<string, unknown>, CliError.UserError> =>
-  tryPw(() => response.json() as Promise<Record<string, unknown>>, `parsing ${label}`);
+type Json = Record<string, unknown>;
 
-const activationRead = (
+const readJson = async (response: { json(): Promise<unknown> }): Promise<Json> =>
+  (await response.json()) as Json;
+
+/** Throw `message` unless `condition` holds (`checkFlag` inside a Playwright driver). */
+function check(condition: boolean, message: string): asserts condition {
+  if (!condition) throw userError(message);
+}
+
+const stateUrlOf = (url: string): string => new URL("api/state", url).href;
+
+/** Hold `url` as it first loads, before anything activates it, to `release`. */
+async function checkPassivePage(
   context: Playwright.BrowserContext,
-  activation: string,
-): Effect.Effect<Playwright.APIResponse, CliError.UserError> =>
-  tryPw(() => context.request.get(activation), `GET ${activation}`).pipe(
-    Effect.flatMap((res) => answered(res, activation)),
+  page: Playwright.Page,
+  url: string,
+  release: string,
+): Promise<Json> {
+  const [failures] = await loadPresented(page, url);
+
+  const served = await page.evaluate<string | undefined>(
+    "window.__leafVerifier.release()",
   );
+  check(served === release, `${url} served release ${String(served)}`);
+
+  const prefix = `/_leaf-release/${release}/`;
+  const resources = await page.evaluate<Array<string>>(
+    "window.__leafStartup.resourceNames()",
+  );
+  const { host, protocol } = new URL(url);
+  const code = resources.filter((resource) => {
+    const parsed = new URL(resource);
+    return (
+      parsed.host === host &&
+      (parsed.pathname.endsWith(".js") ||
+        parsed.pathname.endsWith(".css") ||
+        parsed.pathname.endsWith("registry.json"))
+    );
+  });
+  check(code.length > 0, `${url} loaded no runtime resources`);
+  check(
+    code.every((resource) => new URL(resource).pathname.startsWith(prefix)),
+    `${url} loaded unversioned runtime resources: ${JSON.stringify(code)}`,
+  );
+  check(
+    !resources.some((resource) => new URL(resource).pathname.endsWith("/api/news")),
+    `${url} followed its news before interaction`,
+  );
+
+  const identityCookie = protocol === "https:" ? "__Host-leaf-page" : "leaf-page-local";
+  const cookieNames = (await context.cookies()).map((cookie) => cookie.name);
+  check(
+    cookieNames.includes(identityCookie),
+    `${url} did not establish one session identity`,
+  );
+  check(
+    !cookieNames.some(
+      (name) =>
+        name.startsWith("__Host-leaf-active-") || name.startsWith("leaf-active-local-"),
+    ),
+    `${url} activated a container before interaction`,
+  );
+
+  const media = await page.evaluate<{ readonly path: string; readonly root?: string }>(
+    "window.__leafVerifier.scopedMedia()",
+  );
+  check(
+    typeof media.root === "string" &&
+      media.path === `${media.root}/media/0123456789abcdef.png`,
+    `${url} scoped private media into the release namespace: ${media.path}`,
+  );
+  check(
+    failures.length === 0,
+    `${url} reported browser errors: ${saidErrors(failures)}`,
+  );
+  return startupReading(page);
+}
+
+/** Read `url`'s activation address, holding its state to the edge until then. */
+async function passiveActivation(
+  context: Playwright.BrowserContext,
+  url: string,
+): Promise<string> {
+  const stateUrl = stateUrlOf(url);
+  const passive = await readState(context.request, stateUrl);
+  check(
+    passive.headers()["leaf-session"] === "passive",
+    `${stateUrl} left the edge before interaction`,
+  );
+  return activationUrl(url, (await passive.json()) as PageStateSnapshot);
+}
+
+async function checkActivated(
+  response: Playwright.APIResponse | Playwright.Response,
+  activation: string,
+): Promise<void> {
+  await answered(response, activation);
+  check(
+    Predicate.isObject((await readJson(response))["document"]),
+    `${activation} returned no document`,
+  );
+}
+
+/** Start the private container behind `url`. */
+async function activatePage(
+  context: Playwright.BrowserContext,
+  url: string,
+): Promise<void> {
+  const activation = await passiveActivation(context, url);
+  const response = await context.request.get(activation);
+  await checkActivated(response, activation);
+  check(
+    response.headers()["leaf-session"] === "active",
+    `${activation} did not activate a private container`,
+  );
+}
+
+async function checkActiveState(
+  context: Playwright.BrowserContext,
+  url: string,
+  release: string,
+): Promise<void> {
+  const stateUrl = stateUrlOf(url);
+  const response = await readState(context.request, stateUrl, {
+    "Leaf-Release": release,
+  });
+  check(
+    response.headers()["leaf-session"] === "active",
+    `${stateUrl} did not reach a private container`,
+  );
+  check(
+    (await readJson(response))["release"] === release,
+    `${stateUrl} reached a container on another release`,
+  );
+}
+
+/** Load `url` beside an active page, whose private container it must not share. */
+async function checkNeighbor(page: Playwright.Page, url: string): Promise<void> {
+  const [failures, response] = await loadPresented(
+    page,
+    url,
+    `${url} did not load beside an active page`,
+  );
+  check(
+    response.headers()["leaf-session"] !== "active",
+    `${url} inherited another page's private container`,
+  );
+  check(
+    failures.length === 0,
+    `${url} reported browser errors: ${saidErrors(failures)}`,
+  );
+}
 
 const verifyPage = Effect.fn("site.verify.page")(function* (
   browser: Playwright.Browser,
@@ -141,133 +281,52 @@ const verifyPage = Effect.fn("site.verify.page")(function* (
       const context = yield* scopedRenderContext(browser);
       const page = yield* scopedRenderPage(context);
       const url = new URL(routePath.replace(/^\/+/, ""), `${origin}/`).href;
-      const [failures] = yield* loadPresented(page, url);
-
-      const served = yield* tryPw(
-        () => page.evaluate<string | undefined>("window.__leafVerifier.release()"),
-        "reading served release",
+      const startup = yield* tryAsync(() =>
+        checkPassivePage(context, page, url, release),
       );
-      yield* checkFlag(served === release, `${url} served release ${String(served)}`);
-
-      const prefix = `/_leaf-release/${release}/`;
-      const resources = yield* tryPw(
-        () => page.evaluate<Array<string>>("window.__leafStartup.resourceNames()"),
-        "reading resource names",
-      );
-      const originHost = new URL(origin).host;
-      const code = resources.filter((resource) => {
-        const parsed = new URL(resource);
-        return (
-          parsed.host === originHost &&
-          (parsed.pathname.endsWith(".js") ||
-            parsed.pathname.endsWith(".css") ||
-            parsed.pathname.endsWith("registry.json"))
-        );
-      });
-      yield* checkFlag(code.length > 0, `${url} loaded no runtime resources`);
-      yield* checkFlag(
-        code.every((resource) => new URL(resource).pathname.startsWith(prefix)),
-        `${url} loaded unversioned runtime resources: ${JSON.stringify(code)}`,
-      );
-      yield* checkFlag(
-        !resources.some((resource) => new URL(resource).pathname.endsWith("/api/news")),
-        `${url} followed its news before interaction`,
-      );
-
-      const secure = new URL(origin).protocol === "https:";
-      const identityCookie = secure ? "__Host-leaf-page" : "leaf-page-local";
-      const cookies = yield* tryPw(() => context.cookies(), "reading cookies");
-      const cookieNames = new Set(cookies.map((c) => c.name));
-      yield* checkFlag(
-        cookieNames.has(identityCookie),
-        `${url} did not establish one session identity`,
-      );
-      yield* checkFlag(
-        ![...cookieNames].some(
-          (name) =>
-            name.startsWith("__Host-leaf-active-") ||
-            name.startsWith("leaf-active-local-"),
-        ),
-        `${url} activated a container before interaction`,
-      );
-
-      const media = yield* tryPw(
-        () =>
-          page.evaluate<{ readonly path: string; readonly root?: string }>(
-            "window.__leafVerifier.scopedMedia()",
-          ),
-        "reading scopedMedia",
-      );
-      yield* checkFlag(
-        typeof media.root === "string" &&
-          media.path === `${media.root}/media/0123456789abcdef.png`,
-        `${url} scoped private media into the release namespace: ${media.path}`,
-      );
-      yield* checkFlag(
-        failures.length === 0,
-        `${url} reported browser errors: ${saidErrors(failures)}`,
-      );
-
-      const startup = yield* startupReading(page);
       if (!activate) return startup;
 
-      const stateUrl = new URL("api/state", url).href;
-      const passiveResponse = yield* readState(context.request, stateUrl);
-      yield* checkFlag(
-        passiveResponse.headers()["leaf-session"] === "passive",
-        `${stateUrl} left the edge before interaction`,
-      );
-      const activation = activationUrl(
-        url,
-        yield* readJson(passiveResponse, "passive state"),
-      );
-      const activationResponse = yield* activationRead(context, activation);
-      yield* checkFlag(
-        activationResponse.headers()["leaf-session"] === "active",
-        `${activation} did not activate a private container`,
-      );
-      const activatedJson = yield* readJson(activationResponse, "activation response");
-      yield* checkFlag(
-        Predicate.isObject(activatedJson["document"]),
-        `${activation} returned no document`,
-      );
+      yield* tryAsync(() => activatePage(context, url));
       if (worker !== undefined) yield* waitForHostNetwork();
-
-      const stateResponse = yield* readState(context.request, stateUrl, {
-        "Leaf-Release": release,
-      });
-      yield* checkFlag(
-        stateResponse.headers()["leaf-session"] === "active",
-        `${stateUrl} did not reach a private container`,
-      );
-      const state = yield* readJson(stateResponse, "active state");
-      yield* checkFlag(
-        state["release"] === release,
-        `${stateUrl} reached a container on another release`,
-      );
+      yield* tryAsync(() => checkActiveState(context, url, release));
 
       if (routePath === "/examples/triage-board/") {
-        const neighborUrl = new URL("how-it-works/", `${origin}/`).href;
         const neighbor = yield* scopedRenderPage(context);
-        const [neighborFailures, neighborResponse] = yield* loadPresented(
-          neighbor,
-          neighborUrl,
-          `${neighborUrl} did not load beside an active page`,
-        );
-        yield* checkFlag(
-          neighborResponse.headers()["leaf-session"] !== "active",
-          `${neighborUrl} inherited another page's private container`,
-        );
-        yield* checkFlag(
-          neighborFailures.length === 0,
-          `${neighborUrl} reported browser errors: ${saidErrors(neighborFailures)}`,
+        yield* tryAsync(() =>
+          checkNeighbor(neighbor, new URL("how-it-works/", `${origin}/`).href),
         );
       }
-
       return startup;
     }),
   ).pipe(Effect.mapError(asUserError));
 });
+
+/** Activate `url` in `leader` and wait for `follower` to hear of it. */
+async function checkCrossTab(
+  context: Playwright.BrowserContext,
+  leader: Playwright.Page,
+  follower: Playwright.Page,
+  url: string,
+): Promise<void> {
+  await loadPresented(leader, url);
+  await loadPresented(follower, url);
+  const activation = await passiveActivation(context, url);
+  await follower.evaluate("window.__leafVerifier.observeCrossTabActivation()");
+  const [response] = await Promise.all([
+    leader.waitForResponse((r) => r.url() === activation),
+    leader.evaluate((targetUrl: string) => {
+      (
+        globalThis as unknown as {
+          __leafVerifier: { activateSession(u: string): Promise<unknown> };
+        }
+      ).__leafVerifier
+        .activateSession(targetUrl)
+        .catch(console.error);
+    }, activation),
+  ]);
+  await checkActivated(response, activation);
+  await follower.waitForFunction("window.__leafVerifier.crossTabActivated()");
+}
 
 const verifyCrossTabActivation = Effect.fn("site.verify.crossTabActivation")(function* (
   browser: Playwright.Browser,
@@ -278,59 +337,13 @@ const verifyCrossTabActivation = Effect.fn("site.verify.crossTabActivation")(fun
     Effect.gen(function* () {
       const context = yield* scopedRenderContext(browser);
       if (worker !== undefined) {
-        const neighbor = `${origin}/`;
-        const stateRes = yield* readState(
-          context.request,
-          new URL("api/state", neighbor).href,
-        );
-        yield* activationRead(
-          context,
-          activationUrl(neighbor, yield* readJson(stateRes, "neighbor state")),
-        );
+        yield* tryAsync(() => activatePage(context, `${origin}/`));
         yield* waitForHostNetwork();
       }
-      const url = `${origin}/examples/triage-board/`;
-      const stateUrl = new URL("api/state", url).href;
       const leader = yield* scopedRenderPage(context);
       const follower = yield* scopedRenderPage(context);
-      yield* loadPresented(leader, url);
-      yield* loadPresented(follower, url);
-      const passive = yield* readState(context.request, stateUrl);
-      yield* checkFlag(
-        passive.headers()["leaf-session"] === "passive",
-        `${stateUrl} activated before the cross-tab interaction`,
-      );
-      yield* tryPw(
-        () => follower.evaluate("window.__leafVerifier.observeCrossTabActivation()"),
-        "observing cross-tab activation",
-      );
-      const activation = activationUrl(url, yield* readJson(passive, "passive state"));
-      const response = yield* tryPw(async () => {
-        const [res] = await Promise.all([
-          leader.waitForResponse((r) => r.url() === activation),
-          leader.evaluate((targetUrl: string) => {
-            (
-              globalThis as unknown as {
-                __leafVerifier: { activateSession(u: string): Promise<unknown> };
-              }
-            ).__leafVerifier
-              .activateSession(targetUrl)
-              .catch(console.error);
-          }, activation),
-        ]);
-        return res;
-      }, `activating ${activation}`);
-      const activated = yield* readJson(
-        yield* answered(response, activation),
-        "activation body",
-      );
-      yield* checkFlag(
-        Predicate.isObject(activated["document"]),
-        "activation returned no document",
-      );
-      yield* tryPw(
-        () => follower.waitForFunction("window.__leafVerifier.crossTabActivated()"),
-        "waiting for crossTabActivated",
+      yield* tryAsync(() =>
+        checkCrossTab(context, leader, follower, `${origin}/examples/triage-board/`),
       );
     }),
   ).pipe(Effect.mapError(asUserError));
@@ -438,19 +451,161 @@ console.log(JSON.stringify({
 }));
 `;
 
+interface SavedState {
+  readonly revision: number;
+  readonly revision_name: string;
+  readonly comment: string;
+  readonly choice: string;
+  readonly stylesheet: string;
+}
+
+const showsSaved = (state: Json, seeded: SavedState): boolean => {
+  const ids = shownIds(state);
+  return ids.has(seeded.comment) && ids.has(seeded.choice);
+};
+
+const activeRevision = (state: Json): unknown => (state["active"] as Json)["revision"];
+
+/** Reload the seeded private document while its container still runs. */
+async function readWarm(
+  context: Playwright.BrowserContext,
+  page: Playwright.Page,
+  url: string,
+  seeded: SavedState,
+): Promise<Json> {
+  const current = await readJson(await readState(context.request, stateUrlOf(url)));
+  check(
+    activeRevision(current) === seeded.revision,
+    "private revision was not activated",
+  );
+  const [failures] = await loadPresented(
+    page,
+    url,
+    "warm private document did not load",
+  );
+  check(
+    failures.length === 0,
+    `warm saved-state browser errors: ${saidErrors(failures)}`,
+  );
+  return startupReading(page);
+}
+
+/** Read the page, its events and its revision's files from the durable record alone. */
+async function readStopped(
+  context: Playwright.BrowserContext,
+  page: Playwright.Page,
+  url: string,
+  seeded: SavedState,
+) {
+  const durable = (
+    response: Playwright.APIResponse | Playwright.Response,
+    message: string,
+  ) => check(response.headers()["leaf-state-source"] === "durable", message);
+  const get = async (address: string) =>
+    answered(await context.request.get(address), address);
+
+  const [failures, response] = await loadPresented(
+    page,
+    url,
+    "saved private document did not load",
+  );
+  durable(response, "private document woke its container");
+  await page.locator("#saved-state-recall").waitFor({ state: "visible" });
+  await page.locator("#heat-opt-window[selected]").waitFor({ state: "visible" });
+
+  const state = await readState(context.request, stateUrlOf(url));
+  durable(state, "saved state woke its container");
+  check(showsSaved(await readJson(state), seeded), "saved events were not restored");
+
+  const href = await page
+    .locator('link[href*="saved-state-recall.css"]')
+    .getAttribute("href");
+  check(
+    href !== null && href.includes("/revisions/"),
+    "private stylesheet was not revision scoped",
+  );
+  const stylesheet = await get(new URL(href!, url).href);
+  durable(stylesheet, "private revision resource woke its container");
+  check(
+    (await stylesheet.text()) === seeded.stylesheet,
+    "private revision stylesheet changed",
+  );
+
+  const revision = await get(new URL(`revisions/${seeded.revision_name}`, url).href);
+  durable(revision, "private revision document woke its container");
+  check(
+    (await revision.text()).includes("Saved private document"),
+    "private revision document was lost",
+  );
+  return { failures, profile: await startupReading(page) };
+}
+
+/** Write media to the stopped page, which must wake its container. */
+async function uploadMedia(
+  context: Playwright.BrowserContext,
+  url: string,
+  release: string,
+): Promise<void> {
+  const endpoint = new URL("api/media", url).href;
+  const uploaded = await answered(
+    await context.request.post(endpoint, {
+      data: ONE_PIXEL_PNG,
+      headers: { "Content-Type": "image/png", "Leaf-Release": release },
+    }),
+    endpoint,
+  );
+  check(
+    Boolean((await readJson(uploaded))["path"]),
+    "the next write did not upload media",
+  );
+}
+
+async function checkResumed(
+  context: Playwright.BrowserContext,
+  url: string,
+  seeded: SavedState,
+): Promise<void> {
+  const resumed = await readJson(await readState(context.request, stateUrlOf(url)));
+  check(showsSaved(resumed, seeded), "the next write lost saved events");
+  check(
+    activeRevision(resumed) === seeded.revision,
+    "the next write lost the private document",
+  );
+}
+
+async function openSavedThread(page: Playwright.Page): Promise<void> {
+  const said = "Saved before the container stopped.";
+  await goToThreads(page);
+  await page.locator(".lf-fp-thread", { hasText: said }).click();
+  await page
+    .locator('.lf-fp-view[data-lf-route="thread"]')
+    .getByText(said, { exact: true })
+    .waitFor({ state: "visible" });
+}
+
 const verifySavedState = Effect.fn("site.verify.savedState")(function* (
   browser: Playwright.Browser,
   worker: LocalWorkerHandle,
 ) {
   const url = `${worker.origin}/examples/heat-loss/`;
-  const stateUrl = new URL("api/state", url).href;
   const before = yield* worker.containers();
-  const opened = yield* openUserSession(browser, url, stateUrl, worker.release, false);
-  if (!opened.ok) {
-    return yield* userError(`saved-state fixture could not activate: ${opened.reason}`);
-  }
-  const cookies = yield* tryPw(() => opened.context.cookies(), "reading cookies");
-  yield* Effect.promise(() => opened.context.close().catch(() => undefined));
+  const cookies = yield* tryAsync(async () => {
+    const opened = await openUserSession(
+      browser,
+      url,
+      stateUrlOf(url),
+      worker.release,
+      false,
+    );
+    if (!opened.ok) {
+      throw userError(`saved-state fixture could not activate: ${opened.reason}`);
+    }
+    try {
+      return await opened.context.cookies();
+    } finally {
+      await opened.context.close().catch(() => undefined);
+    }
+  });
   yield* waitForHostNetwork();
 
   const allocated = [...(yield* worker.containers()).difference(before)];
@@ -459,38 +614,19 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
     `fixture allocated ${allocated.length} page containers`,
   );
   const container = allocated[0]!;
-  const seeded = yield* worker.bun<{
-    readonly revision: number;
-    readonly revision_name: string;
-    readonly comment: string;
-    readonly choice: string;
-    readonly stylesheet: string;
-  }>(container, savedStateFixture());
+  const seeded = yield* worker.bun<SavedState>(container, savedStateFixture());
+
+  /** A tab of the same user, whose session the cookies name. */
+  const returningTab = Effect.gen(function* () {
+    const context = yield* scopedRenderContext(browser);
+    yield* tryAsync(() => context.addCookies(cookies));
+    return { context, page: yield* scopedRenderPage(context) };
+  });
 
   const warmProfile = yield* Effect.scoped(
     Effect.gen(function* () {
-      const context = yield* scopedRenderContext(browser);
-      yield* tryPw(() => context.addCookies(cookies), "restoring session cookies");
-      const current = yield* readJson(
-        yield* readState(context.request, stateUrl),
-        "warm state",
-      );
-      const active = current["active"] as Record<string, unknown>;
-      yield* checkFlag(
-        active["revision"] === seeded.revision,
-        "private revision was not activated",
-      );
-      const warmPage = yield* scopedRenderPage(context);
-      const [warmFailures] = yield* loadPresented(
-        warmPage,
-        url,
-        "warm private document did not load",
-      );
-      yield* checkFlag(
-        warmFailures.length === 0,
-        `warm saved-state browser errors: ${saidErrors(warmFailures)}`,
-      );
-      return yield* startupReading(warmPage);
+      const { context, page } = yield* returningTab;
+      return yield* tryAsync(() => readWarm(context, page, url, seeded));
     }),
   ).pipe(Effect.mapError(asUserError));
 
@@ -512,131 +648,27 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
 
   const stoppedProfile = yield* Effect.scoped(
     Effect.gen(function* () {
-      const context = yield* scopedRenderContext(browser);
-      yield* tryPw(() => context.addCookies(cookies), "restoring session cookies");
-      const page = yield* scopedRenderPage(context);
-      const [failures, response] = yield* loadPresented(
-        page,
-        url,
-        "saved private document did not load",
-      );
-      yield* checkFlag(
-        response.headers()["leaf-state-source"] === "durable",
-        "private document woke its container",
-      );
-      yield* tryPw(
-        () => page.locator("#saved-state-recall").waitFor({ state: "visible" }),
-        "waiting for #saved-state-recall",
-      );
-      yield* tryPw(
-        () => page.locator("#heat-opt-window[selected]").waitFor({ state: "visible" }),
-        "waiting for #heat-opt-window[selected]",
-      );
-
-      const stateResponse = yield* readState(context.request, stateUrl);
-      yield* checkFlag(
-        stateResponse.headers()["leaf-state-source"] === "durable",
-        "saved state woke its container",
-      );
-      const restoredIds = shownIds(yield* readJson(stateResponse, "durable state"));
-      yield* checkFlag(
-        restoredIds.has(seeded.comment) && restoredIds.has(seeded.choice),
-        "saved events were not restored",
-      );
-
-      const resourceUrl = yield* tryPw(
-        () => page.locator('link[href*="saved-state-recall.css"]').getAttribute("href"),
-        "reading private stylesheet href",
-      );
-      yield* checkFlag(
-        resourceUrl !== null && resourceUrl.includes("/revisions/"),
-        "private stylesheet was not revision scoped",
-      );
-      const absResource = new URL(resourceUrl!, url).href;
-      const resource = yield* tryPw(
-        () => context.request.get(absResource),
-        `GET ${absResource}`,
-      ).pipe(Effect.flatMap((res) => answered(res, absResource)));
-      yield* checkFlag(
-        resource.headers()["leaf-state-source"] === "durable",
-        "private revision resource woke its container",
-      );
-      yield* checkFlag(
-        (yield* tryPw(() => resource.text(), "reading private stylesheet text")) ===
-          seeded.stylesheet,
-        "private revision stylesheet changed",
-      );
-
-      const revisionUrl = new URL(`revisions/${seeded.revision_name}`, url).href;
-      const revision = yield* tryPw(
-        () => context.request.get(revisionUrl),
-        `GET ${revisionUrl}`,
-      ).pipe(Effect.flatMap((res) => answered(res, revisionUrl)));
-      yield* checkFlag(
-        revision.headers()["leaf-state-source"] === "durable",
-        "private revision document woke its container",
-      );
-      yield* checkFlag(
-        (yield* tryPw(
-          () => revision.text(),
-          "reading private revision document",
-        )).includes("Saved private document"),
-        "private revision document was lost",
+      const { context, page } = yield* returningTab;
+      const { failures, profile } = yield* tryAsync(() =>
+        readStopped(context, page, url, seeded),
       );
       yield* checkFlag(
         Equal.equals(yield* worker.containers(), asleep),
         "reading saved content started a page container",
       );
 
-      const profile = yield* startupReading(page);
-
-      const mediaEndpoint = new URL("api/media", url).href;
-      const uploaded = yield* tryPw(
-        () =>
-          context.request.post(mediaEndpoint, {
-            data: ONE_PIXEL_PNG,
-            headers: {
-              "Content-Type": "image/png",
-              "Leaf-Release": worker.release,
-            },
-          }),
-        `POST ${mediaEndpoint}`,
-      ).pipe(Effect.flatMap((res) => answered(res, mediaEndpoint)));
-      const uploadedJson = yield* readJson(uploaded, "media upload response");
-      yield* checkFlag(
-        Boolean(uploadedJson["path"]),
-        "the next write did not upload media",
-      );
+      yield* tryAsync(() => uploadMedia(context, url, worker.release));
       yield* waitForHostNetwork();
-
-      const resumed = yield* readJson(
-        yield* readState(context.request, stateUrl),
-        "resumed state",
-      );
-      const resumedIds = shownIds(resumed);
-      yield* checkFlag(
-        resumedIds.has(seeded.comment) && resumedIds.has(seeded.choice),
-        "the next write lost saved events",
-      );
-      const resumedActive = resumed["active"] as Record<string, unknown>;
-      yield* checkFlag(
-        resumedActive["revision"] === seeded.revision,
-        "the next write lost the private document",
-      );
-      const awake = yield* worker.containers();
-      yield* checkFlag(
-        !Equal.equals(awake, asleep),
-        "the mutation did not wake the container",
-      );
+      yield* tryAsync(() => checkResumed(context, url, seeded));
       // The last good revision outlives a source that fails its check, so the active
       // revision alone can't show the source was restored.
-      const wokenList = [...awake.difference(asleep)];
+      const woken = [...(yield* worker.containers()).difference(asleep)];
       yield* checkFlag(
-        wokenList.length === 1,
-        `expected one woken container, found ${wokenList.length}`,
+        woken.length === 1,
+        `the next write woke ${woken.length} containers, not one`,
       );
       const sourceRestored = yield* worker.bun<boolean>(
-        wokenList[0]!,
+        woken[0]!,
         `${SAVED_STATE_PAGE}console.log(JSON.stringify(fs.readFileSync(path.join(page, "index.html"), "utf8").includes("saved-state-recall")));\n`,
       );
       yield* checkFlag(sourceRestored, "the next write lost the private source");
@@ -644,24 +676,7 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
       // Opening the thread focuses its reply box, and a text box's focus starts the
       // session's container (`prewarmContainer`), so it comes after the reads and
       // the write above, which must each find the container stopped.
-      yield* tryPw(() => goToThreads(page), "opening Threads view");
-      yield* tryPw(
-        () =>
-          page
-            .locator(".lf-fp-thread", {
-              hasText: "Saved before the container stopped.",
-            })
-            .click(),
-        "opening saved thread",
-      );
-      yield* tryPw(
-        () =>
-          page
-            .locator('.lf-fp-view[data-lf-route="thread"]')
-            .getByText("Saved before the container stopped.", { exact: true })
-            .waitFor({ state: "visible" }),
-        "waiting for saved thread text",
-      );
+      yield* tryAsync(() => openSavedThread(page));
       yield* checkFlag(
         failures.length === 0,
         `saved-state browser errors: ${saidErrors(failures)}`,
@@ -672,17 +687,6 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
 
   return { running: warmProfile, stopped: stoppedProfile };
 });
-
-/** The release `leaf-dev site build` last built. */
-export const builtRelease = (
-  siteDir: string = SITE,
-): Effect.Effect<string, CliError.UserError> =>
-  tryUser(() => {
-    const manifest = JSON.parse(
-      fs.readFileSync(path.join(siteDir, SITE_MANIFEST), "utf8"),
-    ) as { readonly release: string };
-    return manifest.release;
-  });
 
 /** Run one release pass against `origin`, including stopped-container recall locally. */
 const runVerification = Effect.fn("site.verify.runVerification")(function* (

@@ -15,6 +15,7 @@
    with a space before it, so the walk doesn't take it for a quote placement keeps. */
 // Stages watched as the page's are, which the page's walk hears inside.
 import assert from "node:assert/strict";
+import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -661,6 +662,7 @@ test("placing many threads on one widget reads its data and a datum's words once
         ),
       ) +
       "</lf-w></main>";
+    seatWidgets(document.querySelectorAll("lf-w"));
     pageScriptsRan.set(true);
     const doc = /** @type {Element} */ (
       document.querySelector('[data-lf-datum="doc"]')
@@ -747,6 +749,7 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
       "",
     ) +
     "</div></lf-w></main>";
+  seatWidgets(document.querySelectorAll("lf-w"));
   pageScriptsRan.set(true);
   const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
   const thread = (id, anchor) => ({
@@ -819,6 +822,7 @@ test("a change places again only the threads under the quote it moved, and reads
     `<main>${sections}<lf-w id="w">` +
     '<div data-lf-projection data-lf-datum="doc"><p>Line one of the notes</p>' +
     "<p>Line two of the notes</p></div></lf-w></main>";
+  seatWidgets(document.querySelectorAll("lf-w"));
   pageScriptsRan.set(true);
   const thread = (id, anchor) => ({
     id,
@@ -965,8 +969,8 @@ for (const [what, markup, anchoring, change] of [
   ],
   [
     "a datum put between a quote's halves",
-    '<lf-w id="w"><p>start alpha</p><p id="gap"></p><p>beta end</p></lf-w>',
-    { element: "w", quote: "alpha beta" },
+    '<div id="a"><p>start alpha</p><p id="gap"></p><p>beta end</p></div>',
+    { element: "a", quote: "alpha beta" },
     () => {
       const datum = document.createElement("p");
       datum.setAttribute("data-lf-projection", "");
@@ -978,15 +982,15 @@ for (const [what, markup, anchoring, change] of [
   [
     "a generated box's own words coming, past the box's far edge",
     '<div id="a"><div data-lf-gen="1"><i id="gap"></i><div data-lf-authored="">start ' +
-      "alpha</div></div><p>beta end</p></div>",
-    { element: "a", quote: "alpha beta" },
+      "alpha</div></div><p>beta alpha end</p></div>",
+    { element: "a", quote: "alpha", prefix: "start", suffix: "" },
     () => document.getElementById("gap")?.append("label"),
   ],
   [
     "a generated box's own words going, past the box's far edge",
     '<div id="a"><div data-lf-gen="1"><i id="gap">label</i><div data-lf-authored="">' +
-      "start alpha</div></div><p>beta end</p></div>",
-    { element: "a", quote: "alpha beta" },
+      "start alpha</div></div><p>beta alpha end</p></div>",
+    { element: "a", quote: "alpha", prefix: "start", suffix: "" },
     () => document.getElementById("gap")?.replaceChildren(),
   ],
   [
@@ -1006,6 +1010,7 @@ for (const [what, markup, anchoring, change] of [
       $layer: { identity: `placement-lands-${what}` },
     });
     document.body.innerHTML = `<main>${markup}<p>Words after the rest.</p></main>`;
+    seatWidgets(document.querySelectorAll("lf-w"));
     pageScriptsRan.set(true);
     const anchor = typeof anchoring === "function" ? anchoring() : anchoring;
     const { placement, close } = placementOver();

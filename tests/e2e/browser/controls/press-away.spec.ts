@@ -34,8 +34,10 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
+import { swipe } from "./touch.ts";
 
 const controlsPressAway = inPage<typeof ControlsPressAway>(
   "tests/in_page/controls_press_away.js",
@@ -49,30 +51,6 @@ async function tap(page: Page, at: readonly [number, number]): Promise<void> {
   try {
     await dispatchTouch(cdp, "touchStart", [at]);
     await dispatchTouch(cdp, "touchEnd", []);
-  } finally {
-    await cdp.detach();
-  }
-}
-
-async function swipe(
-  page: Page,
-  start: readonly [number, number],
-  end: readonly [number, number],
-): Promise<void> {
-  // By the times its touches carry, the finger rests a second before lifting so the
-  // page stops where the finger left it however fast the runner sends the events.
-  const cdp = await openDevtools(page);
-  const began = Date.now() / 1000;
-  try {
-    await dispatchTouch(cdp, "touchStart", [start], began);
-    for (let step = 1; step <= 8; step += 1) {
-      const at: readonly [number, number] = [
-        start[0] + ((end[0] - start[0]) * step) / 8,
-        start[1] + ((end[1] - start[1]) * step) / 8,
-      ];
-      await dispatchTouch(cdp, "touchMove", [at], began + step / 50);
-    }
-    await dispatchTouch(cdp, "touchEnd", [], began + 1.2);
   } finally {
     await cdp.detach();
   }
@@ -225,32 +203,7 @@ const MORE = pageWidgets(
     },
   },
   {
-    "lf-more.js": `
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-export default defineWidget("lf-more", Html.component({
-  name: "More",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.button.attrs({ type: "button", popovertarget: "more-menu" }).children("More"),
-        h.div
-          .attrs({
-            id: "more-menu",
-            popover: "auto",
-            style: "inset: auto auto 10px 10px; margin: 0",
-          })
-          .children("A widget's words"),
-      ),
-    ),
-}));
-`,
+    "lf-more.js": widgetFixture("popover-menu"),
   },
 );
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };
@@ -419,7 +372,7 @@ test("a swipe beside an open menu scrolls the page", async ({
 
 test(
   "a touch that closes a menu leaves a field of Leaf's unfocused",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(MENUS_PAGE, { files: MORE });
     const context = await browser.newContext(PHONE);
@@ -441,71 +394,69 @@ test(
   },
 );
 
-test(
-  "a touch that folds a pin's actions presses nothing under it",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browser, serve }) => {
-    const served = await serve(
-      FOLDING_PAGE.replace(
-        "</h1>",
-        '</h1><p><label><input id="agree" type="checkbox"> Agree</label></p>',
-      ),
-    );
-    const context = await browser.newContext(PHONE);
-    const page = await openPage(await context.newPage(), served.url);
-    const toggle = page.locator(
-      '.lf-margin-cluster[data-lf-margin-for="s"] .lf-margin-more',
-    );
-    const agree = page.locator("#agree");
-    const seat = await toggle.boundingBox();
-    await toggle.tap();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await toggle.tap();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.tap();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await page.touchscreen.tap(...(await centre(agree)));
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(agree).not.toBeChecked();
-    await expect.poll(() => toggle.boundingBox()).toEqual(seat);
-    await page.touchscreen.tap(...(await centre(agree)));
-    await expect(agree).toBeChecked();
-    await context.close();
-  },
-);
+test("a touch that folds a pin's actions presses nothing under it", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    FOLDING_PAGE.replace(
+      "</h1>",
+      '</h1><p><label><input id="agree" type="checkbox"> Agree</label></p>',
+    ),
+  );
+  const context = await browser.newContext(PHONE);
+  const page = await openPage(await context.newPage(), served.url);
+  const toggle = page.locator(
+    '.lf-margin-cluster[data-lf-margin-for="s"] .lf-margin-more',
+  );
+  const agree = page.locator("#agree");
+  const seat = await toggle.boundingBox();
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.touchscreen.tap(...(await centre(agree)));
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(agree).not.toBeChecked();
+  await expect.poll(() => toggle.boundingBox()).toEqual(seat);
+  await page.touchscreen.tap(...(await centre(agree)));
+  await expect(agree).toBeChecked();
+  await context.close();
+});
 
-test(
-  "a touch that closes the words a playground sends presses nothing under it",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browser, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Kitchen",
-        '<p><label><input id="agree" type="checkbox"> Agree</label></p>' +
-          '<lf-group id="ask"><h2>Which kitchen?</h2><lf-playground id="kitchen" controls="top">' +
-          '<form><label>Tap <input name="tap" value="Brass"></label><footer><button>Send</button>' +
-          '<output name="summary">Fit <output for="tap"></output>.</output></footer></form>' +
-          "</lf-playground></lf-group>",
-      ),
-    );
-    const context = await browser.newContext(PHONE);
-    const page = await openPage(await context.newPage(), served.url);
-    const agree = page.locator("#agree");
-    const words = page.locator(".lf-playground-said");
-    await page.getByRole("button", { name: /^What .* gets$/ }).tap();
-    await expect(words).toBeVisible();
-    await page.touchscreen.tap(...(await centre(agree)));
-    await expect(words).toBeHidden();
-    await expect(agree).not.toBeChecked();
-    await page.touchscreen.tap(...(await centre(agree)));
-    await expect(agree).toBeChecked();
-    await context.close();
-  },
-);
+test("a touch that closes the words a playground sends presses nothing under it", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Kitchen",
+      '<p><label><input id="agree" type="checkbox"> Agree</label></p>' +
+        '<lf-group id="ask"><h2>Which kitchen?</h2><lf-playground id="kitchen" controls="top">' +
+        '<form><label>Tap <input name="tap" value="Brass"></label><footer><button>Send</button>' +
+        '<output name="summary">Fit <output for="tap"></output>.</output></footer></form>' +
+        "</lf-playground></lf-group>",
+    ),
+  );
+  const context = await browser.newContext(PHONE);
+  const page = await openPage(await context.newPage(), served.url);
+  const agree = page.locator("#agree");
+  const words = page.locator(".lf-playground-said");
+  await page.getByRole("button", { name: /^What .* gets$/ }).tap();
+  await expect(words).toBeVisible();
+  await page.touchscreen.tap(...(await centre(agree)));
+  await expect(words).toBeHidden();
+  await expect(agree).not.toBeChecked();
+  await page.touchscreen.tap(...(await centre(agree)));
+  await expect(agree).toBeChecked();
+  await context.close();
+});
 
 test(
   "an icon the page seats puts the menu away by its own press",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
@@ -559,10 +510,12 @@ test.describe("under a page mode", () => {
     await page.evaluate(() => {
       const said: string[] = [];
       Object.assign(window, { said });
-      new MutationObserver((records) => {
-        for (const { addedNodes } of records)
-          for (const node of addedNodes) said.push(node.textContent ?? "");
-      }).observe(document.querySelector(".lf-live[aria-live]")!, { childList: true });
+      const live = document.querySelector(".lf-live[aria-live]")!;
+      new MutationObserver(() => said.push(live.textContent ?? "")).observe(live, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
     });
     return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
   };
@@ -574,40 +527,39 @@ test.describe("under a page mode", () => {
     await page.mouse.up();
   };
 
-  test(
-    "a touch that closes a menu draws nothing in Draw mode",
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      await openPage(page, (await serve(WORDS)).url);
-      const marks = page.locator(".lf-drawing-mark");
-      const mode = page.locator("html[data-lf-draw-mode]");
-      const word = await wordPoint(page.locator("#one"), "first");
-      await page.mouse.dblclick(word.x, word.y);
-      await page.keyboard.press("w");
-      const heard = await said(page);
-      const responses = page.locator(".lf-response-options");
-      const menus = [
-        { open: () => page.keyboard.press("e"), shown: responses },
-        { open: () => menuOver(page), shown: page.locator(panelView("menu")) },
-      ];
-      for (const { open, shown } of menus) {
-        await open();
-        await expect(shown).toBeVisible();
-        await page.touchscreen.tap(...(await centre(page.locator("#two"))));
-        await expect(shown).toBeHidden();
-        await expect(mode).toHaveCount(1);
-        await expect(marks).toHaveCount(0);
-        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-      }
-      expect((await heard()).filter((words) => /stroke/i.test(words))).toEqual([]);
-      await stroke(page, "#two");
-      await expect(marks).toHaveCount(1);
-    },
-  );
+  test("a touch that closes a menu draws nothing in Draw mode", async ({
+    page,
+    serve,
+  }) => {
+    await openPage(page, (await serve(WORDS)).url);
+    const marks = page.locator(".lf-drawing-mark");
+    const mode = page.locator("html[data-lf-draw-mode]");
+    const word = await wordPoint(page.locator("#one"), "first");
+    await page.mouse.dblclick(word.x, word.y);
+    await page.keyboard.press("w");
+    const heard = await said(page);
+    const responses = page.locator(".lf-response-options");
+    const menus = [
+      { open: () => page.keyboard.press("e"), shown: responses },
+      { open: () => menuOver(page), shown: page.locator(panelView("menu")) },
+    ];
+    for (const { open, shown } of menus) {
+      await open();
+      await expect(shown).toBeVisible();
+      await page.touchscreen.tap(...(await centre(page.locator("#two"))));
+      await expect(shown).toBeHidden();
+      await expect(mode).toHaveCount(1);
+      await expect(marks).toHaveCount(0);
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    }
+    expect((await heard()).filter((words) => /stroke/i.test(words))).toEqual([]);
+    await stroke(page, "#two");
+    await expect(marks).toHaveCount(1);
+  });
 
   test(
     "a quick second touch acts in Design mode",
-    { tag: ["@firefox", "@webkit"] },
+    { tag: "@webkit" },
     async ({ page, serve }) => {
       await openPage(page, (await serve(WORDS)).url);
       await page.keyboard.press("l");

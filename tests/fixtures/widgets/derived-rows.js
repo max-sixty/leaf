@@ -1,6 +1,5 @@
-/* Compiled from derived-rows.ts by build/typescript.mjs; edit that file. */ /* A widget whose input the markup leaves unbound, so it draws rows no source supplied,
- * each a datum by its stable key with an Inspect offer. `window.lfDerived.show(rows)`
- * replaces the rows it draws. */
+/* Compiled from derived-rows.ts by build/typescript.mjs; edit that file. */ /* A widget that binds no data and draws rows of its own, each a datum by its stable key
+ * with an Inspect offer. `window.lfDerived.show(rows)` replaces the rows it draws. */
 import {
   Effect,
   Html,

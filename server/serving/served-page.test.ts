@@ -35,6 +35,8 @@ import {
   servedEvent,
   tabEvents,
 } from "./served-page";
+import { ServedEvent, ServedMessage } from "../records/served-readings";
+import { decodeStrict } from "./serving-test-helpers";
 
 const NOW = "2026-06-01T12:00:00+00:00";
 
@@ -352,7 +354,7 @@ describe("server/serving/served-page", () => {
 
     const r1View = state.browser!.views["1"]!;
     expect(r1View.basis).toEqual({ revision: 1, through_seq: 4 });
-    expect(r1View.document.projection.actions).toEqual(["a1"]);
+    expect(r1View.document.projection.desired).toEqual(["a1"]);
     expect(r1View.questions).toHaveLength(1);
     expect(r1View.questions[0]?.answered).toBe(true);
     expect(r1View.thread.threads).toHaveLength(1);
@@ -443,7 +445,7 @@ describe("server/serving/served-page", () => {
         );
         const { document, undo, questions } = views["2"]!;
         return {
-          standing: document.projection.actions,
+          standing: document.projection.desired,
           undo: undo.map(({ event }) => event.id),
           answer: questions[0]?.answer?.value,
         };
@@ -816,4 +818,40 @@ describe("a thread on an element its version no longer holds", () => {
         expect((yield* thread(1)).gone_element).toBeNull();
       }),
     ));
+});
+
+describe("served-state logged() schemas", () => {
+  const BASE_COMMENT = {
+    attention: true,
+    id: "c1",
+    ts: NOW,
+    author: "user",
+    kind: "comment",
+    seq: 1,
+    revision: 1,
+    text: "Hello",
+  };
+
+  it("enforces kernel event schemas, served message relaxation, and excess-property closure", () => {
+    expect(() => decodeStrict(ServedEvent, BASE_COMMENT)).not.toThrow();
+    expect(() => decodeStrict(ServedEvent, { ...BASE_COMMENT, extra: 1 })).toThrow();
+    expect(() => decodeStrict(ServedEvent, { ...BASE_COMMENT, seq: 0 })).toThrow();
+    expect(() => decodeStrict(ServedEvent, { ...BASE_COMMENT, text: "" })).toThrow();
+
+    // Served messages accept empty text (withdrawn or deleted) and reject unknown fields.
+    const withdrawn = {
+      ...BASE_COMMENT,
+      text: "",
+      content_version: "c1",
+      withdrawn: { id: "u1", ts: NOW, was: "Hello" },
+    };
+    expect(() => decodeStrict(ServedMessage, withdrawn)).not.toThrow();
+    expect(() => decodeStrict(ServedMessage, { ...withdrawn, bogus: true })).toThrow();
+    expect(() =>
+      decodeStrict(ServedMessage, {
+        ...withdrawn,
+        withdrawn: { ...withdrawn.withdrawn, bogus: 1 },
+      }),
+    ).toThrow();
+  });
 });

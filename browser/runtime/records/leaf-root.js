@@ -16,6 +16,7 @@ import {
   walkSource,
 
 } from "../readings/authored-tree.js";
+import { inSample } from "../base/sample-port.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
   indexSource,
@@ -27,7 +28,8 @@ import {
 
 
 } from "../state/page-source.js";
-import { declarationFor, holdsForAttrs, registry } from "../state/registry.js";
+import { matchesWhen } from "../lib/declared-fact.js";
+import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
@@ -98,8 +100,8 @@ export function planRevision(
       const src = drawnFrom(at);
       const when = src && registry[src.tag]?.awaits?.when;
       const next = when && drawnByKey.get(src.key);
-      if (!next || !holdsForAttrs(src.attrs, { when })) continue;
-      if (!holdsForAttrs(next.attrs, { when })) return true;
+      if (!next || !matchesWhen(src.attrs, when)) continue;
+      if (!matchesWhen(next.attrs, when)) return true;
     }
     return false;
   };
@@ -168,7 +170,7 @@ export async function runHeadScripts(scripts                            ) {
   if (scripts.length) {
     const releaseHold = holdRendering();
     try {
-      for (const spec of scripts) await runOneScript(spec);
+      for (const [at, spec] of scripts.entries()) await runOneScript(spec, at + 1);
       document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
       window.dispatchEvent(new Event("load"));
     } finally {
@@ -178,9 +180,7 @@ export async function runHeadScripts(scripts                            ) {
   pageScriptsRan.set(true);
 }
 
-let inlineScriptSeq = 0;
-
-async function runOneScript(spec                 ) {
+async function runOneScript(spec                 , number        ) {
   const live = document.createElement("script");
   for (const [name, value] of Object.entries(spec.attrs)) {
     if (name === "async" || name === "defer") continue;
@@ -192,14 +192,16 @@ async function runOneScript(spec                 ) {
   // Load an inline classic script from a blob URL so the browser raises its
   // ignore-destructive-writes counter and `document.write()` stays a no-op
   // (skills/leaf/references/page-behavior.md).
+  // An error in it names the script by its place among the page's scripts.
+  const text = `${spec.text}\n//# sourceURL=${inSample ? "sample" : "page"}-script-${number}`;
   const blobUrl =
     !live.src && !inlineModule
-      ? URL.createObjectURL(new window.Blob([spec.text], { type: "text/javascript" }))
+      ? URL.createObjectURL(new window.Blob([text], { type: "text/javascript" }))
       : null;
   if (blobUrl) live.src = blobUrl;
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const token = `${INLINE_SCRIPT_MARK}.${++inlineScriptSeq}`;
+  const token = `${INLINE_SCRIPT_MARK}.${number}`;
   let yieldTimer                                       = null;
   const donePromise = new Promise      ((done) => {
     const finish = () => {
@@ -225,7 +227,7 @@ async function runOneScript(spec                 ) {
   });
   if (inlineModule) {
     const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
-    live.text = `${mark}?.(true);${spec.text}\n;${mark}?.(false);`;
+    live.text = `${mark}?.(true);${text}\n;${mark}?.(false);`;
   }
   document.head.append(live);
   try {

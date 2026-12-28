@@ -48,7 +48,7 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import * as H from "../hunt.js";
 import * as L from "../letters.js";
 import { drawCity, pullLimit } from "../map.js";
-import { fieldTo, lineFamily, lineName, PACES, wholeMinutes } from "../reach.js";
+import { fieldTo, lineFamily, lineName, MODES, PACES, wholeMinutes } from "../reach.js";
 
 const { money, plural } = H;
 const Person = Schema.String;
@@ -274,7 +274,7 @@ function planOf(reading, state, typing, moving) {
   }));
   const plan = {
     stops,
-    left: [...new Set([...left, ...see.slice(H.MOST)])],
+    left,
     leftReasons,
     blocks,
     mail,
@@ -2004,8 +2004,8 @@ function onePlace(h, reading, home) {
               .class("quiet")
               .children(
                 near.same
-                  ? `Of ${H.inWords(near.same + 1)} ${["", "one", "two", "three"][place.beds]}-beds within a mile, ${near.cheaper ? `${H.inWords(near.cheaper)} ${near.cheaper === 1 ? "is" : "are"} cheaper` : "this is the cheapest"}.`
-                  : `No other ${["", "one", "two", "three"][place.beds]}-bed within a mile has come to you.`,
+                  ? `Of ${H.inWords(near.same + 1)} ${H.inWords(place.beds)}-beds within a mile, ${near.cheaper ? `${H.inWords(near.cheaper)} ${near.cheaper === 1 ? "is" : "are"} cheaper` : "this is the cheapest"}.`
+                  : `No other ${H.inWords(place.beds)}-bed within a mile has come to you.`,
               ),
             near.rows.length
               ? h.ul
@@ -2131,8 +2131,7 @@ const legWords = (leg, by) =>
 function way(h, reading, home, person, i) {
   const { settings, fields } = reading;
   const trip = H.tripOf(fields[i], home);
-  const others = ["train", "bike", "foot"]
-    .filter((by) => by !== person.by)
+  const others = MODES.filter((by) => by !== person.by)
     .map((by) => [
       by,
       H.tripOf(fieldTo(person.at, by, settings.pace), home)?.total ?? null,
@@ -3064,10 +3063,4 @@ function foot(h, reading, plan, face, seat) {
 export default defineWidget("lf-flat-hunt", Hunt, {
   kept: ["at", "sort", "letters"],
   says: () => "Between two jobs",
-  datumLabel: (key, { hunt }) => {
-    if (key === "saturday") return "Saturday’s round";
-    const [id] = key.split("/");
-    const place = hunt?.value?.places.find((one) => one.id === id);
-    return place ? nameOf(place) : null;
-  },
 });

@@ -8,8 +8,9 @@
    takes it as a required argument, so no delayed caller can take a fresh one after its
    wait. Which inputs supersede it is the root's input count (user-inputs.js,
    `inputCount`), the one reading of the user's inputs. */
+import { Cause, Effect } from "/vendor/effect-ui.js";
 import { carriedFrom } from "./focus-holds.js";
-import { focused } from "./focus.js";
+import { focused, userAt } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inputCount } from "./user-inputs.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -24,8 +25,8 @@ export const passOn = (container         , target         ) =>
   passed.set(target, { container, intent: inputCount() });
 // So is focus a hold carried from the source, or from inside it, to the node a render put
 // in its place, before any newer input.
-const displaced = (source                  , at                ) => {
-  if (!(source instanceof Node) || !at) return false;
+const displaced = (source                  , at         ) => {
+  if (!(source instanceof Node)) return false;
   const via = passed.get(at);
   const carry = carriedFrom(at);
   return (
@@ -35,6 +36,9 @@ const displaced = (source                  , at                ) => {
       (carry.from === source || renderedUnder(carry.from, source)))
   );
 };
+
+// Read afresh, since the work may come back in the script that took the node they were on.
+const here = () => userAt() ?? document.body;
 
 
 
@@ -68,7 +72,7 @@ export function retainUserIntent({
   const retained = since;
   let held = source instanceof Node ? new WeakRef(source) : null;
   const current = () => {
-    const at = focused(readAtom);
+    const at = here();
     const from = held?.deref();
     // Containment reads across shadow trees, as a thread a widget draws in its own
     // shadow root stands inside the page that holds the widget.
@@ -90,8 +94,8 @@ export function retainUserIntent({
     if (!available() || retained !== count()) return false;
     const moved = current();
     if (moved) move();
-    const at = focused(readAtom);
-    held = at ? new WeakRef(at) : null;
+    const at = here();
+    held = new WeakRef(at);
     return moved && current();
   };
   return current;
@@ -110,3 +114,17 @@ export function restrictUserIntent(
   current.handoff = (move               ) => available() && retained.handoff(move);
   return current;
 }
+
+/** Ends a route after a wait unless `mayGoOn`, its gesture's intent or a narrowing of
+ *  it, still holds: `yield* work.pipe(endUnless(intent))`. The route interrupts itself
+ *  there, as a newer navigation interrupts it, so nothing after the wait runs but the
+ *  route's exits. */
+export const endUnless = (mayGoOn               ) =>
+  Effect.tap(() => (mayGoOn() ? Effect.void : Effect.interrupt));
+
+/** Has a route that `endUnless` ended answer `answer`, so what follows the route still
+ *  runs. Nothing follows one interrupted from outside, as by a newer navigation. */
+export const endedAs =
+     (answer   ) =>
+           (route                        ) =>
+    Effect.catchCauseIf(route, Cause.hasInterruptsOnly, () => Effect.succeed(answer));

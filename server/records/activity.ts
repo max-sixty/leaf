@@ -6,18 +6,6 @@
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
-import type {
-  ServedCompactActivity,
-  ServedStallReason,
-  ServedStart,
-  ServedSubject,
-  ServedWorkKind,
-  ServedWorkListRow,
-  ServedWorkReason,
-  ServedWorkflow,
-  ServedWorkflowLine,
-  ServedWorkflowState,
-} from "../../browser/types/contract";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import {
@@ -28,6 +16,19 @@ import {
 } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { answeredInWords, discussedBy, threadTopics } from "./questions";
+import type {
+  ActivityDetailSource,
+  ServedCompactActivity,
+  ServedStallReason,
+  ServedStart,
+  ServedSubject,
+  ServedWorkKind,
+  ServedWorkListRow,
+  ServedWorkReason,
+  ServedWorkflow,
+  ServedWorkflowLine,
+  ServedWorkflowState,
+} from "./served-readings";
 import {
   STRANDED,
   type StandingState,
@@ -179,10 +180,7 @@ export type ServedAnswer = ServedWorkflow & {
 };
 
 export type CanonicalActivity = ServedCompactActivity & {
-  readonly detail_source: {
-    readonly event_id: string;
-    readonly item: string;
-  } | null;
+  readonly detail_source: typeof ActivityDetailSource.Type;
   readonly workflows: ReadonlyArray<ServedWorkflow>;
   readonly own_tasks: ReadonlyArray<OwnTaskRecord>;
   readonly records: ReadonlyArray<UpdateTaskRecord>;
@@ -723,7 +721,7 @@ export const canonicalActivity = (
   let state: "running" | "stalled" | "waiting" | "idle";
   let reason: ServedStallReason | null = null;
   let detail = "";
-  let detailSource: { readonly event_id: string; readonly item: string } | null = null;
+  let detailSource: typeof ActivityDetailSource.Type = null;
   let ts: string | null = handed.ts ?? null;
 
   if (attended && inHandStarts.size > 0) {
@@ -1210,28 +1208,6 @@ export const workLists = (
 // ============================================================================
 // Thread browser helpers
 // ============================================================================
-
-export const unreadOpenThreads = <
-  T extends Readonly<{
-    readonly resolved?: unknown;
-    readonly unread: Readonly<Record<string, string>>;
-  }>,
->(
-  threads: ReadonlyArray<T>,
-): Array<T> =>
-  threads.filter((thread) => !thread.resolved && Object.keys(thread.unread).length > 0);
-
-export const threadCounts = (
-  threads: ReadonlyArray<
-    Readonly<{
-      readonly resolved?: unknown;
-      readonly unread: Readonly<Record<string, string>>;
-    }>
-  >,
-): { readonly open: number; readonly unread: number } => ({
-  open: threads.filter((thread) => !thread.resolved).length,
-  unread: unreadOpenThreads(threads).length,
-});
 
 export const progressEnds = (
   thread: FoldedThread,

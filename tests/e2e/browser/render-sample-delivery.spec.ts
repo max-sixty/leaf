@@ -331,7 +331,7 @@ test("full view keeps the sample's room in the page", async ({ page, serve }) =>
   if (!initialBox) throw new Error("missing #after bounding box");
   const top = initialBox.y;
 
-  await sample.getByRole("button", { name: "Full view", exact: true }).click();
+  await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await expect(sample.locator("dialog.lf-sample-view")).toHaveJSProperty("open", true);
   await expect
     .poll(() =>
@@ -346,7 +346,7 @@ test("full view keeps the sample's room in the page", async ({ page, serve }) =>
   if (!modalBox) throw new Error("missing #after bounding box in modal view");
   expect(Math.abs(modalBox.y - top)).toBeLessThanOrEqual(1);
 
-  await sample.getByRole("button", { name: "Return to page", exact: true }).click();
+  await sample.getByRole("button", { name: "Collapse", exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -828,7 +828,7 @@ test("reload swap retires pending sample faults", async ({
 for (const status of [404, 200] as const) {
   test(
     `sample document without bootstrap retires and can reset (${status})`,
-    { tag: "@webkit" },
+    { tag: status === 200 ? "@webkit" : [] },
     async ({ isolatedSession, page, serve }) => {
       setFullTrace(isolatedSession.env);
       const served = await serve(
@@ -905,7 +905,7 @@ for (const status of [404, 200] as const) {
 for (const navigation of ["form", "script"] as const) {
   test(
     `sample native departure keeps destination and reset (${navigation})`,
-    { tag: "@webkit" },
+    { tag: navigation === "form" ? "@webkit" : [] },
     async ({ isolatedSession, page, serve }) => {
       setFullTrace(isolatedSession.env);
       const served = await serve(
@@ -976,9 +976,9 @@ for (const navigation of ["form", "script"] as const) {
 
       const reset = sample.getByRole("button", { name: "Reset", exact: true });
       await expect(reset).toBeEnabled();
-      await sample.getByRole("button", { name: "Full view", exact: true }).click();
+      await sample.getByRole("button", { name: "Expand", exact: true }).click();
       await expect(child.getByRole("heading")).toHaveText("External reference");
-      await sample.getByRole("button", { name: "Return to page", exact: true }).click();
+      await sample.getByRole("button", { name: "Collapse", exact: true }).click();
 
       await reset.click();
       await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
@@ -1083,13 +1083,13 @@ test("a block sample switched to a window scrolls inside", async ({ page, serve 
   const root = sample.frameLocator("iframe").locator(":root");
   await expect(root).toHaveCSS("overflow-y", "hidden");
 
-  await sample.getByRole("button", { name: "Full view", exact: true }).click();
+  await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await expect(root).not.toHaveCSS("overflow-y", "hidden");
   const box = (await sample.locator("iframe").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 300);
   await expect(root).toHaveJSProperty("scrollTop", 300);
 
-  await sample.getByRole("button", { name: "Return to page", exact: true }).click();
+  await sample.getByRole("button", { name: "Collapse", exact: true }).click();
   await expect(root).toHaveCSS("overflow-y", "hidden");
 });

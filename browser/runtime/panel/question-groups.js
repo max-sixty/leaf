@@ -22,12 +22,11 @@ import {
   workListsAtom,
 
 
-
 } from "../state/work-list-api.js";
-import { asksQuestion, itemNoun } from "../state/work-lists.js";
-import { isTask,               } from "../state/work/source.js";
+import { hasSource, isTask,               } from "../state/work/source.js";
 
 import { workListTitleWith } from "./work-list-title.js";
+
 
 
 
@@ -44,56 +43,50 @@ import { workListTitleWith } from "./work-list-title.js";
 
 const NO_CARDS           = new Map();
 
-const NOUNS = Object.freeze({
-  thread: "Thread",
-  subject: "Update",
-});
 // What a stop is called: a question by its widget's own word, else by where it is arrived
 // at, but a task the agent opened itself is a Task rather than the Update a subject's
 // stop otherwise is.
-const nounOf = (item              , stop      ) =>
-  asksQuestion(item)
-    ? questionWord(item.record)
-    : stop.kind === "subject" && itemNoun(item) === "task"
-      ? "Task"
-      : stop.kind === "question"
-        ? questionWord(stop.question)
-        : NOUNS[stop.kind];
+const nounOf = (record            , stop      ) =>
+  !isTask(record)
+    ? questionWord(record)
+    : stop.kind === "thread"
+      ? "Thread"
+      : record.source.kind === "task"
+        ? "Task"
+        : "Update";
 
-// Where an item of either list, or one that is done, is arrived at: a question by its
+// Where a question or task, open or done, is arrived at: a question by its
 // own id, but in a thread only a widget's answered by its controls, since a question
 // asked in words is arrived at, like anything else there, by the thread it stands in;
 // or else where its subject stands (`subjectPlace`), as an action
 // handed back is arrived at on the widget it was made on and the agent's own task at
 // its element.
-const stopOf = (item              )       =>
-  asksQuestion(item) && (item.thread === null || item.record.source.kind === "widget")
-    ? {
-        kind: "question",
-        id: item.id,
-        thread: item.thread,
-        question: item.record,
-      }
-    : item.thread !== null
-      ? {
-          kind: "thread",
-          id: item.thread,
-          thread: item.thread,
-          message: answeredInWords(item.record) ? item.record.message : null,
-        }
-      : {
-          kind: "subject",
-          id: item.subject.kind === "page" ? item.subject.kind : item.subject.id,
-          subject: item.subject,
-          thread: null,
-        };
+function stopOf(record            )       {
+  const { id, thread } = record;
+  if (!isTask(record) && (thread === null || hasSource(record, "widget")))
+    return { kind: "question", id, thread, question: record };
+  if (thread !== null)
+    return {
+      kind: "thread",
+      id: thread,
+      thread,
+      message: answeredInWords(record) ? record.message : null,
+    };
+  const { subject } = record.source;
+  return {
+    kind: "subject",
+    id: subject.kind === "page" ? subject.kind : subject.id,
+    subject,
+    thread: null,
+  };
+}
 
-// An item as the walk reads it: where it is arrived at, the key the walk's position
+// A record as the walk reads it: where it is arrived at, the key the walk's position
 // names that stop by, and the word By kind groups it under. A question card reads the
 // same, so it knows when the walk stands on it.
-export function questionStop(item              )               {
-  const stop = stopOf(item);
-  return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(item, stop) };
+export function questionStop(record            )               {
+  const stop = stopOf(record);
+  return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(record, stop) };
 }
 
 // Questions' groupings, in the order its chooser offers them, and the one the user chose.
@@ -177,16 +170,14 @@ const seatPlaceAtom = Atom.family((key          ) =>
 );
 /** Where `item` is arrived at, and where that stands on the page. */
 export function seatOf(get          , item              )       {
-  const stop = questionStop(item);
+  const stop = questionStop(item.record);
   return { stop, ...get(seatPlaceAtom(placeKey(stop))) };
 }
 
 // Items of any list in the walk's order: by where each is arrived at on the page, and
 // those with no place there after, in the list's own order.
-export const inWalkOrder =                         (
-  get          ,
-  items              ,
-) => byRenderedOrder(items, (item) => seatOf(get, item).place);
+const inWalkOrder =                         (get          , items              ) =>
+  byRenderedOrder(items, (item) => seatOf(get, item).place);
 
 // How Questions groups now: the user's choice, else By <agent> where an open goal gives
 // the user a step, which stays so as the user answers it, else By place.
@@ -198,40 +189,55 @@ export const placeWith = (get          , item              )         => {
   const { heading } = seatOf(get, item);
   return heading ? addressableLabelWith(get, heading) : "";
 };
-// Everything Questions has held on this page: what waits on the user and what the user
-// finished. It only grows as they answer, so an order read from it holds still while
-// the list empties.
-const heldQuestions = (reading           ) => [
-  ...reading.questions,
-  ...reading.done.filter((item) => item.owner === "user"),
-];
+// Every question on the page, whoever it waits on, and the user's tasks, in the order the
+// page's state lists them, but for a question another's row carries.
+export function heldQuestions(get          )                 {
+  const { questions, done } = get(workListsAtom);
+  const listed = [...questions, ...done.filter(({ owner }) => owner === "user")];
+  const rows = new Map(listed.map((item) => [item.id, item]));
+  const joined = new Set(questions.flatMap(({ also }) => also));
+  return get(workAtom).all.flatMap((record)                 => {
+    const row = rows.get(record.id);
+    if (row || isTask(record) || joined.has(record.id)) return row ? [row] : [];
+    const { id, thread } = record;
+    return [
+      {
+        kind: "question",
+        id,
+        owner: "user",
+        subject: { kind: "page" },
+        thread,
+        also: [],
+        workflow: null,
+        record,
+      },
+    ];
+  });
+}
 // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
-// the items that lead their walk stops: the list's one order, which the walk follows
-// too. The groups and their order are read from
-// everything Questions has held (`heldQuestions`), not from which items remain, so the
-// list, which keeps an answered item in its seat, and the walk, which steps over it,
-// stand in one order: a plan's goals in the plan's order, else each group where the
+// the items that lead their walk stops: one order, which the list and the walk share. The
+// groups are read from what waits on the user, what has ended and `items`, so answering a
+// question moves no group: a plan's goals in the plan's order, else each group where the
 // first item it holds comes in page order. A group's items stand by their steps' order
 // in a goal, else in page order. Items arrived at in one place, such as a question in a
 // thread and an update to send again there, are one stop of the walk, so they stand
-// together in the first of their groups. A list leaves out of that order what it draws
-// on another item's card (`carrying`, the record ids each card carries), so a question
-// a decision's card carries, standing on a row of its own once the decision is
-// answered, moves no group while the card holds it.
+// together in the first of their groups. An item stands under the goal of any question it
+// carries (`carrying`, the record ids by the item's), and a carried one that isn't in
+// `items` moves no group.
 export function questionGroupsWith(
   get          ,
   items                         ,
   by          ,
   carrying           = NO_CARDS,
 ) {
-  const heldItems = heldQuestions(get(workListsAtom));
+  const shown = new Set(items.map((item) => item.id));
   const carried = new Set([...carrying.values()].flat());
-  const keyed = new Map(
-    [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
-      item.id,
-      item,
-    ]),
+  // A question waiting on the agent is on no list, so it orders only the walk's groups.
+  const unlisted = ({ record }              ) => record.next_actor === "agent";
+  const held = heldQuestions(get).filter(
+    (item) => shown.has(item.id) || !(carried.has(item.id) || unlisted(item)),
   );
+  const keyed = new Map([...held, ...items].map((item) => [item.id, item]));
   const basis = inWalkOrder(get, [...keyed.values()]);
 
 
@@ -290,7 +296,8 @@ export function questionGroupsWith(
     }
   }
   // The basis establishes group order before the visible items select their seats.
-  for (const item of basis) groupOf(item);
+  // A kind stands where the list first shows it, whichever question the walk adds.
+  for (const item of basis) if (by !== "kind" || !unlisted(item)) groupOf(item);
   const stops = new Map                                               ();
   basis.forEach((item, at) => {
     const key = seatOf(get, item).stop.key;
@@ -298,7 +305,6 @@ export function questionGroupsWith(
     if (previous) previous.items.push(item);
     else stops.set(key, { at, items: [item] });
   });
-  const shown = new Set(items.map((item) => item.id));
   const leads = new Set              ();
   for (const stop of stops.values()) {
     const listed = stop.items.filter((item) => shown.has(item.id));
@@ -336,7 +342,7 @@ export function questionGroupsWith(
  *  its place on the page, a widget in a thread the page draws no passage for, or the
  *  message that asks it. */
 export const arrivesAtWith = (get          , item              ) => {
-  const stop = stopOf(item);
+  const stop = stopOf(item.record);
   return (
     Boolean(seatOf(get, item).place) ||
     (stop.kind === "thread" && Boolean(stop.message)) ||

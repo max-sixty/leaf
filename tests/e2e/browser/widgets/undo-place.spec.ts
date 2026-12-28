@@ -6,7 +6,7 @@ import { saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, scrollSettled, sending } from "../../harness/waits.ts";
-import { widgetFixture } from "../startup/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 const REGISTRY = {
   "lf-lessons": {
@@ -47,7 +47,7 @@ const serveLessons = (serve: ServeFixture) =>
     {
       files: {
         "page/registry.json": JSON.stringify(REGISTRY),
-        "page/widgets/lf-lessons.js": widgetFixture("lesson-days.js"),
+        "page/widgets/lf-lessons.js": widgetFixture("lesson-days"),
       },
     },
   );
@@ -67,96 +67,93 @@ const watchTints = (page: Page) =>
 const tinted = (page: Page) =>
   page.evaluate(() => (window as { tinted?: string[] }).tinted);
 
-test(
-  "undoing one row's answer goes to that row and marks it alone",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serveLessons(serve);
-    await served.setData(
-      "days",
-      Array.from({ length: 40 }, (_, at) => ({ key: String(at + 1), day: "Monday" })),
-    );
-    await openPage(page, served.url);
-    const row = page.locator('[data-lf-datum="38"]');
-    await sending(page, "the move", () => row.getByRole("button").click());
-    await expect(row).toContainText("Lesson 38: Tuesday");
-    await page.evaluate(() => scrollTo(0, 0));
-    await scrollSettled(page);
-    await expect(row).not.toBeInViewport();
+test("undoing one row's answer goes to that row and marks it alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serveLessons(serve);
+  await served.setData(
+    "days",
+    Array.from({ length: 40 }, (_, at) => ({ key: String(at + 1), day: "Monday" })),
+  );
+  await openPage(page, served.url);
+  const row = page.locator('[data-lf-datum="38"]');
+  await sending(page, "the move", () => row.getByRole("button").click());
+  await expect(row).toContainText("Lesson 38: Tuesday");
+  await page.evaluate(() => scrollTo(0, 0));
+  await scrollSettled(page);
+  await expect(row).not.toBeInViewport();
 
-    await watchTints(page);
-    await undo(page);
-    await expect(row).toContainText("Lesson 38: Monday");
-    await expect(row).toBeInViewport();
-    await expect.poll(() => tinted(page)).toEqual(["38"]);
-  },
-);
+  await watchTints(page);
+  await undo(page);
+  await expect(row).toContainText("Lesson 38: Monday");
+  await expect(row).toBeInViewport();
+  await expect.poll(() => tinted(page)).toEqual(["38"]);
+});
 
-test(
-  "undoing a card's move follows the card back to a column out of view",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const card = (at: number) =>
-      `<lf-card id="card-${at}" label="Card ${at}"><strong>Card ${at}</strong></lf-card>`;
-    const served = await serve(
-      leafPage(
-        "Reports",
-        '<h1 id="t">Reports</h1><lf-board id="triage"><lf-column id="inbox" label="Inbox">' +
-          Array.from({ length: 40 }, (_, at) => card(at + 1)).join("") +
-          '</lf-column><lf-column id="later" label="Later"></lf-column></lf-board>',
-      ),
-    );
-    await served.postEvent({
-      kind: "action",
-      revision: 1,
-      widget: "triage",
-      verb: "move",
-      detail: { unit: "card-38", value: "later", rank: "i" },
-    });
-    await openPage(page, served.url);
-    const moved = page.locator("#card-38");
-    await expect(page.locator("#later #card-38")).toBeInViewport();
-    await watchTints(page);
-    await undo(page);
-    await expect(page.locator("#inbox #card-38")).toHaveCount(1);
-    await expect(moved).toBeInViewport();
-    await expect.poll(() => tinted(page)).toEqual(["card-38"]);
-  },
-);
+test("undoing a card's move follows the card back to a column out of view", async ({
+  page,
+  serve,
+}) => {
+  const card = (at: number) =>
+    `<lf-card id="card-${at}" label="Card ${at}"><strong>Card ${at}</strong></lf-card>`;
+  const served = await serve(
+    leafPage(
+      "Reports",
+      '<h1 id="t">Reports</h1><lf-board id="triage"><lf-column id="inbox" label="Inbox">' +
+        Array.from({ length: 40 }, (_, at) => card(at + 1)).join("") +
+        '</lf-column><lf-column id="later" label="Later"></lf-column></lf-board>',
+    ),
+  );
+  await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "triage",
+    verb: "move",
+    detail: { unit: "card-38", value: "later", rank: "i" },
+  });
+  await openPage(page, served.url);
+  const moved = page.locator("#card-38");
+  await expect(page.locator("#later #card-38")).toBeInViewport();
+  await watchTints(page);
+  await undo(page);
+  await expect(page.locator("#inbox #card-38")).toHaveCount(1);
+  await expect(moved).toBeInViewport();
+  await expect.poll(() => tinted(page)).toEqual(["card-38"]);
+});
 
 for (const written of [true, false])
-  test(
-    `undoing a move ${written ? "the agent wrote into the data tells the agent" : "nothing was written over stays quiet"}`,
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serveLessons(serve);
-      await served.setData("days", [{ key: "1", day: "Monday" }]);
-      await openPage(page, served.url);
-      const row = page.locator('[data-lf-datum="1"]');
-      await expect(row).toContainText("Lesson 1: Monday");
-      await sending(page, "the move", () => row.getByRole("button").click());
-      await expect(row).toContainText("Lesson 1: Tuesday");
-      if (written) {
-        // The second lesson shows when the page draws the write.
-        await served.setData("days", [
-          { key: "1", day: "Tuesday" },
-          { key: "2", day: "Friday" },
-        ]);
-        await expect(page.locator('[data-lf-datum="2"]')).toBeVisible();
-      }
+  test(`undoing a move ${written ? "the agent wrote into the data tells the agent" : "nothing was written over stays quiet"}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveLessons(serve);
+    await served.setData("days", [{ key: "1", day: "Monday" }]);
+    await openPage(page, served.url);
+    const row = page.locator('[data-lf-datum="1"]');
+    await expect(row).toContainText("Lesson 1: Monday");
+    await sending(page, "the move", () => row.getByRole("button").click());
+    await expect(row).toContainText("Lesson 1: Tuesday");
+    if (written) {
+      // The second lesson shows when the page draws the write.
+      await served.setData("days", [
+        { key: "1", day: "Tuesday" },
+        { key: "2", day: "Friday" },
+      ]);
+      await expect(page.locator('[data-lf-datum="2"]')).toBeVisible();
+    }
 
-      await undo(page);
-      await expect(page.locator(".lf-live")).toContainText(
-        written ? "Undone, and told Claude: moved it to Tuesday" : "Undone: moved it",
-      );
-      await expect(row).toContainText(`Lesson 1: ${written ? "Tuesday" : "Monday"}`);
-      const events = await served.readEvents();
-      const move = events.find(({ kind }) => kind === "action");
-      const back = events.find(({ kind }) => kind === "undo");
-      expect(move?.["attention"]).toBe(false);
-      expect(back?.["attention"]).toBe(written);
-    },
-  );
+    await undo(page);
+    await expect(page.locator(".lf-live")).toContainText(
+      written ? "Undone, and told Claude: moved it to Tuesday" : "Undone: moved it",
+    );
+    await expect(row).toContainText(`Lesson 1: ${written ? "Tuesday" : "Monday"}`);
+    const events = await served.readEvents();
+    const move = events.find(({ kind }) => kind === "action");
+    const back = events.find(({ kind }) => kind === "undo");
+    expect(move?.["attention"]).toBe(false);
+    expect(back?.["attention"]).toBe(written);
+  });
 
 for (const written of [true, false])
   test(`undoing a card's move ${written ? "the agent wrote into the page tells the agent" : "the agent only wrote beside stays quiet"}`, async ({

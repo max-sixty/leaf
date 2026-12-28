@@ -8,7 +8,8 @@
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
    its `scope` (`page` vs `message`), whether it sits inside an `exhibit`, and whether the
-   browser matches its parent's declared `views.members` selector on it (`view`).
+   browser matches its parent's declared `views.members` selector on it (`view`), which
+   draws it as a view member (`data-lf-view`).
 
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
@@ -127,11 +128,9 @@ const elementAttrs = (element         )                         => {
   // its `src` before its `loading`.
   const loading = element.getAttribute("loading");
   const attrs                         = loading === null ? {} : { loading };
-  // Works around Effect: Effect UI writes no attribute in a namespace.
-  // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
-  // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit
-  // `href` is also present. Removed by Effect UI writing `xlink:` attributes with
-  // `setAttributeNS` (Effect-TS/effect#11760).
+  // SVG's older `xlink:href` draws as the `href` that replaced it, so a link written with
+  // it is an `a[href]` to the runtime, such as one that leaves the page opening in a new
+  // tab. SVG prefers `href` where an element has both.
   for (const { name, value } of builtIn(element, "attributes")) {
     if (name === "xlink:href" && element.hasAttribute("href")) continue;
     attrs[name === "xlink:href" ? "href" : name] = value;
@@ -169,7 +168,7 @@ export function extractExecutableScripts(root            )                      
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
- *  included: Leaf's edit to Effect UI (build/vendor.mjs) creates MathML elements natively.
+ *  included: Effect UI creates its elements in their own namespace.
  *  A `<pre>` containing any declared widget walks its children normally so nested
  *  widgets stay live instead of inert markup. */
 const holdsMarkup = (
@@ -627,6 +626,7 @@ export const mergeSourceAttrs = (
 )                         => {
   const merged                         = {
     ...(node.marks ?? EMPTY_MARKS),
+    ...(node.view && { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" }),
     ...node.attrs,
   };
   if (overrideAttrs) {

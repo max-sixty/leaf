@@ -105,7 +105,7 @@ import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
-import { letGo } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
@@ -183,6 +183,8 @@ export type RailHost<Registered = unknown> = {
   // it registers changes (`registered`).
   readonly follow: (row: RailRow) => {
     readonly registered: (now: Registered) => void;
+    // The row drawn from another reading, holding other `controls` or the same.
+    readonly redrawn: (controls: boolean) => void;
     readonly release: () => void;
   };
   // A press on the control `id` of `entry`'s row, as the row drew it.
@@ -390,8 +392,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   // layout as what it registers changes, and lets it go as the row goes.
   const RowMount = Mount.make(
     "MarginRow.row",
-    { args: { key: Schema.String }, beforeCommit: true },
-    (element: HTMLElement, { key }) => {
+    {
+      args: { key: Schema.String, reading: Schema.Any, controls: Schema.String },
+      beforeCommit: true,
+    },
+    (element: HTMLElement, { key, controls }, changes) => {
       const part = (selector: string) => element.querySelector<HTMLElement>(selector)!;
       const followed = host.follow({
         key,
@@ -405,7 +410,16 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         followed.registered,
         { immediate: true },
       );
-      return Effect.never.pipe(
+      let held = controls;
+      return changes.pipe(
+        Stream.drop(1),
+        Stream.runForEach((drawn) =>
+          Effect.sync(() => {
+            followed.redrawn(drawn.controls !== held);
+            held = drawn.controls;
+          }),
+        ),
+        Effect.as(Component.noop),
         Effect.ensuring(
           Effect.sync(() => {
             stop();
@@ -899,7 +913,13 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "data-lf-state": cluster.state,
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
-        .onMount(RowMount({ key }))
+        .onMount(
+          RowMount({
+            key,
+            reading,
+            controls: [...faces.direct, ...faces.options].join(" "),
+          }),
+        )
         .children(direct, marker, cluster.folded ? [options, more] : [more, options]);
     },
   });

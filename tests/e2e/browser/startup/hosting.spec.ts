@@ -354,7 +354,7 @@ test("a narrow window sample's status keeps its row as it arrives or fails", asy
 
   const isClipped = () => summary.evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(await isClipped()).toBe(true);
-  await page.locator("#broken").getByRole("button", { name: "Full view" }).focus();
+  await page.locator("#broken").getByRole("button", { name: "Expand" }).focus();
   await page.keyboard.press("Tab");
   await expect(summary).toBeFocused();
   await page.keyboard.press("Enter");

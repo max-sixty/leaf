@@ -40,6 +40,7 @@ import {
 import { clearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
+import { answering } from "./acts.mjs";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
@@ -283,30 +284,10 @@ const withLayoutRest = (t, layout) => {
 
 // A floating panel over a page with no thread, list or search of its own.
 const floatingPanel = () =>
-  createPanel({
-    threadActions: {},
-    workListActions: { open: () => Promise.resolve(false) },
-    withdraw: () => Promise.resolve(false),
-    read: {
-      firstUnread: () => Promise.resolve(false),
-      observeFeedback: () => () => {},
-    },
-    questions: {
-      arrivesAtWith: () => false,
-      leads: () => false,
-      lists: () => [],
-      step: () => false,
-      advance: () => false,
-    },
-    // No thread stands open, and no travel lands under the panel.
-    threadOpening: { showsOnPage: () => false },
-    showElement: () => Promise.resolve(false),
-    moveThread: () => {},
-    supplyClearance: () => () => {},
-    resumeDraft: () => Promise.resolve(),
-    comment: { commentOn: () => {} },
-    // No thread's message is drawn or settled here.
-    messageCommands: {},
+  answering(createPanel, {
+    commentOn: () => {},
+    showsOnPage: () => false,
+    commands: {},
   });
 
 // The panel as the document's root draws it: the panel's Feature (panel.js,

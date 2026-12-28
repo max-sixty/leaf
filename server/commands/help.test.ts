@@ -3,7 +3,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { pluginRoot } from "../storage/files";
-import { runMainCli } from "./cli-test-helpers";
+import { runMainCli, runMainProcess } from "./cli-test-helpers";
 
 const rows = (help: string, section: string): ReadonlyArray<string> =>
   help
@@ -29,8 +29,8 @@ describe("leaf --help", () => {
         const refused = yield* runMainCli(["page", "list", flag]);
         assert.strictEqual(refused.exitCode, 2, refused.stdout);
         assert.include(JSON.parse(refused.stdout).error, `Unrecognized flag: ${flag}`);
-        const alone = yield* runMainCli([flag]);
-        assert.deepStrictEqual(yield* runMainCli([flag, "extra"]), alone);
+        const alone = yield* runMainProcess([flag]);
+        assert.deepStrictEqual(yield* runMainProcess([flag, "extra"]), alone);
       }
     }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -190,8 +190,8 @@ describe("leaf --help", () => {
       assert.strictEqual(bound.exitCode, 0, bound.stdout);
       const { header, prefix, remaining } = JSON.parse(bound.stdout);
       const help = yield* helpOf("connection bind");
-      assert.include(help, `(default: ${header})`);
-      assert.include(help, `(default: '${prefix}')`);
+      assert.include(help, `(default: ${JSON.stringify(header)})`);
+      assert.include(help, `(default: ${JSON.stringify(prefix)})`);
       assert.include(help, `(default: ${remaining})`);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

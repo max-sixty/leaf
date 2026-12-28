@@ -1,6 +1,6 @@
 /** Whole-page journey readings: stillness at rest, scrolling, surface round-trips,
  *  resize continuity, typed boxes, unshown context keys, held scrollers, syntax contrast,
- *  axe accessibility, cascade order, coarse-pointer aims, print styling, arrival
+ *  axe accessibility, Tab stops and their rings, cascade order, coarse-pointer aims, print styling, arrival
  *  transitions, and reader state. */
 import fs from "node:fs";
 import path from "node:path";
@@ -15,23 +15,23 @@ import {
   type Locator,
   type Page,
 } from "playwright/test";
+import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
 import type * as Aims from "../../in_page/aims.ts";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Reader from "../../in_page/reader.ts";
 import type * as RenderCheck from "../../in_page/render_check.ts";
+import type * as RenderControls from "../../in_page/render_controls.ts";
+import type * as RenderedWords from "../../in_page/rendered_words.ts";
 import type * as Rest from "../../in_page/rest.ts";
 import type * as RestoreCases from "../../in_page/restore_cases.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
-import {
-  asFinding,
-  type ProbeFinding,
-  startNearWorkProbe,
-  waitUntilReadyProbe,
-  worded,
-} from "../browser/check/helpers.ts";
+import type * as WidgetAudit from "../../in_page/widget_audit.ts";
+import { startNearWork } from "../browser/check/helpers.ts";
+import { pageAtRest } from "../browser/navigation/helpers.ts";
 import { openDevtools } from "../harness/actions.ts";
 import { inPage } from "../harness/in-page.ts";
+import { ringsDrawn } from "../harness/rings.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import {
   evaluateProbe,
@@ -50,9 +50,16 @@ import {
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+const focusRingsInPage = inPage<typeof FocusRings>(
+  "dev/leaf_dev/in_page/focus_rings.js",
+);
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readerInPage = inPage<typeof Reader>("tests/in_page/reader.js");
 const renderCheckInPage = inPage<typeof RenderCheck>("tests/in_page/render_check.js");
+const renderControlsInPage = inPage<typeof RenderControls>(
+  "tests/in_page/render_controls.js",
+);
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const restInPage = inPage<typeof Rest>("tests/in_page/rest.js");
 const restoreCasesInPage = inPage<typeof RestoreCases>(
   "tests/in_page/restore_cases.js",
@@ -60,6 +67,7 @@ const restoreCasesInPage = inPage<typeof RestoreCases>(
 const threadReadingInPage = inPage<typeof ThreadReading>(
   "tests/in_page/thread_reading.js",
 );
+const widgetAudit = inPage<typeof WidgetAudit>("tests/in_page/widget_audit.js");
 
 const RENDER_VIEWPORT = { width: 1280, height: 720 };
 const WINDOW_ERRORS_SOURCE = path.join(
@@ -190,6 +198,14 @@ interface WriteRecord {
   readonly step?: number | null;
 }
 
+/** Where a finding stands: nothing for the page's own document, else the frame's path.
+ *  Firefox reports "" for a frame that has not yet committed a navigation. */
+function frameLabel(page: Page, frame: Frame): string {
+  if (frame === page.mainFrame()) return "";
+  const url = frame.url();
+  return ` in ${URL.canParse(url) ? new URL(url).pathname : "a frame with no address"}`;
+}
+
 /** What the page does while nobody touches it, in its own document and each frame it
  *  holds: writes, requested frames, focus moves, and endless animations. */
 export async function atRest(page: Page): Promise<string[]> {
@@ -202,8 +218,7 @@ export async function atRest(page: Page): Promise<string[]> {
   const findings: string[] = [];
   for (const frame of frames) {
     const reading = await restInPage.call("read", frame);
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+    const where = frameLabel(page, frame);
     const writes = Array.isArray(reading.writes)
       ? (reading.writes as WriteRecord[])
       : [];
@@ -351,8 +366,11 @@ async function scrollWrites(
     await rendered(page);
   }
   const end = await scroller.evaluate((el) => el.scrollTop);
-  expect(end, "the scroll did not go where its steps lead").toBe(
+  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
+  // in the fifth decimal.
+  expect(end, "the scroll did not go where its steps lead").toBeCloseTo(
     start + steps.reduce((a, b) => a + b, 0),
+    2,
   );
   return page.evaluate(() => {
     const win = window as Window & { lfWrites?: WriteRecord[] | null };
@@ -489,7 +507,10 @@ export async function surfaceFindings(
   };
 
   const settledState = async (reading: readonly string[]) => {
-    const stable = [...reading];
+    // Any trip can be the one that shows a thread whole, which reads it.
+    const stable = reading.map((line) =>
+      line.replace(/(?:, | · )\d+ unread threads?/, ""),
+    );
     const liveLines = splitLines(
       await page.locator(".lf-live").ariaSnapshot({ boxes: true }),
     );
@@ -505,10 +526,17 @@ export async function surfaceFindings(
   for (const surface of SURFACES) {
     if (surface.door && !(await surface.door(page))) continue;
     await press(surface.keys);
-    const afterOpen = await readerState(page);
+    // On some pages the words Leaf speaks, a moment after a surface opens, are all this
+    // reading sees of it.
+    const closed = JSON.stringify(left);
     const opened =
-      JSON.stringify(afterOpen) !== JSON.stringify(left) &&
-      (surface.shown ? await surface.shown(page) : true);
+      (await expect
+        .poll(async () => JSON.stringify(await readerState(page)) !== closed)
+        .toBe(true)
+        .then(
+          () => true,
+          () => false,
+        )) && (surface.shown ? await surface.shown(page) : true);
     let home = await renderCheckInPage.call("focusedThread", page);
     left = await unwind();
     let first = await settledState(left);
@@ -575,7 +603,7 @@ export async function resizeFindings(
   };
 
   await leftAlone(page);
-  await startNearWorkProbe(page);
+  await startNearWork(page);
   // A sample can hold its child's growth while visible; this warmup trip releases any
   // held height so the baseline and return trip compare settled layouts at each width.
   await resized(page, widths.at(-1)!, 900);
@@ -597,16 +625,19 @@ export async function resizeFindings(
   return [];
 }
 
-/** Narrowing an untouched page keeps its initial reading place in the window. */
+/** Narrowing an untouched page keeps its initial reading place in the window. The page
+ *  is wide again afterwards. */
 export async function untouchedResizeFindings(page: Page): Promise<string[]> {
   expect(page.viewportSize()?.width).toBe(RESIZE_PATH[0]);
   await rendered(page);
   if (!(await renderCheckInPage.call("notePlace", page))) return [];
   await resized(page, RESIZE_PATH.at(-1)!, 900);
   await rendered(page);
-  if (await renderCheckInPage.call("placeShown", page)) return [];
+  const shown = await renderCheckInPage.call("placeShown", page);
   const said = await renderCheckInPage.call("placeWords", page);
   const scrolled = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+  await resized(page, RESIZE_PATH[0], 900);
+  if (shown) return [];
   return [
     `opened at ${RESIZE_PATH[0]}px and scrolled by no one, narrowed to ` +
       `${RESIZE_PATH.at(-1)}px: the page scrolled to ${scrolled}px, away from its ` +
@@ -764,8 +795,7 @@ async function forEachLeafFrame(
     ) {
       continue;
     }
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+    const where = frameLabel(page, frame);
     findings.push(...(await read(frame, tags, where)));
   }
   return findings;
@@ -774,9 +804,7 @@ async function forEachLeafFrame(
 /** Commands in widgets declaring context keys that draw no key for them. */
 export function unshownKeyFindings(page: Page, sourcePath: string): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
-    const missing = await evaluateProbe<
-      Array<{ readonly tag: string; readonly id: string; readonly command: string }>
-    >(frame, "unshownContextKeys", tags);
+    const missing = await widgetAudit.call("unshownContextKeys", frame, tags);
     return missing.map(
       (c) =>
         `<${c.tag} id=${JSON.stringify(c.id)}> ${c.command} declares context keys and ` +
@@ -791,14 +819,7 @@ export function heldScrollerFindings(
   sourcePath: string,
 ): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
-    const held = await evaluateProbe<
-      Array<{
-        readonly tag: string;
-        readonly id: string;
-        readonly at: string;
-        readonly height: number;
-      }>
-    >(frame, "heldScrollers", tags);
+    const held = await widgetAudit.call("heldScrollers", frame, tags);
     return held.map(
       (b) =>
         `<${b.tag} id=${JSON.stringify(b.id)}> ${b.at} holds ${b.height}px and ` +
@@ -807,11 +828,15 @@ export function heldScrollerFindings(
   });
 }
 
+type Scheme = "light" | "dark";
+const SCHEMES: readonly Scheme[] = ["light", "dark"];
+
 async function forEachScheme(
   page: Page,
-  visit: (scheme: "light" | "dark") => Promise<void>,
+  visit: (scheme: Scheme) => Promise<void>,
+  schemes: readonly Scheme[] = SCHEMES,
 ): Promise<void> {
-  for (const scheme of ["light", "dark"] as const) {
+  for (const scheme of schemes) {
     await page.emulateMedia({ colorScheme: scheme });
     await evaluateProbe(page, "finishMoving");
     await visit(scheme);
@@ -822,10 +847,10 @@ async function forEachScheme(
 export async function unreadSyntax(page: Page): Promise<string[]> {
   const findings: string[] = [];
   await forEachScheme(page, async (scheme) => {
-    const raw = await evaluateProbe<ProbeFinding[]>(page, "unreadSyntax");
-    const formatted = await worded(raw.map(asFinding));
-    for (const finding of formatted) {
-      findings.push(`[${scheme}] ${finding.text}`);
+    for (const { style, ratio } of await renderedWords.call("unreadSyntax", page)) {
+      findings.push(
+        `[${scheme}] code styled ${JSON.stringify(style)} reads at ${ratio}:1 against its block`,
+      );
     }
   });
   return findings;
@@ -923,11 +948,12 @@ async function axeBoxes(frame: Frame, node: AxeNode): Promise<string> {
   return lines.join("\n");
 }
 
-/** Serious/critical WCAG A/AA violations in each colour scheme, with the reading
+/** Serious/critical WCAG A/AA violations in each of `schemes`, with the reading
  *  scroller reset to its top. */
 export async function axeFindings(
   page: Page,
   skippedRules: readonly string[] = [],
+  schemes: readonly Scheme[] = SCHEMES,
 ): Promise<string[]> {
   const scroller = await readingScroller(page);
   try {
@@ -947,54 +973,113 @@ export async function axeFindings(
     [...disabled].map((rule) => [rule, { enabled: false }]),
   );
   const findings: string[] = [];
-  await forEachScheme(page, async (scheme) => {
-    const violations: Array<
-      AxeViolation & { readonly document: string; readonly boxes: string[] }
-    > = [];
-    for (const frame of await accessibleDocuments(page)) {
-      await frame.evaluate((src) => {
-        if (!("axe" in window)) (0, eval)(src);
-      }, axe.source);
-      const result = await frame.evaluate(async (ruleConfig) => {
-        const { axe } = window as unknown as {
-          axe: { run: (options: unknown) => Promise<{ violations: AxeViolation[] }> };
-        };
-        return axe.run({
-          runOnly: {
-            type: "tag",
-            values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"],
-          },
-          resultTypes: ["violations"],
-          iframes: false,
-          rules: ruleConfig,
-        });
-      }, rules);
-      for (const violation of result.violations) {
-        if (violation.impact !== "serious" && violation.impact !== "critical") continue;
-        const boxes: string[] = [];
-        for (const node of violation.nodes) {
-          boxes.push(await axeBoxes(frame, node));
+  await forEachScheme(
+    page,
+    async (scheme) => {
+      const violations: Array<
+        AxeViolation & { readonly document: string; readonly boxes: string[] }
+      > = [];
+      for (const frame of await accessibleDocuments(page)) {
+        await frame.evaluate((src) => {
+          if (!("axe" in window)) (0, eval)(src);
+        }, axe.source);
+        const result = await frame.evaluate(async (ruleConfig) => {
+          const { axe } = window as unknown as {
+            axe: { run: (options: unknown) => Promise<{ violations: AxeViolation[] }> };
+          };
+          return axe.run({
+            runOnly: {
+              type: "tag",
+              values: [
+                "wcag2a",
+                "wcag2aa",
+                "wcag21a",
+                "wcag21aa",
+                "wcag22a",
+                "wcag22aa",
+              ],
+            },
+            resultTypes: ["violations"],
+            iframes: false,
+            rules: ruleConfig,
+          });
+        }, rules);
+        for (const violation of result.violations) {
+          if (violation.impact !== "serious" && violation.impact !== "critical")
+            continue;
+          const boxes: string[] = [];
+          for (const node of violation.nodes) {
+            boxes.push(await axeBoxes(frame, node));
+          }
+          violations.push({ ...violation, document: frame.url(), boxes });
         }
-        violations.push({ ...violation, document: frame.url(), boxes });
       }
-    }
-    if (violations.length > 0) {
-      const report = violations
-        .map(
-          (v) =>
-            `${v.document}: ${v.id} (${v.impact}): ${v.help}\n` +
-            v.nodes
-              .map(
-                (node, idx) =>
-                  `  ${node.target.map(axeSelector).join(", ")}: ${node.failureSummary ?? ""}\n${v.boxes[idx]}`,
-              )
-              .join("\n"),
-        )
-        .join("\n\n");
-      findings.push(`[${scheme}] ${report}`);
-    }
-  });
+      if (violations.length > 0) {
+        const report = violations
+          .map(
+            (v) =>
+              `${v.document}: ${v.id} (${v.impact}): ${v.help}\n` +
+              v.nodes
+                .map(
+                  (node, idx) =>
+                    `  ${node.target.map(axeSelector).join(", ")}: ${node.failureSummary ?? ""}\n${v.boxes[idx]}`,
+                )
+                .join("\n"),
+          )
+          .join("\n\n");
+        findings.push(`[${scheme}] ${report}`);
+      }
+    },
+    schemes,
+  );
   return findings;
+}
+
+/** Every stop of the page's Tab order that shows nothing of where the keyboard is, and
+ *  every ring a stop leaves cut or covered. A ring lit across several stops is named
+ *  once. */
+export async function tabStopFindings(page: Page): Promise<{
+  readonly unseen: string[];
+  readonly ringsNotWhole: string[];
+}> {
+  await focusRingsInPage.call("startSweep", page);
+  await focusInPage.call("releaseFocus", page);
+  const unseen: string[] = [];
+  const ringsNotWhole: string[] = [];
+  const faulted = new Set<string>();
+  const faults = async () =>
+    (await ringsDrawn(page)).filter((ring) => ring.fault && !faulted.has(ring.who));
+  let outside = 0;
+  for (let presses = 0; presses < 400; presses += 1) {
+    await page.keyboard.press("Tab");
+    await rendered(page);
+    const [stop, lost] = await renderControlsInPage.call("walkedStop", page);
+    if (stop === "seen") {
+      await focusInPage.call("releaseFocus", page);
+      return { unseen, ringsNotWhole };
+    }
+    if (stop === "empty") {
+      outside += 1;
+      if (outside > 2) {
+        unseen.push("Tab never entered the page");
+        return { unseen, ringsNotWhole };
+      }
+      continue;
+    }
+    outside = 0;
+    if (lost) {
+      unseen.push(`nothing shows the keyboard on ${lost}`);
+    }
+    // What the runtime moves in answer to the scroll Tab made can trail the landing.
+    if ((await faults()).length === 0) continue;
+    await pageAtRest(page);
+    for (const ring of await faults()) {
+      faulted.add(ring.who);
+      ringsNotWhole.push(ring.fault!);
+    }
+  }
+  unseen.push("the Tab order never came round");
+  return { unseen, ringsNotWhole };
 }
 
 const ORDER_SENSITIVE = [
@@ -1447,7 +1532,7 @@ export async function arrivalFindings(
 
     try {
       await page.goto(url, { waitUntil: "load" });
-      await waitUntilReadyProbe(page);
+      await waitUntilReady(page);
     } catch {
       return [
         "[arrivals] the page never came up unarranged, so nothing could be arranged — " +
@@ -1463,7 +1548,7 @@ export async function arrivalFindings(
       notices.length = 0;
       try {
         await page.reload({ waitUntil: "load" });
-        await waitUntilReadyProbe(page);
+        await waitUntilReady(page);
       } catch {
         found.push(
           `[${restored}] the page never finished coming up — ` +

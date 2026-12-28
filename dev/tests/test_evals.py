@@ -17,17 +17,18 @@ from types import SimpleNamespace
 import psutil
 import pytest
 from click.testing import CliRunner
-from interact_support import append_event
-from leaf_support import run_leaf
 
 from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
+from leaf_dev.page_fixtures import leaf_subprocess
 from leaf_dev.sandbox import (
     linux_sandbox,
     private_program,
     sandboxed_browser,
 )
 from leaf_dev.sessions import LiveSession
+
+from ._support import append_event, leaf_page
 
 
 def test_live_session_drains_output_while_observing_the_page(tmp_path, monkeypatch):
@@ -94,14 +95,14 @@ def test_children_inherit_nothing_that_names_the_checkout(monkeypatch):
 
 def test_scenario_provider_dispatches_case_to_executor(tmp_path, monkeypatch):
     """Promptfoo reaches an eval's executor through `scenario_provider.call_api`."""
-    from leaf_dev import reader_eval, scenario_provider
+    from leaf_dev import arrangement_eval, scenario_provider
 
     login = tmp_path / "login"
     login.mkdir()
     (login / "auth.json").write_text("{}")
     monkeypatch.setenv("CODEX_HOME", str(login))
     config = module.prepare(
-        module.select_cases(("dashboard/reader-clean",)),
+        module.select_cases(("document",)),
         {"head": tmp_path / "head"},
         tmp_path / "scratch",
         ("codex",),
@@ -110,19 +111,19 @@ def test_scenario_provider_dispatches_case_to_executor(tmp_path, monkeypatch):
     )
     (test_case,) = config["tests"]
     (provider,) = config["providers"]
-    called: list[str] = []
+    called: list[tuple] = []
 
-    def stub_reader(case, payload, work, *, shots, condition="leaf"):
-        called.append(case)
+    def stub(case, payload, work, *, shots, harness, condition="leaf"):
+        called.append((case, harness))
         return {"output": "ok", "metadata": {"checks": {"completed": True}}}
 
-    monkeypatch.setattr(reader_eval, "execute_scenario", stub_reader)
+    monkeypatch.setattr(arrangement_eval, "execute_scenario", stub)
     response = scenario_provider.call_api(
-        "dashboard/reader-clean",
+        "document",
         {"config": provider["config"]},
         {"test": test_case},
     )
-    assert response["output"] == "ok" and called == ["clean"]
+    assert response["output"] == "ok" and called == [("document", "codex")]
     assert Path(response["metadata"]["work"]).parent == tmp_path / "samples"
 
 
@@ -375,7 +376,9 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         (destination / "skills" / "leaf").mkdir(parents=True)
         return "0123456789abcdef"
 
-    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    default_command = module.promptfoo_command()
+    assert default_command[1:] == ["--bun", str(module.PROMPTFOO)]
+    monkeypatch.setattr(module, "promptfoo_command", lambda: [str(promptfoo)])
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(arms, "build_arm", build_arm)
@@ -386,7 +389,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         [
             "--harness",
             "claude-code",
-            "patch-review",
+            "queue",
             "--base",
             "HEAD",
             "--viewport",
@@ -418,7 +421,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     for provider in config["providers"]:
         for key in ("payload", "samples", "screenshots"):
             parts = Path(provider["config"][key]).relative_to(stored).parts
-            assert not {"base", "head", "patch-review"} & set(parts), parts
+            assert not {"base", "head", "queue"} & set(parts), parts
     assert config["providers"][0]["config"]["viewports"] == ["phone", "desktop"]
     assert "--viewport" not in calls.read_text()
 
@@ -466,8 +469,8 @@ def saved_run(run: Path) -> Path:
                 "provider": {"id": "file://provider.py", "label": label},
                 "testCase": {
                     "description": "Document",
-                    "vars": {"prompt": "configuration"},
-                    "metadata": {"case": "configuration", "condition": "leaf"},
+                    "vars": {"prompt": "notification-design"},
+                    "metadata": {"case": "notification-design", "condition": "leaf"},
                 },
                 "response": response
                 | ({"error": "Author did not complete"} if len(results) == 3 else {}),
@@ -493,7 +496,9 @@ def test_from_replays_saved_outputs_under_current_grading(tmp_path, monkeypatch)
     promptfoo = tmp_path / "promptfoo"
     promptfoo.write_text("#!/bin/sh\nexit 0\n")
     promptfoo.chmod(0o755)
-    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    default_command = module.promptfoo_command()
+    assert default_command[1:] == ["--bun", str(module.PROMPTFOO)]
+    monkeypatch.setattr(module, "promptfoo_command", lambda: [str(promptfoo)])
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     run = saved_run(tmp_path / "saved")
@@ -515,10 +520,12 @@ def test_from_replays_saved_outputs_under_current_grading(tmp_path, monkeypatch)
         == arms.JUDGE_MODELS["codex"]
     )
     assert {p["id"] for p in config["providers"]} == {regrade.REPLAY}
-    current = module.grading(module.catalog()["configuration"], "leaf", lambda: {})
+    current = module.grading(
+        module.catalog()["notification-design"], "leaf", lambda: {}
+    )
     for test in config["tests"]:
         assert test["assert"] == current["assert"]
-        assert test["vars"] == {"prompt": "configuration"}
+        assert test["vars"] == {"prompt": "notification-design"}
         (reference,) = test["metadata"]["saved"]
         replayed = regrade.replay("", {}, {"test": test})
         assert replayed["output"] == f"{reference['sample'].split('-')[1]} summary"
@@ -684,7 +691,9 @@ def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatc
     sample = saved[0]["response"]
     work = Path(sample["metadata"]["work"])
     work.mkdir(parents=True)
-    current = module.grading(module.catalog()["configuration"], "leaf", lambda: {})
+    current = module.grading(
+        module.catalog()["notification-design"], "leaf", lambda: {}
+    )
     (assertion,) = (a for a in current["assert"] if a["metric"] == "quality")
     judged = []
 
@@ -929,35 +938,6 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
 
 
-def test_control_legibility_captures_real_views_from_live_dom(tmp_path):
-    """Control-legibility captures real rendered Leaf views and live accessibility-tree
-    names."""
-    experiment = Path(__file__).resolve().parents[2] / "evals" / "control-legibility"
-    subprocess.run(
-        [sys.executable, str(experiment / "views.py"), "--out", str(tmp_path)],
-        check=True,
-    )
-    tests = json.loads((tmp_path / "tests.json").read_text())
-    reading = [t for t in tests if t["metadata"]["mode"] == "reading"]
-    discovery = [t for t in tests if t["metadata"]["mode"] == "discovery"]
-    assert reading
-    assert [t["metadata"]["view"] for t in reading] == [
-        t["metadata"]["view"] for t in discovery
-    ]
-
-    png_magic = b"\x89PNG\r\n\x1a\n"
-    for read_test, disc_test in zip(reading, discovery, strict=True):
-        numbered = Path(read_test["vars"]["image"])
-        clean = Path(disc_test["vars"]["image"])
-        assert clean != numbered
-        assert Path(disc_test["metadata"]["numbered_image"]) == numbered
-        for image in (clean, numbered):
-            assert image.is_file() and image.stat().st_size > 1024
-            assert image.read_bytes().startswith(png_magic)
-        assert read_test["metadata"]["controls"]
-        assert disc_test["metadata"]["tasks"]
-
-
 def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
     """`website_eval` shares `arms.scrub_api_keys` (including `GEMINI_API_KEY`) and
     returns graded turn metadata."""
@@ -1031,13 +1011,21 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
         )
 
 
+@pytest.fixture
+def page_dir(tmp_path):
+    """A stamped page no server holds."""
+    page = tmp_path / "page"
+    leaf_subprocess("page", "init", "--no-packages", str(page))
+    (page / "index.html").write_text(leaf_page("Plan", '<h1 id="plan">Plan</h1>'))
+    leaf_subprocess("page", "stamp", str(page), "--text", "stamped")
+    return page
+
+
 def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     page_dir, tmp_path, monkeypatch
 ):
     """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
     from leaf_dev import ROOT, arrangement_eval
-
-    run_leaf("page", "stamp", page_dir, "--text", "stamped")
 
     def fake_author(run, _cwd):
         (run.directory / "stream.jsonl").write_text(
@@ -1117,13 +1105,25 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     assert "<answer>\nchat phase 3\n</answer>" in html_result["output"]
 
 
+def test_the_oversized_comment_goes_by_pointer_on_every_harness():
+    from leaf_dev import ROOT, delivery_eval
+
+    limits = [
+        int(limit.replace("_", ""))
+        for path in (ROOT / "server/agents/harnesses").glob("*.ts")
+        for limit in re.findall(r"hookContextBytes: ([\d_]+)", path.read_text())
+    ]
+    (comment,) = delivery_eval.comments("oversized")
+    assert limits and len(comment["text"].encode()) > max(limits)
+    assert comment["text"].count(" FAIL ") == 1
+
+
 def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
     """`delivery_eval` hands a comment to the session and reads its folded edited reply."""
     from contextlib import contextmanager
 
     from leaf_dev import ROOT, delivery_eval
 
-    run_leaf("page", "stamp", page_dir, "--text", "stamped")
     work = tmp_path / "work"
     work.mkdir()
     scratch_dir = tmp_path / "scratch"
@@ -1201,7 +1201,7 @@ def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(
         delivery_eval,
         "comments",
-        lambda _case: [{"name": "1", "text": "m0", "injection": "idle"}],
+        lambda _case: [{"name": "1", "text": "m0"}],
     )
     monkeypatch.setattr(delivery_eval.time, "monotonic", lambda: 0.0)
     monkeypatch.setattr(
@@ -1223,7 +1223,7 @@ def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
         )
         + "\n"
     )
-    delivered = delivery_eval.execute_scenario("idle", ROOT, work)
+    delivered = delivery_eval.execute_scenario("oversized", ROOT, work)
     assert delivered["cost"] == round((1000 * 2.0 + 5000 * 0.1 + 200 * 10.0) / 1e6, 6)
     assert delivered["tokenUsage"] == {
         "prompt": 6000,

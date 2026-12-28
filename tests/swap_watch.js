@@ -3,7 +3,7 @@
 // Watches every page for a line of occupants that grows or shrinks as one occupant
 // gives way to another: the "Shared containers determine control dimensions" rule
 // (browser/AGENTS.md, "The page holds still under the user's aim"). The browser fixture installs it on every page a test
-// opens (render_harness.watched), so every test checks it.
+// opens (`buildWatchScript` in tests/e2e/harness/watches.ts), so every test checks it.
 //
 // A swap is a frame in which a box stays on the page while, among its children, one
 // that drew a box stops drawing one and another starts: removed and inserted, moved in
@@ -80,7 +80,7 @@
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
 export function watchSwaps({ followReading, builtIn }) {
-  const { frame, listen, onDocument } = window.lfWatchPlatform;
+  const { frame, listen, onDocument, IntersectionObserver } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
   const appeared = new WeakMap();

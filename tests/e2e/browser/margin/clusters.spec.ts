@@ -94,12 +94,8 @@ async function unfoldSuggestionUndo(page: Page, target: string): Promise<Locator
 }
 
 async function applyStep(page: Page, what: string, act: () => Promise<void>) {
-  const applied = Number(await page.locator("body").getAttribute("data-lf-applied"));
   await sending(page, what, act);
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-lf-applied",
-    String(applied + 1),
-  );
+  await told(page);
   await waitUntilReady(page);
 }
 
@@ -839,7 +835,7 @@ test(
 
 test(
   "Enter presses the action again once it has put the reactions away",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(ACTION_PAGE);
     await openPage(page, served.url);

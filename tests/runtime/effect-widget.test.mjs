@@ -50,13 +50,17 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
-import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { draft } from "/runtime/records/draft-delivery.js";
+import {
+  draft,
+  keepRefusedWords,
+  settleSent,
+} from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
@@ -64,6 +68,7 @@ import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
+  applicationPresented,
   applicationRegionsPresented,
   applicationState,
   readApplicationPresentation,
@@ -210,7 +215,6 @@ function pushWidgetState(updates) {
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
-                actions: events.map((event) => event.id),
                 desired,
               },
             },
@@ -256,14 +260,11 @@ function mountMarkup(html, { onError, keys = false } = {}) {
 
 const Message = UiSchema.TaggedEnum({ ClickedShip: {} });
 
-// A widget that shows its `state.decide.value` and an optional `note` prop, renders
+// A widget that shows its `state.decide.value`, renders
 // authored children inside `drawAuthored`, and records "ship" when its button is pressed.
 const Verdict = Html.component({
   name: "Verdict",
-  props: Schema.Struct({
-    ...widgetProps,
-    note: Schema.optional(InputReading()),
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({}),
   message: Message,
 }).make({
@@ -285,7 +286,6 @@ const Verdict = Html.component({
           h.output.children(
             String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
           ),
-          h.span.class("note").children(h.props.note?.value ?? ""),
           h.button.on("click", Message.ClickedShip()).children("Ship"),
           h.props.children?.length ? drawAuthored(h, h.props.children) : null,
         ),
@@ -3813,18 +3813,34 @@ test("a views widget's activeView names no member until one is shown, and keeps 
     await settled();
     assert.equal(shown(el), `${id}-b`);
     // A show of the member already shown changes nothing.
-    Effect.runSync(
-      viewsOf(el).show(el.querySelector(`#${id}-b`), el.querySelector(`#${id}-a`)),
-    );
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-b`)));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
-    Effect.runSync(viewsOf(el).show(null, el.querySelector(`#${id}-b`)));
+    Effect.runSync(viewsOf(el).show(null));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
   } finally {
     close();
+  }
+});
+
+test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
+  const { el, id, close } = await viewer();
+  const before = location.href;
+  el.setAttribute("data-lf-page-views", "");
+  const [a, b] = el.querySelectorAll("section");
+  try {
+    Effect.runSync(viewsOf(el).show(b));
+    const steps = history.length;
+    b.remove();
+    Effect.runSync(viewsOf(el).show(a));
+    assert.equal(history.length, steps);
+    assert.equal(location.hash, `#${id}-b`);
+  } finally {
+    close();
+    history.replaceState(null, "", before);
   }
 });
 
@@ -3842,6 +3858,8 @@ test("a views widget opens on the member the address names wherever its selector
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(mountedTree.host.querySelector(tag)), `${id}-b`);
+    // Leaf marks each member, which travel to a hidden one reads.
+    assert.equal(mountedTree.host.querySelectorAll("[data-lf-view]").length, 2);
   } finally {
     mountedTree.close();
     history.replaceState(null, "", before);
@@ -3937,23 +3955,22 @@ test("a view holder a widget draws with no id shows the member asked for, reveal
 });
 
 const FlowMessage = UiSchema.TaggedEnum({
-  Asked: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+  Asked: { steps: Schema.Array(Schema.String) },
 });
 const FlowRoot = Renderer.ref("Flow.root");
 
-// Tells Leaf of each switch in `steps`, `[member, from]` by suffix, one after another
+// Tells Leaf of each member shown in `steps`, by suffix, one after another
 // before the set draws again, from the set's own Command, as lf-tabs does.
 const ShowSteps = Command.make(
   "ShowFlowSteps",
-  { args: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) } },
+  { args: { steps: Schema.Array(Schema.String) } },
   ({ steps }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(FlowRoot));
       if (!host) return Component.noop;
       const member = (suffix) => host.querySelector(`[id="${host.id}-${suffix}"]`);
-      for (const [to, from] of steps)
-        yield* viewsOf(host).show(member(to), member(from));
+      for (const to of steps) yield* viewsOf(host).show(member(to));
       return Component.noop;
     }),
 );
@@ -3988,20 +4005,12 @@ const FlowViews = Html.component({
         h.button
           .attr("type", "button")
           .attr("data-past-b", "")
-          .on(
-            "click",
-            FlowMessage.Asked({
-              steps: [
-                ["b", "a"],
-                ["c", "b"],
-              ],
-            }),
-          )
+          .on("click", FlowMessage.Asked({ steps: ["b", "c"] }))
           .children("To C by B"),
         h.button
           .attr("type", "button")
           .attr("data-back-to-b", "")
-          .on("click", FlowMessage.Asked({ steps: [["b", "c"]] }))
+          .on("click", FlowMessage.Asked({ steps: ["b"] }))
           .children("Back to B"),
       ),
     ),
@@ -4020,6 +4029,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
     await whenApplicationPresented();
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-a`)));
     document.body.style.height = "5000px";
     pageScroller.scrollTop = 100;
     // A→B, then B→C before the set draws: B's switch no longer stands when it does.
@@ -4441,7 +4451,12 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       /** @type {any} */ ({
         recordWidgetAction: (_target, detail) => {
           actions.push(detail);
-          return Promise.resolve(nextOutcome ? { id: "e1" } : null);
+          // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
+          return Promise.resolve().then(() => {
+            if (nextOutcome) settleSent(detail.attempt);
+            else keepRefusedWords([detail.attempt]);
+            return nextOutcome ? { id: "e1" } : null;
+          });
         },
       }),
     ),
@@ -4512,6 +4527,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
+  const queue = document.createElement("section");
+  queue.id = "queue-1";
+  document.body.append(queue);
   const identity = Object.freeze({
     id: "scoped-widget",
     tag: "lf-plan",
@@ -4548,12 +4566,12 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       Layer.succeed(
         PageNavigation,
         /** @type {any} */ ({
-          openWork: (id, caller) => {
-            calls.push(["openWork", id, caller]);
+          goTo: (id, from) => {
+            calls.push(["goTo", id, from]);
             return Promise.resolve(true);
           },
-          nextQuestion: (within, caller) => {
-            calls.push(["nextQuestion", within, caller]);
+          nextWithin: (region) => {
+            calls.push(["nextWithin", region]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4635,8 +4653,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
-      ["openWork", "work-1", identity],
-      ["nextQuestion", "queue-1", identity],
+      ["goTo", "work-1", identity],
+      ["nextWithin", queue],
       [
         "navigateToDatum",
         identity,
@@ -4646,6 +4664,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ],
     ]);
   } finally {
+    queue.remove();
     restore();
   }
 });
@@ -4707,8 +4726,8 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       PageNavigation,
       /** @type {any} */ ({
-        openWork: (id, caller) => {
-          calls.push(["openWork", id, caller]);
+        goTo: (id, from) => {
+          calls.push(["goTo", id, from]);
           return Promise.resolve(true);
         },
       }),
@@ -4738,7 +4757,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
-    ["openWork", "work-2", identity],
+    ["goTo", "work-2", identity],
   ]);
 });
 
@@ -4818,6 +4837,7 @@ test("what a widget owes the page lasts while a page script keeps its element ou
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     heldReader("DetachedReader", holding),
+    { decl: { content: "data" } },
   );
   const id = `detached-${tags}`;
   const region = `widget:${id}:render`;
@@ -4855,6 +4875,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     heldReader("LeavingReader", holding),
+    { decl: { content: "data" } },
   );
   /** @type {string[]} */
   const phases = [];
@@ -4880,7 +4901,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   }
 });
 
-test("a revision that redraws a data-bound widget as another tag at its id holds the data version until the new widget has drawn", async () => {
+test("a revision that redraws a data-bound widget as another tag at its id holds the page until the new widget has drawn", async () => {
   const holding = createStateAtom(false);
   const inputs = {
     decl: {
@@ -4905,19 +4926,16 @@ test("a revision that redraws a data-bound widget as another tag at its id holds
   try {
     await whenApplicationPresented();
     await settled();
-    const before = document.body.getAttribute("data-lf-data-version");
-
     holding.set(true);
     mountedTree.revise(`<${secondTag} id="${id}" source="${id}"></${secondTag}>`);
     await settled();
     const delivered = pushData({ [id]: "v2" });
     await settled();
     assert.equal(mountedTree.host.querySelector("output")?.textContent, "v2");
-    assert.equal(document.body.getAttribute("data-lf-data-version"), before);
+    assert.equal(applicationPresented(), false);
 
     holding.set(false);
     await delivered;
-    assert.notEqual(document.body.getAttribute("data-lf-data-version"), before);
   } finally {
     mountedTree.close();
   }

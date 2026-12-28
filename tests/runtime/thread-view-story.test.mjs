@@ -25,7 +25,7 @@ const props = {
     awaited: null,
     region: null,
     keys: null,
-    commands: { read: { observeMessage: () => () => {} }, reaction: {} },
+    commands: { reaction: {} },
   },
   news: null,
   resolution: null,

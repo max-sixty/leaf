@@ -35,6 +35,7 @@ import {
 } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
+import { landInThread, landSent } from "./landing.js";
 
 // ---------------------------------------------------------------------------
 // The reply box
@@ -123,7 +124,7 @@ const sendLayer = SendReply.toLayer(
         const back = () => {
           const shown = sessions.field(ctx);
           const target = input.isConnected ? input : shown?.isConnected ? shown : null;
-          return target && commands.reply.landInThread(target);
+          return target && landInThread(target);
         };
         const sent = sendMessage(
           ctx,
@@ -136,7 +137,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        commands.reply.landSent(input);
+        landSent(input);
         return { foot };
       });
   }),

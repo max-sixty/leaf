@@ -108,6 +108,30 @@ describe("server/serving/drafts", () => {
     ),
   );
 
+  it.live(
+    "putting a draft away refuses the generation it went over only where told to",
+    () =>
+      inDirectory(agentsLayer, (dir) =>
+        Effect.gen(function* () {
+          const { write } = tab(dir);
+          const putAway = (attempt: string, unanswered: ReadonlyArray<string>) =>
+            writeDraft(dir, {
+              context,
+              expect: ["a1"],
+              unanswered,
+              record: { attempt, settled: true },
+            });
+          // The tab is still sending the first, whose words come back if it never lands.
+          assert.isTrue((yield* write([], "a1", "An answer")).written);
+          assert.isNull((yield* putAway("a2", [])).record);
+          assert.isTrue((yield* write([], "a1", "An answer")).written);
+
+          assert.isNull((yield* putAway("a3", ["a1"])).record);
+          assert.isTrue((yield* write([], "a1", "An answer")).settled);
+        }),
+      ),
+  );
+
   it.live("cancelling a draft keeps a reply a later refusal returns", () =>
     inDirectory(agentsLayer, (dir) =>
       Effect.gen(function* () {

@@ -26,18 +26,18 @@
  *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
  *   view's head line holds its back press at the top-left and its Close at the top-right,
  *   and the icon's count badge holds the row's top-right. It folds itself where focus
- *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
- *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
- *   custom-layout pages start folded to the icon; `.` folds and unfolds, and either
- *   stays as it was left across pages (`rest`). A press on the folded icon opens
- *   Threads over the fold, which putting it away returns to. Words a finger selects
- *   unfold it while they stand, unless the user folds it over them (panel-state.js,
- *   `unfoldsToOffer`).
- *   Once the page presents, its status tooltip keeps the explanation it opened for
- *   one pointer or focus exposure, so news and aging words cannot move text being
- *   read. The next exposure, including a return from a hidden tab, reads the current
- *   status. The icon's tone, counts and accessible name stay live, and notices
- *   answering a gesture show immediately.
+ *   lands on a place the row alone would hide (`giveWay`), on that page alone.
+ *   Reading-column pages (`layout-column`, without `layout-workspace`) start as the row
+ *   while workspaces and custom-layout pages start folded to the icon; `.` folds and
+ *   unfolds, and either stays as it was left across pages (`keptRest`). A press on the
+ *   folded icon opens Threads over the fold, which putting it away returns to. Unsent
+ *   words the page holds, and words a finger selects, unfold it while they stand,
+ *   unless the user folds it over them (panel-state.js, `foldedOver`). Once the page
+ *   presents, its status tooltip keeps the explanation it opened for one pointer or
+ *   focus exposure, so news and aging words cannot move text being read. The next
+ *   exposure, including a return from a hidden tab, reads the current status. The
+ *   icon's tone, counts and accessible name stay live, and notices answering a gesture
+ *   show immediately.
  * - **The row**: the comment field, and at its end the icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
@@ -57,16 +57,15 @@
  *   the fold, since its hints show it (`panelRow`). Versions opens over a mode, the
  *   menu behind it, and gives it back on Escape; while the menu stands its search holds the
  *   field, and the mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
- *   menu the field takes no words
- *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
+ *   menu the field takes words again once the user goes to write in it, which ends the
+ *   mode (field-readings.js, `still`). Until then it offers no microphone, and the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape
  *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
  *   name beside its way out over the name first, at the row's far end from the ✕ it
- *   names; one word over "In Draw mode"; and a mode that
- *   stops the field's writing over a reply, its Send and the microphone standing
- *   beside the mode's ✕. On the page too the ✕ is the mode's way out for a pointer.
- *   A draft the field holds
- *   stays, unwritable, through the mode. The ✕ takes a symbol's width, the folded
+ *   names; one word over "In Draw mode"; and going to write ending the mode, over a
+ *   field that took no words until the user left the mode themselves. On the page too
+ *   the ✕ is the mode's way out for a pointer. A draft the field holds stays,
+ *   unwritable, through the mode. The ✕ takes a symbol's width, the folded
  *   icon's, beside the field; more room would stand it apart from the field, which the
  *   user questioned. An open view has its ✕ on a line of its own, its
  *   head line or its tabs (**Opened**), but for a mode's ✕, which keeps its place in
@@ -195,10 +194,8 @@
  * mode after its placeholder is gone. Search never borrows an editor or its send,
  * attachments or dictation. Every mode keeps its field on the bottom row, with
  * mode-specific controls beside it. Content opens in a view; response choices
- * use a picker. Features contribute to those surfaces rather than adding strips;
- * a newer page alone takes a line over the row, while the user's words or another box
- * cover the field that would say it (field.ts, `covered`), and with a thread open stands
- * among the facts on its head line instead (panel-view.ts, `readyLine`).
+ * use a picker. Features contribute to those surfaces rather than adding strips; what
+ * cannot stand in the page's field uses `.lf-fp-peek` (`peekProps`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
@@ -239,11 +236,11 @@
  * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/answers.ts`) on `--lf-motion-fold`. */
-import { followPagePlace, keepPlaceFrom } from "./page-place.js";
+import { followPagePlace } from "./page-place.js";
 import {
+  drawnPanelIcon,
   fieldEditor,
   inPanel,
-  panelNodes,
   shownView,
   standNodes,
   underPanel,
@@ -256,7 +253,6 @@ import {
   Atom,
   AtomRegistry,
   Component,
-  Context,
   Effect,
   Html,
   Layer,
@@ -267,14 +263,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  boxElement,
-
-  entersPanel,
-} from "../annotations/composing/box.js";
+import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-
 import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -283,11 +274,9 @@ import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
 import { IconFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
-import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { drawn } from "../dom/focus-targets.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -313,13 +302,14 @@ import {
   listPlace,
   openPanel,
   putPanelAway,
-  setPanelRest,
   viewIsLaunched,
   viewIsQuiet,
   viewTitle,
 } from "./panel-nav.js";
 import {
+  doneWriting,
   hasFieldDraft,
+  keptRest,
   listArrived,
   panelAtom,
   panelExpanded,
@@ -329,9 +319,9 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  restSeated,
+  putRowAway,
   selectWorkListTab,
-  showPageDraft,
+  takeUpWords,
 
 } from "./panel-state.js";
 import {
@@ -351,31 +341,13 @@ import { DoPress, pressesOn } from "./presses.js";
 import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
-import {
-  drawnPanelIcon,
-  hasAuthoredIcon,
-  isPanelAnchored,
-  PanelSeat,
-  registerIcon,
-  setIconHandlers,
-  setIconOpen,
-} from "./icon.js";
+import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
-
-
-
 import {                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { threadCounts } from "../state/thread/model.js";
+import { threadCounts } from "../lib/thread-readings.js";
 import { wordsText } from "../base/voice.js";
-
-
-
-
-
-
-
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {
   noticeReadingAtom,
@@ -383,42 +355,19 @@ import {
   peekPress,
 } from "../transport/notifications.js";
 import {
-  focusDestination,
   lastPlace,
   onCurrentLocation,
   PRESS_FOCUSES,
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { onMenuPressAway, standsFor } from "../dom/press.js";
+import { onMenuPressAway } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { typingAtom } from "../dom/on-screen-keyboard.js";
-
-// A thread's row in Threads, which names the thread by its key.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import { supplyClearance } from "../features/anchor-travel.js";
+import { ThreadActions } from "../records/thread/actions.js";
 
 const IconMessage = UiSchema.TaggedEnum({ PressedIcon: {} });
 
@@ -458,47 +407,15 @@ const WatchIcon = Mount.make(
 // search and page search each put their own ✕ there.
 const modeOwnsExit = (search            ) => !search || search === "menu";
 
-function panelCore({
-  comment,
-  modes,
-  threadActions,
-  read: { firstUnread },
-  workListActions,
-  withdraw,
-  threadOpening,
-  showElement,
-  moveThread,
-  supplyClearance,
-  resumeDraft,
-  messageCommands,
-}              ) {
+const panelCore = Effect.gen(function* () {
   const menu = createMenu();
-  const threads = createThreads(modes, resumeDraft);
-  const thread = createPanelThread({
-    modes,
-    threadActions,
-    threadOpening,
-    showElement,
-    moveThread,
-    firstUnread,
-  });
-  const workLists = createWorkLists({
-    commentOn: comment.commentOn,
-    workListActions,
-    withdraw,
-  });
-  const field = createField({
-    comment,
-    modes,
-    threadActions,
-    resumeDraft,
-    showThread: thread.showThread,
-  });
+  const threads = yield* createThreads;
+  const thread = yield* createPanelThread;
+  const workLists = yield* createWorkLists;
+  const field = yield* createField(thread.showThread);
+  const { commands } = yield* ThreadActions;
   const panelCallbacks                 = {
-    partCommands: partCommands({
-      ...messageCommands,
-      showTask: workLists.showTask,
-    }),
+    partCommands: partCommands(commands),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -688,87 +605,63 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // Folded, the icon's peek carries passing notices, and between them the newer page
-  // that waits for the user, since there is no field to show either.
+  // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
+  // first (with `peekPress` for news); otherwise what the field doesn't say: a staying
+  // offline-lost error (`unsaidError`) or a waiting revision (`pageWaits` folded;
+  // `unsaidReady` after `NOTICE_MS` unfolded, so quick comments stay quiet).
+  // Maintainer note: max-sixty does not love this floating toast/peek as a separate
+  // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
+  // the primitive at all.
   function peekProps(folded         , get           = readAtom) {
-    if (!folded) return null;
-    const notice = passing(get) ?? field.pageWaits(get);
-    if (!notice) return null;
-    const words = noticeWords(notice);
-    return {
-      kind: "notice"         ,
-      words: Array.isArray(words) ? words : [words],
-      opens: peekPress(get(noticeReadingAtom)) !== null,
-    };
+    if (folded) {
+      const notice = passing(get);
+      if (notice) {
+        const words = noticeWords(notice);
+        return {
+          kind: "notice"         ,
+          words: Array.isArray(words) ? words : [words],
+          opens: peekPress(get(noticeReadingAtom)) !== null,
+        };
+      }
+    }
+    const error = field.unsaidError(get);
+    if (error) return { kind: "error"         , ...error };
+    const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
+    return ready ? { kind: "ready"         , words: ready } : null;
   }
-  // Where the user goes, while the box stands (`bind`), and where they stood on the
-  // icon (`focusedIcon`).
-  const followLocation = (focusedIcon                            , read          ) =>
+  // Where the user goes, while the box stands (`bind`).
+  const followLocation = (read          ) =>
     onCurrentLocation((node) => {
-      // Entering the editable page comment field while a non-thread view or folded-draft
-      // peek stands open commits the open row so bare `Comment…` stands alone over the
-      // page (matching `g C`).
+      // Entering the editable page comment field stands the row for writing, and puts
+      // away a view over it, so bare `Comment…` stands alone over the page (matching
+      // `g C`). A row the user keeps unfolded stands for writing only while they are in
+      // it, so one they left empty isn't open once a seat takes it.
       const pageBox = fieldEditor(".lf-fp-box");
-      if (
-        node &&
-        node === pageBox &&
-        !pageBox.readOnly &&
-        (panelTrail(read).length > 0 || read(panelAtom).draftShown)
-      ) {
+      if (node && node === pageBox && !pageBox.readOnly) {
+        takeUpWords();
         clearPanelRow();
-      }
+      } else if (!underPanel(node) && keptRest(read) === "row") doneWriting();
       if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
-      const inside = underPanel(node);
-      const icon = drawnPanelIcon();
-      const on = focusedIcon.at;
-      if (node && node === icon) focusedIcon.at = icon;
-      else if (node || (on && on.isConnected && drawn(on))) focusedIcon.at = null;
-      // While unanchored, focusing the open row (e.g. clicking the editor before scrolling
-      // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
-      // any carried open state so it does not pop back open when the seat returns, while
-      // leaving visible typed words untouched so scrolling never hides them.
-      if (
-        hasAuthoredIcon() &&
-        !isPanelAnchored() &&
-        !panelTrail(read).length &&
-        !read(panelAtom).draftShown
-      ) {
-        if (inside && node !== drawnPanelIcon()) {
-          const row = panelRow(read);
-          if (!row.folded && row.canClose) restSeated("row");
-        } else if (!inside && !hasFieldDraft(read)) {
-          restSeated("mark");
-        }
-      }
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   const putAwayFrom = (host             , read          ) =>
     onMenuPressAway(
       (path) =>
-        (panelTrail(read).length > 0 ||
-          panelRow(read).bareAnchored ||
-          read(panelAtom).draftShown) &&
+        (panelTrail(read).length > 0 || panelRow(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () =>
-        panelTrail(read).length > 0
-          ? closePanel()
-          : read(panelAtom).draftShown
-            ? showPageDraft(false)
-            : setPanelRest("mark"),
+      () => (panelTrail(read).length > 0 ? closePanel() : putRowAway()),
       () => viewIsLaunched(panelTop(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const icon = createIcon(field);
   const keys = createPanelKeys(icon, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
-  // (dom/page-modes.js, `onYield`): an anchored panel rests at its mark, and the
-  // views open go away.
+  // (dom/page-modes.js, `onYield`): the user is done writing, and the views open go away.
   function yieldToMode() {
-    if (isPanelAnchored()) restSeated("mark");
     if (panelTrail().length) putPanelAway();
-    showPageDraft(false);
+    doneWriting();
   }
   // The panel's work on its box, while the box stands: the box's Mount binds it as the
   // document's root draws the box, and releases it as the box goes (`features`,
@@ -804,20 +697,6 @@ function panelCore({
       if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
-    // Keep keyboard focus on the icon when it remounts into another seat or the
-    // corner tile (including after `display: none` blurs the outgoing seat before the
-    // icon leaves it).
-    const focusedIcon                             = { at: null };
-    setIconHandlers({
-      onPointerDown: keepPlaceFrom,
-      onAttached: (button             , seated         ) => {
-        if (seated) standsFor(button, () => panelNodes()?.host ?? null);
-        if (focusedIcon.at && focusedIcon.at !== button) {
-          focusedIcon.at = button;
-          focusDestination(button, "return");
-        }
-      },
-    });
     const box = standBox(at, read);
     const fitOpened = workLists.fitter();
     const stops = [
@@ -826,8 +705,8 @@ function panelCore({
       thread.bind(at),
       threads.bind(read),
       workLists.bind(),
-      followLocation(focusedIcon, read),
-      followPagePlace(host),
+      followLocation(read),
+      followPagePlace(),
       putAwayFrom(host, read),
       keys.giveWayAt(),
       supplyClearance(keys.clearFor),
@@ -875,7 +754,6 @@ function panelCore({
       release() {
         for (const stop of stops) stop();
         listening.abort();
-        setIconHandlers(null);
       },
     };
   }
@@ -894,7 +772,6 @@ function panelCore({
     // The page's own comment field, as `c` and `g C` open it.
     writeOnPage: field.writeOnPage,
     showForSample: thread.showForSample,
-    showTask: workLists.showTask,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -963,15 +840,15 @@ function panelCore({
       };
     },
   };
-}
+});
 
 /** The floating panel and the icon as the document's root draws them
  *  (`features`), from what the panel holds and does (`panelCore`), with what the rest
  *  of the page asks of the panel. The view's reading is typed by what the panel's core
  *  reads (panel-view.js, `FloatingPanelProps`), so the core is built apart from the
  *  view that draws it. */
-export function createPanel(options              ) {
-  const { drawing, ...asked } = panelCore(options);
+export const createPanel = Effect.gen(function* () {
+  const { drawing, ...asked } = yield* panelCore;
   // ---------- the panel and the icon as the document's root draws them ----------
   // What the view and the icon draw, from the root's first draw.
   const reading = UiAtom.share(
@@ -1101,7 +978,7 @@ export function createPanel(options              ) {
           const registry = yield* AtomRegistry.AtomRegistry;
           yield* registered(() =>
             registry.subscribe(entersPanel, (enters) => {
-              if (enters) clearPanelRow();
+              if (enters) closePanel();
             }),
           );
         }),
@@ -1110,4 +987,4 @@ export function createPanel(options              ) {
     icon: IconFeature.toLayer(Icon.pipe(Component.provide(drawing.commands))),
   };
   return { ...asked, features, reading };
-}
+});

@@ -19,20 +19,20 @@ they finish. Serve a scratch or repro page only with those or a plain `leaf-dev 
 page to the session (a subagent's parent), whose turn-end checks and Questions
 list then fill with its asks. Serve the smallest fixture that keeps the journey and its
 surroundings. Separate page directories keep reviewers' comments apart, and fresh
-browser contexts keep browser storage apart, without another browser or Python
-process. Close a browser session you opened when you finish with it; a custom runner
+browser contexts keep browser storage apart, without another browser.
+Close a browser session you opened when you finish with it; a custom runner
 closes its servers and browsers on success, failure and cancellation. Previews and
 trace viewers handed to the user keep running for their review.
 
 A `--user` preview claims the page for the session that started it, so the user's
 comments reach the session through its normal hooks. Show the user an example or fixture
-you are building this way. Claude Code's band draws it no line and only its own panel
-lists its asks, so ask about it on the page you talk to them on. To test a change that
-bumps the page protocol ahead of the session's hooks, run `uv run leaf-dev journey
-session` (which runs this checkout's hooks) rather than a hooked session's `--user`
-preview. In Codex, open the printed URL with the section's fragment through
-`mcp__codex_app__open_in_codex` as a browser target with `placement: "right"`. Comments
-inside a live sample stay in that sample.
+you are building this way. Claude Code's band draws it no line, Fleet doesn't list it
+and only its own panel lists its asks, so ask about it on the page you talk to them on.
+To test a change that bumps the page protocol ahead of the session's hooks, run `uv run
+leaf-dev journey session` (which runs this checkout's hooks) rather than a hooked
+session's `--user` preview. In Codex, open the printed URL with the section's fragment
+through `mcp__codex_app__open_in_codex` as a browser target with `placement: "right"`.
+Comments inside a live sample stay in that sample.
 
 ## Compare checkout versions
 

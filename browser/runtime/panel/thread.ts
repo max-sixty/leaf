@@ -27,9 +27,8 @@ import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
-import { landSent } from "../records/thread/landing.js";
+import { landInThread, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
-import type { createReadTracking } from "../records/thread/read.js";
 import {
   setQuery,
   hasFieldDraft,
@@ -40,16 +39,14 @@ import {
   panelTop,
   threadArrived,
 } from "./panel-state.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
 import { currentLocationIn } from "../dom/focus.js";
-import type { PageModesService } from "../dom/page-modes.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import { findThreadEntry } from "../features/margin-model.js";
-import type { createThreadActions } from "../records/thread/actions.js";
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
@@ -60,8 +57,6 @@ import {
   drawn as whereDrawn,
   packageReads,
   record,
-  type createThreadDestinations,
-  type ShowElement,
 } from "../records/thread/destination.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -79,6 +74,9 @@ import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
 import { nextOpenThread } from "./thread-walk.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
+import { PageModes } from "../dom/page-modes.js";
+import { ThreadActions } from "../records/thread/actions.js";
+import { AnchorTravel, ThreadDestinations } from "../records/app-services.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
@@ -133,25 +131,11 @@ type Visit = Readonly<{
   landing: ThreadLanding | null;
 }>;
 
-export function createPanelThread({
-  modes,
-  threadActions,
-  threadOpening,
-  showElement,
-  moveThread,
-  firstUnread,
-}: {
-  modes: PageModesService;
-  threadActions: ReturnType<typeof createThreadActions>;
-  // Where the open thread is drawn, and the opening the panel's own acts change
-  // (records/thread/destination.js, `drawnAtom`).
-  threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
-  // Show in message, and Show on page, which moves the thread to the page
-  // (features/thread-routes.js, `showElement`, `moveThread`).
-  showElement: ShowElement;
-  moveThread: (id: string, to: "panel" | "page") => void;
-  firstUnread: ReturnType<typeof createReadTracking>["firstUnread"];
-}) {
+export const createPanelThread = Effect.gen(function* () {
+  const modes = yield* PageModes;
+  const { threadActions } = yield* ThreadActions;
+  const threadOpening = yield* ThreadDestinations;
+  const { moveThread, showElement } = yield* AnchorTravel;
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
   // (records/thread/destination.js, `attachChromePrimary`), yielding to one
@@ -556,10 +540,14 @@ export function createPanelThread({
     if (target) void showElement(target, retainUserIntent());
     else moveThread(thread.key, "page");
   }
+  // Enter on the open thread lands the user in its reply as a card's does.
+  function enterReply() {
+    landInThread(fieldEditor(REPLY));
+  }
   return {
     head,
     openRow,
-    nextUnread: firstUnread,
+    enterReply,
     showNews,
     replySent,
     stepThread,
@@ -570,4 +558,4 @@ export function createPanelThread({
     showForSample,
     bind,
   };
-}
+});

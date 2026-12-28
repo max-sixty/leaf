@@ -163,7 +163,7 @@ test("timeline steps by every route and keeps the step", async ({ page, serve })
   await page.keyboard.press("ArrowRight");
   await expect(position).toHaveText("Step 3 of 6 · 1 s");
   await expect(page.locator(".lf-live")).toHaveText(
-    "Step 3 of 6. Job B: Reads balance: 100",
+    "Step 3 of 6 · 1 s. Job B: Reads balance: 100",
   );
   await page.keyboard.press("End");
   await expect(position).toHaveText("Step 6 of 6 · 5.2 s");
@@ -188,9 +188,6 @@ test("timeline steps by every route and keeps the step", async ({ page, serve })
   expect(
     await page.evaluate(() => (window as Window & { pressed?: number }).pressed),
   ).toBe(1);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Space");
-  await expect(position).toHaveText("Step 3 of 6 · 1 s");
 
   await rows.nth(3).click();
   await expect(position).toHaveText("Step 4 of 6 · 1.2 s");
@@ -232,6 +229,29 @@ test("the arrows carry focus down a step list longer than the window", async ({
   }
   await page.keyboard.press("Home");
   await expect(rows.first()).toBeFocused();
+});
+
+test("the step list is one Tab stop, on the step the reader stands at", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Race", RACE), { packages: ["timeline"] });
+  await openPage(page, served.url);
+
+  const rows = page.locator("#race .lf-timeline-step");
+  const next = page.getByRole("button", { name: "Next" });
+  await tabOnto(next);
+  await page.keyboard.press("Tab");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#race :focus")).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(next).toBeFocused();
 });
 
 test("leaving a comment on an event keeps the timeline at its step", async ({
@@ -451,7 +471,7 @@ test("compared runs line up on one axis under one playhead and show short-form l
   await nextButton.click();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".lf-live")).toHaveText(
-    "Step 3 of 4. Before the fix · Job B: Writes 70",
+    "Step 3 of 4 · 5.2 s. Before the fix · Job B: Writes 70",
   );
 
   // Short forms (`abbr`) stand beside their full labels in a visible legend and stay

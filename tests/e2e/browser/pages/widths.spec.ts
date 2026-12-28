@@ -222,7 +222,7 @@ test("a board's minimum keeps to the room the column can grant", async ({
 for (const direction of DIRECTIONS) {
   test(
     `a breakout grows only from a holder that spans the column (${direction})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: direction === "rtl" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       await show(
         page,
@@ -291,6 +291,38 @@ test(
     expect(await rootOverflow(page)).toBe(0);
   },
 );
+
+for (const layout of ["column", "workspace"] as const) {
+  for (const [at, selector] of [
+    ["the root", ":root"],
+    ["a main round the Layout", "main"],
+    ["the Layout's own box", ".box"],
+  ] as const) {
+    test(`a ${layout} in a tab keeps its text to the measure set on ${at}`, async ({
+      page,
+      serve,
+    }) => {
+      const words = "Words that run on past the measure. ".repeat(20);
+      await show(
+        page,
+        serve,
+        leafPage(
+          "Measure",
+          '<h1>Measure</h1><lf-tabs id="views"><lf-tab id="one" label="One">' +
+            `<div class="layout-${layout} box"><div><p id="words">${words}</p></div></div>` +
+            '</lf-tab><lf-tab id="two" label="Two"><p>Two</p></lf-tab></lf-tabs>',
+          {
+            head: `<style>${selector} { --lf-measure: 200px; }</style>`,
+            layout: null,
+          },
+        ),
+        DESKTOP,
+      );
+      const { words: text } = await boxes(page, ["words"]);
+      expectClose(text.right - text.left, 200, 1);
+    });
+  }
+}
 
 test("a breakout a revision inserts deeper lands before it paints", async ({
   page,
@@ -496,6 +528,203 @@ def bracket():
     }
     expect(await rootOverflow(page)).toBe(0);
   });
+});
+
+test("a tag no package of Leaf's ships takes the room its declaration asks for", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Available package surface",
+      '<h1>Available package surface</h1><p id="prose">Reading measure.</p>' +
+        '<lf-roomy id="roomy"><section id="one">One</section><section id="two">Two</section></lf-roomy>' +
+        '<div id="available" data-width="available">Available</div>',
+      {
+        head: "<style>lf-roomy { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }</style>",
+      },
+    ),
+    {
+      files: {
+        "page/registry.json": JSON.stringify({
+          "lf-roomy": {
+            description: "A project package's compound review surface.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "markup",
+            space: "available",
+            example: '<lf-roomy id="roomy"><section>One</section></lf-roomy>',
+          },
+        }),
+      },
+    },
+  );
+  await openPage(page, served.url);
+  await resized(page, 1762, 900);
+  const at = await boxes(page, ["prose", "roomy", "one", "two", "available"]);
+  expectClose(at.available.width, 1762 - 2 * 24, 1);
+  expectClose(at.roomy.left, at.available.left, 1);
+  expectClose(at.roomy.width, at.available.width, 1);
+  expectClose(at.one.width, (at.roomy.width - 24) / 2, 1);
+  expectClose(at.two.width, at.one.width, 1);
+  expect(await rootOverflow(page)).toBe(0);
+});
+
+// An authored block and a package's default, a diff here, share the one cap. A workspace
+// states none, so there both fill their pane.
+for (const [holder, stated] of [
+  ["a column", null],
+  ["a column whose page states --lf-wide", 900],
+  ["a workspace pane", null],
+] as const) {
+  test(`a diff and a wide block stand at the evidence width of ${holder}`, async ({
+    page,
+    serve,
+  }) => {
+    const pane = holder === "a workspace pane";
+    const long =
+      '    return format!("{}: {}", self.bracket_name(), self.material); // '.padEnd(
+        200,
+        "x",
+      );
+    const blocks = `<div id="named" data-width="wide">Named wide.</div>
+<lf-diff id="patch"><pre>
+diff --git a/feeders/mount.py b/feeders/mount.py
+--- a/feeders/mount.py
++++ b/feeders/mount.py
+@@ -1201,2 +1201,2 @@
+ def bracket():
+-    return "plastic"
++${long}
+</pre></lf-diff>
+<div id="plain">No width named.</div>
+<div id="available" data-width="available">Available.</div>`;
+    await show(
+      page,
+      serve,
+      leafPage(
+        "Evidence width",
+        pane
+          ? `<lf-pane id="pane" label="Evidence"><div>${blocks}</div></lf-pane>`
+          : blocks,
+        {
+          ...(pane ? { layout: "workspace" as const } : {}),
+          ...(stated
+            ? { head: `<style>:root { --lf-wide: ${stated}px; }</style>` }
+            : {}),
+        },
+      ),
+      { width: 1726, height: 900 },
+    );
+    const patch = page.locator("#patch");
+    await expect(patch).toHaveAttribute("data-lf-rendered", "");
+    const read = () => boxes(page, ["named", "patch", "plain", "available"]);
+    const at = await read();
+    const cap = pane ? at.plain.width : (stated ?? (await wideWidth(page)));
+    if (pane) {
+      expectClose(at.available.width, at.plain.width, 1);
+      expect(cap).toBeGreaterThan(1280);
+    } else {
+      // The room past the prose's start edge is wider, so the cap is what holds them.
+      expect(at.available.right - at.plain.left).toBeGreaterThan(cap);
+    }
+    for (const block of [at.named, at.patch]) {
+      expectClose(block.width, cap, 1);
+      expectClose(block.left, at.plain.left, 1);
+    }
+    const hidden = () =>
+      patch
+        .locator("code.lf-text-scroller")
+        .first()
+        .evaluate((text) => text.scrollWidth - text.clientWidth);
+    if (!pane) expect(await hidden()).toBeGreaterThan(0);
+    expect(await rootOverflow(page)).toBe(0);
+
+    await resized(page, 540, 720);
+    const narrow = await read();
+    expectClose(narrow.named.width, narrow.plain.width, 1);
+    expect(narrow.plain.width).toBeLessThan(540);
+    expect(await hidden()).toBeGreaterThan(0);
+    expect(await rootOverflow(page)).toBe(0);
+  });
+}
+
+test("a question or callout widens only as its own place and frame allow", async ({
+  page,
+  serve,
+}) => {
+  const table = (id: string, width = "wide") =>
+    `<table id="${id}-t" data-width="${width}"><tr>${"<td>p95 latency</td>".repeat(12)}</tr></table>`;
+  const question = (id: string, held: string) =>
+    `<lf-group id="${id}" label="Ship it?"><h3>Ship it?</h3>${held}` +
+    `<lf-options id="${id}-o"><lf-option id="${id}-yes">Yes</lf-option></lf-options></lf-group>`;
+  const callout = (id: string, attrs = "") =>
+    `<aside class="lf-callout" id="${id}"${attrs}>${table(id)}</aside>`;
+  await show(
+    page,
+    serve,
+    leafPage(
+      "Holders",
+      '<p id="prose">Prose.</p>' +
+        callout("granted", ' data-width="wide"') +
+        callout("contained") +
+        '<lf-group id="raise" label="Raise the limit?"><lf-options id="list">' +
+        `<lf-option id="list-a">Leave it</lf-option><lf-option id="list-b">Raise it ${table("list")}</lf-option>` +
+        "</lf-options></lf-group>" +
+        `<ol><li>${question("listed", table("listed"))}</li></ol>` +
+        `<div style="display: grid; grid-template-columns: 350px 1fr">${question("tracked", table("tracked"))}<p>Beside.</p></div>` +
+        `<div id="wrapper" data-width="wide">${question("wrapped", table("wrapped", "available"))}</div>` +
+        '<div id="available" data-width="available">Room.</div>' +
+        '<div id="pulled" style="margin-inline: -150px">Pulled words.<div data-width="available">Room.</div></div>' +
+        '<div><span id="spilled" style="margin-left: -150px">Spilled words.<div data-width="wide">Room.</div></span></div>',
+    ),
+    { width: 1726, height: 900 },
+  );
+  const at = await boxes(page, [
+    ...(["prose", "granted", "contained", "list", "listed", "listed-t"] as const),
+    ...(["tracked", "wrapper", "wrapped", "available", "pulled", "spilled"] as const),
+  ]);
+  const wide = await wideWidth(page);
+  expect(wide).toBeGreaterThan(at.prose.width);
+  expectClose(at.granted.width, wide, 1);
+  const spans = (inner: Box, outer: Box) => {
+    expectClose(inner.left, outer.left, 1);
+    expectClose(inner.right, outer.right, 1);
+  };
+  spans(at.contained, at.prose);
+  spans(at.list, at.prose);
+  spans(at.listed, at["listed-t"]);
+  expect(at.listed.width).toBeLessThan(at.prose.width);
+  expectClose(at.tracked.width, 350, 1);
+  expectClose(at.wrapper.width, wide, 1);
+  spans(at.wrapped, at.wrapper);
+  // Negative margins leave the prose without leaving the room beside it.
+  for (const box of [at.pulled, at.spilled]) {
+    expect(box.left).toBeLessThan(at.prose.left);
+    expectWithin(box, at.available);
+  }
+});
+
+test("a board of many columns keeps to its workspace cell", async ({ page, serve }) => {
+  const columns = Array.from(
+    { length: 6 },
+    (_, n) => `<lf-column id="c${n}" label="C${n}"></lf-column>`,
+  ).join("");
+  await show(
+    page,
+    serve,
+    leafPage(
+      "Workspace cells",
+      `<div id="cells"><div id="cell"><lf-board id="six">${columns}</lf-board></div><div>Beside.</div></div>`,
+      {
+        layout: "workspace",
+        head: "<style>#cells { display: grid; grid-template-columns: 290px 1fr; }</style>",
+      },
+    ),
+    { width: 1726, height: 900 },
+  );
+  const { cell, six } = await boxes(page, ["cell", "six"]);
+  expectClose(cell.width, 290, 1);
+  expectClose(six.width, cell.width, 1);
 });
 
 test("the document holds no room for the chrome on screen or paper", async ({

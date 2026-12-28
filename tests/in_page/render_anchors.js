@@ -1,4 +1,4 @@
-/* Compiled from render_anchors.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/anchors/ and tests/journeys/test_render_anchors.py do inside
+/* Compiled from render_anchors.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/anchors/ and tests/e2e/journeys/passages.spec.ts do inside
    the page. */
 import {
   anchorForRange,
@@ -319,7 +319,7 @@ export async function dragEachJoin() {
   // Each block reaching into the next: a drag rarely stops tidily on a boundary, and
   // spanning two blocks is where the joins show. A pair crosses both blocks' own words
   // too, so a shape some pair resolved exactly needs no drag of its own. A shape whose
-  // every pair crosses a fence (a tab, an option, generated words) resolves no pair
+  // every pair crosses a wall (a tab, a chart, generated words) resolves no pair
   // exactly, so it gets one drag across itself alone: otherwise nothing would check its
   // mark.
   const pairs = new Map                            ();
@@ -370,7 +370,7 @@ export async function dragEachJoin() {
     if (!anchor) throw new Error("an offered selection captured no anchor");
     const resolved = resolveAnchor(anchor);
     // A cross-cell selection remains a real native selection and a writable comment.
-    // It must not acquire an exact semantic highlight by ignoring the reading's fences.
+    // It must not acquire an exact semantic highlight by ignoring the reading's walls.
     // Generated wordless faces and identified data can also retain an element fallback.
     if (!resolved?.exact || resolved.kind !== "passage") {
       nonexact.push(reading(anchor));

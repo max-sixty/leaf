@@ -11,9 +11,8 @@ import {
   toggleUnfolded,
 } from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
-import { Atom, Equal, Option } from "/vendor/effect-ui.js";
+import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-
 
 import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -24,7 +23,6 @@ import {
   registerListedDraftDestination,
 
 } from "../records/draft-editors.js";
-
 import { newsCount } from "../records/thread/held-news.js";
 import {
   anchorLabelWith,
@@ -43,7 +41,10 @@ import {
 import { threadLeading, threadWord } from "../records/thread/workflow.js";
 import { shortAgo } from "../state/clock.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { isNews, lastChange, newestFirst } from "../state/thread/model.js";
+import { isNews } from "../lib/thread-readings.js";
+import { lastChange, newestFirst } from "../state/thread/model.js";
+import { PageModes } from "../dom/page-modes.js";
+import { WritingResume } from "../records/app-services.js";
 
 
 
@@ -67,10 +68,9 @@ export const threadHolds = (get          , thread              , words        ) 
     .toLowerCase()
     .includes(words.toLowerCase());
 
-export function createThreads(
-  modes                  ,
-  resumeDraft                                                       ,
-) {
+export const createThreads = Effect.gen(function* () {
+  const modes = yield* PageModes;
+  const { resumeDraft } = yield* WritingResume;
   // The words Threads' search holds, and what of its list a hold lasts for: the opening,
   // its search and its fold.
   const words = (get          ) => get(panelAtom).query.trim().toLowerCase();
@@ -418,4 +418,4 @@ export function createThreads(
     });
 
   return { list, notice, settle, resume, bind };
-}
+});

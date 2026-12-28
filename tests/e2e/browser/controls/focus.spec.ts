@@ -634,6 +634,46 @@ test("a command reference pick completes in one gesture and yields to a newer cl
   }
 });
 
+test("a wheel in Threads wins over the landing a resize has waiting for its focused row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 24 });
+  await openPage(page, served.url);
+  await resized(page, 1000, 640);
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+T");
+  await panelSettled(page, true, "threads");
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("ArrowDown");
+  const threads = page.locator(panelView("threads"));
+  const row = threads.locator(".lf-fp-thread").nth(5);
+  await expect(row).toBeFocused();
+  await rendered(page);
+  const scrollTop = () => threads.evaluate((el) => el.scrollTop);
+  let away = 0;
+  // The resize starts with the row in view, and the wheel takes it away before the frame
+  // that would land it runs.
+  await heldFrames(page, async () => {
+    const heard = await page.evaluateHandle(() => ({
+      resize: new Promise<void>((done) => {
+        addEventListener("resize", () => done(), { once: true });
+      }),
+    }));
+    await page.setViewportSize({ width: 1100, height: 640 });
+    await heard.evaluate((wait) => wait.resize);
+    await heard.dispose();
+    const box = (await threads.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 2000);
+    await expect(row).not.toBeInViewport();
+    away = await scrollTop();
+    await expect(row).toBeFocused();
+  });
+  await rendered(page);
+  expect(Math.abs((await scrollTop()) - away)).toBeLessThanOrEqual(1);
+  await expect(row).toBeFocused();
+});
+
 test("retained DOM moves keep editor selection and frame state and leave unfocused editors alone", async ({
   page,
   serve,
@@ -930,7 +970,7 @@ test(
 
 test(
   "typing goes on in a question's own field as a new version settles the question",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const question = (settled = "") =>
       leafPage(

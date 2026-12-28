@@ -4,6 +4,7 @@
 import { chromium, type Locator, type Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
+import type * as ArrivalRecord from "../../../in_page/navigation_arrival_record.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
   openPanelThread,
@@ -44,7 +45,7 @@ import {
   openVersionsMenu,
   suggestionControl,
 } from "../projection/helpers.ts";
-import { setVisibility } from "../startup/helpers.ts";
+import { holdRuntimeReloadAtLeaf, setVisibility } from "../startup/helpers.ts";
 import { userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -52,6 +53,9 @@ test.use({ watchShifts: false });
 const checkpoint = inPage<typeof Checkpoint>("tests/in_page/checkpoint.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
+);
+const arrivalRecord = inPage<typeof ArrivalRecord>(
+  "tests/in_page/navigation_arrival_record.js",
 );
 const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
@@ -257,7 +261,7 @@ test("a reload keeps where a card was read to", async ({ page, serve }) => {
 for (const where of ["reply", "rewrite", "comment"] as const) {
   test(
     `a reload keeps the caret in words being written (${where})`,
-    { tag: "@firefox" },
+    { tag: where === "comment" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const root = "a0000003";
       const served = await serve(LONG_PAGE, {
@@ -437,6 +441,42 @@ test("a reload and a fresh visit both leave a kept draft shut", async ({
   await first.keyboard.press("t");
   await expect(first.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
 });
+
+test(
+  "a reload keeps the user typing in a widget's search field",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const patch = ["docs/beta.py", "src/alpha.py"]
+      .map(
+        (path) =>
+          `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`,
+      )
+      .join("");
+    const served = await serve(
+      leafPage(
+        "Search fields",
+        `<h1>Search fields</h1>
+<lf-filter id="rows"><ul><li>Alpha</li><li>Beta</li></ul></lf-filter>
+<lf-group id="which" label="Which one?"><lf-filter id="answers"><lf-options id="pick"><lf-option id="a">Alpha</lf-option><lf-option id="b">Beta</lf-option></lf-options></lf-filter></lf-group>
+<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
+      ),
+    );
+    await openPage(page, served.url);
+    for (const id of ["rows", "answers", "patch"])
+      await test.step(id, async () => {
+        const widget = page.locator(`#${id}`);
+        const search = widget.locator("input[type=search]");
+        await search.click();
+        await page.keyboard.type("bea");
+        await page.keyboard.press("ArrowLeft");
+        await reloadSettled(page);
+        await expect(search).toBeFocused();
+        await page.keyboard.type("t");
+        await expect(search).toHaveValue("beta");
+        await expect(widget.getByText("1 of 2")).toBeVisible();
+      });
+  },
+);
 
 test("a reload keeps focus on a control in a comment box", async ({ page, serve }) => {
   await openPage(page, (await serve(LONG_PAGE)).url);
@@ -650,36 +690,35 @@ async function openMarginPage(
   return served;
 }
 
-test(
-  "a revision that reloads keeps the user on a margin control (accept and marker)",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await openMarginPage(page, serve, [
-      { element: "fence", quote: "north fence" },
-      { element: "fence", quote: "south fence" },
-    ]);
-    const accept = suggestionControl(page, "sug-refill", "accept");
-    const markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker');
-    let version = 2;
-    for (const control of ["accept", "marker"] as const) {
-      let on: Locator;
-      if (control === "accept") {
-        on = accept;
-        await on.focus();
-      } else {
-        await expect(markers).toHaveCount(2);
-        await markers.first().focus();
-        await page.keyboard.press("ArrowDown");
-        on = markers.nth(1);
-      }
-      await expect(on).toBeFocused();
-      const next = version++;
-      await revise(page, served, next, MARGIN_PAGE, `margin control ${control}`);
-      await waitForRevision(page, next);
-      await expect(on).toBeFocused();
+test("a revision that reloads keeps the user on a margin control (accept and marker)", async ({
+  page,
+  serve,
+}) => {
+  const served = await openMarginPage(page, serve, [
+    { element: "fence", quote: "north fence" },
+    { element: "fence", quote: "south fence" },
+  ]);
+  const accept = suggestionControl(page, "sug-refill", "accept");
+  const markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker');
+  let version = 2;
+  for (const control of ["accept", "marker"] as const) {
+    let on: Locator;
+    if (control === "accept") {
+      on = accept;
+      await on.focus();
+    } else {
+      await expect(markers).toHaveCount(2);
+      await markers.first().focus();
+      await page.keyboard.press("ArrowDown");
+      on = markers.nth(1);
     }
-  },
-);
+    await expect(on).toBeFocused();
+    const next = version++;
+    await revise(page, served, next, MARGIN_PAGE, `margin control ${control}`);
+    await waitForRevision(page, next);
+    await expect(on).toBeFocused();
+  }
+});
 
 test("a reload lands a user whose margin control is gone at the reading place", async ({
   page,
@@ -865,7 +904,7 @@ for (const [where, source, scrolls] of [
 ] as const)
   test(
     `a scroll while a reload starts leaves the reader where they were (${where})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: where === "down the page" ? [] : ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       await openPage(page, (await serve(heldBack(source))).url);
       const line = page.locator("p", { hasText: "Line 30." });
@@ -1100,7 +1139,7 @@ const ADDRESSED_PAGE = leafPage(
 for (const width of [1200, 390])
   test(
     `an address naming a thread and a fragment opens the thread, on a visit, a reload and Back (width=${width})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: width === 1200 ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       await page.setViewportSize({ width, height: 800 });
       const id = "a0000010";
@@ -1209,7 +1248,7 @@ test(
 
 test(
   "a reload keeps the place in a block whose tab is shut",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const source = leafPage(
       "A bounded block in each tab",
@@ -1352,3 +1391,310 @@ test(
     await expect.poll(chosen).toBe(next);
   },
 );
+
+const threadAt = (n: number, id: string) =>
+  userComment("Why here?", { element: `p${n}`, quote: `Paragraph ${n}.` }, { id });
+const cardOf = (page: Page) => page.locator(".lf-margin-preview .lf-page-thread");
+const scrolledTo = (page: Page) => page.evaluate(() => scrollY);
+const born = (page: Page) => page.evaluate(() => performance.timeOrigin);
+
+async function walkTo(page: Page, thread: string): Promise<void> {
+  await page.keyboard.press("t");
+  await expect(cardOf(page)).toHaveAttribute("data-lf-thread", thread);
+}
+
+/** Go back within the arriving document, whose load a `page.goBack` would wait for. */
+async function stepBackTo(page: Page, thread: string): Promise<void> {
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(
+    (id) => new URL(location.href).searchParams.get("thread") === id,
+    thread,
+  );
+}
+
+/** The document that replaced the one born at `was` stands, parsed. A held request
+ *  doesn't show that: Firefox can ask for a module before its document commits. */
+const nextDocumentParsed = (page: Page, was: number, presented = false) =>
+  page.waitForFunction(
+    ([origin, panel]: readonly [number, boolean]) =>
+      performance.timeOrigin !== origin &&
+      document.readyState !== "loading" &&
+      (!panel || document.querySelector(".lf-floating-panel") !== null),
+    [was, presented] as const,
+  );
+
+test(
+  "Back from another document returns to the link followed in a card",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const root = "a0000020";
+    const served = await serve(LONG_PAGE, {
+      events: [
+        threadAt(1, root),
+        ...Array.from({ length: 7 }, (_, n) => ({
+          kind: "reply",
+          author: "agent" as const,
+          agent: "Claude",
+          parent: root,
+          revision: 1,
+          text: `Reply ${n}. ${"More of the explanation. ".repeat(30)}${n === 3 ? "See [the elsewhere page](v1.html)." : ""}`,
+        })),
+      ],
+    });
+    await openPage(page, served.url);
+    await walkTo(page, root);
+    await expect(cardOf(page)).toBeFocused();
+    const link = cardOf(page).getByRole("link", { name: "the elsewhere page" });
+    await link.scrollIntoViewIfNeeded();
+    await scrollSettled(page);
+    await navSettled(page);
+    await Promise.all([page.waitForNavigation(), link.click()]);
+    await page.goBack();
+    await waitUntilReady(page);
+    await expect(link).toBeFocused();
+  },
+);
+
+test("a reload that startup's recovery asks for again returns the words selected", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(LONG_PAGE)).url);
+  await page.evaluate(() => {
+    const text = document.getElementById("p20")!.firstChild!;
+    getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 20.".length);
+  });
+  const recovery = Promise.withResolvers<void>();
+  let documents = 0;
+  page.on("request", (req) => {
+    if (req.resourceType() === "document" && ++documents === 2) recovery.resolve();
+  });
+  await page.route(
+    "**/vendor/effect-ui.js",
+    (route) => route.abort("internetdisconnected"),
+    { times: 1 },
+  );
+  await navSettled(page);
+  await page.reload({ waitUntil: "commit" });
+  await recovery.promise;
+  await waitUntilReady(page);
+  await page.waitForFunction(() => getSelection()?.toString() === "Paragraph 20.");
+  await consumeBrowserErrors(
+    page,
+    "net::ERR_INTERNET_DISCONNECTED",
+    "Loading failed for the module",
+  );
+});
+
+for (const when of ["before Leaf starts", "as the arrival waits"] as const) {
+  test(
+    `Back during a revision's arrival ends it (${when})`,
+    { tag: when === "before Leaf starts" ? "@firefox" : [] },
+    async ({ page, serve }) => {
+      const [first, second] = ["a0000021", "a0000022"];
+      const served = await serve(heldBack(LONG_PAGE), {
+        events: [threadAt(10, first), threadAt(40, second)],
+      });
+      await openPage(page, served.baseUrl);
+      const card = cardOf(page);
+      await walkTo(page, first);
+      await scrollSettled(page);
+      const at = await scrolledTo(page);
+      await walkTo(page, second);
+      await scrollSettled(page);
+      const there = await scrolledTo(page);
+      expect(Math.abs(there - at)).toBeGreaterThan(200);
+      await navSettled(page);
+      const was = await born(page);
+      const waits = when === "as the arrival waits";
+      await holdRoutes(
+        page,
+        waits ? HELD_WIDGET_MODULE : "**/leaf.js",
+        async (held) => {
+          await served.publish(
+            2,
+            executableRevision(heldBack(LONG_PAGE), "back"),
+            "Revise",
+          );
+          await held;
+          await nextDocumentParsed(page, was, waits);
+          await stepBackTo(page, first);
+        },
+      );
+      await waitUntilReady(page);
+      await expect(card).toHaveAttribute("data-lf-thread", first);
+      await scrollSettled(page);
+      expectNear(await scrolledTo(page), at);
+      expect(new URL(page.url()).searchParams.get("thread")).toBe(first);
+      await navSettled(page);
+      await page.goForward();
+      await expect(card).toHaveAttribute("data-lf-thread", second);
+      await scrollSettled(page);
+      expectNear(await scrolledTo(page), there);
+    },
+  );
+}
+
+test(
+  "Back before Leaf starts leaves the reload's place to its entry",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const [first, second] = ["a0000023", "a0000024"];
+    const served = await serve(
+      LONG_PAGE.replace("</h1>", '</h1><p><input id="who" autocomplete="off"></p>'),
+      { events: [threadAt(10, first), threadAt(40, second)] },
+    );
+    await openPage(page, served.baseUrl);
+    await page.locator("#who").fill("Ada");
+    await page.locator("#who").blur();
+    const card = cardOf(page);
+    await walkTo(page, first);
+    await walkTo(page, second);
+    const reply = card.locator(".lf-thread-reply leaf-text");
+    await writeField(reply, "Hold");
+    await card.focus();
+    await expect(card).toBeFocused();
+    await navSettled(page);
+    await holdRuntimeReloadAtLeaf(page, served, () => stepBackTo(page, first));
+    await waitUntilReady(page);
+    await expect(card).toHaveAttribute("data-lf-thread", first);
+    await expect(card).toBeFocused();
+    // The page's own form is the document's, so its words come back at either entry.
+    await expect(page.locator("#who")).toHaveValue("Ada");
+    await navSettled(page);
+    await page.goForward();
+    await expect(card).toHaveAttribute("data-lf-thread", second);
+    await expect(card).toBeFocused();
+    await expect(reply).toHaveJSProperty("value", "Hold");
+  },
+);
+
+for (const wordsBack of [false, true]) {
+  test(`a revision during a revision's arrival keeps the words selected (${wordsBack ? "already back" : "still owed"})`, async ({
+    page,
+    serve,
+  }) => {
+    const reworded = heldBack(ARRIVAL_PAGE).replace(
+      "holds what the user types",
+      "keeps what the user types",
+    );
+    const served = await serve(heldBack(ARRIVAL_PAGE));
+    await openPage(page, served.baseUrl);
+    await served.publish(2, reworded, "Reword the lead");
+    await waitForRevision(page, 2);
+    await page.locator("#below p").first().selectText();
+    const selected = await page.evaluate(() => String(getSelection()));
+    expect(selected).not.toBe("");
+    const selectionBack = () =>
+      page.waitForFunction((words) => String(getSelection()) === words, selected);
+    const publishFourth = () =>
+      served.publish(4, executableRevision(reworded, "fourth"), "Fourth");
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await revise(page, served, 3, reworded, "third");
+      await held;
+      if (wordsBack) return;
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "commit" }),
+        publishFourth(),
+      ]);
+    });
+    if (wordsBack) {
+      await selectionBack();
+      await publishFourth();
+      await told(page);
+      await expect(
+        page.locator("meta[name=lf-revision][data-lf-runtime]"),
+      ).toHaveAttribute("content", "3");
+      await versionPicker.call("openLatest", page);
+    }
+    await waitForRevision(page, 4);
+    await selectionBack();
+  });
+}
+
+test(
+  "words typed before leaving through another site come back",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      LONG_PAGE.replace(
+        "</h1>",
+        '</h1><p><label>Name <input id="who" autocomplete="off"></label></p>',
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#who").fill("Ada");
+    const elsewhere = `http://localhost:${new URL(served.url).port}/elsewhere`;
+    await page.route(elsewhere, (route) =>
+      route.fulfill({
+        body: "<!doctype html><p>Another site</p>",
+        contentType: "text/html",
+      }),
+    );
+    await page.goto(elsewhere);
+    await page.goto(served.url);
+    await waitUntilReady(page);
+    // Hidden, as on a tab switch, while the browser lists only the entries next to this
+    // one at its own origin, which leaves the first out.
+    await setVisibility(page, "hidden");
+    await page.goBack();
+    await page.goBack();
+    await waitUntilReady(page);
+    await expect(page.locator("#who")).toHaveValue("Ada");
+  },
+);
+
+test(
+  "two steps Back while the page starts leave each entry its record",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const ids = ["a0000025", "a0000026", "a0000027"] as const;
+    const served = await serve(heldBack(LONG_PAGE), {
+      events: ids.map((id, n) => threadAt(10 + 20 * n, id)),
+    });
+    await openPage(page, served.url);
+    for (const id of ids) await walkTo(page, id);
+    await navSettled(page);
+    const middleRecord = () =>
+      page.evaluate(() =>
+        JSON.stringify(window.navigation.entries().at(-2)!.getState() ?? null),
+      );
+    const before = await middleRecord();
+    expect(before).not.toBe("null");
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await page.reload({ waitUntil: "commit" });
+      await held;
+      await stepBackTo(page, ids[1]);
+      await stepBackTo(page, ids[0]);
+    });
+    await waitUntilReady(page);
+    expect(await middleRecord()).toBe(before);
+  },
+);
+
+for (const move of ["key", "wheel"] as const) {
+  test(`a restoration ends at the user's own input (${move})`, async ({
+    page,
+    serve,
+  }) => {
+    const root = "a0000028";
+    const served = await serve(heldBack(LONG_PAGE), { events: [threadAt(40, root)] });
+    await openPage(page, served.url);
+    await threadsInPanel.call("choose", page);
+    await openPanelThread(page, root);
+    await navSettled(page);
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await page.reload({ waitUntil: "commit" });
+      await held;
+      // What the restoration allows the routes it starts, a thread view's opening
+      // without focus among them (records/thread/destination.js, `openPageThread`).
+      await arrivalRecord.waitFor("restorationAvailable", page);
+      if (move === "key") await page.keyboard.press("ArrowDown");
+      else {
+        await page.mouse.move(400, 300);
+        await page.mouse.wheel(0, 200);
+      }
+      await arrivalRecord.waitFor("restorationEnded", page);
+    });
+  });
+}

@@ -120,7 +120,7 @@ const overflowFaults = (
       past: overflow,
       ...(widest.length > 0 ? { widest } : {}),
     };
-    out.set("<root scrollport>\0page-scrolls", makeFinding("page-scrolls", { values }));
+    out.set("the window\0page-scrolls", makeFinding("page-scrolls", { values }));
   }
   for (const [key, finding] of keyedRecords(misplaced)) {
     out.set(key, finding);
@@ -411,7 +411,7 @@ export const threadFindings = (
           added.push(unreadyFinding(nearResult.failure));
           continue;
         }
-        return yield* nearResult.failure;
+        return yield* Effect.fail(nearResult.failure);
       }
       yield* waitForProbe(page, "pageSettled");
       added.push(...(yield* widgetFindingsOnPage(context)));

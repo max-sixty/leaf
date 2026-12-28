@@ -23,7 +23,9 @@
    panel's field says it as an error about nothing, with the words and press it adds
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
-   user's first edit there (panel/field.js, `bind`). An error no field stands for, or one the user has
+   user's first edit there (panel/field.js, `bind`); a staying error (`stays`) survives
+   edits and moves to `.lf-fp-peek` while the page field cannot show it (`panel/panel.ts`,
+   `peekProps`). An error no field stands for, or one the user has
    passed, waits in the Errors list in the Leaf menu, with a dot on the icon, the
    Menu tab and the menu's Errors until the user opens the list (`seeErrors`), so the
    dots lead from the icon to the row. The user chose this over
@@ -58,7 +60,7 @@ export type RaisedError = Readonly<{
   draft: string | null;
   away: ErrorAway | null;
   press: NoticePress | null;
-  line: boolean;
+  stays: boolean;
   at: number;
   passed: boolean;
   seen: boolean;
@@ -74,8 +76,9 @@ export type RaiseErrorOptions = {
   away?: ErrorAway | null;
   announce?: boolean;
   press?: NoticePress | null;
-  /** Said on a line over the panel's field (`lineError`) rather than in it. */
-  line?: boolean;
+  /** Stays unpassed across edits in the page field until the user takes its press or
+   *  clears it (`stayingError`; `panel/panel.ts`, `peekProps`). */
+  stays?: boolean;
 };
 
 export type ErrorsService = Readonly<{
@@ -103,10 +106,9 @@ export const errorsAtom = errors.atom;
 const about = (error: RaisedError, draft: string | null | undefined) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
-/** The newest error the panel says on a line over its field, whatever the field holds or
- *  says, until the user passes it: one naming what they did that was never sent. */
-export const lineError = (get: AtomRead) =>
-  get(errors.atom).find(({ passed, line }) => line && !passed) ?? null;
+/** The newest error that stays until addressed (`panel/panel.ts`, `peekProps`). */
+export const stayingError = (get: AtomRead) =>
+  get(errors.atom).find(({ passed, stays }) => stays && !passed) ?? null;
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -148,7 +150,7 @@ function createErrorsService({
     press: NoticePress | null = null,
     draft: string | null = null,
     away: ErrorAway | null = null,
-    line = false,
+    stays = false,
   ): ErrorHandle {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -169,7 +171,7 @@ function createErrorsService({
         draft,
         away,
         press,
-        line,
+        stays,
         at: Date.now(),
         passed: false,
         seen: false,
@@ -189,10 +191,10 @@ function createErrorsService({
       away = null,
       announce: speak = true,
       press = null,
-      line = false,
+      stays = false,
     }: RaiseErrorOptions = {},
   ) {
-    return raise(message, subject, speak, null, press, draft, away, line);
+    return raise(message, subject, speak, null, press, draft, away, stays);
   }
 
   function passErrorsFn(ids: readonly number[]) {

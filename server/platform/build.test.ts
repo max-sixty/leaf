@@ -2,13 +2,17 @@ import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { DateTime } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { DateTime, Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ServingRuntime } from "../serving/runtime";
+import { compiledFolder } from "./compiled";
 
 const checkout = path.resolve(import.meta.dirname, "../..");
 const homes: Array<string> = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -25,25 +29,31 @@ const copyInto = (root: string) => {
   for (const part of parts) {
     fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
   }
-  // A pull request's CI has bundled the checkout (`ci.yaml`), and a harness installs it
-  // before any bundle.
+  // A pull request's CI has bundled the checkout in place (`ci.yaml`), and a harness
+  // installs what is committed.
   const platform = path.join(root, "server/platform");
-  fs.rmSync(path.join(platform, "start.js.jsc"), { force: true });
-  fs.writeFileSync(path.join(platform, "start.js"), 'import "../main.ts";\n');
+  if (fs.existsSync(path.join(platform, "start.js.jsc"))) {
+    fs.rmSync(path.join(platform, "start.js.jsc"));
+    const args = ["show", "HEAD:server/platform/start.js"];
+    const { stdout } = spawnSync("git", args, { cwd: checkout });
+    fs.writeFileSync(path.join(platform, "start.js"), stdout);
+  }
 };
 
-/** A copy of Leaf as a harness installs it. */
-const install = () => {
+/** A copy of Leaf at `place`, by default where Codex installs it. */
+const install = (place = "plugins/cache/leaf/leaf/local") => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-installed-"));
   homes.push(home);
-  const root = path.join(home, "plugins/cache/leaf/leaf/local");
+  const root = path.join(home, place);
   copyInto(root);
+  const env = {
+    ...process.env,
+    XDG_CACHE_HOME: path.join(home, "cache"),
+    XDG_STATE_HOME: path.join(home, "state"),
+  };
   const run = (args: ReadonlyArray<string>, input = "") =>
     new Promise<{ code: number | null; out: string }>((resolve) => {
-      const child = spawn(path.join(root, "bin", "leaf"), args, {
-        cwd: home,
-        env: { ...process.env, XDG_STATE_HOME: path.join(home, "state") },
-      });
+      const child = spawn(path.join(root, "bin", "leaf"), args, { cwd: home, env });
       let out = "";
       for (const stream of [child.stdout, child.stderr]) {
         stream.on("data", (chunk: Buffer) => (out += chunk.toString()));
@@ -52,24 +62,16 @@ const install = () => {
       child.stdin.end(input);
     });
   const leaf = (...args: ReadonlyArray<string>) => run(args);
-  /** The follower Claude Code's session starts with, which builds the bundle. */
-  const follow = () =>
-    run(
-      ["hook", "--harness", "claude-code", "--if-claimed", "--pages"],
-      JSON.stringify({ hook_event_name: "Pages", session_id: "s" }),
-    );
-  return { follow, home, leaf, root, run };
+  const compiled = path.join(home, "cache/leaf/compiled");
+  /** The folder of what is compiled from the copy now at `root`. */
+  const folder = () => path.join(compiled, path.basename(compiledFolder(root)!));
+  const built = () =>
+    vi.waitUntil(() => fs.existsSync(path.join(folder(), "server/platform/start.js")), {
+      timeout: 60_000,
+    });
+  return { built, compiled, env, folder, home, leaf, root, run };
 };
 
-const started = (root: string) =>
-  fs
-    .readdirSync(path.join(root, "server/platform"))
-    .filter((name) => name.startsWith("start.js"));
-const bundled = (root: string) =>
-  (fs.statSync(path.join(root, "server/platform/start.js.jsc"), {
-    throwIfNoEntry: false,
-  })?.size ?? 0) > 0;
-const settled = { timeout: 60_000 };
 const listed = { code: 0, out: '{"pages":[]}\n' };
 /** The installed files, each with a hash of what it holds. */
 const contents = (root: string) =>
@@ -84,10 +86,10 @@ const contents = (root: string) =>
   );
 
 describe("an installed copy", () => {
-  it.each(["codex", "antigravity", "pi"])(
+  it.each(["codex", "claude-code", "antigravity", "pi"])(
     "is left as it was installed in %s, which may trust only what it holds",
     async (harness) => {
-      const { home, leaf, root, run } = install();
+      const { built, home, leaf, root, run } = install();
       const installed = contents(root);
       const page = path.join(home, "page");
 
@@ -97,6 +99,7 @@ describe("an installed copy", () => {
         const payload = { cwd: home, hook_event_name, session_id: "s", turn_id: "t" };
         await run(["hook", "--harness", harness], JSON.stringify(payload));
       }
+      await built();
       expect(await leaf("page", "list")).toEqual(listed);
 
       expect(contents(root)).toEqual(installed);
@@ -104,20 +107,30 @@ describe("an installed copy", () => {
   );
 
   it(
-    "builds one bundle for several first hooks, and runs it from then on",
+    "compiles once for several first commands, and runs that from then on",
     { tags: ["integration"] },
     async () => {
-      const { follow, home, leaf, root } = install();
+      const { built, compiled, env, folder, home, leaf, root } = install();
 
-      const first = await Promise.all([0, 1, 2, 3].map(follow));
-      expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
-      await vi.waitUntil(() => bundled(root), settled);
-      expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
+      const first = await Promise.all([0, 1, 2, 3].map(() => leaf("page", "list")));
+      expect(first).toEqual([listed, listed, listed, listed]);
+      await built();
+      expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
+      expect(fs.readdirSync(path.join(folder(), "server/platform")).sort()).toEqual([
+        "start.js",
+        "start.js.jsc",
+      ]);
 
-      // The bundle goes with its folder, as Codex copies the one it was given.
-      fs.renameSync(root, path.join(home, "before"));
-      fs.cpSync(path.join(home, "before"), root, { recursive: true });
-      fs.rmSync(path.join(home, "before"), { recursive: true });
+      // A page loads the joined browser files from there too.
+      vi.stubEnv("XDG_CACHE_HOME", env.XDG_CACHE_HOME);
+      const serving = ServingRuntime.make(root).pipe(Effect.provide(BunServices.layer));
+      const files = (await Effect.runPromise(serving)).resources(
+        new Map(),
+        new Uint8Array(),
+        new Map(),
+      );
+      expect([...files.keys()].join("\n")).toContain("/runtime/bundle-");
+
       fs.writeFileSync(
         path.join(root, "server/main.ts"),
         "throw new Error('from source');",
@@ -135,55 +148,106 @@ describe("an installed copy", () => {
     },
   );
 
-  it("keeps an old version's build out of the version that replaced it", async () => {
-    const { follow, home, leaf, root } = install();
-    const main = path.join(root, "server/main.ts");
+  it("compiles an update put in its place, and drops what the old version compiled", async () => {
+    const { built, compiled, folder, home, leaf, root } = install();
+    const leafCli = path.join(root, "server/commands/leaf.ts");
     const words = "Build and run interactive pages";
     fs.writeFileSync(
-      main,
-      fs.readFileSync(main, "utf8").replace(words, "The old version"),
+      leafCli,
+      fs.readFileSync(leafCli, "utf8").replace(words, "The old version"),
     );
     copyInto(path.join(home, "next"));
-
+    await leaf("--help");
+    await built();
     expect((await leaf("--help")).out).toContain("The old version");
-    await follow();
-    const before = path.join(home, "before");
-    fs.renameSync(root, before);
+
+    fs.renameSync(root, path.join(home, "before"));
     fs.renameSync(path.join(home, "next"), root);
     expect((await leaf("--help")).out).toContain(words);
-    await follow();
-    await vi.waitUntil(() => bundled(before) && bundled(root), settled);
+    await built();
 
     expect((await leaf("--help")).out).toContain(words);
+    expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
   });
 
-  it("tries once where the build fails, and runs from source", async () => {
-    const { follow, leaf, root } = install();
+  it(
+    "compiles into one program that needs no Bun",
+    { tags: ["integration"] },
+    async () => {
+      const { env, home, root: built } = install("work/leaf");
+      const build = path.join(built, "server/platform/build.ts");
+      const compiled = spawnSync(process.execPath, [build, "executable"], { env });
+      expect(compiled.status, compiled.stderr.toString()).toBe(0);
+      const root = path.join(home, "moved");
+      fs.renameSync(built, root);
+      const leaf = (...args: ReadonlyArray<string>) => {
+        const { status, stdout, stderr } = spawnSync(
+          path.join(root, "bin/leaf"),
+          args,
+          { cwd: home, env: { ...env, PATH: "/usr/bin:/bin" }, encoding: "utf8" },
+        );
+        expect(status, `leaf ${args.join(" ")}\n${stdout}${stderr}`).toBe(0);
+        return stdout;
+      };
+
+      expect(leaf("--root").trim()).toBe(fs.realpathSync(root));
+      leaf("page", "init", "page");
+      fs.writeFileSync(
+        path.join(home, "page/index.html"),
+        "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
+      );
+      expect(leaf("page", "check", "page", "--render")).not.toContain("Failed to load");
+      const started = leaf("server", "start", "page", "--lifetime", "persistent");
+      try {
+        const page = await fetch(JSON.parse(started).url);
+        expect(await page.text()).toContain("Supper");
+      } finally {
+        leaf("server", "stop", "page");
+      }
+      leaf("package", "init", "custom", "--widget", "lf-risk-note");
+      leaf("package", "check", "custom");
+    },
+  );
+
+  it("runs from source where the build fails", async () => {
+    const { env, folder, leaf, root } = install();
     // Bun makes no bytecode of a script that awaits at its top level.
     fs.appendFileSync(path.join(root, "server/main.ts"), "await 0;\n");
+    fs.mkdirSync(folder(), { recursive: true });
+    const build = path.join(root, "server/platform/build.ts");
+    expect(spawnSync(process.execPath, [build, "cached"], { env }).status).not.toBe(0);
 
-    expect((await follow()).code).toBe(0);
-    await vi.waitUntil(() => started(root).includes("start.js.jsc"), settled);
-
-    expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
-    expect(bundled(root)).toBe(false);
     expect(await leaf("page", "list")).toEqual(listed);
   });
 
-  it.skipIf(process.getuid?.() === 0)(
-    "runs from source and says nothing where it can't write",
-    async () => {
-      const { follow, leaf, root } = install();
-      const folder = path.join(root, "server/platform");
-      fs.chmodSync(folder, 0o555);
+  it.skipIf(process.getuid?.() === 0).each([
+    ["write to", 0o555],
+    ["read", 0o000],
+  ])("runs from source where a sandbox can't %s the cache", async (_, mode) => {
+    const { home, leaf } = install();
+    const cache = path.join(home, "cache");
+    fs.mkdirSync(cache, { mode });
+    const page = path.join(home, "page");
 
-      expect((await follow()).code).toBe(0);
-      expect(await leaf("page", "list")).toEqual(listed);
+    expect(await leaf("page", "list")).toEqual(listed);
+    const started = [
+      await leaf("page", "init", page),
+      await leaf("server", "start", page, "--lifetime", "persistent"),
+      await leaf("server", "stop", page),
+    ];
 
-      fs.chmodSync(folder, 0o755);
-      expect(started(root)).toEqual(["start.js"]);
-    },
-  );
+    expect(started.map(({ code }) => code)).toEqual([0, 0, 0]);
+    fs.chmodSync(cache, 0o755);
+    expect(fs.readdirSync(cache)).toEqual([]);
+  });
+
+  it("compiles nothing of a checkout, whose source changes in place", async () => {
+    const { compiled, leaf } = install("work/leaf");
+
+    expect(await leaf("page", "list")).toEqual(listed);
+
+    expect(fs.existsSync(compiled)).toBe(false);
+  });
 
   it.each([
     [["hook", "--harness", "codex"]],

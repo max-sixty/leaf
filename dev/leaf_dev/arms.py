@@ -8,13 +8,10 @@ is a whole tree of its own, built one way (`new_arm`), so it serves pages and ru
 preview worker as a checkout does, and an edit made after the head is copied reaches
 neither arm's Leaf. The pages they serve are built by this checkout's tooling from
 this checkout's authored sources, read as each page is built, so an edit to a page's
-source, its companions or its layer still reaches the pages built after it. Only with
-`--authored` does the base read its own copy of each source (`arm_source`). This
-checkout's tooling builds that copy as it builds any source in a checkout that pins its
-assets (`leaf_assets.assets_checkout`), with images from the asset tree the copy's
-checkout pins (`page_fixtures.media_source`). `preview --base` instead builds each
-arm's pages with that arm's own tooling (`dev/ts/commands/preview.ts`), and serves its
-head from this working tree in place, since a preview follows the edits made to it.
+source, its companions or its layer still reaches the pages built after it.
+`preview --base` instead builds each arm's pages with that arm's own tooling
+(`dev/ts/commands/preview.ts`), and serves its head from this working tree in place,
+since a preview follows the edits made to it.
 
 An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYLOAD`)
 at its version and nothing else: no `.git`, examples or notes, so a child cannot read
@@ -427,15 +424,6 @@ def base_option():
     )
 
 
-def authored_option(command):
-    """Let a comparison read each arm's own page and companions."""
-    return click.option(
-        "--authored",
-        is_flag=True,
-        help="Build the base's pages from its own authored sources.",
-    )(command)
-
-
 class Arm(NamedTuple):
     """A version of Leaf a command runs: its checkout, and the commit that checkout
     stands on, HEAD's for a copy of this working tree."""
@@ -488,19 +476,6 @@ def choose_arms(
 def describe(arms: dict[str, Arm]) -> str:
     """Name each arm and its commit, as a command's report heads its readings."""
     return " vs ".join(f"{name} {arm.commit[:10]}" for name, arm in arms.items())
-
-
-def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) -> Path:
-    """The authored page `source` as arm `arm` builds it: `source` itself, read as
-    that arm builds its page, unless `authored` (`authored_option`) has the base read
-    the base commit's copy, with that copy's companions and asset pin beside it."""
-    if not (authored and arm == "base"):
-        return source
-    relative = source.relative_to(ROOT)
-    own = arms[arm].directory / relative
-    if not own.exists():
-        raise click.ClickException(f"{relative} is not present in the base arm")
-    return own
 
 
 if __name__ == "__main__":

@@ -606,6 +606,15 @@ describe("agents/thread: capture & quoting", () => {
         (yield* pTitled.comment("x", { quote: "risk: low Backfill first" }))[0].anchor
           ?.element,
       ).toBe("backfill-first");
+      const [acrossOptions] = yield* pTitled.comment("x", {
+        quote: "Ship dark. effort: med",
+      });
+      expect(acrossOptions.anchor).toEqual({
+        element: "plan-choice",
+        quote: "Ship dark. effort: med",
+        prefix: "low risk: med Flag first",
+        suffix: "risk: low Backfill first",
+      });
       expect(yield* pTitled.unplaced("Backfill cutover plan")).toBe(0);
 
       const pPopover = yield* makeTestPage({
@@ -960,6 +969,19 @@ describe("agents/thread: visual parts", () => {
       expect(yield* refused("line:99")).toContain(
         "#sent drew no part or item 'line:99' when the page was last drawn",
       );
+
+      // A widget that binds no data draws items too, which only its drawing tells.
+      const onNote = (part: string) => p.comment("x", { element: "note", part });
+      expect(failureText(yield* Effect.flip(onNote("row")))).toContain(
+        "nothing has drawn #note as the page now stands; `leaf page check <page> --render` draws it",
+      );
+      const row = { element: "note", datum: "row" };
+      const items = [{ id: "row", label: "", anchor: row }];
+      yield* p.leaveDrawing({ note: { parts: [], whole: false, items } });
+      expect((yield* onNote("row"))[0].anchor).toEqual(row);
+      expect(failureText(yield* Effect.flip(onNote("rows")))).toContain(
+        "#note drew no part or item 'rows' when the page was last drawn",
+      );
     },
   );
 
@@ -975,8 +997,11 @@ describe("agents/thread: visual parts", () => {
           " thread stands on the whole visual until the visual draws that part; it" +
           " drew node:A",
       ]);
-      yield* p.leaveDrawing({ flow: { parts: [], whole: true } });
-      expect(yield* saidOfC).toEqual([]);
+      const edge = { id: "edge:A-B", label: "" };
+      for (const parts of [[], [edge]]) {
+        yield* p.leaveDrawing({ flow: { parts, whole: true } });
+        expect(yield* saidOfC).toEqual([]);
+      }
       yield* p.leaveDrawing({ flow: { parts: [], whole: false } });
       expect(failureText(yield* Effect.flip(onC))).toContain(
         "it drew no part at all. Leave out --part to put the thread on the whole visual",

@@ -21,7 +21,7 @@ from playwright.sync_api import APIRequestContext, APIResponse, Page, Request
 
 from leaf_dev import ROOT
 
-# Canonical constants shared with `worker/server/{manifest,agent}.ts`.
+# Canonical constants shared with `worker/server/{constants,manifest,protocol,agent}.ts`.
 SITE_MANIFEST = "_leaf/site.json"
 HOSTED_PACKAGE = "worker/hosted-agent"
 WEBSITE_AGENT = "Agent"

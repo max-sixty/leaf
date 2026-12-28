@@ -17,13 +17,13 @@ cap fires go without a macOS run).
 - **Per-test tier budgets.** Read the latest finished daily `ci` run
   (`gh run list -w ci -e schedule`): its `test` summary lists tests over budget
   (`leaf-dev suite profile`). Ignore a single slow run (contention); once a test is
-  over budget in two daily runs, speed it up, or move it to `tests/journeys/` (a server
+  over budget in two daily runs, speed it up, or move it to `tests/e2e/journeys/` (a server
   test takes the `integration` tag instead; `server/AGENTS.md`, "Conventions"). Open one
   pull request for the moves, listing each test and its times.
-- **`test-macos` cap.** Moving tests adds to `tests/journeys/`, which has no per-test
+- **`test-macos` cap.** Moving tests adds to `tests/e2e/journeys/`, which has no per-test
   budget; its budget is the scheduled `test-macos` job's `gtimeout` cap. Check that
   job's duration against the cap and run `leaf-dev suite profile` on its
-  `pytest-results-*` artifact. When nearing the cap, open one pull request cutting
+  `test-results-*` artifact. When nearing the cap, open one pull request cutting
   repeated setup (such as per-test browser launches) and cases `tests/AGENTS.md` lets
   go (**Removing a test another covers**; **Fixtures** on second-engine cases), naming
   the worker-minutes saved and coverage given up per cut.

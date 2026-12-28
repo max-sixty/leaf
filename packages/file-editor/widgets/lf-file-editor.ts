@@ -27,25 +27,27 @@
  * published through `WidgetOutput` (`filesOf`, `textOf`). A reveal of a
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
- * no log; a reload opens the one its address names, else the first. Each file keeps
- * its own text, selection, history and scroll while another is open, and leaving a
- * file, or the words, saves what it holds at once, since a version that waited for the
- * reader to leave may take the editor out. A file the reader has left settles its
- * requests as the open one does; a failure or conflict there is announced by the file's
- * name and stands in the status when it is opened.
+ * no log; a reload opens the one its address names, else the one open as the page went
+ * away, where it puts the reader back at their caret and scroll (`Place`), else the first.
+ * Each file keeps its own text, selection, history and scroll while another is open,
+ * and leaving a file, or the words, saves what it holds at once, since a version that
+ * waited for the reader to leave may take the editor out. A file the reader has left
+ * settles its requests as the open one does; a failure or conflict there is announced by
+ * the file's name and stands in the status when it is opened.
  *
  * Autosave serializes snapshots, retaining later typing while each receipt adopts
  * exactly the submitted snapshot. A clean editor follows external revisions through
  * CodeMirror transactions. A dirty one takes in what an external revision changed on
  * lines the draft didn't, as a line merge would, so an agent writing one part of a file
  * while the reader types in another meets no conflict however the two requests
- * interleave; a line both changed keeps the draft's words and stands as a conflict, so
- * the draft and the file differ only in what the reader typed, and Save draft sends
- * what the editor shows. Either way the version taken in starts the file's undo history
- * afresh, open or kept (editor.js, `writeFromElsewhere`), and the lines it changed stay
- * marked until the next such version or the reader's edit of them (editor.js,
- * `written`), so a reader whose file an agent edited sees where; a file's first reading
- * marks nothing. The editor reads the open file when it connects, when the tab is shown
+ * interleave. A line both changed keeps the draft's words and stands as a conflict, which
+ * is that line's alone: every other goes on saving, and a choice settles only the lines
+ * in conflict. Either way Undo goes on taking back the reader's own typing, and where
+ * the version changed a line of it, brings that line back first (editor.js,
+ * `writeFromElsewhere`). The lines the version changed stay marked until the next such
+ * version or the reader's edit of them (editor.js, `written`), so a reader whose file
+ * an agent edited sees where; a file's first reading marks nothing.
+ * The editor reads the open file when it connects, when the tab is shown
  * again, when the reader opens it and when the page's state stamps its binding anew
  * (`boundFile().run`). A read asked for while another request on that file is in flight
  * stays owed until a later read or save covers it. A file whose last request failed
@@ -83,6 +85,7 @@
  */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -107,6 +110,7 @@ import {
   defineWidget,
   type DrawnKeys,
   drawRoot,
+  Kept as KeptInTab,
   ReadFile,
   SaveFile,
   WidgetOutput,
@@ -124,7 +128,13 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
+import {
+  createEditor,
+  followKept,
+  mergeFileText,
+  type KeptFile,
+  type Place,
+} from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -146,9 +156,6 @@ const StatusControl = Schema.NullOr(Schema.Literals(["retry", "conflict"]));
 const Request = Schema.Struct({
   id: Schema.Number,
   kind: Schema.Literals(["read", "save"]),
-  lost: Schema.NullOr(Schema.String),
-  owedBefore: Schema.Boolean,
-  generation: Schema.Number,
 });
 
 // The buffer is exposed here as words for request decisions. CodeMirror is the
@@ -165,8 +172,6 @@ const OpenFile = Schema.Struct({
   slow: Schema.Boolean,
   loading: Schema.Boolean,
   comparing: Schema.Boolean,
-  // The documents whose kept words this one took up, until it has read the file.
-  recovering: Schema.NullOr(Schema.Array(Schema.String)),
   generation: Schema.Number,
 });
 // Text the editor is to take in once, as `returned` and `jump` are requests it acts on
@@ -184,6 +189,7 @@ const Props = Schema.Struct({
   id: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
   bindings: Schema.NonEmptyArray(Schema.String),
+  left: Schema.optional(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
 });
@@ -242,9 +248,15 @@ const Msg = FileEditorMessage;
 type Msg = typeof Msg.Type;
 type Update = Component.Update<Model, Msg, never, Props>;
 
-const dirty = (file: OpenFile) => file.base !== null && file.text !== file.base.text;
+const onDisk = (file: OpenFile) => file.latest ?? file.base;
+// What a save puts in the file: the reader's text, but for the lines a conflict stands on,
+// which stay as the disk has them until the reader chooses.
+const toSave = ({ base, latest, text }: OpenFile) =>
+  base && latest ? mergeFileText(base.text, latest.text, text).text : text;
+const dirty = (file: OpenFile) =>
+  file.base !== null && toSave(file) !== onDisk(file)?.text;
 const unsettled = (file: OpenFile) =>
-  dirty(file) || file.latest !== null || file.sent !== null;
+  file.latest !== null || file.sent !== null || dirty(file);
 const fileFor = ({ open, closed }: Model, binding: string) =>
   open.binding === binding ? open : closed[binding];
 const label = (props: Props, file: OpenFile) =>
@@ -290,7 +302,6 @@ function initialFile(binding: string, draft: Kept | undefined): OpenFile {
     slow: false,
     loading: false,
     comparing: false,
-    recovering: draft?.from ?? null,
     generation: 0,
   };
 }
@@ -311,7 +322,9 @@ function withFile(model: Model, file: OpenFile): Model {
 const wordsAtRisk = ({ open, closed }: Model): Model["kept"] =>
   Object.fromEntries(
     [open, ...Object.values(closed)].flatMap((file) => {
-      const { binding, base, text, sent } = file;
+      const { binding, base, latest, text } = file;
+      // What a save sent during a conflict isn't the version `text` stands over.
+      const sent = latest ? null : file.sent;
       return base && unsettled(file) ? [[binding, { base, text, sent }]] : [];
     }),
   );
@@ -337,15 +350,18 @@ export const KeepWords = Command.make(
       const kept = keptIn(id, binding);
       for (const document of [HERE, ...from]) delete kept[document];
       if (words) kept[HERE] = words;
-      const { save, clear } = draft(id, "file", binding);
-      if (Object.keys(kept).length) save("", kept);
-      else clear();
+      draft(id, "file", binding).save("", kept);
       return Component.noop;
     }),
 );
-type Next = { readonly model: Model; readonly commands: readonly FileCommand[] };
+type Next = {
+  readonly model: Model;
+  readonly commands: readonly FileCommand[];
+  // The kept words this step takes up.
+  readonly taken?: Record<string, Kept>;
+};
 // `next`, with Leaf's keeping of its words brought up to it.
-const keeping = ({ id }: Props, { model, commands }: Next): Next => {
+const keeping = ({ id }: Props, { model, commands, taken }: Next): Next => {
   if (!id) return { model, commands };
   const { kept } = model;
   const words = wordsAtRisk(model);
@@ -357,7 +373,7 @@ const keeping = ({ id }: Props, { model, commands }: Next): Next => {
     commands: [
       ...commands,
       ...moved.map((binding) => {
-        const from = (!kept[binding] && fileFor(model, binding)?.recovering) || [];
+        const from = taken?.[binding]?.from ?? [];
         return KeepWords.make({ id, binding, words: words[binding] ?? null, from });
       }),
     ],
@@ -446,8 +462,7 @@ function begin(
   if (file.failure && !retry) return again(model, file, props);
   const saving = kind === "save";
   if (saving) {
-    if (!props.writable || file.request || file.latest || !dirty(file))
-      return { model, commands: [] };
+    if (!props.writable || file.request || !dirty(file)) return { model, commands: [] };
   } else if (file.request) {
     return { model: withFile(model, { ...file, owed: true }), commands: [] };
   }
@@ -456,14 +471,13 @@ function begin(
   const request: Request = {
     id: model.sequence + 1,
     kind,
-    lost: file.sent,
-    owedBefore: file.owed,
-    generation: file.generation,
   };
-  const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
+  const disk = onDisk(file);
+  const sent = saving ? toSave(file) : file.sent;
+  const next = { ...file, request, owed: false, sent };
   const commands: FileCommand[] =
-    saving && file.base
-      ? [saveFile(binding, file.base.revision, file.text)]
+    saving && disk && sent !== null
+      ? [saveFile(binding, disk.revision, sent)]
       : [readFile(binding)];
   if (saving ? !file.slow : !file.base)
     commands.push(WaitForFile.make({ binding, id: request.id }));
@@ -493,23 +507,25 @@ function askEach($: Update, model: Model, kind: Request["kind"]) {
   return step($, next);
 }
 
-function adopt(file: OpenFile, base: Snapshot, text: string): OpenFile {
-  return { ...file, base, latest: null, text };
-}
+// `file` with `disk` as the version on disk and `text` as the reader's, over `base`, the
+// text the two were written from. A conflict stands on the lines where `base` isn't the
+// disk's, which are those both changed: `base` has taken in every other.
+const over = (file: OpenFile, disk: Snapshot, base: string, text: string): OpenFile =>
+  base === disk.text
+    ? { ...file, base: disk, latest: null, text }
+    : { ...file, base: { ...disk, text: base }, latest: disk, text };
 
-// Takes `current` into the draft but for the lines both changed. Over those the two stand
-// as a conflict, on a base that has taken in the rest, so the draft still differs from its
-// base only where the reader changed it.
+// Takes `current`, written elsewhere, into the draft but for the lines both changed.
 function merge(file: OpenFile, base: Snapshot, current: Snapshot): OpenFile {
   const merged = mergeFileText(base.text, file.text, current.text);
-  return merged.clash
-    ? {
-        ...file,
-        base: { ...base, text: merged.base },
-        latest: current,
-        text: merged.text,
-      }
-    : adopt(file, current, merged.text);
+  return over(file, current, merged.base, merged.text);
+}
+
+// The reader's own save, now on disk: what it changed there is no longer theirs to save.
+function landed(file: OpenFile, base: Snapshot, saved: Snapshot): OpenFile {
+  const disk = file.latest ?? base;
+  const under = mergeFileText(disk.text, base.text, saved.text).text;
+  return over(file, saved, under, file.text);
 }
 
 // Whether settling `file` as `settled` hides the status control `on` names.
@@ -548,7 +564,7 @@ function ended(
     commands.push(
       announce(
         open
-          ? `${settled.failure.message}${dirty(settled) ? " The draft is kept." : ""}`
+          ? `${settled.failure.message}${unsettled(settled) ? " The draft is kept." : ""}`
           : `${label(props, settled)} was not saved: ${settled.failure.message} The draft is kept.`,
       ),
     );
@@ -570,10 +586,10 @@ function ended(
       adoptions: { ...updated.adoptions, [file.binding]: { ...adoption, id } },
     };
   }
-  if (file.binding === props.bindings[0]) updated = { ...updated, initialRead: "done" };
   if (open) {
     updated = {
       ...updated,
+      initialRead: "done",
       opening: false,
       heldText: model.typing ? model.heldText : published(settled),
       // Where focus still stands on a status control as a reply arrives whose draw
@@ -603,9 +619,8 @@ function choose($: Update, text: string) {
   const { open, sequence, adoptions } = $.model;
   if (!open.latest) return $.run(CloseChoices.make({ restore: true }));
   const chosen = {
-    ...adopt(open, open.latest, text),
+    ...over(open, open.latest, open.latest.text, text),
     failure: null,
-    recovering: null,
     comparing: false,
     slow: false,
   };
@@ -620,7 +635,8 @@ function choose($: Update, text: string) {
     sequence: id,
     menuOpen: false,
   };
-  const next = begin(model, chosen, $.props, "save");
+  // A save that went without an answer is settled by a read before another is sent.
+  const next = begin(model, chosen, $.props, open.sent === null ? "save" : "read");
   return step($, next, CloseChoices.make({ restore: false }));
 }
 
@@ -702,7 +718,13 @@ export const FileEditor = Html.component({
 }).make({
   init: ($) => {
     const { props } = $;
-    const [binding, ...bindings] = props.bindings;
+    const [at, named] = location.hash.slice(1).split(":");
+    const among = (key?: string) => props.bindings.find((each) => each === key);
+    const binding =
+      among(at === props.id ? named : undefined) ??
+      among(props.left) ??
+      props.bindings[0];
+    const bindings = props.bindings.filter((key) => key !== binding);
     const drafts = keptWords(props, props.bindings);
     let model: Model = {
       open: initialFile(binding, drafts[binding]),
@@ -732,14 +754,14 @@ export const FileEditor = Html.component({
     const commands: FileCommand[] = [];
     for (const file of [
       model.open,
-      ...Object.values(model.closed).filter((file) => file.recovering),
+      ...Object.values(model.closed).filter((file) => file.base),
     ]) {
       const next = begin(model, file, props, "read");
       model = next.model;
       commands.push(...next.commands);
     }
     // It keeps the words it takes up as its own, so they're its to clear.
-    const next = keeping(props, { model, commands });
+    const next = keeping(props, { model, commands, taken: drafts });
     return $.set(next.model).run(...next.commands);
   },
   subscriptions: ({ model }) => [
@@ -817,7 +839,8 @@ export const FileEditor = Html.component({
       const [binding = "", line] = key.split(":");
       // The editor takes up a file that a version has added as the reader opens it.
       const added = !fileFor(model, binding) && props.bindings.includes(binding);
-      const draft = added ? keptWords(props, [binding])[binding] : undefined;
+      const taken = added ? keptWords(props, [binding]) : {};
+      const draft = taken[binding];
       const file = added ? initialFile(binding, draft) : fileFor(model, binding);
       if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
       const jump = { id, line: Number(line) || null };
@@ -846,7 +869,7 @@ export const FileEditor = Html.component({
       const opening = opened.model.open.request !== null;
       return step(
         $,
-        { model: { ...opened.model, opening }, commands: saved.commands },
+        { model: { ...opened.model, opening }, commands: saved.commands, taken },
         ...opened.commands,
         CloseChoices.make({ restore: false }),
       );
@@ -856,47 +879,31 @@ export const FileEditor = Html.component({
       if (!file?.request) return $;
       let next: OpenFile;
       let adoption: Omit<typeof Adoption.Type, "id"> | undefined;
-      if (
-        !file.base ||
-        (!file.recovering &&
-          !unsettled(file) &&
-          file.request.generation === file.generation)
-      ) {
-        next = adopt(file, current, current.text);
-        adoption = { text: current.text, kind: file.base ? "follow" : "replace" };
-      } else if (current.text === file.text || current.text === file.sent) {
-        next = { ...file, base: current, latest: null };
+      if (!file.base) {
+        next = over(file, current, current.text, current.text);
+        adoption = { text: current.text, kind: "replace" };
+      } else if (current.text === file.sent) {
+        next = landed(file, file.base, current);
       } else {
         next = merge(file, file.base, current);
         if (next.text !== file.text) adoption = { text: next.text, kind: "follow" };
       }
-      return ended(
-        $,
-        file,
-        { ...next, recovering: null, sent: null, failure: null },
-        adoption,
-      );
+      return ended($, file, { ...next, sent: null, failure: null }, adoption);
     },
     Saved: ($, { binding, saved }) => {
       const file = fileFor($.model, binding);
       if (!file?.request || !file.base) return $;
-      const { lost, owedBefore } = file.request;
       let next: OpenFile = { ...file, sent: null, failure: null };
       let adoption: Omit<typeof Adoption.Type, "id"> | undefined;
-      if (!("refused" in saved)) {
-        next = { ...next, base: saved };
-      } else if (saved.current) {
-        const current = saved.current;
-        if (current.text === file.sent || current.text === lost)
-          next = { ...next, base: current };
-        else {
-          next = merge(next, file.base, current);
-          if (next.text !== file.text) adoption = { text: next.text, kind: "follow" };
-        }
-      } else {
+      const current = "refused" in saved ? saved.current : saved;
+      if (current && current.text === file.sent) {
+        next = landed(next, file.base, current);
+      } else if (current) {
+        next = merge(next, file.base, current);
+        if (next.text !== file.text) adoption = { text: next.text, kind: "follow" };
+      } else if ("refused" in saved) {
         next = {
           ...next,
-          owed: next.owed || owedBefore,
           failure: { kind: "save", message: saved.refused },
         };
       }
@@ -905,10 +912,9 @@ export const FileEditor = Html.component({
     RequestFailed: ($, { binding, message }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
-      const { kind, owedBefore } = file.request;
+      const { kind } = file.request;
       return ended($, file, {
         ...file,
-        owed: file.owed || (kind === "save" && owedBefore),
         failure: { kind, message },
       });
     },
@@ -919,7 +925,7 @@ export const FileEditor = Html.component({
         return $.set({
           ...withFile($.model, { ...file, loading: true }),
           initialRead:
-            binding === $.props.bindings[0] && $.model.initialRead === "waiting"
+            file === $.model.open && $.model.initialRead === "waiting"
               ? "loading"
               : $.model.initialRead,
         });
@@ -948,7 +954,7 @@ export const FileEditor = Html.component({
         CloseChoices.make({ restore: true }),
       ),
     SaveDraft: ($) => choose($, $.model.open.text),
-    UseFile: ($) => choose($, $.model.open.latest?.text ?? $.model.open.text),
+    UseFile: ($) => choose($, toSave($.model.open)),
   },
   view: (h, model) => draw(h, model, h.props),
 });
@@ -967,11 +973,14 @@ const BindEditor = Mount.makeStream(
       jump: Schema.NullOr(Jump),
       ready: Schema.Boolean,
       returned: Model.fields.returned,
+      id: Props.fields.id,
+      scope: Props.fields.scope,
     },
   },
   (node: HTMLElement, args, changes) =>
-    Stream.callback<Msg>((queue) =>
+    Stream.callback<Msg, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
         const view = node.closest("[data-lf-address]");
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const kept = new Map<string, KeptFile>();
@@ -984,6 +993,24 @@ const BindEditor = Mount.makeStream(
           readOnly: args.readOnly,
           onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
         });
+        // Where the reader was in the file open as the page went away, for the next page to
+        // put them back once it has read that file.
+        const { id = "", scope } = args;
+        const placeAtom = KeptInTab.family({ id, name: "place", scope });
+        let place = registry.get(placeAtom) as
+          | (Place & { binding: string })
+          | undefined;
+        const arrive = ({ binding, ready }: typeof args) => {
+          if (!ready || place?.binding !== binding) return;
+          editor.place = place;
+          place = undefined;
+        };
+        const leave = () => {
+          const { binding, ready } = current;
+          if (ready) registry.set(placeAtom, { binding, ...editor.place });
+        };
+        window.addEventListener("pagehide", leave);
+        arrive(args);
         for (const [binding, recovery] of Object.entries(args.adoptions)) {
           if (binding !== args.binding) kept.set(binding, editor.keep(recovery.text));
         }
@@ -1001,6 +1028,8 @@ const BindEditor = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            window.removeEventListener("pagehide", leave);
+            leave();
             stopLanding();
             editor.destroy();
           }),
@@ -1012,8 +1041,7 @@ const BindEditor = Mount.makeStream(
             if (current.binding !== shown) {
               kept.set(current.binding, editor.suspend());
               editor.resume(
-                kept.get(shown) ?? null,
-                next.adoptions[shown]?.text ?? "",
+                kept.get(shown) ?? editor.keep(next.adoptions[shown]?.text ?? ""),
                 next.name,
               );
               kept.delete(shown);
@@ -1031,6 +1059,7 @@ const BindEditor = Mount.makeStream(
                 }
               }
             }
+            arrive(next);
             editor.keys = next.keys;
             editor.readOnly = next.readOnly;
             editor.placeholder = next.placeholder;
@@ -1262,7 +1291,10 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .on("focusout", Msg.Rested({ binding: open.binding, generation }))
           .onMount(
             BindEditor({
-              keys: keys.field,
+              // Named, so a reload puts the reader back in the same file's text.
+              keys: { ...keys.field, "data-lf-carry": open.binding },
+              id: props.id,
+              scope: props.scope,
               binding: open.binding,
               name,
               adoptions: model.adoptions,
@@ -1301,7 +1333,11 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   );
 }
 
-const FileEditorHostProps = Schema.Struct(widgetProps);
+const KeptPlace = Schema.Struct({ binding: Schema.String });
+const FileEditorHostProps = Schema.Struct({
+  ...widgetProps,
+  kept: Schema.optional(Schema.Struct({ place: Schema.optional(KeptPlace) })),
+});
 
 type BoundFilesReading = {
   readonly bindings: Props["bindings"];
@@ -1355,6 +1391,7 @@ const FileEditorHost = Html.component({
             ...(h.props.id !== undefined && { id: h.props.id }),
             ...(h.props.scope !== undefined && { scope: h.props.scope }),
             bindings: bound.bindings,
+            left: h.props.kept?.place?.binding,
             labels: bound.labels,
             writable: bound.writable,
           },
@@ -1364,4 +1401,4 @@ const FileEditorHost = Html.component({
   },
 });
 
-export default defineWidget("lf-file-editor", FileEditorHost);
+export default defineWidget("lf-file-editor", FileEditorHost, { kept: ["place"] });

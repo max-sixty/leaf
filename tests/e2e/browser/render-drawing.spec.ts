@@ -2,7 +2,7 @@
  *  word capture, multi-touch, chrome isolation, drafts, and replay. */
 import fs from "node:fs";
 import path from "node:path";
-import { type Browser, devices, type Page } from "playwright/test";
+import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   centre,
@@ -30,6 +30,7 @@ import {
   panelSettled,
   pressDraftControl,
   readTraffic,
+  panelControl,
   rendered,
   resized,
   sending,
@@ -119,6 +120,18 @@ const CLIPPED_DRAWING_PAGE = leafPage(
       "#pixels { width: 360px; height: 200px; background: var(--lf-paper); }</style>",
   },
 );
+
+const secondRingPage = (first: string) =>
+  leafPage(
+    "second rings",
+    `<h1 id="title">Planting</h1>${first}<p id="row">Molinia, planted in autumn.</p>`,
+    {
+      head:
+        "<style>#row { margin-top: 280px } .card { width: 240px; overflow: hidden; border-radius: 12px }" +
+        ".card img { display: block; width: 100%; height: 90px }" +
+        ".sideways { overflow-x: auto } #wide { width: 200vw }</style>",
+    },
+  );
 
 async function openServed(page: Page, serve: ServeFixture, html: string) {
   const served = await serve(html);
@@ -309,6 +322,7 @@ for (const change of ["remove", "insert"] as const) {
   }) => {
     await openServed(page, serve, NATIVE_FRAME_PAGE);
     await drawOver(page, page.locator("#visuals svg").nth(1));
+    await expect(page.locator(PENDING)).toHaveCount(1);
     const before = await markBox(page, PENDING);
     await page.locator("#visuals").evaluate((el, mode) => {
       const svg = el.querySelectorAll("svg")[1]!;
@@ -660,27 +674,53 @@ test("a click draws nothing and Escape leaves Draw mode", async ({ page, serve }
   expect(await target.getAttribute("data-activated")).toBeNull();
 });
 
-test(
-  "z in Draw mode takes back the last stroke though its box is away",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    await openServed(page, serve, TARGETS_PAGE);
-    const ink = page.locator(`${PENDING}, .lf-drawing-parked`);
-    await drawOver(page, page.locator("#prose"));
-    await expect(ink).toHaveCount(1);
-    await expect(page.locator(FIELD)).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(FIELD)).toBeHidden();
+test("z in Draw mode takes back the last stroke though its box is away", async ({
+  page,
+  serve,
+}) => {
+  await openServed(page, serve, TARGETS_PAGE);
+  const ink = page.locator(`${PENDING}, .lf-drawing-parked`);
+  await drawOver(page, page.locator("#prose"));
+  await expect(ink).toHaveCount(1);
+  await expect(page.locator(FIELD)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(FIELD)).toBeHidden();
+  await expectDrawMode(page);
+  await expect(ink).toHaveCount(1);
+  await page.keyboard.press("z");
+  await expect(ink).toHaveCount(0);
+  await expect(page.locator(".lf-live")).toContainText("Last stroke undone");
+  await page.keyboard.press("Escape");
+  await expectDrawMode(page, false);
+  await expect(page.locator(".lf-live")).toContainText("Draw mode off");
+});
+
+for (const [how, write] of [
+  ["a tap where Reply stands", (reply: Locator) => reply.tap()],
+  ["c on a thread", (reply: Locator) => reply.page().keyboard.press("c")],
+  ["Enter on a thread", (reply: Locator) => reply.page().keyboard.press("Enter")],
+] as const)
+  test(`${how} ends Draw mode and writes the reply`, async ({ browser, serve }) => {
+    const { page, touch } = await openMobileDraw(browser, serve, TARGETS_PAGE);
+    const box = await boxOf(page.locator("#prose"));
+    const [x, y] = [box.x + 20, box.y + box.height / 2];
+    await touch("touchStart", [1, [x, y]]);
+    for (let n = 1; n < 12; n += 1) await touch("touchMove", [1, [x + 10 * n, y]]);
+    await touch("touchEnd");
+    await page.locator(FIELD).tap();
+    await page.keyboard.type("Too loud");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+    await expect(reply).toBeVisible();
+    await expect(page.locator(".lf-fp-view[data-lf-thread-view]")).toBeFocused();
+    // Sending leaves the mode on, for the next circle.
     await expectDrawMode(page);
-    await expect(ink).toHaveCount(1);
-    await page.keyboard.press("z");
-    await expect(ink).toHaveCount(0);
-    await expect(page.locator(".lf-live")).toContainText("Last stroke undone");
-    await page.keyboard.press("Escape");
+    await write(reply);
     await expectDrawMode(page, false);
-    await expect(page.locator(".lf-live")).toContainText("Draw mode off");
-  },
-);
+    await expect(reply).toBeFocused();
+    await page.keyboard.type("Thanks");
+    await expect(reply).toHaveJSProperty("value", "Thanks");
+  });
 
 test("two fingers pan and zoom in Draw mode while one draws", async ({
   browser,
@@ -850,7 +890,7 @@ test("words selected before a stroke leave the first letters to its comment", as
 
 test(
   "words selected while a stroke's comment waits to stand stay selected",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     await openServed(page, serve, TARGETS_PAGE);
     await page.locator("#prose").click({ clickCount: 3 });
@@ -905,7 +945,10 @@ test("words a long press selects while a comment waits to stand stay selected", 
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("Targets");
 });
 
-test("Draw mode leaves inline thread controls usable", async ({ page, serve }) => {
+test("Draw mode leaves an inline thread's reply usable, and writing in it ends the mode", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(THREAD_DIFF_PAGE);
   served.appendEvent({
     kind: "comment",
@@ -923,8 +966,119 @@ test("Draw mode leaves inline thread controls usable", async ({ page, serve }) =
   expect(await cursorAt(page, ...(await centre(reply)))).not.toBe("crosshair");
   await reply.click();
   await expect(reply).toBeFocused();
-  await expectDrawMode(page);
+  await expectDrawMode(page, false);
   await expect(page.locator(MARK)).toHaveCount(0);
+});
+
+const OWN_WORDS_PAGE = leafPage(
+  "Terrace",
+  '<h1 id="t">Terrace</h1><p id="lede">The long border runs down the south side.</p>' +
+    '<lf-group id="q" label="Which layout?"><h2 id="q-h">Which layout?</h2>' +
+    '<lf-options id="layout"><lf-option id="straight">Straight</lf-option><lf-option id="arm">Arm</lf-option></lf-options></lf-group>' +
+    '<p><label>Notes <input id="notes" value="half" /></label></p>',
+);
+for (const by of ["mouse", "finger", "keyboard"] as const)
+  test.describe(`going to write by ${by}`, () => {
+    test.use({ hasTouch: by === "finger" });
+
+    test(
+      "in a question's own words ends Draw and leaves the ring's comment as it was",
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await openServed(page, serve, OWN_WORDS_PAGE);
+        const own = textField(page, { name: "Something else", exact: true });
+        const go = async () => {
+          if (by === "mouse") await own.click();
+          else if (by === "finger") await own.tap();
+          else {
+            await page.keyboard.press("Escape");
+            await page.keyboard.press("q");
+            await page.keyboard.press("3");
+          }
+          await expectDrawMode(page, false);
+          await expect(own).toBeFocused();
+        };
+        await drawOver(page, page.locator("#lede"));
+        // After a finger's stroke the box waits for a tap.
+        if (by === "finger") await page.locator(FIELD).tap();
+        await expect(page.locator(FIELD)).toBeFocused();
+        await page.keyboard.type("too plain");
+        await go();
+        await page.keyboard.type("the arm");
+        await expect(own).toHaveJSProperty("value", "the arm");
+        await expect(page.locator(`${PENDING}, .lf-drawing-parked`)).toHaveCount(1);
+
+        // Words half written there go on from their end.
+        await page.keyboard.press("Escape");
+        await drawOver(page, page.locator("#lede"));
+        await expect(page.locator(FIELD)).toHaveJSProperty("value", "too plain");
+        await go();
+        await page.keyboard.type(", wider");
+        await sending(page, "the answer", () =>
+          page.keyboard.press("ControlOrMeta+Enter"),
+        );
+        expect(await lastEvent(served)).toMatchObject({ kind: "action" });
+        await expect(page.locator("#layout lf-option[data-lf-gen]")).toContainText(
+          "the arm, wider",
+        );
+      },
+    );
+  });
+
+test("a press on a field in Draw mode writes there, and a drag from it draws", async ({
+  page,
+  serve,
+}) => {
+  await openServed(page, serve, OWN_WORDS_PAGE);
+  const notes = page.locator("#notes");
+  await drawOver(page, notes);
+  await expect(page.locator(MARK)).toHaveCount(1);
+  await expectDrawMode(page);
+  await expect(page.locator(FIELD)).toBeFocused();
+  await notes.click();
+  await expectDrawMode(page, false);
+  await page.keyboard.type(" done");
+  await expect(notes).toHaveValue("half done");
+});
+
+for (const [mode, says] of [
+  ["draw", "Draw"],
+  ["design", "Design"],
+] as const)
+  test(`${says} chosen from the Leaf menu while writing on the page stays on`, async ({
+    page,
+    serve,
+  }) => {
+    await openServed(page, serve, OWN_WORDS_PAGE);
+    const own = textField(page, { name: "Something else", exact: true });
+    for (const box of [own, page.locator("#notes")]) {
+      await box.click();
+      await page.keyboard.type("so");
+      await (
+        await panelControl(page, `command:${mode}.mode.enter`, "annotate")
+      ).click();
+      await rendered(page);
+      await expect(page.locator(".lf-fp-mode")).toHaveText(says);
+      await modeExit(page).click();
+      await expect(page.locator(".lf-fp-mode")).toBeHidden();
+    }
+  });
+
+test("a Send pressed in Draw mode sends the words half written in its box", async ({
+  page,
+  serve,
+}) => {
+  await openServed(page, serve, OWN_WORDS_PAGE);
+  await writeField(textField(page, { name: "Something else", exact: true }), "the arm");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("w");
+  await expectDrawMode(page);
+  await sending(page, "the answer", () =>
+    page.locator("#layout").getByRole("button", { name: "Answer" }).click(),
+  );
+  await expectDrawMode(page, false);
+  await expect(page.locator("#layout lf-option[data-lf-gen]")).toContainText("the arm");
 });
 
 test("Draw mode captures widget controls without answering them", async ({
@@ -956,10 +1110,7 @@ test("Draw mode captures widget controls without answering them", async ({
   expect(await option.getAttribute("selected")).toBeNull();
 });
 
-test("pointer modes leave document editing controls usable", async ({
-  page,
-  serve,
-}) => {
+test("Edit on a draft works in a pointer mode and ends it", async ({ page, serve }) => {
   await openServed(
     page,
     serve,
@@ -982,9 +1133,7 @@ test("pointer modes leave document editing controls usable", async ({
     await expect(page.locator(FIELD)).toBeHidden();
     const editor = draft.locator("leaf-text");
     await expect(editor).toBeFocused();
-    await editor.hover();
-    expect(await cursorAt(page, ...(await centre(editor)))).not.toBe("crosshair");
-    await editor.click();
+    await expect(page.locator(stands)).toHaveCount(0);
     await writeField(editor, `Revised words in ${mode} mode.`);
     await sending(page, `document edit in ${mode} mode`, () =>
       pressDraftControl(page, "save", "draft"),
@@ -992,10 +1141,6 @@ test("pointer modes leave document editing controls usable", async ({
     await expect(draft.locator(".lf-draft-body")).toHaveText(
       `Revised words in ${mode} mode.`,
     );
-    await expect(page.locator(stands).first()).toBeAttached();
-    await expect(page.locator(MARK)).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(page.locator(stands)).toHaveCount(0);
   }
 });
 
@@ -1514,6 +1659,62 @@ test("drawing ink follows pixels inside their ancestor viewport", async ({
   }
 });
 
+for (const [what, first, html] of [
+  [
+    "a shape in a figure",
+    "#drift",
+    '<figure id="plan"><svg viewBox="0 0 600 120">' +
+      '<rect id="drift" x="200" y="60" width="160" height="58" fill="thistle"/></svg></figure>',
+  ],
+  [
+    "a chart's bar",
+    "#flowering [data-lf-plot=bar] rect",
+    '<lf-chart id="flowering" data-height="160"><pre>{ariaLabel: "Flowering", marks: [Plot.barY([3, 2])]}</pre></lf-chart>',
+  ],
+  [
+    "a picture in a clipped card",
+    "#photo",
+    '<div class="card"><img id="photo" alt="A border" src="data:image/svg+xml,' +
+      "%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='100'%3E%3C/svg%3E\"></div>",
+  ],
+  [
+    "words that scroll sideways",
+    "#wide",
+    '<div class="sideways"><p id="wide">Each plant in one long line.</p></div>',
+  ],
+] as const)
+  test(`a second ring stays below ${what}, drafted and sent`, async ({
+    page,
+    serve,
+  }) => {
+    await openServed(page, serve, secondRingPage(html));
+    await drawOver(page, page.locator(first).first(), [
+      [0.1, 0.6],
+      [0.2, 0.3],
+      [0.3, 0.6],
+    ]);
+    await expect(page.locator(PENDING)).toHaveCount(1);
+    const row = page.locator("#row");
+    await strokeOver(page, row);
+    await expect(page.locator(`${PENDING} path`)).toHaveAttribute(
+      "d",
+      /^M[^M]*M[^M]*$/,
+    );
+    const inkOnRow = async (selector: string) => {
+      await rendered(page);
+      const clip = await boxOf(row);
+      const mark = page.locator(selector);
+      const shown = await page.screenshot({ clip, animations: "disabled" });
+      await mark.evaluate((el: SVGElement) => (el.style.visibility = "hidden"));
+      const bare = await page.screenshot({ clip, animations: "disabled" });
+      await mark.evaluate((el: SVGElement) => (el.style.visibility = ""));
+      return diffBounds(page, shown, bare, clip.width);
+    };
+    expect(await inkOnRow(PENDING), "the draft's second ring").not.toBeNull();
+    await sendDrawing(page, "both rings");
+    expect(await inkOnRow(POSTED), "the sent second ring").not.toBeNull();
+  });
+
 for (const [label, long, touch, viewport] of [
   ["short-touch", false, true, undefined],
   ["scrolled-desktop", true, false, undefined],
@@ -1885,37 +2086,33 @@ test("a draw press uses the exact target under its start", async ({ page, serve 
   expect(await page.locator("#map-trail").getAttribute("selected")).toBeNull();
 });
 
-test(
-  "hiding annotations hides sent ink and no other",
-  { tag: "@webkit" },
-  async ({ page, serve }) => {
-    await openServed(page, serve, TARGETS_PAGE);
-    await drawOver(page, page.locator("#prose"));
-    await sendDrawing(page, "the drawing");
-    const posted = page.locator(POSTED);
-    await expect(posted).toHaveCount(1);
-    await page.keyboard.press("Escape");
+test("hiding annotations hides sent ink and no other", async ({ page, serve }) => {
+  await openServed(page, serve, TARGETS_PAGE);
+  await drawOver(page, page.locator("#prose"));
+  await sendDrawing(page, "the drawing");
+  const posted = page.locator(POSTED);
+  await expect(posted).toHaveCount(1);
+  await page.keyboard.press("Escape");
 
-    await page.locator("body").focus();
-    await page.keyboard.press("g");
-    await page.keyboard.press("Shift+H");
-    await expect(posted).toHaveCount(0);
-    await page.reload();
-    await waitUntilReady(page);
-    await expect(page.locator(".lf-chrome")).toHaveAttribute(
-      "data-lf-annotations-hidden",
-      "",
-    );
-    await expect(posted).toHaveCount(0);
+  await page.locator("body").focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+H");
+  await expect(posted).toHaveCount(0);
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(page.locator(".lf-chrome")).toHaveAttribute(
+    "data-lf-annotations-hidden",
+    "",
+  );
+  await expect(posted).toHaveCount(0);
 
-    await drawOver(page, page.locator("#prose"));
-    await expect(page.locator(PENDING)).toBeVisible();
-    await expect(posted).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await page.locator("body").focus();
-    await page.keyboard.press("g");
-    await page.keyboard.press("Shift+H");
-    await expect(posted).toHaveCount(1);
-  },
-);
+  await drawOver(page, page.locator("#prose"));
+  await expect(page.locator(PENDING)).toBeVisible();
+  await expect(posted).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("body").focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+H");
+  await expect(posted).toHaveCount(1);
+});

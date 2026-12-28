@@ -41,7 +41,7 @@ import {
   visualParts,
 } from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { handBack } from "/runtime/dom/focus-layers.js";
+import { handBack } from "/runtime/readings/let-go.js";
 
 // A page widget as travel names it.
 const widgetOf = (/** @type {Element} */ element) => ({
@@ -376,6 +376,10 @@ test("a visual whose lfParts reads nothing is read by the parts it marks", () =>
   assert.equal(inventory().length, 2);
   assert.deepEqual(visualPartProblems(source), [
     { kind: "unadmitted-parts", parts: ["frme:three"] },
+  ]);
+  mistyped.dataset.lfPart = "frame:two";
+  assert.deepEqual(visualPartProblems(source), [
+    "A visual source names part frame:two twice",
   ]);
   mistyped.remove();
   // The marks are read as they stand.

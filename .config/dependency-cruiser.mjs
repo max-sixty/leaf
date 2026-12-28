@@ -74,7 +74,6 @@ const exactClosures = {
   "records/thread/state.js": applicationState,
   "records/thread/workflow.js": ["base/sample-port.js", "base/voice.js"],
   "state/pending/model.js": ["state/thread/identity.js", "state/kernel-facts.js"],
-  "records/pending/state.js": applicationState,
 };
 
 const applicationOwners = [
@@ -82,7 +81,6 @@ const applicationOwners = [
   "host/delivery.js",
   "panel/page-keys/go-to-sequence.js",
   "panel/page-keys/controller.js",
-  "records/pending/state.js",
   "records/undo.js",
   "host/state-application.js",
   "host/state-feed.js",
@@ -136,7 +134,7 @@ export default {
       comment:
         "Only the boot entry may import the runtime application composition root; " +
         "runtime owners and the public widget boundary reach it through Effect services " +
-        "(host/app-services.js, records/thread/actions.js's ThreadActions).",
+        "(records/app-services.js, records/thread/actions.js's ThreadActions).",
       severity: "error",
       from: { path: owners },
       to: { path: isModule("application.js") },

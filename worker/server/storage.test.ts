@@ -687,6 +687,7 @@ describe("worker/server/storage", () => {
                 directory: "page",
                 kind: "example",
                 revisions: [rev1Loaded.name],
+                layer: (yield* initialState(pageA, "0".repeat(64))).layer.identity,
               },
             });
             const pubsA = (yield* restorePublications(siteA, { storeUrl: store.url }))!;
@@ -740,19 +741,16 @@ describe("worker/server/storage", () => {
               ),
               { stamp: "v1" },
             );
-            const republishedName = (yield* loadRevision(
-              pageB,
-              1,
-              yield* readEvents(pageB),
-            )).name;
-            expect(republishedName).not.toBe(rev1Loaded.name);
+            const republished = yield* loadRevision(pageB, 1, yield* readEvents(pageB));
+            expect(republished.name).not.toBe(rev1Loaded.name);
             yield* writeTestManifest(
               siteB,
               {
                 "/example": {
                   directory: "page",
                   kind: "example",
-                  revisions: [republishedName],
+                  revisions: [republished.name],
+                  layer: (yield* initialState(pageB, laterRelease)).layer.identity,
                 },
               },
               laterRelease,

@@ -1,6 +1,6 @@
 /* lf-table: one question asked of every row of a table the author wrote.
  *
- * The user agrees with most of what the agent proposes, changes the few rows that are
+ * The user agrees with most of what the agent recommends, changes the few rows that are
  * wrong, says why on some, and sends what they have. So agreeing is a press of its own, and
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
@@ -14,19 +14,19 @@
  * Enter and that line's links pass the hidden rows by.
  *
  * Each answer is a column after the author's own, so a row's evidence is read before its
- * proposal and the page's `td:nth-child()` rules keep their cells. Where the columns don't
+ * recommendation and the page's `td:nth-child()` rules keep their cells. Where the columns don't
  * fit, the stylesheet stacks each row and each mark says its answer beside it.
  *
  * Keys. The rows share one Tab stop, and the row the user is on is the place Leaf's own
  * keys act on, so `c` comments on it. Enter agrees with a row and goes to the next, as
  * Enter does in a spreadsheet, and after the last it lands on Done. It stays on a row the
- * agent proposes nothing for until the user answers it, so nobody holding to Enter passes
+ * agent recommends nothing for until the user answers it, so nobody holding to Enter passes
  * the rows that need them most. A mark takes no focus, so a press on one leaves the user
  * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
  * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
- * or reorders rows, or changes a proposal, leaves the user's rulings alone. `done` carries
+ * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {
   Command,
@@ -64,7 +64,7 @@ import { labelWords } from "/runtime/lib/words.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
-type Row = Readonly<{ id: string; name: string; proposal: string; ruling: string }>;
+type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
 
 const TableProps = Schema.Struct(widgetProps);
 type TableProps = typeof TableProps.Type;
@@ -106,16 +106,21 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     if (!cells[0]) continue;
     // A row whose one cell heads a group asks nothing.
     if (cells.length === 1 && cells[0].attrs.scope === "rowgroup") continue;
-    const { id, "data-answer": proposed } = node.attrs;
+    const { id, "data-recommended": advised } = node.attrs;
     const name = words(cells.find(({ attrs }) => attrs.scope === "row") ?? cells[0]);
     if (!id) {
       problems.push(`The row “${name}” has no id, so it takes no answer`);
       continue;
     }
-    const proposal = offered(proposed);
-    if (proposed && !proposal)
-      problems.push(`#${id}'s data-answer, “${proposed}”, is none of \`answers\``);
-    rows.set(node, { id, name, proposal, ruling: offered(units[id]?.detail?.answer) });
+    const recommended = offered(advised);
+    if (advised && !recommended)
+      problems.push(`#${id}'s data-recommended, “${advised}”, is none of \`answers\``);
+    rows.set(node, {
+      id,
+      name,
+      recommended,
+      ruling: offered(units[id]?.detail?.answer),
+    });
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
@@ -128,7 +133,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     answered: list.filter(({ ruling }) => ruling),
     left: list.filter(({ ruling }) => !ruling),
     changed: list.filter(
-      ({ proposal, ruling }) => proposal && ruling && ruling !== proposal,
+      ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
     ),
     /** The user's answers counted in the author's words: "26 Delete, 6 Keep". */
     tally: answers
@@ -310,9 +315,9 @@ const Table = Html.component({
     Agreed: ($) => {
       const { at } = $.model;
       const row = read($.props).list.find(({ id }) => id === at);
-      if (!row?.ruling && !row?.proposal) return $.model;
+      if (!row?.ruling && !row?.recommended) return $.model;
       return $.run(
-        ...(row.ruling ? [] : rule($.props, row, row.proposal)),
+        ...(row.ruling ? [] : rule($.props, row, row.recommended)),
         Walk.make({ binding: "Enter" }).pipe(Command.asNoop),
       );
     },
@@ -331,7 +336,7 @@ const Table = Html.component({
                 ),
                 changed: changed.map(({ id }) => id),
                 left: Object.fromEntries(
-                  left.map(({ id, proposal }) => [id, proposal || null]),
+                  left.map(({ id, recommended }) => [id, recommended || null]),
                 ),
               },
               says: `Done: ${tally}`,
@@ -366,7 +371,7 @@ const Table = Html.component({
 
     // One answer on one row: a mark whose press covers its whole cell.
     const mark = (row: Row, answer: string) => {
-      const proposed = row.proposal === answer;
+      const recommended = row.recommended === answer;
       return h.td
         .key(`lf-table:${answer}`)
         .class("lf-table-answer")
@@ -377,13 +382,17 @@ const Table = Html.component({
             .attrs(offerAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
             .attr("aria-checked", row.ruling === answer ? "true" : "false")
-            .attr("aria-label", `${answer}: ${row.name}${proposed ? ", proposed" : ""}`)
+            .attr(
+              "aria-label",
+              `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
+            )
             .attr("aria-disabled", takes ? undefined : "true")
-            .attr("data-lf-proposed", proposed ? "" : undefined)
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
               row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
-              h.span.class("lf-table-word").children(answer),
+              h.span
+                .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
+                .children(answer),
             ),
         );
     };
@@ -395,13 +404,13 @@ const Table = Html.component({
         .attr("scope", "col")
         .attr("data-lf-gen", "1")
         .children(
-          // Whose mark a dashed ring is, and the key that agrees with it, said once where
-          // the header stays in view.
-          index === 0 && list.some(({ proposal }) => proposal)
+          // What the ring of a recommended answer means, and the key that agrees with it,
+          // said once where the header stays in view.
+          index === 0 && list.some(({ recommended }) => recommended)
             ? h.span
-                .class("lf-table-key")
+                .class("lf-table-key lf-recommended")
                 .attr("aria-hidden", "true")
-                .children("proposed", keys.badge(h.kbd, "table.agree"))
+                .children(keys.badge(h.kbd, "table.agree"))
             : null,
           answer,
           keys.badge(h.kbd, `table.answer-${index + 1}`),
@@ -420,18 +429,14 @@ const Table = Html.component({
       return drawSource(h, node, {
         attrs: row
           ? {
-              "data-lf-row": !row.ruling
-                ? "left"
-                : changed.includes(row)
-                  ? "changed"
-                  : "answered",
+              "data-lf-row": row.ruling ? "answered" : "left",
               ...(!exhibit && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
                   ? `answered ${row.ruling}`
-                  : row.proposal && `proposed ${row.proposal}`,
+                  : row.recommended && `recommended ${row.recommended}`,
               }),
             }
           : {},
@@ -496,23 +501,20 @@ const Table = Html.component({
                     .children("Done"),
               ),
               // What Done sends and leaves, or once pressed what it sent.
-              h.div
-                .class("lf-table-sum")
-                .attr("role", "status")
-                .children(
-                  answered.length > 0 &&
-                    h.span
-                      .key("answered")
-                      .children(
-                        `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
-                      ),
-                  counted(changed, "changed"),
-                  counted(left.filter(shows), "left"),
-                  counted(
-                    left.filter((row) => !shows(row)),
-                    "hidden",
-                  ),
+              h.div.class("lf-table-sum").children(
+                answered.length > 0 &&
+                  h.span
+                    .key("answered")
+                    .children(
+                      `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
+                    ),
+                counted(changed, "changed"),
+                counted(left.filter(shows), "left"),
+                counted(
+                  left.filter((row) => !shows(row)),
+                  "hidden",
                 ),
+              ),
             ),
           ),
         ),

@@ -34,6 +34,7 @@ import {
   printedDelivery,
   promptHook,
   receiveThrough,
+  runHook,
   runLeaf,
   runningServerUrl,
   spawnBunProbe,
@@ -75,7 +76,7 @@ describe("agents/wait-hooks-journeys", () => {
             }).pipe(Effect.provide(ctx));
 
             const runIfClaimed = (session_id: string) =>
-              runLeaf(["hook", "--harness", "claude-code", "--if-claimed"], {
+              runHook(["hook", "--harness", "claude-code", "--if-claimed"], {
                 env,
                 stdin: JSON.stringify({ hook_event_name: event, session_id }),
               });
@@ -140,7 +141,7 @@ describe("agents/wait-hooks-journeys", () => {
           }).pipe(Effect.provide(endCtx));
 
           const endOk = Effect.fnUntraced(function* (session_id: string, env = endEnv) {
-            const r = yield* runLeaf(["session-end"], {
+            const r = yield* runHook(["session-end"], {
               env,
               stdin: JSON.stringify({ hook_event_name: "SessionEnd", session_id }),
             });
@@ -632,7 +633,7 @@ describe("agents/wait-hooks-journeys", () => {
           assert.strictEqual(bareDone.exitCode, 2, bareDone.stdout + bareDone.stderr);
           assert.include(
             bareDone.stdout,
-            "session harness-owner holds it, and this Leaf acts for no",
+            "session harness-owner holds it, and this command runs outside",
           );
           assert.strictEqual(hDone.exitCode, 0, hDone.stderr);
           assert.deepStrictEqual(
@@ -685,7 +686,7 @@ describe("agents/wait-hooks-journeys", () => {
           }) => {
             assert.strictEqual(done.exitCode, 2, done.stdout + done.stderr);
             assert.deepStrictEqual(Object.keys(JSON.parse(done.stdout)), ["findings"]);
-            assert.include(done.stdout, "no longer owns it");
+            assert.include(done.stdout, "doesn't hold it");
           };
 
           // 1. Wait revival cannot revive server after claim transfer.

@@ -20,6 +20,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
@@ -63,7 +64,6 @@ import {
   progressCompletions,
   settle,
   spokenMessages,
-  turnMessage,
   unlinedTurns,
   withdrawnIds,
 } from "../records/threads";
@@ -159,7 +159,7 @@ export const INLINE_OPENING =
 
 export const CUT_SHORT =
   "If your harness cut this output short, `leaf page state <page>` lists the answers " +
-  "you owe, and `leaf page state <page> <message>` prints one thread whole.";
+  "you owe, and `leaf page state <page> <message>` prints one thread, 50 messages at a time.";
 
 export class DeliveryRefusedError extends Schema.TaggedError<
   DeliveryRefusedError,
@@ -1127,11 +1127,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
-      const withFsPath = withFsPathLock;
 
       const batchData: DeliveryService["batchData"] = Effect.fn("Delivery.batchData")(
         function* (pageDir, log, batch, options) {
-          const canonical = yield* withFsPath(canonicalPath(pageDir));
+          const canonical = yield* withFsPathLock(canonicalPath(pageDir));
           const reading =
             options?.reading ?? (yield* presence.readWork(canonical, log.events));
           const work = reading.work;
@@ -1297,7 +1296,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             )
             .map((e) => ({ id: e.id, seq: e.seq })),
         }));
-        yield* withFsPath(
+        yield* withFsPathLock(
           DELIVERY.write(home.deliveryPath(id), { id, batches: named }),
         );
         return { id, batches: list };
@@ -1311,7 +1310,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             reason: `invalid delivery id ${JSON.stringify(deliveryId)}`,
           });
         }
-        const record = yield* withFsPath(DELIVERY.read(home.deliveryPath(deliveryId)));
+        const record = yield* withFsPathLock(
+          DELIVERY.read(home.deliveryPath(deliveryId)),
+        );
         if (record === undefined) {
           return yield* new RefusedError({
             reason:
@@ -1330,16 +1331,16 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       )(function* (text) {
         const id = pointedDeliveryId(text);
         if (id === undefined) return null;
-        const found = yield* withFsPath(DELIVERY.read(home.deliveryPath(id)));
+        const found = yield* withFsPathLock(DELIVERY.read(home.deliveryPath(id)));
         return found ?? null;
       });
 
       const retireGoneDeliveries: DeliveryService["retireGoneDeliveries"] = Effect.gen(
         function* () {
-          const files = yield* withFsPath(DELIVERY.glob(home.deliveriesDir));
+          const files = yield* withFsPathLock(DELIVERY.glob(home.deliveriesDir));
           let retired = 0;
           for (const file of files) {
-            const record = yield* withFsPath(DELIVERY.read(file)).pipe(
+            const record = yield* withFsPathLock(DELIVERY.read(file)).pipe(
               Effect.orElseSucceed(() => undefined),
             );
             if (record === undefined) continue;
@@ -1355,7 +1356,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               }
             }
             if (!anyStands) {
-              yield* withFsPath(DELIVERY.remove(file));
+              yield* withFsPathLock(DELIVERY.remove(file));
               retired += 1;
             }
           }
@@ -1474,7 +1475,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         }
 
         if (fresh.length === 0) return null;
-        const { record } = yield* withFsPath(
+        const { record } = yield* withFsPathLock(
           txn.appendAdmitted({
             kind: "pickup",
             author: "page",
@@ -1492,7 +1493,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const recordAck: DeliveryService["recordAck"] = Effect.fn("Delivery.recordAck")(
         function* (txn, through) {
           if (through <= txn.cursor) return;
-          yield* withFsPath(
+          yield* withFsPathLock(
             txn.appendAdmitted({
               kind: "ack",
               author: "page",
@@ -1544,7 +1545,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const awaitingAck: DeliveryService["awaitingAck"] = Effect.fn(
         "Delivery.awaitingAck",
       )(function* (pageDir, events, cursor) {
-        const canonical = yield* withFsPath(canonicalPath(pageDir));
+        const canonical = yield* withFsPathLock(canonicalPath(pageDir));
         const holder = yield* claims.holder(canonical);
         if (holder === null) return new Set<string>();
 
@@ -1630,7 +1631,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         }
 
         if (pending.length === 0 && owed.length === 0 && !options?.along) return [];
-        const refusal = yield* withFsPath(writeRefusal(log.pageDir)).pipe(
+        const refusal = yield* withFsPathLock(writeRefusal(log.pageDir)).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );
         if (refusal !== null) return [];
@@ -1656,7 +1657,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const held = yield* claims.list(harness.session);
         for (const resolved of held) {
-          const canonical = yield* withFsPath(canonicalPath(resolved.claim.page));
+          const canonical = yield* withFsPathLock(canonicalPath(resolved.claim.page));
           const entered = new Set<string>();
           for (const b of shown) {
             if (b["page"] !== canonical) continue;
@@ -1718,18 +1719,20 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           if (!allowed) {
             return yield* new DeliveryRefusedError({
               reason:
-                `delivery no longer owns its page: ${txn.pageDir}; another session ` +
-                `or Leaf version holds it, and \`leaf page claim ${txn.pageDir}\` in ` +
-                "an agent session takes it over",
+                `only a session that holds ${txn.pageDir} can take this delivery; ` +
+                `\`leaf page claim ${txn.pageDir}\` in an agent session takes the page`,
             });
           }
-          const refusal = yield* withFsPath(writeRefusal(txn.pageDir)).pipe(
+          const refusal = yield* withFsPathLock(writeRefusal(txn.pageDir)).pipe(
             Effect.catchTag("RefusedError", () => Effect.succeed(null)),
           );
           if (refusal !== null) {
             return yield* new DeliveryRefusedError({ reason: refusal.text });
           }
 
+          const replaced =
+            `the log of ${txn.pageDir} has been replaced since this delivery; ` +
+            `\`leaf page state ${txn.pageDir}\` lists the answers you owe there`;
           const expected = new Map<number, string>();
           for (const ev of batch.events) expected.set(ev.seq, ev.id);
           const delivered = new Map<number, EventRecord>();
@@ -1737,7 +1740,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           if (expected.size === 0) {
             return yield* new DeliveryRefusedError({
-              reason: `delivery no longer matches its page log: ${txn.pageDir}`,
+              reason: replaced,
             });
           }
           const matched: Array<EventRecord> = [];
@@ -1746,7 +1749,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const actual = delivered.get(seq);
             if (actual === undefined || actual.id !== id) {
               return yield* new DeliveryRefusedError({
-                reason: `delivery no longer matches its page log: ${txn.pageDir}`,
+                reason: replaced,
               });
             }
             matched.push(actual);

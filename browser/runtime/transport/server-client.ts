@@ -21,7 +21,7 @@
    stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
-   and runs once neither holds (`onceIdle`), if the server still has a document to give
+   and runs once neither holds (`reloadDue`), if the server still has a document to give
    (`documentServed`): where it has gone, the page stays as it is, offline, and owes the
    reload again when another delivery next answers. A server updated under the page, or a package
    installed under its server, still takes the page's gestures, draft writes and pasted
@@ -66,33 +66,30 @@
    disposable log, not the page that embeds it. */
 
 import {
+  AsyncResult,
   Atom,
   AtomRegistry,
   type Cause,
   Context,
   Effect,
-  FiberHandle,
-  FiberSet,
-  HttpClient,
   Latch,
   Layer,
   Queue,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { Faults, unhandledRunner } from "../base/effect-runtime.js";
+import { Faults } from "../base/effect-runtime.js";
 import { midUse } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
-import { Traffic, type TrafficService } from "./traffic.js";
-import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
-import { Notifications, type NotificationsService } from "./notifications.js";
-import { Errors, type ErrorsService } from "./errors.js";
-import { DocumentConfig, runtime, type DocumentConfigShape } from "../state/context.js";
+import { Traffic } from "./traffic.js";
+import { InteractionLog } from "./interaction-log.js";
+import { Notifications } from "./notifications.js";
+import { Errors } from "./errors.js";
+import { DocumentConfig, runtime } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
-import { createStateAtom, type StateAtom } from "../base/state-atom.js";
 import { inSample } from "../base/sample-port.js";
-import { executeHttp } from "./http.js";
+import { executeHttp, type HttpError, received } from "./http.js";
 import type {
   BrowserCommand,
   ServedChange,
@@ -276,11 +273,52 @@ export class RequestError extends Schema.TaggedError<
   said: Schema.optional(Schema.UndefinedOr(Schema.String)),
 }) {}
 
+// What a response's `text` says as JSON, or how the server refused.
+const parsedJson = <T>(
+  response: Response,
+  text: string,
+  what: string,
+): Effect.Effect<T, RequestError> =>
+  Effect.gen(function* () {
+    const { status, ok, headers } = response;
+    const unsaid = `${what}: HTTP ${status}`;
+    const json = headers.get("Content-Type")?.split(";").at(0)?.trim();
+    const answer =
+      ok || json === "application/json"
+        ? yield* Effect.try({
+            try: () => JSON.parse(text),
+            catch: (cause) =>
+              new RequestError({ message: unsaid, status, body: text, cause }),
+          })
+        : null;
+    if (ok) return answer;
+    // `said` is the server's own words for the refusal, where it gave any.
+    const refusal: ServedRefusal | ServedStaleFile | null = answer;
+    const said = typeof refusal?.error === "string" ? refusal.error : undefined;
+    const current =
+      refusal &&
+      "current" in refusal &&
+      typeof refusal.current === "object" &&
+      refusal.current !== null
+        ? refusal.current
+        : undefined;
+    return yield* new RequestError({
+      message: said ?? unsaid,
+      status,
+      body: text,
+      cause: undefined,
+      current,
+      said,
+    });
+  });
+
 const encoder = new window.TextEncoder();
 // Below the 64 KiB limit, so a message too long for it goes out as an ordinary
 // request; a gesture's body is far smaller.
 const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
+const NO_SERVER = "no agent or server is available in an interactive export";
+const NO_ANSWER = "the page's server did not answer";
 
 // How long a request may go unanswered before it ends on time alone, where no failed news
 // stream ends it first. It is no shorter than the hosted deploy gate's 120-second
@@ -313,15 +351,15 @@ export type ServerClientService = Readonly<{
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
   documentHeaders: (headers?: HeadersInit) => Headers;
-  requestJson: <T>(url: string, init: RequestInit, what: string) => Promise<T>;
-  requestJsonEffect: <T>(
+  requestJson: <T>(
     url: string,
     init: RequestInit,
     what: string,
-  ) => Effect.Effect<T, unknown>;
+  ) => Effect.Effect<T, HttpError | RequestError | LayerRefused>;
   sameLayer: (identity: string) => boolean;
   admitResponse: (response: Response) => boolean;
   admitReading: (response: Response) => boolean;
+  sessionActiveAtom: Atom.Atom<boolean>;
   sessionIsActive: () => boolean;
   onSessionActive: (listener: () => void) => () => void;
   writeLaunchesAgent: () => boolean;
@@ -329,495 +367,32 @@ export type ServerClientService = Readonly<{
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
   abandonRequests: Effect.Effect<unknown>;
-  postEvent: (event: BrowserCommand) => Promise<EventAnswer>;
-  postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
-  uploadMedia: (file: Blob) => Promise<string>;
+  postEvent: (
+    event: BrowserCommand,
+  ) => Effect.Effect<
+    EventAnswer,
+    EventPostError | HttpError | RequestLost | Cause.TimeoutError
+  >;
+  uploadMedia: (
+    file: Blob,
+  ) => Effect.Effect<string, EventPostError | HttpError | RequestError>;
   reportPageError: (reason: unknown, context?: string) => void;
   reportCarried: (reason: unknown, context?: string) => void;
 }>;
 
-// The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to be done (`midUse`), and while it is too soon after the last reload, until
-// Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
-// and either way for what they did to be answered (`onceIdle`). The floating panel says
-// that it waits (`reloadOwedAtom`).
-const owedReload = createStateAtom<"waiting" | "taken" | null>(null);
-const tooSoon = createStateAtom(false);
-export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make(
-  (get) => get(owedReload.atom) !== null,
+// The reload onto another delivery, or null where the page owes none: `resting` while it
+// may be too soon after the last reload (`sinceReload`) and `waiting` after, both for the
+// user to be done (`midUse`), until Open latest makes it `taken` (`takeReload`, which
+// says whether there was one to take); each for what they did to be answered
+// (`reloadDue`); and `reloading` once the page asks the browser for it. The floating
+// panel says that it waits (`reloadOwedAtom`).
+const reloadAtom = Atom.make<"resting" | "waiting" | "taken" | "reloading" | null>(
+  null,
 );
-
-function createServerClient({
-  config,
-  httpClient,
-  traffic,
-  interactionLog,
-  notifications,
-  errors,
-  runProbe,
-  runPromise,
-  onceIdle,
-  subscribeActive,
-  sessionActive,
-  onBroadcastActive,
-}: {
-  config: DocumentConfigShape;
-  httpClient: HttpClient.HttpClient;
-  traffic: TrafficService;
-  interactionLog: InteractionLogService;
-  notifications: NotificationsService;
-  errors: ErrorsService;
-  runProbe: (effect: Effect.Effect<void, never, never>) => void;
-  runPromise: <A, E>(eff: Effect.Effect<A, E, never>) => Promise<A>;
-  onceIdle: <A>(ask: Effect.Effect<A>, act: (answer: A) => void) => void;
-  subscribeActive: (atom: Atom.Atom<boolean>, listener: () => void) => () => void;
-  sessionActive: StateAtom<boolean>;
-  onBroadcastActive?: () => void;
-}) {
-  const notify = notifications.notice;
-  const logInteraction = interactionLog.record;
-  const holdWaiting = errors.holdingError();
-  const {
-    layer: layerIdentity,
-    release,
-    probe,
-    runtime: runtimeIdentity,
-  } = config.delivery;
-  const urlFor = (path: string) =>
-    config.pageRoot !== null ? new URL(path, config.pageRoot).href : path;
-
-  const sameRelease = (response: Response) => {
-    const served = response.headers.get("Leaf-Release");
-    return !release || !served || served === release;
-  };
-
-  // Whether an answer comes from a server running this document's runtime. A website
-  // release names its runtime, so neither side names one there.
-  const sameRuntime = (response: Response) => {
-    const served = response.headers.get("Leaf-Runtime");
-    return !runtimeIdentity || !served || served === runtimeIdentity;
-  };
-
-  // True when the source has a different document, false when it does not, and undefined
-  // when the probe could not be read or names no layer, which settles nothing and leaves
-  // the question open for the next foreign answer.
-  const sourceMovedOn: Effect.Effect<boolean | undefined> = Effect.gen(function* () {
-    if (!probe) return true;
-    return yield* executeHttp(probe, { cache: "no-store" }, (response) =>
-      Effect.sync(() => {
-        if (!response.ok) return undefined;
-        if (!sameRuntime(response)) return true;
-        const identity = response.headers.get("Leaf-Layer");
-        return identity ? identity !== layerIdentity : undefined;
-      }),
-    ).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => undefined),
-    );
-  });
-
-  let unloadAsked = false;
-  let leafReloading = false;
-  let layerReloading = false;
-  let agentStopped = false;
-  // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
-  // on it anew.
-  const answersFail = Latch.makeUnsafe(false);
-  const whileAnsweringFn = <A, E, R>(request: Effect.Effect<A, E, R>) =>
-    request.pipe(
-      Effect.raceFirst(
-        answersFail.await.pipe(Effect.andThen(Effect.fail(new RequestLost()))),
-      ),
-      Effect.timeout(ANSWER_TIMEOUT_MS),
-    );
-  const reportedReasons = new WeakSet();
-  const reportedPrimitives = new Set();
-  const reportedErrors = new Set();
-
-  function reloadDocumentFn() {
-    unloadAsked = true;
-    leafReloading = true;
-    location.reload();
-  }
-
-  // Say what is about to happen before it happens. The user is looking at a page whose
-  // Leaf or packages have moved out from under it, and a tab that reloads itself with
-  // nothing said is a page that appears to have lost their place for no reason.
-  function reloadNow(wait = 0) {
-    if (layerReloading) return;
-    layerReloading = true;
-    owedReload.set("waiting");
-    tooSoon.set(wait > 0);
-    if (wait > 0) setTimeout(() => tooSoon.set(false), wait);
-    onceIdle(documentServed, (served) => {
-      owedReload.set(null);
-      // The next answer from another delivery owes the reload again.
-      layerReloading = served;
-      if (!served) return;
-      notify("Leaf updated — reloading");
-      reloadDocumentFn();
-    });
-  }
-
-  // How long before a document that came by a reload may reload onto another release.
-  // For up to a minute as leaf.page moves on, its old and new versions both answer, so
-  // each reload can meet the other one at once: a page reloaded 15 times in 7 seconds.
-  function sinceReload() {
-    const [arrival] = performance.getEntriesByType(
-      "navigation",
-    ) as PerformanceNavigationTiming[];
-    return arrival?.type === "reload" ? 10_000 - performance.now() : 0;
-  }
-
-  function reloadDelivery() {
-    if (layerReloading) return;
-    runProbe(
-      Effect.gen(function* () {
-        const moved = yield* sourceMovedOn;
-        if (moved === undefined) return;
-        if (!moved) {
-          // The answers stay refused, which is the offline reading this page already knows
-          // how to hold: authored content stays readable and the feed keeps asking, so
-          // the page rejoins the log by itself once the server is back on this delivery.
-          holdWaiting("Leaf is updating");
-          return;
-        }
-        reloadNow();
-      }),
-    );
-  }
-
-  function documentHeadersFn(headers?: HeadersInit) {
-    const result = new Headers({
-      ...(runtime.currentRevision && {
-        "Leaf-View-Revision": String(runtime.currentRevision),
-      }),
-      ...(release && { "Leaf-Release": release }),
-    });
-    new Headers(headers).forEach((value, name) => result.set(name, value));
-    return result;
-  }
-
-  function activateSession(broadcast: boolean) {
-    const activated = !sessionActive.peek();
-    sessionActive.set(true);
-    if (broadcast && activated) onBroadcastActive?.();
-  }
-
-  function observeSession(response: Response) {
-    const reference = response.headers.get("Leaf-Session-Reference");
-    if (reference !== null && /^\d{12}$/.test(reference))
-      runtime.sessionReference = reference;
-    const mode = response.headers.get("Leaf-Session");
-    if (mode === "active") activateSession(true);
-    if (mode !== null)
-      agentStopped =
-        mode === "passive" || response.headers.get("Leaf-State-Source") === "durable";
-  }
-
-  function observeKey(response: Response) {
-    runtime.keyRefused = response.status === KEY_REFUSED;
-  }
-
-  function sameLayerFn(identity: string) {
-    if (identity === layerIdentity) return true;
-    reloadDelivery();
-    return false;
-  }
-
-  // Whether an answer comes from this document's delivery. One from another starts the
-  // reload onto it.
-  function sameDelivery(response: Response, ofThisLayer: boolean) {
-    // The release goes first: a new release's answer may also name a new layer, and the
-    // probe that would settle a layer is this release's own asset, gone once the edge
-    // has moved on.
-    if (!sameRelease(response)) {
-      reloadNow(sinceReload());
-      return false;
-    }
-    const identity = response.headers.get("Leaf-Layer");
-    if (ofThisLayer && identity && !sameLayerFn(identity)) return false;
-    if (!sameRuntime(response)) {
-      reloadDelivery();
-      return false;
-    }
-    return true;
-  }
-
-  function admitted(response: Response, ofThisLayer: boolean) {
-    observeSession(response);
-    observeKey(response);
-    // Failure responses still name session activation and its public reference. Their
-    // status and error body belong to the caller, not to successful-payload admission.
-    if (!response.ok) return true;
-    if (layerReloading || !sameDelivery(response, ofThisLayer)) return false;
-    holdWaiting(null);
-    return true;
-  }
-
-  const admitResponseFn = (response: Response) => admitted(response, true);
-  const admitReadingFn = (response: Response) => admitted(response, false);
-
-  const jsonOf = async <T>(response: Response, what: string): Promise<T> => {
-    const text = await response.text();
-    const failed = (
-      message: string,
-      cause: unknown,
-      details: {
-        current?: ServedFileSnapshot | undefined;
-        said?: string | undefined;
-      } = {},
-    ) =>
-      new RequestError({
-        message,
-        status: response.status,
-        body: text,
-        cause,
-        ...details,
-      });
-    let answer = null;
-    if (
-      response.ok ||
-      response.headers.get("Content-Type")?.split(";").at(0)?.trim() ===
-        "application/json"
-    )
-      try {
-        answer = JSON.parse(text);
-      } catch (error) {
-        throw failed(`${what}: HTTP ${response.status}`, error);
-      }
-    // `said` is the server's own words for the refusal, where it gave any.
-    if (!response.ok) {
-      const refusal: ServedRefusal | ServedStaleFile | null = answer;
-      const said = typeof refusal?.error === "string" ? refusal.error : undefined;
-      const current =
-        refusal &&
-        "current" in refusal &&
-        typeof refusal.current === "object" &&
-        refusal.current !== null
-          ? refusal.current
-          : undefined;
-      throw failed(said ?? `${what}: HTTP ${response.status}`, undefined, {
-        current,
-        said,
-      });
-    }
-    return answer;
-  };
-
-  const request = <T>(
-    url: string,
-    init: RequestInit,
-    read: (response: Response) => Promise<T>,
-  ): Effect.Effect<T, unknown> =>
-    executeHttp(
-      url,
-      { ...init, headers: documentHeadersFn(init.headers) },
-      (response) =>
-        Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
-    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
-
-  // Whether the server has a document to give in place of this one. A reload without one
-  // leaves the user the browser's own error page.
-  const documentServed = Effect.suspend(() =>
-    request(location.href, { cache: "no-store" }, async ({ ok }) => ok),
-  ).pipe(
-    whileAnsweringFn,
-    Effect.orElseSucceed(() => false),
-  );
-
-  const requestJsonEffectFn = <T>(
-    url: string,
-    init: RequestInit,
-    what: string,
-  ): Effect.Effect<T, unknown> =>
-    request(url, init, async (response) => {
-      if (!admitResponseFn(response))
-        throw new LayerRefused({
-          message: `Leaf's layer changed while requesting ${what}`,
-        });
-      return jsonOf<T>(response, what);
-    });
-
-  const requestJsonFn = <T>(url: string, init: RequestInit, what: string): Promise<T> =>
-    runPromise(requestJsonEffectFn<T>(url, init, what));
-
-  // The state an answer carries, completed from what its request named, or null where it
-  // carries none this document can read: another Leaf's, or a malformed one, which is
-  // reported. What became of the event is in the answer beside it either way.
-  const stateIn = (response: Response, answer: EventAnswerBody | null, held: Held) => {
-    const readable = admitResponseFn(response) && sameDelivery(response, true);
-    if (!readable || !answer?.state) return null;
-    try {
-      return completeState(answer.state, held);
-    } catch (error) {
-      reportCarriedFn(error, "state in event response");
-      return null;
-    }
-  };
-
-  const postEventEffectFn = (
-    event: BrowserCommand,
-  ): Effect.Effect<EventAnswer, unknown> =>
-    Effect.gen(function* () {
-      if (config.offlineInteractive)
-        return yield* new EventPostError({
-          message: "no agent or server is available in an interactive export",
-        });
-      const held = heldReading();
-      return yield* Effect.acquireUseRelease(
-        Effect.sync(() => {
-          traffic.count("sends");
-          logInteraction("event_post", {
-            kind: event.kind,
-            attempt: event.attempt ?? null,
-          });
-        }),
-        () => {
-          const body = JSON.stringify(event);
-          return executeHttp(
-            urlFor("api/event"),
-            {
-              method: "POST",
-              headers: documentHeadersFn({
-                "Content-Type": "application/json",
-                ...heldHeaders(held),
-              }),
-              body,
-              // A gesture sent as the tab closes, such as the edit a playground records on
-              // leaving, still reaches the log: a keepalive request outlives its document,
-              // which Firefox otherwise drops before it leaves. A page may have 64 KiB of
-              // keepalive bodies in flight and the browser refuses a request past that, so
-              // a longer message goes out tied to its document.
-              keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
-            },
-            (response) =>
-              Effect.gen(function* () {
-                logInteraction("event_response", {
-                  kind: event.kind,
-                  attempt: event.attempt ?? null,
-                  status: response.status,
-                });
-                const answer: EventAnswerBody | null = yield* Effect.promise(() =>
-                  response.json().catch(() => null),
-                );
-                const state = stateIn(response, answer, held);
-                // A refused key is no answer to the event: the server read none of it, so the
-                // send failed the way a lost connection fails and is retried as one. The page
-                // status names the link that ends it.
-                if (response.status === KEY_REFUSED)
-                  return yield* new EventPostError({
-                    message: "the server refused this page's key",
-                  });
-                return { answer, state };
-              }),
-          ).pipe(
-            whileAnsweringFn,
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.tapError((error) =>
-              error instanceof EventPostError
-                ? Effect.void
-                : Effect.sync(() => {
-                    logInteraction("event_response", {
-                      kind: event.kind,
-                      attempt: event.attempt ?? null,
-                      error: String(error),
-                    });
-                  }),
-            ),
-          );
-        },
-        () => Effect.sync(() => traffic.count("acked")),
-      );
-    });
-
-  const postEventFn = (event: BrowserCommand): Promise<EventAnswer> =>
-    runPromise(postEventEffectFn(event));
-
-  const uploadMediaFn = async (file: Blob) => {
-    if (config.offlineInteractive)
-      throw new Error("no agent or server is available in an interactive export");
-    traffic.count("sends");
-    const init = { method: "POST", headers: { "Content-Type": file.type }, body: file };
-    try {
-      const answer = await runPromise(
-        request(urlFor("api/media"), init, (response) => {
-          admitResponseFn(response);
-          return jsonOf<ServedMediaResponse>(response, "image upload");
-        }),
-      );
-      return answer.path;
-    } finally {
-      traffic.count("acked");
-    }
-  };
-
-  function reportPageErrorFn(reason: unknown, context: string = "") {
-    if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
-    else reportedPrimitives.add(String(reason));
-    const text = exceptionText(reason, context);
-    const site = exceptionSite(reason, context);
-    window.lfDocumentLifetime.whenActive(`report ${site}`, () => {
-      console.error(`leaf: ${text}`);
-      if (config.offlineInteractive) return;
-      if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
-      reportedErrors.add(site);
-      // Outside the document's scope, which a startup fault closes as it is reported.
-      Effect.runPromise(
-        postEventEffectFn({
-          kind: "error",
-          text,
-          ...(runtime.currentRevision != null && { revision: runtime.currentRevision }),
-        }),
-      ).catch(() => {});
-    });
-  }
-
-  function reportCarriedFn(reason: unknown, context: string = "") {
-    const reported =
-      typeof reason === "object" && reason !== null
-        ? reportedReasons.has(reason)
-        : reportedPrimitives.has(String(reason));
-    if (!reported) reportPageErrorFn(reason, context);
-  }
-
-  return {
-    activateSession,
-    service: {
-      pageUrl: urlFor,
-      takeLeafUnload: () => {
-        const asked = unloadAsked;
-        unloadAsked = false;
-        return asked;
-      },
-      leafReloads: () => leafReloading,
-      reloadDocument: reloadDocumentFn,
-      deliveryReloading: () => layerReloading,
-      takeReload: () => {
-        if (owedReload.peek() === null) return false;
-        owedReload.set("taken");
-        return true;
-      },
-      documentHeaders: documentHeadersFn,
-      requestJson: requestJsonFn,
-      requestJsonEffect: requestJsonEffectFn,
-      sameLayer: sameLayerFn,
-      admitResponse: admitResponseFn,
-      admitReading: admitReadingFn,
-      sessionIsActive: () => sessionActive.peek(),
-      onSessionActive: (listener: () => void) =>
-        subscribeActive(sessionActive.atom, listener),
-      writeLaunchesAgent: () => agentStopped,
-      whileAnswering: whileAnsweringFn,
-      abandonRequests: answersFail.release,
-      postEvent: postEventFn,
-      postEventEffect: postEventEffectFn,
-      uploadMedia: uploadMediaFn,
-      reportPageError: reportPageErrorFn,
-      reportCarried: reportCarriedFn,
-    } satisfies ServerClientService,
-  };
-}
+export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make((get) => {
+  const reload = get(reloadAtom);
+  return reload !== null && reload !== "reloading";
+});
 
 export class ServerClient extends Context.Service<ServerClient, ServerClientService>()(
   "leaf/ServerClient",
@@ -826,80 +401,433 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
     ServerClient,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
       const registry = yield* AtomRegistry.AtomRegistry;
       const traffic = yield* Traffic;
       const errors = yield* Errors;
       const notifications = yield* Notifications;
       const interactionLog = yield* InteractionLog;
 
-      const runProbe = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-        Effect.map(unhandledRunner),
+      const sessionActive = Atom.make(!config.delivery.release);
+      const agentStopped = Atom.make(false);
+      // Whether Leaf has asked the browser to reload the page, and whether the page's
+      // `beforeunload` has taken that word (`takeLeafUnload`).
+      const unload = Atom.make<"asked" | "taken" | null>(null);
+      yield* Atom.mount(sessionActive);
+      yield* Atom.mount(agentStopped);
+      yield* Atom.mount(unload);
+      yield* Atom.mount(reloadAtom);
+      // The panel can still read the atom as this layer closes, which keeps its value.
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => registry.set(reloadAtom, null)),
       );
-      const runOnceIdle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-        Effect.map(unhandledRunner),
-      );
-      const busy = Atom.make(
-        (get) =>
-          ((midUse(get) || get(tooSoon.atom)) && get(owedReload.atom) !== "taken") ||
-          get(sendingAtom).length > 0,
-      );
-      const runPromise = yield* FiberSet.makeRuntimePromise();
-      const sessionActive = createStateAtom(!config.delivery.release, { registry });
-
       const channel =
         config.delivery.release && !inSample
-          ? new window.BroadcastChannel(
-              `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
+          ? yield* Effect.acquireRelease(
+              Effect.sync(
+                () =>
+                  new window.BroadcastChannel(
+                    `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
+                  ),
+              ),
+              (opened) => Effect.sync(() => opened.close()),
             )
           : null;
 
-      const { activateSession, service } = createServerClient({
-        config,
-        httpClient,
-        traffic,
-        interactionLog,
-        notifications,
-        errors,
-        sessionActive,
-        runProbe: (effect) =>
-          runProbe(Effect.provideService(effect, HttpClient.HttpClient, httpClient), {
-            onlyIfMissing: true,
-          }),
-        runPromise,
-        // Acts once the user is done (`midUse`) and the last reload wasn't too
-        // recent, or they have taken the reload, and nothing they did is still being
-        // sent, or at once where none of these holds, read as each move is delivered,
-        // once the script that made it has ended, so focus a script passes through on
-        // its way to another editor ends nothing. It acts on what `ask` answers then,
-        // and asks again if the user went back to something meanwhile.
-        onceIdle: (ask, act) =>
-          runOnceIdle(
-            Atom.toStream(busy).pipe(
-              Stream.filter(() => !registry.get(busy)),
-              Stream.mapEffect(() => ask),
-              Stream.filter(() => !registry.get(busy)),
-              Stream.take(1),
-              Stream.runForEach((answer) => Effect.sync(() => act(answer))),
-              Effect.provideService(AtomRegistry.AtomRegistry, registry),
-            ),
+      const notify = notifications.notice;
+      const logInteraction = interactionLog.record;
+      const holdWaiting = errors.holdingError();
+      const {
+        layer: layerIdentity,
+        release,
+        probe,
+        runtime: runtimeIdentity,
+      } = config.delivery;
+      const urlFor = (path: string) =>
+        config.pageRoot !== null ? new URL(path, config.pageRoot).href : path;
+
+      const sameRelease = (response: Response) => {
+        const served = response.headers.get("Leaf-Release");
+        return !release || !served || served === release;
+      };
+
+      // Whether an answer comes from a server running this document's runtime. A website
+      // release names its runtime, so neither side names one there.
+      const sameRuntime = (response: Response) => {
+        const served = response.headers.get("Leaf-Runtime");
+        return !runtimeIdentity || !served || served === runtimeIdentity;
+      };
+
+      // True when the source has a different document, false when it does not, and undefined
+      // when the probe could not be read or names no layer, which settles nothing and leaves
+      // the question open for the next foreign answer.
+      const sourceMovedOn: Effect.Effect<boolean | undefined> = !probe
+        ? Effect.succeed(true)
+        : executeHttp(probe, { cache: "no-store" }, (response) =>
+            Effect.sync(() => {
+              if (!response.ok) return undefined;
+              if (!sameRuntime(response)) return true;
+              const identity = response.headers.get("Leaf-Layer");
+              return identity ? identity !== layerIdentity : undefined;
+            }),
+          ).pipe(Effect.orElseSucceed(() => undefined));
+
+      // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
+      // on it anew.
+      const answersFail = yield* Latch.make(false);
+      const whileAnswering = <A, E, R>(request: Effect.Effect<A, E, R>) =>
+        request.pipe(
+          Effect.raceFirst(
+            answersFail.await.pipe(Effect.andThen(Effect.fail(new RequestLost()))),
           ),
-        subscribeActive: (atom, listener) =>
-          registry.subscribe(atom, (active) => {
-            if (!active) return;
-            try {
-              listener();
-            } catch (error) {
-              service.reportCarried(error, "Session activation listener failed");
-            }
-          }),
-        onBroadcastActive: () => channel?.postMessage({ active: true }),
+          Effect.timeout(ANSWER_TIMEOUT_MS),
+        );
+      const reportedReasons = new WeakSet();
+      const reportedPrimitives = new Set();
+      const reportedErrors = new Set();
+
+      function reloadDocument() {
+        registry.set(unload, "asked");
+        location.reload();
+      }
+
+      // How long before a document that came by a reload may reload onto another release.
+      // For up to a minute as leaf.page moves on, its old and new versions both answer, so
+      // each reload can meet the other one at once: a page reloaded 15 times in 7 seconds.
+      function sinceReload() {
+        const [arrival] = performance.getEntriesByType(
+          "navigation",
+        ) as PerformanceNavigationTiming[];
+        return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
+      }
+      const rested = Atom.make(Effect.suspend(() => Effect.sleep(sinceReload())));
+
+      const reloadDue = Atom.make((get) => {
+        const reload = get(reloadAtom);
+        if (reload === null || reload === "reloading") return false;
+        if (reload !== "taken" && midUse(get)) return false;
+        if (reload === "resting" && !AsyncResult.isSuccess(get(rested))) return false;
+        return get(sendingAtom).length === 0;
       });
 
-      const onMessage = (event: MessageEvent<{ active?: boolean }>) => {
-        if (event.data?.active === true) activateSession(false);
+      const oweReload = (reload: "resting" | "waiting") => {
+        if (registry.get(reloadAtom) === null) registry.set(reloadAtom, reload);
       };
-      channel?.addEventListener("message", onMessage);
+
+      // Opened by an answer from another layer or runtime, and closed once the source has
+      // been asked whether it moved on, so answers that come meanwhile share one probe.
+      const foreign = yield* Latch.make(false);
+      yield* foreign.await.pipe(
+        Effect.andThen(sourceMovedOn),
+        Effect.flatMap((moved) =>
+          Effect.sync(() => {
+            if (moved) oweReload("waiting");
+            // The answers stay refused, which is the offline reading this page already knows
+            // how to hold: authored content stays readable and the feed keeps asking, so
+            // the page rejoins the log by itself once the server is back on this delivery.
+            else if (moved === false) holdWaiting("Leaf is updating");
+          }),
+        ),
+        Effect.ignoreCause({ log: "Unhandled" }),
+        Effect.andThen(foreign.close),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+
+      function reloadDelivery() {
+        if (registry.get(reloadAtom) === null) foreign.openUnsafe();
+      }
+
+      function documentHeaders(headers?: HeadersInit) {
+        const result = new Headers({
+          ...(runtime.currentRevision && {
+            "Leaf-View-Revision": String(runtime.currentRevision),
+          }),
+          ...(release && { "Leaf-Release": release }),
+        });
+        new Headers(headers).forEach((value, name) => result.set(name, value));
+        return result;
+      }
+
+      function activateSession(broadcast: boolean) {
+        const activated = !registry.get(sessionActive);
+        registry.set(sessionActive, true);
+        if (broadcast && activated) channel?.postMessage({ active: true });
+      }
+
+      function observeSession(response: Response) {
+        const reference = response.headers.get("Leaf-Session-Reference");
+        if (reference !== null && /^\d{12}$/.test(reference))
+          runtime.sessionReference = reference;
+        const mode = response.headers.get("Leaf-Session");
+        if (mode === "active") activateSession(true);
+        if (mode !== null)
+          registry.set(
+            agentStopped,
+            mode === "passive" ||
+              response.headers.get("Leaf-State-Source") === "durable",
+          );
+      }
+
+      function observeKey(response: Response) {
+        runtime.keyRefused = response.status === KEY_REFUSED;
+      }
+
+      function sameLayer(identity: string) {
+        if (identity === layerIdentity) return true;
+        reloadDelivery();
+        return false;
+      }
+
+      // Whether an answer comes from this document's delivery. One from another starts the
+      // reload onto it.
+      function sameDelivery(response: Response, ofThisLayer: boolean) {
+        // The release goes first: a new release's answer may also name a new layer, and the
+        // probe that would settle a layer is this release's own asset, gone once the edge
+        // has moved on.
+        if (!sameRelease(response)) {
+          oweReload("resting");
+          return false;
+        }
+        const identity = response.headers.get("Leaf-Layer");
+        if (ofThisLayer && identity && !sameLayer(identity)) return false;
+        if (!sameRuntime(response)) {
+          reloadDelivery();
+          return false;
+        }
+        return true;
+      }
+
+      function admitted(response: Response, ofThisLayer: boolean) {
+        observeSession(response);
+        observeKey(response);
+        // Failure responses still name session activation and its public reference. Their
+        // status and error body belong to the caller, not to successful-payload admission.
+        if (!response.ok) return true;
+        if (registry.get(reloadAtom) !== null || !sameDelivery(response, ofThisLayer))
+          return false;
+        holdWaiting(null);
+        return true;
+      }
+
+      const admitResponse = (response: Response) => admitted(response, true);
+      const admitReading = (response: Response) => admitted(response, false);
+
+      // The JSON a response carries, failing with the server's own words where it refused.
+      // A body lost on its way fails as a lost request does, with the browser's error.
+      const jsonOf = <T>(response: Response, what: string) =>
+        received(() => response.text()).pipe(
+          Effect.flatMap((text) => parsedJson<T>(response, text, what)),
+        );
+
+      const request = <A, E>(
+        url: string,
+        init: RequestInit,
+        read: (response: Response) => Effect.Effect<A, E>,
+      ) =>
+        Effect.suspend(() =>
+          executeHttp(url, { ...init, headers: documentHeaders(init.headers) }, read),
+        );
+
+      // Whether the server has a document to give in place of this one. A reload without one
+      // leaves the user the browser's own error page.
+      const documentServed = Effect.suspend(() =>
+        request(location.href, { cache: "no-store" }, ({ ok }) => Effect.succeed(ok)),
+      ).pipe(
+        whileAnswering,
+        Effect.orElseSucceed(() => false),
+      );
+
+      // Reloads once the reload is due, read as each move is delivered, once the script
+      // that made it has ended, so focus a script passes through on its way to another
+      // editor ends nothing. It asks for the document then, and asks again if the user went
+      // back to something meanwhile.
+      yield* Atom.toStream(reloadDue).pipe(
+        Stream.filter(() => registry.get(reloadDue)),
+        Stream.mapEffect(() => documentServed),
+        Stream.filter(() => registry.get(reloadDue)),
+        Stream.runForEach((served) =>
+          Effect.sync(() => {
+            // The next answer from another delivery owes the reload again.
+            registry.set(reloadAtom, served ? "reloading" : null);
+            if (!served) return;
+            // Say what is about to happen before it happens. The user is looking at a
+            // page whose Leaf or packages have moved out from under it, and a tab that
+            // reloads itself with nothing said is a page that appears to have lost
+            // their place for no reason.
+            notify("Leaf updated — reloading");
+            reloadDocument();
+          }),
+        ),
+        Effect.ignoreCause({ log: "Unhandled" }),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+
+      const requestJson = <T>(url: string, init: RequestInit, what: string) =>
+        request(
+          url,
+          init,
+          Effect.fnUntraced(function* (response) {
+            if (!admitResponse(response))
+              return yield* new LayerRefused({
+                message: `Leaf's layer changed while requesting ${what}`,
+              });
+            return yield* jsonOf<T>(response, what);
+          }),
+        );
+
+      // The state an answer carries, completed from what its request named, or null where it
+      // carries none this document can read: another Leaf's, or a malformed one, which is
+      // reported. What became of the event is in the answer beside it either way.
+      const stateIn = (
+        response: Response,
+        answer: EventAnswerBody | null,
+        held: Held,
+      ) => {
+        const readable = admitResponse(response) && sameDelivery(response, true);
+        if (!readable || !answer?.state) return null;
+        try {
+          return completeState(answer.state, held);
+        } catch (error) {
+          reportCarried(error, "state in event response");
+          return null;
+        }
+      };
+
+      const postEvent: ServerClientService["postEvent"] = (event) =>
+        Effect.gen(function* () {
+          if (config.offlineInteractive)
+            return yield* new EventPostError({
+              message: NO_SERVER,
+            });
+          const held = heldReading();
+          return yield* Effect.acquireUseRelease(
+            Effect.sync(() => {
+              traffic.count("sends");
+              logInteraction("event_post", {
+                kind: event.kind,
+                attempt: event.attempt ?? null,
+              });
+            }),
+            () => {
+              const body = JSON.stringify(event);
+              return executeHttp(
+                urlFor("api/event"),
+                {
+                  method: "POST",
+                  headers: documentHeaders({
+                    "Content-Type": "application/json",
+                    ...heldHeaders(held),
+                  }),
+                  body,
+                  // A gesture sent as the tab closes, such as the edit a playground records on
+                  // leaving, still reaches the log: a keepalive request outlives its document,
+                  // which Firefox otherwise drops before it leaves. A page may have 64 KiB of
+                  // keepalive bodies in flight and the browser refuses a request past that, so
+                  // a longer message goes out tied to its document.
+                  keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
+                },
+                (response) =>
+                  Effect.gen(function* () {
+                    logInteraction("event_response", {
+                      kind: event.kind,
+                      attempt: event.attempt ?? null,
+                      status: response.status,
+                    });
+                    const answer: EventAnswerBody | null = yield* Effect.promise(() =>
+                      response.json().catch(() => null),
+                    );
+                    const state = stateIn(response, answer, held);
+                    // A refused key is no answer to the event: the server read none of it, so the
+                    // send failed the way a lost connection fails and is retried as one. The page
+                    // status names the link that ends it.
+                    if (response.status === KEY_REFUSED)
+                      return yield* new EventPostError({
+                        message: "the server refused this page's key",
+                      });
+                    return { answer, state };
+                  }),
+              ).pipe(
+                whileAnswering,
+                Effect.tapError((error) =>
+                  error instanceof EventPostError
+                    ? Effect.void
+                    : Effect.sync(() => {
+                        logInteraction("event_response", {
+                          kind: event.kind,
+                          attempt: event.attempt ?? null,
+                          error: String(error),
+                        });
+                      }),
+                ),
+              );
+            },
+            () => Effect.sync(() => traffic.count("acked")),
+          );
+        });
+
+      const uploadMedia = (file: Blob) =>
+        config.offlineInteractive
+          ? Effect.fail(new EventPostError({ message: NO_SERVER }))
+          : Effect.acquireUseRelease(
+              Effect.sync(() => traffic.count("sends")),
+              () =>
+                request(
+                  urlFor("api/media"),
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": file.type },
+                    body: file,
+                  },
+                  (response) => {
+                    admitResponse(response);
+                    return jsonOf<ServedMediaResponse>(response, "image upload");
+                  },
+                ),
+              () => Effect.sync(() => traffic.count("acked")),
+            ).pipe(
+              Effect.map(({ path }) => path),
+              Effect.catchTag("HttpError", () =>
+                Effect.fail(new EventPostError({ message: NO_ANSWER })),
+              ),
+            );
+
+      function reportPageError(reason: unknown, context: string = "") {
+        if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
+        else reportedPrimitives.add(String(reason));
+        const text = exceptionText(reason, context);
+        const site = exceptionSite(reason, context);
+        window.lfDocumentLifetime.whenActive(`report ${site}`, () => {
+          console.error(`leaf: ${text}`);
+          if (config.offlineInteractive) return;
+          if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
+          reportedErrors.add(site);
+          // Outside the document's scope, which a startup fault closes as it is reported.
+          Effect.runPromise(
+            postEvent({
+              kind: "error",
+              text,
+              ...(runtime.currentRevision != null && {
+                revision: runtime.currentRevision,
+              }),
+            }),
+          ).catch(() => {});
+        });
+      }
+
+      function reportCarried(reason: unknown, context: string = "") {
+        const reported =
+          typeof reason === "object" && reason !== null
+            ? reportedReasons.has(reason)
+            : reportedPrimitives.has(String(reason));
+        if (!reported) reportPageError(reason, context);
+      }
+
+      channel?.addEventListener(
+        "message",
+        (event: MessageEvent<{ active?: boolean }>) => {
+          if (event.data?.active === true) activateSession(false);
+        },
+      );
 
       // Any `error` event that reaches the window, a package's plain `Event` among them.
       const onError = (e: Event & Partial<ErrorEvent>) => {
@@ -907,7 +835,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         // (`reportFailure`, lib/failure.js), named for the widget it happened in.
         const failure = failureOf(e);
         if (failure) {
-          service.reportPageError(failure.reason, failureContext(failure.element));
+          reportPageError(failure.reason, failureContext(failure.element));
           return;
         }
         // Chrome also puts ResizeObserver loop notices on window.error without an
@@ -917,37 +845,67 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         if (e.message?.startsWith("ResizeObserver loop")) return;
         // A parse error can have a stack containing only its name and message. The
         // browser's event still names its source, independently of those stack frames.
-        service.reportPageError(
+        reportPageError(
           e.error ?? e.message,
           e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : "",
         );
       };
       const onRejection = (e: PromiseRejectionEvent) => {
-        service.reportPageError(e.reason);
+        reportPageError(e.reason);
       };
-      window.addEventListener("error", onError);
-      window.addEventListener("unhandledrejection", onRejection);
+      const signal = yield* Effect.abortSignal;
+      window.addEventListener("error", onError, { signal });
+      window.addEventListener("unhandledrejection", onRejection, { signal });
       // The faults Leaf's own code meets (base/effect-runtime.js, `Faults`), each under
       // the name of what failed, once however many carriers reached it.
       const faults = yield* Faults;
       yield* Queue.take(faults).pipe(
         Effect.flatMap(({ label, reason }) =>
-          Effect.sync(() => service.reportCarried(reason, label)),
+          Effect.sync(() => reportCarried(reason, label)),
         ),
         Effect.forever,
         Effect.forkScoped,
       );
 
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          window.removeEventListener("error", onError);
-          window.removeEventListener("unhandledrejection", onRejection);
-          channel?.removeEventListener("message", onMessage);
-          channel?.close();
-          sessionActive.dispose();
-        }),
-      );
-      return service;
+      return {
+        pageUrl: urlFor,
+        takeLeafUnload: () => {
+          const asked = registry.get(unload) === "asked";
+          if (asked) registry.set(unload, "taken");
+          return asked;
+        },
+        leafReloads: () => registry.get(unload) !== null,
+        reloadDocument,
+        deliveryReloading: () => registry.get(reloadAtom) !== null,
+        takeReload: () => {
+          const owed = registry.get(reloadOwedAtom);
+          if (owed) registry.set(reloadAtom, "taken");
+          return owed;
+        },
+        documentHeaders,
+        requestJson,
+        sameLayer,
+        admitResponse,
+        admitReading,
+        sessionActiveAtom: sessionActive,
+        sessionIsActive: () => registry.get(sessionActive),
+        onSessionActive: (listener: () => void) =>
+          registry.subscribe(sessionActive, (active) => {
+            if (!active) return;
+            try {
+              listener();
+            } catch (error) {
+              reportCarried(error, "Session activation listener failed");
+            }
+          }),
+        writeLaunchesAgent: () => registry.get(agentStopped),
+        whileAnswering,
+        abandonRequests: answersFail.release,
+        postEvent,
+        uploadMedia,
+        reportPageError,
+        reportCarried,
+      };
     }),
   );
 }

@@ -438,6 +438,55 @@
         color: var(--lf-muted);
       }
 
+      .os-row {
+        display: grid;
+        grid-template-columns: 1.25rem 9rem repeat(2, minmax(0, 8rem));
+        align-items: center;
+        gap: var(--lf-sp-2);
+        padding: var(--lf-sp-2);
+        border-block-end: 1px solid var(--lf-rule);
+        font: var(--lf-font-ui);
+      }
+      label.os-row:has(:checked) {
+        background: var(--lf-accent-tint);
+      }
+      .os-top {
+        position: sticky;
+        inset-block-start: 0;
+        background: var(--lf-paper);
+      }
+      #order-status fieldset {
+        margin: var(--lf-sp-3) 0;
+        padding: 0;
+        border: 0;
+      }
+      .os-order {
+        --os-ink: light-dark(#2f6f4f, #7cc49c);
+        justify-self: start;
+        padding: 0.1rem 0.5rem;
+      }
+      .os-order[data-late] {
+        --os-ink: light-dark(#a3401f, #e8936f);
+      }
+      @container style(--lf-playground-field-mark: dot) {
+        .os-order::before {
+          content: "●" / "";
+          margin-inline-end: 0.4em;
+          color: var(--os-ink);
+        }
+      }
+      @container style(--lf-playground-field-mark: pill) {
+        .os-order {
+          border: 1px solid var(--os-ink);
+          border-radius: var(--lf-r);
+        }
+      }
+      @container style(--lf-playground-field-words: tinted) {
+        .os-order {
+          color: var(--os-ink);
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .fi-pane,
         .fi-proposed .fi-focused,
@@ -741,6 +790,68 @@
               </div>
             </div>
           </div>
+        </lf-playground>
+      </section>
+
+      <section id="drawn-section">
+        <h2>Compare options drawn where they are picked</h2>
+        <p>
+          Each row draws the two orders as its option would, with the other setting as
+          it stands. Pick a dot, and both rows under Words are drawn with one.
+        </p>
+        <lf-playground id="order-status" label="How should an order show its status?">
+          <form>
+            <div class="os-top">
+              <div
+                class="os-row"
+                id="order-existing"
+                style="
+                  --lf-playground-field-mark: none;
+                  --lf-playground-field-words: plain;
+                "
+              >
+                <span></span><strong>Existing</strong> <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span>
+              </div>
+              <div class="os-row" id="order-proposed">
+                <span></span><strong>Proposed</strong> <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span>
+              </div>
+            </div>
+            <fieldset id="order-mark">
+              <legend>Mark</legend>
+              <label class="os-row" id="order-mark-none"
+                ><input type="radio" name="mark" value="none" checked /> None
+                <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span></label
+              >
+              <label class="os-row" id="order-mark-dot"
+                ><input type="radio" name="mark" value="dot" /> Dot
+                <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span></label
+              >
+              <label class="os-row" id="order-mark-pill"
+                ><input type="radio" name="mark" value="pill" /> Outline
+                <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span></label
+              >
+            </fieldset>
+            <fieldset id="order-words">
+              <legend>Words</legend>
+              <label class="os-row" id="order-words-plain"
+                ><input type="radio" name="words" value="plain" checked /> Text colour
+                <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span></label
+              >
+              <label class="os-row" id="order-words-tinted"
+                ><input type="radio" name="words" value="tinted" /> Status colour
+                <span class="os-order">Paid</span
+                ><span class="os-order" data-late>Late</span></label
+              >
+            </fieldset>
+            <button>Use this status</button>
+            <button type="reset">Reset</button>
+          </form>
         </lf-playground>
       </section>
 

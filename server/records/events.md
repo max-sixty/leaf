@@ -174,8 +174,7 @@ A revision is live from the moment the log holds the event that names it in its
 The event is the `version` or reply that brought the revision, or else an `activation`,
 which Leaf writes when it finds that the saved source changed, as when someone opens or
 reads the page. Its `revision` is the revision's number, one more than the last, and its
-`ts` the date the revision went live. The revision's files are on disk before the event
-is (`../storage/page-storage.md`). Only `activation.ts` writes the field.
+`ts` the date the revision went live.
 
 The same event carries what the revision changes, so no reader sees the revision without
 it:
@@ -184,8 +183,9 @@ it:
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision.
-- **`restated`**, the ids the new revision marks `restated` and the old one didn't,
-  which take back the user's decisions resting on them ("Widget answers").
+- **`restated`**, the ids the new revision marks `restated` and the old one didn't, or
+  whose edit the old one `kept`, which take back the user's decisions resting on them
+  ("Widget answers").
 - **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
   of as this revision rewrote the draft or marked it `restated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
@@ -237,9 +237,10 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 
 - Every message and reaction of the user's has it, and so does every report, every page
   error, and a render reading that holds a failure.
-- The user's other input has it when its verb declares `attention: true`, or when it
-  changes a question, an owed answer, work the agent has in hand or that work's inputs
-  (`attentionReading` in `workflows.ts`).
+- The user's other input has it when its verb declares `attention: true`, when it is a
+  save that left out a change (`unmerged`; `settledAttention` in `admission.ts`), or
+  when it changes a question, an owed answer, work the agent has in hand or that work's
+  inputs (`attentionReading` in `workflows.ts`).
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no
   longer input (`unacknowledged`).
@@ -282,11 +283,14 @@ An event is checked against the vocabulary of the revision it was made on, which
 widgets and verbs that revision's layer declares (`../source/layer-registry.md`). So
 changing the page's layer can't reinterpret a document the user already acted on. An
 action is refused if another browser's set the same `unit`, or if either of the two sets
-the widget whole, when the other came after the last `seq` its tab says it had read
-(`through_seq`) and hasn't been taken back. An `attempt` starts with its browser's id.
-Unsent work on a whole widget, as a form's settings, is exempt. What a later reader
-couldn't recover without that vocabulary, admission records in the `meaning` of each
-`action` and `report`:
+the widget whole, when the other came after the last `seq` its widget showed the user
+(`through_seq`) and hasn't been taken back. That is the last its tab had read, but a
+widget shows the user's own unanswered act over anything the tab reads later, so another
+act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
+Where one act is unsent work, as a form's settings are, and the other isn't, as its
+answer isn't, neither refuses the other at the same `unit`. What a later reader couldn't
+recover without that vocabulary, admission records in the `meaning` of each `action` and
+`report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is
@@ -315,11 +319,11 @@ files away, changes nothing the event says. `$events.kinds.comment` declares the
 and `facts.ts` says what the words of an action are. Nothing a tab is sent carries
 `facts`; only the raw log (`GET /api/events`) does.
 
-- An `action` or `report` records the whole words and the names of the elements it names
-  (`says`, `names`). A Done on a multiple choice records the options picked at that
-  moment (`picked`), in the words of the pick it confirms, and what the user had written
-  in their own words beside them (`words`). An action whose verb declares `unsent`
-  records that it isn't `sent`.
+- An `action` or `report` records the words, cut short where they are long, and the
+  names of the elements it names (`says`, `names`). A Done on a multiple choice records
+  the options picked at that moment (`picked`), in the words of the pick it confirms,
+  and what the user had written in their own words beside them (`words`). An action
+  whose verb declares `unsent` records that it isn't `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`). The user's message or rewrite also records their
   unsent work on the widgets it is about (`unsent`).
@@ -418,8 +422,8 @@ A thread closes and opens again by these rules:
 - The user's `resolve` takes the thread off their list and ends the questions asked in
   it. It settles nothing: the agent still owes what it owed, and its reply lands in that
   thread. The agent's own `resolve`, or the user's answer on a widget whose `resolves`
-  names the thread, answers for the thread: the agent owes nothing there until it
-  reopens, and then owes again what was unanswered.
+  names the thread, answers for the thread: until it reopens, the agent owes only the
+  user's later answers on its widgets, and then owes again what was unanswered.
 - A `reopen` opens it again. So does a reply in words, the agent's emoji, or the user's
   edit of a message, except as the next rule says. The user's reactions, progress
   messages, failure answers and `no_reply` don't.
@@ -455,10 +459,6 @@ A `resolve` by either side ends every question asked in the thread before it, an
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the
 resolve, brings them back, except that the agent's `reopen` doesn't bring back a
 question that the user's `resolve` ended.
-
-`questions.ts` owns when a question is open and who moves next, and `tasks.ts`,
-`goals.ts`, and `workflows.ts` own work the agent owes. `workflows.ts`'s `WorkReading`
-folds them once for every surface.
 
 ### Reactions
 

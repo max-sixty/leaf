@@ -11,6 +11,7 @@ import {
   tabValue,
   unconcealedReadingRegions,
 } from "/runtime/check-api.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 
@@ -116,8 +117,8 @@ export async function sampleKeeps()
     canvas.toBlob(resolve, "image/png"),
   );
   if (!bytes) throw new Error("the canvas gave no bytes");
-  const path = await client().uploadMedia(
-    new File([bytes], "practice.png", { type: bytes.type }),
+  const path = await Effect.runPromise(
+    client().uploadMedia(new File([bytes], "practice.png", { type: bytes.type })),
   );
   const image = document.createElement("img");
   image.src = scopedMediaUrl(path);
@@ -203,15 +204,14 @@ export async function servedClaim()
 }
 
 /** The page's server's answer to the projection the runtime asks for, the view of the
- *  active revision through the browser's basis: its status and the revision the view's
+ *  active revision: its status and the revision the view's
  *  document draws. */
 export async function viewAnswer()                                                {
   const state = await servedState("api/state");
   const revision = state.active?.revision;
-  const through = state.browser?.basis.through_seq;
-  if (revision === undefined || through === undefined)
-    throw new Error("the served state names no active revision or basis");
-  const response = await fetch(`api/view?revision=${revision}&through_seq=${through}`);
+  if (revision === undefined)
+    throw new Error("the served state names no active revision");
+  const response = await fetch(`api/view?revision=${revision}`);
   const view = (await response.json())                      ;
   return { status: response.status, revision: view.document.revision };
 }

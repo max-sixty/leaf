@@ -1,8 +1,4 @@
-/** Browser health watches, error collector, and WatchedBrowser wrapper.
- *
- * Ports `WatchedBrowser`, `watched`, `watch_sources`, `judge_watches`,
- * `confirming_resize_notices`, and `consume_browser_errors` from
- * `tests/render_harness.py` and `src/leaf/pages/render_check/scheme.py`. */
+/** Browser health watches, error collector, and WatchedBrowser wrapper. */
 import fs from "node:fs";
 import path from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
@@ -28,11 +24,11 @@ const INPUT_WORK_WATCH_PATH = path.join(REPO_ROOT, "tests", "input_work_watch.js
 const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js");
 const TSCONFIG_PATHS = path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json");
 const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
-export const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
+const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
 const WINDOW_ERRORS_SOURCE_PATH = path.join(PROBE_ROOT, "init.js");
 
-const MODULE_LOAD_FAILED =
-  /^\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”/;
+const LOAD_FAILED =
+  /^\[JavaScript Warning: "Loading failed for the (?:module|<script>) with source “([^”]+)”/;
 const MODULE_TYPE_REFUSED =
   /^\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a disallowed MIME type/;
 const FORCED_LAYOUT =
@@ -81,7 +77,6 @@ interface WatchState {
 
 const pageWatchStates = new WeakMap<Page, WatchState>();
 const attachedPages = new WeakSet<Page>();
-const driverInstalled = new WeakSet<Page>();
 const watchScriptCache = new Map<string, string>();
 
 /** Build and cache the combined health-sensor init script by its variants. */
@@ -118,12 +113,6 @@ function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
     "\n}";
   watchScriptCache.set(key, script);
   return script;
-}
-
-export async function installRenderDriver(page: Page): Promise<void> {
-  if (driverInstalled.has(page)) return;
-  await page.addInitScript({ path: DRIVER_SOURCE_PATH });
-  driverInstalled.add(page);
 }
 
 function inSampleOrSrcdoc(location: string): boolean {
@@ -585,7 +574,9 @@ export function createWatchedBrowser(
     const unrouteAndClose: BrowserContext["close"] = async (closeOptions) => {
       if (!ownedContexts.delete(context)) return;
       for (const page of context.pages()) {
-        await page.unrouteAll({ behavior: "ignoreErrors" });
+        // The handlers have stopped by the time Playwright's Firefox fails here, as it
+        // does once a page has navigated away from a request it held.
+        await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
         clearInPageRoutes(page);
       }
       await context.unrouteAll({ behavior: "ignoreErrors" });
@@ -609,7 +600,6 @@ export function createWatchedBrowser(
       if (attachedPages.has(page)) return;
       attachedPages.add(page);
       const state = ensurePageState(page, javaScriptEnabled);
-      if (javaScriptEnabled) driverInstalled.add(page);
 
       const originalRoute = page.route.bind(page);
       registerRawPageRoute(page, originalRoute);
@@ -658,7 +648,7 @@ export function createWatchedBrowser(
         const problem = consoleFinding(message);
         const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
         if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);
-        const cutMatch = MODULE_LOAD_FAILED.exec(message.text());
+        const cutMatch = LOAD_FAILED.exec(message.text());
         if (
           problem !== null &&
           (!cutMatch ||

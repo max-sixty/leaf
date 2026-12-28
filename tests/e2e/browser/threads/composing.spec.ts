@@ -37,12 +37,14 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { landingInPage } from "../anchors/helpers.ts";
 import {
   appendComment,
   appendUserReply,
   byEvent,
   cardAtRest,
   expectClose,
+  longDiffThread,
   markerFor,
   PANEL_REPLY,
   SEAT,
@@ -297,19 +299,24 @@ async function verifySend(
   expect(await sentCount()).toBe(before + 1);
 }
 
-test.describe("seated escape stability", () => {
+async function planThread(serve: ServeFixture) {
+  const served = await serve(
+    leafPage(
+      "a seated thread",
+      `<h1 id="title">Bracket order</h1>${LEAD}<lf-test-plan id="cd-command" label="Bracket extras"><lf-test-task id="cd-q" status="active" talk><strong>Which extras?</strong><p>Tray or pole.</p></lf-test-task></lf-test-plan>${LEAD}`,
+    ),
+  );
+  const root = appendComment(served, "Does the tray fit the north bracket?", {
+    anchor: { element: "cd-q" },
+  });
+  return { served, root };
+}
+
+test.describe("a seated box holds still", () => {
   test.use({ watchShifts: true });
 
   test("escape from a seated box leaves it where it stood", async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "a seated thread",
-        `<h1 id="title">Bracket order</h1>${LEAD}<lf-test-plan id="cd-command" label="Bracket extras"><lf-test-task id="cd-q" status="active" talk><strong>Which extras?</strong><p>Tray or pole.</p></lf-test-task></lf-test-plan>${LEAD}`,
-      ),
-    );
-    const root = appendComment(served, "Does the tray fit the north bracket?", {
-      anchor: { element: "cd-q" },
-    });
+    const { served, root } = await planThread(serve);
     await openPage(page, served.url);
     await resized(page, 1200, 560);
     const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
@@ -330,6 +337,64 @@ test.describe("seated escape stability", () => {
     await rendered(page);
     expect(await box.evaluate((el) => el.getBoundingClientRect().top)).toBe(before);
   });
+
+  for (const [seat, lines] of [
+    ["widget", 1],
+    ["diff", 4],
+  ] as const)
+    test(
+      `sends from a box at the window's foot leave its foot there as its thread outgrows the window (${seat}, ${lines})`,
+      { tag: "@webkit" },
+      async ({ page, serve }) => {
+        const { served, root } =
+          seat === "diff" ? await longDiffThread(serve, LEAD) : await planThread(serve);
+        for (const text of ["It fits.", "Is the south one level?", "It is level."])
+          appendUserReply(served, root, text);
+        await openPage(page, served.url);
+        await resized(page, 1200, 560);
+        const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
+        const box = thread.locator("leaf-text");
+        await expect(box).toBeVisible();
+        // The box's foot stands just past the band the page lands a target in, where the
+        // first keystroke brings it.
+        const { bottom } = await landingInPage.call("band", page);
+        await box.evaluate(
+          (el, foot) =>
+            scrollBy({
+              top: el.getBoundingClientRect().bottom - foot - 12,
+              behavior: "instant",
+            }),
+          bottom,
+        );
+        await rendered(page);
+        const read = () =>
+          thread.evaluate((el) => ({
+            foot: el.querySelector(".lf-thread-reply")!.getBoundingClientRect().bottom,
+            tall: el.getBoundingClientRect().height > innerHeight,
+          }));
+
+        const outgrew: boolean[] = [];
+        while (!outgrew.at(-1)) {
+          expect(outgrew.length, "the thread never outgrew the window").toBeLessThan(8);
+          await box.click();
+          await expect(box).toBeFocused();
+          for (let line = 0; line < lines; line += 1) {
+            if (line) await page.keyboard.press("Shift+Enter");
+            await page.keyboard.insertText(`Reply ${outgrew.length}, line ${line}`);
+          }
+          const messages = await thread.locator(".lf-msg").count();
+          const before = await read();
+          await page.keyboard.press("Enter");
+          await expect(thread.locator(".lf-msg")).toHaveCount(messages + 1);
+          await rendered(page);
+          const after = await read();
+          expect(Math.abs(after.foot - before.foot)).toBeLessThan(1);
+          outgrew.push(after.tall);
+        }
+        // Both a send its thread still fits after and the one that outgrows the window.
+        expect(outgrew.length).toBeGreaterThan(1);
+      },
+    );
 });
 
 test("refused page comments and replies respect reading input and keep drafts whole", async ({
@@ -800,35 +865,31 @@ test("a pointer send finishes the words an input method holds", async ({
 
 // Safari ends an input method's composition before it raises the Enter that confirmed the
 // word, so that Enter reads as composing by its `keyCode` alone.
-test(
-  "the Enter that confirms a composed word never sends",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    await openPage(page, served.url);
-    const box = await pageComment(page);
-    await writeField(box, "二重予約");
-    await box.evaluate((el) => {
-      const over = { bubbles: true, composed: true, cancelable: true };
-      el.dispatchEvent(new CompositionEvent("compositionend", over));
-      el.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          ...over,
-          key: "Enter",
-          code: "Enter",
-          keyCode: 229,
-        }),
-      );
-    });
-    await page.keyboard.insertText("を防ぐ");
-    await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    expect(
-      (await served.readEvents())
-        .filter((e) => e.kind === "comment")
-        .map((e) => e["text"]),
-    ).toEqual(["二重予約を防ぐ"]);
-  },
-);
+test("the Enter that confirms a composed word never sends", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const box = await pageComment(page);
+  await writeField(box, "二重予約");
+  await box.evaluate((el) => {
+    const over = { bubbles: true, composed: true, cancelable: true };
+    el.dispatchEvent(new CompositionEvent("compositionend", over));
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        ...over,
+        key: "Enter",
+        code: "Enter",
+        keyCode: 229,
+      }),
+    );
+  });
+  await page.keyboard.insertText("を防ぐ");
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  expect(
+    (await served.readEvents())
+      .filter((e) => e.kind === "comment")
+      .map((e) => e["text"]),
+  ).toEqual(["二重予約を防ぐ"]);
+});
 
 test("seated boxes at the window foot and in bounded blocks stay in view on send and paste", async ({
   browser,

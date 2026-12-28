@@ -6,7 +6,29 @@ import {
   SERVED_TIMEOUT_MS,
 } from "../tests/e2e/harness/session.ts";
 
-// Matches `FIREFOX_PREFS` in `dev/leaf_dev/browser.py`.
+// Firefox's own smooth scroll reads the host's reduced-motion setting, which a
+// context's `reduced_motion` emulates only for the page's media queries. On a host
+// that asks for reduced motion, every smooth scroll lands in one step while the page
+// reads no preference, and a test that needs a scroll under way never has one. So
+// Firefox answers no preference, as the page's context does.
+//
+// Bounce-tracking protection classifies a host the tab passed through without user
+// activation, after the host stored state, as a tracker, and logs a console warning on
+// the page then showing. Tests serve every page from 127.0.0.1 and navigate by script,
+// so any test can trip it, and the browser fixtures fail a test on that warning as on
+// one the page raised. Mode 0 (`nsIBounceTrackingProtection.MODE_DISABLED`) leaves the
+// feature off.
+//
+// A page reading the clipboard that another page or program wrote makes Firefox ask
+// the user to press a Paste menu first, which no headless run can press, so the read
+// never settles and a test waits out its worker. Firefox's own testing switch reads it
+// unasked, as Chromium does once its context holds the permission.
+//
+// Firefox sends a wheel to the box the last wheel scrolled until 1.5 s have passed
+// without one (`mousewheel.transaction.timeout`), wherever the pointer has gone since
+// within that box, so a wheel over a scrolling box inside a page the last wheel
+// scrolled scrolls the page, or the box, by how soon it came. At 0 each wheel scrolls
+// what stands under the pointer, as each of Chromium's wheel gestures does.
 const FIREFOX_PREFS = {
   "ui.prefersReducedMotion": 0,
   "privacy.bounceTrackingProtection.mode": 0,
@@ -49,6 +71,11 @@ const firefoxUse = {
 export default defineConfig<LeafTestOptions>({
   testDir: "../tests/e2e",
   outputDir: "../.tmp/test-results/playwright",
+  // Playwright's own default, and the results `leaf-dev suite profile` reads.
+  reporter: [
+    [process.env["CI"] ? "dot" : "list"],
+    ["json", { outputFile: "../.tmp/test-results/playwright-results.json" }],
+  ],
   globalSetup: "../tests/e2e/harness/global-setup.ts",
   // Leave setup headroom above the handover progress budget so fixture startup
   // does not preempt a stalled handover's stage-specific diagnostic.

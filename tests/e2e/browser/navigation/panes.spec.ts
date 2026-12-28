@@ -35,6 +35,7 @@ import {
   anchoredComment,
   commentNote,
   goToPassage,
+  KEPT_IN_VIEW,
   pageAtRest,
   READING_REGIONS_PAGE,
   wheelTo,
@@ -561,6 +562,63 @@ test("a wheel or a press on words gives a pane the reading keys and the walk", a
   await stepped(page, "j", rail);
   expect(await top(detail)).toBe(at);
 });
+
+test(
+  "an aside the page's own CSS scrolls keeps the reader's place and takes their keys",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const item = (name: string, n: number) =>
+      `<li id="${name}${n}">Check ${n} <button>Done</button></li>`;
+    const items = (name: string, count: number) =>
+      Array.from({ length: count }, (_, n) => item(name, n)).join("");
+    const source = (added: string) =>
+      leafPage(
+        "a checklist beside a log",
+        `<article id="body">${"<p>Body paragraph.</p>".repeat(150)}</article>` +
+          `<aside id="checks"><h2>Checks</h2><ul>${added}${items("c", 60)}</ul></aside>`,
+        { head: KEPT_IN_VIEW, layout: null },
+      );
+    const served = await serve(source(""));
+    await openPage(page, served.baseUrl);
+    await resized(page, 900, 600);
+    const line = page.locator("#c40");
+    const asideAt = () => page.locator("#checks").evaluate((node) => node.scrollTop);
+    const pageAt = () => page.evaluate(() => scrollY);
+    await page.evaluate(() => scrollTo(0, 1500));
+    await line.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await scrollSettled(page);
+    const before = (await line.boundingBox())!.y;
+    await served.publish(2, source(items("new", 6)), "add six checks above");
+    await waitForRevision(page, 2);
+    await scrollSettled(page);
+    expect(Math.abs((await line.boundingBox())!.y - before)).toBeLessThanOrEqual(2);
+
+    const stood = await pageAt();
+    const goesUp = async (act: () => Promise<void>) => {
+      const from = await asideAt();
+      await act();
+      await expect.poll(asideAt).toBeLessThan(from);
+      await scrollSettled(page, "#checks");
+      expect(await pageAt()).toBe(stood);
+    };
+    const key = (name: string) => () => page.keyboard.press(name);
+    await line.click({ position: { x: 4, y: 4 } });
+    await goesUp(key("k"));
+    await line.getByRole("button").click();
+    // The button leaves the aside's view on the way, and the keys stay with the aside.
+    for (const name of ["u", "u", "k"]) await goesUp(key(name));
+
+    const kept = await asideAt();
+    await page.mouse.move(100, 300);
+    for (const act of [() => page.mouse.wheel(0, 100), key("j")]) {
+      const from = await pageAt();
+      await act();
+      await expect.poll(pageAt).toBeGreaterThan(from);
+      await scrollSettled(page);
+    }
+    expect(await asideAt()).toBe(kept);
+  },
+);
 
 test("a press on a formula in a pane gives that pane the reading keys", async ({
   page,
@@ -1958,4 +2016,54 @@ test("a pane frame comment preview is not confined to its body", async ({
       geometry.box.top < geometry.pane.top ||
       geometry.box.bottom > geometry.pane.bottom,
   ).toBe(true);
+});
+
+test("a let-go keeps the user in the pane they read", async ({ page, serve }) => {
+  await openPage(page, (await serve(READING_REGIONS_PAGE)).url);
+  await resized(page, 1440, 900);
+  await paneScrollBehavior(page.locator("#left-reading"), "bounded");
+
+  await test.step("Threads opened over a pane hands it back the reading keys", async () => {
+    await page.locator("#right-head").focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+t");
+    await expect(page.locator(panelView("threads"))).toBeFocused();
+    await page.keyboard.press("Escape");
+    await panelSettled(page, false);
+    await stepped(page, "d", "#right-reading > :not(header, footer)");
+  });
+
+  await test.step("a pane showing no words where it stands keeps them too", async () => {
+    const left = "#left-reading > :not(header, footer)";
+    await page.locator(left).evaluate((body) => {
+      body.scrollTop = 400;
+    });
+    await page.locator("#left-head").focus();
+    await page.keyboard.press("Escape");
+    await stepped(page, "u", left, "<");
+  });
+});
+
+test("a landing reads the pane in view once the last one flowed out of the window", async ({
+  page,
+  serve,
+}) => {
+  const flowing = READING_REGIONS_PAGE.replace(
+    '<lf-pane id="left-reading"',
+    '<section><lf-pane id="left-reading"',
+  ).replace("    </lf-pane>\n  </div>", "    </lf-pane></section>\n  </div>");
+  expect(flowing.split("</section>")).toHaveLength(2);
+  await openPage(page, (await serve(flowing)).url);
+  await resized(page, 1440, 900);
+  const split = page.locator("#reading-split");
+  await page.locator("#left-start").click();
+  const remaining = () =>
+    split.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+  while ((await remaining()) >= 1) await stepped(page, "d", "#reading-split");
+  const bottom = await split.evaluate((box) => box.scrollTop);
+  await page.keyboard.press("g");
+  await page.keyboard.press("p");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#right-subject")).toBeFocused();
+  expect(await split.evaluate((box) => box.scrollTop)).toBe(bottom);
 });

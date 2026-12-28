@@ -1,18 +1,18 @@
 /** Derive structural TypeScript records from the kernel's admission schema for each
  * event record (`$events.kinds` in browser/runtime/kernel-registry.json), which the page
  * protocol holds, and the state the server serves the runtime
- * (server/serving/state.schema.json), which it doesn't; and the values of
+ * (`server/serving/served-state.ts`), which it doesn't; and the values of
  * each page-wide declaration an author writes (`$authored`), and package data
- * contracts (each package's `registry.json`, `$data.contracts`). Value constraints
- * (patterns, ranges, and conditional clauses) stay with the schemas' readers. Widget
- * detail stays open: the page's registry, rather than the kernel, owns it.
+ * contracts (each package's `registry.json`, `$data.contracts`). The
+ * kernel's types go in `browser/types/kernel.ts`, which `server/` reads, and the rest
+ * in `contract.ts`. Value constraints (patterns, ranges, and conditional clauses) stay
+ * with the schemas' readers. Widget detail stays open: the page's registry, rather than
+ * the kernel, owns it.
  *
  * The served state refers to its own definitions as `#/$defs/<Name>`, each of which
- * becomes `Served<Name>`, to its whole response as `#`, which becomes `ServedState`
- * (an event response carries one), and to the schemas `server/source/schema.ts` names
- * by `leaf:` reference: `leaf:event/<kind>` and `leaf:message/<kind>` become that
- * kind's `EventMap` entry, `leaf:event` an `Event`, and `leaf:verb` `ServedVerb`,
- * generated from `VerbSpecSchema` in `server/source/registry.ts`. A reference may point
+ * becomes `Served<Name>`, to itself as `#`, and to the schemas
+ * `server/source/schema.ts` names by `leaf:` reference: `leaf:event/<kind>` and `leaf:message/<kind>` become that kind's `EventMap`
+ * entry, and `leaf:event` an `Event`. A reference may point
  * to one property, as `leaf:event/comment#/properties/anchor` does. An object closed
  * with `unevaluatedProperties` reads as closed, as one with `additionalProperties: false`
  * does.
@@ -37,16 +37,13 @@ export const ANNOTATIONS = new Set([
 function reference(ref) {
   const [uri, pointer = ""] = ref.split("#");
   if (!uri) {
-    if (!pointer) return "ServedState";
     const [name, ...fields] = pointer.replace("/$defs/", "").split("/properties/");
-    return `Served${name}${fields.map((field) => `[${JSON.stringify(field)}]`).join("")}`;
+    return `Served${name || "State"}${fields.map((field) => `[${JSON.stringify(field)}]`).join("")}`;
   }
   const named =
-    uri === "leaf:verb"
-      ? "ServedVerb"
-      : uri === "leaf:event"
-        ? "Event"
-        : `EventMap[${JSON.stringify(uri.replace(/^leaf:(event|message)\//, ""))}]`;
+    uri === "leaf:event"
+      ? "Event"
+      : `EventMap[${JSON.stringify(uri.replace(/^leaf:(event|message)\//, ""))}]`;
   const field = pointer.replace("/properties/", "");
   return field ? `Exclude<${named}[${JSON.stringify(field)}], undefined>` : named;
 }
@@ -100,7 +97,7 @@ function typeOf(input, referenceName = reference) {
     case "array":
       if (schema.prefixItems) {
         const tuple = schema.prefixItems.map((item) => typeOf(item, referenceName));
-        if (schema.items !== false)
+        if (schema.items !== false && schema.maxItems !== schema.prefixItems.length)
           tuple.push(`...(${typeOf(schema.items ?? {}, referenceName)})[]`);
         return `readonly [${tuple.join(", ")}]`;
       }
@@ -201,16 +198,16 @@ function authoredTypes({ allocations }) {
   return `export type AuthoredAllocations = ${table(allocations)};\n`;
 }
 
-function servedTypes(schema, verb) {
+function servedTypes(schema) {
   const { $defs, ...state } = schema;
-  const definitions = Object.entries({ ...$defs, Verb: verb }).map(
+  const definitions = Object.entries($defs).map(
     ([name, definition]) => `export type Served${name} = ${typeOf(definition)};`,
   );
   return `${definitions.join("\n")}\nexport type ServedState = ${typeOf(state)};\n`;
 }
 
 // The schemas whose home is `server/`: `leaf:` references (`server/source/schema.ts`),
-// `VerbSpecSchema` and `ElementDeclarationSchema` (`server/source/registry.ts`), and
+// the served state, `ElementDeclarationSchema` (`server/source/registry.ts`), and
 // every `@<since>` record declared via `defineRecord` (`build/browser/server-schemas.mjs`).
 function serverSchemas(root) {
   const rootDir = fileURLToPath(root);
@@ -232,18 +229,17 @@ function serverSchemas(root) {
 }
 
 /** Every schema the generated types and the page protocol read (`protocol.mjs`): the
- * kernel event records and browser commands (`$events`), `$authored`, the served state, the
- * verb (`verbs`), and each persisted record with the `since` that numbers its shape. */
+ * kernel event records and browser commands (`$events`), `$authored`, the served state, a
+ * widget declaration, and each persisted record with the `since` that numbers its shape. */
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { references, verb, records, widget } = serverSchemas(root);
+  const { references, served, records, widget } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
     authored: $authored,
-    served: await read("server/serving/state.schema.json"),
-    verb,
+    served,
     widget,
     // The anchored comment box's draft (`$events.draft`) beside the server's records.
     records: {
@@ -316,6 +312,14 @@ async function packageDataTypes(root) {
   return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\n`;
 }
 
-export async function contractTypes(root, { events, authored, served, verb, widget }) {
-  return `/* Generated from kernel-registry.json, state.schema.json and VerbSpecSchema by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+/** The event records, browser commands and authored declarations, which the kernel
+ * registry alone states, so `server/` can type its own schemas by them. */
+export function kernelTypes({ events, authored }) {
+  return `/* Generated from kernel-registry.json by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}`;
+}
+
+/** The types the browser reads: the kernel's, and those of the served state, a widget
+ * declaration and package data. */
+export async function contractTypes(root, { served, widget }) {
+  return `/* Generated from served-state.ts, VerbSpecSchema and package registries by build/browser/contract-types.mjs. */\nimport type { Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
 }

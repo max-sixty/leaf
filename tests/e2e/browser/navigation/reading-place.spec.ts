@@ -17,6 +17,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  marginsLaidOut,
   openPage,
   panelControl,
   panelSettled,
@@ -32,9 +33,10 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, waitNavIdle } from "../threads/support.ts";
-import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
+import { pageWidgets } from "../widgets/helpers.ts";
 import { CHIPS, pageAtRest, PANEL, waitUntilPresented } from "./helpers.ts";
 
 const reading = inPage<
@@ -93,6 +95,45 @@ test("a revision keeps the line behind a modal dialog", async ({ page, serve }) 
   await expect(page.locator("dialog:modal")).toBeVisible();
   expect(Math.abs((await topOf(page, "p50")) - before)).toBeLessThanOrEqual(1);
 });
+
+test(
+  "a revision keeps the words beside a mark the pointer rests on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const words = times(40, (n) => `<p id="p${n}">${sentences(n, 6)}</p>`);
+    // A column that leaves the margin no rail, so marks stand on the page.
+    const head = "<style>main { max-width: 680px; margin: 0 auto }</style>";
+    const letter = (above: string) =>
+      leafPage("Words beside a mark", above + words, { head }).replace(
+        "<body",
+        '<body data-rail="none"',
+      );
+    const served = await serve(letter(""));
+    await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      anchor: { element: "p20" },
+      text: "Is this still right?",
+    });
+    await openPage(page, served.baseUrl);
+    await scrollBy(page, (await topOf(page, "p20")) - 300);
+    await marginsLaidOut(page);
+    const mark = page.locator(".lf-margin-marker");
+    const stood = (await mark.boundingBox())!;
+    const before = await topOf(page, "p20");
+    await page.mouse.move(stood.x + stood.width / 2, stood.y + stood.height / 2);
+    await rendered(page);
+    await served.publish(
+      2,
+      letter(`<p>${sentences(99, 12)}</p>`),
+      "Added words above.",
+    );
+    await waitForRevision(page, 2);
+    await marginsLaidOut(page);
+    expect(Math.abs((await topOf(page, "p20")) - before)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await mark.boundingBox())!.y - stood.y)).toBeLessThanOrEqual(1);
+  },
+);
 
 for (const [shows, filling] of [
   [
@@ -452,8 +493,8 @@ const ITEMS_FILES = pageWidgets(
     },
   },
   {
-    "lf-items.js": widgetFixture("reveal-items.js"),
-    "lf-item-link.js": widgetFixture("item-link.js"),
+    "lf-items.js": widgetFixture("reveal-items"),
+    "lf-item-link.js": widgetFixture("item-link"),
   },
 );
 
@@ -466,7 +507,7 @@ const ARRIVAL_HOLD_FILES = pageWidgets(
       example: '<lf-arrival-hold id="example"></lf-arrival-hold>',
     },
   },
-  { "lf-arrival-hold.js": widgetFixture("arrival-hold.js") },
+  { "lf-arrival-hold.js": widgetFixture("arrival-hold") },
 );
 
 const RESTORE_SELECTION_PAGE = leafPage(
@@ -1408,7 +1449,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await waitNavIdle(page);
     await page.goForward();
     await expect(page.locator("#ask")).toBeFocused();
+    // The return puts the entry's selection back once the browser has applied the
+    // traversal (records/history.js), so clearing it any earlier is undone, and the
+    // selection then holds the revision, whose first paragraph it changes.
+    await waitNavIdle(page);
     await page.evaluate(() => getSelection()?.removeAllRanges());
+    await expect(page.getByText("“words to select”")).toHaveCount(0);
     await served.publish(
       2,
       leafPage(
@@ -1432,37 +1478,36 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     });
   });
 
-  test(
-    "history returns a widget's named control across a revision",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const pageHtml = leafPage(
-        "Named control",
-        '<h1>Named control</h1><lf-code id="snippet"><pre><code class="language-python">' +
-          "first = 1\nsecond = 2</code></pre></lf-code>" +
-          '<div style="height:1600px"></div><lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
-          '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
-          '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
-      );
-      const served = await serve(pageHtml);
-      await openPage(page, served.baseUrl);
-      const source = page.locator('#snippet pre[data-lf-carry="source"]');
-      await source.focus();
-      await expect(source).toBeFocused();
-      await page.keyboard.press("q");
-      await expect(page.locator("#ask")).toBeFocused();
-      await served.publish(
-        2,
-        pageHtml.replace("second = 2", "second = 3"),
-        "a new line of code",
-      );
-      await told(page);
-      await expect(page.locator("#snippet")).toContainText("second = 3");
-      await waitNavIdle(page);
-      await page.goBack();
-      await expect(source).toBeFocused();
-    },
-  );
+  test("history returns a widget's named control across a revision", async ({
+    page,
+    serve,
+  }) => {
+    const pageHtml = leafPage(
+      "Named control",
+      '<h1>Named control</h1><lf-code id="snippet"><pre><code class="language-python">' +
+        "first = 1\nsecond = 2</code></pre></lf-code>" +
+        '<div style="height:1600px"></div><lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
+        '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
+        '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
+    );
+    const served = await serve(pageHtml);
+    await openPage(page, served.baseUrl);
+    const source = page.locator('#snippet pre[data-lf-carry="source"]');
+    await source.focus();
+    await expect(source).toBeFocused();
+    await page.keyboard.press("q");
+    await expect(page.locator("#ask")).toBeFocused();
+    await served.publish(
+      2,
+      pageHtml.replace("second = 2", "second = 3"),
+      "a new line of code",
+    );
+    await told(page);
+    await expect(page.locator("#snippet")).toContainText("second = 3");
+    await waitNavIdle(page);
+    await page.goBack();
+    await expect(source).toBeFocused();
+  });
 
   test("a url naming a widget key reaches its part", async ({ page, serve }) => {
     const html = leafPage(
@@ -1500,15 +1545,22 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await openPage(page, `${served.baseUrl}#items:b/3`);
     await landed("b", 3);
 
+    const link = page.locator("#to-part");
     await page.locator("#top").scrollIntoViewIfNeeded();
-    await page.locator("#to-part").click();
+    await scrollSettled(page);
+    const stood = (await link.boundingBox())!.y;
+    await link.click();
     await page.waitForURL(/#items:a\/2$/);
     await expect(part("a", 2)).toBeFocused();
     await landed("a", 2);
 
+    // Back draws the part again and returns the reader to the link they pressed.
     await page.goBack();
     await page.waitForURL(/#items:b\/3$/);
-    await landed("b", 3);
+    await expect(part("b", 3)).toBeVisible();
+    await waitNavIdle(page);
+    await scrollSettled(page);
+    expect(Math.abs((await link.boundingBox())!.y - stood)).toBeLessThan(2);
     await page.goForward();
     await page.waitForURL(/#items:a\/2$/);
     await landed("a", 2);
@@ -1583,8 +1635,11 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     const b3 = page.locator('#items [data-item="b"][data-part="3"]');
     await page.locator("#to-part").click();
     await expect(b3).toBeInViewport();
-    await page.locator('#items [data-show="a"]').click();
+    const pressed = page.locator('#items [data-show="a"]');
+    await pressed.click();
     await expect(b3).toHaveCount(0);
+    await scrollSettled(page);
+    const stood = (await pressed.boundingBox())!.y;
     await page
       .locator("#views")
       .getByRole("tab", { name: "Second", exact: true })
@@ -1592,49 +1647,106 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.waitForURL(/#second$/);
     await page.goBack();
     await page.waitForURL(/#items:b\/3$/);
-    await expect(b3).toBeInViewport();
+    await expect(b3).toBeVisible();
+    await waitNavIdle(page);
+    await scrollSettled(page);
+    expect(Math.abs((await pressed.boundingBox())!.y - stood)).toBeLessThan(2);
   });
 
-  test(
-    "back returns to the list a second link was pressed in",
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const line = (n: number) =>
-        encodeURIComponent(JSON.stringify(["a.py", "source", "new", n]));
-      const patch =
-        "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
-        `@@ -0,0 +1,200 @@\n${times(200, (n) => `+line ${n + 1}\n`)}`;
-      const served = await serve(
-        leafPage(
-          "Faults",
-          `<h1 id="top">Faults</h1>${times(20, (n) => `<p>Before ${n}.</p>`)}` +
-            `<p id="list"><a href="#patch:${line(20)}">First</a> ` +
-            `<a href="#patch:${line(180)}">Second</a></p>` +
-            `${times(30, (n) => `<p>After ${n}.</p>`)}` +
-            `<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
-        ),
-        { packages: ["default", "diff"] },
-      );
-      await openPage(page, served.baseUrl);
-      const list = page.locator("#list");
-      const row = (n: number) =>
-        page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
-      await list.getByRole("link", { name: "First" }).click();
-      await expect(row(20)).toBeInViewport();
-      await list.scrollIntoViewIfNeeded();
-      await scrollSettled(page);
-      const stood = await list.evaluate((node) => node.getBoundingClientRect().top);
-      await list.getByRole("link", { name: "Second" }).click();
-      await expect(row(180)).toBeInViewport();
-      await page.goBack();
-      await waitNavIdle(page);
-      await scrollSettled(page);
-      expect(page.url()).toContain(line(20));
-      // WebKit scrolls to whole pixels.
-      const stands = await list.evaluate((node) => node.getBoundingClientRect().top);
-      expect(Math.abs(stands - stood)).toBeLessThan(2);
-    },
-  );
+  for (const meanwhile of ["", " after a reload", " after a version redraws the diff"])
+    test(
+      `back returns to the list a second link was pressed in${meanwhile}`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const line = (n: number) =>
+          encodeURIComponent(JSON.stringify(["a.py", "source", "new", n]));
+        const patch =
+          "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
+          `@@ -0,0 +1,200 @@\n${times(200, (n) => `+line ${n + 1}\n`)}`;
+        const faults = (diff: string) =>
+          leafPage(
+            "Faults",
+            `<h1 id="top">Faults</h1>${times(20, (n) => `<p>Before ${n}.</p>`)}` +
+              `<p id="list"><a href="#patch:${line(20)}">First</a> ` +
+              `<a href="#patch:${line(180)}">Second</a></p>` +
+              `${times(30, (n) => `<p>After ${n}.</p>`)}` +
+              diff,
+          );
+        const diff = `<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`;
+        const served = await serve(faults(diff), { packages: ["default", "diff"] });
+        await openPage(page, served.baseUrl);
+        const list = page.locator("#list");
+        const row = (n: number) =>
+          page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
+        await list.getByRole("link", { name: "First" }).click();
+        await expect(row(20)).toBeInViewport();
+        await list.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+        const stood = await list.evaluate((node) => node.getBoundingClientRect().top);
+        await list.getByRole("link", { name: "Second" }).click();
+        await expect(row(180)).toBeInViewport();
+        await waitNavIdle(page);
+        if (meanwhile.includes("reload")) await page.reload();
+        if (meanwhile.includes("version")) {
+          await served.publish(2, faults(`<section>${diff}</section>`), "in a section");
+          await waitForRevision(page, 2);
+        }
+        await waitUntilReady(page);
+        await expect(row(180)).toBeInViewport();
+        await page.goBack();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        expect(page.url()).toContain(line(20));
+        // WebKit scrolls to whole pixels.
+        const stands = await list.evaluate((node) => node.getBoundingClientRect().top);
+        expect(Math.abs(stands - stood)).toBeLessThan(2);
+      },
+    );
+
+  for (const hidden of [true, false])
+    test(
+      `back goes to the place where the block read is gone (hidden since=${hidden})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const lines = (id: string) =>
+          times(30, (n) => `<p id="${id}-${n}">${id} ${n}.</p>`);
+        const plan = (read: string) =>
+          leafPage(
+            "Plan",
+            '<h1>Plan</h1><p><a href="#place">Place</a></p><section><lf-tabs id="views">' +
+              '<lf-tab id="one" label="One"><p>One.</p></lf-tab><lf-tab id="two" label="Two">' +
+              `${lines("before")}<p id="place">The place.</p></lf-tab></lf-tabs></section>` +
+              `${lines("between")}${read}${lines("after")}<p id="end">End.</p>${lines("last")}`,
+          );
+        const served = await serve(
+          plan(
+            '<section id="read"><p>Read here.</p><p><a href="#end">End</a></p></section>',
+          ),
+        );
+        await openPage(page, served.baseUrl);
+        const place = page.locator("#place");
+        await page.getByRole("link", { name: "Place" }).click();
+        await expect(place).toBeInViewport();
+        await scrollSettled(page);
+        const landed = (await place.boundingBox())!.y;
+        await page
+          .locator("#read")
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await scrollSettled(page);
+        await page.getByRole("link", { name: "End" }).click();
+        await expect(page.locator("#end")).toBeInViewport();
+        if (hidden) await page.getByRole("tab", { name: "One" }).click();
+        await page.locator("#last-9").scrollIntoViewIfNeeded();
+        await served.publish(2, plan(""), "without the block read");
+        await waitForRevision(page, 2);
+
+        await page.goBack();
+        await expect(place).toBeVisible();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        expect(Math.abs((await place.boundingBox())!.y - landed)).toBeLessThan(12);
+      },
+    );
 
   test("a trip that puts a thread away leaves an entry naming none", async ({
     page,
@@ -2198,12 +2310,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       files: {
         "page/registry.json": JSON.stringify({
           "lf-projecting": {
-            description: "An element whose tag declares bound data.",
-            attributes: { properties: { source: { type: "string" } } },
-            inputs: { text: { contract: "text-document", source: "source" } },
+            description: "A widget that draws what its author wrote.",
+            attributes: { properties: {} },
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper"),
       },
     });
     await openPage(page, served.url);

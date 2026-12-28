@@ -22,6 +22,9 @@ let unreachable = false;
 // Each draft write's request, settled or not, for a test that reads what follows it.
 /** @type {Promise<unknown>[]} */
 const draftWrites = [];
+// What the last draft write told the server.
+/** @type {any} */
+let lastWrite = null;
 // A canonical page also posts diagnostic interactions, which the server takes.
 globalThis.fetch = (url, init) => {
   const answer = answerFetch(url, init);
@@ -38,7 +41,7 @@ const answerFetch = async (url, init) => {
     });
   if (!String(url).endsWith("/api/draft")) return new Response(null, { status: 204 });
   if (unreachable) throw new TypeError("Failed to fetch");
-  const { context, expect, record } = JSON.parse(String(init?.body));
+  const { context, expect, record } = (lastWrite = JSON.parse(String(init?.body)));
   const current = server.get(context) ?? null;
   const written = current === null || expect.includes(current.attempt);
   if (written) {
@@ -60,7 +63,7 @@ import { servedState } from "../served.mjs";
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
+let closeServices = provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
@@ -95,11 +98,41 @@ const {
   standsOnDraft,
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
-const { giveBackWords, sendDraft, sendMessage } =
+const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
   await import("/runtime/records/draft-delivery.js");
-const { createWritingResume, parkPageDraft } =
+const { answering } = await import("./acts.mjs");
+const { makeWritingResume, parkPageDraft } =
   await import("/runtime/records/draft-resume.js");
 
+/** Sends the draft at `ctx`, for the test to answer as Delivery does: its words settled or
+ * given back, then its sender told (host/delivery.js, `answer`).
+ * @param {string} ctx @param {boolean} [apart] */
+const sends = (ctx, apart) => {
+  /** @type {PromiseWithResolvers<true | null>} */
+  const { promise, resolve } = Promise.withResolvers();
+  let attempt = "";
+  const sending = sendDraft(
+    ctx,
+    () => true,
+    (sent) => {
+      attempt = sent;
+      return promise;
+    },
+    { apart },
+  );
+  return {
+    accept: () => {
+      settleSent(attempt);
+      resolve(true);
+      return sending;
+    },
+    refuse: () => {
+      keepRefusedWords([attempt]);
+      resolve(null);
+      return sending;
+    },
+  };
+};
 /** Another tab's or device's generation of the draft at `ctx`, written to the server
  * behind this document. @param {string} ctx @param {string} text @param {object} [payload] */
 const writtenElsewhere = (ctx, text, payload) => {
@@ -238,18 +271,21 @@ test("a widget's draft joined from two copies keeps what either says beside its 
   // The other copy already holds these words, but not what stands beside them.
   writtenElsewhere(`${ctx} held`, "Fit the bracket. Then the cable.", { over: "a" });
   const held = told(`${ctx} held`);
-  saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", typed: true });
+  saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", undone: "b" });
   const kept = {
     value: "Fit the bracket. Then the cable.",
-    payload: { over: "a", typed: true },
+    payload: { over: "a", undone: "b" },
   };
   assert.deepEqual(await held, kept);
   assert.deepEqual(server.get(`${ctx} held`)?.payload, kept.payload);
 
   // Words given back to a box the user has begun.
   saveDraft(`${ctx} back`, "Begun since.", { over: "b" });
-  giveBackWords(`${ctx} back`, "Refused.", { over: "a", typed: true });
-  assert.deepEqual(loadDraft(`${ctx} back`)?.payload, { over: "b", typed: true });
+  giveBackWords(`${ctx} back`, "Refused.", { over: "a", undone: "Refused." });
+  assert.deepEqual(loadDraft(`${ctx} back`)?.payload, {
+    over: "b",
+    undone: "Refused.",
+  });
   await writesSettled();
 });
 
@@ -307,22 +343,36 @@ test("words this document is sending give way to another tab's", async () => {
   writtenElsewhere("reply:sending", "Words another tab wrote.");
   held = [];
   saveDraft("reply:sending", "Words sent before their write was answered.");
-  /** @type {(sent: boolean) => void} */
-  let accept = () => {};
-  const sending = sendDraft(
-    "reply:sending",
-    () => true,
-    () => new Promise((resolve) => (accept = resolve)),
-  );
+  const { accept } = sends("reply:sending");
   const answered = told("reply:sending");
   const release = held;
   held = null;
   for (const answer of release) answer();
   assert.equal((await answered).value, "Words another tab wrote.");
-  accept(true);
-  await sending;
+  await accept();
   assert.equal(loadDraft("reply:sending")?.text, "Words another tab wrote.");
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
+});
+
+test("a draft put away has the server refuse the words it went over, unless they're being sent", async () => {
+  for (const isSent of [false, true]) {
+    const ctx = `widget:choose:${isSent ? "sent" : "saved"}`;
+    held = [];
+    saveDraft(ctx, "By boat");
+    const over = loadDraft(ctx)?.attempt;
+    const sent = isSent && sends(ctx);
+    // Words given back and put away again while the first write is out, as a pick over
+    // an answer and its undo do.
+    saveDraft(ctx, "By boat");
+    clearDraft(ctx);
+    const release = held;
+    held = null;
+    for (const answer of release) answer();
+    await writesSettled();
+    assert.equal(lastWrite.record.settled, true);
+    assert.deepEqual(lastWrite.unanswered ?? [], isSent ? [] : [over]);
+    if (sent) await sent.accept();
+  }
 });
 
 test("a refused save comes back beside words that never held it, not over ones that did", async () => {
@@ -333,21 +383,14 @@ test("a refused save comes back beside words that never held it, not over ones t
     if (!saved) held = [];
     saveDraft(ctx, "Saved here.");
     if (saved) await writesSettled();
-    /** @type {(sent: null) => void} */
-    let refuse = () => {};
-    const sending = sendDraft(
-      ctx,
-      () => true,
-      () => new Promise((resolve) => (refuse = resolve)),
-    );
+    const { refuse } = sends(ctx);
     writtenElsewhere(ctx, "Written elsewhere.");
     const release = held ?? [];
     held = null;
     for (const answer of release) answer();
     getService(Drafts).hearDrafts({ store: "store", version });
     await writesSettled();
-    refuse(null);
-    await sending;
+    await refuse();
     assert.equal(loadDraft(ctx)?.text, left);
   }
 });
@@ -370,11 +413,7 @@ test("a page going away leaves the browser the saved words it is sending", async
     await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftsWaiting().length, 0);
   assert.equal(keptInBrowser().has("reply:leaving"), false);
-  void sendDraft(
-    "reply:leaving",
-    () => true,
-    () => new Promise(() => {}),
-  );
+  sends("reply:leaving");
   window.dispatchEvent(new Event("pagehide"));
   assert.equal(
     keptInBrowser().get("reply:leaving")?.text,
@@ -427,19 +466,28 @@ test("leaving asks first while an unsaved draft is waiting to send offline", asy
   saveDraft("reply:stranded-send", "Words sent while the server was away.");
   await writesSettled();
   assert.equal(draftsWaiting().length, waiting + 1);
-  let resolveSend = () => {};
-  const sending = sendDraft(
-    "reply:stranded-send",
-    () => true,
-    () => new Promise((resolve) => (resolveSend = resolve)),
-  );
+  const { accept } = sends("reply:stranded-send");
   assert.equal(leave(), false);
   unreachable = false;
-  resolveSend(true);
-  await sending;
+  await accept();
   await writesSettled();
   assert.equal(draftsWaiting().length, waiting);
   assert.equal(leave(), true);
+});
+
+// The layer hears of every edit, whichever draft it is in.
+test("typing in one draft sends no other draft's lost write again", async () => {
+  await writesSettled();
+  unreachable = true;
+  saveDraft("reply:lost", "Typed while the server was away.");
+  await writesSettled();
+  const writes = draftWrites.length;
+  saveDraft("reply:typed-in", "Another thought.");
+  await writesSettled();
+  assert.equal(draftWrites.length, writes + 1);
+  unreachable = false;
+  for (const ctx of ["reply:lost", "reply:typed-in"]) clearDraft(ctx);
+  await writesSettled();
 });
 
 // A comment's drawing is the user's work as its words are, so a draft holding only a
@@ -497,11 +545,11 @@ test("words given back with none of their own bring only the reply under them", 
   saveDraft("reply:reacted", "Also check the cap.", {});
   await writesSettled();
   const passage = { anchor: { says: "the cap" } };
-  giveBackWords("comment:reacted", "", passage, { under: "reply:reacted" });
+  giveBackWords("comment:reacted", "", passage, "reply:reacted");
   assert.equal(loadDraft("comment:reacted")?.text, "Also check the cap.");
   assert.deepEqual(loadDraft("comment:reacted")?.payload, passage);
   assert.equal(loadDraft("reply:reacted"), null);
-  giveBackWords("comment:untouched", "", passage, { under: "reply:none" });
+  giveBackWords("comment:untouched", "", passage, "reply:none");
   assert.equal(loadDraft("comment:untouched"), null);
 });
 
@@ -539,20 +587,12 @@ test("a draft's reading follows another tab's writes, with a view open on it or 
 test("a refused send's words reach their box once, ahead of the words typed since", async () => {
   const ctx = "reply:refused-ahead";
   saveDraft(ctx, "First draft");
-  /** @type {() => void} */
-  let refuse = () => {};
-  const sending = sendDraft(
-    ctx,
-    () => true,
-    () => new Promise((resolve) => (refuse = () => resolve(null))),
-    true,
-  );
+  const { refuse } = sends(ctx, true);
   saveDraft(ctx, "Second thought");
   /** @type {{value: string | null, ahead: string | undefined}[]} */
   const heard = [];
   const off = watchDraft(ctx, (value, _payload, ahead) => heard.push({ value, ahead }));
-  refuse();
-  await sending;
+  await refuse();
   off();
   assert.deepEqual(heard, [
     { value: "First draft\n\nSecond thought", ahead: "First draft\n\n" },
@@ -570,11 +610,7 @@ test("an accepted send never shows its words in their box again", async () => {
   /** @type {(string | null)[]} */
   const heard = [];
   const off = watchDraft(ctx, (value) => heard.push(value));
-  await sendDraft(
-    ctx,
-    () => true,
-    async () => true,
-  );
+  await sends(ctx).accept();
   await writesSettled();
   off();
   assert.deepEqual([...new Set(heard)], [null]);
@@ -639,7 +675,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     assert.equal(closed, true);
 
     let arrivedVia = null;
-    const resume = createWritingResume({
+    const resume = answering(makeWritingResume, {
       arriveEditor: async (resolve, { onFrame }) => {
         arrivedVia = resolve();
         return onFrame ? (arrivedVia?.frame?.() ?? null) : null;
@@ -848,7 +884,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
       resume: () => ({ where: field, input: () => field }),
     },
   );
-  const resume = createWritingResume({
+  const resume = answering(makeWritingResume, {
     arriveEditor: async (resolve) => resolve()?.input() ?? null,
   });
   try {
@@ -996,14 +1032,15 @@ test("stalled draft read and write response bodies abort on supersession or clos
     return new Response(null, { status: 204 });
   };
 
-  const restore = provideDocumentLayer(document, coreServicesLayer);
+  closeServices();
+  const close = provideDocumentLayer(document, coreServicesLayer);
   t.after(() => {
     globalThis.fetch = realFetch;
-    restore();
+    close();
+    closeServices = provideDocumentLayer(document, coreServicesLayer);
   });
 
-  const drafts = getService(Drafts);
-  drafts.readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await readStarted.promise;
   assert.equal(readSignals.length, 1);
   assert.equal(readSignals[0].aborted, false);
@@ -1019,7 +1056,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
   window.dispatchEvent(new Event("pagehide"));
   assert.equal(keepalives.at(-1), true);
 
-  restore();
+  close();
   await Promise.all([readAborted.promise, writeAborted.promise]);
   assert.equal(readSignals[0].aborted, true);
   assert.equal(writeSignals[0].aborted, true);
@@ -1083,7 +1120,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   await writesSettled();
   writtenElsewhere(ctxA, "written elsewhere");
-  getService(Drafts).readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxA), null);
   // Re-saving over another tab's attempt (as openedRewrite does) does not re-bind the old caret.
@@ -1095,24 +1132,18 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   afterRemote.remove();
 
   // Settling an earlier in-flight send leaves a newer edit's selection intact.
-  const gate = Promise.withResolvers();
-  const sending = sendDraft(
-    ctxB,
-    () => true,
-    () => gate.promise,
-  );
+  const { accept } = sends(ctxB);
   saveDraft(ctxB, "newer words");
   fieldB.value = "newer words";
   fieldB.setSelectionRange(4, 4);
   fieldB.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-  gate.resolve(true);
-  await sending;
+  await accept();
   assert.deepEqual(savedWritingSelection(ctxB), [4, 4, "none"]);
 
   // Sending a reply clears its selection to null (even after ArrowRight while empty)
   // while keeping Resume writing on the reply context after acceptance.
   const sentGate = Promise.withResolvers();
-  sendMessage(
+  const reply = sendMessage(
     ctxB,
     () => true,
     () => sentGate.promise,
@@ -1128,6 +1159,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
     new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }),
   );
   assert.equal(currentWritingPlace()?.selection, null);
+  settleSent(reply?.attempt ?? "");
   sentGate.resolve(true);
   await sentGate.promise;
   assert.equal(currentWritingPlace()?.context, ctxB);
@@ -1136,12 +1168,12 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   // Another tab writing into that reply after send lands at its end rather than [0, 0].
   await writesSettled();
   writtenElsewhere(ctxB, "from elsewhere");
-  getService(Drafts).readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxB), null);
   /** @type {unknown} */
   let arrivedCaret = null;
-  const resume = createWritingResume({
+  const resume = answering(makeWritingResume, {
     arriveEditor: async (_resolve, { caret }) => {
       arrivedCaret = caret;
       return null;
@@ -1163,8 +1195,9 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   // Remote settlement removes the matching writing place from the live stack.
   await writesSettled();
+  version += 1;
   server.delete(ctxDraw);
-  getService(Drafts).readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(currentWritingPlace()?.context, ctxDraw);
   assert.equal(savedWritingSelection(ctxDraw), null);

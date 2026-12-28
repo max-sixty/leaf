@@ -6,12 +6,8 @@ import { Effect, FileSystem, Path } from "effect";
 import type * as Playwright from "playwright-core";
 import { type ConsoleMessageLike, unreadyFinding } from "./console";
 import { makeFinding, type RenderFinding } from "./findings";
-import {
-  type PageNotReadyError,
-  type PlaywrightOpError,
-  type ProbeTimeoutError,
-  waitForProbe,
-} from "./probes";
+import { type PlaywrightOpError, waitForProbe } from "./probes";
+import { type PageNotReadyError, type ProbeTimeoutError } from "./readiness";
 
 /** Prefix `runtime/transport/server-client.js:reportPageError` writes before each report. */
 const REPORTED_PREFIX = "leaf: ";

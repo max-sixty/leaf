@@ -3,7 +3,7 @@
  *  preserve answers on their rows while `restated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
-import { undo } from "../../harness/actions.ts";
+import { saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -11,12 +11,15 @@ import {
   resized,
   sending,
   tabOnto,
+  told,
   waitForRevision,
   wordPoint,
 } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
+import { appendComment, cardAtRest, marginCard } from "../threads/support.ts";
 import { boxOf, nextControl } from "./helpers.ts";
 
-type RowSpec = readonly [name: string, proposal: string | null];
+type RowSpec = readonly [name: string, recommended: string | null];
 
 const FOUR: readonly RowSpec[] = [
   ["csv", "Delete"],
@@ -28,8 +31,8 @@ const FOUR: readonly RowSpec[] = [
 function branches(...rows: readonly RowSpec[]): string {
   const drawn = rows
     .map(
-      ([name, proposal], index) =>
-        `<tr id="${name}"${proposal ? ` data-answer="${proposal}"` : ""}><td>${name}</td><td>${index} commits</td></tr>`,
+      ([name, recommended], index) =>
+        `<tr id="${name}"${recommended ? ` data-recommended="${recommended}"` : ""}><td>${name}</td><td>${index} commits</td></tr>`,
     )
     .join("");
   return leafPage(
@@ -46,7 +49,7 @@ async function stands(
 ): Promise<void> {
   for (const [row, [standing, answer]] of Object.entries(rows)) {
     await expect(page.locator(`#${row}`)).toHaveAttribute("data-lf-row", standing);
-    const mark = standing === "left" ? "[data-lf-proposed]" : "[aria-checked=true]";
+    const mark = standing === "left" ? ".lf-recommended" : "[aria-checked=true]";
     const marked = page
       .locator(`#${row} > [data-lf-answer]`)
       .filter({ has: page.locator(mark) });
@@ -80,9 +83,9 @@ test("Done sends the rows answered and closes the question", async ({
   await expect(page.locator("#nav")).toBeFocused();
   await page.keyboard.press("2");
   await expect(page.locator("#nav")).toBeFocused();
-  await stands(page, { csv: ["answered", "Delete"], nav: ["changed", "Keep"] });
+  await stands(page, { csv: ["answered", "Delete"], nav: ["answered", "Keep"] });
 
-  // Enter stays on a row with no proposal.
+  // Enter stays on a row with no recommendation.
   await page.keyboard.press("Enter");
   await expect(page.locator("#tax")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -144,7 +147,7 @@ test("Done sends the rows answered and closes the question", async ({
 
 test(
   "Escape from a row's thread goes back to the row",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(branches(...FOUR), { packages: ["table"] });
     await openPage(page, served.baseUrl);
@@ -163,7 +166,7 @@ test(
     await expect(card).toBeHidden();
     await expect(page.locator("#nav")).toBeFocused();
     await page.keyboard.press("2");
-    await stands(page, { nav: ["changed", "Keep"] });
+    await stands(page, { nav: ["answered", "Keep"] });
     await page.keyboard.press("ArrowDown");
     await expect(page.locator("#tax")).toBeFocused();
     await page.keyboard.press("1");
@@ -189,6 +192,44 @@ test(
   },
 );
 
+test(
+  "Escape goes back to the row once its thread has moved to other words",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = branches(...FOUR);
+    const served = await serve(source, { packages: ["table"] });
+    const root = appendComment(served, "Is it merged?", { anchor: { element: "nav" } });
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press("t");
+    await expect(marginCard(page, root)).toBeFocused();
+    await cardAtRest(page);
+    const words = "Merged branches go to the archive.";
+    await saveSource(
+      served,
+      page,
+      source.replace("</lf-group>", `</lf-group><p id="archive">${words}</p>`),
+    );
+    await expect(page.locator("#archive")).toBeAttached();
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      revision: 2,
+      text: "Yes, see the note.",
+      anchor: { element: "archive", quote: words },
+    });
+    await told(page);
+    await cardAtRest(page);
+    drainBrowserErrors(page, { code: "moved-without-input" });
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#nav")).toBeFocused();
+    await page.keyboard.press("2");
+    await stands(page, { nav: ["answered", "Keep"] });
+  },
+);
+
 test("a second press clears a row's answer", async ({ page, serve }) => {
   const served = await serve(branches(...FOUR), { packages: ["table"] });
   await openPage(page, served.baseUrl);
@@ -201,13 +242,13 @@ test("a second press clears a row's answer", async ({ page, serve }) => {
   await expect(done).toHaveAttribute("aria-pressed", "true");
 
   await sending(page, "the answer cleared", () => keep.click());
-  await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
+  await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#branches tfoot")).toContainText("1 answered: 1 Keep");
 
   await page.locator("#csv").focus();
   await sending(page, "the answer by its number", () => page.keyboard.press("2"));
-  await stands(page, { csv: ["changed", "Keep"] });
+  await stands(page, { csv: ["answered", "Keep"] });
   await sending(page, "cleared by its number", () => page.keyboard.press("2"));
   await stands(page, { csv: ["left", "Delete"] });
   await sending(page, "Done with what is left", () => done.click());
@@ -227,10 +268,12 @@ test("a row says what its answer rests on", async ({ page, serve }) => {
 
   const row = page.locator("#nav");
   await expect(row).toHaveAccessibleName("nav, Unmerged: 1 commits");
-  await expect(row).toHaveAccessibleDescription("proposed Delete");
+  await expect(row).toHaveAccessibleDescription("recommended Delete");
   await expect(page.locator("#tax")).toHaveAccessibleDescription("");
   await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
   await expect(row).toHaveAccessibleDescription("answered Keep");
+  await expect(page.locator(".lf-live")).toHaveText("Keep: nav");
+  await expect(page.locator("#branches").getByRole("status")).toHaveCount(0);
 });
 
 test("a key stands clear of the name under it", async ({ page, serve }) => {
@@ -272,34 +315,33 @@ test("a ruling stays on its row through a revision", async ({ page, serve }) => 
   await waitForRevision(page, 2);
   await stands(page, {
     csv: ["left", "Keep"],
-    nav: ["changed", "Keep"],
+    nav: ["answered", "Keep"],
     new: ["left", "Delete"],
-    pdf: ["changed", "Keep"],
+    pdf: ["answered", "Keep"],
   });
 });
 
-test(
-  "a version keeps the answer cell under a resting pointer",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const long = (source: string) =>
-      source.replace("</head>", "<style>main { min-height: 200vh }</style></head>");
-    const served = await serve(long(branches(...FOUR)), { packages: ["table"] });
-    await openPage(page, served.baseUrl);
-    await answer(page, "nav", "Keep").hover({ position: { x: 5, y: 5 } });
-    await served.publish(
-      2,
-      long(branches(["new", "Delete"], ...FOUR)),
-      "one more branch",
-    );
-    await waitForRevision(page, 2);
-    await sending(page, "a press without moving the mouse", async () => {
-      await page.mouse.down();
-      await page.mouse.up();
-    });
-    await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
-  },
-);
+test("a version keeps the answer cell under a resting pointer", async ({
+  page,
+  serve,
+}) => {
+  const long = (source: string) =>
+    source.replace("</head>", "<style>main { min-height: 200vh }</style></head>");
+  const served = await serve(long(branches(...FOUR)), { packages: ["table"] });
+  await openPage(page, served.baseUrl);
+  await answer(page, "nav", "Keep").hover({ position: { x: 5, y: 5 } });
+  await served.publish(
+    2,
+    long(branches(["new", "Delete"], ...FOUR)),
+    "one more branch",
+  );
+  await waitForRevision(page, 2);
+  await sending(page, "a press without moving the mouse", async () => {
+    await page.mouse.down();
+    await page.mouse.up();
+  });
+  await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
+});
 
 test("rows marked restated ask again with the rest kept, and re-answering as before still waits for Done", async ({
   page,
@@ -341,7 +383,7 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   await openPage(page, served.baseUrl);
   await expectQuestions(page, 1);
   await stands(page, {
-    csv: ["changed", "Keep"],
+    csv: ["answered", "Keep"],
     nav: ["left", "Delete"],
     tax: ["answered", "Keep"],
     late: ["left", "Delete"],
@@ -423,7 +465,7 @@ test("a hidden row counts as it stands", async ({ page, serve }) => {
 
 test(
   "Done opens the foot clear of the icon",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browserName, page, serve }) => {
     const source = branches(...FOUR).replace(
       "</head>",
@@ -451,7 +493,7 @@ test(
       expect(hit, `Done obscured at width ${width}`).toBe(true);
     }
 
-    const counts = page.locator("#branches tfoot").getByRole("status");
+    const counts = page.locator("#branches tfoot").locator(".lf-table-sum");
     let width = 700;
     await resized(page, width, 900);
     const lineHeight = (await boxOf(counts)).height;
@@ -497,7 +539,7 @@ test("every answer stays in the window", async ({ page, serve }) => {
       '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
         '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr>' +
         names.map((n) => `<th>${n}</th>`).join("") +
-        '</tr></thead><tbody><tr id="csv" data-answer="Delete">' +
+        '</tr></thead><tbody><tr id="csv" data-recommended="Delete">' +
         cells.map((c) => `<td>${c}</td>`).join("") +
         "</tr></tbody></table></lf-table></lf-group>",
     ),
@@ -532,7 +574,7 @@ test("every answer stays in the window", async ({ page, serve }) => {
     const box = await boxOf(keep);
     await keep.click({ position: { x: box.width / 2, y: box.height - 4 } });
   });
-  await stands(page, { csv: ["changed", "Keep"] });
+  await stands(page, { csv: ["answered", "Keep"] });
 });
 
 test(

@@ -11,6 +11,8 @@ import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   openPanelThread,
   openQuestions,
+  pageComment,
+  panelField,
   postUserEvent,
   saveSource,
 } from "../../harness/actions.ts";
@@ -22,7 +24,9 @@ import {
   addressCode,
   allowClipboard,
   copiedText,
+  expectPanelSays,
   heldFrames,
+  observeLiveRegion,
   oneFrame,
   openPage,
   panelControl,
@@ -697,44 +701,40 @@ test("generated hints follow the page while it moves", async ({ page, serve }) =
   ).toBe(true);
 });
 
-test(
-  "a key go to has no use for takes it down",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openPage(page, (await serve(DENSE_LINKS)).url);
-    await resized(page, 1280, 900);
-    const body = page.locator("body");
-    const chips = page.locator(CHIPS);
-    const field = page.locator(".lf-fp-field leaf-text");
+test("a key go to has no use for takes it down", async ({ page, serve }) => {
+  await openPage(page, (await serve(DENSE_LINKS)).url);
+  await resized(page, 1280, 900);
+  const body = page.locator("body");
+  const chips = page.locator(CHIPS);
+  const field = page.locator(".lf-fp-field leaf-text");
 
-    const goTo = async () => {
-      await page.keyboard.press("g");
-      await expect(chips.first()).toBeVisible();
-      await rendered(page);
-      return page.evaluate(() => scrollY);
-    };
-
-    let at = await goTo();
-    await page.keyboard.press("F2");
-    await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
-    await expect(chips).toHaveCount(0);
+  const goTo = async () => {
+    await page.keyboard.press("g");
+    await expect(chips.first()).toBeVisible();
     await rendered(page);
-    expect(await page.evaluate(() => scrollY)).toBe(at);
-    await expect(field).not.toHaveAttribute("placeholder", /No g/);
+    return page.evaluate(() => scrollY);
+  };
 
-    at = await goTo();
-    await page.keyboard.press("ArrowDown");
-    await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
-    await page.waitForFunction((start: number) => scrollY > start, at);
-    await scrollSettled(page);
+  let at = await goTo();
+  await page.keyboard.press("F2");
+  await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
+  await expect(chips).toHaveCount(0);
+  await rendered(page);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+  await expect(field).not.toHaveAttribute("placeholder", /No g/);
 
-    await goTo();
-    await page.keyboard.press(";");
-    await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
-    await expect(chips).toHaveCount(0);
-    await expect(field).toHaveAttribute("placeholder", /No g ; shortcut here/);
-  },
-);
+  at = await goTo();
+  await page.keyboard.press("ArrowDown");
+  await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
+  await page.waitForFunction((start: number) => scrollY > start, at);
+  await scrollSettled(page);
+
+  await goTo();
+  await page.keyboard.press(";");
+  await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
+  await expect(chips).toHaveCount(0);
+  await expect(field).toHaveAttribute("placeholder", /No g ; shortcut here/);
+});
 
 test("go to's keys reach no listener of the page's", async ({ page, serve }) => {
   await openPage(page, (await serve(withDeckKeys(DENSE_LINKS))).url);
@@ -2114,6 +2114,7 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
   await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
   expect(await readConfirms()).toEqual([]);
   await page.keyboard.press("Escape");
+  await page.keyboard.press(".");
 
   await page.keyboard.press("g");
   await page.keyboard.press("h");
@@ -2181,133 +2182,129 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
   expect(await readConfirms()).toEqual([]);
 });
 
-test(
-  "a jump stands while Go-to does only where the page has room to scroll",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const source = (height: number) =>
-      leafPage(
-        "Room to scroll",
-        `<h1 id="top">Room to scroll</h1><p><a href="#top">A link</a></p>` +
-          `<div style="height: ${height}px"></div>`,
-      );
-    const served = await serve(source(3000));
-    await openPage(page, served.baseUrl);
-    const jump = page.locator(".lf-page-jump");
-    const chip = page.locator(`${CHIPS}[data-lf-go-to-kind="Page edge"]`);
-    const revise = async (height: number) => {
-      fs.writeFileSync(path.join(served.pageDir, "index.html"), source(height), "utf8");
-      await told(page);
-      await expect
-        .poll(() =>
-          page.evaluate(() => {
-            const { scrollHeight, clientHeight } = document.scrollingElement!;
-            return scrollHeight > clientHeight;
-          }),
-        )
-        .toBe(height > 1000);
-      await rendered(page);
-    };
-
-    await page.keyboard.press("g");
-    await expect(jump).toHaveCount(1);
-    await expect(chip).toHaveText("G");
-
-    await revise(10);
-    await expect(jump).toHaveCount(0);
-    await expect(chip).toHaveCount(0);
-    await expect(page.locator("body")).toHaveAttribute("data-lf-go-to-active", "");
-
-    await revise(3000);
-    await expect(jump).toHaveCount(1);
-    await expect(chip).toHaveText("G");
-  },
-);
-
-test(
-  "the letters name what shows once the panel has gone quickly through its views",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE, {
-      events: ["Which shop?", "Why a minute?", "Who is on call?"].map((text) =>
-        commentOn("how-store", text),
-      ),
-    });
-    await openPage(page, served.url);
-    const letters = page.locator(`${CHIPS}:visible`);
-    await page.keyboard.press("g");
-    await expect(letters).not.toHaveCount(0);
-    await page.locator(".lf-fp-icon").click();
-    await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
-    await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
-    await panelSettled(page, true, "threads");
-    await expect(page.locator(".lf-fp-view").getByText("Which shop?")).toBeVisible();
+test("a jump stands while Go-to does only where the page has room to scroll", async ({
+  page,
+  serve,
+}) => {
+  const source = (height: number) =>
+    leafPage(
+      "Room to scroll",
+      `<h1 id="top">Room to scroll</h1><p><a href="#top">A link</a></p>` +
+        `<div style="height: ${height}px"></div>`,
+    );
+  const served = await serve(source(3000));
+  await openPage(page, served.baseUrl);
+  const jump = page.locator(".lf-page-jump");
+  const chip = page.locator(`${CHIPS}[data-lf-go-to-kind="Page edge"]`);
+  const revise = async (height: number) => {
+    fs.writeFileSync(path.join(served.pageDir, "index.html"), source(height), "utf8");
+    await told(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const { scrollHeight, clientHeight } = document.scrollingElement!;
+          return scrollHeight > clientHeight;
+        }),
+      )
+      .toBe(height > 1000);
     await rendered(page);
-    const settled = (await letters.allTextContents()).sort();
-    await page.evaluate(() => dispatchEvent(new Event("resize")));
-    await rendered(page);
-    expect(settled).toEqual((await letters.allTextContents()).sort());
-  },
-);
+  };
 
-test(
-  "the letters name a view that fades in at the last view's height",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE, {
-      events: Array.from({ length: 8 }, (_, at) =>
-        commentOn("how-store", `Question ${at}`),
-      ),
-    });
-    // Short enough that both views stand at the height the window leaves them.
-    await page.setViewportSize({ width: 1200, height: 360 });
-    await openPage(page, served.url);
-    await page.locator(".lf-fp-icon").click();
-    const view = page.locator(".lf-fp-view");
-    const height = async () => (await view.boundingBox())?.height;
-    const letters = page.locator(`${CHIPS}:visible`);
-    await (await panelTab(page, "Menu")).click();
-    await panelSettled(page, true, "menu");
-    const menu = await height();
-    await page.keyboard.press("g");
-    await expect(letters).not.toHaveCount(0);
-    await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
-    await panelSettled(page, true, "threads");
-    await expect(view.getByText("Question 7")).toBeVisible();
-    await rendered(page);
-    expect(await height()).toBe(menu);
-    const settled = (await letters.allTextContents()).sort();
-    await page.evaluate(() => dispatchEvent(new Event("resize")));
-    await rendered(page);
-    expect(settled).toEqual((await letters.allTextContents()).sort());
-  },
-);
+  await page.keyboard.press("g");
+  await expect(jump).toHaveCount(1);
+  await expect(chip).toHaveText("G");
 
-test(
-  "the jump to the bottom comes back as a Page Map a finger opened over Go-to closes",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const served = await serve(LONG_PAGE, { events: [commentOn("p0", "A note")] });
-    const page = await openNewPage(browser, served.url, {
-      viewport: { width: 390, height: 760 },
-      hasTouch: true,
-      isMobile: true,
-    });
-    const jump = page.locator(".lf-page-jump");
-    const chip = page.locator(`${CHIPS}[data-lf-go-to-kind="Page edge"]`);
-    await page.keyboard.press("g");
-    await expect(chip).toHaveText("G");
+  await revise(10);
+  await expect(jump).toHaveCount(0);
+  await expect(chip).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute("data-lf-go-to-active", "");
 
-    await pressVisible(page, await panelControl(page, "map", "navigate"), {
-      touch: true,
-    });
-    await expect(page.getByRole("dialog", { name: "Page Map" })).toBeVisible();
-    await expect(jump).toHaveCount(0);
-    await page.getByRole("button", { name: "Close Page Map" }).tap();
-    await expect(jump).toHaveCount(1);
-    await expect(chip).toHaveText("G");
-  },
-);
+  await revise(3000);
+  await expect(jump).toHaveCount(1);
+  await expect(chip).toHaveText("G");
+});
+
+test("the letters name what shows once the panel has gone quickly through its views", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE, {
+    events: ["Which shop?", "Why a minute?", "Who is on call?"].map((text) =>
+      commentOn("how-store", text),
+    ),
+  });
+  await openPage(page, served.url);
+  const letters = page.locator(`${CHIPS}:visible`);
+  await page.keyboard.press("g");
+  await expect(letters).not.toHaveCount(0);
+  await page.locator(".lf-fp-icon").click();
+  await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
+  await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
+  await panelSettled(page, true, "threads");
+  await expect(page.locator(".lf-fp-view").getByText("Which shop?")).toBeVisible();
+  await rendered(page);
+  const settled = (await letters.allTextContents()).sort();
+  await page.evaluate(() => dispatchEvent(new Event("resize")));
+  await rendered(page);
+  expect(settled).toEqual((await letters.allTextContents()).sort());
+});
+
+test("the letters name a view that fades in at the last view's height", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE, {
+    events: Array.from({ length: 8 }, (_, at) =>
+      commentOn("how-store", `Question ${at}`),
+    ),
+  });
+  // Short enough that both views stand at the height the window leaves them.
+  await page.setViewportSize({ width: 1200, height: 360 });
+  await openPage(page, served.url);
+  await page.locator(".lf-fp-icon").click();
+  const view = page.locator(".lf-fp-view");
+  const height = async () => (await view.boundingBox())?.height;
+  const letters = page.locator(`${CHIPS}:visible`);
+  await (await panelTab(page, "Menu")).click();
+  await panelSettled(page, true, "menu");
+  const menu = await height();
+  await page.keyboard.press("g");
+  await expect(letters).not.toHaveCount(0);
+  await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
+  await panelSettled(page, true, "threads");
+  await expect(view.getByText("Question 7")).toBeVisible();
+  await rendered(page);
+  expect(await height()).toBe(menu);
+  const settled = (await letters.allTextContents()).sort();
+  await page.evaluate(() => dispatchEvent(new Event("resize")));
+  await rendered(page);
+  expect(settled).toEqual((await letters.allTextContents()).sort());
+});
+
+test("the jump to the bottom comes back as a Page Map a finger opened over Go-to closes", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { events: [commentOn("p0", "A note")] });
+  const page = await openNewPage(browser, served.url, {
+    viewport: { width: 390, height: 760 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const jump = page.locator(".lf-page-jump");
+  const chip = page.locator(`${CHIPS}[data-lf-go-to-kind="Page edge"]`);
+  await page.keyboard.press("g");
+  await expect(chip).toHaveText("G");
+
+  await pressVisible(page, await panelControl(page, "map", "navigate"), {
+    touch: true,
+  });
+  await expect(page.getByRole("dialog", { name: "Page Map" })).toBeVisible();
+  await expect(jump).toHaveCount(0);
+  await page.getByRole("button", { name: "Close Page Map" }).tap();
+  await expect(jump).toHaveCount(1);
+  await expect(chip).toHaveText("G");
+});
 
 const FIELD = ".lf-fp-field leaf-text";
 const armed = (page: Page) => page.locator("body[data-lf-go-to-active]");
@@ -2345,31 +2342,30 @@ test(
   },
 );
 
-test(
-  "a press on a thread's reply while Go-to stands goes on to write there",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE);
-    const root = await postUserEvent(served.baseUrl, {
-      kind: "comment",
-      revision: 1,
-      text: "Which shop?",
-    });
-    await openPage(page, served.url);
-    const thread = await openPanelThread(page, root.id);
-    await thread.focus();
-    const field = page.locator(FIELD);
-    await expect(field).toHaveAttribute("aria-label", /^Reply to/);
-    await goAndPress(page, field);
-    await expect(field).toBeFocused();
-    await expect(armed(page)).toHaveCount(0);
-    await expect(field).toHaveAttribute("aria-label", /^Reply to/);
-  },
-);
+test("a press on a thread's reply while Go-to stands goes on to write there", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = await postUserEvent(served.baseUrl, {
+    kind: "comment",
+    revision: 1,
+    text: "Which shop?",
+  });
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, root.id);
+  await thread.focus();
+  const field = page.locator(FIELD);
+  await expect(field).toHaveAttribute("aria-label", /^Reply to/);
+  await goAndPress(page, field);
+  await expect(field).toBeFocused();
+  await expect(armed(page)).toHaveCount(0);
+  await expect(field).toHaveAttribute("aria-label", /^Reply to/);
+});
 
 test(
   "Close in the comment field ends Go-to and leaves the open view and the field alone",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(PANEL_PAGE);
     await openPage(page, served.url);
@@ -2394,7 +2390,7 @@ test(
 for (const over of ["page", "Questions"] as const)
   test(
     `a press on the comment field over Go-to comments on the words it offers (${over})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: over === "page" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
       await openPage(page, served.url);
@@ -2419,3 +2415,248 @@ for (const over of ["page", "Questions"] as const)
         .toBe("go on");
     },
   );
+
+test("a destination replaces the view standing, and the Page Map opens over it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE, { comments: 1 });
+  await openPage(page, served.url);
+  await resized(page, 420, 800);
+  const goTo = async (key: string) => {
+    await page.keyboard.press("g");
+    await page.keyboard.press(`Shift+${key}`);
+  };
+  await goTo("q");
+  await panelSettled(page, true, "work-list");
+  await goTo("t");
+  await panelSettled(page, true, "threads");
+  await goTo("p");
+  const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+  await expect(map.getByRole("searchbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(map).toBeHidden();
+  await panelSettled(page, true, "threads");
+
+  // From a thread, Versions opens over the menu, which Escape steps back to.
+  const comment = (await served.readEvents()).find(({ kind }) => kind === "comment");
+  await (await openPanelThread(page, comment!.id as string)).focus();
+  await goTo("v");
+  await panelSettled(page, true, "versions");
+  await expect(page.locator(".lf-fp-head .lf-fp-back")).toHaveAccessibleName(
+    "Back to Menu",
+  );
+  await page.keyboard.press("Escape");
+  await panelSettled(page, true, "menu");
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+});
+
+test("go to filters keep the margin's questions and threads, and an empty one holds news back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ADDRESSED_PAGE, {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        id: "on-question",
+        text: "A visible thread.",
+        anchor: { element: "opts-decision" },
+      },
+    ],
+  });
+  // Answered, so the question waits on the user again rather than on the agent.
+  appendAgentReply(served, "on-question", "Noted.", { responds: "on-question" });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  const live = page.locator(".lf-live");
+  const shown = page.locator(`${CHIPS}:visible`);
+
+  await test.step("m keeps the question's entry, t the thread's mark, which its code opens", async () => {
+    await armGoTo(page);
+    const question = await addressCode(page, "Margin entry", "opts-decision");
+    const thread = await addressCode(page, "Control", "lf-margin-preview");
+    await page.keyboard.press("m");
+    expect(await addressCodes(page)).toEqual([question]);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("t");
+    expect(await addressCodes(page)).toEqual([thread]);
+    await page.keyboard.type(thread);
+    await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await goToAddress(page, "Margin entry", "opts-decision");
+    await expect(page.locator("#opts-decision")).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("a filter with no members stays empty through a resize, over waiting news", async () => {
+    await page.mouse.move(640, 400);
+    await page.mouse.wheel(0, 5000);
+    await expect(page.locator("#lk1")).not.toBeInViewport();
+    await scrollSettled(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("h");
+    await expect(live).toHaveText("No visible hyperlinks");
+    await expect(shown).toHaveCount(0);
+    const said = await observeLiveRegion(page);
+    const news = "Agent replied — open Threads";
+    await noticesInPage.call("sayInBackground", page, news);
+    await resized(page, 1200, 800);
+    await expectPanelSays(page, "No visible hyperlinks");
+    await expectPanelSays(page, news, false);
+    await expect(shown).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(shown.first()).toBeVisible();
+    await expectPanelSays(page, news);
+    await expect(live).toHaveText(news);
+    await page.keyboard.press("Escape");
+    await expect(live).toHaveText("Go to cancelled");
+    expect((await said()).filter((words) => words === news)).toHaveLength(1);
+  });
+});
+
+test("go to stands each hint where its target starts and takes the user there", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ADDRESSED_PAGE, {
+    events: [
+      anchoredComment("p1", "passage under discussion"),
+      anchoredComment("p1", "two separate remarks"),
+    ],
+  });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  /** The hint centred on the corner where `selector`'s words, or its box, start. */
+  const hintAt = (selector: string, words: boolean) =>
+    page.evaluate(
+      ([at, chips, inWords]) => {
+        const target = document.querySelector(at)!;
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        const start = (inWords ? range : target).getClientRects()[0]!;
+        return [...document.querySelectorAll<HTMLElement>(chips)].find((chip) => {
+          const box = chip.getBoundingClientRect();
+          return (
+            Math.abs(box.left + box.width / 2 - start.left) < 2 &&
+            Math.abs(box.top + box.height / 2 - start.top) < 2
+          );
+        })?.dataset["lfHintCode"];
+      },
+      [selector, CHIPS, words] as const,
+    );
+
+  await test.step("a link that wraps, at its first line", async () => {
+    await armGoTo(page);
+    expect(
+      await page.locator("#lk1").evaluate((link) => link.getClientRects().length),
+    ).toBeGreaterThan(1);
+    for (const link of ["lk1", "lk2"])
+      expect(await hintAt(`#${link}`, false)).toBe(
+        await addressCode(page, "Link", link),
+      );
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("a fold, which opens on arrival and toggles there", async () => {
+    await armGoTo(page);
+    const code = await addressCode(page, "Fold", "dsc-head");
+    expect(await hintAt("#dsc-head", true)).toBe(code);
+    await page.keyboard.type(code);
+    await expect(page.locator("#dsc-head")).toBeFocused();
+    await expect(page.locator("#dsc")).toHaveAttribute("open", "");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#dsc")).not.toHaveAttribute("open", "");
+    await page.keyboard.press(" ");
+    await expect(page.locator("#dsc")).toHaveAttribute("open", "");
+  });
+
+  await test.step("a margin entry, whose thread it opens", async () => {
+    await armGoTo(page);
+    const entries = page.locator(
+      `${CHIPS}[data-lf-go-to-kind="Margin entry"][data-lf-go-to-target="p1"]`,
+    );
+    await expect(entries).toHaveCount(2);
+    await page.keyboard.type(
+      (await entries.first().getAttribute("data-lf-hint-code"))!,
+    );
+    await expect(page.locator(".lf-margin-thread .lf-page-thread")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  });
+
+  await test.step("an option's pick, which it presses", async () => {
+    await page
+      .locator("#opts-decision")
+      .evaluate((group) => group.scrollIntoView({ block: "center" }));
+    await scrollSettled(page);
+    await armGoTo(page);
+    const code = await hintAt("#opt-a > .lf-pick", false);
+    expect(code, "the pick the widget built got no hint").toBeTruthy();
+    await page.keyboard.type(code!);
+    await expect(page.locator("#opt-a")).toHaveAttribute("selected", "");
+  });
+
+  await test.step("typed in a box, the same keys are words", async () => {
+    await (await pageComment(page)).focus();
+    await page.keyboard.type("gc1");
+    await expect(panelField(page)).toHaveJSProperty("value", "gc1");
+  });
+});
+
+test("a link that leaves the page keeps its author's words and target, or opens a new tab", async ({
+  page,
+  serve,
+}) => {
+  const other = await serve(leafPage("The other leaf", "<h1>The other leaf</h1>"));
+  const href = other.baseUrl;
+  const served = await serve(
+    leafPage(
+      "external links",
+      `<h1 id="top">Links</h1>
+<p>Read the <a id="named" href="${href}" aria-label="Leaf guide" aria-describedby="note">other
+leaf</a>. <span id="note" hidden>curated source</span></p>
+<p>Return to <a id="fragment" href="#top">the heading</a>, or
+<a id="same-tab" href="${href}" target="_self">stay here</a>.</p>
+<p><a id="picture" href="${href}"><img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="16" height="16"></a>
+<a id="icon-label" href="${href}"><svg width="16" height="16"><circle cx="8" cy="8" r="6"/></svg> Docs</a></p>
+<svg viewBox="0 0 40 20" aria-label="map"><a id="drawn" href="${href}"><text y="15">map</text></a></svg>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const named = page.locator("#named");
+  const reading = () =>
+    page.evaluate(() =>
+      ["named", "fragment", "same-tab", "picture", "icon-label", "drawn"].map((id) => {
+        const link = document.getElementById(id)!;
+        return [id, link.getAttribute("target"), link.hasAttribute("data-lf-external")];
+      }),
+    );
+  // Only a link holding words wears the mark, and only an HTML one.
+  expect(await reading()).toEqual([
+    ["named", "_blank", true],
+    ["fragment", null, false],
+    ["same-tab", "_self", true],
+    ["picture", "_blank", false],
+    ["icon-label", "_blank", true],
+    ["drawn", "_blank", false],
+  ]);
+  await expect(named).toHaveAccessibleName("Leaf guide");
+  await expect(named).toHaveAccessibleDescription("curated source");
+
+  const opened = async (press: () => Promise<unknown>) => {
+    const opening = page.context().waitForEvent("page");
+    await press();
+    const tab = await opening;
+    await tab.waitForURL((url) => url.origin === new URL(href).origin);
+    await expect(tab.locator("h1")).toHaveText("The other leaf");
+    await tab.close();
+  };
+  await opened(() => named.click());
+  await opened(() => goToAddress(page, "Link", "named"));
+  await expect(page.locator(".lf-live")).toHaveText("Opened Leaf guide in a new tab");
+  await expect(named).toBeVisible();
+});

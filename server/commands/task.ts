@@ -247,9 +247,7 @@ const taskCreateCommand = resultCommand(
     ),
     status: Flag.Literals("status", CREATE_STATUSES).pipe(
       Flag.withDefault("waiting"),
-      Flag.withDescription(
-        "where it starts, as `leaf task status` has it (default: waiting)",
-      ),
+      Flag.withDescription("where it starts, as `leaf task status` has it"),
     ),
     text: Flag.optional(
       Flag.String("text").pipe(

@@ -269,14 +269,14 @@ describe("agents/acks", () => {
           assert.strictEqual(outcome._tag, "Failure");
           if (outcome._tag === "Failure") {
             assert.instanceOf(outcome.failure, DeliveryRefusedError);
-            assert.include(outcome.failure.reason, "delivery no longer owns its page");
+            assert.include(outcome.failure.reason, "only a session that holds");
           }
           assert.strictEqual(yield* ackCursor(pageDir), 0);
           assert.isFalse((yield* readEvents(pageDir)).some((e) => e.kind === "pickup"));
 
           const directErr = yield* delivery.cmdDeliveryAck(frozen.id).pipe(Effect.flip);
           assert.instanceOf(directErr, DeliveryRefusedError);
-          assert.include(directErr.reason, "delivery no longer owns its page");
+          assert.include(directErr.reason, "only a session that holds");
           assert.strictEqual((yield* claims.read(pageDir))?.claim.id, "successor");
           return { payload: frozen, commentSeq: comment.seq };
         }).pipe(
@@ -363,7 +363,7 @@ describe("agents/acks", () => {
           const out1 = yield* Fiber.join(w1);
           assert.strictEqual(out1.exitCode, 0);
           const [b1] = (
-            out1.delivery as {
+            out1.delivery as unknown as {
               batches: ReadonlyArray<{
                 page: string;
                 events: ReadonlyArray<Record<string, unknown>>;
@@ -420,8 +420,8 @@ describe("agents/acks", () => {
               severity: "advice",
               refuses: false,
               values: { pages: [p2] },
-              said: `stopped watching ${p2}: this session no longer owns it`,
-              text: `stopped watching ${p2}: this session no longer owns it`,
+              said: `not watching ${p2}: this session doesn't hold it; \`leaf page claim ${p2}\` takes it`,
+              text: `not watching ${p2}: this session doesn't hold it; \`leaf page claim ${p2}\` takes it`,
             },
           ]);
           assert.strictEqual((yield* claims.read(p2))?.claim.id, "successor");
@@ -702,7 +702,7 @@ describe("agents/acks", () => {
               .cmdDeliveryRead(payload.id)
               .pipe(Effect.flip);
             assert.instanceOf(autoErr, DeliveryRefusedError);
-            assert.include(autoErr.reason, "no longer owns");
+            assert.include(autoErr.reason, "only a session that holds");
             assert.deepStrictEqual(
               [yield* ackCursor(xfer), yield* readEvents(xfer)],
               [cursor, before],
@@ -719,7 +719,7 @@ describe("agents/acks", () => {
 
             const ackErr = yield* delivery.cmdDeliveryAck(payload.id).pipe(Effect.flip);
             assert.instanceOf(ackErr, DeliveryRefusedError);
-            assert.include(ackErr.reason, "no longer owns");
+            assert.include(ackErr.reason, "only a session that holds");
             assert.strictEqual((yield* claims.read(xfer))?.claim.id, "successor");
           }).pipe(
             Effect.provide(

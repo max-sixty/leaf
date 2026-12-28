@@ -1,25 +1,9 @@
-/* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* The gestures a tab sends: their ledger, posting one, and a widget's commands, checked
-   before they are submitted. Presentation belongs to the composition root; its
-   callbacks run after the ledger publishes the command synchronously.
-
-   A widget's action, and an undo of one, carries what the widget says of its
-   question as the gesture leaves its state (`awaits`): the ledger asks the widget
-   (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
-   before transport sends it. */
-import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
-import { createPendingLedger } from "./state.js";
+/* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* A widget's commands, checked before they are submitted. Presentation belongs to the
+   composition root; its callback runs after the command is drawn. */
+import { actionForWidget } from "../../state/pending/model.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
-
-import { newAttempt } from "../../state/storage.js";
+import { Effect, Layer,           } from "/vendor/effect-ui.js";
 import { unitOf } from "../../state/registry-contract.js";
-import { getService } from "../../base/document-context.js";
-import { ServerClock } from "../../state/clock.js";
-import { ServerClient } from "../../transport/server-client.js";
-import { InteractionLog } from "../../transport/interaction-log.js";
-import { Errors } from "../../transport/errors.js";
-import { messageText } from "../thread/messages.js";
-import { widgetAnswered } from "../questions/answer.js";
-
 
 
 
@@ -31,6 +15,18 @@ import { undoCandidates } from "../../state/widget-reading.js";
 
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
+import { CommandDispatch, Sending, Undo } from "../app-services.js";
+import { Notifications } from "../../transport/notifications.js";
+
+/** The log's event for a gesture: null once refused, undefined if unsent or taken back. */
+
+/** A gesture on its way to the log, and what became of it. */
+
+
+
+
+
+/** Sends a gesture: its answer, or null where the page can't take it. */
 
 
 
@@ -72,7 +68,7 @@ function newestAct(
           (event) =>
             event.widget === widget &&
             event.verb === verb &&
-            projection.actions.includes(event.id),
+            projection.desired.includes(event.id),
         ) ?? [],
   );
   const order = ({ seq }                  ) => seq ?? Infinity;
@@ -85,64 +81,10 @@ function newestAct(
 const wordsIn = (act                                  ) =>
   (act?.detail                                             )?.words ?? [];
 
-/** The gestures this tab has sent that the log hasn't answered. */
-export function createCommandLedger() {
-  const submitted = new Set();
-  return createPendingLedger({
-    newAttempt,
-    enqueue: (event) => {
-      // Capture local Send before publication or a prior transport can delay it.
-      // Retrying the same attempt does not begin another response-time interval.
-      if (!submitted.has(event.attempt)) {
-        submitted.add(event.attempt);
-        getService(InteractionLog).record("event_submit", {
-          kind: event.kind,
-          attempt: event.attempt,
-        });
-      }
-      return applicationState.enqueue(event, getService(ServerClock).saidNow(), {
-        plainText:
-          isThreadEvent(event) || event.kind === "edit"
-            ? messageText(event)
-            : undefined,
-        launching: getService(ServerClient).writeLaunchesAgent(),
-        answered: widgetAnswered,
-      });
-    },
-  });
-}
-
-export function createSender({
-  ledger,
-  afterEnqueue,
-}
-
-
- ) {
-  const send = (event                ) => {
-    const entry = ledger.enqueue(event);
-    if (!entry) {
-      getService(Errors).raiseError(
-        `Not sent — attempt ${event.attempt} is already in use`,
-      );
-      return null;
-    }
-    afterEnqueue(entry);
-    return entry;
-  };
-  const post = (event                ) => send(event)?.answer ?? Promise.resolve(null);
-  return { send, post };
-}
-
-export function createCommandDispatch({
-  send,
-  sent,
-  withdraw,
-}
-
-
-
- ) {
+export const makeCommandDispatch = Effect.gen(function* () {
+  const { send } = yield* Sending;
+  const { retainGesture, withdraw } = yield* Undo;
+  const notifications = yield* Notifications;
   const dispatchWidget = (descriptor                  , command               ) => {
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
@@ -190,7 +132,15 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    sent(entry, command.wrote);
+    const { says, wrote } = command;
+    if (wrote) retainGesture(entry.event.attempt, { wrote });
+    // A widget's gesture is announced by the name the widget gave it, the name its undo
+    // is announced by too. The live region alone says it: the pick is drawn where the
+    // user made it.
+    if (says)
+      void entry.answer.then((admitted) => {
+        if (admitted) notifications.announce(says);
+      });
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -241,4 +191,5 @@ export function createCommandDispatch({
     recordWidgetAction,
     takeBackWidgetAction,
   });
-}
+});
+export const commandDispatchLayer = Layer.effect(CommandDispatch, makeCommandDispatch);

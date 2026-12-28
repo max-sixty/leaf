@@ -24,6 +24,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   evaluateProbe,
   painted,
@@ -31,7 +32,6 @@ import {
   serveDrift,
   suggestionControl,
   unfoldedButton,
-  widgetFixture,
 } from "./helpers.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 
@@ -236,7 +236,6 @@ test("a user verb and an agent verb fold independently on one widget and undo re
   await expect(page.locator("#tally-fitted")).toHaveAttribute("count", "7");
   await expect(page.locator("#tally-fitted")).toHaveAttribute("seen", "9");
   await expect(page.locator("#tally-seen")).toHaveAttribute("count", "5");
-  await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "3");
 
   const kept = await widgetVerbsInPage.call("verbs", page.locator("#tally-fitted"));
   expect([kept["set"]?.value, kept["observe"]?.value]).toEqual(["7", "9"]);
@@ -355,7 +354,6 @@ test("container and part widgets keep same-named verbs independent", async ({
     "move"
   ];
   expect([ownerMove?.units?.["piece"], pieceMove?.action]).toEqual(["move", "move"]);
-  await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "2");
 });
 
 test("page-at-rest probe sees finite animations inside a widget shadow root", async ({
@@ -664,7 +662,6 @@ test("a throwing settlement still reaches the layer's terminal state", async ({
   await openPage(page, served.url);
   await expect(page.locator("#th-cache")).toHaveAttribute("data-lf-state", "shelve");
   await expect(page.locator("#th-cache .lf-error")).toContainText("trial replay broke");
-  await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "1");
   await consumeBrowserErrors(
     page,
     '<lf-trial id="th-cache"> failed: trial replay broke',

@@ -36,6 +36,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectNear } from "../margin/helpers.ts";
 import {
   activeDigitBindings,
@@ -48,7 +49,6 @@ import {
   expectKeyFaces,
   pageWidgets,
   QUESTION_WITH_CONTEXT_PAGE,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -911,7 +911,7 @@ test("a widget digit shadows only the matching question alias", async ({
             awaits: SEATED_AWAITS,
           },
         },
-        { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe.js") },
+        { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe") },
       ),
     },
   );
@@ -1304,7 +1304,7 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
             example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
           },
         },
-        { "lf-verdict.js": widgetFixture("seated-ask.js") },
+        { "lf-verdict.js": widgetFixture("seated-ask") },
       ),
       events: [
         {
@@ -1329,38 +1329,37 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
   ).toEqual(["settle"]);
 });
 
-test(
-  "a question's digits answer it from anywhere in its widget",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "question keys",
-        `<h1 id="title">Release</h1><lf-group id="ship-ask" label="Ship when?"><lf-options id="ship">` +
-          `<lf-option id="ship-friday" label="Friday" recommended>Friday</lf-option>` +
-          `<lf-option id="ship-wait" label="Wait a week">Wait a week</lf-option>` +
-          `</lf-options></lf-group><p id="after">After the question.</p>`,
-      ),
-    );
-    await openPage(page, served.url);
-    const badges = page.locator("#ship lf-option > .lf-key-badge");
-    await expect(page.locator("#ship")).toHaveAttribute(
-      "data-lf-key-scope",
-      "question:widget:ship",
-    );
-    await page.locator("#after").click();
-    await page.keyboard.press("2");
-    await expectKeyFaces(badges, "", "");
-    await expect(page.locator("#ship-wait")).not.toHaveAttribute("selected", "");
+test("a question's digits answer it from anywhere in its widget", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "question keys",
+      `<h1 id="title">Release</h1><lf-group id="ship-ask" label="Ship when?"><lf-options id="ship">` +
+        `<lf-option id="ship-friday" label="Friday" recommended>Friday</lf-option>` +
+        `<lf-option id="ship-wait" label="Wait a week">Wait a week</lf-option>` +
+        `</lf-options></lf-group><p id="after">After the question.</p>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const badges = page.locator("#ship lf-option > .lf-key-badge");
+  await expect(page.locator("#ship")).toHaveAttribute(
+    "data-lf-key-scope",
+    "question:widget:ship",
+  );
+  await page.locator("#after").click();
+  await page.keyboard.press("2");
+  await expectKeyFaces(badges, "", "");
+  await expect(page.locator("#ship-wait")).not.toHaveAttribute("selected", "");
 
-    await page.locator("#ship-friday .lf-pick").focus();
-    await expectKeyFaces(badges, "1", "2");
-    await page.keyboard.press("2");
-    await roundTrip(page);
-    await expect(page.locator("#ship-wait")).toHaveAttribute("selected", "");
-    await expect(page.locator("#ship-friday .lf-pick")).toBeFocused();
-  },
-);
+  await page.locator("#ship-friday .lf-pick").focus();
+  await expectKeyFaces(badges, "1", "2");
+  await page.keyboard.press("2");
+  await roundTrip(page);
+  await expect(page.locator("#ship-wait")).toHaveAttribute("selected", "");
+  await expect(page.locator("#ship-friday .lf-pick")).toBeFocused();
+});
 
 test("a pick made before the page read another device's leaves that standing, and goes in when made again", async ({
   context,

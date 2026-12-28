@@ -8,15 +8,14 @@ import type { AtomRead } from "../base/state-atom.js";
 import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
-import { openWalkedRewrite } from "../records/thread/message-edit.js";
-import { messageWithId } from "../records/thread/selectors.js";
+import { PANEL_MESSAGES_SCOPE } from "../records/thread/landing.js";
+import { openRewrite } from "../records/thread/message-edit.js";
 import { walkPosition } from "../records/walk-position.js";
 import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import { noticeReadingAtom, peekPress } from "../transport/notifications.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading, type createField } from "./field.js";
-import { drawnPanelIcon } from "./icon.js";
 import type { createIcon } from "./icon-press.js";
 import type { createPanelKeys } from "./keys.js";
 import { chooseGrouping, layOutAgentList } from "./question-groups.js";
@@ -33,7 +32,7 @@ import {
   putAwayThen,
   turnPanelTab,
 } from "./panel-nav.js";
-import { panelNodes, threadView } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes } from "./panel-nodes.js";
 import { FOLD, GROUPS, type PanelTabId } from "./panel-routes.js";
 import {
   clearFieldExpanded,
@@ -66,12 +65,12 @@ const actsOf = (
     threads,
     workLists,
   }: {
-    field: ReturnType<typeof createField>;
+    field: Effect.Success<ReturnType<typeof createField>>;
     icon: ReturnType<typeof createIcon>;
     keys: ReturnType<typeof createPanelKeys>;
-    thread: ReturnType<typeof createPanelThread>;
-    threads: ReturnType<typeof createThreads>;
-    workLists: ReturnType<typeof createWorkLists>;
+    thread: Effect.Success<typeof createPanelThread>;
+    threads: Effect.Success<typeof createThreads>;
+    workLists: Effect.Success<typeof createWorkLists>;
   },
   get: AtomRead,
 ) => {
@@ -87,8 +86,8 @@ const actsOf = (
     PressedBack: () => goBack(),
     PressedClose: closePanel,
     PressedShowOnPage: thread.showOpenOnPage,
+    EnteredReply: thread.enterReply,
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
-    PressedNextUnread: ({ thread: key }) => thread.nextUnread(key),
     PressedNews: ({ thread: id }) => thread.showNews(id),
     OfferedUnread: offerUnread,
     // Expand widens a thread's view, or More room the page's box.
@@ -177,8 +176,8 @@ const actsOf = (
     PressedDraft: ({ context }) => threads.resume(context),
     ReplySent: thread.replySent,
     // ↑ in the reply rewrites the user's last message in the view.
-    ReplyEditLast: ({ id }) =>
-      openWalkedRewrite(threadView()?.querySelector(messageWithId(id)) ?? null),
+    ReplyEditLast: ({ thread: key, id }) =>
+      openRewrite(id, PANEL_MESSAGES_SCOPE, key, { walked: true }),
 
     // ---------- the work lists ----------
     ToggledGroup: ({ key }) => workLists.toggleGroup(key),
@@ -206,10 +205,10 @@ const actsOf = (
     PageSent: ({ raw, lands }) => field.sendPage(raw, lands),
     PressedSave: field.savePage,
     PressedFieldEnd: field.pressEnd,
-    // A press on the folded icon's peek opens what its notice names.
+    // A press on the folded icon's peek opens what its notice names (`peekPress`).
     PressedNotice: () => peekPress(get(noticeReadingAtom))?.(),
-    // Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
-    // view standing in the panel and the words in its field as they are.
+    // Open latest on `.lf-fp-peek`, which leaves the view standing in the panel and the
+    // words in its field as they are.
     PressedReady: showLatest,
     // A pip at the field's end jumps to its stop; the list may have moved since the frame
     // that drew the pip.

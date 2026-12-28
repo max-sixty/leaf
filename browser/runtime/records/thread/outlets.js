@@ -32,7 +32,6 @@ import {
   Effect,
   Equal,
   Html,
-  Mount,
   Schema,
   Stream,
   Subscription,
@@ -44,8 +43,7 @@ import { followKeys, invalidateKeys,               } from "../../base/state-atom
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { outletOf, threadOutlet } from "../../state/thread/model.js";
-import { draftAnchor } from "../drafts.js";
-import { putAwayDraftsAtom } from "../draft-editors.js";
+import { draftAnchor, draftsAtom } from "../drafts.js";
 import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
 
@@ -71,8 +69,8 @@ const PartOffer = Schema.Struct({
 });
 
 /** What a widget's `<ThreadMark />` offers (threads.ts): the id its outlet wears.
- *  Widget-level threads and put-away drafts stand on the mark instead of the margin rail,
- *  opening Leaf's thread card from that button. */
+ *  Widget-level threads and drafts stand on the mark instead of the margin rail,
+ *  opening Leaf's thread card or comment box from that button. */
 const MarkOffer = Schema.Struct({
   kind: Schema.Literal("mark"),
   outlet: Schema.String,
@@ -99,33 +97,27 @@ export const ThreadOutlets = Component.sharedKey({
 });
 
 const NONE         = Object.freeze([]);
-// What a seat offers now, or withdraws with none. A seat replaces only its own offers, so
-// one that leaves as a newer seat stands under the same id, as a revision's does,
-// withdraws none of the newer seat's.
+// What a seat offers now, or withdraws with none. A widget's outlets are its newest
+// seat's, so one that leaves as a newer seat stands under the same id, as a revision's
+// does, withdraws none of the newer seat's.
 
-
-const offered = (held            , { seat, offers }          )             => {
-  if (!offers.length && !held.has(seat)) return held;
-  const next = new Map(held);
-  if (offers.length) next.set(seat, offers);
-  else next.delete(seat);
-  return next;
-};
-/** The outlets each page widget's seats hold, by the widget's id, each seat's by its key;
- *  written with an `Offering`. */
+/** The outlets each page widget's seat holds, by the widget's id; written with an
+ *  `Offering`. */
 export const widgetOutletsAtom = Atom.family((_widget        ) => {
-  const held                                      = Atom.writable(
-    ()             => new Map(),
-    (ctx, offering) => ctx.setSelf(offered(ctx.get(held), offering)),
-  );
-  return held.pipe(Atom.keepAlive);
+  const held                                    = Atom.writable(
+    ()           => ({ seat: "", offers: NONE }),
+    (ctx, offering          ) => {
+      if (offering.offers.length || ctx.get(held).seat === offering.seat)
+        Atom.batch(() => ctx.setSelf(offering));
+    },
+  ).pipe(Atom.keepAlive);
+  return held;
 });
 const WidgetOutlets = UiAtom.family(widgetOutletsAtom, { name: "WidgetOutlets" });
 const outletsAtom = Atom.family((widget        ) =>
-  Atom.make((get)         => {
-    const held = get(widgetOutletsAtom(widget));
-    return held.size ? [...held.values()].flat() : NONE;
-  }).pipe(Atom.withEquality(Equal.equals)),
+  Atom.make((get)         => get(widgetOutletsAtom(widget)).offers).pipe(
+    Atom.withEquality(Equal.equals),
+  ),
 );
 // The first outlet offered for each datum the widget draws, and for the widget itself
 // (null).
@@ -284,6 +276,21 @@ export function anchoredCommentBoxOutlet(
     : null;
 }
 
+// The `<ThreadMark />` outlet owning a widget-level target when no inline `ThreadCards`
+// outlet claims it and placement finds that widget exactly.
+function markedOffer(
+  get          ,
+  anchor                           ,
+  placement                                            ,
+  seat               ,
+)                   {
+  const widget = anchor?.element;
+  if (!anchor || !widget || anchor.datum) return null;
+  if (outletsOf(get, widget).has(null)) return null;
+  const offer = markOf(get, widget);
+  return offer && seatable(anchor, placement, seat) ? offer : null;
+}
+
 /** DOM id of Leaf's floating thread card, shared by margin rows and `<ThreadMark />`
  *  so each disclosure opener names the same `aria-controls` target. */
 export const THREAD_CARD = "lf-margin-preview";
@@ -295,35 +302,31 @@ export const markedThreadsAtom = Atom.make((get) => {
   const seated = get(seatedThreadsAtom);
   for (const thread of get(threadCollectionAtom).threads) {
     if (seated.has(thread.id)) continue;
-    const anchor = thread.anchor;
-    const widget = anchor?.element;
-    if (!anchor || !widget || anchor.datum) continue;
-    const offer = markOf(get, widget);
-    if (offer && seatable(anchor, placedThread(get, thread.id), threadOutlet(thread)))
-      marked.set(thread.id, offer);
+    const offer = markedOffer(
+      get,
+      thread.anchor,
+      placedThread(get, thread.id),
+      threadOutlet(thread),
+    );
+    if (offer) marked.set(thread.id, offer);
   }
   return marked                                  ;
 }).pipe(Atom.withEquality(Equal.equals));
 
-/** The `<ThreadMark />` outlet owning each put-away new-comment draft, by draft context. */
+/** The `<ThreadMark />` outlet owning each active new-comment draft (open or put away),
+ *  by draft context. */
 export const markedDraftsAtom = Atom.make((get) => {
   const marked = new Map                   ();
   if (offlineInteractive) return marked                                  ;
-  for (const draft of get(putAwayDraftsAtom)) {
+  for (const draft of get(draftsAtom)) {
     const anchor = draftAnchor(draft);
-    const widget = anchor?.element;
-    if (!anchor || !widget || anchor.datum) continue;
-    if (outletsOf(get, widget).has(null)) continue;
-    const offer = markOf(get, widget);
-    if (
-      offer &&
-      seatable(
-        anchor,
-        savedDraftPlace(get, draft.context),
-        outletOf({ anchor, about: null }),
-      )
-    )
-      marked.set(draft.context, offer);
+    const offer = markedOffer(
+      get,
+      anchor,
+      savedDraftPlace(get, draft.context),
+      outletOf({ anchor, about: null }),
+    );
+    if (offer) marked.set(draft.context, offer);
   }
   return marked                                  ;
 }).pipe(Atom.withEquality(Equal.equals));
@@ -332,7 +335,12 @@ export const markedDraftsAtom = Atom.make((get) => {
 // and hands focus back to the widget's mark rather than a duplicate margin row.
 const markControls = new Map                     ();
 const markControlKey = (outlet        ) => `thread-mark:${outlet}`;
-const registerMarkControl = (outlet        , node             , mounted         ) => {
+/** Registers a `<ThreadMark />` button with the live mark directory while mounted. */
+export const registerMarkControl = (
+  outlet        ,
+  node             ,
+  mounted         ,
+) => {
   if (mounted) markControls.set(outlet, node);
   else if (markControls.get(outlet) === node) markControls.delete(outlet);
   invalidateKeys([markControlKey(outlet)]);
@@ -345,14 +353,3 @@ export const markControl = (
   const node = markControls.get(outlet);
   return node?.isConnected ? node : null;
 };
-/** Registers a `<ThreadMark />` button with the live mark directory while mounted. */
-export const RegisterMark = Mount.make(
-  "ThreadMark.control",
-  { args: { outlet: Schema.String }, beforeCommit: true },
-  (node                   , { outlet }) => {
-    registerMarkControl(outlet, node, true);
-    return Effect.never.pipe(
-      Effect.ensuring(Effect.sync(() => registerMarkControl(outlet, node, false))),
-    );
-  },
-);

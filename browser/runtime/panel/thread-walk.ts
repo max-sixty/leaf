@@ -10,13 +10,8 @@ import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
-import type { createWritingResume } from "../records/draft-resume.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
-import type {
-  createThreadDestinations,
-  OpenThread,
-} from "../records/thread/destination.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { threadName } from "../records/thread/messages.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
@@ -31,8 +26,13 @@ import {
 import { threadTurn } from "../records/thread/workflow.js";
 import type { StopMark } from "../records/walk-pips.js";
 import type { Stop, Walk } from "../records/walks.js";
-import { isNews } from "../state/thread/model.js";
+import { isNews } from "../lib/thread-readings.js";
 import { panelRow } from "./panel-state.js";
+import {
+  AnchorTravel,
+  ThreadDestinations,
+  WritingResume,
+} from "../records/app-services.js";
 
 type ThreadStop = Stop &
   Readonly<{ thread: ThreadState["collection"]["threads"][number] | null }>;
@@ -130,34 +130,31 @@ export function nextOpenThread(key: string) {
   return !next || next.key === key ? null : next.key;
 }
 
-export const createThreadWalk = ({
-  openPageThread,
-  threadAtCurrentLocation,
-  showDraft,
-}: {
-  openPageThread: OpenThread;
-  threadAtCurrentLocation: ReturnType<
-    typeof createThreadDestinations
-  >["threadAtCurrentLocation"];
-  showDraft: ReturnType<typeof createWritingResume>["showDraft"];
-}): Walk<ThreadStop> => ({
-  ...THREAD_WALK,
-  near: (at) =>
-    at.kind === "enter"
-      ? null
-      : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
-  arrive: ({ key, thread }) =>
-    Effect.promise(async () =>
-      Boolean(
-        await (thread
-          ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
-          : showDraft(key)),
+/** The walk with its arrival. */
+export const makeThreadWalk = Effect.gen(function* () {
+  const { openPageThread } = yield* AnchorTravel;
+  const { threadAtCurrentLocation } = yield* ThreadDestinations;
+  const { showDraft } = yield* WritingResume;
+  const walk: Walk<ThreadStop> = {
+    ...THREAD_WALK,
+    near: (at) =>
+      at.kind === "enter"
+        ? null
+        : stopOf(readAtom, at.thread ?? threadAtCurrentLocation(readAtom, at.node)),
+    arrive: ({ key, thread }) =>
+      Effect.promise(async () =>
+        Boolean(
+          await (thread
+            ? openPageThread(key, { part: "thread", intent: retainUserIntent() })
+            : showDraft(key)),
+        ),
       ),
-    ),
-  // The drafts the walk left go from view, their words kept, as the last thread's view
-  // does. One it didn't stays, since closing a row in Threads closes Threads, which the
-  // user may have opened.
-  landed: ({ key }, left) => {
-    for (const draft of left) if (draft && draft !== key) closeDraft(draft);
-  },
+    // The drafts the walk left go from view, their words kept, as the last thread's view
+    // does. One it didn't stays, since closing a row in Threads closes Threads, which the
+    // user may have opened.
+    landed: ({ key }, left) => {
+      for (const draft of left) if (draft && draft !== key) closeDraft(draft);
+    },
+  };
+  return walk;
 });

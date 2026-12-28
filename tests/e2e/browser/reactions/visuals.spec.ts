@@ -21,6 +21,7 @@ import {
   select,
   sending,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
 import { commentOn, expectNear } from "../margin/helpers.ts";
 import { widgetFiles } from "../threads/support.ts";
@@ -282,7 +283,7 @@ test("a visual fallback yields to stable targets inside the picture", async ({
   page,
   serve,
 }) => {
-  // `<lf-projecting>` declares bound data, so the datum marked in it is its own.
+  // The datum marked in `<lf-projecting>` is its own, since it draws the element.
   const served = await serve(
     leafPage(
       "nested visual targets",
@@ -297,12 +298,12 @@ test("a visual fallback yields to stable targets inside the picture", async ({
       files: {
         "page/registry.json": JSON.stringify({
           "lf-projecting": {
-            description: "An element whose tag declares bound data.",
-            attributes: { properties: { source: { type: "string" } } },
-            inputs: { text: { contract: "text-document", source: "source" } },
+            description: "A widget that draws what its author wrote.",
+            attributes: { properties: {} },
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper"),
       },
     },
   );

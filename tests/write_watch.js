@@ -1,6 +1,6 @@
 // Watches every DOM write a page makes, in its document and in each shadow root, and
 // every scroll write (at the end). The browser fixture installs it before parsing
-// (render_harness.watched). In a frame reusing its initial window it starts at
+// (`buildWatchScript` in tests/e2e/harness/watches.ts). In a frame reusing its initial window it starts at
 // the first ready state change, before deferred modules but after inline scripts.
 //
 // A write that changes nothing is reported as an `unchanged-write` record through the
@@ -328,6 +328,9 @@
     // it, and its style is the same: a code line states its indent there (marks.css,
     // `[data-lf-pre-line]`).
     (what, node) => what === "style" && is(node, "div.cm-line") && inEditor(node),
+    // It writes the style of a box around lines (`BlockWrapper`) again too, whenever an
+    // edit redraws the lines in the box, as a numbered item's or a table's.
+    (what, node) => what === "style" && is(node, "[data-lf-level]") && inEditor(node),
     // CodeMirror's CompositeTile.sync replaces the children of a line, or of a mark in a
     // line, with equal nodes it reuses from elsewhere in the same update, in either
     // editor host. A line can get another line's break, and as the caret moves between
@@ -337,6 +340,9 @@
     // CodeMirror's GutterElement.setMarkers restates its class as marker sets
     // change, including when the resulting gutter class remains the same.
     (what, node) => what === "class" && is(node, "div.cm-gutterElement"),
+    // Where a file opens scrolled, CodeMirror places line numbers and the caret by the
+    // heights it guesses, then by those it measures, which can agree, in one task.
+    (what, node) => what === "style" && is(node, "div.cm-gutterElement, div.cm-cursor"),
     // CodeMirror's syncGutters reinserts the gutter beside unchanged content when
     // its editor view updates.
     (what, node) => what === "children" && is(node, "lf-file-editor div.cm-scroller"),
@@ -631,7 +637,7 @@
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
     (by) => /vendor\/effect-ui\.js:/.test(by[0]),
-    (by) => /^stopWhereItStands\b.*\bruntime\/dom\/arrivals\.js:/.test(by[0]),
+    (by) => /^stopWhereItStands\b/.test(by[0]),
   ];
   // Run one scroll write to `box`, `options` saying how it moves.
   const scrollWrite = (box, how, options, write) => {

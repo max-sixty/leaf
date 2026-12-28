@@ -20,7 +20,6 @@ export {
   readApplicationPresentation,
   whenApplicationPresented,
   whenApplicationRegionsPresented,
-  watchPresentation,
   widgetRegion,
   attachApplicationPresentation,
 } from "./state/semantic-state.js";
@@ -56,7 +55,7 @@ export {
   shownParts,
   markedParts,
 } from "./dom/geometry.js";
-export { authorWrote, inChrome, uiInside } from "./base/ui-marks.js";
+export { authorWrote, inChrome, LEAF_DRAWN, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
 // The margin's own registration, which a widget reaches through `Contribute`
@@ -114,16 +113,19 @@ export { keyReading } from "./dom/keyboard/shown-keys.js";
 export { spell } from "./dom/keyboard/bindings.js";
 // What each drawing of a question offers as its answers.
 export { offered } from "./records/questions/offered.js";
-// A press of the command at an address, as a finger asks for it from the page's controls,
-// and the door an owner outside Effect UI gives its commands through.
-export { askKey, declareKeys } from "./dom/keyboard/outside-keys.js";
+// A press of the command at an address, as a finger asks for it from the page's controls.
+export { askKey } from "./dom/keyboard/outside-keys.js";
+// What a test gives an element of its own its keys with.
+export { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+export { mountRoot } from "./readings/effect-root.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.
 export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
-export { handBack, releaseFocus } from "./dom/focus-layers.js";
+export { releaseFocus } from "./dom/focus-layers.js";
+export { closeNativeLayer, handBack } from "./readings/let-go.js";
 export { ringBox } from "./dom/focus-box.js";
 export { fieldCaret, takesLetters, tabStops, typesText } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
@@ -146,11 +148,10 @@ export {
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
 // The events the runtime says that the suite listens for: a command's run ending, the
-// page's interface standing, and, as types only, since their owners load the overlay's
-// renderer and the text field, the margin's pass and a field's own edit.
+// page's interface standing, and, as a type only, since its owner loads the text field, a
+// field's own edit.
 export { COMMAND_INVOKED } from "./dom/keyboard/key-scopes.js";
 export { PAGE_INTERFACE } from "./readings/presentation.js";
-
 
 // What a copy control says once a copy settles.
 export { COPIED, COPY_FAILED } from "./transport/copy-control.js";
@@ -177,13 +178,12 @@ export { registerReadingRegion } from "./readings/reading-regions.js";
 export { heldQuestion, placeOf } from "./records/current-target.js";
 export { walkOrigin } from "./records/walks.js";
 export { walkPosition, widgetPlace } from "./records/walk-position.js";
-export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
 // conversations about a place.
 export { conversationsAbout, partOver } from "./records/thread/placement.js";
 // Every anchor placed again as the page stands, as a draw that can move one asks.
 export { placeAgain } from "./records/thread/anchor-placement.js";
-export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
+export { nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
@@ -199,13 +199,17 @@ export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // that sets them.
 export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
+export { invalidate } from "./base/state-atom.js";
+// Moves as the margin has laid out its rows.
+export { marginLaidOut } from "./annotations/page-geometry.js";
 export {
   frameVisibility,
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
 export { releaseReachStop } from "./dom/focus-targets.js";
-export { reveal, dragHeld } from "./dom/widget-elements.js";
+export { reveal } from "./dom/widget-elements.js";
+export { dragHeld } from "./dom/press.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
@@ -227,14 +231,14 @@ export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render
 // check opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export { CommandDispatch, PageNavigation } from "./host/app-services.js";
+export { CommandDispatch, PageNavigation } from "./records/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";
 import { readAtom,               } from "./base/state-atom.js";
-import { CommandDispatch } from "./host/app-services.js";
+import { CommandDispatch } from "./records/app-services.js";
 import { getService } from "./base/document-context.js";
 
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";

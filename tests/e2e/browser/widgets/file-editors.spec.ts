@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page, Route } from "playwright/test";
+import { storedDrafts } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import type { IsolatedSession } from "../../harness/session.ts";
@@ -298,6 +299,58 @@ test("words typed with no signal are there when the page is opened again", async
   const later = await open();
   await expect(status(later)).toContainText("Auto-saves");
   await expect(lines(later, "Two")).toHaveCount(0);
+  await context.close();
+});
+
+test("words two tabs kept and saved don't return once the file changes back", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Plan.\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  const context = await browser.newContext();
+  const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
+  const one = await openPage(await context.newPage(), served.baseUrl);
+  await one.route("**/api/files/*", failPost);
+  await one.locator("#notes .cm-line", { hasText: "Plan." }).click();
+  await one.keyboard.press("End");
+  await one.keyboard.type(" Old");
+  await expect(status(one)).toContainText("Not saved");
+  await storedDrafts(one);
+
+  // The second tab puts the words away only once the first has heard they're in the file.
+  const two = await context.newPage();
+  const settled = Promise.withResolvers<void>();
+  await two.route("**/api/draft", async (route) => {
+    if (fs.readFileSync(file, "utf8") !== "Plan.\n") await settled.promise;
+    await route.continue();
+  });
+  await openPage(two, served.baseUrl);
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Plan. Old\n");
+  await one.unroute("**/api/files/*", failPost);
+  await one.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(status(one)).toContainText("Auto-saves");
+  await storedDrafts(one);
+  settled.resolve();
+  await storedDrafts(two);
+  await two.close();
+
+  fs.writeFileSync(file, "Plan.\n", "utf8");
+  await one.close();
+  const later = await openPage(await context.newPage(), served.baseUrl);
+  await expect(status(later)).toContainText("Auto-saves");
+  await expect(later.locator("#notes .cm-line").first()).toHaveText("Plan.");
+  expect(fs.readFileSync(file, "utf8")).toBe("Plan.\n");
+  await consumeBrowserErrors(one, NO_ANSWER);
   await context.close();
 });
 

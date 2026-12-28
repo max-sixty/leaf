@@ -111,9 +111,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         anchor-name: --lf-tab-panel;
       }
     }
-    /* A `:has()` on the set here would restyle every panel as one opens. */
-    lf-tabs[data-lf-views][inert] > lf-tab::before,
-    lf-tabs[data-lf-views] > lf-tab[data-lf-view]::before {
+    /* The strip names the panels, except where the module that draws it failed. A `:has()`
+     * on the set here would restyle every panel as one opens. */
+    lf-tabs[data-lf-views]:not([data-lf-failed]) > lf-tab::before {
       content: none;
     }
     .lf-tabstrip {

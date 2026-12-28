@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Self
 
@@ -48,6 +48,7 @@ def claude_child(
     env: dict | None = None,
     model: str | None = None,
     sandbox: bool = True,
+    hidden: Sequence[Path] = (),
 ) -> dict:
     """The `subprocess` arguments for one isolated `claude -p` child in `cwd`.
 
@@ -55,10 +56,10 @@ def claude_child(
     beyond `cwd`, and `env` adds to `environment()`. Output is verbose stream-json.
     `model` defaults to the Claude Code pin as `MODELS` holds it when called, which
     a run's `--model` sets. On macOS the child runs under `authoring_sandbox`,
-    owning `cwd`, its home and `dirs`, unless `sandbox` is False, as a child that
-    drives the harness's own browser is. Its private-home CLAUDE.md names the
-    sandbox's scratch directory and restriction; an unsandboxed launch retires that
-    generated file."""
+    owning `cwd`, its home and `dirs` and kept from `hidden`, unless `sandbox` is
+    False, as a child that drives the harness's own browser is. Its private-home
+    CLAUDE.md names the sandbox's scratch directory and restriction; an unsandboxed
+    launch retires that generated file."""
     dirs = list(dirs)
     (cwd / "tmp").mkdir(exist_ok=True)
     home = claude_home(child_home(cwd))
@@ -72,7 +73,7 @@ def claude_child(
     if sandbox and shutil.which("sandbox-exec"):
         instructions.parent.mkdir(exist_ok=True)
         instructions.write_text(authoring_sandbox_instructions(cwd))
-        profile = authoring_sandbox(cwd, home, *dirs)
+        profile = authoring_sandbox(cwd, home, *dirs, hidden=hidden)
         command = ["sandbox-exec", "-p", profile, *command]
     else:
         instructions.unlink(missing_ok=True)
@@ -95,6 +96,7 @@ def run_agent(
     harness: str = CLAUDE_CODE,
     model: str | None = None,
     limit: float = TURN_LIMIT,
+    hidden: Sequence[Path] = (),
 ) -> list[dict]:
     """Run an isolated harness turn, optionally resuming its preceding session.
 
@@ -103,9 +105,9 @@ def run_agent(
     suffixes. Every harness shares the same `limit`, TURN_LIMIT unless the caller
     bounds its turn more tightly; a timeout retains partial native evidence and
     marks `out.with_suffix(".timed-out")` without fabricating completion. `model`
-    overrides the harness's author default. On macOS, Seatbelt isolates Claude Code
-    and Antigravity children, and `linux_sandbox` isolates Claude Code's where
-    Bubblewrap is installed.
+    overrides the harness's author default. On macOS, Seatbelt isolates every child, and
+    keeps Claude Code's and Codex's from `hidden`; `linux_sandbox` isolates Claude Code's
+    where Bubblewrap is installed.
     """
     if harness == CODEX:
         with (
@@ -119,6 +121,7 @@ def run_agent(
                 dirs=dirs,
                 env=env,
                 model=model,
+                hidden=hidden,
             ) as child,
             out.open("w") as stream,
         ):
@@ -134,6 +137,7 @@ def run_agent(
             dirs=dirs,
             env=env,
             model=model or MODELS[harness],
+            hidden=hidden,
         )
         if shutil.which("bwrap"):
             owned = (cwd, child_home(cwd), *dirs)

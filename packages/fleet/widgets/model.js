@@ -57,18 +57,18 @@
  * its figure, with a new meaning, after the user answered the page's last question.
  * Unread threads also put a row in the Needs attention band (`urgencyRank`).
  *
- * What the user asks of Fleet's agent, a new session, the end of one, the close of one
- * of its pages or a page from one, stands in the rail as a row of its own from the
- * press until the thread that
- * answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a
- * notice, which is gone before an answer that takes the agent a minute). Requests lead
- * the rail in a band of their own, and one that failed or waits on the user leads Needs
- * attention instead (`requestNeedsUser`), moving by the same rule as a page's row:
- * while the reader is in the sidebar, those in Needs attention are the ones that stood
- * there as they entered, so a request they make then stays where it was drawn. A
- * request about a page or session listed in the rail (`about`) shows where the user
- * pressed for it, and so does its answer (`lf-fleet.ts`), so its row joins once they
- * leave the sidebar rather than push down the list they are working through
+ * What the user asks of Fleet's agent stands in the rail from the press until the thread
+ * that answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over
+ * a notice, which is gone before an answer that takes the agent a minute). A new session
+ * has nowhere else to show, so its request is a row, in a band that leads the rail. The
+ * end of a session, the close of one of its pages or a page from one is about a row
+ * already there (`about`), which says how the request stands, so the list stays where it
+ * is as the user asks, as they leave the sidebar and as the agent answers (the
+ * maintainer's pick, 28 Dec 2026, over a row for every request; a page beneath its
+ * session's row says it after the title, on its one line). A request
+ * that failed or waits on the user leads Needs attention with a row of its own
+ * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
+ * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
 import { counted } from "/runtime/lib/words.js";
 import {
@@ -615,12 +615,20 @@ const compareEntries = (a           , b           ) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
-/** Whether a request's own row stands in the rail: at once, unless it is about a listed
- *  page or session and came after the reader entered the sidebar (`held`). */
-export const requestJoins = (
-  { id, about }              ,
+/** Whether a request stands in Needs attention: it needs the user, or did as the reader
+ *  entered the sidebar (`held`). */
+const inAttention = (
+  request              ,
   held                                          ,
-) => !held || about === null || Object.hasOwn(held, id);
+) => (held ? held[request.id] === true : requestNeedsUser(request));
+
+/** Whether a request has a row of its own: one for a new session does, and one about a
+ *  page or session only where it needs the user. Until then the row it is about says how
+ *  it stands, and that row leaving the list is what the user asked for. */
+export const requestJoins = (
+  request              ,
+  held                                          ,
+) => request.about === null || inAttention(request, held);
 
 export function buildRailSections(
   entries                      ,
@@ -653,11 +661,10 @@ export function buildRailSections(
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
   const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
-  const inAttention = (request              ) =>
-    options.group === "attention" &&
-    (heldRequests ? heldRequests[request.id] === true : requestNeedsUser(request));
-  const urgent = requests.filter(inAttention);
-  const asked = requests.filter((request) => !inAttention(request));
+  const leads = (request              ) =>
+    options.group === "attention" && inAttention(request, heldRequests);
+  const urgent = requests.filter(leads);
+  const asked = requests.filter((request) => !leads(request));
   const sections                = [];
   const add = (id        , label        , holds                      ) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {

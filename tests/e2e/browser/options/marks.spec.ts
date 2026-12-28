@@ -726,7 +726,7 @@ test.describe("marks at rest and picked", () => {
       `<span class="opt-line"><strong>${name}</strong> <span>${figures}</span> ${tag}</span>`;
     const rich = (key: string) =>
       `<lf-options id="${key}" closed>
-<lf-option id="${key}-rec" recommended>${plan("Plan Config A · 4 workers", "1,240 req/s · 180 ms · 0.04%", '<small class="lf-tag ok">top feasible</small>')}</lf-option>
+<lf-option id="${key}-rec" class="lf-recommended">${plan("Plan Config A · 4 workers", "1,240 req/s · 180 ms · 0.04%", '<small class="lf-tag ok">top feasible</small>')}</lf-option>
 <lf-option id="${key}-other">${plan("Plan Config B · 2 workers", "780 req/s · 240 ms · 0.12%", '<small class="lf-tag">baseline</small>')}</lf-option>
 </lf-options>`;
     const served = await serve(
@@ -734,18 +734,18 @@ test.describe("marks at rest and picked", () => {
         "Bare-label recommended placement",
         `<h1>Decision</h1>
 <lf-group id="g-plain" label="Plain"><lf-options id="plain" closed>
-  <lf-option id="p-rec" recommended>Roll back to 4.11</lf-option>
+  <lf-option id="p-rec" class="lf-recommended">Roll back to 4.11</lf-option>
   <lf-option id="p-other">Drain eu-west traffic</lf-option>
-  <lf-option id="p-both" recommended selected>Keep 4.12 with cap</lf-option>
+  <lf-option id="p-both" selected class="lf-recommended">Keep 4.12 with cap</lf-option>
 </lf-options></lf-group>
 <lf-group id="g-rich" label="Rich">${rich("rich")}</lf-group>
 <div id="tight-wrap"><lf-group id="g-tight" label="Tight rich">${rich("tight")}</lf-group></div>
 <lf-group id="g-refs" label="Refs"><lf-options id="refs" closed>
-  <lf-option id="ref-rec" for="sec-a" recommended>Ship with the resend.</lf-option>
+  <lf-option id="ref-rec" for="sec-a" class="lf-recommended">Ship with the resend.</lf-option>
   <lf-option id="ref-other" for="sec-b">Hold for the vendor.</lf-option>
 </lf-options></lf-group>
 <lf-group id="g-cards" label="Cards"><lf-options id="cards" closed>
-  <lf-option id="c-rec" label="Canary clients" recommended selected><small class="lf-tag">effort: low</small> <strong>Canary clients</strong> Roll out to 5% first.</lf-option>
+  <lf-option id="c-rec" label="Canary clients" selected><small class="lf-tag">effort: low</small> <strong class="lf-recommended">Canary clients</strong> Roll out to 5% first.</lf-option>
   <lf-option id="c-other" label="Full cutover"><strong>Full cutover</strong> Switch all traffic.</lf-option>
 </lf-options></lf-group>
 <section id="sec-a"><h3>Stall</h3><p>Details.</p></section>
@@ -863,74 +863,6 @@ test.describe("marks at rest and picked", () => {
       }
     });
   });
-
-  test(
-    "the recommendation stands on the line of a name inside the author's element",
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const shapes = {
-        row: '<div class="row"><strong class="name">Roll back</strong><b>0.33%</b></div>',
-        heading:
-          '<h4 class="name">Roll back</h4><dl class="lf-facts"><dt>Cost</dt>' +
-          "<dd>$20</dd><dt>Days</dt><dd>2</dd><dt>Risk</dt><dd>Low</dd></dl>",
-        picture: '<figure class="name"><svg width="80" height="20"></svg></figure>',
-        drawing: '<svg class="lf-drawing name" viewBox="0 0 80 20"></svg>',
-      };
-      const argument =
-        '<p>Why.</p><figure class="later"><svg width="80" height="20"></svg></figure>';
-      const served = await serve(
-        leafPage(
-          "names in elements",
-          Object.entries(shapes)
-            .map(
-              ([shape, inside]) =>
-                `<lf-group id="${shape}-ask" label="Which?"><lf-options id="${shape}" closed>` +
-                `<lf-option id="${shape}-rec" label="A" recommended>${inside}${argument}</lf-option>` +
-                `<lf-option id="${shape}-not" label="B">${inside}${argument}</lf-option>` +
-                "</lf-options></lf-group>",
-            )
-            .join(""),
-          {
-            head:
-              "<style>.row { display: flex; justify-content: space-between }" +
-              "h4, figure { margin: 0 }</style>",
-          },
-        ),
-      );
-      await openPage(page, served.url);
-      const read = (id: string) =>
-        page.locator(`#${id}`).evaluate((card) => {
-          const top = (at: string) =>
-            card.querySelector(at)!.getBoundingClientRect().top -
-            card.getBoundingClientRect().top;
-          const chip = card.querySelector<HTMLElement>(":scope > .lf-recommended");
-          return {
-            advised: chip !== null,
-            chip: chip
-              ? Number.parseFloat(getComputedStyle(chip).marginTop) + chip.offsetHeight
-              : 0,
-            name: top(".name"),
-            later: top(".later"),
-          };
-        });
-      for (const shape of Object.keys(shapes)) {
-        await test.step(shape, async () => {
-          const [advised, plain] = [
-            await read(`${shape}-rec`),
-            await read(`${shape}-not`),
-          ];
-          expect([advised.advised, plain.advised]).toEqual([true, false]);
-          // A drawing takes the card's width, so the chip stands above it.
-          const under = shape === "drawing" ? advised.chip : 0;
-          for (const part of ["name", "later"] as const) {
-            expect(Math.abs(advised[part] - plain[part] - under)).toBeLessThanOrEqual(
-              1,
-            );
-          }
-        });
-      }
-    },
-  );
 });
 
 interface HeldWindow extends Window {

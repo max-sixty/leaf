@@ -141,7 +141,6 @@ import {
   ShowFailure,
 
   SourceElementRef,
-
   WalkStop,
 
   WidgetOutput,
@@ -1230,14 +1229,6 @@ async function renderFile(
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
 const RenderingSchema = strictRef((value)                     => isObject(value));
-// An authored note's `SourceElement` and its address.
-const Note = Schema.Struct({
-  node: SourceElementRef,
-  file: Schema.NullOr(Schema.String),
-  side: Schema.NullOr(Schema.String),
-  at: Schema.String,
-});
-
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
@@ -1249,7 +1240,6 @@ const DiffProps = Schema.Struct({
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
-  notes: Schema.Array(Note),
   value: Schema.optional(InputReading                 ()),
   beforeText: Schema.optional(InputReading                  ()),
   afterText: Schema.optional(InputReading                  ()),
@@ -1411,10 +1401,14 @@ export const DiffMessage = UiSchema.TaggedEnum({
 
 const needleOf = (query        ) => query.trim().toLocaleLowerCase();
 
-const noteCoordinate = ({ file, side, at }      ) =>
-  file !== null && side !== null
-    ? readDiffCoordinate(diffLocationKey(file, side, Number(at)))
-    : null;
+// The notes the author wrote in the diff, whose declaration requires each one's address.
+const authoredNotes = ({ children = [] }           ) =>
+  children.filter(
+    (child)                         =>
+      typeof child !== "string" && child.tag === "lf-diff-note",
+  );
+const noteCoordinate = ({ attrs: { file = "", side = "", at } }               ) =>
+  readDiffCoordinate(diffLocationKey(file, side, Number(at)));
 
 /** Hidden-line expansions implied by coordinates targeting lines outside initial hunks. */
 function coordinateExpansions(
@@ -1456,7 +1450,10 @@ function derive(props           , model           )          {
     ? model.active
     : (files[0]?.path ?? null);
   const needle = needleOf(model.query);
-  const fromNotes = coordinateExpansions(props.notes.map(noteCoordinate), files);
+  const fromNotes = coordinateExpansions(
+    authoredNotes(props).map(noteCoordinate),
+    files,
+  );
   const highlighted = new Set(model.highlighted);
   const entries = files.map((source)        => {
     const { path } = source;
@@ -1588,10 +1585,10 @@ const drawnLine = ({ rows }           , coordinate                       ) =>
     rows.filter((row) => row.kind === "line"),
     coordinate,
   );
-function placeNotes(notes                 , entries                  )              {
-  return notes.map((note) => {
-    const { node, file, side, at } = note;
-    const coordinate = noteCoordinate(note);
+function placeNotes(props           , entries                  )              {
+  return authoredNotes(props).map((node) => {
+    const { file, side, at } = node.attrs;
+    const coordinate = noteCoordinate(node);
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
     const loaded = entry?.rendering != null && entry.error === null && entry.textual;
@@ -2958,7 +2955,7 @@ export const foldsOf = (
 function view(h   , props           , model           ) {
   const derived = derive(props, model);
   const { records } = derived;
-  const places = placeNotes(props.notes, derived.entries);
+  const places = placeNotes(props, derived.entries);
   const ready = model.arrived || derived.settled;
   const failed = refusalOf(props, derived);
   const shown = derived.entries.map((entry) => ({
@@ -3554,30 +3551,6 @@ const DiffThreads = UiAtom.family(
   { name: "Diff.threads" },
 );
 
-const NO_NOTES                  = Object.freeze([]);
-const notesCache = new WeakMap                                        ();
-const authoredNotesOf = (
-  children                                   ,
-)                  => {
-  if (!children?.length) return NO_NOTES;
-  let cached = notesCache.get(children);
-  if (!cached) {
-    const notes         = [];
-    for (const child of children) {
-      if (typeof child === "string" || child.tag !== "lf-diff-note") continue;
-      notes.push({
-        node: child,
-        file: child.attrs.file ?? null,
-        side: child.attrs.side ?? null,
-        at: child.attrs.at ?? "",
-      });
-    }
-    cached = Object.freeze(notes);
-    notesCache.set(children, cached);
-  }
-  return cached;
-};
-
 const DiffHostProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading                 ()),
@@ -3622,7 +3595,6 @@ const DiffHost = Html.component({
         commentable,
         seatDatums,
         unresolvedDatums,
-        notes: authoredNotesOf(props.children),
       },
     });
   },

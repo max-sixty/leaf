@@ -48,7 +48,6 @@ const props = {
   pinned: true,
   host: document.createElement("lf-diff"),
   commentable: true,
-  notes: [],
   value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 

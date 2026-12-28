@@ -774,8 +774,7 @@ describe("agents/claude-code-module", () => {
     ] as const,
     "a session where the module can't run is told why once ($where)",
     function* ({ options, said, band }) {
-      const { dir, cc } = yield* withPlugin("cc-unable", recordLauncher, options, true);
-      yield* cc.emit("session.start");
+      const { dir, cc } = yield* withPlugin("cc-unable", recordLauncher, options);
       for (const _ of ["one turn", "the next"]) {
         yield* cc.emit("prompt.submit", { text: "hi" });
         yield* cc.emit("turn.start");

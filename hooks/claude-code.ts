@@ -310,7 +310,7 @@ const listing = new Set<string>();
 let questionsInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
-let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
+let turning: ReturnType<typeof turnOf> | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
@@ -364,6 +364,17 @@ let generation = 0;
 // What the first hook after a load or reload reads once, which every later one awaits.
 let initialized: Promise<void> | undefined;
 
+/** What Claude Code says of the turn the session is on; nothing in one too old to say,
+ * where `sessionOf` refuses. Claude Code won't load a module that looks for the call
+ * without making it. */
+async function turnOf($: EngineInterface) {
+  try {
+    return await $.session.info();
+  } catch {
+    return undefined;
+  }
+}
+
 /** The session's id, once Claude Code's process is known. A resumed or cleared
  * session raises no session.start, so whichever hook comes first reads it, and hooks
  * that start meanwhile wait for that one read. */
@@ -381,18 +392,13 @@ async function sessionOf($: EngineInterface) {
         "Native Windows can't run it.",
         "runs on macOS and Linux, and native Windows can't run it. Run Claude Code and Leaf inside WSL 2: https://learn.microsoft.com/windows/wsl/install",
       );
-    // An older Claude Code can't say which turn an event is in, so Leaf would count no
-    // answer the module's hooks brought. Without them `leaf wait` still brings Claude
-    // what the page's user sends. Claude Code refuses a module that looks for the call
-    // without making it.
-    try {
-      await $.session.info();
-    } catch {
+    // Leaf would count no answer the module's hooks brought. Without them `leaf wait`
+    // still brings Claude what the page's user sends.
+    if (!(await turnOf($)))
       return refuse(
         "Update Claude Code to 2.1.326 or later.",
         "works only in part in this version of Claude Code: your comments reach Claude, but a page can say it's away when it isn't. Update Claude Code to 2.1.326 or later, then start Claude again.",
       );
-    }
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();
@@ -473,7 +479,8 @@ function worked(by: string) {
 }
 
 /** Whether the module makes no launch for `event`: a pause leaves the prompt's to try,
- * but where the module can't run (`unable`), and `claudePid` is never read, none can start. */
+ * but where the module can't run (`unable`), `claudePid` is never read and none can
+ * start. */
 const stopped = (event: string) =>
   paused && (event !== "UserPromptSubmit" || !claudePid);
 
@@ -563,14 +570,14 @@ async function hook(
 
 /** What Leaf's hook for `event` reads of the turn the session is on, or was on as
  * `during` was read, in the fields Claude Code gives a command hook. */
-async function payloadOf($: EngineInterface, event: string, during = $.session.info()) {
+async function payloadOf($: EngineInterface, event: string, during = turnOf($)) {
   const info = await during;
   return {
     hook_event_name: event,
     session_id: await sessionOf($),
-    transcript_path: info.transcriptPath,
+    transcript_path: info?.transcriptPath,
     cwd: await $.session.cwd(),
-    ...(info.promptId === undefined ? {} : { prompt_id: info.promptId }),
+    ...(info?.promptId === undefined ? {} : { prompt_id: info.promptId }),
   };
 }
 
@@ -1058,7 +1065,6 @@ export const register: Register = (on, options) => {
       command: /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/,
     },
     async ($, e, next) => {
-      if (stopped("PreToolUse")) return next(e);
       const payload = await payloadOf($, "PreToolUse");
       await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
       return next(e);
@@ -1097,8 +1103,8 @@ export const register: Register = (on, options) => {
 
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
-    if (e.agentId !== undefined || stopped("UserPromptSubmit")) return next(e);
-    turning = $.session.info();
+    if (e.agentId !== undefined) return next(e);
+    turning = turnOf($);
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });

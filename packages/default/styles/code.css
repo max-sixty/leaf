@@ -85,8 +85,8 @@ lf-code[inert][aria-busy] > pre {
    wrapped line with the number on its first row, and the rows after it hang two
    characters past the line's own indent, up to 24 (`--lf-code-hang`, which the module
    sets from the line), so they read as the same line and keep its place in the code's
-   structure. The hang is at most the line's width, as a code block's line's is
-   (marks.css, `[data-lf-pre-line]`, says why). A line that fits keeps its columns.
+   structure. The hang is at most half the line's width, so a deep line in a narrow
+   frame keeps room for its words. A line that fits keeps its columns.
    `anywhere` because what runs long is paths, URLs and hashes, none of which offer the
    line box a break. */
 .lf-code-line {
@@ -95,7 +95,7 @@ lf-code[inert][aria-busy] > pre {
   padding-block: 0;
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
-  text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
+  text-indent: min(calc(var(--lf-code-hang) * 1ch), 50%) hanging;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

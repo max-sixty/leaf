@@ -9,11 +9,11 @@
    every key, as Go-to does, ends as they step in, so its reading is passed over. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onCurrentLocation, pressLed } from "../dom/focus.js";
 import { locatedIn } from "../dom/keyboard/key-location.js";
 
 import { keyReading } from "../dom/keyboard/shown-keys.js";
-import { onPress, pressRecords } from "../dom/press.js";
+import { onPress } from "../dom/press.js";
 import { readPlace } from "../records/history.js";
 import { pagePlace } from "../records/walks.js";
 import { inPanel, PANEL_SCOPE, underPanel } from "./panel-nodes.js";
@@ -33,22 +33,19 @@ export const commandsBefore                                   = Atom.make(
 const keep = (at                 ) =>
   pagePlace.set({ held: readPlace(at ?? undefined), stands: inPanel });
 
-// A press is read before it moves focus, which may put away what held the place, and
-// the focus it moves keeps what was read.
-const fromThePage = pressRecords         ();
-
 /** Follows the user stepping into the panel while its box stands. */
 export function followPagePlace() {
-  const stopPresses = onPress((start, [origin]) => {
-    if (!(origin instanceof Node) || !underPanel(origin) || inPanel()) return;
-    keep();
-    fromThePage.keep(start, true);
+  // A press is read before it moves focus, which may put away what held the place.
+  let pressed = false;
+  const stopPresses = onPress((_start, [origin]) => {
+    pressed = origin instanceof Node && underPanel(origin);
+    if (pressed && !inPanel()) keep();
   });
-  // Stepping in from nowhere holds no place. A row the panel just took away came from
-  // the panel, though it is no longer under it, and changes nothing.
+  // Stepping in from nowhere but by a press holds no place. A row the panel just took
+  // away came from the panel, though it is no longer under it, and changes nothing.
   const stop = onCurrentLocation((node, _cause, left) => {
     if (!underPanel(node)) return;
-    if (!left && !fromThePage.kept()) pagePlace.set(null);
+    if (!left && !(pressed && pressLed())) pagePlace.set(null);
     else if (left?.isConnected && !underPanel(left)) keep(left);
   });
   const unfollow = documentRuntime.registry.mount(commandsBefore);

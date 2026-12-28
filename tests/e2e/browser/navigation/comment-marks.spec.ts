@@ -397,11 +397,12 @@ test("anchored comment box marks the passage instead of quoting it", async ({
   });
   await selectionField(page).click();
   await page.locator(".lf-response-control").click();
-  expect(await quote()).toBe(
-    "“Keep the store Sessions stay where they are, which costs a replica and buys " +
-      "revocation for free. Signed tokens No store at all, until revocation quietly puts one back.”",
-  );
-  expect(await painted(page, "lf-pending")).toBe("");
+  const options =
+    "Keep the store Sessions stay where they are, which costs a replica and buys " +
+    "revocation for free. Signed tokens No store at all, until revocation quietly puts one back.";
+  expect(await quote()).toBe(`“${options}”`);
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toBeHidden();
+  expect(await painted(page, "lf-pending")).toBe(options);
   await page.keyboard.press("Escape");
 
   await page.locator("#fig svg").click({ modifiers: ["Alt"] });

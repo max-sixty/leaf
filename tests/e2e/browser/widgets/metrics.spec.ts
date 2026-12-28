@@ -83,3 +83,35 @@ test("a metric reads in order on a right-to-left phone", async ({
     inside: true,
   });
 });
+
+test("a chosen answer and a metric's bar print without background graphics", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "marks",
+      '<h1>Marks</h1><label id="on"><input type="radio" name="route" checked> Page</label>' +
+        '<lf-metric source="ops" key="pool" view="bar" max="100"></lf-metric>',
+    ),
+    { packages: ["monitoring"] },
+  );
+  await runLeaf(
+    [
+      "data",
+      "set",
+      served.pageDir,
+      "ops",
+      "--text",
+      JSON.stringify({
+        at: "2026-12-11T09:15:35Z",
+        metrics: { pool: { value: 57, unit: "%" } },
+      }),
+    ],
+    isolatedSession.env,
+  );
+  await openPage(page, served.url);
+  for (const mark of ["#on input", ".lf-metric-bar"])
+    await expect(page.locator(mark)).toHaveCSS("print-color-adjust", "exact");
+});

@@ -2267,6 +2267,25 @@ test("a long first word starts beside its line number", async ({ browser, serve 
   expect(rows).toEqual([true, true]);
 });
 
+test("a deeply indented line keeps room for its words in a narrow frame", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deep line",
+      `<div style="width: 230px"><lf-code id="deep"><pre><code class="language-rust">\n${" ".repeat(24)}while start > 0 && compare(&v[start], &v[start - 1]) {}\n</code></pre></lf-code></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const line = page.locator("#deep .lf-code-line").first();
+  expect(
+    await line.evaluate(
+      (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBeLessThan(12);
+});
+
 test("a tap that shows a document's toolbar presses none of its marks", async ({
   browser,
   serve,

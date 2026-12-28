@@ -499,6 +499,11 @@ test("a root workspace bounds independent regions and flows when it cannot fit",
   expect(flow.queue.height).toBeGreaterThan(1100);
   await expect(queue).not.toHaveAttribute("data-lf-more-below", /.*/);
   await expect(detail).not.toHaveAttribute("data-lf-more-below", /.*/);
+  // A short window's whole height is the work's: the header leaves with the page.
+  await page.evaluate(() => scrollTo(0, 300));
+  const heading = await boxOf(page.locator("main > header"));
+  expect(heading.y + heading.height).toBeLessThanOrEqual(0);
+  await page.evaluate(() => scrollTo(0, 0));
 
   await resized(page, 1280, 720);
   await paneScrollBehavior(queuePane, "bounded");

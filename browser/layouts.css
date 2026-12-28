@@ -474,8 +474,9 @@
     }
   }
   /* Where the workspace's shell is too narrow or the window too short to hold the screen,
-   * the workspace flows and the page scrolls, and the header sticks at the window's top,
-   * so the page's status and its tally stay in view as they do on the screen: a Next
+   * the workspace flows and the page scrolls. Unless the window is too short, where the
+   * header would take the room its work needs, it sticks at the window's top, so the
+   * page's status and its tally stay in view as they do on the screen: a Next
    * pressed in the tally leaves the tally under the finger. As it sticks, the header
    * covers the workspace's gutters with shadows in its ground colour, which paint without
    * moving its box out of the column. What it stands over adds its height to the
@@ -498,7 +499,9 @@
     }
     @container not style(--lf-full-height: 1) {
       [data-lf-layout-box].layout-workspace > header {
-        position: sticky;
+        @media (height >= 30rem) {
+          position: sticky;
+        }
         --lf-head-inset: 0px;
         top: var(--lf-top);
         z-index: 1;

@@ -190,16 +190,8 @@ type Mask = typeof Mask.Type;
 
 function parseFocus(raw: string | null) {
   if (raw === null) return undefined;
-  const parts = raw.trim().split(/\s+/);
-  if (parts.length !== 4) return undefined;
-  const [x = NaN, y = NaN, width = NaN, height = NaN] = parts.map(Number);
-  return Number.isFinite(x + y + width + height) &&
-    x >= 0 &&
-    y >= 0 &&
-    width > 0 &&
-    height > 0
-    ? { x, y, width, height }
-    : undefined;
+  const [x = 0, y = 0, width = 0, height = 0] = raw.split(/ +/).map(Number);
+  return { x, y, width, height };
 }
 
 export function readAttributes(

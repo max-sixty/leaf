@@ -337,7 +337,7 @@ function index(trace           , children                       ) {
           id: String(index),
           label: String(number),
           start: point .time,
-          name: label ?? `Moment ${number}`,
+          name: label,
           detail: [`Moment ${number} · ${clock(point .time)}`],
         })),
         input: inputs.map((call) => ({
@@ -424,9 +424,7 @@ const bookmarksOf = (children                       ) =>
     .filter((child) => typeof child !== "string")
     .filter(({ tag }) => tag === "lf-trace-bookmark")
     .map(({ attrs }, at)           => {
-      const { target = null, group = null, phase = null, label = null } = attrs;
-      if (!target && !group)
-        throw new Error("A recording bookmark needs its target or group");
+      const { target = null, group = null, phase = null, label = "" } = attrs;
       const paired = group && phase && phase !== "after" ? `${group}:${phase}` : group;
       const key = attrs.key ?? (target ? null : paired);
       return { index: at, target, group, phase, label, key };

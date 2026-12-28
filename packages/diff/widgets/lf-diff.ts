@@ -3597,16 +3597,13 @@ const DiffHost = Html.component({
   view: (h) => {
     const props = h.props;
     const attrs = props.attrs ?? {};
-    const authored = Object.hasOwn(attrs, "overflow") ? (attrs.overflow ?? null) : null;
     const hasPre = (props.children ?? []).some(
       (child) => typeof child !== "string" && child.tag === "pre",
     );
     const refusal =
       Object.hasOwn(attrs, "before") && hasPre
         ? "a diff comparing two texts holds no patch <pre>"
-        : authored !== null && authored !== "wrap"
-          ? `Unsupported diff overflow: ${authored}`
-          : null;
+        : null;
     const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
     return Diff(h, {
       key: "diff",

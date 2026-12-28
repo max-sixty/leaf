@@ -22,6 +22,7 @@
  * APART are one outline, and so are moves. */
 
 import { canvas2D } from "/runtime/lib/canvas.js";
+import { counted } from "/runtime/lib/words.js";
 
 export type Rectangle = { x: number; y: number; width: number; height: number };
 type SizedImage = Extract<CanvasImageSource, { width: number; height: number }>;
@@ -526,9 +527,8 @@ export function describeDifference(reading: Difference) {
       slight: "only slight changes",
     }[kind];
   const { changed: changedCount, moved: movedCount } = countAreas(reading.regions);
-  const areas = (n: number) => `${n} ${n === 1 ? "area" : "areas"}`;
-  if (!changedCount) return `${areas(movedCount)} moved`;
-  return `${areas(changedCount).replace(" ", " changed ")}${movedCount ? `, ${movedCount} moved` : ""}`;
+  if (!changedCount) return `${counted(movedCount, "area")} moved`;
+  return `${counted(changedCount, "changed area")}${movedCount ? `, ${movedCount} moved` : ""}`;
 }
 
 /* How many areas `regions` mark: `changed` and `moved`. A change outlined in both frames,

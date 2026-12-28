@@ -481,7 +481,7 @@ export function createEditor(
     EditorView.contentAttributes.of({
       "aria-readonly": String(readonly),
       "aria-description": readonly ? description : "Auto-saves",
-      ...(readonly ? { tabindex: "0" } : {}),
+      tabindex: "0",
     }),
   ];
   // The scroll as it stands by the line at `from`, the view's top line unless given.
@@ -603,7 +603,8 @@ export function createEditor(
   resize?.observe(view.scrollDOM);
   return {
     set value(value: string) {
-      adopt(value, { mark: false });
+      if (value !== view.state.doc.toString())
+        view.dispatch(writeFromElsewhere(view.state, value, { mark: false }));
     },
     // Take the text to `value`, which the reader chose over their own words, as one step
     // of the undo history, so Undo gives the words back.

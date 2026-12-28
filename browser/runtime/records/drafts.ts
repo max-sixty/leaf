@@ -281,14 +281,15 @@ const bothWords = (theirs: string = "", mine: string = "") =>
 // The parts of `was` that stand unchanged in `text`, a later writing of the same draft.
 const partsIn = (text: string, { text: was, parts }: Parted): JoinedPart[] => {
   if (!parts?.length) return [];
+  const by = text.length - was.length;
   const { from, to, insert } = differing(was, text);
-  const by = insert.length - (to - from);
-  // Words written over others can begin or end by chance as a part beside them does.
-  const clear = insert && to > from ? 1 : 0;
+  // Words written over others can begin or end by chance as a part beside them does. Any
+  // other edit leaves the part whole, though it can share the part's first letters.
+  const over = insert !== "" && to > from;
   return parts.flatMap((part) => {
-    if (part.end + clear <= from) return [part];
-    if (part.start < to + clear) return [];
-    return [{ ...part, start: part.start + by, end: part.end + by }];
+    if (over ? part.end < from : part.end <= from) return [part];
+    const after = over ? part.start > to : text.endsWith(was.slice(part.start));
+    return after ? [{ ...part, start: part.start + by, end: part.end + by }] : [];
   });
 };
 // A generation with its own words as one more part, over any it was joined from.

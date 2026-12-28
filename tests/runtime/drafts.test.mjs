@@ -200,8 +200,10 @@ test("a joined draft knows each copy's words through what is typed around them",
     [mine]: "Run the cable.",
   });
 
-  saveDraft(ctx, "Now: Fit the bracket.\n\nRun the cable.");
-  saveDraft(ctx, "Now: Fit the bracket. Twice.\n\nRun the cable.");
+  // The first letter typed is the one that follows it.
+  for (const typed of ["F", "", "Fir", "First: "])
+    saveDraft(ctx, `${typed}Fit the bracket.\n\nRun the cable.`);
+  saveDraft(ctx, "First: Fit the bracket. Twice.\n\nRun the cable.");
   await writesSettled();
   assert.deepEqual(partsOf(ctx), {
     [theirs]: "Fit the bracket.",
@@ -209,7 +211,7 @@ test("a joined draft knows each copy's words through what is typed around them",
   });
 
   // Words the user has changed are the draft's own.
-  saveDraft(ctx, "Now: Fit a bracket. Twice.\n\nRun the cable.");
+  saveDraft(ctx, "First: Fit a bracket. Twice.\n\nRun the cable.");
   await writesSettled();
   assert.deepEqual(partsOf(ctx), { [mine]: "Run the cable." });
 

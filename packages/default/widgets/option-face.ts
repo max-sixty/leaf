@@ -277,7 +277,7 @@ export const OptionItem = <Msg>(
     keys: WidgetKeys;
     pick: (id: string) => Msg;
     walk: (binding: string) => Msg;
-    option: Readonly<{ id: string; node: SourceElement }>;
+    option: Readonly<{ id: string; node: SourceElement; recommended: boolean }>;
     groupId: string;
     offered: boolean;
     face: Face;
@@ -285,7 +285,16 @@ export const OptionItem = <Msg>(
     filteredOut: boolean;
   },
 ) => {
-  const { id, node } = option;
+  const { id, node, recommended } = option;
+  // The recommendation follows the option's name: its title, or, where it has no `label`,
+  // its own words. A labelled card with no title of its own opens with it.
+  const labelled = Object.hasOwn(node.attrs, "label");
+  const title = labelled
+    ? node.children.find(
+        (child): child is SourceElement =>
+          typeof child !== "string" && child.tag === "strong",
+      )
+    : undefined;
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
   const attrs = {
@@ -293,6 +302,8 @@ export const OptionItem = <Msg>(
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,
+    "data-lf-recommended":
+      recommended && !title ? (labelled ? "before" : "") : undefined,
   };
   const children = [
     // The digit covers the mark while the user is in the question, so it goes once the
@@ -311,7 +322,11 @@ export const OptionItem = <Msg>(
       : face.mark === "image"
         ? StaticMark(h, face)
         : null,
-    ...drawSource(h, node.children),
+    ...node.children.map((child) =>
+      recommended && title && child === title
+        ? drawSource(h, title, { attrs: { "data-lf-recommended": "" } })
+        : drawSource(h, child),
+    ),
     face.ref ? Reference(h, { option: id, ...face.ref }) : null,
   ];
   return drawSource(h, node, { attrs, children });

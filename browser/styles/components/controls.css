@@ -1313,6 +1313,26 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ok);
   margin-inline-end: 6px;
 }
+/* An answer the agent recommends: `data-lf-recommended`, on the element that holds the
+   answer's name, draws the word after the name's last, or with the value `before` ahead of
+   the element's content, in the agent's blue, since only the user picks in green
+   (tokens.css, "Leaf's own marks"). Each surface that offers the
+   answer marks its own element, so the word and its look are set here alone. Generated
+   content keeps an answer's text its author's words.
+
+   The chip is inline text opening with a zero-width space, which stays on the name's line
+   and takes the margin with it, so a chip that wraps starts at the name's edge. Its own
+   no-break spaces pad it, since an inline box's padding would stay behind too. */
+[data-lf-recommended=""]::after,
+[data-lf-recommended="before"]::before {
+  content: "\200b\a0\a0recommended\a0\a0";
+  margin-inline-start: 0.85em;
+  padding-block: 0.2em;
+  border-radius: var(--lf-r-s);
+  background: var(--lf-accent-tint);
+  color: var(--lf-accent);
+  font: var(--lf-font-chip);
+}
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the
    code's muted ink, as its code view sets every line's number, a press or not; the

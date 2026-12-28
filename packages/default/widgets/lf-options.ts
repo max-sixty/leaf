@@ -853,7 +853,7 @@ export const Options = Html.component({
           kept,
           delivered: checked && delivered,
           name: choosable
-            ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
+            ? `${word}: ${option.name}${option.recommended ? ", recommended" : ""}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
           available: canChoose,
           ref: option.ref,

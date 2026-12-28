@@ -19,7 +19,7 @@ import { drainBrowserErrors } from "../../harness/watches.ts";
 import { appendComment, cardAtRest, marginCard } from "../threads/support.ts";
 import { boxOf, nextControl } from "./helpers.ts";
 
-type RowSpec = readonly [name: string, proposal: string | null];
+type RowSpec = readonly [name: string, recommended: string | null];
 
 const FOUR: readonly RowSpec[] = [
   ["csv", "Delete"],
@@ -31,8 +31,8 @@ const FOUR: readonly RowSpec[] = [
 function branches(...rows: readonly RowSpec[]): string {
   const drawn = rows
     .map(
-      ([name, proposal], index) =>
-        `<tr id="${name}"${proposal ? ` data-answer="${proposal}"` : ""}><td>${name}</td><td>${index} commits</td></tr>`,
+      ([name, recommended], index) =>
+        `<tr id="${name}"${recommended ? ` data-recommended="${recommended}"` : ""}><td>${name}</td><td>${index} commits</td></tr>`,
     )
     .join("");
   return leafPage(
@@ -49,7 +49,7 @@ async function stands(
 ): Promise<void> {
   for (const [row, [standing, answer]] of Object.entries(rows)) {
     await expect(page.locator(`#${row}`)).toHaveAttribute("data-lf-row", standing);
-    const mark = standing === "left" ? "[data-lf-proposed]" : "[aria-checked=true]";
+    const mark = standing === "left" ? "[data-lf-recommended]" : "[aria-checked=true]";
     const marked = page
       .locator(`#${row} > [data-lf-answer]`)
       .filter({ has: page.locator(mark) });
@@ -85,7 +85,7 @@ test("Done sends the rows answered and closes the question", async ({
   await expect(page.locator("#nav")).toBeFocused();
   await stands(page, { csv: ["answered", "Delete"], nav: ["changed", "Keep"] });
 
-  // Enter stays on a row with no proposal.
+  // Enter stays on a row with no recommendation.
   await page.keyboard.press("Enter");
   await expect(page.locator("#tax")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -268,7 +268,7 @@ test("a row says what its answer rests on", async ({ page, serve }) => {
 
   const row = page.locator("#nav");
   await expect(row).toHaveAccessibleName("nav, Unmerged: 1 commits");
-  await expect(row).toHaveAccessibleDescription("proposed Delete");
+  await expect(row).toHaveAccessibleDescription("recommended Delete");
   await expect(page.locator("#tax")).toHaveAccessibleDescription("");
   await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
   await expect(row).toHaveAccessibleDescription("answered Keep");
@@ -539,7 +539,7 @@ test("every answer stays in the window", async ({ page, serve }) => {
       '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
         '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr>' +
         names.map((n) => `<th>${n}</th>`).join("") +
-        '</tr></thead><tbody><tr id="csv" data-answer="Delete">' +
+        '</tr></thead><tbody><tr id="csv" data-recommended="Delete">' +
         cells.map((c) => `<td>${c}</td>`).join("") +
         "</tr></tbody></table></lf-table></lf-group>",
     ),

@@ -72,6 +72,9 @@ const editable = new Compartment();
 const histories = new Compartment();
 const attributes = new Compartment();
 
+const nothingSelected = (_event       , view            ) =>
+  view.state.selection.main.empty;
+
 const fieldExtensions = (field                    ) => [
   EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
     field.typed(() => view.dispatch(insert()));
@@ -124,6 +127,8 @@ const fieldExtensions = (field                    ) => [
       return true;
     },
   }),
+  // With nothing selected, a cut or copy takes nothing. CodeMirror's takes the line.
+  EditorView.domEventHandlers({ copy: nothingSelected, cut: nothingSelected }),
   // An edit's reveal shows the caret's row in the host first; the view's own
   // reveal (annotations/editor-view.js) then carries the caret out through the page.
   EditorView.scrollHandler.of((view, range) => {
@@ -172,6 +177,9 @@ const fieldExtensions = (field                    ) => [
       run: deleteCharBackwardStrict,
       shift: deleteCharBackwardStrict,
     },
+    // Cmd+Backspace takes a row's words, and with none before the caret, what Backspace
+    // takes there: its marker whole.
+    { mac: "Cmd-Backspace", run: deleteAtEdge(false) },
     { key: "Delete", run: deleteAtEdge(true) },
     { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
     { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },

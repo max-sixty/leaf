@@ -138,13 +138,13 @@ async function draftField(source, caret = source.length, body = false) {
       );
     },
   };
-  /** @param {string} key, Shift+Tab as `Shift-Tab` */
+  /** @param {string} key, Shift+Tab as `Shift-Tab`, a Mac's own as `Cmd-Backspace` */
   const press = (key) => {
     const [name, shift] = key === "Shift-Tab" ? ["Tab", true] : [key, false];
     return view.state
       .facet(keymap)
       .flat()
-      .filter((binding) => binding.key === name)
+      .filter((binding) => binding.key === name || binding.mac === name)
       .some((binding) => (shift ? binding.shift : binding.run)?.(view));
   };
   /** @param {string} text @param {string} userEvent */
@@ -684,6 +684,10 @@ test("joining two lines keeps the backslash the first ends with", async () => {
     ["# C:\\temp\\▏\n*then*", "Delete", "# C:\\temp\\▏*then*"],
   ])
     await checkDraftEdit(source, (field) => field.press(key), expected);
+});
+
+test("Cmd+Backspace at the start of an item's words takes its marker whole", async () => {
+  await checkDraftEdit("- ▏one", (field) => field.press("Cmd-Backspace"), "▏one");
 });
 
 test("keys at the edge of a line's shown words act on its block, not its markup", async () => {

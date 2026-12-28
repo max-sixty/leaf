@@ -2067,6 +2067,25 @@ test("Resume writing takes the error off words saved to a draft that has gone", 
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
+test("a cut or copy with nothing selected takes nothing", async ({
+  context,
+  page,
+  serve,
+}) => {
+  await allowClipboard(context);
+  const served = await serve(COPIED_DRAFT);
+  await openPage(page, served.url);
+  const box = await pageComment(page);
+  await writeField(box, "one two");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("ControlOrMeta+x");
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect(box).toHaveJSProperty("value", "one tw");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(box).toHaveJSProperty("value", "one two");
+});
+
 for (const route of ["pointer", "Tab, Enter", "Tab, Space", "finger"] as const) {
   test(`a draft's copy takes the words just typed (${route})`, async ({
     browser,

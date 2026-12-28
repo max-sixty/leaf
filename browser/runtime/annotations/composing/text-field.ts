@@ -30,7 +30,8 @@
  * Markdown at the caret as something else. Then a key writes and takes only whitespace
  * and markers:
  * - Return and Shift+Enter continue the quotes and list items the caret stands in.
- * - Backspace and Delete take a marker whole, as the bullet or indent the field draws.
+ * - Backspace and Delete take a marker whole, as the bullet or indent the field draws,
+ *   and Cmd+Backspace takes the words after a marker before it takes the marker.
  * - Tab nests a list item, and Shift+Tab takes an item or quote out a level (down to
  *   plain text, stopping at a body's margin).
  * - Down from a draft's last line leaves the code it ends with, writing the closing marks

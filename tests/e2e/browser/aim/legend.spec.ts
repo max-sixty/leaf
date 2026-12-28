@@ -199,6 +199,33 @@ test("two names at one corner step apart", async ({ page, serve }) => {
   expect(await overlappingTags(page, 1)).toEqual([]);
 });
 
+test("the legend follows a size nothing else reports", async ({ page, serve }) => {
+  // The rule changes no markup, and the pane keeps the body's size, so only the block's
+  // own size says that the paragraph under it has moved up beneath its name.
+  await openSource(
+    page,
+    serve,
+    leafPage(
+      "size",
+      '<h1 id="t">Size</h1>' +
+        '<div style="height: 300px; overflow: auto; padding-top: 60px">' +
+        '<div id="block"></div><p id="under" style="margin: 0">Under it.</p></div>',
+    ).replace("</head>", "<style>#block { height: 100px; }</style></head>"),
+  );
+  await enterDesignMode(page);
+  await expect(tagOf(page, "block")).toBeVisible();
+  await expect(tagOf(page, "under")).toBeVisible();
+  await page.evaluate(() => {
+    for (const sheet of document.styleSheets)
+      for (const rule of sheet.cssRules)
+        if (rule instanceof CSSStyleRule && rule.selectorText === "#block")
+          rule.style.height = "4px";
+  });
+  await expect(page.locator("#block")).toHaveCSS("height", "4px");
+  await expect(legendFor(page, "block")).toHaveCSS("height", "6px");
+  await expect.poll(() => overlappingTags(page, 1)).toEqual([]);
+});
+
 // A sticky bar, a fixed bar, and a popover's content: three boxes that do not move with
 // the page's scroll alone.
 const OFF_FLOW_PAGE = leafPage(

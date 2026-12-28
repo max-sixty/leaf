@@ -308,9 +308,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               return refused;
             });
             // Raised where the script that drew the refusal ends, so its geometry reads the
-            // foreground the user will see.
+            // foreground the user will see, and a microtask on, as the reading of their focus
+            // stays on a thread the refusal took until then (dom/focus.js).
             yield* Effect.callback<void>((resume) =>
-              afterScript(() => resume(Effect.void)),
+              afterScript(() => queueMicrotask(() => resume(Effect.void))),
             );
             const { said, draft, away, press } = keepRefusedWords(attempts);
             // Quick presses on one thing refused together are told once, by the last. A

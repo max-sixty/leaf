@@ -35,22 +35,19 @@ seat is judged before the box moves there.
 In order. `leaf-dev effect-census --check` guards the count of old forms. It isn't a list
 to work through, since most sites it counts are one read as the user acts.
 
-1. **Unsent words.** One draft store as an Atom that its sync follows
-   (`records/drafts.ts`), and one step that settles a sent draft's words or gives them
-   back with the error (`host/delivery.ts`). Then opening a rewrite of a message is
-   state, not a DOM event (`records/thread/message-edit.ts`).
+1. **Opening a rewrite of a message** is state, not a DOM event
+   (`records/thread/message-edit.ts`).
 2. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
    still worth its size.
 3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
    for going to a question or task; then sending, read marks, undo and Resume writing as
-   Layers; letting go without functions handed down.
-4. **Arriving.** A reload's arrival returns to its record in one function, a route's waits
-   end with its gesture, and the settling window is one fiber.
-5. **The margin.** A floating placement as one fiber.
-6. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
+   Layers.
+4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
+   window is one fiber.
+5. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
    fiber, tooltips' order.
-7. **Back and Forward** on Effect UI's Router, tried on one real page first.
-8. **A last look.** For each boundary still standing, name what a user or a package relies
+6. **Back and Forward** on Effect UI's Router, tried on one real page first.
+7. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

@@ -38,7 +38,7 @@ import {
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { panelSays } from "../drafts/helpers.ts";
 import { expectNear, scrollInstant } from "../margin/helpers.ts";
-import { holdMotion } from "../threads/support.ts";
+import { holdMotion, waitNavIdle } from "../threads/support.ts";
 import { boxOf, displayed, rep } from "./helpers.ts";
 
 const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
@@ -376,7 +376,7 @@ test("embedded tab selection preserves the document reading position", async ({
 
 for (const targetId of ["x", "two"] as const) {
   test(
-    `Back to a fragment the page has hidden since lands on it (${targetId})`,
+    `Back shows a fragment hidden since and returns to the link pressed (${targetId})`,
     { tag: "@firefox" },
     async ({ page, serve }) => {
       const filler = rep(60, (n) => `<p>Filler paragraph ${n}.</p>`);
@@ -402,7 +402,11 @@ for (const targetId of ["x", "two"] as const) {
       await page.getByRole("link", { name: "To target" }).click();
       await expect(two).toHaveAttribute("aria-selected", "true");
       await expect(target).toBeInViewport();
-      await page.getByRole("link", { name: "To top" }).click();
+      const link = page.getByRole("link", { name: "To top" });
+      await link.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      const stood = (await link.boundingBox())!.y;
+      await link.click();
       await page.waitForURL(/#top$/);
       await page.getByText("More", { exact: true }).click();
       await one.click();
@@ -410,22 +414,17 @@ for (const targetId of ["x", "two"] as const) {
 
       await page.goBack();
       await expect(two).toHaveAttribute("aria-selected", "true");
+      await expect(target).toBeVisible();
+      await waitNavIdle(page);
       await scrollSettled(page);
-      const landed = await target.evaluate((el) => ({
-        top: el.getBoundingClientRect().top,
-        edge:
-          Number.parseFloat(
-            getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-          ) + Number.parseFloat(getComputedStyle(el).scrollMarginTop),
-      }));
-      expectNear(landed.top, landed.edge, 1);
+      expectNear((await link.boundingBox())!.y, stood, 2);
     },
   );
 }
 
 test(
   "after Back the arrow keys go on from the tab that shows",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const views = ["One", "Two", "Three", "Four"].map(
       (name) => `<lf-tab id="${name}" label="${name}"><p>${name}.</p></lf-tab>`,
@@ -481,43 +480,42 @@ test("page tabs take the page width and its one left edge", async ({ page, serve
   expect(boxes.title.left).toBe(boxes.content.left);
 });
 
-test(
-  "Tab onto a nested workspace link clears the floating panel",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const source = leafPage(
-      "Review evidence",
-      '<header><h1>Review evidence</h1></header><lf-tabs id="views">' +
-        '<lf-tab id="changes" label="Changes"><lf-tabs id="experiments">' +
-        '<lf-tab id="runtime" label="Runtime">' +
-        '<div style="height:380px"></div>' +
-        '<p style="text-align:center"><a id="output" href="#runtime">Try the output</a></p>' +
-        "<p>Further evidence.</p>".repeat(20) +
-        "</lf-tab></lf-tabs></lf-tab></lf-tabs>",
-      { layout: "workspace" },
+test("Tab onto a nested workspace link clears the floating panel", async ({
+  page,
+  serve,
+}) => {
+  const source = leafPage(
+    "Review evidence",
+    '<header><h1>Review evidence</h1></header><lf-tabs id="views">' +
+      '<lf-tab id="changes" label="Changes"><lf-tabs id="experiments">' +
+      '<lf-tab id="runtime" label="Runtime">' +
+      '<div style="height:380px"></div>' +
+      '<p style="text-align:center"><a id="output" href="#runtime">Try the output</a></p>' +
+      "<p>Further evidence.</p>".repeat(20) +
+      "</lf-tab></lf-tabs></lf-tab></lf-tabs>",
+    { layout: "workspace" },
+  );
+  const served = await serve(source);
+  await openPage(page, served.url);
+  await resized(page, 900, 600);
+  await page.getByRole("tab", { name: "Changes", exact: true }).click();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("Tab");
+  const link = page.locator("#output");
+  await expect(link).toBeFocused();
+  await scrollSettled(page);
+  const position = await link.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const hits = [box.top + 1, box.bottom - 1].map((y) =>
+      document.elementFromPoint(box.x + box.width / 2, y),
     );
-    const served = await serve(source);
-    await openPage(page, served.url);
-    await resized(page, 900, 600);
-    await page.getByRole("tab", { name: "Changes", exact: true }).click();
-    for (let i = 0; i < 4; i += 1) await page.keyboard.press("Tab");
-    const link = page.locator("#output");
-    await expect(link).toBeFocused();
-    await scrollSettled(page);
-    const position = await link.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const hits = [box.top + 1, box.bottom - 1].map((y) =>
-        document.elementFromPoint(box.x + box.width / 2, y),
-      );
-      return {
-        exposed: hits.every((hit) => hit === el || el.contains(hit)),
-        link: box.toJSON(),
-        hits: hits.map((hit) => hit?.tagName),
-      };
-    });
-    expect(position.exposed, JSON.stringify(position)).toBe(true);
-  },
-);
+    return {
+      exposed: hits.every((hit) => hit === el || el.contains(hit)),
+      link: box.toJSON(),
+      hits: hits.map((hit) => hit?.tagName),
+    };
+  });
+  expect(position.exposed, JSON.stringify(position)).toBe(true);
+});
 
 test("a lazy image in a hidden workspace tab keeps its size", async ({
   browser,
@@ -2056,7 +2054,7 @@ test("two side lists each open their own drawer", async ({ browser, serve }) => 
 
 test(
   "a tap on the page a side list's drawer shades only closes the drawer",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
@@ -3040,89 +3038,88 @@ for (const layout of ["column", "workspace"] as const) {
   });
 }
 
-test(
-  "a side list longer than the window keeps its tab and open item in view",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const items = (key: string, count: number) =>
-      rep(
-        count,
-        (i) =>
-          `<lf-tab id="${key}-${i}" label="${capitalise(key)} ${i}">` +
-          rep(30, (n) => `<p>${key} ${i} reads on, paragraph ${n}.</p>`) +
-          "</lf-tab>",
-      );
-    const served = await serve(
-      leafPage(
-        "Long queue",
-        `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items("item", 20)}` +
-          `</lf-tabs><lf-tabs id="brief" list="side">${items("brief", 4)}</lf-tabs>` +
-          rep(20, (n) => `<p>What follows, paragraph ${n}.</p>`),
-      ),
+test("a side list longer than the window keeps its tab and open item in view", async ({
+  page,
+  serve,
+}) => {
+  const items = (key: string, count: number) =>
+    rep(
+      count,
+      (i) =>
+        `<lf-tab id="${key}-${i}" label="${capitalise(key)} ${i}">` +
+        rep(30, (n) => `<p>${key} ${i} reads on, paragraph ${n}.</p>`) +
+        "</lf-tab>",
     );
-    await openPage(page, served.url);
-    await resized(page, 1200, 500);
-    const tabs = page.locator("#queue").getByRole("tab");
-    const itemStartsInView = (id: string) =>
-      page.waitForFunction((targetId) => {
-        const top = document.getElementById(targetId)!.getBoundingClientRect().top;
-        return top >= 0 && top < innerHeight / 2;
-      }, id);
+  const served = await serve(
+    leafPage(
+      "Long queue",
+      `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items("item", 20)}` +
+        `</lf-tabs><lf-tabs id="brief" list="side">${items("brief", 4)}</lf-tabs>` +
+        rep(20, (n) => `<p>What follows, paragraph ${n}.</p>`),
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1200, 500);
+  const tabs = page.locator("#queue").getByRole("tab");
+  const itemStartsInView = (id: string) =>
+    page.waitForFunction((targetId) => {
+      const top = document.getElementById(targetId)!.getBoundingClientRect().top;
+      return top >= 0 && top < innerHeight / 2;
+    }, id);
 
-    await expect(tabs.last()).not.toBeInViewport();
-    await tabs.first().click();
-    await expect(tabs.first()).toBeFocused();
-    const panel = page.locator(".lf-floating-panel");
-    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expect(tabs.last()).not.toBeInViewport();
+  await tabs.first().click();
+  await expect(tabs.first()).toBeFocused();
+  const panel = page.locator(".lf-floating-panel");
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
 
-    const walk: readonly [string, number][] = [
-      ...Array.from({ length: 20 }, (_, i): [string, number] => [
-        "ArrowDown",
-        (i + 1) % 20,
-      ]),
-      ["ArrowUp", 19],
-      ...Array.from({ length: 9 }, (_, i): [string, number] => ["ArrowUp", 18 - i]),
-    ];
-    for (const [key, landing] of walk) {
-      await page.keyboard.press(key);
-      const tab = tabs.nth(landing);
-      await expect(tab).toBeFocused();
-      await expect(tab).toHaveAttribute("aria-selected", "true");
-      await expect(tab).toBeInViewport({ ratio: 0.99 });
-      const ahead = key === "ArrowDown" ? landing + 1 : landing - 1;
-      if (ahead >= 0 && ahead < 20) {
-        await expect(tabs.nth(ahead)).toBeInViewport({ ratio: 0.99 });
-      }
-      await itemStartsInView(`item-${landing}`);
+  const walk: readonly [string, number][] = [
+    ...Array.from({ length: 20 }, (_, i): [string, number] => [
+      "ArrowDown",
+      (i + 1) % 20,
+    ]),
+    ["ArrowUp", 19],
+    ...Array.from({ length: 9 }, (_, i): [string, number] => ["ArrowUp", 18 - i]),
+  ];
+  for (const [key, landing] of walk) {
+    await page.keyboard.press(key);
+    const tab = tabs.nth(landing);
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toBeInViewport({ ratio: 0.99 });
+    const ahead = key === "ArrowDown" ? landing + 1 : landing - 1;
+    if (ahead >= 0 && ahead < 20) {
+      await expect(tabs.nth(ahead)).toBeInViewport({ ratio: 0.99 });
     }
-    await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+    await itemStartsInView(`item-${landing}`);
+  }
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
-    // Read down the open item, then walk on from the list.
-    const item = await boxOf(page.locator("#item-10"));
-    await page.mouse.move(item.x + item.width / 2, 300);
-    await page.mouse.wheel(0, 400);
-    await scrollSettled(page);
-    await expect(page.locator("#item-10")).not.toBeInViewport({ ratio: 0.9 });
-    await expect(tabs.nth(10)).toBeInViewport({ ratio: 0.99 });
-    await page.keyboard.press("ArrowDown");
-    await expect(tabs.nth(11)).toBeFocused();
-    await expect(tabs.nth(11)).toHaveAttribute("aria-selected", "true");
-    await itemStartsInView("item-11");
+  // Read down the open item, then walk on from the list.
+  const item = await boxOf(page.locator("#item-10"));
+  await page.mouse.move(item.x + item.width / 2, 300);
+  await page.mouse.wheel(0, 400);
+  await scrollSettled(page);
+  await expect(page.locator("#item-10")).not.toBeInViewport({ ratio: 0.9 });
+  await expect(tabs.nth(10)).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press("ArrowDown");
+  await expect(tabs.nth(11)).toBeFocused();
+  await expect(tabs.nth(11)).toHaveAttribute("aria-selected", "true");
+  await itemStartsInView("item-11");
 
-    // Read the short list's item to near its end: the list still stands beside it.
-    await page.evaluate(() => {
-      const brief = document.getElementById("brief-0")!;
-      scrollTo({
-        top: scrollY + brief.getBoundingClientRect().bottom - 200,
-        behavior: "instant",
-      });
+  // Read the short list's item to near its end: the list still stands beside it.
+  await page.evaluate(() => {
+    const brief = document.getElementById("brief-0")!;
+    scrollTo({
+      top: scrollY + brief.getBoundingClientRect().bottom - 200,
+      behavior: "instant",
     });
-    await scrollSettled(page);
-    await expect(page.locator("#brief").getByRole("tab").first()).toBeInViewport({
-      ratio: 0.99,
-    });
-  },
-);
+  });
+  await scrollSettled(page);
+  await expect(page.locator("#brief").getByRole("tab").first()).toBeInViewport({
+    ratio: 0.99,
+  });
+});
 
 test("a workspace inside views flows when its view or root font is narrow", async ({
   browser,

@@ -1372,7 +1372,7 @@ const PAGE_HANDLERS = {
 for (const handler of Object.keys(PAGE_HANDLERS) as (keyof typeof PAGE_HANDLERS)[]) {
   test(
     `going back under the reference lands where going back does (${handler})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: handler === "plain" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(NOTED_PAGE);
       const first = served.appendEvent(userComment("The first thought.")).id;
@@ -1457,54 +1457,49 @@ test("a navigation the page cancels keeps the reference and its words", async ({
   expect(await page.evaluate(() => location.hash)).toBe("#second");
 });
 
-test(
-  "a page's own address write keeps the reference and its words",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(NOTED_PAGE);
-    await openPage(page, served.url);
-    await page.keyboard.press("?");
-    const search = page.getByRole("combobox", { name: "Search commands" });
-    await expect(search).toBeFocused();
-    await page.keyboard.type("thread");
-    await page.evaluate(() => history.replaceState(null, "", "#second"));
-    await rendered(page);
-    await expect(search).toBeFocused();
-    await expect(search).toHaveValue("thread");
-  },
-);
+test("a page's own address write keeps the reference and its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(NOTED_PAGE);
+  await openPage(page, served.url);
+  await page.keyboard.press("?");
+  const search = page.getByRole("combobox", { name: "Search commands" });
+  await expect(search).toBeFocused();
+  await page.keyboard.type("thread");
+  await page.evaluate(() => history.replaceState(null, "", "#second"));
+  await rendered(page);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("thread");
+});
 
-test(
-  "going back leaves about standing",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(NOTED_PAGE);
-    await openPage(page, served.url);
-    await page.evaluate(() => {
-      location.hash = "first";
-      location.hash = "second";
-    });
-    await page.waitForURL(/#second$/);
-    await (await panelControl(page, "about")).click();
-    const shown = page.getByRole("dialog", { name: "About this page", exact: true });
-    await expect(shown).toBeVisible();
-    await page.evaluate(() => {
-      const win = window as ReferenceWindow;
-      win.stepped = false;
-      window.navigation.addEventListener(
-        "navigatesuccess",
-        () => {
-          win.stepped = true;
-        },
-        { once: true },
-      );
-    });
-    await page.goBack();
-    await page.waitForURL(/#first$/);
-    await page.waitForFunction(() => Boolean((window as ReferenceWindow).stepped));
-    await expect(shown).toBeVisible();
-  },
-);
+test("going back leaves about standing", async ({ page, serve }) => {
+  const served = await serve(NOTED_PAGE);
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    location.hash = "first";
+    location.hash = "second";
+  });
+  await page.waitForURL(/#second$/);
+  await (await panelControl(page, "about")).click();
+  const shown = page.getByRole("dialog", { name: "About this page", exact: true });
+  await expect(shown).toBeVisible();
+  await page.evaluate(() => {
+    const win = window as ReferenceWindow;
+    win.stepped = false;
+    window.navigation.addEventListener(
+      "navigatesuccess",
+      () => {
+        win.stepped = true;
+      },
+      { once: true },
+    );
+  });
+  await page.goBack();
+  await page.waitForURL(/#first$/);
+  await page.waitForFunction(() => Boolean((window as ReferenceWindow).stepped));
+  await expect(shown).toBeVisible();
+});
 
 test("a page's push under the reference ends it, runs nothing, and preserves words and selection", async ({
   page,

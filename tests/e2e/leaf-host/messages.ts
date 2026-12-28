@@ -1,4 +1,4 @@
-/** What a test worker (`harness/leaf-host.ts` or `tests/render_harness.py`) and its host (`main.ts`) exchange. */
+/** What a test worker (`harness/leaf-host.ts`) and its host (`main.ts`) exchange. */
 
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
@@ -10,6 +10,11 @@ export interface HostOutputReading {
   readonly contract: string;
   readonly value: unknown;
   readonly document?: string;
+}
+
+export interface HostComposedDoc {
+  readonly html: string;
+  readonly media: Readonly<Record<string, string>>;
 }
 
 export interface HostReplyAddress {
@@ -73,6 +78,19 @@ export type HostOperation =
       readonly eventIds: readonly string[];
       readonly env: HostSessionEnv;
     }
+  | {
+      readonly op: "prepareAuthored";
+      readonly source: string;
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+    }
+  | { readonly op: "composeDoc"; readonly source: string; readonly env: HostSessionEnv }
+  | {
+      readonly op: "takeWaitLease";
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+    }
+  | { readonly op: "releaseWaitLease"; readonly pageDir: string }
   | {
       readonly op: "claimCodex";
       readonly url: string;

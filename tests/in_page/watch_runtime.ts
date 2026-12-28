@@ -213,8 +213,7 @@ const readings = {
    *  layout throughout: `update(false)` now if not, and `update` at each change
    *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
    *  takes typed text, or to null in an export or where a navigation cut the import
-   *  off, which the harness reports from the failed load (render_harness.py,
-   *  `_MODULE_LOAD_FAILED`); anything else that fails rejects. */
+   *  off, which the harness reports from the failed load; anything else that fails rejects. */
   async followReading(
     update: Parameters<typeof Checks.watchReadingContinuity>[0],
   ): Promise<typeof Checks.typesText | null> {

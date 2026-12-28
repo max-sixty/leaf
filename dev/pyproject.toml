@@ -1,5 +1,5 @@
 # Leaf's developer tooling as one package. `uv run leaf-dev --help` lists its
-# commands; the suite and the eval harnesses in `evals/` import its modules. It is a
+# commands; the eval harnesses in `evals/` import its modules. It is a
 # workspace member that the root dev group depends on.
 #
 # It runs `leaf` as a program, and which checkout's is the caller's choice.

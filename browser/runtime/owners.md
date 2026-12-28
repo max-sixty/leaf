@@ -3,7 +3,7 @@
 The owner tables `AGENTS.md` points to: the authority for each mutable fact the browser
 holds, and the owner every caller asks for a question the runtime asks in many places.
 `AGENTS.md`, under the same headings, states the rules these tables serve.
-`../../tests/model/test_owner_index.py` checks that each owner the question table names
+`../../build/repo-contracts.test.mjs` checks that each owner the question table names
 is an export of its module.
 
 ## One writer for each fact
@@ -57,7 +57,7 @@ where a package answers with the browser's own call instead.
 | How the document arrived and which continuity, fragment or thread route owns arrival                       | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names            | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                     | `records/thread/address.js` `messageLink`                                              |
-| Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
+| Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`                                        |
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
@@ -75,7 +75,7 @@ where a package answers with the browser's own call instead.
 | Move a node, keeping the user's place in it                                                                | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                             | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                              | `lib/sibling-match.js` `matchSiblings`                                                 |
-| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
+| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesWords`, `takesLetters`                       |
 | Whether the user types, has hold of something or has only just stopped, which a reload waits out, by `get` | `dom/focus.js` `midUse(get)`                                                           |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included                   | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
@@ -138,7 +138,8 @@ where a package answers with the browser's own call instead.
 | Move a box to its end, take a reading step or apply a relative move                                        | `dom/scrolling.js` `scrollToEnd`, `stepTo`, `moveScrollerBy` (_lint_)                  |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`                   | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there              | `dom/scrolling.js` `followEnd`                                                         |
-| Open or close a native modal or popover                                                                    | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
+| Open a native modal or popover                                                                             | `dom/layer-stack.js` `showNativeLayer` (_lint_)                                        |
+| Close one, handing back a user it held                                                                     | `readings/let-go.js` `closeNativeLayer` (_lint_)                                       |
 | A popover control's `aria-expanded`                                                                        | `dom/layer-stack.js` `hearLayers`                                                      |
 | Whether a node is, or is inside, an open native layer, and of which kind                                   | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws      | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |

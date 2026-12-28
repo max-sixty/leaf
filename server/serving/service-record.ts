@@ -3,8 +3,9 @@
  * network-binding helpers.
  *
  * `PageServices` owns:
- * - `SERVICE` (`service@15.json`): the page's desired serving host, bind, port,
- *   lifetime, runtime provenance, and incarnation `server_id`.
+ * - `SERVICE` (`service.json`): the page's desired serving host, bind, port,
+ *   lifetime, runtime provenance, and incarnation `server_id`. It names the page's
+ *   directory, so the one in a copy of a page is not the copy's and reads as absent.
  * - `ACCESS` (`access@13.json`, mode `0o600`): the machine-wide access token
  *   minted once under `access.lock`.
  * - `PREVIEW` (`preview@13.json`): developer preview chrome metadata.
@@ -36,7 +37,7 @@ import {
 import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { readMachineSettings, settingsPath } from "../source/layer";
-import { isAbsentError } from "../storage/files";
+import { canonicalPath, isAbsentError } from "../storage/files";
 import { defineRecord, type RecordCorruptError } from "../storage/records";
 import {
   hmacSha256Hex,
@@ -51,6 +52,7 @@ export const PREVIEW_FILE = "preview.json";
 const ServiceLifetimeSchema = Schema.Literals(["session", "persistent"]);
 
 const ServiceRecordSchema = Schema.Struct({
+  page: Schema.NonEmptyString,
   host: Schema.NonEmptyString,
   bind: Schema.NonEmptyString,
   port: Schema.Int,
@@ -59,11 +61,11 @@ const ServiceRecordSchema = Schema.Struct({
   runtime: Schema.Record(Schema.String, Schema.Unknown),
   serverId: Schema.String,
 }).pipe(Schema.encodeKeys({ serverId: "server_id" }));
-export type ServiceRecord = typeof ServiceRecordSchema.Type;
+export type ServiceRecord = Omit<typeof ServiceRecordSchema.Type, "page">;
 
 export const SERVICE = defineRecord({
   kind: "service",
-  since: 15,
+  since: 16,
   schema: ServiceRecordSchema,
 });
 
@@ -246,7 +248,12 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         ServiceRecord | undefined,
         RecordCorruptError | PlatformError.PlatformError
       > {
-        return yield* withFsPath(SERVICE.read(pathService.join(pageDir, SERVICE_FILE)));
+        const service = yield* withFsPath(
+          SERVICE.read(pathService.join(pageDir, SERVICE_FILE)),
+        );
+        return service?.page === (yield* withFsPath(canonicalPath(pageDir)))
+          ? service
+          : undefined;
       });
 
       const writeService = Effect.fn("PageServices.writeService")(function* (
@@ -257,7 +264,10 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         RecordCorruptError | PlatformError.PlatformError
       > {
         return yield* withFsPath(
-          SERVICE.write(pathService.join(pageDir, SERVICE_FILE), service),
+          SERVICE.write(pathService.join(pageDir, SERVICE_FILE), {
+            ...service,
+            page: yield* withFsPath(canonicalPath(pageDir)),
+          }),
         );
       });
 

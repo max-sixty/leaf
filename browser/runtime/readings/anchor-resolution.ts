@@ -24,7 +24,7 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
-import { clippedContents } from "../dom/geometry.js";
+import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
   builtIn,
@@ -74,6 +74,7 @@ import {
   quoteCopies,
   readingParts,
   holdsEditedValue,
+  leafOwn,
   leafSurface,
   pageDocument,
   pageQueryAll,
@@ -903,7 +904,9 @@ function designTargetAt(
   const authored = surface && closestAcross(at, '[id]:not([id^="lf-"])');
   const element =
     standsFor ||
-    (surface ? authored && under(authored, surface) && authored : addressableAt(at));
+    (surface
+      ? authored && under(authored, surface) && !leafOwn(authored) && authored
+      : addressableAt(at));
   if (!element) return null;
   const partElement =
     control &&
@@ -1437,6 +1440,30 @@ export function fragmentAddress(
     key: keyed.key,
     place: addressedElement(element, keyed.key),
   };
+}
+
+/** Whether the page shows the place a fragment names. A widget's key names no shown place
+ *  until the widget draws its part and shows it: a file view keeps an unselected file's
+ *  node hidden until found, so a node existing is not the widget having drawn it. */
+export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
+  Boolean(
+    address?.place &&
+    showsContents(address.place) &&
+    !address.place.matches("details:not([open])"),
+  );
+
+/** Shows the place a fragment names, asking its widget for a key's part, and answers what
+ *  to wait for, or null for nothing. Moves no scroller. */
+export function revealFragment(
+  fragment: string,
+  mayReveal: () => boolean,
+): Promise<unknown> | null {
+  const named = fragmentAddress(fragment);
+  if (!named || fragmentShown(named)) return null;
+  const { id, element, key } = named;
+  return key === null
+    ? reveal(element, mayReveal).ready
+    : revealAddressed(element, { id, scope: PAGE_OUTPUT_SCOPE }, key, mayReveal);
 }
 
 // The page element a fragment names: for a widget's key, the part the widget has drawn

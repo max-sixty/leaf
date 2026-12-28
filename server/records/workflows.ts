@@ -4,11 +4,6 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import type {
-  ServedStart,
-  ServedWorkflow,
-  ServedWorkflowLine,
-} from "../../browser/types/contract";
 import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
@@ -28,6 +23,11 @@ import {
   readDocument,
   threadQuestionReadings,
 } from "./questions";
+import type {
+  ServedStart,
+  ServedWorkflow,
+  ServedWorkflowLine,
+} from "./served-readings";
 import {
   type Actor,
   type DistributiveOmit,

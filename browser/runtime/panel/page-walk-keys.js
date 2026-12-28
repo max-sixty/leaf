@@ -33,7 +33,6 @@ import { Walks,           } from "../records/walks.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { emptyWorkList } from "../state/work-lists.js";
 import { Notifications } from "../transport/notifications.js";
-import { CHANGE_WALK } from "./change-walk.js";
 import { alignTop, stepReading } from "./reading-steps.js";
 
 const step = (
@@ -117,13 +116,13 @@ export const QuestionKeys = walkKeys("QuestionKeys", Atom.make([questionKeys]));
 export const ChangesKeys = walkKeys("ChangesKeys", changesScopes);
 
 /** What the keys do, with the change walk at rest in the panel's field. */
-export const walkKeysLayer = (threads      , questions      ) =>
+export const walkKeysLayer = (threads      , questions      , changes      ) =>
   PressWalkKey.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
       const walks = yield* Walks;
       const { notice } = yield* Notifications;
-      yield* registered(() => walks.rest(CHANGE_WALK));
+      yield* registered(() => walks.rest(changes));
       // A walk with no stops says so.
       const walk = (over      , dir      , none               ) =>
         registry.get(over.stops).length ? void walks.step(over, dir) : none();
@@ -140,7 +139,7 @@ export const walkKeysLayer = (threads      , questions      ) =>
           notice(emptyWorkList(registry.get(workListsAtom).phase, "user")),
         );
       const walkChanges = (dir      ) =>
-        walk(CHANGE_WALK, dir, () =>
+        walk(changes, dir, () =>
           notice("No changes marked", {
             stands: (get) => !get(comparisonChangesAtom).length,
           }),

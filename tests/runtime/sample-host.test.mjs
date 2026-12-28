@@ -824,6 +824,50 @@ test("mountSample bounds concurrent loads to 3, aborts queued waiters without le
   assert.equal(arrivalsOutstanding(), 0);
 });
 
+test("destroying a sample at admission ends its request, releases it once and frees its slot", async (t) => {
+  const frames = Array.from({ length: 4 }, () => setupFrame(t));
+  /** @type {AbortSignal[]} */
+  const heads = [];
+  /** @type {string[]} */
+  const released = [];
+  const atHead = [3, 4].map(() => Promise.withResolvers());
+  let allocated = 0;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples"))
+      return jsonResponse({ url: `/s/adm-${++allocated}/`, page: `p-${allocated}` });
+    if (url.includes("api/release")) {
+      released.push(new URL(url).pathname);
+      return jsonResponse({});
+    }
+    heads.push(init.signal);
+    if (heads.length >= 3) atHead[heads.length - 3].resolve();
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+    );
+  };
+
+  const hosts = frames.map(({ frame, signal }) =>
+    mountSample(frame, { template: "demo", signal }),
+  );
+  await atHead[0].promise;
+  assert.equal(allocated, 3);
+
+  const destroyed = hosts[0].destroy();
+  await assert.rejects(hosts[0].ready, { name: "AbortError" });
+  await destroyed;
+  assert.equal(heads[0].aborted, true);
+  assert.deepEqual(released, ["/s/adm-1/api/release"]);
+  await atHead[1].promise;
+  assert.equal(allocated, 4);
+
+  const rest = hosts.slice(1);
+  const ended = Promise.allSettled(rest.map((host) => host.ready));
+  for (const host of rest) await host.destroy();
+  await ended;
+  assert.equal(released.length, 4);
+  assert.equal(arrivalsOutstanding(), 0);
+});
+
 test("publicMountSample declares its arrival synchronously before whenArrived resolves", async (t) => {
   const { frame, signal } = setupFrame(t);
   const allocationGate = Promise.withResolvers();

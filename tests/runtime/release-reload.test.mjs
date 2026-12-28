@@ -121,7 +121,7 @@ test("a refusal that names another layer reloads the page and its state goes unr
       : Response.json({}, { headers: NEW_LAYER }),
   );
   const event = { kind: "comment", text: "kept", attempt: "attempt-older" };
-  assert.deepEqual(await Effect.runPromise(serverClient.postEventEffect(event)), {
+  assert.deepEqual(await Effect.runPromise(serverClient.postEvent(event)), {
     answer: refused,
     state: null,
   });
@@ -134,5 +134,8 @@ test("an answer that names another layer still gives a pasted image's path", asy
     Response.json({ path: "/media/a.png" }, { headers: NEW_LAYER }),
   );
   const image = new window.Blob(["pixels"], { type: "image/png" });
-  assert.equal(await serverClient.uploadMedia(image), "/media/a.png");
+  assert.equal(
+    await Effect.runPromise(serverClient.uploadMedia(image)),
+    "/media/a.png",
+  );
 });

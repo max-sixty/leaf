@@ -1,4 +1,4 @@
-/* What tests/journeys/test_thread_response_continuity.py hears inside the page: the
+/* What tests/e2e/browser/threads/response-continuity.spec.ts hears inside the page: the
    edit events that reach a reply's field, among them the field's word that it takes an
    edit of its own (annotations/composing/text-field.ts, `#beforeEdit`), which reads as
    "before-edit". */

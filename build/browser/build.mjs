@@ -27,7 +27,7 @@ import { readFile, readdir, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { contractTypes, protocolSchemas } from "./contract-types.mjs";
+import { contractTypes, kernelTypes, protocolSchemas } from "./contract-types.mjs";
 import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
 import { styleOutputs } from "../styles.mjs";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.mjs";
@@ -98,6 +98,7 @@ async function protocolOutputs() {
       `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json for an event, or move a record's since up by one; then run pnpm run build:browser.`,
     );
   return {
+    kernel: kernelTypes(schemas),
     contract: await contractTypes(rootURL, schemas),
     baseline: `${layout(held, 3)}\n`,
   };
@@ -177,10 +178,11 @@ async function main(args) {
   if (args.length > 1 || (args.length && args[0] !== "--check")) throw new Error(usage);
   const check = args[0] === "--check";
 
-  // The type checker reads these two outputs from disk before we build the rest.
-  const { contract, baseline } = await protocolOutputs();
+  // The type checker reads these outputs from disk before we build the rest.
+  const { kernel, contract, baseline } = await protocolOutputs();
   const inputs = new Map([
     [`${typeRoot}/tsconfig.paths.json`, await compilerPaths()],
+    [`${typeRoot}/kernel.ts`, Buffer.from(kernel)],
     [`${typeRoot}/contract.ts`, Buffer.from(contract)],
   ]);
   if (check) await checkGeneratedFiles(inputs, root, staleMessage);

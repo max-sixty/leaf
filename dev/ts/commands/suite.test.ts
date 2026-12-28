@@ -1,10 +1,9 @@
 /**
- * Integration tests for `leaf-dev suite` (`bugback`, `flake`, `profile`).
+ * Integration tests for `leaf-dev suite` (`flake`, `profile`).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
-  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -19,7 +18,6 @@ import { BunServices } from "@effect/platform-bun";
 import { Config, Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { runBugback } from "./_suite/bugback.ts";
 import { BACKGROUND, type FlakeOptions, runFlake } from "./_suite/flake.ts";
 import { formatProfileReport } from "./_suite/profile.ts";
 
@@ -75,6 +73,7 @@ describe("suite flake", () => {
     [
       "outputs of their own",
       `    output = root / ".tmp" / "fixed-output"
+    output.parent.mkdir()
     with output.open("x"):
         time.sleep(0.3)
     output.unlink()
@@ -99,9 +98,6 @@ def test_candidate():
     root = Path(__file__).parent
     band = os.getpriority(os.PRIO_DARWIN_PROCESS, 0) if sys.platform == "darwin" else 0
     open(${JSON.stringify(log)}, "a").write(str(band))
-    screens = root / ".tmp" / "test-results" / "screens"
-    screens.mkdir(parents=True)
-    (screens / "page.png").touch()
 ${body}`,
     );
     const result = flake(["test_candidate.py"], { copies: 4, load: 1 });
@@ -109,9 +105,6 @@ ${body}`,
     write("input.txt", "later edit");
     expect(await result).toBe(true);
     expect(printed).toContain("| 4 | 0 | 0 | 0 | 0 |");
-    expect(
-      globSync(".tmp/flake/run-*/copy-*-screens/page.png", { cwd: dir }),
-    ).toHaveLength(4);
     // The busy loop ended with the command that started it.
     const spinning = ["-P", String(process.pid), "-f", "process.ppid"];
     expect(spawnSync("pgrep", spinning).stdout.toString()).toBe("");
@@ -162,119 +155,14 @@ test.describe("probe", () => {
     await expect(flake(["test_x.py"], { projects: ["a"] })).rejects.toThrow(
       "--project",
     );
+    await expect(flake(["test_x.py"], { throttle: 6 })).rejects.toThrow(
+      "--cpu-throttle",
+    );
     await expect(flake([spec, "test_x.py"], {})).rejects.toThrow("apart");
   });
 });
 
-it("suite bugback distinguishes caught and blind tests and refuses an unchanged tree", async () => {
-  write("app.txt", "buggy\n");
-  write(
-    "tests/test_app.py",
-    `from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]
-def test_catches():
-    assert (ROOT / "app.txt").read_text().strip() == "fixed"
-def test_blind():
-    assert True
-`,
-  );
-  commitAll();
-  git("update-ref", "refs/remotes/origin/main", "HEAD");
-  const catches = "tests/test_app.py::test_catches";
-  await expect(run(runBugback([catches], dir))).rejects.toThrow(
-    "changes nothing outside",
-  );
-
-  // The fix is an uncommitted edit.
-  write("app.txt", "fixed\n");
-  expect(await run(runBugback([catches], dir))).toBe(true);
-  expect(printed).toContain(`| \`${catches}\` | caught |`);
-  expect(await run(runBugback(["tests/test_app.py"], dir))).toBe(false);
-  expect(printed).toContain(`| \`${catches}\` | caught |`);
-  expect(printed).toContain("| `tests/test_app.py::test_blind` | blind |");
-  expect(printed).toContain(`reverted, \`${catches}\`:`);
-});
-
 describe("suite profile", () => {
-  const testcase = (name: string, time: number, body: string, profile?: object) => {
-    const [module, test] = name.split("::");
-    const value = JSON.stringify(profile)?.replaceAll('"', "&quot;");
-    const property =
-      value && `<properties><property name="profile" value="${value}"/></properties>`;
-    const id = test
-      ? `classname="${module}" name="${test}"`
-      : `classname="" name="${module}"`;
-    return `<testcase ${id} time="${time}">${body}${property ?? ""}</testcase>`;
-  };
-  const results = (...cases: ReadonlyArray<string>) =>
-    write(
-      "results.xml",
-      `<testsuites><testsuite>${cases.join("\n")}</testsuite></testsuites>`,
-    );
-
-  it("summarizes results.xml, budgets, stacks.txt, and cpu-by-command.txt", async () => {
-    results(
-      testcase("tests.model.test_slow::test_over@g1", 4.2, "", {
-        ...{ setup: 0.5, call: 3.5, teardown: 0.2, cpu: 60 },
-        playwright: { "Page.goto from tests/model/test_slow.py:open": [1.5, 3] },
-      }),
-      testcase("tests.model.test_slow::test_folded", 10, "", {
-        ...{ setup: 0.2, call: 3.8, teardown: 0, cpu: 30, cases: 4, playwright: {} },
-      }),
-      testcase("tests.model.test_fail::test_boom", 5.1, '<failure message="boom"/>'),
-      testcase("tests.model.test_fail::test_boom", 0.2, '<error message="teardown"/>', {
-        ...{ setup: 0.1, call: 5, teardown: 0.2, cpu: 30, playwright: {} },
-      }),
-      testcase("tests.model.test_broken", 0.1, '<error message="import"/>'),
-    );
-    write(
-      "stacks.txt",
-      `process 10:"pytest -n 2
-arg 99
-more";pytest_runtest_protocol (_pytest/runner.py:1);wait_ready (tests/support.py:12);poll (tests/support.py:20) 120
-process 20:"/usr/bin/python3 -m leaf serve /tmp/page";serve (src/leaf/serve.py:5) 60
-`,
-    );
-    // The cgroups used 120 s and `sa` recorded 60 s of it.
-    write(
-      "cpu-by-command.txt",
-      "   100  5.00re  1.00cp\n    10  2.00re  0.50cp  python3\n",
-    );
-
-    await expect(run(formatProfileReport(dir, { top: 10 }))).rejects.toThrow(
-      "stacks.txt needs --rate",
-    );
-    // The CLI reads the rate from PY_SPY_RATE.
-    const { status, stdout: report } = spawnSync(
-      path.join(REPO_ROOT, "dev/leaf-dev"),
-      ["suite", "profile", dir],
-      { env: { ...process.env, PY_SPY_RATE: "2" }, encoding: "utf8" },
-    );
-    expect(status).toBe(0);
-    for (const line of [
-      "4 tests, 0.2 worker-minutes, 2.0 CPU-minutes in the workers' cgroups",
-      "By file, most CPU first",
-      // Only test_over: test_folded took 1 s a case, and test_boom failed.
-      "Over their directory's budget\nseconds per case  budget  test\n             4.2       3  tests/model/test_slow.py::test_over\n\n",
-      "      3      500  Page.goto",
-      // A command line's newlines and numbers stay in its record, and its paths go.
-      "Sampled stacks: 1.0 minutes of the test protocol outside Playwright",
-      "wait_ready (tests/support.py:12)",
-      "python3 -m leaf serve\n",
-      "accounting stopped partway through",
-    ])
-      expect(report).toContain(line);
-    expect(report).not.toContain("pytest_runtest_protocol");
-  });
-
-  it("reports runs without profile properties by worker time", async () => {
-    results(testcase("tests.model.test_a::test_one", 6, ""));
-    const report = await run(formatProfileReport(dir, { top: 5 }));
-    expect(report).toContain("No test carries a `profile` property");
-    expect(report).toContain("By file\n");
-    expect(report).toContain("tests/model/test_a.py::test_one");
-  });
-
   it("summarizes playwright-results.json files and browser/journeys budgets", async () => {
     write(
       "playwright-results.json",

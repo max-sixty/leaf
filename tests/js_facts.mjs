@@ -1,4 +1,4 @@
-// What the suite's Python tests read out of JavaScript and TypeScript modules, from the
+// What the server's tests read out of JavaScript and TypeScript modules, from the
 // parsed module rather than its text, so a statement wrapped across lines, quoted
 // differently or commented out reads as the module means it. One command per reading:
 //

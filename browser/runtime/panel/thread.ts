@@ -558,7 +558,6 @@ export function createPanelThread({
   }
   // Enter on the open thread lands the user in its reply as a card's does.
   function enterReply() {
-    modes.leaveAll();
     landInThread(fieldEditor(REPLY));
   }
   return {

@@ -206,14 +206,6 @@ const LINES = new Map();
 
 const FAMILY = (id) =>
   id.startsWith("Green") ? "Green" : /^7/.test(id) ? "Silver" : id;
-export const LINE_COLOR = {
-  Red: "#DA291C",
-  Mattapan: "#DA291C",
-  Orange: "#ED8B00",
-  Green: "#00843D",
-  Blue: "#003DA5",
-  Silver: "#7C878E",
-};
 /** What people call a line, such as "Green Line B or D". */
 export const lineName = (id) => {
   const each = id.split("+");

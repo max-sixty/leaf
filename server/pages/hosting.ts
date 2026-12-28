@@ -18,7 +18,6 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import type { ServedReading } from "../../browser/types/contract";
 import { stoppedActions } from "../agents/advice";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
@@ -53,6 +52,7 @@ import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
+import type { ServedReading } from "../serving/served-state";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
@@ -601,7 +601,7 @@ export interface ManagedServerOptions {
 }
 
 export interface ManagedServerHandle extends PageServerHandle {
-  /** Wait until `service@15.json` stop/replacement, orphan timeout, or shutdown ends the server. */
+  /** Wait until `service.json` stop/replacement, orphan timeout, or shutdown ends the server. */
   readonly waitUntilEnded: Effect.Effect<string>;
 }
 
@@ -637,7 +637,7 @@ export const knownPages = Effect.fn("hosting.knownPages")(function* () {
 
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
- * acquires `server.lock` writing `serverId`, writes `service@15.json`, starts
+ * acquires `server.lock` writing `serverId`, writes `service.json`, starts
  * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
  * expires the old observation logs of every page the state home knows.
  */
@@ -1187,7 +1187,7 @@ const watchCallerExit = (
   });
 
 /**
- * Start a loopback-only temporary `PageServer` with no durable `service@15.json`
+ * Start a loopback-only temporary `PageServer` with no durable `service.json`
  * or claim. When `watchCaller` is true, shuts down automatically if the parent
  * process exits.
  */

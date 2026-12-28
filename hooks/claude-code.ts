@@ -310,7 +310,7 @@ const listing = new Set<string>();
 let questionsInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
-let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
+let turning: ReturnType<typeof turnOf> | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
@@ -356,28 +356,49 @@ async function noticeLeaf($: EngineInterface) {
 // (which launch, and why) until that launch works, and how many times the launches have
 // started over, which dates each one's result.
 let paused = false;
+// Why the module can't run in this session at all, in the band's words.
+let unable = "";
 let reported: { by: string; why: string } | undefined;
 let generation = 0;
 
 // What the first hook after a load or reload reads once, which every later one awaits.
 let initialized: Promise<void> | undefined;
 
+/** What Claude Code says of the turn the session is on; nothing in one too old to say,
+ * where `sessionOf` refuses. Claude Code won't load a module that looks for the call
+ * without making it. */
+async function turnOf($: EngineInterface) {
+  try {
+    return await $.session.info();
+  } catch {
+    return undefined;
+  }
+}
+
 /** The session's id, once Claude Code's process is known. A resumed or cleared
  * session raises no session.start, so whichever hook comes first reads it, and hooks
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
-    // `bin/leaf` says this too, but native Windows can't start a shell script. A
-    // reload reads this again, and says it again.
-    if ((await $.env.get("OS")) === "Windows_NT") {
+    // A reload reads this again, and says it again.
+    const refuse = (brief: string, why: string) => {
       initialized = undefined;
-      pause(
-        $,
-        "Leaf",
+      unable = brief;
+      pause($, "Leaf", why);
+    };
+    // `bin/leaf` says this too, but native Windows can't start a shell script.
+    if ((await $.env.get("OS")) === "Windows_NT")
+      return refuse(
+        "Native Windows can't run it.",
         "runs on macOS and Linux, and native Windows can't run it. Run Claude Code and Leaf inside WSL 2: https://learn.microsoft.com/windows/wsl/install",
       );
-      return;
-    }
+    // Leaf would count no answer the module's hooks brought. Without them `leaf wait`
+    // still brings Claude what the page's user sends.
+    if (!(await turnOf($)))
+      return refuse(
+        "Update Claude Code to 2.1.326 or later.",
+        "works only in part in this version of Claude Code: your comments reach Claude, but a page can say it's away when it isn't. Update Claude Code to 2.1.326 or later, then start Claude again.",
+      );
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();
@@ -458,9 +479,9 @@ function worked(by: string) {
 }
 
 /** Whether the module makes no launch for `event`: a pause leaves the prompt's to try,
- * but on native Windows, where `claudePid` is never read, none can start. */
+ * but where the module can't run (`unable`) none can start. */
 const stopped = (event: string) =>
-  paused && (event !== "UserPromptSubmit" || !claudePid);
+  paused && (event !== "UserPromptSubmit" || unable !== "");
 
 /** Start the launches over after a pause. The next turn's start starts the follower. */
 async function resume($: EngineInterface) {
@@ -548,14 +569,14 @@ async function hook(
 
 /** What Leaf's hook for `event` reads of the turn the session is on, or was on as
  * `during` was read, in the fields Claude Code gives a command hook. */
-async function payloadOf($: EngineInterface, event: string, during = $.session.info()) {
+async function payloadOf($: EngineInterface, event: string, during = turnOf($)) {
   const info = await during;
   return {
     hook_event_name: event,
     session_id: await sessionOf($),
-    transcript_path: info.transcriptPath,
+    transcript_path: info?.transcriptPath,
     cwd: await $.session.cwd(),
-    ...(info.promptId === undefined ? {} : { prompt_id: info.promptId }),
+    ...(info?.promptId === undefined ? {} : { prompt_id: info.promptId }),
   };
 }
 
@@ -1082,7 +1103,7 @@ export const register: Register = (on, options) => {
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
-    turning = $.session.info();
+    turning = turnOf($);
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1145,9 +1166,9 @@ export const register: Register = (on, options) => {
         h(
           Text,
           { color: "warning" },
-          claudePid
-            ? "Leaf paused · Tries again at your next message or /reload-plugins."
-            : "Leaf paused · Native Windows can't run it.",
+          unable
+            ? `Leaf · ${unable}`
+            : "Leaf paused · Tries again at your next message or /reload-plugins.",
         ),
         beneath,
       ) as RenderElement;
@@ -1262,6 +1283,8 @@ export const register: Register = (on, options) => {
   });
 
   on("session.end", async ($, e, next) => {
+    // Nothing ran, so there is nothing to end.
+    if (unable) return next(e);
     if (holding || (await $.env.get("LEAF_CLEARED")))
       await $.env.set("LEAF_CLEARED", e.reason === "clear" ? e.sessionId : "");
     named = wanted = undefined;

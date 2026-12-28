@@ -347,6 +347,7 @@ export interface ServedPage {
   failAnswer(responds: string): Promise<PostedReply>;
   /** Freeze one logged event into a delivery batch JSON string. */
   freezeEvent(eventId: string): Promise<string>;
+  takeWaitLease(): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
    *  `postReply` helper voiced as Codex. */
   claimForCodex(): Promise<
@@ -488,43 +489,8 @@ export async function startServer(
   }
 }
 
-const PREPARE_AUTHORED_SCRIPT = `
-import fs from "node:fs";
-import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import { namedSource, preparePage, readFixture } from "./dev/ts/lib/page-fixtures.ts";
-import { runChecked } from "./dev/ts/lib/process.ts";
-import { FileLock } from "./server/platform/file-lock.ts";
-import { RevisionCache } from "./server/source/revisions.ts";
-
-const [given, pageDir] = process.argv.slice(1);
-const runLeaf = (args, stdin) =>
-  runChecked(path.resolve("bin/leaf"), args, {
-    cwd: process.cwd(),
-    label: "leaf " + args.join(" "),
-    ...(stdin === undefined ? {} : { stdin }),
-  });
-const { versions } = await Effect.runPromise(
-  Effect.gen(function* () {
-    const source = fs.existsSync(given) ? given : yield* namedSource(given);
-    const fixture = yield* readFixture(source, { runLeaf });
-    return yield* preparePage(pageDir, fixture, runLeaf, { currentNote: "t" });
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-  ),
-);
-process.stdout.write(JSON.stringify({ versions }));
-`;
-
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
-  /** Prepare one authored example, fixture page, or generated `corpus` through
-   *  `dev/ts/lib/page-fixtures.ts` and serve it via the worker's `leafHost`. */
   authored(sourceOrName: string): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
@@ -622,6 +588,7 @@ export function createServeFixture(
         host.postReply(pageDir, address, text, env, replyOptions),
       failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
       freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
+      takeWaitLease: () => host.takeWaitLease(pageDir, env),
       async claimForCodex() {
         await host.claimCodex(running.baseUrl, pageDir, env);
         return (address, text, replyOptions) =>
@@ -694,23 +661,7 @@ export function createServeFixture(
     servers,
     async authored(sourceOrName: string): Promise<ServedPage> {
       const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-      const { versions } = await new Promise<{ versions: number }>(
-        (resolve, reject) => {
-          execFile(
-            "bun",
-            ["-e", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
-            { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
-            (err, stdout, stderr) =>
-              err
-                ? reject(
-                    new Error(
-                      `serve.authored failed: ${stderr || stdout || err.message}`,
-                    ),
-                  )
-                : resolve(JSON.parse(stdout) as { versions: number }),
-          );
-        },
-      );
+      const versions = await host.prepareAuthored(sourceOrName, pageDir, env);
       const running = await host.serve(pageDir, env);
       return wrapRunning(pageDir, running, versions);
     },

@@ -1,17 +1,10 @@
-import type {
-  ServedDraftsResponse,
-  ServedState,
-} from "../../browser/types/contract.js";
+import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
 import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
-import {
-  PageStore,
-  readPageDrafts,
-  STORE_FORMAT,
-  STORE_TABLES,
-  type PagePublication,
-} from "../src/storage";
+import { PageStore, readDraftsSave, STORE_FORMAT, STORE_TABLES } from "../src/storage";
+import type { PagePublication, StoreRecords } from "../server/protocol";
+import type { DraftsStore } from "../../server/serving/drafts-store";
 import { sqliteStorage } from "./sqlite";
 
 // The size the container cuts a file into (`worker/server/storage.ts`).
@@ -48,20 +41,12 @@ async function stage(
   return { root: publication.root, identity };
 }
 
-async function snapshot(
-  store: PageStore,
-  release = manifest,
-): Promise<{
-  records: Record<string, PagePublication["record"]>;
-  drafts: Record<string, ServedDraftsResponse>;
-}> {
+async function snapshot(store: PageStore, release = manifest): Promise<StoreRecords> {
   const entries = await unpackTar(store.records(release).body!);
   return JSON.parse(new TextDecoder().decode(entries[0].data!));
 }
 
-async function records(
-  store: PageStore,
-): Promise<Record<string, PagePublication["record"]>> {
+async function records(store: PageStore): Promise<StoreRecords["records"]> {
   return (await snapshot(store)).records;
 }
 
@@ -374,10 +359,11 @@ describe("durable website page records", () => {
     try {
       const store = new PageStore(storage);
       const blobs = new Map<string, Uint8Array>();
-      const reading = (version: number, text: string): ServedDraftsResponse => ({
+      const reading = (version: number, text: string): DraftsStore => ({
         store: "store-1",
         version,
         drafts: { general: { attempt: `a${version}`, text, version } },
+        cancelled: {},
       });
       const captured = reading(1, "Words the commit captured");
       const headers = {
@@ -400,15 +386,16 @@ describe("durable website page records", () => {
       };
       await commit();
       const latest = reading(3, "Words typed since");
-      const saved = { ...latest, cancelled: { "2:a2:": true } };
-      const write = readPageDrafts({ root: "/", replaces: null, drafts: saved });
+      const saved = { ...latest, cancelled: { "2:a2:": true as const } };
+      const write = readDraftsSave({ root: "/", replaces: null, drafts: saved });
       expect(store.saveDrafts(write, manifest)).toEqual(saved);
       // A commit that captured its drafts before the latest write lands after it.
       await commit();
       const get = (path: string) =>
         store.response("/", path, new Request("https://leaf.page/"), manifest);
       const drafts = (await get("api/drafts"))!;
-      expect(await drafts.json()).toEqual(latest);
+      const { cancelled: _cancelled, ...served } = latest;
+      expect(await drafts.json()).toEqual(served);
       expect(drafts.headers.has("Content-Length")).toBe(false);
       expect(drafts.headers.get("Leaf-Release")).toBe("release");
       const news = { reading: "r1", drafts: { store: "store-1", version: 3 } };
@@ -447,14 +434,15 @@ describe("durable website page records", () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (version: number, text: string): ServedDraftsResponse => ({
+      const reading = (version: number, text: string): DraftsStore => ({
         store: "store-1",
         version,
         drafts: { general: { attempt: text, text, version } },
+        cancelled: {},
       });
       const save = (
         replaces: { store: string; version: number } | null,
-        drafts: ServedDraftsResponse,
+        drafts: DraftsStore,
       ) => store.saveDrafts({ root: "/", replaces, drafts }, manifest);
       const first = reading(1, "First words");
       expect(save(null, first)).toEqual(first);
@@ -479,10 +467,11 @@ describe("durable website page records", () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (identity: string, text: string): ServedDraftsResponse => ({
+      const reading = (identity: string, text: string): DraftsStore => ({
         store: identity,
         version: 1,
         drafts: { general: { attempt: text, text, version: 1 } },
+        cancelled: {},
       });
       const earlier = reading("store-1", "Words written at the earlier shape");
       store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest);

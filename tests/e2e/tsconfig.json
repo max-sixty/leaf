@@ -1,6 +1,7 @@
 {
   "extends": "../../browser/types/tsconfig.json",
   "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "checkJs": false,

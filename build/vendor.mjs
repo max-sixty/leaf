@@ -8,7 +8,8 @@
  * vendored library is payload of the package whose widget draws with it, not of the
  * layer: Pele and Pierre reach a page only when it selects `diagram` or `diff`.
  * `server/vendor/` holds tree-shaken ESM bundles (`effect.js` and any namespace-imported
- * server dependency such as `parse5.js`), a `tsconfig.json` mapping bare specifiers to
+ * server dependency such as `parse5.js`), an alias of `effect.js` for each Effect module
+ * imported by its own address (`effect-Schema.cjs`), a `tsconfig.json` mapping bare specifiers to
  * them for Bun's `--tsconfig-override`, and each bundle's `.LICENSES.txt`, so installed
  * Leaf runs `server/*.ts` with no `node_modules`.
  *
@@ -262,9 +263,27 @@ const codemirrorAdaptations = (fullViewport = false) => [
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
+  //
+  // Works around SnapDOM 3.11.1: a shadow root whose sheet has a `:focus-within` or
+  // `:active` rule drops out of a capture in Firefox. Its scan of a shadow root's sheet
+  // (`scanSheetProps`) starts from a state with no `holderSels`, so the rule throws a
+  // TypeError there and the shadow tree is drawn without its content. The edit gives
+  // that state the set the document's scan has. Remove it once a release fixes
+  // `scanSheetProps`.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
+    adapt: [
+      {
+        file: /@zumer\/snapdom\/dist\/snapdom\.mjs$/,
+        edits: [
+          [
+            "importantProps:new Set,pseudoProps:new Set}",
+            "importantProps:new Set,pseudoProps:new Set,holderSels:new Set}",
+          ],
+        ],
+      },
+    ],
   }),
 
   // Effect and Effect UI, the component model widgets and chrome draw with
@@ -1269,6 +1288,13 @@ export async function serverVendorOutputs(
   const namespaces = new Set();
   /** @type {Set<string>} */
   const defaults = new Set();
+  /** @type {Map<string, string>} */
+  const effectModules = new Map();
+  const addNamed = (spec, name) => {
+    let set = namedBySpec.get(spec);
+    if (!set) namedBySpec.set(spec, (set = new Set()));
+    set.add(name);
+  };
 
   for (const outputFile of traced.outputFiles) {
     const outputName = path.relative(directory, outputFile.path);
@@ -1281,18 +1307,19 @@ export async function serverVendorOutputs(
       if (imp.entries.length === 0)
         throw new Error(`Unsupported side-effect import "${spec}" in server/`);
       for (const entry of imp.entries) {
-        if (entry.importName.kind === "NamespaceObject") {
+        const effectModule = /^effect\/([A-Z]\w*)$/.exec(spec)?.[1];
+        if (effectModule && entry.importName.kind === "NamespaceObject") {
+          effectModules.set(spec, effectModule);
+          addNamed("effect", effectModule);
+        } else if (entry.importName.kind === "NamespaceObject") {
           namespaces.add(spec);
           namedBySpec.delete(spec);
         } else if (entry.importName.kind === "Default") {
           defaults.add(spec);
           namedBySpec.delete(spec);
         } else if (entry.importName.kind === "Name") {
-          if (!namespaces.has(spec) && !defaults.has(spec)) {
-            let set = namedBySpec.get(spec);
-            if (!set) namedBySpec.set(spec, (set = new Set()));
-            set.add(entry.importName.name);
-          }
+          if (!namespaces.has(spec) && !defaults.has(spec))
+            addNamed(spec, entry.importName.name);
         } else {
           throw new Error(
             `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.mjs`,
@@ -1362,6 +1389,18 @@ export async function serverVendorOutputs(
   };
 
   if (effectLines.length > 0) await bundleOne("effect", `${effectLines.join("\n")}\n`);
+
+  // A module that leaf.page's Worker shares imports `effect/Schema` rather than
+  // `{ Schema }` from `effect`, of which the Worker's bundle would keep every export.
+  // Here that address answers with `effect.js`'s own copy.
+  for (const [spec, name] of effectModules) {
+    const file = `effect-${name}.cjs`;
+    outputs.set(
+      `server/vendor/${file}`,
+      Buffer.from(`module.exports = require("./effect.js").${name};\n`),
+    );
+    paths[spec] = [`./${file}`];
+  }
 
   for (const spec of [...new Set([...namespaces, ...defaults])].sort()) {
     const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");

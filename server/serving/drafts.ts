@@ -25,35 +25,13 @@ import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
 import { type RecordCorruptError, defineRecord } from "../storage/records";
-
-const AttemptSchema = Schema.String.check(Schema.isMinLength(1)).check(
-  Schema.isMaxLength(128),
-);
-
-const StoredDraftSchema = Schema.Struct({
-  attempt: AttemptSchema,
-  text: Schema.String,
-  payload: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  held: Schema.optionalKey(Schema.String),
-  heldAttempt: Schema.optionalKey(AttemptSchema),
-  version: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-});
-
-type StoredDraftRecord = typeof StoredDraftSchema.Type;
-
-export const DraftsStoreSchema = Schema.Struct({
-  store: Schema.String.check(Schema.isMinLength(1)),
-  version: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-  drafts: Schema.Record(Schema.String, StoredDraftSchema),
-  cancelled: Schema.Record(Schema.String, Schema.Literal(true)),
-});
-
-export type DraftsStore = typeof DraftsStoreSchema.Type;
-
-export interface DraftsHostReplaces {
-  readonly store: string;
-  readonly version: number;
-}
+import {
+  AttemptSchema,
+  type DraftsHostReplaces,
+  type DraftsStore,
+  DraftsStoreSchema,
+  type StoredDraftRecord,
+} from "./drafts-store";
 
 export class DraftsHostError extends Schema.TaggedError<
   DraftsHostError,

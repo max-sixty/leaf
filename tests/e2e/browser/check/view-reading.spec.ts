@@ -200,6 +200,6 @@ test("a label that labels no control is reported", async ({ page, serve }) => {
     { code: "dead-label", at: "<label id=astray>", words: "Email" },
     { code: "dead-label", at: "<label id=beside>", words: "Fax" },
   ]);
-  const [astray] = await worded(found.map(asFinding));
+  const [astray] = worded(found.map(asFinding));
   expect(astray!.text).toBe('<label id=astray> says "Email" but labels no control');
 });

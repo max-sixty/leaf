@@ -753,9 +753,11 @@ test("another tab taking the same reply back leaves the one before it", async ({
   const held = await holdSends(page);
   await sendReply(page, "Or six.");
   const sent = await held.next();
-  const answer = await sent.fetch();
+  // The press comes before the server takes the reply, so the page can't have heard the
+  // reply logged: a reply it has heard stays, dimmed, until its undo is answered.
   await undo(page);
   await expect(thread.locator(".lf-msg")).toHaveCount(2);
+  const answer = await sent.fetch();
   const { id } = (await served.readEvents()).findLast(({ kind }) => kind === "reply")!;
   await served.postEvent({ kind: "undo", undoes: id });
   await expect.poll(() => taken(served)).toEqual(["reply"]);

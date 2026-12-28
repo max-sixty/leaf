@@ -147,7 +147,6 @@ import { inlineText, joinInline } from "../../lib/inline.js";
 
 
 
-
 // What a thread says of the words it is about: where they stand, the words, whether they
 // still stand on the page, and a status word, in Leaf's voice, where the page no longer
 // reads as the quote does: what it is about isn't on the page, since a revision, an older
@@ -463,14 +462,6 @@ export const threadReadingAtom = Atom.family((key        ) =>
     return record ? threadReading(record, get(agentAtom)) : null;
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
-
-
-
-
-
-
-
-
 
 
 

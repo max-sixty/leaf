@@ -230,6 +230,7 @@ type ReadingContext = {
   textBlock: Element | null;
   words: Element | null;
   cells: CellChain | null;
+  field: Element | null;
   part: Element | null;
 };
 export type Segment = RawSegment & {
@@ -238,6 +239,8 @@ export type Segment = RawSegment & {
   cut?: boolean;
   /** The passage cell candidates over it, nearest first. */
   cells: CellChain | null;
+  /** The editing host, or the readonly island in one, it stands in. */
+  field: Element | null;
   /** The datum its words are read apart from the prose in (`isPart`). */
   part: Element | null;
   /** Whether a part starts between it and the words before it. */
@@ -514,6 +517,7 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
   textBlock: null,
   words: null,
   cells: null,
+  field: null,
   part: null,
 });
 // The markers are the selectors the point readings climb with — `UI_MARKS` and `SAID`
@@ -556,8 +560,9 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // A cell candidate: an opaque widget or one of its authored children, which always
 // fence, or a generated element, which fences once a word of the page's reading is its
 // own (`indexed`). A module may rearrange its children and rewrite the words it
-// generates, so a cell keeps a selection's quote and context off what the module
-// draws next to it.
+// generates, so a cell keeps a selection's context off what the module draws next to
+// it, and a snapped end in the cell it was put in, as in one side of a suggestion. A
+// quote runs on from one authored child into the next (`indexed`, `walls`).
 //
 // An opaque widget is a mounted host whose module draws it (`upgrades`) and that does
 // not keep its markup as the author wrote it (`verbatim`). Its authored children stand
@@ -611,7 +616,8 @@ function enter(
   const hostGen = !markedGen && ctx.host !== null && !sourced && !explicitOwn;
   const textBlock = TEXT_BLOCK_TAGS.has(el.localName);
   const block = textBlock || el.matches(DATUM);
-  const fences = opaque(el) || editingBoundary(el);
+  const editing = editingBoundary(el);
+  const fences = opaque(el) || editing;
   const cell = fences || (marked && el.matches(GEN)) || hostGen;
   const silent = !ctx.silenced && silences(el);
   const apart = !phrasing(el);
@@ -645,6 +651,7 @@ function enter(
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
     cells: cell ? { el, fences, up: ctx.cells } : ctx.cells,
+    field: editing ? el : ctx.field,
     part: ctx.part ?? (block && isPart(el) ? el : null),
   };
 }
@@ -690,6 +697,7 @@ const segmentIn = (
   words: ctx.words,
   gen: ctx.gen,
   cells: ctx.cells,
+  field: ctx.field,
   part: ctx.part,
   breakBefore,
   partBefore,
@@ -2445,9 +2453,10 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
 };
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage
-// cell or the part they stand in changes. The page's `prose` leaves out the words of
-// its parts, with a fence where they stood, and a run read only to find a selection of
-// it again is `one cell`.
+// cell or the part they stand in changes. A fence is a wall, which no quote crosses,
+// where the words start or stop being a part's, a module's or a field's. The page's
+// `prose` leaves out the words of its parts, with a fence where they stood, and a run
+// read only to find a selection of it again is `one cell`.
 function indexed(
   segments: readonly Segment[],
   read: "cells" | "prose" | "one cell",
@@ -2457,6 +2466,7 @@ function indexed(
   const placed: IndexedSegment[] = [];
   const positions = new WeakMap<Text, number>(); // text node -> its offset-zero position in raw
   const fences: number[] = [];
+  const walls: number[] = [];
   let length = 0;
   let previousCell: Element | null = null;
   let previousPart: Element | null = null;
@@ -2467,13 +2477,13 @@ function indexed(
       continue;
     }
     const cell = read === "one cell" ? null : cellOf(segment, own);
-    if (
-      cell !== previousCell ||
-      part !== previousPart ||
-      (read !== "one cell" && segment.partBefore)
-    )
-      fences.push(length);
     const previous = placed.at(-1);
+    const parted = part !== previousPart || (read !== "one cell" && segment.partBefore);
+    if (cell !== previousCell || parted) {
+      fences.push(length);
+      if (parted || segment.gen !== previous?.gen || segment.field !== previous?.field)
+        walls.push(length);
+    }
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);
       length += 1;
@@ -2486,7 +2496,7 @@ function indexed(
     previousPart = part;
   }
   if (previousCell || previousPart) fences.push(length);
-  return { raw: texts.join(""), positions, fences, segments: placed };
+  return { raw: texts.join(""), positions, fences, walls, segments: placed };
 }
 /** The outline of the document `scope` (`authoredScope`): the page's, kept with its
  * words, or a message's, walked as it is asked. */

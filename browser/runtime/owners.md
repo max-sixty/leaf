@@ -200,6 +200,7 @@ where a package answers with the browser's own call instead.
 | Whether the user is writing a reply                                                                        | `records/thread/replies.js` `replyIsEditing`                                           |
 | A draft's editing session: its caret and history between fields, its upload, dictation and engagement      | `records/editor-sessions.js` `EditorSessions`, `engagedAtom`                           |
 | The editing session a box or its Send belongs to                                                           | `records/editor-sessions.js` `sessionAt`                                               |
+| What the user has in hand: a press, an open list or menu, or a box they are writing in                     | `records/editor-sessions.js` `inHandAtom`                                              |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                            | `records/thread/replies.js` `standsOnPage`                                             |
 | Which threads and drafts a widget's `<ThreadMark />` owns instead of the margin rail                       | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
 | The draft a thread holds: its reply box or a rewrite                                                       | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |

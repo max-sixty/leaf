@@ -31,6 +31,10 @@ test("a control drawn anew is the one with its id, or its key in its owner", () 
       '<div id="w"><b><i data-lf-carry="k" class="at"></i></b></div>',
     ],
     [`<div id="w">${press}</div>`, `<section><div id="w">${press}</div></section>`],
+    [
+      '<div id="w"><p id="a" class="at" data-lf-command="copy"></p></div>',
+      '<div id="w"><div id="x"><p id="a" class="at" data-lf-command="copy"></p></div></div>',
+    ],
   ])
     assert.equal(across(before, after), at());
 });

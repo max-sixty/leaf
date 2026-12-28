@@ -287,10 +287,6 @@ const floatingPanel = () =>
     threadActions: {},
     goTo: () => Promise.resolve(false),
     withdraw: () => Promise.resolve(false),
-    read: {
-      firstUnread: () => Promise.resolve(false),
-      observeFeedback: () => () => {},
-    },
     questions: {
       arrivesAtWith: () => false,
       leads: () => false,

@@ -75,6 +75,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../../dom/focus.js";
+import { afterPress } from "../../dom/press.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { focusInSight, holdUserPlace } from "../../readings/user-place.js";
@@ -84,8 +85,8 @@ import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { ThreadActions } from "./actions.js";
-import type { TranscriptCommands } from "./transcript.js";
-import { LISTED_NAME } from "./messages.js";
+import { OpenFirstUnread, ReadTracking } from "./read.js";
+import { LISTED_NAME, type MessageCommands } from "./messages.js";
 import {
   quoteReading,
   resolutionProps,
@@ -119,7 +120,7 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { rewritingAtom, threadRewrites } from "./message-edit.js";
+import { threadRewrites } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -139,6 +140,7 @@ import {
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
 import { replyContext } from "../drafts.js";
+import { inHandAtom } from "../editor-sessions.js";
 import {
   askedQuestion,
   drawingScopes,
@@ -243,12 +245,12 @@ const ShownSchema = strictRef((value): value is ShownThread => isObject(value));
 /** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
  *  its rewrites of the user's own messages. */
 type Helpers = Readonly<{
-  transcript: TranscriptCommands;
+  transcript: MessageCommands;
 }>;
-// A press the card's Mount answers (`asked`): New reply, a jump to the messages' start
-// or end, or Next unread, numbered so a repeated press asks again.
+// A press the card's Mount answers (`asked`): New reply, or a jump to the messages'
+// start or end, numbered so a repeated press asks again.
 const Asked = Schema.Struct({
-  act: Schema.Literals(["answer", "start", "end", "unread"]),
+  act: Schema.Literals(["answer", "start", "end"]),
   n: Schema.Number,
 });
 // A send from the card's own reply box, which the Mount lands once the card draws the
@@ -380,9 +382,10 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
      that shows the reading also shows what the places decide. It measures once a draw
      stands where it has yet to measure the reading drawn, as after its first draw, and
      again while it holds news as growth of the card comes to move nothing the reader
-     sees, the reading the hold protects ends, or a press puts the user in the card.
-     The user acting in the card or arriving at it shows what the thread holds
-     (`showHeld`), and the card tells the thread's places as it ends (`Left`);
+     sees, the reading the hold protects ends, a press puts the user in the card, or
+     they let go of what they had in hand (`inHandAtom`). The user acting in the card or
+     arriving at it shows what the thread holds (`showHeld`), and the card tells the
+     thread's places as it ends (`Left`);
    - where a box scrolls its transcript (`boxed`), it places arriving replies
      (answers.ts) each time the surface has stood the card at its size: the margin
      as it says (`FloatingThread`, `placement`), where the card also keeps the reader at
@@ -416,6 +419,7 @@ const CardWork = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const { commands } = yield* ThreadActions;
+        const { afterPass } = yield* ReadTracking;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
         const panel =
           args.surface === PANEL
@@ -638,7 +642,6 @@ const CardWork = Mount.makeStream(
               const asked = next.asked;
               if (asked && asked.n !== was.asked?.n) {
                 if (asked.act === "answer") answers.showAnswer();
-                else if (asked.act === "unread") void commands.read.firstUnread(key);
                 else answers.jump(asked.act);
               }
               decideFor(next);
@@ -654,7 +657,7 @@ const CardWork = Mount.makeStream(
               const first = !stood;
               stood = true;
               if (!first || !(current.lined || current.surface === PANEL)) return;
-              commands.read.afterPass(() =>
+              afterPass(() =>
                 offer(
                   ThreadCardMessage.UnreadSeat({
                     offered: hasUnread(threadNamed(key, readAtom(threadStateAtom))),
@@ -704,11 +707,12 @@ const CardWork = Mount.makeStream(
                   if (placed) settle();
                 }),
               );
-              // What waited for a rewrite in the card's thread shows once it is over.
+              // What waited while the user had something in hand shows once they let
+              // go.
               yield* registered(() =>
-                registry.subscribe(rewritingAtom(key), (open) => {
-                  if (!open) remeasure();
-                }),
+                registry.subscribe(inHandAtom, () =>
+                  afterPress(() => node.isConnected && remeasure()),
+                ),
               );
             }
             // Each reading as it comes, before the draw that shows it, against what the
@@ -971,7 +975,7 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedJump":
           return ask(event.to);
         case "RequestedFirstUnread":
-          return ask("unread");
+          return $.run(OpenFirstUnread.make({ thread: thread.key }));
         case "RequestedStep":
           return $.emit(ThreadCardEvents.Stepped({ delta: event.delta }));
         case "RequestedOpenInPanel":

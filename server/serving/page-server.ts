@@ -29,16 +29,10 @@ import {
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import type { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
-import {
-  orLayerUnavailable,
-  readLayerPackages,
-  readLayerRecord,
-} from "../source/layer";
-import { checkLayer } from "../source/layer-sheets";
+import { requireLayerRecord } from "../records/source-checks";
 import {
   type RevisionCache,
   latestRevision,
@@ -487,14 +481,8 @@ export interface PageServerHandle {
 
 /** Refuse a page whose layer or log this Leaf can't serve, naming the repair. */
 export const judgePage = Effect.fn("pageServer.judgePage")(function* (pageDir: string) {
-  const record = yield* readLayerRecord(pageDir);
-  if (record === null) {
-    return yield* new RefusedError({
-      reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
-    });
-  }
-  const packages = yield* readLayerPackages(record, pageDir);
-  yield* checkLayer(packages, []).pipe(orLayerUnavailable);
+  const { packages } = yield* requireLayerRecord(pageDir);
+  yield* (yield* ServingRuntime).layerMetadata(pageDir, packages);
   yield* readEvents(pageDir);
 });
 

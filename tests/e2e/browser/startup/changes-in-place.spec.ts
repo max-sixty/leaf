@@ -21,13 +21,16 @@ import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   compose,
+  draftControl,
   expectPanelSays,
   oneFrame,
   openPage,
   panelTab,
+  panelView,
   rendered,
   resized,
   scrollSettled,
+  sending,
   told,
   waitForRevision,
   waitUntilReady,
@@ -1330,6 +1333,198 @@ test("removals stand in the part of the page they left, each at its own gap", as
     }
     expect(tops[0]).not.toBe(tops[1]);
   });
+});
+
+test("a comment on removed blocks is about them, not the block beside their gap", async ({
+  page,
+  serve,
+}) => {
+  const quoted = async (served: Served) =>
+    (await served.readEvents())
+      .filter((e) => e.kind === "comment" && e["text"] === "Why did this go?")
+      .map((e) => [e["revision"], e["anchor"]]);
+  const send = async () => {
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Why did this go?");
+    await sending(page, "a comment on removed words", () =>
+      page.keyboard.press("Enter"),
+    );
+  };
+  const gap = page.locator(".lf-change-bar[data-lf-gap]");
+  const thread = page.locator(panelView("thread"));
+
+  await test.step("from the walk, on both blocks a gap holds", async () => {
+    const served = await serve(PAGE);
+    await revise(
+      served,
+      ['<p id="b">Beta reads one way.</p>\n', ""],
+      ['<p id="c">Gamma stays as it was.</p>\n', ""],
+    );
+    commentOn(served, "d", "Delta reads one way.", 2);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await page.keyboard.press("h");
+    await expect(
+      page.getByRole("button", { name: "2 paragraphs removed since v1", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("c");
+    const [box, delta] = await Promise.all(
+      [".lf-anchored-comment-box", "#d"].map((at) => page.locator(at).boundingBox()),
+    );
+    expect(Math.abs(box!.y - delta!.y)).toBeLessThan(100);
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: null, quote: "Beta reads one way. Gamma stays as it was." }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+    await expect(thread).toContainText("Beta reads one way. Gamma stays as it was.");
+  });
+
+  await test.step("from the Change entry whose card shows the words", async () => {
+    const served = await serve(PAGE);
+    await revise(served, ['<p id="c">Gamma stays as it was.</p>\n', ""]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await changeEntry(page, "d").click();
+    await expect(page.locator("#lf-change-card")).toBeVisible();
+    await page.keyboard.press("c");
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: "c", quote: "Gamma stays as it was." }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+  });
+
+  await test.step("claims no other copy of the same words", async () => {
+    const source = PAGE.replace("Alpha stays", "Gamma stays").replace(' id="c"', "");
+    const served = await serve(source);
+    await revise(served, ["<p>Gamma stays as it was.</p>\n", ""]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await page.keyboard.press("h");
+    await page.keyboard.press("c");
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: null, quote: "Gamma stays as it was.", detached: true }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+  });
+});
+
+const LABELS = leafPage(
+  "Labels",
+  '<h1 id="t">Labels</h1>\n<lf-draft id="one"><pre>First label reads one way.</pre></lf-draft>\n<p id="between">Between the two.</p>\n<lf-draft id="two"><pre>Second label reads one way.</pre></lf-draft>\n',
+);
+const SECOND = [
+  "Second label reads one way.",
+  "Second label reads another way.",
+] as const;
+async function rewrite(page: Page, id: string, words: string) {
+  await draftControl(page, "edit", id).click();
+  await expect(page.locator(`#${id} leaf-text`)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(words);
+  await sending(page, "the rewritten label", () =>
+    page.keyboard.press("ControlOrMeta+s"),
+  );
+}
+
+test("what the user wrote after keeping a version is a change since it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LABELS);
+  await openPage(page, served.baseUrl);
+  await rewrite(page, "one", "First label in my own words.");
+  await revise(served, SECOND);
+  await waitForRevision(page, 2);
+  await compareWith(page, 1);
+  await expectPanelSays(page, "2 changes since v1");
+  await changeEntry(page, "one").click();
+  await expect(page.locator("#lf-change-card del").first()).toBeVisible();
+  await expect(page.locator("#lf-change-card")).toContainText("my own words");
+});
+
+test("coming back leaves out what the user did before they left", async ({
+  page,
+  serve,
+}) => {
+  const asked = PAGE.replace(
+    '<p id="d">',
+    '<lf-group id="ask"><h2>Which way?</h2><p>Both reach the hut.</p><lf-options id="pick"><lf-option id="north">North.</lf-option><lf-option id="south">South.</lf-option></lf-options></lf-group>\n<p id="d">',
+  );
+  const served = await serve(asked);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the answer", () => page.locator("#north").click());
+  await expect(page.locator("#north")).toHaveAttribute("selected", "");
+  await attention(page, false);
+  await waitForSeen(served, [1]);
+  await served.publish(2, revised(asked, BETA), "rewrote Beta");
+  await waitForRevision(page, 2);
+  await attention(page, true);
+  await expect(page.locator(".lf-live")).toHaveText("1 change since v1");
+
+  await test.step("Show changes marks what the notice counted", async () => {
+    await page.locator(".lf-fp-field .lf-compose-press").click();
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["b"]);
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(0);
+  });
+
+  await test.step("and so does Compare on the row last seen, but for what they do now", async () => {
+    await sending(page, "the changed answer", () => page.locator("#south").click());
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(2);
+    expect(await barredIds(page)).toEqual(["b", "south"]);
+  });
+});
+
+test("a letter edited while comparing shows what it now changes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LABELS);
+  await revise(served, SECOND);
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(changeBars(page)).toHaveCount(1);
+  await rewrite(page, "two", "Second label reads a third way.");
+  await changeEntry(page, "two").click();
+  const card = page.locator("#lf-change-card");
+  await expect(card.locator("ins")).toHaveText("a third");
+  await expect(card.locator("del")).toHaveText("one");
+});
+
+test("an option rewritten in one save with its question reads as edited, not removed", async ({
+  page,
+  serve,
+}) => {
+  const tag = ' <small class="lf-tag">in the draft now</small>';
+  const question = (heading: string, why: string, keep: string, cut: string) =>
+    leafPage(
+      "Bell",
+      `<h1 id="t">Bell</h1>
+<lf-group id="bell"><h2>${heading}</h2><p>${why}</p>
+<lf-options id="bell-line">
+<lf-option id="keep" label="Keep"><strong>Keep it</strong>${keep}<p>Keeps the words.</p></lf-option>
+<lf-option id="cut" label="Cut"><strong>Cut it</strong>${cut}<p>Drops the words.</p></lf-option>
+</lf-options></lf-group>
+`,
+    );
+  const served = await serve(question("Keep the bell?", "The label is long.", tag, ""));
+  await reviseSource(
+    served,
+    question("Is the bell line staying?", "It now fits on the board.", "", tag),
+  );
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(changeBar(page, "keep")).toHaveCount(1);
+  await expect(changeBar(page, "cut")).toHaveCount(1);
+  await expect(page.locator(".lf-change-bar[data-lf-gap]")).toHaveCount(0);
 });
 
 test("words change wherever they stand across divs, wrappers, lists, and form controls", async ({

@@ -14,9 +14,9 @@
  * reply. The notice's change and the reply's arrival are both on the page's clock.
  *
  * The runtime records agent words coming into view itself (`reply_visible`,
- * runtime/records/thread/read.js), which `leaf-dev logs response-times` reads from the page's
- * diagnostics, but it cannot stand in for this reading: it records nothing while a
- * thread holds the reply behind its notice, and a website's diagnostics stay in its
+ * runtime/host/read-tracking.js), which `leaf-dev logs response-times` reads from the
+ * page's diagnostics, but it cannot stand in for this reading: it records nothing while
+ * a thread holds the reply behind its notice, and a website's diagnostics stay in its
  * page's container, out of the journey's reach.
  *
  * It imports only types, so it compiles to a script a page runs before any module.

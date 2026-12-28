@@ -159,7 +159,7 @@ export const INLINE_OPENING =
 
 export const CUT_SHORT =
   "If your harness cut this output short, `leaf page state <page>` lists the answers " +
-  "you owe, and `leaf page state <page> <message>` prints one thread whole.";
+  "you owe, and `leaf page state <page> <message>` prints one thread, 50 messages at a time.";
 
 export class DeliveryRefusedError extends Schema.TaggedError<
   DeliveryRefusedError,

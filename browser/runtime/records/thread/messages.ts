@@ -122,7 +122,6 @@ import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
-import type { createReadTracking } from "./read.js";
 import type { createThreadActions } from "./actions.js";
 import type { threadRewrites } from "./message-edit.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
@@ -1004,7 +1003,6 @@ export function messageReading(
 }
 
 export type MessageCommands = {
-  read: Pick<ReturnType<typeof createReadTracking>, "observeMessage">;
   reply: {
     actions: Pick<ReturnType<typeof createThreadActions>, "edit">;
   };

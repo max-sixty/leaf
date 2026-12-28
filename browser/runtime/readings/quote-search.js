@@ -20,7 +20,7 @@ import {
   pointAt,
   segmentAt,
   spanOf,
-  withinCell,
+  unparted,
 } from "./segment-text.js";
 
 
@@ -101,7 +101,7 @@ function holds(
 }
 
 // The copies an anchor chooses among, of a reading's `copies` of its quote: those under
-// `within` that no fence parts. Where copies overlap, as "aa" does in "aaa", only the
+// `within` that no wall parts. Where copies overlap, as "aa" does in "aaa", only the
 // first counts, since that is the quote repeating itself.
 function candidates                      (
   reading                      ,
@@ -113,7 +113,7 @@ function candidates                      (
   return copies.filter(({ from, to }) => {
     if (from < past || (within && !(stands(from) && stands(to - 1)))) return false;
     past = to;
-    return withinCell(reading, from, to);
+    return unparted(reading, from, to);
   });
 }
 

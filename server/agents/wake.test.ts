@@ -6,6 +6,7 @@ import { Leases, WAITER_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
+import { appendComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
@@ -15,7 +16,14 @@ import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import type { NudgeBackoff } from "./schemas";
 import { Sessions } from "./sessions";
-import { harnessOverrides, makeAgentTestLayer } from "./test-helpers";
+import {
+  claimSession,
+  fakeServing,
+  harnessOverrides,
+  initPage,
+  makeAgentTestLayer,
+  withAgentEnv,
+} from "./test-helpers";
 import {
   leftLine,
   markFailed,
@@ -481,5 +489,85 @@ describe("agents/wake", () => {
         assert.isNull(yield* Fiber.join(watchingLocked));
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "wakes the process that takes over from one that died just after a wake",
+    () =>
+      Effect.gen(function* () {
+        const nudged: Array<string> = [];
+        yield* withAgentEnv(
+          {
+            prefix: "leaf-wake-test-",
+            harness: "claude-code",
+            sid: "sess-crashed",
+            harnessOverrides: {
+              nudge: (line) => Effect.sync(() => (nudged.push(line()), true)),
+            },
+          },
+          ({ dir, path }) =>
+            Effect.gen(function* () {
+              const sessions = yield* Sessions;
+              const page = yield* initPage(path.join(dir, "page"));
+              yield* claimSession(page, { id: "sess-crashed" });
+              yield* sessions.promptTurn("sess-crashed", "t-1");
+              yield* sessions.closeTurn("sess-crashed");
+              yield* appendComment(page, "Shorten this.");
+              yield* fakeServing(page);
+              const harness = (yield* (yield* Harnesses).fromEnv)!;
+              assert.isNotNull(
+                yield* watchBetweenTurns(
+                  harness,
+                  { hook_event_name: "Stop" },
+                  { maxPasses: 1 },
+                ),
+              );
+              const died = (yield* sessions.readLifecycle("sess-crashed"))!;
+              yield* sessions.takeUp(died, { kind: "pid", pid: process.pid });
+              yield* (yield* Wake).wakePendingPage(page, { onlyInterrupted: true });
+              assert.strictEqual(nudged.length, 1);
+            }),
+        );
+      }),
+  );
+
+  it.live("watches on while the session's only page can't be read", () =>
+    withAgentEnv(
+      { prefix: "leaf-wake-test-", harness: "claude-code", sid: "sess-unread" },
+      ({ dir, env, path }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const sessions = yield* Sessions;
+          const page = yield* initPage(path.join(dir, "page"));
+          yield* claimSession(page, { id: "sess-unread" });
+          yield* fakeServing(page);
+          yield* sessions.promptTurn("sess-unread", "t-1");
+          yield* sessions.closeTurn("sess-unread");
+          const revisions = path.join(page, "revisions");
+          yield* fs.rename(revisions, `${revisions}-away`);
+
+          const harness = (yield* (yield* Harnesses).fromEnv)!;
+          const looked = yield* Deferred.make<void>();
+          const watching = yield* Effect.forkChild(
+            watchBetweenTurns(harness, { hook_event_name: "Stop" }).pipe(
+              Effect.updateService(Clock.Clock, (clock) =>
+                Object.assign(Object.create(clock) as Clock.Clock, {
+                  sleep: (duration: Duration.Duration) =>
+                    (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+                      ? Deferred.succeed(looked, undefined)
+                      : Effect.void
+                    ).pipe(Effect.andThen(clock.sleep(duration))),
+                }),
+              ),
+              // A process of its own, which has read nothing of the page yet.
+              Effect.provide(makeAgentTestLayer(env)),
+            ),
+          );
+          yield* Effect.raceFirst(Deferred.await(looked), Fiber.await(watching));
+          yield* fs.rename(`${revisions}-away`, revisions);
+          yield* appendComment(page, "Shorten this.");
+          assert.include((yield* Fiber.join(watching)) ?? "", "Shorten this.");
+        }),
+    ),
   );
 });

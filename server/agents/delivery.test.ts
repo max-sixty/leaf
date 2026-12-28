@@ -444,7 +444,7 @@ describe("agents/delivery", () => {
           const ledger = {
             description: "Rows to pick from.",
             attributes: { required: ["id"] },
-            awaits: { value: "pick" },
+            question: { answer: "pick" },
             visual: { prefixes: ["row:"] },
             verbs: { pick: { detail: { properties: { row: { type: "string" } } } } },
             example: '<lf-ledger id="rows">Rows</lf-ledger>',
@@ -560,7 +560,7 @@ const LEDGER = {
   content: "markup",
   attributes: { required: ["id"] },
   verbatim: true,
-  awaits: { value: "pick" },
+  question: { answer: "pick" },
   verbs: {
     pick: {
       detail: { properties: { row: { type: "string" } }, required: ["row"] },

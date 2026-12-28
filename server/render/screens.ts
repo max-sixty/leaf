@@ -85,8 +85,8 @@ const currentQuestionFn = (): {
   readonly id: string;
 } | null => {
   const doc = (globalThis as unknown as ScreenBrowserGlobal).document;
-  const item = [...doc.querySelectorAll("[data-lf-question]")].find(
-    (el) => !el.parentElement?.closest("[data-lf-question]"),
+  const item = [...doc.querySelectorAll("[data-lf-in-question]")].find(
+    (el) => !el.parentElement?.closest("[data-lf-in-question]"),
   )?.id;
   if (item) return { question: true, id: item };
   let held = doc.activeElement;

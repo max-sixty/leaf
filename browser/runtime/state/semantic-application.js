@@ -273,7 +273,7 @@ function normalizedProjection(
 
 const NO_WITHDRAWALS                    = [];
 
-/** What a widget says of its question (`awaits`) as `next()`, the root a gesture of it
+/** What a widget says of its question (`question`) as `next()`, the root a gesture of it
  * leaves, holds its state: true or false, or undefined from a widget that asks nothing.
  * `tag` is the widget's kind, where anything names it. The transition that takes the
  * gesture asks (`enqueue`), and folds that root only if the asker calls `next`. */
@@ -296,14 +296,14 @@ const gestureAnswers = (
 };
 
 /* The admitted inventory owns membership. Whether a widget's question is answered is
- * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
+ * the widget's own word, which its gesture carries (`answered`), so a gesture this tab
  * has sent answers or reopens the question as it is drawn, before its POST settles
  * it: the deck moves on, and Questions lets the item go, in the press's task. The served
  * record takes over once the log holds the gesture, and a refusal leaves the served
  * record as it was. Widget values come from the same local-inclusive fold used by their
  * controls, so a partial answer is visible before its POST settles the question. */
 // A widget's question as this tab reads it, from the served record, its
-// widget's state, the verb it awaits, that widget's withdrawals and its gestures' word.
+// widget's state, the verb that answers it, that widget's withdrawals and its gestures' word.
 const widgetQuestion = (
   served                                                   ,
   widget              ,
@@ -358,8 +358,8 @@ function normalizedQuestions(
     if (!hasSource(item, "widget")) return item;
     const sourceId = item.source.id;
     const widget = widgets.get(sourceId);
-    const declaration = descriptors.get(item.source.id)?.declaration.awaits;
-    const verb = declaration?.value;
+    const declaration = descriptors.get(item.source.id)?.declaration.question;
+    const verb = declaration?.answer;
     const word = said.get(sourceId);
     if (!verb || !widget) return word === undefined ? item : saidAnswered(item, word);
     const withdrawals = withdrawing.get(sourceId) ?? NO_WITHDRAWALS;
@@ -1196,7 +1196,7 @@ export function createSemanticApplication({
     // action, or an undo of one, carries what its widget says of its question as the
     // gesture leaves the widget's state (`answered`), asked of the root this publication
     // installs before anyone reads it, so the same publication draws the question
-    // answered or open and the POST carries the word to the log (`awaits`).
+    // answered or open and the POST carries the word to the log (`answered`).
     enqueue(
       event         ,
       timestamp        ,

@@ -236,7 +236,7 @@ describe("agents/advice", () => {
                   },
                   required: ["id"],
                 },
-                awaits: { value: "confirm" },
+                question: { answer: "confirm" },
                 verbs: { confirm: { detail: {} } },
                 example: '<lf-confirm id="sure" label="Confirm">Terms</lf-confirm>',
               },

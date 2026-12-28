@@ -550,7 +550,7 @@ describe("Event admission contracts", () => {
           ...((defaultPackageRegistryJson as RegistryObject)[
             "lf-board"
           ] as RegistryObject),
-          awaits: { value: "move" },
+          question: { answer: "move" },
         },
       },
     ]);

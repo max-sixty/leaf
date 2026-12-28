@@ -181,8 +181,8 @@ describe("source/registry contracts", () => {
 
   it("refuses malformed schemas/extensions/selectors/fold units, requires modules, and auto-requires id", () => {
     const extBad: ReadonlyArray<readonly [string, unknown]> = [
-      ["awaits", []],
-      ["awaits", { when: { settled: [false] } }],
+      ["question", []],
+      ["question", { when: { settled: [false] } }],
       ["content", "words"],
       ["owners", []],
       ["refers", {}],
@@ -258,7 +258,11 @@ describe("source/registry contracts", () => {
 
     const autoId: ReadonlyArray<readonly [string, Obj, boolean]> = [
       ["verbs", { verbs: { act: { detail: {} } } }, true],
-      ["awaits", { awaits: { value: "act" }, verbs: { act: { detail: {} } } }, true],
+      [
+        "question",
+        { question: { answer: "act" }, verbs: { act: { detail: {} } } },
+        true,
+      ],
       ["views", { views: { members: "section" } }, false],
       [
         "reading-role",
@@ -296,7 +300,7 @@ describe("source/registry contracts", () => {
       ["invalid-declaration", { [`${taskStatus}.detail`]: CLOSED }],
       ["invalid-declaration", { "lf-options.verbs.choose.text": true }],
       [
-        "awaits-value",
+        "question-answer",
         {
           "lf-options.verbs.choose.words": DEL,
           "lf-options.verbs.choose.writer": "agent",
@@ -344,7 +348,7 @@ describe("source/registry contracts", () => {
     );
     refuse(
       {
-        "lf-suggestion.awaits": DEL,
+        "lf-suggestion.question": DEL,
         "lf-suggestion.attributes.properties.resolves": DEL,
         "lf-suggestion.attributes.properties.outcome": {
           type: "string",
@@ -365,7 +369,7 @@ describe("source/registry contracts", () => {
         "lf-suggestion.verbs.decide.detail.required": [],
       }),
     );
-    assert.isDefined(find(noOutcome, "awaits-blanket", "lf-suggestion"));
+    assert.isDefined(find(noOutcome, "question-blanket", "lf-suggestion"));
     assert.isDefined(
       find(noOutcome, "retired-when", "lf-old", { owner: "lf-suggestion" }),
     );
@@ -373,32 +377,32 @@ describe("source/registry contracts", () => {
     const preds: ReadonlyArray<readonly [string, Obj, string | null, Obj?]> = [
       [
         "lf-options",
-        { value: "choose", when: { pick: [true] } },
+        { answer: "choose", when: { pick: [true] } },
         "undeclared-attributes",
-        { key: "awaits", names: ["pick"] },
+        { key: "question", names: ["pick"] },
       ],
       [
         "lf-options",
-        { value: "choose", when: { settled: ["yes"] } },
+        { answer: "choose", when: { settled: ["yes"] } },
         "predicate-schema",
-        { key: "awaits", attr: "settled", value: "yes" },
+        { key: "question", attr: "settled", value: "yes" },
       ],
-      ["lf-options", { value: "choose", when: { id: [true] } }, null],
+      ["lf-options", { answer: "choose", when: { id: [true] } }, null],
       [
         "lf-test-task",
-        { value: "status", when: { status: ["reviewing"] } },
+        { answer: "status", when: { status: ["reviewing"] } },
         "predicate-schema",
-        { key: "awaits", attr: "status", value: "reviewing" },
+        { key: "question", attr: "status", value: "reviewing" },
       ],
       [
         "lf-suggestion",
-        { value: "decide", all: "approve" },
-        "awaits-blanket",
+        { answer: "decide", all: "approve" },
+        "question-blanket",
         { outcome: "approve" },
       ],
     ];
-    for (const [tag, awaits, code, values] of preds) {
-      const res = mutate({ [`${tag}.awaits`]: awaits });
+    for (const [tag, question, code, values] of preds) {
+      const res = mutate({ [`${tag}.question`]: question });
       if (code === null) ok(res);
       else assert.isDefined(find(refused(res), code, tag, values), tag);
     }

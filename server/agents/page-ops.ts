@@ -1179,7 +1179,7 @@ export const threadMessage = (
 
 /**
  * The action in force at each coordinate key, plus the ids of those the user hasn't
- * sent: at the verb whose value a widget's question takes (`awaits.value`), while the
+ * sent: at the verb that answers a widget's question (`question.answer`), while the
  * widget last said its question was open. A verb that declares `attention` is sent as
  * input of its own, so its acts aren't among them.
  */
@@ -1211,11 +1211,11 @@ export const actionsInForce = (
     actions.set(key, event);
     const origin = event.meaning.state?.origin;
     const asks =
-      origin !== undefined ? elementDeclaration(registry, origin)?.awaits : undefined;
+      origin !== undefined ? elementDeclaration(registry, origin)?.question : undefined;
     if (
       !asksAgent(registry, event) &&
       answered.get(event.widget) === false &&
-      asks?.value === event.verb
+      asks?.answer === event.verb
     ) {
       unsent.add(event.id);
     }

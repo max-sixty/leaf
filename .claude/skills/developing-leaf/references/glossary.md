@@ -54,7 +54,7 @@ questions and tasks, and the lists that show them are the work lists.
 | Name | What it is | In each layer |
 |---|---|---|
 | **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` |
-| **Widget question** | A widget's question, declared by `awaits`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
+| **Widget question** | A widget's question, declared by `question`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
 | **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` |
 | **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` |

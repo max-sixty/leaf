@@ -155,7 +155,7 @@ export const GOAL_ATTRIBUTE = "goal";
 export const NAME_ATTRIBUTE = "label";
 const ID_REQUIRING_KEYS = [
   "verbs",
-  "awaits",
+  "question",
   "views",
   "reading-role",
   "visual",
@@ -395,11 +395,11 @@ export const ElementDeclarationSchema = Schema.Struct({
     Schema.Literals(["markup", "members", "data", "markdown", "empty"]),
   ),
   verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
-  awaits: Schema.optionalKey(
+  question: Schema.optionalKey(
     Schema.Struct({
       when: Schema.optionalKey(AwaitingConditionSchema),
       submits: OptTrue,
-      value: HtmlName,
+      answer: HtmlName,
       all: OptHtml,
       receipt: OptTrue,
     }),
@@ -750,12 +750,12 @@ const FINDING_TEMPLATES = {
     (v: { readonly attrs: ReadonlyArray<string> }) =>
       `\`inputs\` binds by ${JSON.stringify(v.attrs)}, which the author writes, and a verb's \`record\` writes the same attribute; record the value in another`,
   ),
-  "awaits-value": declared(
-    () => "`awaits` value must name a user-written verb (`verbs`)",
+  "question-answer": declared(
+    () => "`question.answer` must name a user-written verb (`verbs`)",
   ),
-  "awaits-blanket": declared(
+  "question-blanket": declared(
     (v: { readonly outcome: string }) =>
-      `\`awaits.all\` is \`${v.outcome}\`, but no verb here declares \`decides: true\` with \`${v.outcome}\` among its \`outcome\` values`,
+      `\`question.all\` is \`${v.outcome}\`, but no verb here declares \`decides: true\` with \`${v.outcome}\` among its \`outcome\` values`,
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -1513,7 +1513,7 @@ const stampDerivedStates = (
         }
       }
     }
-    if (decl.awaits !== undefined && rawProps !== undefined) {
+    if (decl.question !== undefined && rawProps !== undefined) {
       rawProps[GOAL_ATTRIBUTE] = { type: "string" };
     }
   }
@@ -1706,7 +1706,8 @@ const validateWidgetRelationsEntry = (
 
   // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
   const conditions: Array<readonly [string, AwaitingCondition]> = [];
-  if (decl.awaits?.when !== undefined) conditions.push(["awaits", decl.awaits.when]);
+  if (decl.question?.when !== undefined)
+    conditions.push(["question", decl.question.when]);
   for (const markKey of ["exhibit", "flow"] as const) {
     const value = decl[markKey];
     if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
@@ -1765,14 +1766,14 @@ const validateWidgetRelationsEntry = (
 
   // Interactions & module presence
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
-  if (decl.awaits !== undefined && !userVerbs.has(decl.awaits.value)) {
-    return fail("awaits-value", {});
+  if (decl.question !== undefined && !userVerbs.has(decl.question.answer)) {
+    return fail("question-answer", {});
   }
   if (
-    decl.awaits?.all !== undefined &&
-    !decidingOutcomes(decl).includes(decl.awaits.all)
+    decl.question?.all !== undefined &&
+    !decidingOutcomes(decl).includes(decl.question.all)
   ) {
-    return fail("awaits-blanket", { outcome: decl.awaits.all });
+    return fail("question-blanket", { outcome: decl.question.all });
   }
   const needsModule: Array<string> = [];
   if (decl.verbs !== undefined) needsModule.push("verbs");

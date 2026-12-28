@@ -25,7 +25,7 @@
  * Resume writing, and Edit opens on what the draft shows. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
- * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
+ * (Max's decision). ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
  * its undo history, so ⌘Z there walks back the typing that made them.
  *
@@ -885,7 +885,7 @@ const draftKeys = (
   rows: [
     {
       id: "draft.edit",
-      decision: true,
+      answer: true,
       title: "Edit",
       when: live("edit", model, available),
       message: DraftMessage.PressedTool({ tool: "edit" }),
@@ -893,7 +893,7 @@ const draftKeys = (
     {
       id: "draft.save",
       keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
-      decision: true,
+      answer: true,
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
@@ -911,7 +911,7 @@ const draftKeys = (
         ]),
     {
       id: "draft.cancel",
-      decision: true,
+      answer: true,
       title: "Discard",
       when: live("cancel", model, available),
       message: DraftMessage.PressedTool({ tool: "cancel" }),
@@ -1218,6 +1218,7 @@ export const Draft = Html.component({
                       (press) =>
                         keys
                           .control(press, `draft.${key}`)
+                          .children(keys.badge(h.span, `draft.${key}`))
                           .attr("data-lf-draft-action", key)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>

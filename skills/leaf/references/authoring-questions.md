@@ -29,9 +29,10 @@ handwritten types”, rather than “Accept” and “Not now”. Write titles i
 (“I” is you, “you” is the user). Where options differ only in a value, such as a retention
 length, state its cost once above them. Put what a word or two can say in a short `.lf-tag`
 chip (“2 days”), and only the consequences that neither title nor chips show in prose.
-Order the options along the subject, such as from today's behavior to the largest change,
-with a recommended one in its natural place, and refer to them by title rather than by
-position or letter.
+Mark an option you advise with the widget's recommendation attribute (such as
+`recommended`), which draws a badge on the option. Order the options along the subject,
+such as from today's behavior to the largest change, with a recommended one in its
+natural place, and refer to them by title rather than by position or letter.
 
 Let the user judge each option by its result rather than a description of it. Where the
 question is whether to take a change, such as a fix you recommend, lead the group above

@@ -48,7 +48,7 @@ your comments while the agent works. If it asks to run Leaf’s tool, choose “
 this session”, or it asks again at every step.
 
 The download holds only what Leaf runs. To update it, see
-[How it works](https://leaf.page/how-it-works/#machine-update).
+[Using a page](https://leaf.page/using/#update).
 
 In Antigravity, for its desktop app and `agy`:
 
@@ -90,11 +90,12 @@ Agents built these pages, and you can use each one, or any in the
 
 ## Documentation
 
-- [Using a page](https://leaf.page/using/): comments, threads, what needs you, and
-  keyboard shortcuts.
+- [Using a page](https://leaf.page/using/): comments, threads, what needs you, keyboard
+  shortcuts, and [updating or removing Leaf](https://leaf.page/using/#managing).
 - [How it works](https://leaf.page/how-it-works/): the exchange between agent and page,
   [what Leaf runs, stores and sends](https://leaf.page/how-it-works/#machine), and
   [what each harness supports](https://leaf.page/how-it-works/#harnesses).
 - [Extending](https://leaf.page/extending/): themes, packages and widgets of your own.
+- [How Leaf compares](notes/comparisons.md) with other tools.
 - [Principles](skills/leaf/SOUL.md) and the [skill](skills/leaf/SKILL.md) the agent
   follows.

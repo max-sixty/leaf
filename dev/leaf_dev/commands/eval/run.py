@@ -69,13 +69,26 @@ from leaf_dev.arms import (
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
 from leaf_dev.eval_records import run_samples
-from leaf_dev.page_io import ANTIGRAVITY, CLAUDE_CODE, CODEX, claude_code_config
+from leaf_dev.page_io import (
+    ANTIGRAVITY,
+    CLAUDE_CODE,
+    CODEX,
+    bun_executable,
+    claude_code_config,
+)
 from leaf_dev.regrade import DEFINITION as REGRADE
 from leaf_dev.regrade import REPLAY, judgment
 from leaf_dev.screenshot_judge import screenshot_judge
 from leaf_dev.sessions import WORKFLOW_LIMIT
 
-PROMPTFOO = ROOT / "node_modules/.bin/promptfoo"
+PROMPTFOO = ROOT / "node_modules/promptfoo/dist/src/entrypoint.js"
+
+
+def promptfoo_command() -> list[str]:
+    """Run Promptfoo on Bun so TypeScript assertions can import `server/` directly."""
+    return [bun_executable(), "--bun", str(PROMPTFOO)]
+
+
 # Where people find this checkout's runs: each a link to the run in the state home.
 RUNS = ROOT / ".tmp/eval"
 SKILL_PREFIX = definition("eval")["skill_prefix"]
@@ -211,13 +224,8 @@ def workflow_provider(
 
 def _uses_author_harness(test: dict) -> bool:
     """Whether a case invokes an author on a requested harness (false for fixed
-    controls and executors declaring `AUTHORLESS = True`)."""
-    if test.get("providerOutput") is not None:
-        return False
-    executor = test.get("metadata", {}).get("executor")
-    if not executor:
-        return True
-    return not getattr(import_module(executor), "AUTHORLESS", False)
+    controls)."""
+    return test.get("providerOutput") is None
 
 
 def _agent_judge_harness(judge_harness: str | None) -> str:
@@ -846,7 +854,8 @@ def eval(
             _uses_author_harness(case) for case in cases.values()
         ):
             base = None
-    if not PROMPTFOO.is_file():
+    command = promptfoo_command()
+    if not Path(command[-1]).is_file():
         raise click.ClickException(
             "Install development dependencies first: pnpm install --frozen-lockfile"
         )
@@ -902,7 +911,7 @@ def eval(
         env.pop("CLAUDE_CONFIG_DIR", None)
         status = subprocess.run(
             [
-                str(PROMPTFOO),
+                *command,
                 "eval",
                 "-c",
                 str(config_file),

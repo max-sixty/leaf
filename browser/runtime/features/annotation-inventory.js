@@ -111,6 +111,11 @@ import { scrollToElement } from "./anchor-travel.js";
 
 
 
+
+
+
+
+
 import {
   placedThread,
   savedDraftPlace,
@@ -1118,6 +1123,10 @@ export function createAnnotationInventory({
 
 /** The page's annotation inventory (`createAnnotationInventory`). */
 export const annotationInventory = createAnnotationInventory();
+
+/** Whether an act goes somewhere and lands the user there itself (`makeItemActs`). */
+export const actGoes = ({ kind }         ) =>
+  kind === "thread" || kind === "draft" || kind === "question";
 
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
  *  open its thread, resume its draft, walk to its question, run its package's reading,

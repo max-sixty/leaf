@@ -1716,9 +1716,21 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.writeFileString(style, "");
 
           const server = yield* startPageServer({ pageDir });
-          const tab = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news`,
-            { Cookie: `${server.cookieName}=${server.token}` },
+          const openTab = openSseReader(`${server.origin}${server.pageRoot}/api/news`, {
+            Cookie: `${server.cookieName}=${server.token}`,
+          });
+          let tab = yield* openTab;
+          // A reading taken while a folder is gone fails, which breaks the stream off
+          // (`sse.ts`), so reopen it as a tab does.
+          const nextNews = Effect.suspend(() => tab.nextEvent("news", 60_000)).pipe(
+            Effect.catchDefect((defect) =>
+              (defect as { code?: unknown }).code === "ECONNRESET"
+                ? Effect.gen(function* () {
+                    tab = yield* openTab;
+                    return yield* tab.nextEvent("news", 60_000);
+                  })
+                : Effect.die(defect),
+            ),
           );
 
           const copied = pathService.join(tempRoot, "copied");
@@ -1754,7 +1766,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               const { reading } = yield* unleasedPageReadingMeta(pageDir);
               let told = "";
               while (!told.startsWith(reading)) {
-                const frame = yield* tab.nextEvent("news", 60_000);
+                const frame = yield* nextNews;
                 told = (JSON.parse(frame.data) as { reading: string }).reading;
               }
             }

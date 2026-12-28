@@ -898,7 +898,7 @@ describe("Event admission refusal classes & enrichment", () => {
     // Done on a table sets every row, one it left alone too.
     const table = createMemoryPageView({
       document: parseSourceDocument(
-        `<main><lf-table id="t" answers="Yes, No"><table><tbody><tr id="row-1" data-answer="No"><td>First</td></tr></tbody></table></lf-table></main>`,
+        `<main><lf-table id="t" answers="Yes, No"><table><tbody><tr id="row-1" data-recommended="No"><td>First</td></tr></tbody></table></lf-table></main>`,
       ),
       registry: composeDefaultLayer([tableRegistry], ["widgets/lf-table.js"]),
     });

@@ -903,10 +903,12 @@ test.describe("marks at rest and picked", () => {
           const top = (at: string) =>
             card.querySelector(at)!.getBoundingClientRect().top -
             card.getBoundingClientRect().top;
-          const chip = getComputedStyle(card, "::before");
+          const chip = card.querySelector<HTMLElement>(":scope > .lf-recommended");
           return {
-            advised: chip.content.includes("recommended"),
-            chip: Number.parseFloat(chip.marginTop) + Number.parseFloat(chip.height),
+            advised: chip !== null,
+            chip: chip
+              ? Number.parseFloat(getComputedStyle(chip).marginTop) + chip.offsetHeight
+              : 0,
             name: top(".name"),
             later: top(".later"),
           };

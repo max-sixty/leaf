@@ -520,9 +520,10 @@ lf-flat-hunt > .side {
 }
 .side .scroll {
   grid-row: 1;
-  outline: none;
   overflow-y: auto;
   --lf-holds-height: 1;
+  /* Firefox stops Tab on a scroller, which fills its column. */
+  --lf-ring-at: var(--lf-focus-ring-inset);
   padding: 20px 36px 28px 24px;
   scrollbar-width: thin;
 }

@@ -92,6 +92,8 @@ test("a comment on a recording returns to the element, frame or drawing it was m
   const stood = await position.innerText();
   await loc(widget, "tree").locator("summary").click();
   const node = loc(widget, "node").filter({ hasText: "button · Review" }).nth(1);
+  // A row becomes a datum once the tree's toggle event, a task after the click, lands.
+  await expect(node).toHaveAttribute("data-lf-datum", /./);
   const element = (await node.getAttribute("data-lf-datum"))!;
   await node.click({ modifiers: ["Alt"] });
   await expect(editor).toBeVisible();

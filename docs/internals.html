@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works: someone
-  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
-  Extending: whoever builds pages and packages.
+  Leaf's mechanism in full, for whoever changes Leaf, writes packages for it or wants to
+  know exactly what it does. The table under "Find the right guide" (`#topic-map`) says
+  what each guide on the site is for.
 -->
 <html lang="en">
   <head>
@@ -157,7 +157,7 @@
         </p>
         <p id="internals-scope">
           <a href="/how-it-works/">How it works</a> is the short account: it follows one
-          comment to the agent and back, and says what Leaf runs, stores and costs.
+          comment to the agent and back, and says what Leaf runs, stores and sends.
         </p>
         <p id="division-of-work">
           Leaf supplies the interface and the record of the exchange between the user
@@ -428,15 +428,15 @@ sequenceDiagram
                   <th scope="row"><a href="/using/">Using</a></th>
                   <td>
                     The person working on a page: the floating panel, threads,
-                    Questions, and the keys and touch routes.
+                    Questions, and the keys and touch routes. It also says when an agent
+                    opens a page, and how to update, turn off and remove Leaf.
                   </td>
                 </tr>
                 <tr>
                   <th scope="row"><a href="/how-it-works/">How it works</a></th>
                   <td>
-                    Someone deciding whether to use Leaf: what happens to a comment,
-                    what a rewrite keeps, what Leaf runs, stores and costs, and its
-                    limits.
+                    Anyone who wants to know how Leaf works: a high-level spec of the
+                    internals on this page.
                   </td>
                 </tr>
                 <tr>
@@ -3715,7 +3715,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">
-                    <th scope="row">Page offline — ask Claude for it</th>
+                    <th scope="row">Page offline — ask Claude to bring it back</th>
                     <td>
                       The tab can’t reach the page’s server, because the session ended
                       or the network dropped. The tab keeps its changes and sends them

@@ -105,6 +105,7 @@ import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -217,10 +218,8 @@ export function readAttributes(
 }
 
 const loads = new Set<Promise<unknown>>();
-const reasonOf = (reason: unknown) =>
-  reason instanceof Error ? reason.message : String(reason);
 const attempt = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: reasonOf });
+  Effect.tryPromise({ try: work, catch: describeFailure });
 // Each comparison waits for the last to end, wanted or not, and then for a frame to draw
 // what asked for it.
 const comparing = Semaphore.makeUnsafe(1);

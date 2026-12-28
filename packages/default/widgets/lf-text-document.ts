@@ -134,6 +134,7 @@ import {
   boundFile,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
@@ -993,10 +994,7 @@ class ListingDrawing {
       this.colours?.clear();
       this.colours = language
         ? new RunColours(language, (error) => {
-            if (code.isConnected)
-              code.dispatchEvent(
-                new ErrorEvent("error", { error, bubbles: true, composed: true }),
-              );
+            if (code.isConnected) reportFailure(code, error);
           })
         : null;
     }

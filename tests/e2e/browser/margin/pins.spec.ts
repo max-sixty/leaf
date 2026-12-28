@@ -1481,6 +1481,34 @@ test.describe("pin seating, folding, and controls", () => {
     expect(await apart()).toBeCloseTo(before, 0);
   });
 
+  test("a page's marks load in the order of what they are about", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Crowded",
+        '<p id="a">Each of us puts in 45 pounds, and Tom keeps the tin.</p><p id="b">Rosa brings the soup.</p>' +
+          '<lf-group id="ask"><h2>Which hut?</h2><lf-options id="hut"><lf-option id="low" label="Low">Low</lf-option>' +
+          '<lf-option id="high" label="High">High</lf-option></lf-options></lf-group>',
+      ),
+      {
+        events: [
+          commentOn("a"),
+          { ...commentOn("a"), anchor: { element: "a", quote: "45 pounds" } },
+          { ...commentOn("a"), anchor: { element: "a", quote: "Tom keeps the tin" } },
+          commentOn("b"),
+        ],
+      },
+    );
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    const top = async (id: string) => (await rowFor(page, id).last().boundingBox())!.y;
+    expect(await top("a")).toBeLessThan(await top("b"));
+    expect(await top("b")).toBeLessThan(await top("ask"));
+  });
+
   test("a pin keeps clear of a control's focus box face", async ({ page, serve }) => {
     const source = leafPage(
       "Workspace choice pin",

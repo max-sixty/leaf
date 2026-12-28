@@ -112,6 +112,7 @@ import {
 } from "../../readings/reading-regions.js";
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
+import { pagePresented } from "../../base/page-paint.js";
 import { marginLaidOut } from "../page-geometry.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
@@ -1655,6 +1656,8 @@ function standLayout(
     watchGeometry(geometry);
     covered = crossed;
     writeLayout(placed, taken, context);
+    // The rows of a page still loading came together, however many passes they took.
+    if (!pagePresented()) came.clear();
     publishHomes(homes);
   }
 

@@ -152,7 +152,7 @@ const StageMount = makeInboxStageMount              (() => InboxMessage.FrameRet
 const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   name: "inbox-filter",
   label: "Filter decisions",
-  placeholder: "Filter decisions…",
+  placeholder: "Find…",
 });
 
 /** The listed decisions, in the open and snoozed lists the filter leaves, and `walk`, the

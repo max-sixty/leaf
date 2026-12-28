@@ -68,13 +68,13 @@ import {
   readAtom,
 
 } from "../base/state-atom.js";
-import { focusDestination, onCurrentLocation } from "../dom/focus.js";
-import { drawn } from "../dom/focus-targets.js";
-import { onPressAway } from "../dom/press.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { drawn, typesText } from "../dom/focus-targets.js";
+import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
 import { nextRender } from "../lib/frame-pass.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross, nativeLayerHolding } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -175,6 +175,19 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+/** What the user has in hand, which has to stand where it is until they let go:
+ *  `"press"` while they press or hold something in a widget; else the node with focus
+ *  where it is in an open list, menu or dialog, or in a box they are writing in, its
+ *  Send, Save and Discard included; else null. A control that only holds focus, as the
+ *  one a press or a closed list leaves them on, is not in hand, nor is one the pointer
+ *  rests on. */
+export const inHandAtom = Atom.make((get) => {
+  if (pressHeld(get) || dragHeld(get)) return "press";
+  const at = focused(get);
+  const session = sessionAt(at);
+  const writing = session === null ? typesText(at) : get(engagedAtom).has(session);
+  return writing || nativeLayerHolding(at) ? at : null;
+});
 
 
 

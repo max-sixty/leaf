@@ -163,12 +163,6 @@ const openRewrites = Atom.make                                  (new Map()).pipe
 const rewriteOwnerAtom = Atom.family((id        ) =>
   Atom.make((get) => get(openRewrites).get(id) ?? null),
 );
-/** Whether a message of thread `thread` is being rewritten. */
-export const rewritingAtom = Atom.family((thread        ) =>
-  Atom.make((get) =>
-    [...get(openRewrites).values()].some((open) => open.thread === thread),
-  ),
-);
 /** Whether `node` stands in a message being rewritten: in its box, or on its Save or
  *  Discard (editor-sessions.js, `sessionAt`). */
 export const inRewrite = (node             ) => {

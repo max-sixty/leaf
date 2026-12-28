@@ -70,6 +70,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../../dom/focus.js";
+import { afterPress } from "../../dom/press.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { focusInSight, holdUserPlace } from "../../readings/user-place.js";
@@ -114,7 +115,7 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
+import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { changeResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -135,6 +136,7 @@ import {
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
 import { replyContext } from "../drafts.js";
+import { inHandAtom } from "../editor-sessions.js";
 import {
   askedQuestion,
   drawingScopes,
@@ -377,9 +379,10 @@ const boxed = (args                                                             
      that shows the reading also shows what the places decide. It measures once a draw
      stands where it has yet to measure the reading drawn, as after its first draw, and
      again while it holds news as growth of the card comes to move nothing the reader
-     sees, the reading the hold protects ends, or a press puts the user in the card.
-     The user acting in the card or arriving at it shows what the thread holds
-     (`showHeld`), and the card tells the thread's places as it ends (`Left`);
+     sees, the reading the hold protects ends, a press puts the user in the card, or
+     they let go of what they had in hand (`inHandAtom`). The user acting in the card or
+     arriving at it shows what the thread holds (`showHeld`), and the card tells the
+     thread's places as it ends (`Left`);
    - where a box scrolls its transcript (`boxed`), it places arriving replies
      (answers.ts) each time the surface has stood the card at its size: the margin
      as it says (`FloatingThread`, `placement`), where the card also keeps the reader at
@@ -702,11 +705,12 @@ const CardWork = Mount.makeStream(
                   if (placed) settle();
                 }),
               );
-              // What waited for a rewrite in the card's thread shows once it is over.
+              // What waited while the user had something in hand shows once they let
+              // go.
               yield* registered(() =>
-                registry.subscribe(rewritingAtom(key), (open) => {
-                  if (!open) remeasure();
-                }),
+                registry.subscribe(inHandAtom, () =>
+                  afterPress(() => node.isConnected && remeasure()),
+                ),
               );
             }
             // Each reading as it comes, before the draw that shows it, against what the

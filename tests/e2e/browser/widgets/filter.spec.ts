@@ -91,6 +91,7 @@ test("a number typed in Find finds the numbers that start with it", async ({
     ["9:30", ["Choir"]],
     ["09:30", ["Choir"]],
     ["1,200", ["Chess"]],
+    ["６", ["Choir", "Yoga"]],
     ["03-06", ["Yoga"]],
   ] as const) {
     await search.fill(typed);
@@ -646,6 +647,21 @@ class Bars {
     await expect(this.page.locator("#runs").getByRole("status")).toHaveText(rows);
   }
 }
+
+test(
+  "Undo takes back words typed in Search",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(runsPage());
+    await openPage(page, served.url);
+    const search = page.getByRole("searchbox", { name: "Find", exact: true });
+    await search.focus();
+    await page.keyboard.insertText("api");
+    await expect(page.getByRole("status")).toHaveText("6 of 11");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(search).toHaveValue("");
+  },
+);
 
 test("a range of numbers is dragged, moved, pressed, typed, and cleared", async ({
   page,

@@ -1,6 +1,14 @@
-/* Compiled from margin-bars.ts by build/typescript.mjs; edit that file. */ /* Bars in the margin beside a block: where the agent is at work, and what changed since
-   the version the page is compared with; and the comparison's other paint, the outline
-   round the change the user points at and the open change's card.
+/* Compiled from margin-bars.ts by build/typescript.mjs; edit that file. */ /* Bars in the margin beside a block: where a question waits on the user, where the agent
+   is at work, and what changed since the version the page is compared with; and the
+   comparison's other paint, the outline round the change the user points at and the open
+   change's card.
+
+   A widget's question waiting on the user (its entry's `question` item) wears a bar in
+   the user's green, in every layout, while its margin row stands only where the rail has
+   room. The user chose the bar beside the row, and beside the focus ring while they are in
+   the question. It leaves in the task that answers the question. A question whose widget
+   draws its own margin entries, as a suggestion's Accept and Reject, has those instead,
+   and a thread waiting on the user has its marker.
 
    The server says what the agent has in hand: each workflow running on an update the
    user handed over, and each task with a start running on it. The annotation inventory
@@ -18,24 +26,25 @@
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
-   in the change's muted ink beside the words it holds itself. Both kinds of bar stand in
-   one lane, clear of the ring and reference contours Leaf draws round the block and
-   round the boxes about it (`barLane`), so none of the user's marks there touches a bar;
-   where the agent works on a block that has already changed, its bar covers the change's
-   until the work ends, and the Change entry still names the change. The user chose the lane over bars nearer the block, which ran into the user's
-   marks and read as one thick line beside them. A change that only took blocks out has
-   no block to stand beside, and its bar is the same bar at zero blocks' length: a short
-   one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change in a closed `details` puts its bar beside
-   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
-   annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
-   Change entry opens which words went and came. The user chose the bar
-   over a wash of the block's own background, which hid whatever the block shades
-   itself, an option's card and the chosen option's tint among them, and over leaving
-   the Change entry in the right margin as the only mark, which is hard to pick out at a
-   glance. A widget names only which of its parts changed (its registry's `record`); how
-   the change looks is this owner's, as it is for every annotation, so no widget
-   describes its own.
+   in the change's muted ink beside the words it holds itself. Every kind of bar stands
+   in one lane, clear of the ring and reference contours Leaf draws round the block and
+   round the boxes about it (`barLane`), so none of the user's marks there touches a
+   bar; where the agent works on a block that has already changed, its bar covers the
+   change's until the work ends, and the Change entry still names the change. What waits
+   on the user shows over both. The user chose the lane over bars nearer the block,
+   which ran into the user's marks and read as one thick line beside them. A change that
+   only took blocks out has no block to stand beside, and its bar is the same bar at
+   zero blocks' length: a short one in the gap the blocks left, which the user asked for
+   so that nothing breaks where a change's new side reaches zero. A change in a closed
+   `details` puts its bar beside the disclosure's own line until it opens. A change's
+   mark is an annotation, so hiding annotations (`g H`) hides its bar. The bar marks the
+   block, not its words: its change's Change entry opens which words went and came. The
+   user chose the bar over a wash of the block's own background, which hid whatever the
+   block shades itself, an option's card and the chosen option's tint among them, and
+   over leaving the Change entry in the right margin as the only mark, which is hard to
+   pick out at a glance. A widget names only which of its parts changed (its registry's
+   `record`); how the change looks is this owner's, as it is for every annotation, so no
+   widget describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
    (margin-projection.js, `trace`), wears the trace a comment's entry draws
@@ -144,7 +153,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { builtIn } from "../lib/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
-// target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
+// target, in CSS pixels: one lane for every kind, so no ring or bracket touches a bar.
 const BAR = 3;
 const CLEAR = 6;
 // A gap's bar is as tall as the gap it stands in, within these bounds, so it shows
@@ -341,20 +350,35 @@ const atWorkAtom = Atom.make((get)                     => {
   }
   return [...places];
 }).pipe(Atom.withEquality(sameFields));
+// Where a question waits on the user: each target a question's entry stands by.
+const waitingAtom = Atom.make((get)                     => {
+  const { entries, targets } = get(annotationInventory.atom);
+  return entries.flatMap((entry) => {
+    const target = entry.items.some(({ act }) => act.kind === "question")
+      ? targets.get(entry.key)
+      : null;
+    return target?.isConnected ? [target] : [];
+  });
+}).pipe(Atom.withEquality(sameFields));
 // The open card says the change between the revisions the comparison stands on, so it
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
 
+const BAR_CLASS = {
+  change: "lf-change-bar",
+  question: "lf-question-bar",
+  work: "lf-at-work-bar",
+}         ;
 // A bar beside `target`, or beside `words`, the part of it that changed.
 const bar = (
-  kind                   ,
+  kind                                ,
   target         ,
   words               = null,
 )       => ({
   key: `${kind} ${elementKey(target)}`,
   face: {
     key: `${kind} ${elementKey(target)}`,
-    className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
+    className: BAR_CLASS[kind],
     for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
@@ -434,9 +458,9 @@ const round = (key                    , change        )       => ({
 });
 
 // What the view draws over the page, in paint order: the change's bars, the gaps' bars,
-// the work's bars over them in their shared lane, the outline, the ring round the gap
-// `ringed` names (which gives way to its change's card, as the outline does,
-// margin-projection.js), and the card over every bar.
+// the work's bars over them in their shared lane, then the waiting questions' bars, the
+// outline, the ring round the gap `ringed` names (which gives way to its change's card,
+// as the outline does, margin-projection.js), and the card over every bar.
 const paintAtom = Atom.family((ringed               ) =>
   Atom.make((get)        => {
     const changes = get(comparisonChangesAtom);
@@ -454,6 +478,7 @@ const paintAtom = Atom.family((ringed               ) =>
       ...gaps.map(gapBar),
       ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
+      ...get(waitingAtom).map((target) => bar("question", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change
         ? [round("ring", ringedChange)]

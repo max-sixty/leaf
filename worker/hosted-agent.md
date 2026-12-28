@@ -55,8 +55,8 @@ all of this.
 
 What Leaf sends once they install it, likewise with nothing added: the pages and comments
 stay on their machine, with no account and no telemetry. Their own agent reads both, so
-what they write goes to that agent's model provider, as a chat message does. The first
-session downloads packages, and a page runs whatever scripts the agent wrote or loaded.
+what they write goes to that agent's model provider, as a chat message does. A page runs
+whatever scripts the agent wrote or loaded.
 [What leaves the machine](/how-it-works/#machine-network) says the rest.
 
 For any other comment, a question too, do the three steps below in order. With your first

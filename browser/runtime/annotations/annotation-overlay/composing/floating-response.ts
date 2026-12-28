@@ -20,6 +20,7 @@ import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
+import { sameFields } from "../../../base/snapshot.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
 import { shownBox } from "../../../dom/geometry.js";
 import {
@@ -75,10 +76,12 @@ import {
   boxField as inputField,
   boxSubject,
   commentSeatAtom,
+  type Placed,
   placedBy,
   pointIn,
   resolveSubject,
   resting,
+  standsBy,
   targetAt,
 } from "../../composing/box.js";
 import type { SendFrame } from "../../../records/thread/destination.js";
@@ -147,13 +150,16 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       place();
     },
   });
-  const placed = stateOf(Atom.make<string | null>(null), { registry });
+  const placed = stateOf(Atom.make<Placed | null>(null), {
+    registry,
+    equals: sameFields,
+  });
   yield* Atom.mount(placed.atom);
   // The box shows before anything hears that it stands, since a field still hidden takes
   // no user (box.js, `boxStands`).
   const standAt = (placement: string | null) => {
     keeps(boxElement, "data-lf-placement", placement);
-    placed.set(placement);
+    placed.set(placement === null ? null : { by: standsBy(get), at: placement });
   };
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
@@ -588,23 +594,14 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       carry.stop();
     }),
   );
-  // What the box as drawn stands by. A box moved to another subject stands there once it
-  // is drawn for it.
-  let drawnFor: string | null = null;
   // The gesture that opened the box again can point at another row of its target.
-  yield* registered(() =>
-    registry.subscribe(pointed, () => {
-      if (get(commentBox.atom).on?.draft === drawnFor) place();
-    }),
-  );
+  yield* registered(() => registry.subscribe(pointed, place));
   // A changed room places the box at once, so it never overhangs the shell; a scroll, a
   // layout or a move a widget declares inside its own box, in the next frame's pass.
   yield* registered(() => registry.subscribe(roomChanged, place));
   yield* registered(() => registry.subscribe(pageMoved, scheduleBoxPosition));
-  return (standsBy: string | null) => {
-    if (standsBy === drawnFor) return;
-    drawnFor = standsBy;
-    if (standsBy === null) return clear();
+  return (subject: string | null) => {
+    if (subject === null) return clear();
     restart();
     place();
   };

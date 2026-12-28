@@ -282,31 +282,6 @@ def build_board(run: Run, page: Path) -> None:
     admit(run, page, {"kind": "undo", "undoes": read_events(page)[-1]["id"]})
 
 
-def build_package(run: Run, page: Path) -> None:
-    """A stamped page that selects the `slo` package, installed in the run's own
-    state home as a team's package would be on its machine."""
-    run.leaf("package", "install", str(FIXTURES / "slo"), check=True)
-    run.leaf(
-        "page",
-        "init",
-        "--package",
-        "reading",
-        "--package",
-        "slo",
-        str(page),
-        check=True,
-    )
-    (page / "index.html").write_text((FIXTURES / "slo.html").read_text())
-    run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["package"]["stamp"],
-        check=True,
-    )
-
-
 def build_shared_source(run: Run, page: Path) -> None:
     """Two worktree widgets on one source, whose snapshot lists an unrelated record
     first."""
@@ -490,7 +465,6 @@ BUILDERS = {
     "board": build_board,
     "constructs": build_constructs,
     "resume": build_resume,
-    "package": build_package,
     "shared-source": build_shared_source,
     "handoff": build_handoff,
     "cutover": build_cutover,

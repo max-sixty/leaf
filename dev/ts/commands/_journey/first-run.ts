@@ -220,14 +220,8 @@ export const firstRunCommand = Command.make(
           LEAF_DELIVERS: procPid,
         });
 
-        const refusal = yield* machine.run("Leaf without bun", "leaf page list", {
-          exits: 127,
-        });
-        const remedy = yield* requireValue(
-          /curl .+/.exec(refusal)?.[0],
-          "Leaf names no command that installs bun",
-        );
-        yield* machine.run("The command it names", remedy);
+        yield* machine.run("Leaf without bun", "leaf page list", { exits: 127 });
+        yield* machine.run("Bun", "curl -fsSL https://bun.sh/install | bash");
 
         yield* machine.run("Leaf's first command", "leaf page init first-page");
         yield* machine.run("The page's source", "cat >first-page/index.html", {

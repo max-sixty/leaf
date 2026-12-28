@@ -2637,12 +2637,13 @@ const Fleet = Html.component({
             ? box
             : box.onMount(
                 GlideRows({
-                  order: sections
-                    .flatMap(({ id, requests: asked, drawn }) => [
+                  order: [
+                    ...rows.filter((key) => key === SUMMARY),
+                    ...sections.flatMap(({ id, requests: asked, drawn }) => [
                       ...asked.map((request) => `${id}/${request.id}`),
                       ...drawn.flatMap(entryRows),
-                    ])
-                    .join(" "),
+                    ]),
+                  ].join(" "),
                   glide: model.glide,
                 }),
               ),

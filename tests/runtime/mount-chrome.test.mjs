@@ -44,7 +44,6 @@ import {
   coreServicesLayer,
   mountDocument,
 } from "/runtime/document-root.js";
-import { AnchorTravel } from "/runtime/features/anchor-travel.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // The floating panel these roots draw in its slot: none, as a story stands in for a
@@ -83,6 +82,7 @@ import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountRoot, withDevToolsFrame } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
+import { AnchorTravel } from "/runtime/records/app-services.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });

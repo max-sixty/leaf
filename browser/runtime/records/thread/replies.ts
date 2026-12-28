@@ -48,21 +48,7 @@ import { threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
 
 import type { InputField } from "../editor-sessions.js";
-import type { createThreadActions } from "./actions.js";
 import type { ThreadRecord } from "./thread-card.js";
-import type { landInThread, landSent } from "./landing.js";
-
-export type ReplyCommands = {
-  actions: {
-    reply: (
-      key: string,
-      text: string,
-      options: { attempt: string },
-    ) => ReturnType<ReturnType<typeof createThreadActions>["reply"]>;
-  };
-  landSent: typeof landSent;
-  landInThread: typeof landInThread;
-};
 
 const sessions = () => getService(EditorSessions);
 // The reply draft the box or Send `node` stands in names (editor-sessions.js,

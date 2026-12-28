@@ -52,7 +52,7 @@ type Kind = ContributionKind;
 type State = ContributionState;
 type UserAttention = { word: Words; reason: string };
 /** What a press on an item does, which the item carries as data
- *  (features/annotation-inventory.js, `createItemActs`): open its thread, resume its
+ *  (features/annotation-inventory.js, `makeItemActs`): open its thread, resume its
  *  draft, or run its package's reading, each named by the item itself; walk to a
  *  question; or bring the entry's target into view with what to say there, a
  *  change's toggling its card first. A change is named by its place among the

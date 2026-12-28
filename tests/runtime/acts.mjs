@@ -1,0 +1,32 @@
+/* An owner of the user's acts made alone, over a stand-in for every owner it may ask. */
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  AnchorTravel,
+  PageNavigation,
+  Sending,
+  ThreadDestinations,
+  Undo,
+  WritingResume,
+} from "/runtime/records/app-services.js";
+import { PageModes } from "/runtime/dom/page-modes.js";
+import { CommentBox } from "/runtime/annotations/composing/box.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
+
+/** Every such service, answering with `answers`. */
+export const acts = (/** @type {any} */ answers) =>
+  Layer.mergeAll(
+    .../** @type {any} */ ([
+      AnchorTravel,
+      CommentBox,
+      PageModes,
+      PageNavigation,
+      Sending,
+      ThreadActions,
+      ThreadDestinations,
+      Undo,
+      WritingResume,
+    ]).map((service) => Layer.succeed(service, answers)),
+  );
+/** What `make` makes over `acts`. */
+export const answering = (/** @type {any} */ make, /** @type {any} */ answers = {}) =>
+  Effect.runSync(make.pipe(Effect.provide(acts(answers))));

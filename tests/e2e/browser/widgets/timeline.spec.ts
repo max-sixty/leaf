@@ -38,6 +38,8 @@ const RACE = `<h1>Race</h1>
   </lf-lane>
 </lf-timeline>`;
 
+const RACE_RTL = leafPage("Race", `<div dir="rtl">${RACE}</div>`);
+
 const HANDOVER = `<h1>Handover</h1>
 <lf-timeline id="handover" label="A handover">
   <lf-lane label="Leaf">
@@ -747,3 +749,24 @@ test("a timeline reads on a phone whatever its names, runs, and dates", async ({
   await expect(night.locator(".lf-timeline-position")).toContainText("2026-11-25");
   expect(await boxOf(chart)).toEqual(before);
 });
+
+test(
+  "a step's time reads number first on a right-to-left page",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(RACE_RTL, { packages: ["timeline"] });
+    await openPage(page, served.url);
+    const time = page.locator(".lf-timeline-step-time").nth(1);
+    await expect(time).toHaveText("0.2 s");
+    const [number, unit] = await time.evaluate((node) => {
+      const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!;
+      return [0, words.textContent!.length - 1].map((at) => {
+        const range = document.createRange();
+        range.setStart(words, at);
+        range.setEnd(words, at + 1);
+        return range.getBoundingClientRect().left;
+      });
+    });
+    expect(number).toBeLessThan(unit!);
+  },
+);

@@ -766,7 +766,7 @@ export const Timeline = Html.component({
                       .children(
                         h.span
                           .class("lf-timeline-step-time", "lf-row-lead")
-                          .children(elapsed(step.time, reading.start)),
+                          .children(h.bdi.children(elapsed(step.time, reading.start))),
                         columns.map((run, column) => {
                           const events = step.events
                             .map((at) => reading.events[at] )

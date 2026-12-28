@@ -1,6 +1,5 @@
-/** Traffic round-trip, layout and panel/UI interaction waits ported from
- *  `render_harness.py` and `dev/leaf_dev/browser.py`, beside the readiness driver's own
- *  (`server/render/readiness.ts`) as these specs call them. */
+/** Traffic round-trip, layout and panel/UI interaction waits, beside the readiness
+ *  driver's own (`server/render/readiness.ts`) as these specs call them. */
 import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
@@ -88,7 +87,7 @@ export const waitUntilReady = (
     through: held && "state",
   });
 
-/** Wait until `page` has taken in everything the server now holds (`render_harness.py:told`).
+/** Wait until `page` has taken in everything the server now holds.
  *  Reads `/api/state` through `page.request` so page routes and the traffic watcher do
  *  not see the probe. */
 export async function told(page: Page): Promise<void> {

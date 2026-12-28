@@ -242,7 +242,7 @@ interface LeafEvent {
 
 type PageLayout = "column" | "workspace" | null;
 
-/** Build a complete authored HTML document matching `tests/model_folds.py:leaf_page`. */
+/** Build a complete authored HTML document around `body`. */
 export function leafPage(
   title: string,
   body: string,

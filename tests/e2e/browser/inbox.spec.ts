@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { openPage, refuse, sending } from "../harness/waits.ts";
+import { openPage, refuse, sending, tabOnto } from "../harness/waits.ts";
 import { appendComment } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
@@ -261,6 +261,36 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
     "Indexer Benchmark",
   );
   await expect(provenance).toContainText("Left queue");
+});
+
+test("the queue is one Tab stop, on the row the user is at", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, {
+      packages: ["ui", ...extra],
+      reading: false,
+      lifetime: "persistent",
+    });
+  await open(MULTI_PAGE_HTML);
+  await open(SECTION_PAGE_HTML);
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await openPage(page, queue.baseUrl);
+  const rows = page.locator("lf-inbox .lf-inbox-row");
+  await expect(rows).toHaveCount(3);
+
+  const search = page.locator("lf-inbox .lf-inbox-search");
+  await tabOnto(search);
+  await page.keyboard.press("Tab");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(rows.nth(1)).toBeFocused();
 });
 
 test("an inbox with nothing to show says so once", async ({ browser, serve }) => {

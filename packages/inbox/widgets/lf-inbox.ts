@@ -87,6 +87,7 @@ const InboxMessage = UiSchema.TaggedEnum({
   SyncOpen: {},
   SetLayout: { layout: LayoutSchema },
   OpenDecision: { decision: InboxDecision },
+  Reached: { decision: InboxDecision },
   Step: { delta: Schema.Number },
   OpenSelected: {},
   OpenNext: {},
@@ -251,6 +252,8 @@ const Inbox = Html.component({
     OpenDecision: ($, { decision }) =>
       $.evolve(opening($.model, partitionOf($).open, decision)),
 
+    Reached: ($, { decision }) => $.evolve({ selectedKey: decision.key }),
+
     Step: ($, { delta }) => {
       const { open, walk } = partitionOf($);
       const at = walk.findIndex((d) => d.key === $.model.selectedKey);
@@ -361,6 +364,7 @@ const Inbox = Html.component({
     const highlighted =
       listed.find((d) => d.key === model.selectedKey) ??
       (activeOffQueue ? undefined : listed[0]);
+    const stop = walk.find((d) => d.key === highlighted?.key) ?? walk[0];
 
     const iconNodes = (props.children ?? []).filter(
       (node) => typeof node !== "string" && node.tag === "lf-icon",
@@ -416,7 +420,9 @@ const Inbox = Html.component({
         .attrs(pressAttributes("row", "lf-inbox-row"))
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
+        .attr("tabindex", decision === stop ? "0" : "-1")
         .attr("data-lf-muted", muted ? "1" : undefined)
+        .on("focus", InboxMessage.Reached({ decision }))
         .on("click", InboxMessage.OpenDecision({ decision }))
         .children(
           h.div.class("lf-inbox-row-top").children(

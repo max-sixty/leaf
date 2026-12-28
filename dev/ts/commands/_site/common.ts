@@ -10,7 +10,8 @@ import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
-import { asUserError, userError } from "../../lib/cli.ts";
+import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
+import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import type { LeafRunner } from "../../lib/page-fixtures.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -37,6 +38,17 @@ export const installTree = (out: string): string =>
 /** The lock a build of `out` holds while it writes, and a reader of it takes. */
 export const siteLock = (out: string): string =>
   path.join(path.dirname(out), `${path.basename(out)}.lock`);
+
+/** The release `leaf-dev site build` last built. */
+export const builtRelease = (
+  siteDir: string = SITE,
+): Effect.Effect<string, CliError.UserError> =>
+  tryUser(() => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(siteDir, SITE_MANIFEST), "utf8"),
+    ) as { readonly release: string };
+    return manifest.release;
+  });
 
 /** The website's Bun server as its container runs it. */
 export const serveSite = (install: string = REPO_ROOT): Array<string> => [

@@ -37,8 +37,9 @@ import {
   rendered,
   told,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { appendComment } from "../threads/support.ts";
-import { HOLD_MOTION, widgetFixture } from "../widgets/helpers.ts";
+import { HOLD_MOTION } from "../widgets/helpers.ts";
 
 const PANEL_SEL = ".lf-floating-panel";
 
@@ -106,7 +107,7 @@ export const LOCAL_WIDGET_FILES: Readonly<Record<string, string>> = {
       example: '<lf-local id="local-example" choice="idle"></lf-local>',
     },
   }),
-  "page/widgets/lf-local.js": widgetFixture("local-widget.js"),
+  "page/widgets/lf-local.js": widgetFixture("local-widget"),
 };
 
 export interface EditorRootsWindow extends Window {

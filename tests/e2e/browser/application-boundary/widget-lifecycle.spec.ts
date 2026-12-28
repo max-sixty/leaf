@@ -11,11 +11,8 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import {
-  expectQuestionsAnswered,
-  LIVE_V1,
-  widgetFixture,
-} from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { expectQuestionsAnswered, LIVE_V1 } from "../projection/helpers.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,

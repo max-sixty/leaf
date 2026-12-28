@@ -38,6 +38,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, saveSource } from "../projection/helpers.ts";
 import {
@@ -47,7 +48,6 @@ import {
   nextControl,
   pageWidgets,
   rep,
-  widgetFixture,
 } from "./helpers.ts";
 
 // Disable trace DOM snapshots so Playwright's own snapshot walk does not read
@@ -1743,7 +1743,7 @@ test("a log a widget bounds under a slow provider opens at its end", async ({
     {
       files: pageWidgets(
         { "lf-slow-log": entry },
-        { "lf-slow-log.js": widgetFixture("slow-provider-log.js") },
+        { "lf-slow-log.js": widgetFixture("slow-provider-log") },
       ),
     },
   );

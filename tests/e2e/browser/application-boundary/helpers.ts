@@ -8,7 +8,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { holdMatching, roundTrip } from "../../harness/waits.ts";
-import { widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 
 export const boundary = inPage<typeof Boundary>(

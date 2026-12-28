@@ -401,7 +401,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(staleReplace.exitCode, 1);
         assert.include(
           JSON.parse(staleReplace.stdout).error,
-          "authored inputs changed",
+          "isn't the one DIGEST names",
         );
 
         // Broken candidate rolls back completely (leaving extra.js removed and original index.html intact).
@@ -587,14 +587,14 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           ANTIGRAVITY_CONVERSATION_ID: undefined,
         };
 
-        // Page with no index.html -> refuses with no active revision.
+        // Page with no index.html -> refuses with no live revision.
         const emptyPage = yield* makePage(dir, "empty");
         const noRev = yield* runMainCli(
           ["page", "report", emptyPage, "t-parser", "status", "value=review"],
           { env },
         );
         assert.strictEqual(noRev.exitCode, 1);
-        assert.include(JSON.parse(noRev.stdout).error, "no active revision");
+        assert.include(JSON.parse(noRev.stdout).error, "no live revision yet");
 
         const pageDir = yield* makePage(dir, "page", {
           html: workerHtml("active"),

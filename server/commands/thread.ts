@@ -523,15 +523,12 @@ const threadSummarizeCommand = resultCommand(
       const pageDir = yield* writablePageDir(page);
       const body = yield* readBodyInput(text, file);
       const thread = yield* Thread;
-      const record = yield* mapThreadErrors(
+      // Only a caller's fence leaves a summary unwritten.
+      return (yield* mapThreadErrors(
         thread.cmdSummarize(pageDir, fromMessage, throughMessage, body, {
           label: Option.getOrUndefined(label),
         }),
-      );
-      if (record === null) {
-        return yield* new RefusedError({ reason: "summary was not appended" });
-      }
-      return record;
+      ))!;
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

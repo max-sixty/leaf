@@ -309,7 +309,7 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
     const candidate = yield* readPageCandidate(pageDir);
     if (candidate === null) {
       return yield* new RefusedError({
-        reason: "page has no layer; run `leaf page init` first",
+        reason: `${pageDir} has no layer.json; run \`leaf page init ${pageDir}\` first`,
       });
     }
     const document = parseSourceDocument(decodedHtml.success);

@@ -9,6 +9,7 @@ import { makeServingTestLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { appendRawRecord } from "../records/test-helpers";
 import { startPageServer } from "../serving/page-server";
+import { SERVICE } from "../serving/service-record";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { FILE_BINDINGS_RECORD } from "../source/file-bindings";
 import { apiReq } from "../source/journey-test-helpers";
@@ -67,6 +68,30 @@ describe("commands/page-export (page init, media and export)", () => {
             " put what it leads to in its place, or remove it",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("changing packages before index.html is written leaves nothing to mend", () =>
+    Effect.gen(function* () {
+      const { at, leaf } = yield* workspace;
+      yield* leaf("page", "init", at("p"));
+      const { answer, exitCode } = yield* leaf(
+        ...["page", "init", at("p"), "--package", "diagram"],
+      );
+      assert.strictEqual(exitCode, 0);
+      assert.deepStrictEqual(answer, { page: at("p"), packages: ["diagram"] });
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a record that isn't JSON is refused by its path", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* leaf("page", "init", at("p"));
+      const record = SERVICE.file(at("p/service.json"), yield* Path.Path);
+      yield* fs.writeFileString(record, "{");
+      const { answer, exitCode } = yield* leaf("server", "stop", at("p"));
+      assert.strictEqual(exitCode, 1);
+      assert.include(answer.error, `${record} is not a JSON record`);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("`page init PAGE/index.html` makes and keeps PAGE", () =>

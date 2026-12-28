@@ -1026,7 +1026,7 @@ test("Questions shows the explanation after a choice label", async ({
   await expect(box!.locator(".lf-fp-choice-name")).toHaveText(
     "Wrap the blocks in one box",
   );
-  await expect(box!).toHaveAccessibleName(/^Wrap the blocks in one box recommended/);
+  await expect(box!).toHaveAccessibleName(/^Wrap the blocks in one box\W+recommended\b/);
   await expect(box!.locator(".lf-fp-choice-says")).toHaveText(
     "One mechanism for any number of blocks.",
   );

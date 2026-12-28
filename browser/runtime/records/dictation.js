@@ -101,7 +101,7 @@ export function createDictation({
       active?.cancel();
       active = controller;
       failure = null;
-      const base = read().trim();
+      const base = read();
       phase = "starting";
       changed();
       try {
@@ -123,7 +123,7 @@ export function createDictation({
           const heard = labelWords(
             Array.from(event.results, (result) => result[0].transcript).join(" "),
           );
-          const words = [base, heard].filter(Boolean).join(" ");
+          const words = base + (heard && /\S$/.test(base) ? " " : "") + heard;
           if (read() !== words) {
             writing = true;
             try {

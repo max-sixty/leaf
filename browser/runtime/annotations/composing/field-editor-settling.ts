@@ -1,21 +1,16 @@
-/* Input settling for typed, pasted and composed text in a field's editor: keeping pasted
- * lines in their containers, and keeping fence marks as marks (`fenceBreak`). Words an
- * input method composes settle once it ends (`composed`).
+/* The line breaks and markers a field's editor adds to text put in it: pasted lines stay
+ * in their containers, and a fence's marks stay marks (`fenceBreak`). A fence's closing
+ * marks are the only place a typed character writes more than itself (text-field.js).
+ * Words an input method composes go in as composed.
  *
  * Rejected for fence closing: a closing fence the message's reading finds at a line's
  * end, which leaves the next words in the code and misreads an agent's code whose line
  * ends in marks; and closing only as the caret leaves the line, which shows nothing at
  * the closing backtick.
  */
-import {
-  ChangeSet,
-  EditorState,
-  EditorView,
-  isolateHistory,
-  Transaction,
-} from "/vendor/codemirror.esm.js";
+import { ChangeSet, EditorState, isolateHistory } from "/vendor/codemirror.esm.js";
 import { carriedLine, codeAt, item, lineParts } from "./field-editor-reading.js";
-import type { ChangeSpec, Text } from "@codemirror/state";
+import type { ChangeSpec } from "@codemirror/state";
 
 // Where a line break goes so that text put at the caret leaves a fence's marks as
 // marks, or null where it needs none. Words after closing marks start the line below,
@@ -43,42 +38,10 @@ function fenceBreak(state: EditorState, put: string, pasted: boolean) {
   return open && !pasted && closes && words(line, run) ? run : null;
 }
 
-// What text `put` in place of the selection, at `at` in `doc`, the draft with it put,
-// takes around it. Pasted lines stay in the quotes and list items the caret stands in,
-// as a line begun with Return does. In a list item a pasted line of prose that opens an
-// item opens the next of its list, so a pasted item stays the item it was. Marks put at
-// a fence's line stay marks (`fenceBreak`).
-function settled(
-  state: EditorState,
-  put: string,
-  pasted: boolean,
-  at: number,
-  doc: Text,
-) {
-  const { from: start } = state.selection.main;
-  const { block, containers, markers } = lineParts(state, state.doc.lineAt(start));
-  const begin = start < markers ? null : carriedLine(containers);
-  const prefixes: ChangeSpec[] = [];
-  if (pasted && begin && put.includes("\n")) {
-    const code = block?.token.type === "fence" || /^ {0,3}(`{3,}|~{3,})/m.test(put);
-    const sibling =
-      !code && item(containers.at(-1)) ? carriedLine(containers.slice(0, -1)) : null;
-    for (const { index } of put.matchAll(/\n/g)) {
-      const insert =
-        sibling && /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(put.slice(index + 1))
-          ? sibling
-          : begin;
-      if (insert !== "\n")
-        prefixes.push({ from: at + index, to: at + index + 1, insert });
-    }
-  }
-  const lines = ChangeSet.of(prefixes, doc.length);
-  const from = fenceBreak(state, put, pasted);
-  return from === null
-    ? lines
-    : lines.compose(ChangeSet.of({ from, insert: begin ?? "\n" }, lines.newLength));
-}
-
+// What text put in place of the selection takes around it. Pasted lines stay in the
+// quotes and list items the caret stands in, as a line begun with Return does. In a list
+// item a pasted line of prose that opens an item opens the next of its list, so a pasted
+// item stays the item it was. Marks put at a fence's line stay marks (`fenceBreak`).
 export const filter = EditorState.transactionFilter.of((tr) => {
   const pasted = tr.isUserEvent("input.paste");
   if (!(pasted || tr.isUserEvent("input.type")) || tr.isUserEvent("input.type.compose"))
@@ -95,93 +58,29 @@ export const filter = EditorState.transactionFilter.of((tr) => {
     }
   });
   if (!put) return tr;
-  const settle = (changes: ChangeSet) =>
-    !changes.empty
-      ? [
-          {
-            changes,
-            sequential: true,
-            annotations: isolateHistory.of("full"),
-          },
-        ]
-      : [];
-  const changes = settle(settled(state, put, pasted, at, tr.newDoc));
-  return changes.length ? [tr, ...changes] : tr;
+  const { block, containers, markers } = lineParts(state, state.doc.lineAt(start));
+  const begin = start < markers ? null : carriedLine(containers);
+  const prefixes: ChangeSpec[] = [];
+  if (pasted && begin && put.includes("\n")) {
+    const code = block?.token.type === "fence" || /^ {0,3}(`{3,}|~{3,})/m.test(put);
+    const sibling =
+      !code && item(containers.at(-1)) ? carriedLine(containers.slice(0, -1)) : null;
+    for (const { index } of put.matchAll(/\n/g)) {
+      const insert =
+        sibling && /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(put.slice(index + 1))
+          ? sibling
+          : begin;
+      if (insert !== "\n")
+        prefixes.push({ from: at + index, to: at + index + 1, insert });
+    }
+  }
+  let changes = ChangeSet.of(prefixes, tr.newDoc.length);
+  const from = fenceBreak(state, put, pasted);
+  if (from !== null)
+    changes = changes.compose(
+      ChangeSet.of({ from, insert: begin ?? "\n" }, changes.newLength),
+    );
+  return changes.empty
+    ? tr
+    : [tr, { changes, sequential: true, annotations: isolateHistory.of("full") }];
 });
-
-// Words an input method composes go in untouched while it composes, since a line put
-// beside them would land on the line it is editing, and settle as typed words do once
-// it ends, as their own undo step. The end is the content element's `compositionend`.
-// Where CodeMirror takes the last composed words in after it, as in Firefox, the
-// settling joins that transaction, so the field never reports the unsettled words;
-// where it took them in before, as in Chromium, the settling is dispatched once the
-// event's handling is done. Under EditContext the end fires on the EditContext
-// instead, and the words stay as composed.
-export const composed = () => {
-  let start: { state: EditorState; changes: ChangeSet } | null = null;
-  let ended = false;
-  const isComposed = (tr: Transaction) =>
-    tr.docChanged && tr.isUserEvent("input.type.compose");
-  // The settling of the composition begun at `begun`, in `doc`, the draft it left.
-  const settling = ({ state, changes }: NonNullable<typeof start>, doc: Text) => {
-    const { from, empty } = state.selection.main;
-    let put = "";
-    let only = true;
-    changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-      only &&= put === "" && fromA === from && toA === from;
-      put = inserted.toString();
-    });
-    return empty && only && put ? settled(state, put, false, from, doc) : null;
-  };
-  const settle = (changes: ChangeSet | null) =>
-    changes && !changes.empty
-      ? [{ changes, sequential: true, annotations: isolateHistory.of("full") }]
-      : [];
-  return [
-    EditorState.transactionFilter.of((tr) => {
-      if (!ended || !isComposed(tr) || tr.startState.readOnly) return tr;
-      const begun = start
-        ? { ...start, changes: start.changes.compose(tr.changes) }
-        : { state: tr.startState, changes: tr.changes };
-      start = null;
-      const changes = settle(settling(begun, tr.newDoc));
-      return changes.length ? [tr, ...changes] : tr;
-    }),
-    EditorView.updateListener.of(({ view, transactions, changes }) => {
-      if (start && !view.composing && !transactions.some(isComposed)) start = null;
-      if (start) {
-        start.changes = start.changes.compose(changes);
-        return;
-      }
-      if (ended) return;
-      const first = transactions.findIndex(
-        (tr) => isComposed(tr) && tr.startState.selection.main.empty,
-      );
-      if (first < 0) return;
-      const { startState } = transactions[first]!;
-      start = {
-        state: startState,
-        changes: transactions
-          .slice(first)
-          .reduce(
-            (all, tr) => all.compose(tr.changes),
-            ChangeSet.empty(startState.doc.length),
-          ),
-      };
-    }),
-    EditorView.domEventHandlers({
-      compositionend(_event, view) {
-        ended = true;
-        queueMicrotask(() => {
-          const begun = start;
-          start = null;
-          ended = false;
-          if (!begun || view.state.readOnly || view.composing) return;
-          const [spec] = settle(settling(begun, view.state.doc));
-          if (spec) view.dispatch(spec);
-        });
-        return false;
-      },
-    }),
-  ];
-};

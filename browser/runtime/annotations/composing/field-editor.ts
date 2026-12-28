@@ -18,6 +18,7 @@ import { leafEditorView } from "../editor-view.js";
 import * as codemirror from "/vendor/codemirror.esm.js";
 import {
   Compartment,
+  deleteCharBackwardStrict,
   EditorSelection,
   EditorState,
   EditorView,
@@ -32,13 +33,13 @@ import {
   Transaction,
 } from "/vendor/codemirror.esm.js";
 import { differing } from "../../lib/text-alignment.js";
-import { continueBlocks, nest, newLine } from "./field-editor-blocks.js";
+import { continueBlocks, nest, newLine, plainLine } from "./field-editor-blocks.js";
 import { deleteAtEdge } from "./field-editor-deletion.js";
 import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
 import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
 import { reading } from "./field-editor-reading.js";
-import { composed, filter as settles } from "./field-editor-settling.js";
+import { filter as settles } from "./field-editor-settling.js";
 import type { StateEffectType } from "@codemirror/state";
 
 type OwnerStep = (host: HTMLElement) => void;
@@ -133,7 +134,6 @@ const fieldExtensions = (field: FieldConfiguration) => [
     if (update.focusChanged) field.focused();
   }),
   settles,
-  composed(),
   pastes,
   keymap.of([
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
@@ -156,20 +156,8 @@ const fieldExtensions = (field: FieldConfiguration) => [
       shift: (view) => nest(false)(view) || (field.body() && !view.state.readOnly),
       stopPropagation: true,
     },
-    // Outside a list or quote, a plain new line, which asks to be seen as typing
-    // does, so a field at its height limit scrolls to it.
-    {
-      key: "Shift-Enter",
-      run: (view) => (
-        view.dispatch(
-          view.state.update(view.state.replaceSelection("\n"), {
-            scrollIntoView: true,
-            userEvent: "input",
-          }),
-        ),
-        true
-      ),
-    },
+    // Outside a list or quote, a plain new line.
+    { key: "Shift-Enter", run: (view) => plainLine(view) },
     // Down reaches here only where the caret has no line below (`lineStep`).
     {
       key: "ArrowDown",
@@ -178,6 +166,12 @@ const fieldExtensions = (field: FieldConfiguration) => [
     // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
     // `rowEdge`).
     { key: "Backspace", run: deleteAtEdge(false) },
+    // Elsewhere one press takes one character, a space of a line's indent included.
+    {
+      key: "Backspace",
+      run: deleteCharBackwardStrict,
+      shift: deleteCharBackwardStrict,
+    },
     { key: "Delete", run: deleteAtEdge(true) },
     { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
     { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },

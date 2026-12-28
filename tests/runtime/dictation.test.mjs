@@ -116,6 +116,21 @@ test("dictated interim words are replaced, final words accumulate, and stop keep
   assert.equal(controller.failure, null);
 });
 
+test("dictation keeps the spaces and lines already typed", () => {
+  for (const [typed, expected] of [
+    ["  First.\n\n", "  First.\n\nnext"],
+    ["First. ", "First. next"],
+    ["First.", "First. next"],
+  ]) {
+    const draft = anchoredCommentBox(typed);
+    draft.controller.start();
+    result(draft.sessions[0], [["", false]]);
+    assert.equal(draft.value, typed);
+    result(draft.sessions[0], [["next", true]]);
+    assert.equal(draft.value, expected);
+  }
+});
+
 test("typing takes ownership of the draft and queued native events cannot replace it", () => {
   const draft = anchoredCommentBox();
   draft.controller.start();

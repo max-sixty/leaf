@@ -499,7 +499,7 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
 const unsent = (group        ) => {
   const kept = draft(group, "choose").read();
   return {
-    text: kept?.text.trim() ?? "",
+    text: kept?.text.trim() ? kept.text : "",
     ...(kept?.attempt && { attempt: kept.attempt }),
   };
 };

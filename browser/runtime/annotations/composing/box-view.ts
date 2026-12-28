@@ -491,8 +491,8 @@ const field = (
     },
     onEmit: {
       Edited: ({ value }) => BoxMessage.Edited({ draft: open.draft, value }),
-      RequestedSend: ({ raw, alternate, lands }) =>
-        BoxMessage.Sending({ raw, alternate, lands }),
+      RequestedSend: ({ text, alternate, lands }) =>
+        BoxMessage.Sending({ raw: text, alternate, lands }),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,

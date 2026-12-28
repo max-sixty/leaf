@@ -10,6 +10,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { placedMarkdownTokens, renderMarkdown } from "/runtime/lib/markdown.js";
 import { fieldState } from "/runtime/annotations/composing/field-editor.js";
+import { differing } from "/runtime/lib/text-alignment.js";
 import { EditorView, keymap } from "/vendor/codemirror.esm.js";
 
 import { random } from "./seeded.mjs";
@@ -223,6 +224,7 @@ test("Shift+Enter begins each line in the containers the message reads it in", a
     ["outdenting a nested item", "1. a⏎b⏎⇥c⏎⏎d", "1. a\n2. b\n   1. c\n3. d"],
     ["leaving a list, then its quote", "> - a⏎⏎⏎x", "> - a\n\nx"],
     ["continuing a task", "- [ ] a⏎b", "- [ ] a\n- [ ] b"],
+    ["brackets that are words", "> a⏎[ ]⏎b", "> a\n> [ ]\n> b"],
     ["leaving a task list", "- [ ] a⏎⏎b", "- [ ] a\n\nb"],
   ]) {
     const field = await draftField("");
@@ -637,30 +639,44 @@ test("a line begun in a draft is the line its body shows", async () => {
   }
 });
 
-test("words typed where a line ends in two spaces stay on that line, with the spaces", async () => {
-  for (const [source, expected] of [
-    ["Otley▏  \nLS21", "Otley, Leeds now  \nLS21"],
-    ["Otley  ▏\nLS21", "Otley  , Leeds now\nLS21"],
+// The field draws Markdown and records what was typed, so a message typed in it is the
+// one a plain text box would hold. Return begins a line in a draft, and Shift+Enter in a
+// comment, whose Return sends.
+test("a message is recorded as it was typed", async () => {
+  for (const typed of [
+    "Look in C:\\temp\\\nThen\n\nmatch \\d+ twice, as `a` *b* **c** __d__ ~~e~~ \\*f\\*",
+    "&amp; <b>x</b> <!-- y --> [z](https://a.example) $`x^2`$ https://b.example",
+    "  Two spaces first.  Two between, two last  \n\n\nand a gap  ",
+    "#tag -5 1.5 >3 a|b\n===\n| a | b |\n| - | - |\n| c | d |",
+  ])
+    for (const [body, key] of /** @type {const} */ ([
+      [true, "↵"],
+      [false, "⏎"],
+    ])) {
+      // Return carries a line's leading spaces on, so in a draft they are typed already.
+      if (body && /^ +/m.test(typed)) continue;
+      const field = await draftField("\nBelow", 0, body);
+      assert.equal(field.type(typed.replaceAll("\n", key)), `${typed}\nBelow`);
+    }
+});
+
+test("a key at a line's spaces takes or moves one character", async () => {
+  for (const [source, key, expected] of [
+    ["Alpha▏ bravo", "Enter", "Alpha\n▏ bravo"],
+    ["Alpha\n  ▏", "Enter", "Alpha\n  \n  ▏"],
+    ["Alpha:\n  ▏  go", "Enter", "Alpha:\n  \n  ▏  go"],
+    ["Alpha▏  \nBravo", "Delete", "Alpha▏ \nBravo"],
+    ["Alpha  ▏\nBravo", "Delete", "Alpha  ▏Bravo"],
+    ["Alpha\n  ▏  \nBravo", "Delete", "Alpha\n  ▏ \nBravo"],
+    ["Alpha \n▏", "Backspace", "Alpha ▏"],
+    ["Alpha:\n    ▏go", "Backspace", "Alpha:\n   ▏go"],
   ]) {
     const { text, caret } = marked(source);
     const field = await draftField(text, caret, true);
-    assert.equal(field.type(", Leeds now"), expected);
-  }
-});
-
-test("a backslash a person types stays where they typed it", async () => {
-  for (const [body, key] of /** @type {const} */ ([
-    [true, "↵"],
-    [false, "⏎"],
-  ])) {
-    for (const typed of ["Look in C:\\temp\\\nThen", "Look in C:\\temp\\\n\nThen"]) {
-      const field = await draftField("", 0, body);
-      assert.equal(field.type(typed.replaceAll("\n", key)), typed);
-    }
-    for (const typed of ["C:\\temp\\new.txt", "match \\d+ twice"]) {
-      const field = await draftField("\nBelow", 0, body);
-      assert.equal(field.type(typed), `${typed}\nBelow`);
-    }
+    field.press(key);
+    const { doc, selection } = field.view.state;
+    const { head } = selection.main;
+    assert.equal(`${doc.sliceString(0, head)}▏${doc.sliceString(head)}`, expected);
   }
 });
 
@@ -670,12 +686,9 @@ test("joining two lines keeps the backslash the first ends with", async () => {
     ["In C:\\temp\\▏\nthen", "Delete", "In C:\\temp\\▏then"],
     ["- C:\\temp\\\n  ▏then", "Backspace", "- C:\\temp\\▏then"],
     ["# Title\n\n▏C:\\temp\\\nthen", "Backspace", "# Title\n▏C:\\temp\\\nthen"],
-    // Words that start with a mark, which the backslash alone would escape.
-    ["In C:\\temp\\\n▏(then)", "Backspace", "In C:\\temp\\\\▏(then)"],
-    ["In C:\\temp\\\n▏*then*", "Backspace", "In C:\\temp\\\\▏*then*"],
-    ["In C:\\temp\\▏\n*then*", "Delete", "In C:\\temp\\▏\\*then*"],
-    ["# C:\\temp\\\n▏*then*", "Backspace", "# C:\\temp\\\\▏*then*"],
-    ["# C:\\temp\\▏\n*then*", "Delete", "# C:\\temp\\▏\\*then*"],
+    // Words that start with a mark, which the backslash now escapes, as it does typed there.
+    ["In C:\\temp\\\n▏(then)", "Backspace", "In C:\\temp\\▏(then)"],
+    ["# C:\\temp\\▏\n*then*", "Delete", "# C:\\temp\\▏*then*"],
   ])
     await checkDraftEdit(source, (field) => field.press(key), expected);
 });
@@ -897,7 +910,7 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "| a |\n| - |\n  | 1 |",
       14,
       "⌫",
-      "| a |\n| - |\n| 1 |",
+      "| a |\n| - |\n | 1 |",
     ],
     // A blank line goes whole.
     ["Delete on a gap above a heading", "Para\n\n# Title", 5, "⌦", "Para\n# Title"],
@@ -1163,8 +1176,10 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at a 
 //   HTML/ref-defs, revealed inline marks, line-opening markers, or newlines),
 //   and `"shown"` when editing formatted prose as displayed.
 // - R1 (Undo): every edit that changes text is reversed in one `Mod-z` (doc + selection).
-// - R2 (Source typing): typing preserves unselected source and adds the typed character.
-//   Plain word typing in non-settling source positions edits raw text.
+// - R2 (The record is what was typed): a typed character goes in at the caret as itself
+//   and changes nothing else, apart from the line break that keeps a fence's closing
+//   marks on a line of their own. Any other key does what it does in a plain text box, or
+//   writes and takes nothing but whitespace and Markdown's markers besides.
 // - R3 (Conservation): shown-regime edits preserve non-whitespace characters and inline
 //   formats (structural keys conserve all; word typing adds one char; Backspace/Delete
 //   never leaks markup or drops more than one word char).
@@ -1655,20 +1670,33 @@ function classifyStep(state, key, blocks) {
     selected: !sel.empty,
     preview,
     openEnd,
-    isCodeLine,
     isRuleLine,
     isTableLine,
     isHeadingLine,
     inInlineSpan,
     inLink,
     undrawn,
-    restBlank,
   };
 }
 
 // A list or task marker without words can read differently at the end of a draft,
 // where the editor anticipates the next word (`field-editor-reading.ts`).
 const BARE_ITEM = /(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*(\n|$)/;
+
+/** What a plain text box holding `source`, with `selection` in it, holds after `key`. */
+function inPlainBox(source, { from, to, empty }, key) {
+  const put = (text) => source.slice(0, from) + text + source.slice(to);
+  if (key.startsWith("type:")) return put(key.slice(5));
+  if (key === "Enter" || key === "Shift-Enter") return put("\n");
+  if (key !== "Backspace" && key !== "Delete") return source;
+  if (!empty) return put("");
+  return key === "Backspace"
+    ? source.slice(0, Math.max(0, from - 1)) + source.slice(from)
+    : source.slice(0, from) + source.slice(from + 1);
+}
+
+// Text without what a key may write and take of its own: whitespace and markers.
+const unmarked = (text) => text.replace(/[\s>#+*\d.)[\]xX-]/g, "");
 
 /** Check R1–R6 for a single executed step. */
 function checkStepInvariants({
@@ -1731,22 +1759,24 @@ function checkStepInvariants({
     }
   }
 
-  // Typing can change the meaning of existing source. A second backslash
-  // can complete a link and hide its URL. Even then the source outside the
-  // selection survives in order, including spaces and half-typed marks.
+  // R2: what a plain text box would hold after the key.
   const ch = key.slice(5);
-  const plain = was.slice(0, beforeSel.from) + ch + was.slice(beforeSel.to);
+  const plain = inPlainBox(was, beforeSel, key);
   if (key.startsWith("type:") && now !== plain) {
-    // The field may add line breaks, prefixes or escapes.
-    const kept = was.slice(0, beforeSel.from) + was.slice(beforeSel.to);
-    let matched = 0;
-    for (let i = 0; i < now.length; i++) if (now[i] === kept[matched]) matched++;
-    if (matched !== kept.length || now.split(ch).length <= kept.split(ch).length)
+    const { from, to, insert } = differing(plain, now);
+    const below = plain.slice(from, beforeSel.from + 1);
+    if (from !== to || !/^\n[\s>]*$/.test(insert) || !/^(?:`{3,}|~{3,}|.)$/.test(below))
       recordFailure(
-        "R2 typing lost source",
-        `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
+        "R2 typed character",
+        `${label}: expected ${JSON.stringify(plain)}, got ${JSON.stringify(now)}`,
       );
   }
+  if (keyGroup !== "paste" && !key.startsWith("type:"))
+    if (![plain, was].map(unmarked).includes(unmarked(now)))
+      recordFailure(
+        "R2 more than markers",
+        `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
+      );
 
   // No-op checks on Backspace, Delete, Tab, Shift-Tab.
   if (now === was) {
@@ -1781,18 +1811,7 @@ function checkStepInvariants({
 
   const blocksAfter = renderedBlocks(now);
 
-  // R2: Plain-text semantics in the source regime (excluding settling around
-  // fences; `field-editor-settling.ts`).
-  if (info.regime === "source") {
-    if (keyGroup === "type-word" && !info.selected && !info.restBlank) {
-      if (!info.isCodeLine && now !== plain)
-        recordFailure(
-          "R2 source typing",
-          `${label}: expected ${JSON.stringify(plain)}, got ${JSON.stringify(now)}`,
-        );
-    }
-    return;
-  }
+  if (info.regime === "source") return;
 
   // --- Shown regime (R3, R4, R5) ---
   // Reference definitions are undrawn source whose neighbours can merge or split (`field-editor-preview.ts`).

@@ -196,14 +196,6 @@ const lineGone = (line: Line, change: Edit): Edit[][] => [
   [{ from: line.from, to: line.to }],
 ];
 
-// The words starting at `to` follow those ending at `from`. Where the two would then read
-// as markup, as a closing backslash does before a `(`, a backslash between them keeps
-// both as words.
-const following = (from: number, to: number): Edit[][] => [
-  [{ from, to }],
-  [{ from, to, insert: "\\" }],
-];
-
 // The block ending on the line `prior` holds, joined by the words starting at `words`:
 // they follow its last word. An item or quote line holding none goes whole instead,
 // with the blank lines after it, and the words keep their own block. True where it is
@@ -215,7 +207,7 @@ function joined(
   words: number,
 ): Edit[][] | boolean {
   if (prior.block)
-    return whole(prior.block) || prior.marks || following(prior.end, words);
+    return whole(prior.block) || prior.marks || [[{ from: prior.end, to: words }]];
   if (!prior.bare) return true;
   return lineGone(prior.line, {
     from: prior.line.from,
@@ -257,7 +249,7 @@ function deletionBefore(state: EditorState, at: number): Edit[][] | boolean {
     // A table's and an HTML block's lines show their source at the caret, which keys
     // edit as characters.
     if (whole(block)) return false;
-    return following(line.from - 1, endOfContinuation(parts));
+    return [[{ from: line.from - 1, to: endOfContinuation(parts) }]];
   }
   if (at > words) return false;
   if (own) return unwrap(state, { ...parts, own });
@@ -284,11 +276,11 @@ function deletionAfter(state: EditorState, at: number): Edit[][] | boolean {
   if (parts.bare)
     return below !== null && lineGone(line, { from: line.from, to: below.from });
   const { block, end } = parts;
-  // A blank line goes whole, so the line below keeps its start rather than taking the
-  // blank line's spaces, which can keep a `#` from opening a heading. It goes even
-  // where the blocks beside it then join, and the edit runs from the end of the block
-  // above, so the check sees the blocks it joins.
-  if (!block && below && !line.text.trim()) {
+  // From its end a blank line goes whole, so the line below keeps its start rather than
+  // taking the blank line's spaces, which can keep a `#` from opening a heading. It goes
+  // even where the blocks beside it then join, and the edit runs from the end of the
+  // block above, so the check sees the blocks it joins.
+  if (!block && below && at === line.to && !line.text.trim()) {
     const { held } = nextHolding(state, line, false);
     return [
       [
@@ -312,7 +304,7 @@ function deletionAfter(state: EditorState, at: number): Edit[][] | boolean {
   if (line.number < lastLine(state, block)) {
     const next = lineParts(state, below);
     if (next.marks) return true;
-    return following(line.to, endOfContinuation(next));
+    return [[{ from: line.to, to: endOfContinuation(next) }]];
   }
   if (parts.marks) return true;
   const { held, between } = nextHolding(state, line, true);
@@ -325,7 +317,7 @@ function deletionAfter(state: EditorState, at: number): Edit[][] | boolean {
   if (next.bare) return lineGone(held, { from: held.from - 1, to: held.to });
   if (next.own) return unwrap(state, { ...next, own: next.own });
   if (!next.block || whole(next.block)) return true;
-  return following(at, next.words);
+  return [[{ from: at, to: next.words }]];
 }
 
 // `changes` without the source each edit puts back as it was, so the field rewrites

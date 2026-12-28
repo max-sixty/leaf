@@ -20,16 +20,27 @@
  * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. Nothing is converted: the value is always the source, which is what the
- * agent reads, holding what the user typed and the markers and line breaks their keys
- * write. The constructs come from the renderer that sends the message
+ * character. The constructs come from the renderer that sends the message
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
- * on what is a link, a heading or code, Shift+Enter and pasted code continue the quotes
- * and list items the message will hold, and Tab nests a list item while Shift+Tab takes
- * an item or quote out a level (down to plain text, stopping at a body's margin).
- * A fence is left as a code span is, by typing its marks, wherever the code's last line
- * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
- * draft's last line leaves it too (field-editor-motion.js, `leaveCode`).
+ * on what is a link, a heading or code.
+ *
+ * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
+ * always the source, which is what the log holds. A typed character goes in as itself,
+ * and any other key does what it does in a textarea, except where the field draws the
+ * Markdown at the caret as something else. Then a key writes and takes only whitespace
+ * and markers:
+ * - Return and Shift+Enter continue the quotes and list items the caret stands in.
+ * - Backspace and Delete take a marker whole, as the bullet or indent the field draws.
+ * - Tab nests a list item, and Shift+Tab takes an item or quote out a level (down to
+ *   plain text, stopping at a body's margin).
+ * - Down from a draft's last line leaves the code it ends with, writing the closing marks
+ *   (field-editor-motion.js, `leaveCode`).
+ * - Closing marks typed at the end of a fence's code move to a line of their own, where
+ *   they close it, and a character typed straight after closing marks starts the line
+ *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,
+ *   by typing its marks and going on.
+ * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
+ * containers it lands in.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
  * marked `body`. It draws each heading at its level's size and a table in the table's

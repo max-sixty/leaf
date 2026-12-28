@@ -10,11 +10,7 @@
  * renderer's — read the whole draft again on every key, ended a quote or item at a
  * fence inside it, and took three presses to leave a list.
  */
-import {
-  EditorSelection,
-  insertNewline,
-  isolateHistory,
-} from "/vendor/codemirror.esm.js";
+import { EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
 import { isBlockPlacement } from "../../lib/markdown.js";
 import {
   carried,
@@ -216,10 +212,10 @@ export function continueBlocks(view: StateTarget, next?: boolean) {
   const inner = containers.at(-1);
   if (!inner) return false;
   const code = placed.some((c) => c.token.type === "fence" && holds(c));
-  // A line holding nothing past its markers is bare.
+  // A line holding nothing past its markers, or past a task's box, is bare.
   const bare = (l: Line) => {
     const rest = state.sliceDoc(opened(l, all), l.to).trim();
-    return !rest || `${rest} ` === CHECKBOX;
+    return !rest || (`${rest} ` === CHECKBOX && task(inner));
   };
   if (from < opened(line, containers)) return false;
   const outside = containers.slice(0, -1);
@@ -291,7 +287,9 @@ export function continueBlocks(view: StateTarget, next?: boolean) {
 }
 
 // Return begins a line, in a list the next item. Before a heading's words the line goes
-// above its `#`, so the heading moves down whole, and the caret waits on that line.
+// above its `#`, so the heading moves down whole, and the caret waits on that line. A
+// plain line starts with the spaces that lead the caret's, as far as the caret.
+// CodeMirror's own commands drop the spaces after the caret, or copy them twice.
 export function newLine(view: StateTarget) {
   const { state } = view;
   if (state.readOnly) return false;
@@ -315,7 +313,23 @@ export function newLine(view: StateTarget) {
     );
     return true;
   }
-  return continueBlocks(view, true) || insertNewline(view);
+  if (continueBlocks(view, true)) return true;
+  const { from } = state.selection.main;
+  const before = state.sliceDoc(state.doc.lineAt(from).from, from);
+  return plainLine(view, before.match(/^\s*/)![0]);
+}
+
+/** A line break in place of the selection, with `lead` after it. It asks to be seen as
+ *  typing does, so a field at its height limit scrolls to it. */
+export function plainLine(view: StateTarget, lead = "") {
+  const { state } = view;
+  view.dispatch(
+    state.update(state.replaceSelection(`\n${lead}`), {
+      scrollIntoView: true,
+      userEvent: "input",
+    }),
+  );
+  return true;
 }
 
 export const nest =

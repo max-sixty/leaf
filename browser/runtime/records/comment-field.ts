@@ -374,7 +374,7 @@ const FieldModel = Schema.Struct({
   // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
   sends: Schema.NullOr(
     Schema.Struct({
-      raw: Schema.String,
+      text: Schema.String,
       alternate: Schema.Boolean,
       lands: Schema.Boolean,
     }),
@@ -418,12 +418,11 @@ type Msg = (typeof FieldMessage)["Type"];
 const CommentFieldEvents = UiSchema.TaggedEnum({
   // The draft as it now stands, its words with its pictures' Markdown.
   Edited: { value: Schema.String },
-  // A send of the draft: its words trimmed, the draft whole, whether the second send
-  // asked for it, and whether it takes the user to its thread, as every send does but
-  // one kept for a picture while they went on to something else.
+  // A send of the draft, exactly as it stands: whether the second send asked for it, and
+  // whether it takes the user to its thread, as every send does but one kept for a
+  // picture while they went on to something else.
   RequestedSend: {
     text: Schema.String,
-    raw: Schema.String,
     alternate: Schema.Boolean,
     lands: Schema.Boolean,
   },
@@ -908,7 +907,7 @@ const sending = <M, S, R, L, W>(
       acting("say", props, `Nothing to ${props.sends} — the box is empty`),
     );
   return stopped.emit(
-    CommentFieldEvents.RequestedSend({ text: raw.trim(), raw, alternate, lands: true }),
+    CommentFieldEvents.RequestedSend({ text: raw, alternate, lands: true }),
   );
 };
 
@@ -1232,9 +1231,9 @@ const CommentFieldNoDeps = Html.component({
       const { here, inBox } = $.reads.place;
       const own = !holds ? false : here || inBox ? true : $.model.own;
       const { sends } = $.model;
-      if (sends?.raw === raw)
+      if (sends?.text === raw)
         return $.evolve({ own, sends: null }).emit(
-          CommentFieldEvents.RequestedSend({ ...sends, text: raw.trim() }),
+          CommentFieldEvents.RequestedSend(sends),
         );
       return own === $.model.own ? $ : $.evolve({ own });
     },
@@ -1243,7 +1242,9 @@ const CommentFieldNoDeps = Html.component({
       const { text, paths } = shownDraft($.props, $.reads.draft);
       const raw = writeAttachedMedia(text, changePictures(paths, from, to));
       const held = send === null || $.props.busy || $.reads.error !== null;
-      return edited($, $.props, raw).evolve({ sends: held ? null : { raw, ...send } });
+      return edited($, $.props, raw).evolve({
+        sends: held ? null : { text: raw, ...send },
+      });
     },
     PressedSend: ($, { alternate }) =>
       sending($, $.props, $.reads, alternate, ToWordsEnd.make({})).run(

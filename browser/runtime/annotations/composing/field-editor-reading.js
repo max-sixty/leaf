@@ -408,14 +408,12 @@ export function lineParts(state             , line      ) {
     words = box.to + indentation(state.sliceDoc(box.to, line.to));
   }
   if (code) words = code.words;
-  // A heading's closing marks end the line's words.
+  // A heading's closing marks end the line's words, with the spaces before them. Any
+  // other spaces at a line's end are the user's, which a key takes one at a time.
   let end = line.to;
-  if (!code) {
-    const close = heading?.markers[1];
-    if (close && close[0] < close[1] && close[0] >= words)
-      end = Math.min(end, close[0]);
-    end = Math.max(words, end - trailingIndentation(state.sliceDoc(words, end)));
-  }
+  const close = heading?.markers[1];
+  if (close && close[0] < close[1] && close[0] >= words)
+    end = close[0] - trailingIndentation(state.sliceDoc(words, close[0]));
   return {
     line,
     containers,
@@ -483,6 +481,9 @@ export function nextHolding(state             , line      , forward         ) {
 // - The draft shows no character it didn't.
 // - It shows each character it showed, except those the changes take from the source
 //   and don't put back.
+// - The two rules on characters don't hold where a line joins one that ends in a
+//   backslash, as `(then)` does `C:\temp\`: the backslash escapes the mark after it, as it
+//   would had the user typed the words there.
 // So an edit never turns markup into words, as a heading's `#` joined to the line above
 // shows as `#`, never takes a word, and never changes a block beyond the lines it
 // edits, as words that a paragraph above would take in, or two lists that a line
@@ -571,6 +572,8 @@ export function keeps(state             , changes           ) {
     )
       return false;
   if (was.above.length || was.below.length || was.ends.length) return false;
+  const joins = !put && /^\n\s*$/.test(taken);
+  if (joins && /(?<!\\)(?:\\\\)*\\$/.test(source.slice(0, startB))) return true;
   const before = shownCharacters(state.doc.toString());
   const after = shownCharacters(source);
   // The characters of source text and those it shows, as `©` for `&copy;`.

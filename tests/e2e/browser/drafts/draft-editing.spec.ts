@@ -3160,20 +3160,6 @@ for (const [label, android] of [
   });
 }
 
-test("words composed after a fence go below it", async ({ page, serve }) => {
-  await serveDraft(
-    serve,
-    page,
-    "Composing after code",
-    oneDraft("Composing after code", "source", "Alpha."),
-  );
-  const editor = await openEdit(page, "source");
-  await writeField(editor, "```\ncode\n```");
-  await editor.press("ControlOrMeta+End");
-  await composeIme(page, "x");
-  await expectVal(editor, "```\ncode\n```\nx");
-});
-
 test(
   "words typed where a space or break is hidden stay as typed",
   { tag: ["@firefox", "@webkit"] },

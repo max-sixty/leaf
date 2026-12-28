@@ -6,7 +6,7 @@ import { saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, scrollSettled, sending } from "../../harness/waits.ts";
-import { widgetFixture } from "../startup/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 const REGISTRY = {
   "lf-lessons": {
@@ -47,7 +47,7 @@ const serveLessons = (serve: ServeFixture) =>
     {
       files: {
         "page/registry.json": JSON.stringify(REGISTRY),
-        "page/widgets/lf-lessons.js": widgetFixture("lesson-days.js"),
+        "page/widgets/lf-lessons.js": widgetFixture("lesson-days"),
       },
     },
   );

@@ -27,6 +27,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   expectQuestionsAnswered,
   LIVE_V2,
@@ -34,7 +35,6 @@ import {
   openLatestByKeys,
   openVersionsMenu,
   saveSource,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });

@@ -12,6 +12,7 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  tabOnto,
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
@@ -406,13 +407,16 @@ test("a revision that swaps cards keeps focus on the pip of the card it was on",
   const served = await serve(deckOf("store", "beta", "notes"));
   await openPage(page, served.baseUrl);
   await openCard(page, "store-ask");
-  await page.locator("lf-deck .lf-deck-pip").nth(1).focus();
+  await tabOnto(page.locator("lf-deck .lf-deck-pip").first());
+  await page.keyboard.press("ArrowRight");
+  await openCard(page, "beta-ask");
+  await expect(page.locator(":focus")).toHaveAttribute("aria-label", /Decide beta/);
 
   await served.publish(2, deckOf("store", "notes", "beta"), "swap two cards");
   await waitForRevision(page, 2);
   await expect(page.locator(":focus")).toHaveAttribute("aria-label", /Decide beta/);
-  await page.keyboard.press("Enter");
-  await openCard(page, "beta-ask");
+  await page.keyboard.press("ArrowLeft");
+  await openCard(page, "notes-ask");
 });
 
 test("an answer from another window shows on the card and leaves it open", async ({
@@ -722,10 +726,16 @@ test("pips jump between cards, count shows position, and completed recap is soli
   await expect(pips.nth(0)).toHaveAttribute("data-lf-state", "waiting");
   expect(Math.round((await boxOf(pips.nth(0))).height)).toBeGreaterThanOrEqual(24);
 
-  // Focus and activate pip 3 by keyboard to jump straight to the third card, then click pip 1.
-  await pips.nth(2).focus();
-  await page.keyboard.press("Enter");
+  // Tab stops on the open card's pip alone, and the deck's arrows take it along.
+  await tabOnto(pips.nth(0));
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
   await openCard(page, "notes-ask");
+  await expect(pips.nth(2)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(summaryBtn).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(pips.nth(2)).toBeFocused();
   await expect(count).toHaveText("3 of 3 · 3 left to answer");
   await expect(pips.nth(2)).toHaveAttribute("aria-current", "step");
 

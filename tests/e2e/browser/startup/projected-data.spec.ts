@@ -46,6 +46,7 @@ import {
   consumeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   collectErrorTexts,
   DATA_PROJECTION_FILES,
@@ -54,7 +55,6 @@ import {
   readFirstNews,
   serveDataProjection,
   setVisibility,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -348,7 +348,7 @@ test("comments, reactions and drafts follow a datum's subject across replacement
           },
         },
       }),
-      "page/widgets/lf-feed.js": widgetFixture("keyed-record-feed.js"),
+      "page/widgets/lf-feed.js": widgetFixture("keyed-record-feed"),
     },
   });
   // The feed keys each row by its id and update, so an update changes a row's key.
@@ -448,7 +448,7 @@ test("a comment on a row stays on it where its widget binds no data, on the page
   const served = await serve(html(rows + shown), {
     files: {
       "page/registry.json": JSON.stringify({ "lf-derived": DERIVED_ENTRY }),
-      "page/widgets/lf-derived.js": widgetFixture("derived-rows.js"),
+      "page/widgets/lf-derived.js": widgetFixture("derived-rows"),
     },
   });
   await openPage(page, served.baseUrl);
@@ -499,8 +499,8 @@ test("derived comments follow keys, held readings survive moves, and failing pai
             example: '<lf-held-probe id="held-probe"></lf-held-probe>',
           },
         }),
-        "page/widgets/lf-derived.js": widgetFixture("derived-rows.js"),
-        "page/widgets/lf-held-probe.js": widgetFixture("held-reading-probe.js"),
+        "page/widgets/lf-derived.js": widgetFixture("derived-rows"),
+        "page/widgets/lf-held-probe.js": widgetFixture("held-reading-probe"),
       },
     },
   );
@@ -963,7 +963,7 @@ test("data consumers fail and recover across contract-only rebindings", async ({
     "Different contracts",
     '<h1 id="title">Feeds</h1><lf-array-feed id="page-feed" source="shared"></lf-array-feed>',
   );
-  const recorder = widgetFixture("delivery-recorder.js");
+  const recorder = widgetFixture("delivery-recorder");
   const served = await serve(authored, {
     files: {
       "page/registry.json": JSON.stringify({
@@ -1178,7 +1178,7 @@ const REVEALING_FILES = {
       example: '<lf-jumper id="example-jump" for="example"></lf-jumper>',
     },
   }),
-  "page/widgets/lf-revealing.js": widgetFixture("revealing-rows.js"),
+  "page/widgets/lf-revealing.js": widgetFixture("revealing-rows"),
 };
 const REVEALING_HTML = leafPage(
   "Revealed rows",
@@ -1217,7 +1217,7 @@ test("projected external link wears the mark its href earns", async ({
   const served = await serve(DATA_PROJECTION_HTML, {
     files: {
       ...DATA_PROJECTION_FILES,
-      "page/widgets/lf-feed.js": widgetFixture("projected-feed-links.js"),
+      "page/widgets/lf-feed.js": widgetFixture("projected-feed-links"),
     },
   });
   await served.setData("deployments", [

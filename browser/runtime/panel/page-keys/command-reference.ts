@@ -543,7 +543,6 @@ const RowRef = Html.ref("CommandReference.row", "button");
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
-  placeholder: "Find…",
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening

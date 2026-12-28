@@ -131,7 +131,7 @@ export async function diffFilter(
 ): Promise<void> {
   const field = page
     .locator("#pr-exact-patch")
-    .getByRole("searchbox", { name: "Filter diff files" });
+    .getByRole("searchbox", { name: "Find a file" });
   await field.scrollIntoViewIfNeeded();
   await page.keyboard.press("Tab");
   await field.fill("no-match");

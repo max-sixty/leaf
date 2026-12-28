@@ -16,6 +16,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
@@ -2006,6 +2007,76 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
       expect(clear, `#${String(target)}'s bar should clear the list marker`).toBe(true);
     }
     expect(placed.beside).toBe(true);
+  });
+
+  await test.step("stands in the pane that scrolls its block, cut at the pane's edge", async () => {
+    const served = await serve(
+      leafPage(
+        "Panes",
+        `<div id="split"><lf-pane id="list" label="Alerts"><div><p>Canary health check</p></div></lf-pane>
+<lf-pane id="detail" label="Alert"><div><section id="alert"><h2>Canary health check</h2>${"<p>One failed probe against the canary pod.</p>".repeat(6)}</section><div style="height: 1600px"></div></div></lf-pane></div>`,
+        { head: regionsSideBySide("split"), layout: "workspace" },
+      ),
+    );
+    await claimPage(served, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    startWork(served, addTask(served, "alert", "Reword it"), "Rewording it");
+    const bar = page.locator(".lf-at-work-bar");
+    await expect(bar).toHaveCount(1);
+    await rendered(page);
+    const placed = await bar.evaluate((el) => {
+      let scroller = document.getElementById("alert")!.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+        scroller = scroller.parentElement!;
+      scroller.scrollTop = 60;
+      return new Promise<Record<string, boolean>>((done) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            // Where the bar takes a press, once it takes any, is where it paints.
+            (el as HTMLElement).style.pointerEvents = "auto";
+            const { left, width, top, bottom } = el.getBoundingClientRect();
+            const edge = scroller.getBoundingClientRect().top;
+            const paints = (y: number) =>
+              document.elementsFromPoint(left + width / 2, y).includes(el);
+            done({
+              beside:
+                left >= document.getElementById("list")!.getBoundingClientRect().right,
+              crosses: top < edge - 4 && bottom > edge + 4,
+              above: paints(edge - 4),
+              below: paints(edge + 4),
+            });
+          }),
+        ),
+      );
+    });
+    expect(placed).toEqual({ beside: true, crosses: true, above: false, below: true });
+  });
+
+  await test.step("shows beside a cell of a table that scrolls sideways", async () => {
+    const cells = Array.from(
+      { length: 14 },
+      (_, i) => `<td>A fairly long cell ${i}</td>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Wide",
+        `<div class="lf-scroll"><table><tbody><tr><td id="cell">First.</td>${cells.join("")}</tr></tbody></table></div>`,
+      ),
+    );
+    await claimPage(served, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    startWork(served, addTask(served, "cell", "Reword it"), "Rewording it");
+    const bar = page.locator(".lf-at-work-bar");
+    await expect(bar).toHaveCount(1);
+    await rendered(page);
+    const paints = await bar.evaluate((el) => {
+      (el as HTMLElement).style.pointerEvents = "auto";
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return document
+        .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+        .includes(el);
+    });
+    expect(paints).toBe(true);
   });
 
   await test.step("follows block through scroll, resize, and print", async () => {

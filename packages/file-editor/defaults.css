@@ -221,4 +221,9 @@ lf-file-editor {
       padding-inline: 0.7rem;
     }
   }
+  @media print {
+    :scope .lf-file-editor-view {
+      flex-basis: auto;
+    }
+  }
 }

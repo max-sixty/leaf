@@ -679,3 +679,33 @@ test("a page's own motion is the page's to stop for a reader who prefers less", 
     "infinite",
   );
 });
+
+test("paper keeps a heading with what follows and wraps plain preformatted text", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Paper",
+      `<h1>Paper</h1><h2 id="heading">Output</h2><pre id="log">${"word ".repeat(80)}</pre>` +
+        '<lf-group id="which" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option></lf-options></lf-group>' +
+        '<div id="rest"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#heading")).toHaveCSS("break-after", "avoid");
+  await expect(page.locator("#one")).toHaveCSS("break-inside", "avoid");
+  const log = page.locator("#log");
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+
+  test.skip(browserName !== "chromium", "Only Chromium prints to a PDF");
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await page.locator("#rest").evaluate((rest) => {
+    const { bottom } = document.querySelector("main")!.getBoundingClientRect();
+    rest.style.blockSize = `${950 - (bottom + scrollY)}px`;
+  });
+  const pdf = (await page.pdf({ width: "800px", height: "1000px" })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(1);
+});

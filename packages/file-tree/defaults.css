@@ -44,6 +44,11 @@ lf-file-tree {
   .lf-file-tree:has(> [hidden]) {
     flex-basis: auto;
   }
+  @media print {
+    .lf-file-tree {
+      flex-basis: var(--lf-file-tree-list);
+    }
+  }
   .lf-file-tree > * {
     grid-area: 1 / 1;
   }

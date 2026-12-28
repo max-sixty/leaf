@@ -1,6 +1,6 @@
 /** What a live sample leaves alone in the page around it: the host's scroll and focus
  *  through the child's own moves, and the opaque origin between the two. Its log, drafts,
- *  Full view, host commands and Reset are in `journeys/sample-practice.spec.ts`. */
+ *  Expand, host commands and Reset are in `journeys/sample-practice.spec.ts`. */
 import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../../in_page/render_controls.ts";
 import { PANEL_THREAD, writeField } from "../../harness/actions.ts";

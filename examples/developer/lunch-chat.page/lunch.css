@@ -1,0 +1,106 @@
+.table {
+  display: grid;
+  grid-template-columns: minmax(0, 42rem) minmax(0, 27rem);
+  justify-content: center;
+  gap: 4rem;
+  padding: 2.75rem 2.5rem 4rem;
+}
+.table h1 {
+  margin-block: 0 0.25rem;
+}
+.table > aside {
+  position: sticky;
+  top: calc(var(--lf-top) + 1.5rem);
+  align-self: start;
+  block-size: calc(100dvh - var(--lf-top) - 3rem);
+}
+#menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#menu li {
+  padding-block: 0.375rem;
+}
+#order table {
+  inline-size: 100%;
+}
+#order td:first-child {
+  inline-size: 4rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (width < 68rem) {
+  .table {
+    grid-template-columns: minmax(0, 40rem);
+    gap: 2rem;
+    padding-inline: 1.25rem;
+  }
+  .table > aside {
+    position: static;
+    block-size: min(40rem, calc(100dvh - 4rem));
+  }
+}
+
+lf-chat {
+  display: block;
+  block-size: 100%;
+}
+@scope (lf-chat) {
+  .chat {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    block-size: 100%;
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+    --lf-ground: var(--lf-card);
+  }
+  .stream {
+    --lf-bound: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-block-size: 0;
+    margin: 0;
+    padding: 1rem;
+    overflow-y: auto;
+    list-style: none;
+  }
+  .stream > :first-child {
+    margin-block-start: auto;
+  }
+  .said {
+    scroll-margin-block-end: 2rem;
+    max-inline-size: 92%;
+    padding: 0.25rem 0.625rem 0.5rem;
+    border-radius: var(--lf-r);
+  }
+  .mine {
+    align-self: end;
+    background: var(--lf-ok-wash);
+    --lf-ground: var(--lf-ok-wash);
+  }
+  .place {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .write {
+    padding: 0.75rem 1rem 1rem;
+    border-block-start: 1px solid var(--lf-rule);
+  }
+  .about {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    white-space: nowrap;
+  }
+  .about .place {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .about .back {
+    margin-inline-start: auto;
+  }
+}

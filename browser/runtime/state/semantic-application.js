@@ -18,6 +18,7 @@ import {
 
 
 } from "./work/source.js";
+import { turnMessage } from "../lib/thread-readings.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -45,7 +46,6 @@ import {
   nameAdmitted,
   namesEvent,
   namesPending,
-  turnMessage,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
 

@@ -158,26 +158,6 @@ export const deleted = (message: {
 type Unread = { readonly unread: readonly unknown[] };
 /** Whether a thread holds words the user hasn't read. */
 export const hasUnread = (thread: Unread | null) => Boolean(thread?.unread.length);
-/** Whether a thread announces the words that reach it: only while it stands open. A
- * resolved thread's unread words are no news, so the news the panel counts never
- * outnumbers the open threads; the user's reply reopens its thread, and the user chose
- * to leave what reaches a closed one unannounced, as the agent's message in a thread
- * they resolved is. */
-export const announces = (thread: { readonly resolved: unknown }) => !thread.resolved;
-/** Whether a thread is news: one that announces its words (`announces`) and holds some
- * the user hasn't read. */
-export const isNews = (thread: Pick<Thread, "resolved"> & Unread) =>
-  announces(thread) && hasUnread(thread);
-/** What the panel counts of the threads it lists: those still open, which Threads' tab
- * says, and those that are news (`isNews`), which the icon's dot says. A page's
- * served row counts the same way
- * (`served_state.thread.thread_counts`); tests/thread_count_cases.json holds both. */
-export function threadCounts(threads: readonly (Pick<Thread, "resolved"> & Unread)[]) {
-  return {
-    open: threads.filter((thread) => !thread.resolved).length,
-    unread: threads.filter(isNews).length,
-  };
-}
 /** Where in the log a thread last changed, its event's `seq`, which Threads lists its
  * rows by: a closed thread's closing, the event its row's age dates; an open thread's
  * latest turn as it last moved (`moved`), so a rewrite counts. The user's own reply,

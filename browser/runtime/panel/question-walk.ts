@@ -47,7 +47,7 @@ import {
   Walks,
 } from "../records/walks.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
-import { isNews } from "../state/thread/model.js";
+import { isNews } from "../lib/thread-readings.js";
 import type { CurrentWorkListItem as WorkListItem } from "../state/work-list-api.js";
 import type { Question } from "../state/work/source.js";
 import type { NotificationsService } from "../transport/notifications.js";

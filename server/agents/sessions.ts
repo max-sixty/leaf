@@ -870,6 +870,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               return null;
             }
             const now = yield* DateTime.now;
+            yield* pruneStateForRestartLocked(over.id);
             return yield* writeLifecycleLocked({
               ...current,
               owner,

@@ -1,7 +1,7 @@
 /* What tests/e2e/browser/render-drawing.spec.ts reads inside the page, and the moves of a
    drawing's target it makes, each said as a widget says its layout changed. */
 import { elementFrame } from "/runtime/check-api.js";
-import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
+import { layoutChanged } from "../../dev/in_page/layout_passes.js";
 
 // Each way of positioning an image's pixels the engine resolves in CSS math.
 const POSITIONS = [

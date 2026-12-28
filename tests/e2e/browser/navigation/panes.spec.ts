@@ -57,7 +57,7 @@ interface PaneWindow extends Window {
 
 const FIXTURE_PAGES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
 
-/** Serve a versioned fixture matching `dev/leaf_dev/page_fixtures.py`: stamp v1, admit
+/** Serve a versioned fixture as `dev/ts/lib/fixtures.ts` does: stamp v1, admit
  *  its revision-1 seed log, publish v2, and acknowledge the seeded events. */
 async function serveVersionedFixture(
   serve: ServeFixture,

@@ -1,6 +1,6 @@
 /** Shared helpers, page fixtures, and CLI wrappers for projection browser specs. */
 import { expect, type Frame, type Locator, type Page } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
+import type * as Clock from "../../../../dev/in_page/clock.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -20,7 +20,7 @@ import { widgetFixture } from "../../harness/widget-fixture.ts";
 export { saveSource } from "../../harness/actions.ts";
 export { expectPanelSays } from "../../harness/waits.ts";
 
-const clockInPage = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
+const clockInPage = inPage<typeof Clock>("dev/in_page/clock.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const questionCountsInPage = inPage<typeof QuestionCounts>(
   "tests/in_page/question_counts.js",

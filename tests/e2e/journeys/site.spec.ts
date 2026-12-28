@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../dev/in_page/threads_in_panel.ts";
 import type * as SitePage from "../../in_page/site.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { expectOpenThreads } from "../browser/anchors/helpers.ts";
@@ -51,9 +51,7 @@ test.use({ watchShifts: false });
 
 const sitePage = inPage<typeof SitePage>("tests/in_page/site.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const CORPUS_PATH = path.join(REPO_ROOT, "examples", "corpus.html");

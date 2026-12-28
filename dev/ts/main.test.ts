@@ -24,7 +24,7 @@ describe("dev/leaf-dev and cli.py dispatch", () => {
     });
     expect(viaLauncher.status).toBe(0);
     expect(viaUv.status).toBe(0);
-    for (const cmd of [...tsCommands, "bench", "setup", "eval", "suite"]) {
+    for (const cmd of [...tsCommands, "setup"]) {
       expect(viaLauncher.stdout).toContain(cmd);
       expect(viaUv.stdout).toContain(cmd);
     }
@@ -46,11 +46,11 @@ describe("dev/leaf-dev and cli.py dispatch", () => {
   });
 
   it("runs Python commands via dev/leaf-dev", () => {
-    const pyHelp = spawnSync(LAUNCHER, ["bench", "--help"], {
+    const pyHelp = spawnSync(LAUNCHER, ["setup", "--help"], {
       cwd: REPO_ROOT,
       encoding: "utf8",
     });
     expect(pyHelp.status).toBe(0);
-    expect(pyHelp.stdout).toContain("bench");
+    expect(pyHelp.stdout).toContain("browsers");
   });
 });

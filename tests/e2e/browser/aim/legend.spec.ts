@@ -1,7 +1,7 @@
 /** Paint over what the page shows: Design mode's legend, its names and tags, a mode's
  *  chips and saved ink, each standing on what it names as the page moves under it. */
 import type { Locator, Page } from "playwright/test";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
@@ -36,9 +36,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 
 const INSPECT = ".lf-inspect";
 const tagOf = (page: Page, id: string) => legendFor(page, id).locator(".lf-legend-tag");

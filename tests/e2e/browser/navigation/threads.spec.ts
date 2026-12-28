@@ -1,7 +1,7 @@
 /** Walking threads with `t`, the Threads panel's keyboard, thread cards' focus and
  *  names, and resolving with `r`. */
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
@@ -89,9 +89,7 @@ const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const navigationThreads = inPage<typeof NavigationThreads>(
   "tests/in_page/navigation_threads.js",
 );
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const TWO_THREADS: readonly (readonly [string, string])[] = [
   ["p", "bold text"],

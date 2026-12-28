@@ -20,7 +20,7 @@ import { canonicalPath, isWithinDir } from "../../../../../server/storage/files.
 export interface GraderContext {
   readonly config?: Readonly<Record<string, unknown>> | undefined;
   readonly providerResponse: {
-    /** What the sample's executor saved (`dev/leaf_dev/authoring_eval.py`). */
+    /** What the sample's executor saved (`authoring.ts`). */
     readonly metadata: {
       readonly work: string;
       readonly payload?: string | null;

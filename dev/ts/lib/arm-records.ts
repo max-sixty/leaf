@@ -1,7 +1,7 @@
 /**
  * Missing-media discovery and event-batch admission, for a page built in process
  * (`dev/ts/lib/fixtures.ts`) or against an arm (`dev/ts/lib/visits.ts` through this
- * file's CLI, the Python evals through `dev/ts/server-bridge.ts`).
+ * file's CLI).
  *
  * An arm's modules load with the packages the arm ships (`loadArm`), so every candidate
  * media check, observation write, seed admission, and `--log` event admission uses the

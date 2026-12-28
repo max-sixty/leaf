@@ -9,5 +9,5 @@ metadata:
     - workflow
   conditions:
     - leaf
-  executor: leaf_dev.usability_eval
+  executor: usability
   scenario: reading

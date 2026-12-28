@@ -13,7 +13,7 @@ import { Effect, FileSystem } from "effect";
 import { errors, type Locator, type Page, type Response } from "playwright-core";
 import { errorMessage } from "../../../../../server/platform/refusals.ts";
 import type { EventRecord } from "../../../../../server/records/events.ts";
-import type * as KeyRoutesMod from "../../../../leaf_dev/in_page/key_routes.ts";
+import type * as KeyRoutesMod from "../../../../in_page/key_routes.ts";
 import { spawnTempServer } from "../../../lib/arms.ts";
 import {
   inPage,
@@ -40,7 +40,7 @@ import {
  *  didn't cause it. */
 export const EVENT_TIMEOUT_MS = 8000;
 
-const keyRoutes = inPage<typeof KeyRoutesMod>("dev/leaf_dev/in_page/key_routes.js");
+const keyRoutes = inPage<typeof KeyRoutesMod>("dev/in_page/key_routes.js");
 
 export interface Verdict {
   readonly pass: boolean;

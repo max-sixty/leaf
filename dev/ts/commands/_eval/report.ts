@@ -154,6 +154,7 @@ export const evalReportCommand = Command.make(
     yield* Console.log(`Saved outputs: ${path.join(page, "evidence")}`);
   }),
 ).pipe(
+  Command.withShortDescription("Render runs and their judgments as one Leaf page."),
   Command.withDescription(
     "Write PAGE, a Leaf page of the authored-task samples in RUNS.\n\n" +
       "RUNS are run directories, such as those under `.tmp/eval/`, including any `eval run --from` runs that judged their samples. PAGE is created when absent, and its `index.html` is rewritten otherwise. Serve it with `leaf server start PAGE`. Serve PAGE/evidence with a static server and pass its URL as --output-url to open saved pages and raw evidence from the report. Without that URL the report names the exported files but does not claim they are reachable.",

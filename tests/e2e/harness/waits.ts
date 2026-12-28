@@ -13,8 +13,8 @@ import {
   type Request,
   type Route,
 } from "playwright/test";
-import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
-import type * as PanelSeat from "../../../dev/leaf_dev/in_page/panel_seat.ts";
+import type * as LayoutPasses from "../../../dev/in_page/layout_passes.ts";
+import type * as PanelSeat from "../../../dev/in_page/panel_seat.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -50,16 +50,14 @@ const READ_TRAFFIC_SOURCE = fs
   .readFileSync(path.join(REPO_ROOT, "tests", "in_page", "traffic.js"), "utf8")
   .trim();
 
-const layoutPassesInPage = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const layoutPassesInPage = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
   "tests/in_page/copy_outcomes.js",
 );
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-const panelSeatInPage = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
+const panelSeatInPage = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
 
 export const PREVIEW = ".lf-preview";
 const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;

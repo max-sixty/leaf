@@ -199,7 +199,7 @@ sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
      field gives it another colour, as one on a textarea does. A screenshot's style
      hides it that way where the browser can't hold its blink
-     (dev/leaf_dev/browser.py, \`screenshot\`). */
+     (dev/ts/lib/browser.ts, \`takeScreenshot\`). */
   :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
      unlayered editor face: the host supplies type and colour, caret colour included,

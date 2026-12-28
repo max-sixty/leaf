@@ -72,7 +72,7 @@
  * are what a later replay scores.
  *
  * `leaf-dev eval run 'turn-end-check*' --harness claude-code --base` scores a change to
- * what the fork is asked or how Leaf takes its answer (`dev/leaf_dev/fork_eval.py`).
+ * what the fork is asked or how Leaf takes its answer (`dev/ts/commands/_eval/fork.ts`).
  */
 import {
   DateTime,

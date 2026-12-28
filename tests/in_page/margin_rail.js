@@ -1,7 +1,7 @@
 /* Compiled from margin_rail.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/rail.spec.ts does inside the page: where the margin would
    stand a row, whether the window holds a thread's card, and the contributions its
    rows hold (contributions.ts, `stand`). */
-import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import { stand } from "../../dev/in_page/contributions.js";
 import { marginSpot } from "/runtime/annotations/annotation-overlay/check-api.js";
 import { windowHoldsCard } from "/runtime/check-api.js";
 

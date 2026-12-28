@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
-import type * as RaisedErrorsMod from "../../../leaf_dev/in_page/raised_errors.ts";
-import type * as StateDrivesMod from "../../../leaf_dev/in_page/state_drives.ts";
-import type * as ThreadsInPanelMod from "../../../leaf_dev/in_page/threads_in_panel.ts";
+import type * as RaisedErrorsMod from "../../../in_page/raised_errors.ts";
+import type * as StateDrivesMod from "../../../in_page/state_drives.ts";
+import type * as ThreadsInPanelMod from "../../../in_page/threads_in_panel.ts";
 import {
   browserProbes,
   goToThreads,
@@ -23,13 +23,13 @@ import { decodeDeliveryJsonSync } from "../cli.ts";
 import type { AsyncPageClient, DriveContext } from "../visits.ts";
 
 export const stateDrivesInPage = inPage<typeof StateDrivesMod>(
-  "dev/leaf_dev/in_page/state_drives.js",
+  "dev/in_page/state_drives.js",
 );
 export const raisedErrorsInPage = inPage<typeof RaisedErrorsMod>(
-  "dev/leaf_dev/in_page/raised_errors.js",
+  "dev/in_page/raised_errors.js",
 );
 export const threadsInPanelInPage = inPage<typeof ThreadsInPanelMod>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
+  "dev/in_page/threads_in_panel.js",
 );
 
 // A thread the user opens stands where the window has room for it: a margin card beside

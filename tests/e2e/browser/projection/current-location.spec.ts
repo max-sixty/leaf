@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   openPanelThread,
@@ -51,9 +51,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
 const LIVE_KEYS_ASKS =

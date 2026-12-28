@@ -1,6 +1,6 @@
 # The fork that writes the agent's progress message on a thread message
 # (`server/agents/forks.ts`), replayed on a short conversation written for each kind of
-# message a session gets. Run every case with `uv run leaf-dev eval run 'line-fork*'
+# message a session gets. Run every case with `dev/leaf-dev eval run 'line-fork*'
 # --harness claude-code`; inputs and rubrics are in workflows/fork_eval.yaml.
 description: Line fork
 metadata:
@@ -8,7 +8,7 @@ metadata:
   tags: [workflow, forks, threads]
   harnesses: [claude-code]
   conditions: [leaf]
-  executor: leaf_dev.fork_eval
+  executor: fork
   scenario: why-ci
 variants:
   meaning:

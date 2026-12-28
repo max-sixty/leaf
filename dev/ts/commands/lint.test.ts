@@ -220,7 +220,7 @@ async function okCases(page: any, serve: any, fixture: any, WIDGET2: string) {
     );
   });
 
-  it("reads hand-written page scripts and Python tools' for names of the runtime", async () => {
+  it("reads hand-written page scripts for names of the runtime", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "leaf-lint-reach-"));
     tempDirs.push(root);
     const files: ReadonlyArray<readonly [name: string, source: string]> = [
@@ -229,11 +229,7 @@ async function okCases(page: any, serve: any, fixture: any, WIDGET2: string) {
         "tests/some_watch.js",
         "/* a comment on\n * `lf-layout` */\nel.lfReadiness(); // el.lfParts\n",
       ],
-      ["dev/leaf_dev/tool.py", "page.evaluate(\"import('/runtime/widget-api.js')\")\n"],
-      [
-        "dev/leaf_dev/in_page/typed.js",
-        'import { a } from "/runtime/widget-api.js";\n',
-      ],
+      ["dev/in_page/typed.js", 'import { a } from "/runtime/widget-api.js";\n'],
       ["dev/ts/commands/tool.ts", 'page.evaluate("root.lfDrawn");\n'],
       ["server/a.ts", 'page.evaluate("root.lfDrawn");\n'],
     ];
@@ -248,7 +244,6 @@ async function okCases(page: any, serve: any, fixture: any, WIDGET2: string) {
     );
     expect(findings.map((f) => [f.code, f.at, f.values["line"]])).toEqual([
       ["page-script-runtime-reach", "tests/some_watch.js", 3],
-      ["page-script-runtime-reach", "dev/leaf_dev/tool.py", 1],
       ["page-script-runtime-reach", "dev/ts/commands/tool.ts", 1],
     ]);
   });

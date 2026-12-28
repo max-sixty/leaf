@@ -7,5 +7,5 @@ metadata:
   conditions:
     - leaf
     - html
-  executor: leaf_dev.arrangement_eval
+  executor: arrangement
   scenario: queue

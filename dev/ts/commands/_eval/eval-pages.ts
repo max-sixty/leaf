@@ -28,7 +28,7 @@ import {
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
 import type { JsonRecord } from "../../lib/harnesses/child.ts";
-import type { EvalHarness } from "../../lib/harnesses/models.ts";
+import type { AgentHarness, EvalHarness } from "../../lib/harnesses/models.ts";
 import { childHome, childState, scratch } from "../../lib/harnesses/sandbox.ts";
 import { runAgent } from "../../lib/harnesses/sessions.ts";
 import {
@@ -81,7 +81,7 @@ export interface EvalRun {
   readonly payload: string;
   readonly directory: string;
   readonly shots: string;
-  readonly harness: EvalHarness;
+  readonly harness: AgentHarness;
   readonly condition: string;
   readonly viewports: ReadonlyArray<WindowName>;
   readonly userHarness: EvalHarness;

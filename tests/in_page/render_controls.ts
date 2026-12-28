@@ -1,7 +1,7 @@
 /* What tests/e2e/browser/render-controls.spec.ts and
    tests/e2e/journeys/sample-practice.spec.ts do inside the page. */
-import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
-import { newStop, seenStop } from "../../dev/leaf_dev/in_page/focus_rings.js";
+import { stand } from "../../dev/in_page/contributions.js";
+import { newStop, seenStop } from "../../dev/in_page/focus_rings.js";
 import { closeNativeLayer, showNativeLayer } from "/runtime/check-api.js";
 import { focusDestination, scrollIntoView } from "/runtime/widget-api.js";
 

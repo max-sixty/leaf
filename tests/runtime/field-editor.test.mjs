@@ -272,103 +272,172 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
   const { pastedMarkdown } =
     await import("/runtime/annotations/composing/field-editor-paste.js");
   const list = "<ul><li>Soup</li><li>Bread<ul><li>rye</li></ul></li></ul>";
-  for (const [name, source, html, expected] of [
+  const items = "Soup\nBread\nrye";
+  for (const [name, source, html, plain, expected] of [
     [
       "a paragraph",
       "",
       'Open <strong>daily</strong> in <em>May</em>, see <a href="https://a.example/">menu</a>',
+      "Open daily in May, see menu",
       "Open **daily** in *May*, see [menu](https://a.example/)",
     ],
-    ["a list", "", list, "- Soup\n- Bread\n  - rye"],
-    ["a numbered list", "", '<ol start="3"><li>c</li><li>d</li></ol>', "3. c\n4. d"],
-    ["a list after words", "We sell:", list, null],
+    ["a list", "", list, "* Soup\n* Bread\n  * rye", "- Soup\n- Bread\n  - rye"],
+    [
+      "a numbered list",
+      "",
+      '<ol start="3"><li>c</li><li>d</li></ol>',
+      "c\nd",
+      "3. c\n4. d",
+    ],
+    ["a list after words", "We sell:", list, items, null],
     [
       "a paragraph after words",
       "See ",
       '<p><code>npm i</code> in <a href="https://a.example/">the guide</a></p>',
+      "npm i in the guide",
       "`npm i` in [the guide](https://a.example/)",
     ],
-    ["a list into a new item", "- ", list, "Soup\n- Bread\n  - rye"],
+    ["a list into a new item", "- ", list, items, "Soup\n- Bread\n  - rye"],
     [
       "a numbered line into a new item",
       "- ",
       "<p>3. Preheat to <strong>200°C</strong></p><ul><li>Fan off</li></ul>",
+      "3. Preheat to 200°C\n\nFan off",
       "3. Preheat to **200°C**\n\n- Fan off",
     ],
     [
       "names and line breaks",
       "",
       "<p>Set <em>a_b</em> to a_b*2<br>now</p><p>2 [x]</p>",
+      "Set a_b to a_b*2\nnow\n\n2 [x]",
       "Set *a_b* to a_b*2\nnow\n\n2 [x]",
     ],
     [
       "Google Docs' wrapper",
       "",
       '<b style="font-weight:normal"><p>See <a href="https://a.example/">menu</a></p></b>',
+      "See menu",
       "See [menu](https://a.example/)",
     ],
     [
       "a link within this page",
       "",
       `See <a href="${location.href.split("#")[0]}#menu">the menu</a>`,
+      "See the menu",
       "See [the menu](#menu)",
     ],
-    ["a heading's words", "", "<h2>The menu</h2>", null],
-    ["an item's words", "", "<ul><li>Soup</li></ul>", null],
+    ["a heading's words", "", "<h2>The menu</h2>", "The menu", null],
+    ["an item's words", "", "<ul><li>Soup</li></ul>", "Soup", null],
     [
       "Google Docs' heading",
       "",
       '<b style="font-weight:normal"><h2>The menu</h2></b>',
+      "The menu",
       null,
     ],
     [
       "a heading with a link to itself",
       "",
       '<h2><a href="#menu"><svg></svg></a>The menu</h2><p>Soup</p>',
+      "The menu\nSoup",
       "## The menu\n\nSoup",
     ],
     [
       "code with links",
       "",
       '<p><em>Now</em> <code>f(<a href="https://a.example/">Path</a>)</code></p>',
+      "Now f(Path)",
       "*Now* `f(Path)`",
     ],
     [
       "a block of code",
       "",
       '<pre><code>f(<a href="https://a.example/">Path</a>)</code></pre>',
+      "f(Path)",
       null,
     ],
-    ["a terminal's lines", "", "<p><b>git</b> diff</p><p>a  b</p>", null],
+    [
+      "a terminal's lines",
+      "",
+      "<p><b>git</b> diff</p><p>a  b</p>",
+      "git diff\na  b",
+      null,
+    ],
     [
       "an editor's colored code",
       "",
       '<div><span style="color:red">x</span></div>',
+      "x",
       null,
     ],
     [
       "a spreadsheet's cells",
       "",
       "<table><tr><td><a href='#'>1</a></td></tr></table>",
+      "1",
       null,
     ],
-    ["into a code block", "```\n", list, null],
+    ["into a code block", "```\n", list, items, null],
+    [
+      "code whose lines are boxes or end in a break",
+      "",
+      "<p>Run <em>both</em>:</p><pre><code><div>  npm i<br></div><div>npx tide</div></code></pre><p>Done</p>",
+      "Run both:\n\n  npm i\nnpx tide\n\nDone",
+      "Run *both*:\n\n```\n  npm i\nnpx tide\n```\n\nDone",
+    ],
+    [
+      "GitHub's code",
+      "",
+      "<p>Run:</p><pre><span># both</span>\nnpm i</pre><p>Done</p>",
+      "Run:\n\n# both\nnpm i\nDone",
+      "Run:\n\n```\n# both\nnpm i\n```\n\nDone",
+    ],
+    [
+      "an email's lines",
+      "",
+      '<div>See <a href="https://a.example/">menu</a></div><div><br></div><p>1 Quay</p><div></div><p>Tern</p>',
+      "See menu\r\n\r\n1 Quay\r\nTern",
+      "See [menu](https://a.example/)\n\n1 Quay\nTern",
+    ],
+    [
+      "a quote's lines",
+      "",
+      "<blockquote><div>1 Quay</div><div>Tern</div></blockquote><div>Yes</div>",
+      "1 Quay\nTern\nYes",
+      "> 1 Quay\n> Tern\n\nYes",
+    ],
+    [
+      "WebKit's no-break spaces",
+      "",
+      "We open\u00a0<strong>every day</strong>\u00a0now",
+      "We open every day now",
+      "We open **every day** now",
+    ],
+    ["other words than its plain text", "", "<em>Soup</em> (new tab)", "Soup", null],
   ]) {
     const { state } = (await draftField(source)).view;
-    assert.equal(pastedMarkdown(state, html), expected, name);
+    assert.equal(pastedMarkdown(state, html, plain), expected, name);
   }
-  const at = async (source, anchor, head, html) => {
+  const at = async (source, anchor, head, html, plain) => {
     const { state } = (await draftField(source)).view;
-    return pastedMarkdown(state.update({ selection: { anchor, head } }).state, html);
+    return pastedMarkdown(
+      state.update({ selection: { anchor, head } }).state,
+      html,
+      plain,
+    );
   };
-  assert.equal(await at("Before words", 0, 0, list), null, "a list before words");
   assert.equal(
-    await at("- a\n- b", 0, 7, list),
+    await at("Before words", 0, 0, list, items),
+    null,
+    "a list before words",
+  );
+  assert.equal(
+    await at("- a\n- b", 0, 7, list, items),
     "- Soup\n- Bread\n  - rye",
     "a list over a list",
   );
   assert.equal(
-    await at("`git x`", 5, 5, "<p><strong>now</strong></p>"),
+    await at("`git x`", 5, 5, "<p><strong>now</strong></p>", "now"),
     null,
     "into inline code",
   );

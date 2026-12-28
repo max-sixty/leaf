@@ -1373,7 +1373,7 @@ describe("server/pages/hosting", () => {
         const bareErr = JSON.parse(bareRes.stdout).error as string;
         expect(bareErr).toContain("unknown package 'solo-dup'");
         expect(bareErr).toContain("`leaf package list`");
-        expect(bareErr).toContain("use './solo-dup'");
+        expect(bareErr).toContain("write './solo-dup'");
         expect(yield* fs.exists(unknownPage)).toBe(false);
 
         const absPage = pathService.join(temp, "abs-page");
@@ -1381,7 +1381,7 @@ describe("server/pages/hosting", () => {
           Effect.flip,
         );
         expect(absErr.message).toContain(
-          "use a bundled name, explicit project-relative path, or ~ path",
+          "write it relative to this directory (./dir or ../dir) or to home (~/dir)",
         );
         expect(absErr.message).toContain("does not publish a machine path");
         expect(yield* fs.exists(absPage)).toBe(false);

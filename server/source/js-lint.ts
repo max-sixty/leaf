@@ -383,7 +383,7 @@ const formatJsLintText = (
         return `${file}:${line}: call \`focusDestination(node, cause)\` with its cause rather than passing it as a value`;
       }
       if (kind === "focus-destination-cause") {
-        return `${file}:${line}: \`focusDestination\` must name its cause`;
+        return `${file}:${line}: \`focusDestination\` must name its cause: \`"return"\` where focus goes back, such as to an opener, or \`"move"\``;
       }
       return `${file}:${line}: place focus with \`HtmlCommand.focus\` or \`focusDestination(node, cause)\`: a plain \`.focus()\` publishes as the user's own move`;
     }
@@ -401,7 +401,7 @@ const formatJsLintText = (
     case "js-rendering-global":
       return `${file}:${line}: use \`nextRender\`, \`nextFrame\`, \`cancelRender\`, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work`;
     case "js-random-uuid":
-      return `${file}:${line}: mint ids with the runtime's \`randomId()\` (\`base/ids.js\`), or a package's own counter or \`crypto.getRandomValues\`, rather than \`crypto.randomUUID\`, which a page served over plain HTTP lacks`;
+      return `${file}:${line}: mint ids with a counter or \`crypto.getRandomValues\` (Leaf's own runtime has \`randomId()\` in \`base/ids.js\`) rather than \`crypto.randomUUID\`, which a page served over plain HTTP lacks`;
     case "js-top-level-await":
       return `${file}:${line}: avoid top-level \`await\` in browser modules; await inside a function or Effect instead`;
     case "js-children-spread":

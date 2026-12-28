@@ -34,7 +34,7 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 import { swipe } from "./touch.ts";

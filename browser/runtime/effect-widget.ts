@@ -591,9 +591,9 @@ export type HolderViews = {
   readonly members: readonly Element[];
   /** The member the holder opens on, else null, and the widget opens its first. */
   opening(): Effect.Effect<Element | null>;
-  /** Tell Leaf the widget shows `member`, having moved off `from`, from a Command or
-   *  Mount of the widget's own. */
-  show(member: Element | null, from?: Element | null): Effect.Effect<void>;
+  /** Tell Leaf the widget shows `member`, the one it opens on included, from a Command
+   *  or Mount of the widget's own. */
+  show(member: Element | null): Effect.Effect<void>;
   /** Each member of the holder that travel reveals. */
   readonly reveals: Stream.Stream<Element>;
 };
@@ -605,8 +605,7 @@ export function viewsOf(holder: Element): HolderViews {
       return viewMembers(holder);
     },
     opening: () => Effect.sync(() => views.opening(holder)),
-    show: (member: Element | null, from: Element | null = null) =>
-      views.show(holder, member, from),
+    show: (member) => views.show(holder, member),
     reveals: views.reveals(holder),
   };
 }

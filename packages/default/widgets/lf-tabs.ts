@@ -286,7 +286,7 @@ export const OpenPanel = Command.make(
         (how === "press" || how === "step") &&
         host.getBoundingClientRect().top <
           (bar?.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
-      if (switched && how !== "reveal") yield* views.show(panel, left);
+      if (switched && how !== "reveal") yield* views.show(panel);
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
       if (tab) {

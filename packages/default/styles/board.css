@@ -159,6 +159,7 @@ lf-column > .lf-column-count {
 lf-card {
   grid-column: 1 / -1;
   display: block;
+  break-inside: avoid;
   position: relative;
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);

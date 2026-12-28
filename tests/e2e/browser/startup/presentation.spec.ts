@@ -21,7 +21,8 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { setVisibility, widgetFixture } from "./helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { setVisibility } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -67,7 +68,7 @@ function widgetFiles(
       content: "empty",
       ...extra,
     };
-    files[`page/widgets/${tag}.js`] = widgetFixture(`${fixture}.js`);
+    files[`page/widgets/${tag}.js`] = widgetFixture(fixture);
   }
   files["page/registry.json"] = JSON.stringify(registry);
   return files;
@@ -382,7 +383,7 @@ lf-motion-light .pulse::before, :host(lf-motion-shadow) .pulse::before { content
 lf-motion-light button, :host(lf-motion-shadow) button { transition: background-color 30s linear; background-color: rgb(10, 20, 30); }
 lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen { background-color: rgb(40, 50, 60); }`,
   );
-  const motion = widgetFixture("package-motion.js");
+  const motion = widgetFixture("package-motion");
   for (const tag of Object.keys(registry)) {
     fs.writeFileSync(path.join(pkgDir, "widgets", `${tag}.js`), motion);
   }

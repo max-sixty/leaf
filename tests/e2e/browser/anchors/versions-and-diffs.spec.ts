@@ -29,6 +29,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { openVersionsMenu } from "../projection/helpers.ts";
 import {
   anchorsInPage,
@@ -48,7 +49,6 @@ import {
   TWO_FILE_MANIFEST,
   userComment,
   waitForDiffRendered,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });

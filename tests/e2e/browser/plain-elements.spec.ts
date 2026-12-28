@@ -17,8 +17,9 @@ import {
   told,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../harness/watches.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 import { expectQuestionsAnswered } from "./projection/helpers.ts";
-import { pageWidgets, widgetFixture } from "./widgets/helpers.ts";
+import { pageWidgets } from "./widgets/helpers.ts";
 
 const plainElements = inPage<typeof PlainElements>("tests/in_page/plain_elements.js");
 
@@ -440,7 +441,7 @@ test("a plain element draws the report in force from its state", async ({
     leafPage("Roster", '<lf-plain-worker id="wren" state="idle"></lf-plain-worker>'),
     {
       files: pageWidgets(WORKER_REGISTRY, {
-        "lf-plain-worker.js": widgetFixture("plain-worker.js"),
+        "lf-plain-worker.js": widgetFixture("plain-worker"),
       }),
     },
   );

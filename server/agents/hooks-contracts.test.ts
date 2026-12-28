@@ -536,7 +536,7 @@ const saveLetter = Effect.fnUntraced(function* (pageDir: string, words: string) 
 });
 
 const runningListed = (item: string) =>
-  `1 item you marked running reads On it until you answer or settle it: ${item}`;
+  `the page shows 1 item you marked running as “On it” until you answer or end it: ${item}`;
 
 const workingStart = Effect.fnUntraced(function* (pageDir: string, text: string) {
   const task = yield* cmdTaskCreate(pageDir, "page", "Current work", {

@@ -206,7 +206,7 @@ describe("records/stamping", () => {
             replace: [candidate, expectedDigest],
           }).pipe(Effect.flip);
           assert.strictEqual(staleErr._tag, "RefusedError");
-          assert.include(staleErr.message, "authored inputs changed");
+          assert.include(staleErr.message, "isn't the one DIGEST names");
         }).pipe(Effect.provide(makeTestAgentsLayer(p.stateHome)));
       }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -249,7 +249,7 @@ describe("records/stamping", () => {
             replace: [candidate, added],
           }).pipe(Effect.flip);
           assert.strictEqual(refusedEdit._tag, "RefusedError");
-          assert.include(refusedEdit.message, "authored inputs changed");
+          assert.include(refusedEdit.message, "isn't the one DIGEST names");
           assert.strictEqual(
             yield* fs.readFileString(companion),
             "Another author's notes",

@@ -8,7 +8,8 @@
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
    its `scope` (`page` vs `message`), whether it sits inside an `exhibit`, and whether the
-   browser matches its parent's declared `views.members` selector on it (`view`).
+   browser matches its parent's declared `views.members` selector on it (`view`), which
+   draws it as a view member (`data-lf-view`).
 
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
@@ -625,6 +626,7 @@ export const mergeSourceAttrs = (
 ): Record<string, string> => {
   const merged: Record<string, string> = {
     ...(node.marks ?? EMPTY_MARKS),
+    ...(node.view && { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" }),
     ...node.attrs,
   };
   if (overrideAttrs) {

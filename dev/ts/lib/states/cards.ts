@@ -824,6 +824,10 @@ export async function planMarks(
   );
 }
 
+/** The agent at work on a question in a pane, whose edge bounds the bar's lane. */
+export const paneAtWork = (page: Playwright.Page, ctx: DriveContext): Promise<void> =>
+  agentAtWork(page, ctx, { element: "ar-canary-decision" });
+
 export async function planMarksDraft(
   page: Playwright.Page,
   ctx: DriveContext,

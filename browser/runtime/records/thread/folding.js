@@ -43,9 +43,10 @@ import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 
 
+import { runtimeAtoms } from "../../state/context.js";
 
 // What the notice calls the thread, cut as records/undo.js cuts the names its notices quote,
 // so a long name leaves the press beside it in view.
@@ -80,15 +81,10 @@ export const changeResolution = Effect.fnUntraced(function* ({
   key,
   resolved,
   prepareLanding,
-  pendingEntries,
   actions,
   undo,
   scope,
 }
-
-
-
-
 
 
 
@@ -115,7 +111,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
     press: nextStep(!resolved, undo.offerUndo(attempt)),
   });
   const pending = () =>
-    pendingEntries(readAtom).some((entry) => entry.event.attempt === attempt);
+    readAtom(runtimeAtoms.unresolved).some((entry) => entry.event.attempt === attempt);
   // The landing has moved focus, so the return is the user's while no input has come
   // since the gesture, wherever focus now stands.
   const refused = () => undo.returnToThread(parent(), retainUserIntent({ since }));

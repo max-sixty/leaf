@@ -6,8 +6,9 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { availableCommands, openPage, rendered } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectKeyFaces, goToAddress } from "../navigation/helpers.ts";
-import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
+import { pageWidgets } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -39,7 +40,7 @@ const KEYBOARD_HINT_REGISTRY = {
 /** Files that serve `lf-keyboard-probe` as the fixture widget `module`. */
 const probe = (module: string) => ({
   files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-    "lf-keyboard-probe.js": widgetFixture(`command-${module}-probe.js`),
+    "lf-keyboard-probe.js": widgetFixture(`command-${module}-probe`),
   }),
 });
 const ACTION_QUESTION =

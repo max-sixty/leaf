@@ -34,7 +34,7 @@ import {
   type AtomRead,
   createStateAtom,
   firstReading,
-  stateOf,
+  stateUntil,
   type StateReading,
   until,
 } from "../../base/state-atom.js";
@@ -453,15 +453,7 @@ const offerNow = (get: AtomRead) => {
 };
 const offers = Atom.make((get) => offerNow(get).opens);
 // Closed again whenever the offer begins or ends.
-const options = stateOf(
-  Atom.writable<OptionsOpen | null, OptionsOpen | null>(
-    (get) => {
-      get(offers);
-      return null;
-    },
-    (ctx, next) => ctx.setSelf(next),
-  ),
-);
+const options = stateUntil<OptionsOpen | null>(offers, null);
 /** Other responses on the open box, read through `get`: Suggest, for a comment on quoted
  *  words that carries no drawing and isn't about the interface; whether any stands,
  *  Suggest or a reaction on a live page; and how they stand open, or null. */

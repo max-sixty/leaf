@@ -522,6 +522,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("side-tab-drawer", "alert-review", widgets.sideTabDrawer, {
     window: win(603, 800),
   }),
+  makeState("pane-at-work", "alert-review", cards.paneAtWork),
   makeState("alert-narrow-pane", "alert-review", undefined, {
     window: win(640, 900),
   }),

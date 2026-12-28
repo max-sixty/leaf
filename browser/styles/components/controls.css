@@ -674,6 +674,31 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-disclosure-marker::before {
     visibility: hidden;
   }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  hgroup,
+  header,
+  summary,
+  legend,
+  caption,
+  thead {
+    break-after: avoid;
+  }
+  hgroup,
+  tr {
+    break-inside: avoid;
+  }
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  :root {
+    --lf-page-pad-end: 0px;
+  }
 }
 /* Leaf's disclosure arrow, on each summary Leaf draws and each aria-expanded button
    that opens what follows it (`.lf-disclosure-marker`): Leaf's chevron (symbols.js,
@@ -892,6 +917,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * reasonable design from a UI library to a look of Leaf's own. */
 :where(.lf-choice input:is([type="checkbox"], [type="radio"])) {
   appearance: none;
+  print-color-adjust: exact;
   display: inline-flex;
   flex: none;
   justify-content: center;

@@ -71,7 +71,7 @@ export const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
   return piped === undefined ? undefined : yield* utf8Body(piped, "stdin");
 });
 
-/** Read and decode a required JSON value from `--text`, `--file`, or piped stdin. */
+/** Read and decode `data set`'s JSON value from `--text`, `--file`, or piped stdin. */
 export const parseJsonBody = Effect.fn("cli.parseJsonBody")(function* (
   text: Option.Option<string>,
   file: Option.Option<string>,
@@ -98,7 +98,9 @@ export const parseJsonBody = Effect.fn("cli.parseJsonBody")(function* (
       ),
     catch: (error) => {
       const detail = error instanceof Error ? error.message : String(error);
-      return new RefusedError({ reason: `invalid JSON (${detail})` });
+      return new RefusedError({
+        reason: `invalid JSON (${detail}); --raw stores text as it is`,
+      });
     },
   });
 });

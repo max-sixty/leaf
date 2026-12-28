@@ -16,7 +16,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { boxOf, pageWidgets, widgetFixture } from "./helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { boxOf, pageWidgets } from "./helpers.ts";
 
 interface MotionWindow extends Window {
   detachedStudy?: Element;
@@ -27,7 +28,7 @@ interface MotionWindow extends Window {
 }
 
 const CLIP_NAME = "2930ad3df7819c50.mp4";
-const DOT_SKETCH = widgetFixture("motion-dot-sketch.js");
+const DOT_SKETCH = widgetFixture("motion-dot-sketch");
 
 const sketchFiles = (
   tag: string,
@@ -120,7 +121,7 @@ test("motion views seek together and play only while requested", async ({
     ),
     {
       packages: ["motion"],
-      files: sketchFiles("lf-travel-sketch", widgetFixture("motion-travel-sketch.js")),
+      files: sketchFiles("lf-travel-sketch", widgetFixture("motion-travel-sketch")),
     },
   );
   await openPage(page, served.url);
@@ -238,10 +239,7 @@ test("a motion failure shows beside the study and reaches the agent", async ({
     ),
     {
       packages: ["motion"],
-      files: sketchFiles(
-        "lf-breaking-sketch",
-        widgetFixture("motion-breaking-sketch.js"),
-      ),
+      files: sketchFiles("lf-breaking-sketch", widgetFixture("motion-breaking-sketch")),
     },
   );
   await openPage(page, served.url);

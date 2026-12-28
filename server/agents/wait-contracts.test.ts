@@ -400,7 +400,7 @@ describe("agents/wait contracts", () => {
           assert.strictEqual(afterClose.exitCode, 2);
           assert.include(
             afterClose.findings[0]?.text ?? "",
-            "this session no longer owns it",
+            "this session doesn't hold it",
           );
         },
         { serverControl: failOnRevive },
@@ -538,7 +538,7 @@ describe("agents/wait contracts", () => {
           const res = yield* Fiber.join(waiter);
           assert.strictEqual(res.exitCode, 2);
           assert.isTrue(
-            res.findings.some((f) => f.text.includes("this session no longer owns it")),
+            res.findings.some((f) => f.text.includes("this session doesn't hold it")),
           );
           assert.isFalse(yield* claimActive(sePage));
           assert.isUndefined(yield* PageServices.use((s) => s.runningServer(sePage)));
@@ -647,14 +647,14 @@ describe("agents/wait contracts", () => {
         assert.strictEqual(bareOnUnk.exitCode, 2);
         assert.include(
           bareOnUnk.findings[0]?.text ?? "",
-          "session s1 holds it, and this Leaf acts for no session",
+          "session s1 holds it, and this command runs outside any agent session",
         );
         assert.strictEqual(acknowledged(yield* readEvents(foreignPage)), cursorBefore);
       });
       yield* inClaude(st, "s2", function* () {
         const observed = yield* silentWait(foreignPage);
         assert.strictEqual(observed.exitCode, 2);
-        assert.include(observed.findings[0]?.text ?? "", "no longer owns");
+        assert.include(observed.findings[0]?.text ?? "", "doesn't hold it");
         assert.strictEqual((yield* readClaim(foreignPage))?.claim.id, "s1");
       });
     },
@@ -760,7 +760,7 @@ describe("agents/wait contracts", () => {
         const staleErr = yield* th
           .postAnswer(staleRef, { done: true, text: "Here." })
           .pipe(Effect.flip);
-        assert.include(staleErr.message, "no longer matches its delivery");
+        assert.include(staleErr.message, "delivered to no longer holds");
         const b = firstBatch(yield* silentWait(inheritPage));
         assert.strictEqual(b.events[0]!["id"], askedId);
         yield* d.cmdDeliveryAck(b.id);

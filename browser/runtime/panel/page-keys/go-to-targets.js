@@ -27,7 +27,7 @@ import { takesWords, typesText } from "../../dom/focus-targets.js";
 import { drawnBox, layoutWindow } from "../../dom/geometry.js";
 import { nativePress, spell } from "../../dom/keyboard/bindings.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
-import { askKey } from "../../dom/keyboard/outside-keys.js";
+import { askKey } from "../../dom/keyboard/key-scopes.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { actionClass } from "../../lib/control-faces.js";

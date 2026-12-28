@@ -2,7 +2,7 @@
 import { keyReading, readAtom } from "/runtime/check-api.js";
 
 const listed = (prefix        ) =>
-  keyReading(readAtom)?.reading.commands.some(({ at }) =>
+  keyReading(readAtom).reading.commands.some(({ at }) =>
     at.command.startsWith(prefix),
   ) ?? false;
 
@@ -20,7 +20,7 @@ export function listsNone(prefix        )          {
 /** Whether a pick from `?` runs each command it lists whose id starts with `prefix`, in
  *  its order: false for one it lists for its keys alone, which the browser answers. */
 export function picksRun(prefix        )            {
-  return (keyReading(readAtom)?.reading.commands ?? [])
-    .filter(({ at }) => at.command.startsWith(prefix))
+  return keyReading(readAtom)
+    .reading.commands.filter(({ at }) => at.command.startsWith(prefix))
     .map(({ runs }) => runs);
 }

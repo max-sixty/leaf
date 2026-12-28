@@ -1,7 +1,7 @@
 /* What the keyboard offers where the user is: its reading (dom/keyboard/key-reading.ts,
    `KeyReading`), which the listener, `?` and the Leaf menu all read. And the keys a
    test gives an element of its own, reported as a widget reports its own
-   (dom/keyboard/key-scopes.ts, `KeyScopeHere`). */
+   (dom/keyboard/key-scopes.ts, `KeyScopeRows`). */
 import {
   Component,
   Effect,
@@ -15,17 +15,17 @@ import {
   askKey,
   documentRuntime,
   keyReading,
-  KeyScopeHere,
+  KeyScopeRows,
   mountRoot,
   readAtom,
 } from "/runtime/check-api.js";
 import { undoOffered as undoRuns } from "../../dev/leaf_dev/in_page/key_routes.js";
 
-type KeyScope = Component.Props<typeof KeyScopeHere>["scope"];
+type KeyScope = Component.Props<typeof KeyScopeRows>["scope"];
 type AroundScope = Extract<KeyScope, { stands: "around" }>;
 type KeyRow = AroundScope["rows"][number];
 
-const reading = () => keyReading(readAtom)?.reading;
+const reading = () => keyReading(readAtom).reading;
 
 /** Whether ⌘Z would run Undo where the user is, as `offered` says. */
 export function undoOffered(offered: boolean): boolean {
@@ -38,9 +38,9 @@ export function undoOffered(offered: boolean): boolean {
 export function availableCommands(): Record<string, string[]> {
   const shown = reading();
   const reached: Record<string, string[]> = {};
-  for (const { at, keys, runs } of shown?.commands ?? [])
+  for (const { at, keys, runs } of shown.commands)
     if (runs && !keys.length) reached[at.command] ??= [];
-  for (const { binding, to } of shown?.bindings ?? [])
+  for (const { binding, to } of shown.bindings)
     reached[to.command] = [
       ...new Set([...(reached[to.command] ?? []), binding]),
     ].sort();
@@ -53,8 +53,8 @@ export function availableCommands(): Record<string, string[]> {
 export function askCommand(id: string): void {
   const shown = reading();
   const at =
-    shown?.bindings.find(({ to }) => to.command === id)?.to ??
-    shown?.commands.find(({ at, runs }) => runs && at.command === id)?.at;
+    shown.bindings.find(({ to }) => to.command === id)?.to ??
+    shown.commands.find(({ at, runs }) => runs && at.command === id)?.at;
   if (!at) throw new Error(`leaf: nothing runs ${id} where the user is`);
   askKey(at);
 }
@@ -117,7 +117,7 @@ export function giveKeys(element: Element, scope: TestScope | null): void {
       return $.model;
     },
     view: (h) =>
-      KeyScopeHere(h, {
+      KeyScopeRows(h, {
         key: "keys",
         props: { scope: { ...scope, scope: name, stands: "around", rows } },
         onEmit: { Pressed: (pressed) => pressed },

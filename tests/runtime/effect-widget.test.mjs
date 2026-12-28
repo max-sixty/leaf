@@ -94,10 +94,9 @@ import {
   textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
-import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
@@ -2691,7 +2690,7 @@ test("a widget offers its question's answers wherever the user is, and their key
   // The keys the question offers, as the keyboard beside the tree reads them.
   const keyed = () =>
     keyReading(readAtom)
-      ?.input.scopes.find(({ scope }) => scope === question)
+      .input.scopes.find(({ scope }) => scope === question)
       ?.rows.map(({ command, keys }) => [command, keys]);
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
   try {
@@ -2827,9 +2826,9 @@ test("a question's drawing that goes in the task that drew it offers nothing, an
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    Layer.launch(BrowserHost.mount(Page, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));
@@ -2907,11 +2906,7 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(
-      BrowserHost.mount(
-        Page.pipe(Component.provide([...keyboardProviders, TooltipDismissal])),
-        {},
-        at,
-      ),
+      BrowserHost.mount(Page.pipe(Component.provide([TooltipDismissal])), {}, at),
     ).pipe(
       Effect.provide(documentRuntime.layer),
       Effect.provideService(MessageLog, log),
@@ -2925,9 +2920,8 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   updated.length = 0;
   askKey({ scope: "page", command: "page.fold" });
   await settled();
-  // The keyboard, the page's own commands and the page that runs the one pressed.
+  // The page's own commands and the page that runs the one pressed.
   assert.deepEqual(updated.map((path) => path.split("/").at(-1)).sort(), [
-    "KeyPresses[%provider]",
     "KeyScopeRows[page]",
     "Page",
   ]);

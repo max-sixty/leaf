@@ -1896,6 +1896,18 @@ const DRAFT_PAGE = leafPage(
   '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
 );
 
+test("a press on a letter's words records no command, since it copies nothing", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(DRAFT_PAGE)).url);
+  await commandsRan.call("record", page);
+  await page.locator("#d .lf-draft-body").click();
+  await draftControl(page, "edit", "d").click();
+  await expect(page.locator("#d leaf-text")).toBeFocused();
+  expect(await commandsRan.call("ids", page)).not.toContain("code.copy");
+});
+
 for (const owner of ["draft", "rewrite"] as const) {
   test(`a back gesture never throws away unsent words (${owner})`, async ({
     page,

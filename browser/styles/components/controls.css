@@ -892,6 +892,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * reasonable design from a UI library to a look of Leaf's own. */
 :where(.lf-choice input:is([type="checkbox"], [type="radio"])) {
   appearance: none;
+  print-color-adjust: exact;
   display: inline-flex;
   flex: none;
   justify-content: center;

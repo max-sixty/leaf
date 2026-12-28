@@ -288,15 +288,17 @@ export class SampleRuntime extends Context.Service
         body        ,
         headers                         = {},
       ) =>
-        serverClient.requestJson   (
-          String(url),
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...headers },
-            body: JSON.stringify(body),
-            keepalive: true,
-          },
-          "sample",
+        runHttpPromise(
+          serverClient.requestJsonEffect   (
+            String(url),
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...headers },
+              body: JSON.stringify(body),
+              keepalive: true,
+            },
+            "sample",
+          ),
         );
 
       // `landed` is given where the reader saw the frame as its host mounted it, and is called
@@ -891,7 +893,7 @@ export class SampleRuntime extends Context.Service
                       status: response.status,
                       leafDocument: response.headers.get("Leaf-Document"),
                     })),
-                ),
+                ).pipe(Effect.mapError(({ cause }) => cause)),
               );
               record(
                 "admission",

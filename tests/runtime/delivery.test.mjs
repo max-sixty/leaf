@@ -12,7 +12,6 @@ import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { coreServicesLayer } from "/runtime/document-root.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -20,19 +19,20 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
-const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { newAttempt } = await import("/runtime/state/storage.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const { Versions } = await import("/runtime/features/version.js");
-const { createCommandLedger, createSender } =
-  await import("/runtime/records/pending/dispatch.js");
+const { PAGE_DRAFT, loadDraft, replyContext, saveDraft } =
+  await import("/runtime/records/drafts.js");
+const { sendMessage } = await import("/runtime/records/draft-delivery.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 
 applicationState.identify(1);
@@ -74,20 +74,15 @@ const accepts = (attempt) => {
   });
 };
 
+// The page takes a reading whose log holds `event`.
+const logs = (event) =>
+  applicationState.adopt(
+    servedState({ taken: ++seq, reading: `r-${seq}`, events: [event] }),
+  );
+
 function setupDelivery(t, { stateApplicationLayer } = {}) {
-  const ledger = createPendingLedger({
-    newAttempt: () => `attempt-${++attempts}`,
-    enqueue: (event) => applicationState.enqueue(event, "2026-12-01T00:00:00Z"),
-  });
   const applied = [];
   const rejected = [];
-  const covered = [];
-  const refuse = ledger.refuse;
-  ledger.refuse = (entry, cover) =>
-    refuse(entry, (attempt) => {
-      covered.push(attempt);
-      cover(attempt);
-    });
   const core = coreServicesLayer;
   const appLayer =
     stateApplicationLayer ??
@@ -102,7 +97,6 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
   const restoreDelivery = provideDocumentLayer(
     document,
     Delivery.layer({
-      ledger,
       accountRefused: (attempts) => rejected.push(...attempts),
     }).pipe(Layer.provideMerge(appLayer), Layer.provideMerge(core)),
   );
@@ -114,11 +108,11 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
     const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });
-  return { ledger, delivery, applied, rejected, covered };
+  return { delivery, applied, rejected };
 }
 
 test("drain() starts the first POST synchronously in the calling task", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   const order = [];
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
@@ -129,7 +123,7 @@ test("drain() starts the first POST synchronously in the calling task", async (t
     return accepts(handle.event.attempt);
   });
 
-  handle = ledger.enqueue({ kind: "comment", text: "immediate" });
+  handle = delivery.enqueue({ kind: "comment", text: "immediate" });
   delivery.drain();
   order.push("after-drain-call");
 
@@ -138,7 +132,7 @@ test("drain() starts the first POST synchronously in the calling task", async (t
 });
 
 test("concurrent drain() calls share one active drain fiber and serialize queued gestures", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   let inFlight = 0;
   let maxInFlight = 0;
   const gates = [];
@@ -156,8 +150,8 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
     return accepts(body.attempt);
   });
 
-  const first = ledger.enqueue({ kind: "comment", text: "one" });
-  const second = ledger.enqueue({ kind: "comment", text: "two" });
+  const first = delivery.enqueue({ kind: "comment", text: "one" });
+  const second = delivery.enqueue({ kind: "comment", text: "two" });
   delivery.drain();
   delivery.drain();
   assert.equal(gates.length, 1);
@@ -172,7 +166,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
 });
 
 test("transient network and 503 failures hold an error and retry on TestClock until accepted", async (t) => {
-  const { ledger, delivery, applied } = setupDelivery(t);
+  const { delivery, applied } = setupDelivery(t);
   let calls = 0;
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
@@ -185,7 +179,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
     return accepts(handle.event.attempt);
   });
 
-  handle = ledger.enqueue({ kind: "comment", text: "hello" });
+  handle = delivery.enqueue({ kind: "comment", text: "hello" });
 
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -227,7 +221,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
 });
 
 test("a send the server answers without taking reads as unsent until it gets through", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   applicationState.setReach({ reach: "reached" });
   let taking = false;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -238,7 +232,7 @@ test("a send the server answers without taking reads as unsent until it gets thr
       : Response.json({ ok: false, error: "No space left" }, { status: 500 });
   });
   const handles = ["one", "two"].map((text) =>
-    ledger.enqueue({ kind: "comment", text }),
+    delivery.enqueue({ kind: "comment", text }),
   );
   assert.deepEqual(unsent(), [false, false]);
   await Effect.runPromise(
@@ -256,7 +250,7 @@ test("a send the server answers without taking reads as unsent until it gets thr
 });
 
 test("a send the network never answers reads as unsent after two seconds, and goes on", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   applicationState.setReach({ reach: "reached" });
   const answered = Promise.withResolvers();
   let tries = 0;
@@ -267,7 +261,7 @@ test("a send the network never answers reads as unsent after two seconds, and go
     await answered.promise;
     return accepts(JSON.parse(String(init?.body)).attempt);
   });
-  const handle = ledger.enqueue({ kind: "comment", text: "one" });
+  const handle = delivery.enqueue({ kind: "comment", text: "one" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
@@ -285,7 +279,7 @@ test("a send the network never answers reads as unsent after two seconds, and go
 });
 
 test("sends behind a slow one read as unsent until each gets through", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   applicationState.setReach({ reach: "reached" });
   let answer;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -295,7 +289,7 @@ test("sends behind a slow one read as unsent until each gets through", async (t)
     return accepts(JSON.parse(String(init?.body)).attempt);
   });
   const attempts = ["one", "two", "three"].map(
-    (text) => ledger.enqueue({ kind: "comment", text }).event.attempt,
+    (text) => delivery.enqueue({ kind: "comment", text }).event.attempt,
   );
   const said = [];
   const stop = documentRuntime.registry.subscribe(
@@ -326,7 +320,7 @@ test("sends behind a slow one read as unsent until each gets through", async (t)
 });
 
 test("a send behind a refused one stays unsent until its own try gets through", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   applicationState.setReach({ reach: "reached" });
   const failure = () => Response.json({ ok: false, error: "Full" }, { status: 500 });
   const second = Promise.withResolvers();
@@ -356,12 +350,12 @@ test("a send behind a refused one stays unsent until its own try gets through", 
   );
   t.after(stop);
 
-  ledger.enqueue({ kind: "comment", text: "one" });
+  delivery.enqueue({ kind: "comment", text: "one" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       yield* Effect.promise(() => setImmediate());
-      waits = ledger.enqueue({ kind: "comment", text: "two" }).event.attempt;
+      waits = delivery.enqueue({ kind: "comment", text: "two" }).event.attempt;
       yield* TestClock.adjust(2000);
       yield* Effect.promise(() => setImmediate());
       assert.equal(tries, 3);
@@ -377,7 +371,7 @@ test("a send behind a refused one stays unsent until its own try gets through", 
 });
 
 test("retry errors name a reaction, lost access and an undo", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   let calls = 0;
   let first;
   let second;
@@ -395,7 +389,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
     return accepts(second.event.attempt);
   });
 
-  first = ledger.enqueue({ kind: "comment", emoji: "👍", revision: 1 });
+  first = delivery.enqueue({ kind: "comment", emoji: "👍", revision: 1 });
 
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -407,7 +401,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
       );
 
       // Lose tab access before the next retry, and queue an undo behind the reaction.
-      second = ledger.enqueue({ kind: "undo", undoes: "ev-1" });
+      second = delivery.enqueue({ kind: "undo", undoes: "ev-1" });
       yield* TestClock.adjust(2000);
       yield* Effect.promise(() => setImmediate());
       assert.equal(
@@ -433,7 +427,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
 });
 
 test("a send while the server can't be reached waits without an error", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   applicationState.setReach({ reach: "unreachable" });
   let calls = 0;
   let handle;
@@ -444,7 +438,7 @@ test("a send while the server can't be reached waits without an error", async (t
     if (calls === 1) throw new TypeError("Failed to fetch");
     return accepts(handle.event.attempt);
   });
-  handle = ledger.enqueue({ kind: "comment", text: "while offline" });
+  handle = delivery.enqueue({ kind: "comment", text: "while offline" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
@@ -473,13 +467,11 @@ test("a notice says what waits for the server, where no message draws its receip
   t.after(() =>
     applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
   );
-  const sender = createSender({
-    ledger: createCommandLedger(),
-    afterEnqueue: delivery.drain,
-  });
   const notices = (event) => {
     const before = readAtom(noticeReadingAtom);
-    void sender.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
+    delivery.drain(
+      delivery.enqueue({ revision: 1, attempt: `waiting-${++attempts}`, ...event }),
+    );
     return readAtom(noticeReadingAtom) !== before;
   };
   assert.equal(notices({ kind: "comment", text: "Anyone?" }), false);
@@ -489,7 +481,7 @@ test("a notice says what waits for the server, where no message draws its receip
 });
 
 test("observing admission through a poll interrupts an active retry pause immediately", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url) => {
     const path = new URL(url, location.href).pathname;
@@ -499,7 +491,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
     throw new TypeError("Failed to fetch");
   });
 
-  const handle = ledger.enqueue({ kind: "comment", text: "from poll" });
+  const handle = delivery.enqueue({ kind: "comment", text: "from poll" });
   const accepted = admittedEvent(handle.event.attempt);
 
   await Effect.runPromise(
@@ -512,8 +504,8 @@ test("observing admission through a poll interrupts an active retry pause immedi
         readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );
 
-      // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.
-      handle.resolveRead(accepted);
+      // Do NOT advance TestClock: a reading that logs the gesture interrupts the sleep.
+      logs(accepted);
       yield* Fiber.join(fiber);
     }).pipe(Effect.provide(TestClock.layer())),
   );
@@ -528,7 +520,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
 });
 
 test("interrupting an in-flight POST on poll admission still pairs sends and acked", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   let aborted = false;
   t.mock.method(globalThis, "fetch", (url, init) => {
     const path = new URL(url, location.href).pathname;
@@ -543,14 +535,14 @@ test("interrupting an in-flight POST on poll admission still pairs sends and ack
     });
   });
 
-  const handle = ledger.enqueue({ kind: "comment", text: "in flight" });
+  const handle = delivery.enqueue({ kind: "comment", text: "in flight" });
   const accepted = admittedEvent(handle.event.attempt);
 
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       yield* Effect.promise(() => setImmediate());
-      handle.resolveRead(accepted);
+      logs(accepted);
       yield* Fiber.join(fiber);
     }),
   );
@@ -562,7 +554,7 @@ test("interrupting an in-flight POST on poll admission still pairs sends and ack
 });
 
 test("a send abandoned with its server goes again, and the gesture behind it follows", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   const posted = [];
   let answers = false;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -579,8 +571,8 @@ test("a send abandoned with its server goes again, and the gesture behind it fol
     return accepts(attempt);
   });
 
-  const first = ledger.enqueue({ kind: "comment", text: "one" });
-  const second = ledger.enqueue({ kind: "comment", text: "two" });
+  const first = delivery.enqueue({ kind: "comment", text: "one" });
+  const second = delivery.enqueue({ kind: "comment", text: "two" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
@@ -607,23 +599,25 @@ test("a send abandoned with its server goes again, and the gesture behind it fol
 // has the answer that reading came with. Its attempt names it until the sender has it,
 // or a second gesture under the same attempt would take the first one's answer.
 test("an attempt stays taken until its sender has its answer, after a reading logs it", (t) => {
-  const { ledger } = setupDelivery(t);
-  const handle = ledger.enqueue({ kind: "comment", text: "first", attempt: "reused" });
+  const { delivery } = setupDelivery(t);
+  const handle = delivery.enqueue({
+    kind: "comment",
+    text: "first",
+    attempt: "reused",
+  });
   const admitted = admittedEvent("reused");
-  ledger.accept(handle, admitted);
-  applicationState.adopt(
-    servedState({ taken: ++seq, reading: `r-${seq}`, events: [admitted] }),
-  );
+  applicationState.accept("reused", admitted);
+  logs(admitted);
   assert.equal(applicationState.entry("reused"), undefined);
   assert.equal(
-    ledger.enqueue({ kind: "comment", text: "second", attempt: "reused" }),
+    delivery.enqueue({ kind: "comment", text: "second", attempt: "reused" }),
     null,
   );
   handle.resolve(admitted);
 });
 
 test("a final server refusal settles without retrying and reports the server's reason", async (t) => {
-  const { ledger, delivery, rejected } = setupDelivery(t);
+  const { delivery, rejected } = setupDelivery(t);
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url) => {
     const path = new URL(url, location.href).pathname;
@@ -636,7 +630,7 @@ test("a final server refusal settles without retrying and reports the server's r
     );
   });
 
-  const handle = ledger.enqueue({ kind: "comment", text: "locked" });
+  const handle = delivery.enqueue({ kind: "comment", text: "locked" });
 
   await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
 
@@ -651,7 +645,7 @@ test("a final server refusal settles without retrying and reports the server's r
 });
 
 test("an action says what its tab had read, and a refusal names each act before the reason", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   const posted = [];
   t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
     if (new URL(url, location.href).pathname === "/api/interaction")
@@ -672,8 +666,8 @@ test("an action says what its tab had read, and a refusal names each act before 
   };
   const { through_seq } = applicationState.peek().authoritative.browser.basis;
 
-  ledger.enqueue(act);
-  const second = ledger.enqueue(act);
+  delivery.enqueue(act);
+  const second = delivery.enqueue(act);
   await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
 
   assert.deepEqual(
@@ -709,33 +703,52 @@ test("an attempt starts with its browser's id, which every tab shares after a cl
   assert.equal(newAttempt().length, 32);
 });
 
-test("a refusal covers the reply it takes down before the reply's sender hears", async (t) => {
-  const { ledger, delivery, covered } = setupDelivery(t);
+test("a refusal gives back its words and its reply's with the error, before either sender hears", async (t) => {
+  const { delivery } = setupDelivery(t);
   t.mock.method(globalThis, "fetch", async (url) => {
     const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    if (path !== "/api/event") return new Response(null, { status: 204 });
     return Response.json(
       { ok: false, final: true, error: "refused before append" },
       { status: 400 },
     );
   });
-  const comment = ledger.enqueue({ kind: "comment", text: "refused" });
-  const pending = applicationState.entry(comment.event.attempt).localId;
-  const reply = ledger.enqueue({ kind: "reply", parent: pending, text: "under it" });
-  // The reply's words wait for the refusal's error only where its attempt is covered
-  // (records/draft-delivery.js, `coverRefusal`) by the time its answer reaches them.
-  const coveredWhenAnswered = reply.answer.then(() =>
-    covered.includes(reply.event.attempt),
-  );
+  // What the user finds as `sent`'s sender hears.
+  const heard = [];
+  const send = (ctx, text, event) => {
+    saveDraft(ctx, text);
+    let sent;
+    sendMessage(
+      ctx,
+      () => true,
+      (attempt) => (sent = delivery.enqueue({ ...event, text, attempt })).answer,
+      () => heard.push(`back to ${loadDraft(ctx)?.text}`),
+    );
+    assert.equal(loadDraft(ctx), null);
+    void sent.answer.then(() =>
+      heard.push([
+        loadDraft(PAGE_DRAFT)?.text,
+        loadDraft(PAGE_DRAFT)?.held,
+        readAtom(errorsAtom)[0]?.message.includes("refused before append"),
+      ]),
+    );
+    return sent.event.attempt;
+  };
+  const comment = send(PAGE_DRAFT, "refused", { kind: "comment" });
+  send(replyContext(comment), "under it", {
+    kind: "reply",
+    parent: applicationState.entry(comment).localId,
+  });
 
   await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+  await setImmediate();
 
-  assert.equal(await reply.answer, null);
-  assert.equal(await coveredWhenAnswered, true);
+  const found = ["refused", "under it", true];
+  assert.deepEqual(heard, ["back to refused", found, found]);
 });
 
 test("an answer that says nothing of the gesture is no answer, so the gesture goes again", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
+  const { delivery } = setupDelivery(t);
   // What something between the page and its server may say in its place.
   const bodies = [
     "null",
@@ -756,8 +769,8 @@ test("an answer that says nothing of the gesture is no answer, so the gesture go
     return body === undefined ? accepts(attempt) : new Response(body);
   });
 
-  const first = ledger.enqueue({ kind: "comment", text: "one" });
-  const second = ledger.enqueue({ kind: "comment", text: "two" });
+  const first = delivery.enqueue({ kind: "comment", text: "one" });
+  const second = delivery.enqueue({ kind: "comment", text: "two" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
@@ -783,7 +796,7 @@ test("an answer that says nothing of the gesture is no answer, so the gesture go
 });
 
 test("an answer whose state this page can't read still says the log holds the gesture", async (t) => {
-  const { ledger, delivery, applied } = setupDelivery(t);
+  const { delivery, applied } = setupDelivery(t);
   const reported = Promise.withResolvers();
   t.mock.method(console, "error", () => {});
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -799,8 +812,8 @@ test("an answer whose state this page can't read still says the log holds the ge
       : accepts(event.attempt);
   });
 
-  const first = ledger.enqueue({ kind: "comment", text: "malformed" });
-  const second = ledger.enqueue({ kind: "comment", text: "behind it" });
+  const first = delivery.enqueue({ kind: "comment", text: "malformed" });
+  const second = delivery.enqueue({ kind: "comment", text: "behind it" });
   await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
 
   assert.equal((await first.answer).attempt, first.event.attempt);
@@ -809,7 +822,7 @@ test("an answer whose state this page can't read still says the log holds the ge
   assert.match(await reported.promise, /state in event response/u);
 });
 
-test("accepted state is in hand before ledger.accept and its scoped application does not block the next send", async (t) => {
+test("accepted state is in hand before the gesture leaves the queue and its scoped application does not block the next send", async (t) => {
   const firstApplyGate = Promise.withResolvers();
   let firstReading = null;
   const stateApplicationLayer = StateApplication.layer({
@@ -828,7 +841,7 @@ test("accepted state is in hand before ledger.accept and its scoped application 
       ),
     ),
   );
-  const { ledger, delivery } = setupDelivery(t, { stateApplicationLayer });
+  const { delivery } = setupDelivery(t, { stateApplicationLayer });
   const stateApplication = getService(StateApplication);
 
   const posted = [];
@@ -848,8 +861,8 @@ test("accepted state is in hand before ledger.accept and its scoped application 
     return Response.json({ ok: true, event, needs_reply: false, state: nextState });
   });
 
-  const first = ledger.enqueue({ kind: "comment", text: "first" });
-  const second = ledger.enqueue({ kind: "comment", text: "second" });
+  const first = delivery.enqueue({ kind: "comment", text: "first" });
+  const second = delivery.enqueue({ kind: "comment", text: "second" });
   let inHandAtAccept = null;
   const stopSendingWatch = documentRuntime.registry.subscribe(
     sendingAtom,

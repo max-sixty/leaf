@@ -134,5 +134,8 @@ test("an answer that names another layer still gives a pasted image's path", asy
     Response.json({ path: "/media/a.png" }, { headers: NEW_LAYER }),
   );
   const image = new window.Blob(["pixels"], { type: "image/png" });
-  assert.equal(await serverClient.uploadMedia(image), "/media/a.png");
+  assert.equal(
+    await Effect.runPromise(serverClient.uploadMedia(image)),
+    "/media/a.png",
+  );
 });

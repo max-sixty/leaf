@@ -30,7 +30,6 @@ import { readAtom } from "../../base/state-atom.js";
 
 
 
-
 // A toggle needs the saved reaction in force, including proof that none stands.
 export const reactionAvailable = (get          ) =>
   get(threadCollectionAtom).phase === "ready";

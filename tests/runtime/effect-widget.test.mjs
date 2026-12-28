@@ -56,7 +56,11 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { draft } from "/runtime/records/draft-delivery.js";
+import {
+  draft,
+  keepRefusedWords,
+  settleSent,
+} from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
@@ -4437,7 +4441,12 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       /** @type {any} */ ({
         recordWidgetAction: (_target, detail) => {
           actions.push(detail);
-          return Promise.resolve(nextOutcome ? { id: "e1" } : null);
+          // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
+          return Promise.resolve().then(() => {
+            if (nextOutcome) settleSent(detail.attempt);
+            else keepRefusedWords([detail.attempt]);
+            return nextOutcome ? { id: "e1" } : null;
+          });
         },
       }),
     ),

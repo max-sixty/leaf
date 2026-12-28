@@ -618,18 +618,18 @@ const gestures = tabEntry({
   schema: Schema.Record(Schema.String, GestureFacts),
   defaultValue: () => ({}),
 });
-const retained = () => readAtom(gestures);
-const setGestures = (kept: Readonly<Record<string, GestureFacts>>) =>
-  documentRuntime.registry.set(gestures, kept);
+type Gestures = Readonly<Record<string, GestureFacts>>;
+const updateGestures = (update: (kept: Gestures) => Gestures) =>
+  documentRuntime.registry.update(gestures, update);
 const gestureOf = (get: AtomRead, { attempt }: { attempt?: string | undefined }) =>
   attempt === undefined ? undefined : get(gestures)[attempt];
 function retainGesture(attempt: string, facts: GestureFacts) {
   const live = takeableWith(readAtom);
-  const kept = Object.entries(retained()).filter(([held]) => !live || live.has(held));
-  setGestures({
-    ...Object.fromEntries(kept),
-    [attempt]: { ...retained()[attempt], ...facts },
-  });
+  const stands = ([held]: [string, unknown]) => !live || live.has(held);
+  updateGestures((kept) => ({
+    ...Object.fromEntries(Object.entries(kept).filter(stands)),
+    [attempt]: { ...kept[attempt], ...facts },
+  }));
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
 // rewrite back says it, else the element its box stood in, as an action's undo names
@@ -1086,10 +1086,8 @@ export function createUndo({
     return answer.then((accepted) => {
       if (accepted) {
         if (accepted.attention && event.attention === false) notice(undone.told);
-        if (event.attempt) {
-          const { [event.attempt]: _taken, ...kept } = retained();
-          setGestures(kept);
-        }
+        const { attempt } = event;
+        if (attempt) updateGestures(({ [attempt]: _taken, ...kept }) => kept);
       } else if (
         inForce(readAtom, event) &&
         boxes.every((box, i) => activeDraftRecord(box)?.attempt === given[i]?.attempt)

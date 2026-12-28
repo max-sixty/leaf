@@ -197,16 +197,16 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
     counts: { undelivered: 1 },
   };
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(20) }), [
-    "Last checked in 20m ago",
-    "Last checked in 20m ago: revising the plan. Answers and comments are saved.",
+    "Claude went quiet 20m ago",
+    "Claude went quiet 20m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped" }), [
     "Stopped 5m ago",
     "Stopped 5m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
-    "Haven't checked in yet",
-    "Haven't checked in yet. Answers and comments are saved.",
+    "Not heard from Claude yet",
+    "Not heard from Claude yet. Answers and comments are saved.",
   ]);
 });
 
@@ -235,7 +235,7 @@ test("away asks for a nudge only once an update is stranded", () => {
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
       "Not answering — comment again or ask in Claude",
-      "Last checked in 20m ago. Answers and comments are saved. Comment again or ask in Claude.",
+      "Claude went quiet 20m ago. Answers and comments are saved. Comment again or ask in Claude.",
     ],
   );
 });
@@ -321,9 +321,9 @@ test("only words the agent wrote are in its voice", () => {
       name,
     );
   assert.deepEqual(voices(status({ ...QUIET, ts: minutesAgo(5), ...line })), [
-    [["Last checked in 5m ago", "leaf"]],
+    [["Claude went quiet 5m ago", "leaf"]],
     [
-      ["Last checked in 5m ago", "leaf"],
+      ["Claude went quiet 5m ago", "leaf"],
       [": ", "leaf"],
       ["revising the plan", "agent"],
       [". Answers and comments are saved.", "leaf"],

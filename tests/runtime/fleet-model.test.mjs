@@ -570,7 +570,7 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     describeStanding(normalizePages([livePage({ activity })], BASE)[0]);
   assert.deepEqual(standing({ state: "stalled", reason: "quiet" }), {
     mark: "stalled",
-    text: "Last checked in",
+    text: "Claude went quiet",
     dated: true,
   });
   assert.deepEqual(standing({ state: "stalled", reason: "stopped" }), {

@@ -1,5 +1,5 @@
 /* The field's own keys, in a comment box, whose owner reserves Return, and in a field that
-   edits a body in place: Return keeps code's indentation and native editability, keys at
+   edits a body in place: Return begins a line only where the field can be edited, keys at
    the edge of a line's shown words act on the blocks the field shows, and a seeded fuzzer
    holds every key to what the field promises over generated drafts. */
 import assert from "node:assert/strict";
@@ -50,11 +50,11 @@ async function enterAfterCode(source, readOnly) {
 }
 
 for (const readOnly of [false, true])
-  test(`Enter ${readOnly ? "refuses a read-only" : "keeps indentation in an editable"} code fence`, async () => {
+  test(`Enter ${readOnly ? "refuses a read-only" : "begins a line in an editable"} code fence`, async () => {
     const source = "```\n    code\n```";
     const { handled, words } = await enterAfterCode(source, readOnly);
     assert.equal(handled, !readOnly);
-    assert.equal(words, readOnly ? source : "```\n    code\n    \n```");
+    assert.equal(words, readOnly ? source : "```\n    code\n\n```");
   });
 
 test("read-only fields keep paragraph and list words when Return is pressed", async () => {
@@ -609,12 +609,7 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["at a paragraph's end", "Alpha.▏", enter("Enter"), "Alpha.\n▏"],
     ["twice", "Alpha.▏", enter("Enter", "Enter"), "Alpha.\n\n▏"],
     ["within bold words", "**Alpha ▏bravo**", enter("Enter"), "**Alpha \n▏bravo**"],
-    [
-      "below an indented line",
-      "Dear:\n  1 Elm▏",
-      enter("Enter"),
-      "Dear:\n  1 Elm\n  ▏",
-    ],
+    ["below an indented line", "Dear:\n  1 Elm▏", enter("Enter"), "Dear:\n  1 Elm\n▏"],
     ["in a quote", "> Alpha▏", enter("Enter"), "> Alpha\n> ▏"],
     // Return begins the next item, from any of an item's lines, and Shift+Enter a line of
     // the same one.
@@ -653,8 +648,6 @@ test("a message is recorded as it was typed", async () => {
       [true, "↵"],
       [false, "⏎"],
     ])) {
-      // Return carries a line's leading spaces on, so in a draft they are typed already.
-      if (body && /^ +/m.test(typed)) continue;
       const field = await draftField("\nBelow", 0, body);
       assert.equal(field.type(typed.replaceAll("\n", key)), `${typed}\nBelow`);
     }
@@ -663,8 +656,8 @@ test("a message is recorded as it was typed", async () => {
 test("a key at a line's spaces takes or moves one character", async () => {
   for (const [source, key, expected] of [
     ["Alpha▏ bravo", "Enter", "Alpha\n▏ bravo"],
-    ["Alpha\n  ▏", "Enter", "Alpha\n  \n  ▏"],
-    ["Alpha:\n  ▏  go", "Enter", "Alpha:\n  \n  ▏  go"],
+    ["Alpha\n  ▏", "Enter", "Alpha\n  \n▏"],
+    ["Alpha:\n  ▏  go", "Enter", "Alpha:\n  \n▏  go"],
     ["Alpha▏  \nBravo", "Delete", "Alpha▏ \nBravo"],
     ["Alpha  ▏\nBravo", "Delete", "Alpha  ▏Bravo"],
     ["Alpha\n  ▏  \nBravo", "Delete", "Alpha\n  ▏ \nBravo"],

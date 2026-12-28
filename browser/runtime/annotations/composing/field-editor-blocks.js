@@ -287,9 +287,7 @@ export function continueBlocks(view             , next          ) {
 }
 
 // Return begins a line, in a list the next item. Before a heading's words the line goes
-// above its `#`, so the heading moves down whole, and the caret waits on that line. A
-// plain line starts with the spaces that lead the caret's, as far as the caret.
-// CodeMirror's own commands drop the spaces after the caret, or copy them twice.
+// above its `#`, so the heading moves down whole, and the caret waits on that line.
 export function newLine(view             ) {
   const { state } = view;
   if (state.readOnly) return false;
@@ -313,18 +311,16 @@ export function newLine(view             ) {
     );
     return true;
   }
-  if (continueBlocks(view, true)) return true;
-  const { from } = state.selection.main;
-  const before = state.sliceDoc(state.doc.lineAt(from).from, from);
-  return plainLine(view, before.match(/^\s*/) [0]);
+  return continueBlocks(view, true) || plainLine(view);
 }
 
-/** A line break in place of the selection, with `lead` after it. It asks to be seen as
- *  typing does, so a field at its height limit scrolls to it. */
-export function plainLine(view             , lead = "") {
+/** A line break in place of the selection. It asks to be seen as typing does, so a field
+ *  at its height limit scrolls to it. CodeMirror's own command also copies the line's
+ *  indent, which the user didn't type. */
+export function plainLine(view             ) {
   const { state } = view;
   view.dispatch(
-    state.update(state.replaceSelection(`\n${lead}`), {
+    state.update(state.replaceSelection("\n"), {
       scrollIntoView: true,
       userEvent: "input",
     }),

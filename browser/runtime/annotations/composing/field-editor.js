@@ -157,7 +157,7 @@ const fieldExtensions = (field                    ) => [
       stopPropagation: true,
     },
     // Outside a list or quote, a plain new line.
-    { key: "Shift-Enter", run: (view) => plainLine(view) },
+    { key: "Shift-Enter", run: plainLine },
     // Down reaches here only where the caret has no line below (`lineStep`).
     {
       key: "ArrowDown",

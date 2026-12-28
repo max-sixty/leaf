@@ -163,10 +163,10 @@ test("words sent on a question taking several stand beside its picks and earlier
       .send({ _tag: "Sent", text: "Ask Ana", attempt: "a".repeat(32) })
       .expectExact(
         chose(["ship"], "Answered “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
-        StandOnQuestion.make(),
+        ReachField.make(),
       )
       .resolve(RecordAction, Component.noop)
-      .resolve(StandOnQuestion, Component.noop),
+      .resolve(ReachField, Component.noop),
   );
   tell({ multiple: true, state }, (s) =>
     s

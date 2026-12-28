@@ -479,7 +479,8 @@ export const ReachField = Command.make("ReachOptionsField", {}, () =>
 );
 
 /** Words that answer the question leave the user on it, where the next key walks or
- *  picks, as Send leaves a thread's box for its thread (records/thread/landing.js). */
+ *  picks, as Send leaves a thread's box for its thread (records/thread/landing.js). A
+ *  question taking several stays open until Done, so its field keeps the user. */
 export const StandOnQuestion = Command.make("StandOnQuestion", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -708,9 +709,11 @@ export const Options = Html.component({
       $.run(KeepWords.make({ group: groupConfig($.props).id, text })),
     Sent: ($, sent) => {
       if (!available($.props.state, "choose")) return $.model;
-      if (!sent.text) return $.run(ReachField.make().pipe(Command.asNoop));
-      return $.run(answerInWords($.props, $.reads.facts, sent)).run(
-        StandOnQuestion.make().pipe(Command.asNoop),
+      const answers = sent.text !== "";
+      const land =
+        answers && !groupConfig($.props).multiple ? StandOnQuestion : ReachField;
+      return (answers ? $.run(answerInWords($.props, $.reads.facts, sent)) : $).run(
+        land.make().pipe(Command.asNoop),
       );
     },
     PressedOwn: ($, { index }) => {

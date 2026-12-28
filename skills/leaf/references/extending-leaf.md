@@ -175,12 +175,12 @@ verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives the agent work. Leaf
-saves any other press, wakes nobody, and gives you only the last of them, with your next
-delivery. An answer must carry all it rests on, such as a slider's value: you never hear
-of presses before it. To clear an answer, record `{ value: null }`.
+saves any other press, wakes nobody, and gives you only the last with your next
+delivery. An answer must carry all it rests on, such as a slider's value, since you never
+hear of earlier presses. To clear an answer, record `{ value: null }`.
 
 **What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, by which Undo names the press in every tab. For an answer, give its own words,
+Friday"`, by which Undo names the press. For an answer, give its own words,
 such as the picked names, which Questions shows after "Answered:".
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
@@ -370,8 +370,8 @@ click elsewhere. Where the widget is the page's one tool, use `at: "host"` and w
 on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`. Its digit, 1 to 9,
-works wherever the user is in the question. Draw it with `keys.badge`. Class
-a recommended answer's name `lf-recommended`.
+works anywhere in the question. Draw it with `keys.badge`. Class a recommended
+answer's name `lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

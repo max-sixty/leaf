@@ -1966,7 +1966,7 @@
     white-space: normal;
   }
   .lf-fp-work-title + .lf-fp-prompt,
-  .lf-fp-work-item[data-lf-answered] :is(.lf-fp-prompt, .lf-fp-work-go) {
+  .lf-fp-work-item[data-lf-answered] :is(.lf-fp-prompt, .lf-fp-work-go > :first-child) {
     font-weight: 400;
     color: var(--lf-muted);
   }
@@ -2015,7 +2015,7 @@
     align-items: baseline;
     width: calc(100% + 8px);
     margin: -4px 0 -4px -8px;
-    padding: 4px 0 4px 6px;
+    padding: 4px 6px;
     overflow-wrap: anywhere;
     > .lf-fp-work-place {
       margin: 0;

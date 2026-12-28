@@ -1,0 +1,61 @@
+package kong_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/alecthomas/kong"
+)
+
+func say(t *testing.T, name string, ok bool) {
+	t.Helper()
+	if ok {
+		t.Log("ok     " + name)
+	} else {
+		t.Error("MISSED " + name)
+	}
+}
+
+func TestFinish(t *testing.T) {
+	var plain struct {
+		Verbose bool `short:"v"`
+		Run     struct {
+			Args []string `arg:"" optional:""`
+		} `cmd:""`
+		One struct {
+			File string `arg:""`
+		} `cmd:""`
+	}
+	parse := func(cli any, args ...string) error {
+		p, err := kong.New(cli)
+		if err != nil {
+			return err
+		}
+		_, err = p.Parse(args)
+		return err
+	}
+	unknown := func(err error) bool { return err != nil && strings.Contains(err.Error(), "unknown flag") }
+	say(t, "an unknown flag is an error with an untagged argument",
+		unknown(parse(&plain, "run", "--verbos")) && unknown(parse(&plain, "run", "a", "--verbos")) && unknown(parse(&plain, "one", "--verbos")))
+	say(t, "the same for a short flag", unknown(parse(&plain, "run", "-x")))
+
+	var bare struct {
+		Args []string `arg:"" optional:"" passthrough:""`
+	}
+	var all struct {
+		Args []string `arg:"" optional:"" passthrough:"all"`
+	}
+	var partial struct {
+		Args []string `arg:"" optional:"" passthrough:"partial"`
+	}
+	say(t, "bare, all and partial still work as the change meant",
+		parse(&bare, "--what", "x") == nil && len(bare.Args) == 2 && parse(&all, "--what", "x") == nil && len(all.Args) == 2 &&
+			unknown(parse(&partial, "--what", "x")) && parse(&partial, "x", "--what") == nil && len(partial.Args) == 2)
+
+	var some struct {
+		Sauce []string `arg:"" optional:"" passthrough:"some"`
+	}
+	err := parse(&some, "x")
+	say(t, "an unknown mode is an error", err != nil)
+	say(t, "that error names the field", err != nil && strings.Contains(err.Error(), "Sauce"))
+}

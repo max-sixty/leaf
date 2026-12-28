@@ -898,8 +898,9 @@ const reading = (
               ]);
           } else if (!moved.length) return;
           else if (loaded) tell(moved);
-          // Unless the user's own press is what the scripts answer.
-          if (loaded && (redrawn || !next.acted)) replayed();
+          // A press of the user's own, such as a preset, is theirs to answer as they will.
+          if (next.acted && !redrawn) answering = false;
+          else if (loaded) replayed();
           // The user goes on writing where they were.
           if (caret && caret[0] !== (writing as HTMLInputElement).selectionStart)
             (writing as HTMLInputElement).setSelectionRange(...caret);

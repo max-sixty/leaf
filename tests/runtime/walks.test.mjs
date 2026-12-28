@@ -11,7 +11,7 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { letGo } from "/runtime/dom/focus-layers.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
-import { CHANGE_WALK } from "/runtime/panel/change-walk.js";
+import { createChangeWalk } from "/runtime/panel/change-walk.js";
 import { restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
 import { Notifications } from "/runtime/transport/notifications.js";
@@ -376,8 +376,9 @@ test("a stop that left the walk as the user reached it is said by name alone", a
 test("a change a new version has replaced is not arrived at", async (t) => {
   await walking(t, ["a"]);
   const at = document.getElementById("a");
+  const changes = createChangeWalk(async (resolve) => Boolean(resolve()));
   const arrive = (/** @type {any} */ change) =>
-    Effect.runPromise(CHANGE_WALK.arrive(/** @type {any} */ ({ change })));
+    Effect.runPromise(changes.arrive(/** @type {any} */ ({ change })));
   assert.equal(await arrive({ at, blocks: [at], gap: null }), true);
   const gone = document.createElement("p");
   assert.equal(await arrive({ at: gone, blocks: [gone], gap: null }), false);

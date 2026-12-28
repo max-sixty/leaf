@@ -8,9 +8,8 @@
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { objectIds } from "../base/ids.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { focusDestination } from "../dom/focus.js";
+import type { Arrival, Arrive } from "../dom/arrival-plan.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { openedThisInput, reveal } from "../dom/widget-elements.js";
 import { removalProxy } from "../features/margin-bars.js";
 import {
   comparisonBaseAtom,
@@ -19,8 +18,7 @@ import {
 } from "../features/version.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
-import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { stopReadingScrolls } from "../readings/reading-regions.js";
+import { alreadyShown } from "../readings/landing-scroll.js";
 import { PLAIN } from "../records/walk-pips.js";
 import type { Stop, Walk } from "../records/walks.js";
 
@@ -42,25 +40,23 @@ const stopsAtom = Atom.make((get): readonly ChangeStop[] =>
   })),
 );
 
-const arriveAt = Effect.fnUntraced(function* (change: Change) {
-  const intent = retainUserIntent();
-  yield* Effect.promise(async () => stopReadingScrolls());
-  if (!intent()) return false;
-  // A gap's stand-in opens what folds its gap away and shows it as it takes focus.
+// The block a change starts with, or the stand-in of a gap, which opens what folds its
+// gap away and shows it as it takes focus. A new version can replace either meanwhile.
+const arrivalAt = (change: Change): Arrival | null => {
   const { at, blocks } = change;
-  if (blocks.length) {
-    yield* Effect.promise(async () => reveal(at, intent).ready);
-    if (!intent()) return false;
-  }
-  // A new version can have replaced the change while its place was opened.
   const place = blocks[0] ?? removalProxy(change);
-  if (!place?.isConnected || !focusDestination(place, "move")) return false;
-  if (blocks.length && !alreadyShown(at, { block: "start" }))
-    scrollIntoView(at, { block: "start", walk: !openedThisInput() });
-  return true;
-});
+  if (!place?.isConnected) return null;
+  return {
+    where: blocks.length ? at : place,
+    focus: place,
+    scroll: blocks.length
+      ? [{ at, block: "start", when: () => !alreadyShown(at, { block: "start" }) }]
+      : [],
+  };
+};
 
-export const CHANGE_WALK: Walk<ChangeStop> = {
+/** The walk, whose steps are navigations of `arrive` (features/anchor-travel.ts). */
+export const createChangeWalk = (arrive: Arrive): Walk<ChangeStop> => ({
   id: "change",
   keys: ["h", "Shift+h"],
   press: { action: "next-change", command: "change.next" },
@@ -79,5 +75,8 @@ export const CHANGE_WALK: Walk<ChangeStop> = {
         )?.key ?? null)
       : null,
   stands: () => true,
-  arrive: ({ change }) => arriveAt(change),
-};
+  arrive: ({ change }) =>
+    Effect.promise(() =>
+      arrive(() => arrivalAt(change), { intent: retainUserIntent() }),
+    ),
+});

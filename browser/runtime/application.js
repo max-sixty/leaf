@@ -158,6 +158,7 @@ import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dia
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
 import { createQuestionWalk } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
+import { createChangeWalk } from "./panel/change-walk.js";
 import { createThreadWalk } from "./panel/thread-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import {
@@ -647,7 +648,7 @@ export function applicationLayer({
         openThreadLayer,
         pressMapItemLayer(actOn),
         visualActionsLayer(comment.commentOn),
-        walkKeysLayer(threadWalk, questionWalk.walk),
+        walkKeysLayer(threadWalk, questionWalk.walk, createChangeWalk(arrive)),
         pickerLayer,
         searchMarksLayer,
         // The surfaces that give way to page modes, each by its own close.

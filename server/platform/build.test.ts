@@ -170,6 +170,45 @@ describe("an installed copy", () => {
     expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
   });
 
+  it(
+    "compiles into one program that needs no Bun",
+    { tags: ["integration"] },
+    async () => {
+      const { env, home, root: built } = install("work/leaf");
+      const build = path.join(built, "server/platform/build.ts");
+      const compiled = spawnSync(process.execPath, [build, "executable"], { env });
+      expect(compiled.status, compiled.stderr.toString()).toBe(0);
+      const root = path.join(home, "moved");
+      fs.renameSync(built, root);
+      const leaf = (...args: ReadonlyArray<string>) => {
+        const { status, stdout, stderr } = spawnSync(
+          path.join(root, "bin/leaf"),
+          args,
+          { cwd: home, env: { ...env, PATH: "/usr/bin:/bin" }, encoding: "utf8" },
+        );
+        expect(status, `leaf ${args.join(" ")}\n${stdout}${stderr}`).toBe(0);
+        return stdout;
+      };
+
+      expect(leaf("--root").trim()).toBe(fs.realpathSync(root));
+      leaf("page", "init", "page");
+      fs.writeFileSync(
+        path.join(home, "page/index.html"),
+        "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
+      );
+      expect(leaf("page", "check", "page", "--render")).not.toContain("Failed to load");
+      const started = leaf("server", "start", "page", "--lifetime", "persistent");
+      try {
+        const page = await fetch(JSON.parse(started).url);
+        expect(await page.text()).toContain("Supper");
+      } finally {
+        leaf("server", "stop", "page");
+      }
+      leaf("package", "init", "custom", "--widget", "lf-risk-note");
+      leaf("package", "check", "custom");
+    },
+  );
+
   it("runs from source where the build fails", async () => {
     const { env, folder, leaf, root } = install();
     // Bun makes no bytecode of a script that awaits at its top level.

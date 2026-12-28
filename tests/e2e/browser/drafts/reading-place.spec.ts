@@ -684,7 +684,7 @@ test(
 );
 
 test(
-  "a pane that changes unread leaves the reader in the one they read last",
+  "a narrowed window keeps the pane the reader was last taken to",
   EVERY_ENGINE,
   async ({ browser, serve }) => {
     const pane = (id: string) =>
@@ -699,18 +699,24 @@ test(
       }),
     );
     const changes: Record<string, () => unknown> = {
-      "a picture loads late": () => {
+      "a picture loads late in the pane read first": () => {
         const picture = new Image();
         const drawing =
           '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"/>';
         picture.src = `data:image/svg+xml,${encodeURIComponent(drawing)}`;
         document.getElementById("first-2")!.before(picture);
-        return picture.decode();
+        return picture.decode().then(() => "second-15");
       },
-      "a line joins": () => {
+      "a line joins the pane read first": () => {
         const line = document.createElement("p");
         line.textContent = "A line that joined.";
         document.getElementById("first-2")!.before(line);
+        return "second-15";
+      },
+      // As the browser's own find moves a pane onto its match, in one jump.
+      "a jump takes the reader back to the pane read first": () => {
+        document.getElementById("first-30")!.scrollIntoView();
+        return "first-30";
       },
     };
     for (const [name, change] of Object.entries(changes))
@@ -725,10 +731,10 @@ test(
             await expect(line).toBeInViewport();
             await settleScroll(page);
           }
-          await page.evaluate(change);
+          const target = `#${await page.evaluate(change)}`;
           await settleScroll(page);
           await setSize(page, 600, 900);
-          await expect(page.locator("#second-15")).toBeInViewport();
+          await expect(page.locator(target)).toBeInViewport();
         }),
       );
   },

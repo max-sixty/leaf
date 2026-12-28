@@ -58,7 +58,6 @@ import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
   chosenSince,
-  drivenSince,
   moveScrollerBy,
   pageScroller,
   placeKept,
@@ -98,6 +97,7 @@ import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
   hasLandmark,
+  leftPlace,
   pageReadingBlock,
   passageUndrawn,
   placeNode,
@@ -588,8 +588,8 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   const wrote = (box: Element, from: number) => {
     if (box.scrollTop !== from) writing.set(box, inputCount());
   };
-  const readerChose = (box: Element, count: number, chose = chosenSince) =>
-    chose(box, Math.max(count, ownEnd.get(box) ?? 0));
+  const readerChose = (box: Element, count: number) =>
+    chosenSince(box, Math.max(count, ownEnd.get(box) ?? 0));
   // The bounded region scrolling a box, null for the page, undefined for neither.
   const regionForBox = (box: Element | undefined) => {
     if (box === pageScroller) return null;
@@ -604,12 +604,13 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         if (id !== PAGE && !readingRegion(id)) map.delete(id);
   };
 
-  // A place is the reader's when they drove a scroll in its box since it was last
-  // recorded (dom/scrolling.js, `drivenSince`), acted since, as a wheel does before its
-  // scroll ends, or stand in the box (`currentLocation`). Only those records rank
-  // (`at`). Any other choice there (`chosenSince`) says where the box now stands and
-  // keeps its rank, so a picture loading late in one pane doesn't make it the one the
-  // reader read last. A clamp records nothing, and a box's first place, taken as the
+  // A place is the reader's when a scroll they chose in its box has taken them from the
+  // words last recorded there (dom/scrolling.js, `chosenSince`;
+  // readings/reading-place.js, `leftPlace`), when they have acted since, as a wheel does
+  // before its scroll ends, or when they stand in the box (`currentLocation`). Only those
+  // records rank (`at`). A scroll that left the words where they stood is anchoring's and
+  // keeps the box's rank, so a picture loading late in one pane doesn't make it the one
+  // the reader read last. A clamp records nothing, and a box's first place, taken as the
   // page arrives, ranks below every one the reader made.
   function recordPlaces(
     boxes: readonly Element[],
@@ -632,12 +633,12 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       }
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
-      const count = before?.choices ?? 0;
+      const chose = readerChose(box, before?.choices ?? 0);
       const acted =
-        readerChose(box, count, drivenSince) ||
+        (chose && (!before || leftPlace(before.reading, box))) ||
         (!behindModal(region) &&
           (currentLocation || inputSince(box, before?.inputs ?? 0)));
-      if (before && !acted && !readerChose(box, count)) continue;
+      if (before && !acted && !chose) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;
       places.set(reading.scroller, {

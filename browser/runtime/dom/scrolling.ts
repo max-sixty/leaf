@@ -14,9 +14,9 @@
      anchoring's, as its words rewrapped;
    - a place keeper's write, which returns the reader to a place they had and says where
      it left each box (`placeKept`).
-   Only a sequence of several moves or a landing says that the reader is in the box
-   (`drivenSince`): a single move can be scroll anchoring's or a script's, in a pane
-   they aren't reading.
+   So a single move that anchoring makes as the box's contents change height counts as a
+   choice, though it leaves the reader's words where they stood
+   (readings/reading-place.js, `leftPlace`).
 
    A landing counts from its start (`startScroll`), even when instant, since layout it
    caused can be announced before its sequence ends. A sequence can end frames after its
@@ -145,20 +145,13 @@ export function stopBrowserScroll(boxes: Iterable<Element>) {
 
 let choices = 0;
 const chosen = new WeakMap<Element, number>();
-const driven = new WeakMap<Element, number>();
 const kept = new WeakMap<Element, number>();
 // How many choices the reader has made so far, for a keeper to note with a reading.
 export const scrollChoices = () => choices;
 // Whether the reader chose where `box` stands after the `count`th choice.
 export const chosenSince = (box: Element, count: number) =>
   (chosen.get(box) ?? 0) > count;
-// Whether the reader or a landing has driven a scroll in `box` after that choice.
-export const drivenSince = (box: Element, count: number) =>
-  (driven.get(box) ?? 0) > count;
-const chooseScroll = (box: Element, drove: boolean) => {
-  chosen.set(box, ++choices);
-  if (drove) driven.set(box, choices);
-};
+const chooseScroll = (box: Element) => chosen.set(box, ++choices);
 // The latest choice made by an input, a drag or a Leaf landing, rather than by a page's
 // script or a screen reader, which each move a box in one jump. One that glides instead,
 // as on a page that sets `scroll-behavior: smooth`, counts as the reader's, since nothing
@@ -173,7 +166,7 @@ export const scrollStarts = (box: Element) => starts.get(box) ?? 0;
 export function startScroll(box: Element) {
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
-  chooseScroll(box, true);
+  chooseScroll(box);
   steered.set(choices);
 }
 const eventScroller = (target: EventTarget | null) =>
@@ -279,7 +272,7 @@ watchScrollEnds((box) => {
     ((top < from && top >= scrollLimit(box) - 1) || widths.get(box) !== width);
   widths.set(box, width);
   if ((travelled || (from !== top && !laidOut)) && kept.get(box) !== top) {
-    chooseScroll(box, travelled);
+    chooseScroll(box);
     if (travelled && !leafStarted) steered.set(choices);
   }
   ended.set(box, top);

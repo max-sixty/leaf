@@ -3151,7 +3151,7 @@ ${context}
     await page.keyboard.press("v");
     await expect(panelField(page)).toHaveAttribute(
       "placeholder",
-      "That selected passage is unavailable on this version",
+      "The selected passage is unavailable on this version",
     );
     expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
 
@@ -3170,7 +3170,7 @@ ${context}
     await page.keyboard.press("v");
     await expect(panelField(page)).toHaveAttribute(
       "placeholder",
-      "That selected passage is unavailable on this version",
+      "The selected passage is unavailable on this version",
     );
     expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
     expect(takeBrowserErrors(page)).toEqual([]);
@@ -3305,7 +3305,7 @@ ${context}
       if (!cancel) {
         await expect(panelField(page)).toHaveAttribute(
           "placeholder",
-          /^That selected passage is unavailable on this version/,
+          /^The selected passage is unavailable on this version/,
         );
       }
       await rendered(page);

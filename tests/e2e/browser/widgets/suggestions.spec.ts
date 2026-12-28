@@ -745,7 +745,7 @@ test("a refused Undo keeps the outcome and its Undo", async ({ page, serve }) =>
   ]);
   await expect(page.locator("#sug")).toHaveAttribute("data-lf-state", "reject");
   await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Not undone/);
+  await expect(panelField(page)).toHaveAttribute("placeholder", /Undo failed/);
   await consumeBrowserErrors(page, httpErrorConsole(400));
 
   await sending(page, "the repeated withdrawal", () =>

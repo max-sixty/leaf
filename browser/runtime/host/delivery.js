@@ -229,7 +229,7 @@ export class Delivery extends Context.Service                           ()(
               return {
                 accepted: null,
                 state: answered.state,
-                refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
+                refusal: `${event.kind === "undo" ? "Undo failed" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
               };
             }
             retrying(waits);

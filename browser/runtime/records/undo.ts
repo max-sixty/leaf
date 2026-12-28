@@ -1013,7 +1013,7 @@ const unsentLayer = Layer.effectDiscard(
           }
           const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
           const { id, clear } = errors.raiseError(
-            `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
+            `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Undo failed" : "Not sent"}: ${words}`}${answer}`,
             {
               stays: true,
               press: {
@@ -1233,7 +1233,7 @@ export const makeUndo = Effect.gen(function* () {
   }
   const undoLast = Effect.gen(function* () {
     if (replaced(readAtom))
-      notify("Not undone: changed in a later version", { holds: true });
+      notify("Undo failed: this has changed since", { holds: true });
     const event = available(readAtom) ? readAtom(nextAtom) : null;
     if (!event) return;
     if (event.kind === "discard")

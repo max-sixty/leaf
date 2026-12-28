@@ -445,14 +445,14 @@ test("a refused key stands as an error in the field and menu", async ({
   try {
     served.appendEvent({ kind: "handover", author: "agent" });
     await expectSays(page, "error");
-    await expectPlaceholder(page, /^This tab lost access/);
+    await expectPlaceholder(page, /^Lost access/);
     const found = /\/\s*([\d.]+)\)$/.exec(
       await words.evaluate((n) => getComputedStyle(n).color),
     );
     expect(found ? Number(found[1]) : 1).toBeGreaterThan(0.6);
     await expect(peek).toBeHidden();
     await expect(await panelMenu(page)).toContainText(
-      "This tab lost access — open its link in a new tab",
+      "Lost access — open the agent's link in a new tab",
     );
     await press(page, "Escape");
     await field(page).click();

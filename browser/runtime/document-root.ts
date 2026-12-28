@@ -68,7 +68,7 @@ import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
-import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
+import { Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
@@ -544,9 +544,8 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
       ? Promise.resolve(true)
       : steppedOnto(control),
   keys: (control) => {
-    const mirrored = keyReading(readAtom);
-    if (!mirrored || !advertisesKeys(readAtom)) return [];
-    const { input, reading } = mirrored;
+    if (!advertisesKeys(readAtom)) return [];
+    const { input, reading } = keyReading(readAtom);
     const drawn = new Set(
       [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
         (key.getAttribute("data-lf-key-face") ?? key.textContent).trim(),
@@ -581,10 +580,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
 });
 
 // The document's root and the state it hosts for every view it draws.
-const LeafRoot = Component.provide(LeafDocument, [
-  ...keyboardProviders,
-  TooltipDismissal,
-]);
+const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);
 
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,

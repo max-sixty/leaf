@@ -1,0 +1,11 @@
+{
+  "lf-quick-questions": {
+    "description": "The page's threads as a list of questions, each beside its answer. The box at the top asks about the whole page, and a comment on a passage joins the list under that passage's name. Resolved questions fold under one line at the foot.",
+    "attributes": {
+      "required": ["id"]
+    },
+    "content": "empty",
+    "example": "<lf-quick-questions id=\"questions\"></lf-quick-questions>",
+    "instructions": "Each question is a thread, answered as any other. The list shows the first three lines of your last message until the user opens the question, so put the whole answer in one or two sentences, then what stands behind it in a paragraph of its own. Where a question is about another session's work, look for the answer on its page (`leaf page state`) and its branch before you ask that session."
+  }
+}

@@ -976,6 +976,59 @@ test("a diff line's comment follows the line an agent's reply quotes, once the u
   );
 });
 
+test("a box opened in a diff takes the sentence typed after it while another stands open", async ({
+  page,
+  serve,
+}) => {
+  const words = "Read the whole run before you name it";
+  const served = await serve(
+    leafPage(
+      "Badges",
+      '<h1 id="title">Badges</h1><p id="about">The badge says how long the run took.</p>' +
+        '<lf-diff id="patch"><script type="text/plain">\n' +
+        "diff --git a/badges.py b/badges.py\n--- a/badges.py\n+++ b/badges.py\n" +
+        "@@ -1,2 +1,2 @@\n import badge\n-passed = 3\n+passed = 4\n</script></lf-diff>",
+    ),
+    { packages: ["diff"] },
+  );
+  await openPage(page, served.baseUrl);
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  const file = page.locator("#patch summary", { hasText: "badges.py" });
+  // The box on the paragraph, left open with the user on the diff's file before it in the
+  // page's Tab order.
+  const leaveBoxOpen = async () => {
+    const word = await wordBox(page.locator("#about"), "badge");
+    const middle = word.y + word.height / 2;
+    await select(page, [word.x + 1, middle], [word.right - 1, middle]);
+    await page.keyboard.press("c");
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(file).toBeFocused();
+    await expect(box).toBeVisible();
+  };
+  const typesAtOnce = async () => {
+    await page.keyboard.press("c");
+    await page.keyboard.type(words);
+    const seated = page.locator("#patch .lf-response-control");
+    await expect(seated).toBeFocused();
+    await expect(seated).toHaveJSProperty("value", words);
+  };
+
+  await test.step("on a file", async () => {
+    await leaveBoxOpen();
+    await typesAtOnce();
+  });
+  await test.step("on a line", async () => {
+    await page.keyboard.press("Escape");
+    await leaveBoxOpen();
+    await page.keyboard.press("]");
+    await expect(file).not.toBeFocused();
+    await typesAtOnce();
+  });
+  const said = (await served.readEvents()).filter(({ author }) => author === "user");
+  expect(said.filter(({ kind }) => kind !== "read")).toEqual([]);
+});
+
 test("comment spanning two diff lines anchors both lines, places its outlet below the end line, and tracks data changes", async ({
   page,
   serve,

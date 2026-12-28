@@ -115,15 +115,16 @@ export const changeResolution = Effect.fnUntraced(function* ({
   const next = goesOn?.();
   const land = next?.go ?? ownLanding;
   undo.retainGesture(attempt, { resolution: true });
+  const all = !resolved && !anyOpenThread(read);
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
-    : anyOpenThread(read)
-      ? inlineWords(joinInline(["Resolved ", named], ""))
-      : "All threads resolved";
+    : all
+      ? "All threads resolved"
+      : inlineWords(joinInline(["Resolved ", named], ""));
   const back = undo.offerUndo(attempt);
   getService(Notifications).notice(said, {
     about: "resolution",
-    stands: back.stands,
+    stands: (get) => back.stands(get) && !(all && anyOpenThread(get)),
     press: next?.press
       ? { ...next.press, stands: back.stands }
       : nextStep(read, !resolved, back),

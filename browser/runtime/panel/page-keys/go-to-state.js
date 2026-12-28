@@ -72,7 +72,7 @@ export const goToWords = (get          ) => {
 
 // The page's rows that name Go-to their door, whoever reports them.
 const reportedDestinations = Atom.make((get)                    =>
-  (keyReading(get)?.input.scopes ?? []).flatMap(({ stands, rows }) =>
+  keyReading(get).input.scopes.flatMap(({ stands, rows }) =>
     stands === "page"
       ? rows.filter(({ through }) => through?.command === GO_TO_OPEN)
       : [],

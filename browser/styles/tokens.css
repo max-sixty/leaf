@@ -211,13 +211,15 @@
      Leaf's own marks wear the theme's roles rather than tokens of their own, so a
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
-     them, and what they chose or gave: focus, the contents' current section, a thread in their turn, an unread dot on what waits on
-     them, the count of what waits on them, and a user's given answer (a picked lf-option,
+     them, and what they chose or gave: focus, the contents' current section, a thread in
+     their turn, the bar beside a question, an unread dot on what waits on them, the count
+     of what waits on them, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
      for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
-     interface's own state: a thread's marker, the agent at work on the icon, the bar
-     beside a block, a plan's progress, an unread dot for other agent news, and active
-     UI toggles and current rows (with --lf-accent-tint for their ground). Violet
+     interface's own state: an answer the agent recommends, a thread's marker, the agent at
+     work on the icon and in the bar beside a block, a plan's progress, an unread dot for
+     other agent news, and active UI toggles and current rows (with --lf-accent-tint for
+     their ground). Violet
      (--lf-mark-ink, below) is a comment's, from the Alt aim that previews it through
      its draft to its thread, so a comment keeps one colour while it is written and
      sent. Ink records
@@ -460,6 +462,8 @@
   --lf-quote-inset: 18px;
   --lf-pre-inset: 14px;
   --lf-list-inset: 24px;
+  /* Never less than `--lf-focus-ring-room` or `--lf-raise-1-blur`: a table clips at its
+     own edges, and this is the room its outer cells have for a ring or a picture's lift. */
   --lf-cell-inset: 14px;
   --lf-link-underline-offset: 2px;
   --lf-serif: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, ui-serif, serif;

@@ -37,15 +37,6 @@ table {
   }
 }
 
-/* #region editorial */
-table {
-  /* How far anything in a cell draws outside its box: a focus ring, or a capture's
-     frame, whose reach beside the image is its lift's blur. The table clips at its
-     own edges, so its outer cells keep this much room on their outer sides. */
-  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-}
-/* #endregion */
-
 table > * {
   --lf-top: 0px;
 }
@@ -66,14 +57,6 @@ caption {
   inset-inline: 0;
   box-sizing: border-box;
   padding-inline-end: var(--lf-more-fade, 24px);
-}
-
-/* The marks of a row or a cell stand inside its own box so the scrolling table never
- * clips an outward ring on its edges. */
-tr,
-th,
-td {
-  --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
 blockquote {
@@ -110,16 +93,6 @@ td:where(:not([align])) {
 td[align="right"] {
   white-space: nowrap;
 }
-
-/* #region editorial */
-tr > :first-child {
-  padding-inline-start: var(--lf-table-edge);
-}
-
-tr > :last-child {
-  padding-inline-end: var(--lf-table-edge);
-}
-/* #endregion */
 
 th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);

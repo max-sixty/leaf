@@ -117,8 +117,9 @@ const after = (head: string, words: string, step = false) =>
 // "Reader-facing words").
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
-// next request carries, so its pending changes send without a reload.
-const KEY_REFUSED_LINE = "This tab lost access — open its link in a new tab";
+// next request carries, so its pending changes send without a reload. The link is the
+// one the agent gave, since the address in this tab's bar carries no key.
+const KEY_REFUSED_LINE = "Lost access — open the agent's link in a new tab";
 const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
@@ -324,8 +325,8 @@ export function pageStatus(
         : cutOff(get)
           ? ["You’re offline", "This page catches up once you’re back online."]
           : [
-              `Page offline — ask ${agent} for it`,
-              `If ${agent} has quit, start it and ask for this page.`,
+              `Page offline — ask ${agent} to bring it back`,
+              `If ${agent} has quit, start it first.`,
             ];
     return {
       kind: "unreachable",
@@ -352,14 +353,15 @@ export function pageStatus(
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
   const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
-  const checkedIn = facts.silentSince
-    ? `Last checked in ${facts.silentSince}`
-    : "Haven't checked in yet";
+  // The name says who went quiet: without it, readers took their comment to be unseen.
+  const quiet = facts.silentSince
+    ? `${capitalized(agent)} went quiet ${facts.silentSince}`
+    : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,
-    dated: facts.left ? ended : checkedIn,
+    dated: facts.left ? ended : quiet,
     detail,
     detailSource: activity.detail_source,
     // While nobody works, the line says the agent awaits the user, as it did until 26

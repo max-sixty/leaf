@@ -184,6 +184,17 @@ html:not([data-lf-interactive]) [data-lf-view] {
       lf-tabs:not([flow="page"]) lf-toc {
         inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
       }
+      /* A widget after the map that is widened to a block in it (layouts.css,
+         `data-lf-reach`) covers the map, so the empty room beside its other blocks lets
+         the pointer through. */
+      [data-lf-layout-box] > lf-toc ~ [data-lf-reach="available"],
+      [data-lf-layout-box] > lf-toc ~ * [data-lf-reach="available"],
+      [data-lf-flow] > lf-toc ~ [data-lf-reach="available"] {
+        pointer-events: none;
+        > * {
+          pointer-events: auto;
+        }
+      }
       lf-toc .lf-toc-nav {
         height: 100%;
         box-sizing: border-box;

@@ -70,15 +70,14 @@
  * agent's attention as End session does: Fleet's agent messages that session to open a
  * page.
  *
- * Each of these draws as a row in the rail (`model.ts`, "What the user asks"). A
- * press on a listed page or session shows its result there at once, "End requested",
- * "Close requested" or "Page requested" on its row, and moves neither the list nor its
- * filter, since the user may be working down it. The agent's answer shows there too,
- * and the row's `···` opens it, until the request's own row joins as they leave the
- * sidebar. A launch has no such place, so its row draws at once, and the
- * list clears its filter and scrolls to it (`revealed`) as Start closes the dialog; a
- * refusal opens the dialog again on the
- * words. The agent
+ * Each of these shows in the rail (`model.ts`, "What the user asks"). A press on a
+ * listed page or session shows its result there at once, "End requested", "Close
+ * requested" or "Page requested" on its row, and moves neither the list nor its filter,
+ * since the user may be working down it. The agent's answer shows there too, and the
+ * row's `···` opens it. One that needs the user has a row of its own instead. A launch
+ * has no such place, so its row draws at once, and the list clears its filter and
+ * scrolls to it (`revealed`) as Start closes the dialog; a refusal opens the dialog
+ * again on the words. The agent
  * records which thread answers a request and the row's words in the `answers` input
  * (`fleet-answers` data, `scripts/answer.ts`), and the row then opens that thread. The
  * verb's state keeps each request apart, by the id it carries.
@@ -946,14 +945,26 @@ type RowLines = {
 
 /** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
  *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
- *  A page's row beneath its session's draws no mark, and a second line only to say what
- *  the user asked of the page. */
-function rowLines(h: Html.H<FleetMessage>, row: RowLines) {
+ *  A page's row beneath its session's (`beneath`) draws no mark and is one line, whose
+ *  subtitle, what the user asked of the page, stands after its title. How many lines a
+ *  row has goes by its place alone, so nothing a row comes to say moves the rows under
+ *  it. */
+function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
   const { mark, title, unread = 0, counters = [], subtitle, ts, changes = [] } = row;
   const age = liveAge(h, ts);
   const open = changes.filter(({ landed }) => !landed);
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
+  const words =
+    subtitle &&
+    h.span
+      .class("lf-fleet-sub-text")
+      .attr(
+        "data-lf-voice",
+        subtitle.voice === "interface" ? undefined : subtitle.voice,
+      )
+      .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
+      .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
   return [
     h.div.class("lf-fleet-row-main").children(
       mark === null
@@ -963,6 +974,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines) {
             .attr("data-lf-mark-kind", mark)
             .attr("aria-hidden", "true"),
       h.span.class("lf-fleet-row-title").children(title),
+      beneath ? words : null,
       unread > 0
         ? h.span
             .key("unread")
@@ -978,26 +990,16 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines) {
           .children(counter.text),
       ),
     ),
-    subtitle === null
+    beneath
       ? null
       : h.div
           .class("lf-fleet-row-sub")
           .attr("data-lf-unmarked", mark === null ? "" : undefined)
           .children(
-            h.span
-              .class("lf-fleet-sub-text")
-              .attr(
-                "data-lf-voice",
-                subtitle.voice === "interface" ? undefined : subtitle.voice,
-              )
-              .attr(
-                "data-lf-tone",
-                subtitle.tone === "default" ? undefined : subtitle.tone,
-              )
-              .children(subtitle.text, subtitle.dated && age ? [" ", age] : null),
+            words,
             added > 0 || removed > 0
               ? h.span.class("lf-fleet-sub-end").children(lineCounts(h, added, removed))
-              : subtitle.dated
+              : subtitle?.dated
                 ? null
                 : age?.attr("class", "lf-fleet-sub-end"),
           ),
@@ -1105,7 +1107,9 @@ const menuAct = (
     .children(words);
 
 /** The press of a menu that makes a request of Fleet's agent, and before it one that opens
- *  the agent's answer to the `request` the row speaks for. */
+ *  the agent's answer to the `request` the row speaks for. The press waits only on a
+ *  request of its own `verb`: the row of a page left alone in its session can speak for
+ *  the page's close, while its menu ends the session. */
 const requestActs = (
   h: Html.H<FleetMessage>,
   popId: string,
@@ -1113,8 +1117,13 @@ const requestActs = (
   message: FleetMessage,
   {
     exhibit,
+    verb,
     request,
-  }: { readonly exhibit: boolean; readonly request: FleetRequest | undefined },
+  }: {
+    readonly exhibit: boolean;
+    readonly verb: string;
+    readonly request: FleetRequest | undefined;
+  },
 ) => [
   request?.thread
     ? menuAct(
@@ -1125,7 +1134,10 @@ const requestActs = (
         { exhibit },
       )
     : null,
-  menuAct(h, popId, words, message, { exhibit, pending: request?.line === null }),
+  menuAct(h, popId, words, message, {
+    exhibit,
+    pending: request?.verb === verb && request.line === null,
+  }),
 ];
 
 /** The presses of a menu that park an entry and end its session. */
@@ -1134,7 +1146,7 @@ const entryActs = (
   popId: string,
   { key, session, pages }: RailEntry,
   { parked, exhibit }: { readonly parked: boolean; readonly exhibit: boolean },
-  ending: FleetRequest | undefined,
+  request: FleetRequest | undefined,
 ) => [
   menuAct(h, popId, parked ? "Unpark" : "Park", FleetMessage.TogglePark({ key }), {
     exhibit,
@@ -1146,7 +1158,7 @@ const entryActs = (
         popId,
         pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
         FleetMessage.EndSession({ key }),
-        { exhibit, request: ending },
+        { exhibit, verb: "end", request },
       )),
 ];
 
@@ -1169,8 +1181,8 @@ type RowOptions = {
   readonly exhibit: boolean;
   // The keys of the shown page's row, which stand on its button alone.
   readonly shownRow: WidgetKeys;
-  // The user's requests that the row they are about speaks for: each until the agent
-  // answers it, and its answer until the request's own row joins the list.
+  // The user's requests with no row of their own (`requestJoins`), each of which the row
+  // it is about speaks for.
   readonly requests: readonly FleetRequest[];
   readonly running: readonly FleetSession[];
 };
@@ -1235,13 +1247,13 @@ function drawRow(
 ) {
   const { lines, place, unparks, press, meta, lead, ts = null, items, acts } = row;
   const { title, changes = [] } = lines;
+  const drawn = rowLines(h, lines, place === "beneath");
   const active = Boolean(press?.own) && selectedKey === key;
   const popoverOpen = popoverKey === key;
   const popId = h.id("pop", key);
   const label = `Details and actions for ${title}`;
   const face = () => {
-    if (!press)
-      return h.div.class("lf-fleet-row lf-fleet-unpaged").children(rowLines(h, lines));
+    if (!press) return h.div.class("lf-fleet-row lf-fleet-unpaged").children(drawn);
     const { page, attention, held, own, says } = press;
     const age = liveAge(h, ts);
     const button = rowPress(
@@ -1249,7 +1261,7 @@ function drawRow(
       key,
       attention,
       FleetMessage.SelectPage({ pageKey: page.page_key, target: null, thread: null }),
-      rowLines(h, lines),
+      drawn,
       exhibit,
     )
       .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
@@ -1347,6 +1359,9 @@ function renderPageRow(
   const closing = requests.find(
     ({ verb, about }) => verb === "close" && about === page.page_key,
   );
+  const request = ending ?? closing;
+  const asked =
+    request && requestLine(request, ending ? "End requested" : "Close requested");
   return drawRow(
     h,
     page.page_key,
@@ -1356,14 +1371,9 @@ function renderPageRow(
         title: page.title,
         unread: page.threads.unread,
         counters: priorityCounters(page),
-        subtitle: entry
-          ? ending
-            ? requestLine(ending, "End requested")
-            : rowSubtitle(page, group, entry.options.reason)
-          : closing
-            ? requestLine(closing, "Close requested")
-            : null,
-        ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
+        subtitle:
+          asked ?? (entry ? rowSubtitle(page, group, entry.options.reason) : null),
+        ts: request?.asked ?? (entry ? page.activity.ts : null),
         changes: entry ? changesOf(entry.entry, options.running) : [],
       },
       place: entry ? undefined : "beneath",
@@ -1373,7 +1383,10 @@ function renderPageRow(
         attention: needsAttention(page),
         held: entry?.options.held,
         own: true,
-        says: rowTooltipDetail(page),
+        // One line has little room for the agent's words.
+        says: [entry ? null : asked?.text, rowTooltipDetail(page)]
+          .filter(Boolean)
+          .join(" · "),
       },
       meta: pageMetaParts(page),
       lead,
@@ -1381,13 +1394,13 @@ function renderPageRow(
       items: (popId) => pageMenuItems(h, page, popId, exhibit),
       acts: (popId) => [
         ...(entry
-          ? entryActs(h, popId, entry.entry, entry.options, ending)
+          ? entryActs(h, popId, entry.entry, entry.options, request)
           : requestActs(
               h,
               popId,
               "Close page",
               FleetMessage.ClosePage({ pageKey: page.page_key }),
-              { exhibit, request: closing },
+              { exhibit, verb: "close", request },
             )),
         openTab(h, page),
       ],
@@ -1481,7 +1494,7 @@ function renderUnpaged(
             session: session.session,
             name,
           }),
-          { exhibit, request: asking },
+          { exhibit, verb: "ask", request: asking },
         ),
     },
     options,
@@ -2351,9 +2364,7 @@ const Fleet = Html.component({
         exhibit,
         shownRow,
         requests: requests.filter(
-          (request) =>
-            request.line === null ||
-            !requestJoins(request, heldFor(model)?.requests ?? null),
+          (request) => !requestJoins(request, heldFor(model)?.requests ?? null),
         ),
         running: runningSessions(h.props),
       };

@@ -247,9 +247,10 @@ test("thread walk, Go-to doors, and reaction chips in the panel view", async ({
 
 test("resolving a thread from Threads moves on to the next with accurate notices", async ({
   browserName,
-  page,
   serve,
+  watchedBrowser,
 }) => {
+  const page = await watchedBrowser.newPage({ nativeFrames: true });
   const served = await serve(LONG_PAGE);
   for (const text of [
     "Is the window long enough?",
@@ -308,6 +309,9 @@ test("resolving a thread from Threads moves on to the next with accurate notices
   await expect(opening(page)).not.toHaveText(second);
   await expect(words).toHaveText(`Resolved “${second}”`);
   await expect(nextPress).toHaveCount(0);
+  // With no next step to offer, the words give the reply its place back in their time.
+  await page.clock.runFor(await renderFloatingPanel.call("noticeMs", page));
+  await expectSays(page, "turn");
 
   await sending(page, "the last resolve", () => press(page, "r"));
   const threads = viewOf(page, "threads");
@@ -326,7 +330,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
   page,
   serve,
 }) => {
-  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen drops Undo", async () => {
+  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen ends the notice", async () => {
     const served = await serve(LONG_PAGE);
     const [first, second, third] = [
       "Is the window long enough?",
@@ -395,7 +399,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
     served.appendEvent({ kind: "reopen", author: "user", thread: roots[second]! });
     await told(page);
     await expect(undoBtn).toHaveCount(0);
-    await expect(said).toHaveText("All threads resolved");
+    await expect(said).not.toHaveText("All threads resolved");
   });
 
   await test.step("refused resolve with sibling threads takes Next thread away under pointer", async () => {

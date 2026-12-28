@@ -4,13 +4,11 @@
  * one of `theme.css`; this sheet gives the generated ones the same, draws the marks, holds the header in view while a long table passes, and stacks
  * each row where the columns no longer fit.
  *
- * A mark's face shows how a row's answer stands, in the user-answer green of
- * `tokens.css` ("Leaf's own marks"). The agent's proposal is a solid green ring filled
- * with `--lf-ok-tint` (the maintainer's choice over a dashed blue ring), named once in
- * the header and beside each mark when a row stacks, with no check so nobody takes it
- * for a confirmed choice. The user's answer is a filled green disc with a check. A
- * changed row wears `--lf-ok-wash` and keeps the proposal ring, fainter, where the
- * agent put it. */
+ * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
+ * marks"). The answer the agent recommends is a ring in the agent's blue, which the header
+ * names once with the recommendation's own chip (idioms.css, `.lf-recommended`) and a
+ * stacked row beside the answer. Only the user's answer fills a mark: a green disc with a
+ * check, and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -51,10 +49,16 @@ lf-table > table > * > tr > :where(:first-child) {
   position: static;
   max-inline-size: none;
 }
+/* A group's heading stands nearer the rows it heads than the group above it. */
+lf-table > table > tbody > tr:where(:not([data-lf-row])) > th {
+  padding-block-start: var(--lf-sp-3);
+}
 /* The room over the names holds each answer's key, whatever padding the page gives its
- * cells. */
+ * cells. A theme sets the author's names smaller than the answers', so they share a
+ * baseline rather than a top. */
 lf-table > table > thead > tr > th {
   padding-block-start: 20px !important;
+  vertical-align: baseline;
 }
 :where(th.lf-table-answer) {
   position: relative;
@@ -85,11 +89,10 @@ lf-table > table > caption {
   min-inline-size: 3.5rem;
   padding: 0;
   border-block-end: 1px solid var(--lf-rule);
-  vertical-align: top;
   text-align: center;
-  white-space: nowrap;
 }
 td.lf-table-answer {
+  vertical-align: top;
   font: var(--lf-font-widget);
 }
 /* A theme's column-head look stops at a generated cell, so this one says it again. */
@@ -98,14 +101,14 @@ th.lf-table-answer {
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
   font-weight: 600;
+  white-space: nowrap;
 }
 /* The header's one word on the marks, in the room over the names, before the columns it
  * speaks for. */
 .lf-table-key {
   position: absolute;
-  inset-block-start: 3px;
+  inset-block-start: 1px;
   inset-inline-end: 100%;
-  color: var(--lf-ok-ink);
   font: var(--lf-font-fine);
   &::before {
     content: "";
@@ -114,10 +117,12 @@ th.lf-table-answer {
     inline-size: 10px;
     block-size: 10px;
     margin-inline-end: 3px;
-    border: 1.5px solid var(--lf-ok);
+    border: 1.5px solid var(--lf-accent);
     border-radius: 50%;
-    background: var(--lf-ok-tint);
     vertical-align: -1px;
+  }
+  &::after {
+    margin-inline-start: 0;
   }
   & > .lf-key-badge {
     position: absolute;
@@ -135,9 +140,13 @@ th.lf-table-answer {
   translate: -50%;
 }
 /* A mark's disc stands level with its row's first line, and its press covers the cell,
- * however many lines the row runs to. */
+ * however many lines the row runs to. A positioned cell paints over its row's ring, so its
+ * rule gives way to the ring. */
 .lf-table-answer[data-lf-answer] {
   position: relative;
+  tr:focus-visible > & {
+    border-block-end-color: transparent;
+  }
 }
 .lf-table-mark::after {
   content: "";
@@ -160,16 +169,11 @@ th.lf-table-answer {
   border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
   border-radius: 50%;
 }
-.lf-table-mark[data-lf-proposed]::before {
+.lf-table-mark:has(> .lf-recommended)::before {
+  border-color: var(--lf-accent);
+}
+.lf-table-mark[aria-checked="true"]::before {
   border-color: var(--lf-ok);
-  background: var(--lf-ok-tint);
-}
-tr[data-lf-row="changed"] > .lf-table-answer > [data-lf-proposed]::before {
-  opacity: 0.55;
-}
-.lf-table-mark[aria-checked="true"]::before,
-.lf-table-mark[aria-checked="true"][data-lf-proposed]::before {
-  border: 1.5px solid var(--lf-ok);
   background: var(--lf-ok);
 }
 .lf-table-check {
@@ -179,9 +183,6 @@ tr[data-lf-row="changed"] > .lf-table-answer > [data-lf-proposed]::before {
   block-size: 14px;
   color: light-dark(var(--lf-card), var(--lf-ground));
 }
-tr[data-lf-row="changed"] > .lf-table-answer {
-  background: var(--lf-ok-wash);
-}
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {
   display: none;
@@ -190,27 +191,31 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr[data-lf-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   }
-  .lf-table-mark:hover:not([aria-disabled="true"])::before {
-    border-color: var(--lf-ok);
-  }
-  .lf-table-mark[data-lf-proposed]:hover:not(
+  /* Ink, as on an option's mark. A recommended answer keeps its blue, which says what it
+   * is. */
+  .lf-table-mark:hover:not(
       [aria-disabled="true"],
-      [aria-checked="true"]
+      [aria-checked="true"],
+      :has(> .lf-recommended)
     )::before {
-    border-color: var(--lf-ok-ink);
-    opacity: 1;
+    border-color: var(--lf-ink);
   }
 }
-/* A forced palette drops the tint fill, so a dashed Highlight ring keeps proposals
- * distinct from unproposed rows. */
+/* A forced palette draws every ring in one colour, so a recommended answer's is
+ * dashed. It drops the fill of the user's answer too, so that one is drawn in the palette's
+ * own colours. */
 @media (forced-colors: active) {
   .lf-table-key::before,
-  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
+  .lf-table-mark:has(> .lf-recommended):not([aria-checked="true"])::before {
     border-style: dashed;
-    border-color: Highlight;
   }
-  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
-    border-width: 2px;
+  .lf-table-mark[aria-checked="true"]::before {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+  .lf-table-check {
+    color: Canvas;
   }
 }
 
@@ -265,10 +270,13 @@ tr[data-lf-row="changed"] > .lf-table-answer {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: var(--lf-sp-3);
-    padding-block: var(--lf-sp-2);
-    --lf-ring-at: var(--lf-focus-ring-gap);
+    column-gap: calc(var(--lf-sp-2) + var(--lf-sp-1));
+    /* A line's leading adds to the room above and below, so the sides take a step more. */
+    padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
     border-block-end: 1px solid var(--lf-rule);
+    &:not([data-lf-row]) {
+      padding-block-start: var(--lf-sp-3);
+    }
   }
   lf-table > table > tbody > tr > :is(td, th) {
     min-inline-size: 0;
@@ -301,7 +309,6 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr > .lf-table-answer {
     order: 1;
     margin-block-start: var(--lf-sp-1);
-    padding: 0;
     border: 0;
   }
   /* A row with no marks, as a group's heading, needs no room for them. */
@@ -310,17 +317,12 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   }
   .lf-table-mark {
     grid-template-columns: var(--lf-table-disc) auto;
-    column-gap: var(--lf-sp-2);
+    column-gap: var(--lf-sp-1);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);
   }
   .lf-table-word {
     display: inline;
-  }
-  tr[data-lf-row="left"] [data-lf-proposed] > .lf-table-word::after {
-    content: " proposed";
-    color: var(--lf-ok-ink);
-    font: var(--lf-font-small);
   }
 }
 
@@ -328,6 +330,9 @@ tr[data-lf-row="changed"] > .lf-table-answer {
 
 /* Printing drops the presses, so each row's answer stands in their place. */
 @media print {
+  .lf-table-key {
+    display: none;
+  }
   /* A group's heading stays with its rows. */
   lf-table > table > tbody > tr:not([data-lf-row]) {
     break-after: avoid;
@@ -335,8 +340,8 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   .lf-table-answer:has(> [aria-checked="true"])::after {
     content: "✓ " attr(data-lf-answer);
   }
-  tr[data-lf-row="left"] > .lf-table-answer:has(> [data-lf-proposed])::after {
-    content: "Proposed: " attr(data-lf-answer);
+  tr[data-lf-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
+    content: "Recommended: " attr(data-lf-answer);
     font: var(--lf-font-fine);
   }
 }

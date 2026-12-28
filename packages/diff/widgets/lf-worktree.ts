@@ -146,7 +146,7 @@ const ReportMissingCounts = Mount.make(
         reportFailure(
           host,
           new Error(
-            "A changed worktree without an <lf-diff> needs explicit count attributes",
+            "A changed worktree without an <lf-diff> needs its files, additions and deletions attributes",
           ),
         );
       };

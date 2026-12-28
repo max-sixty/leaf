@@ -4,7 +4,7 @@ import { keyReading, readAtom } from "/runtime/check-api.js";
 
 /** Each command a key runs now, with that key. */
 export function routesAtRest(): [string, string][] {
-  return (keyReading(readAtom)?.reading.bindings ?? []).map(({ binding, to }) => [
+  return keyReading(readAtom).reading.bindings.map(({ binding, to }) => [
     to.command,
     binding,
   ]);
@@ -14,7 +14,6 @@ export function routesAtRest(): [string, string][] {
  *  that `pageRoutes` doesn't hold: the walks of the widget focus is in. */
 export function walksHere(pageRoutes: readonly string[]): [string, string][] {
   const read = keyReading(readAtom);
-  if (!read) return [];
   type Address = (typeof read.reading.bindings)[number]["to"];
   const rowOf = (to: Address) =>
     read.input.scopes
@@ -28,7 +27,7 @@ export function walksHere(pageRoutes: readonly string[]): [string, string][] {
 
 /** Whether ⌘Z runs `history.undo` now. */
 export function undoOffered(): boolean {
-  return (keyReading(readAtom)?.reading.bindings ?? []).some(
+  return keyReading(readAtom).reading.bindings.some(
     ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
   );
 }

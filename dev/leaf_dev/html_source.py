@@ -1,8 +1,7 @@
-"""HTML offset splicing and raw-HTML message checks in `leaf_dev`."""
+"""HTML offset splicing in `leaf_dev`."""
 
 from __future__ import annotations
 
-import functools
 import re
 
 
@@ -22,33 +21,3 @@ def splice(source, edits):
         at = end
     pieces.append(source[at:])
     return source[:0].join(pieces)
-
-
-@functools.cache
-def _markdown_html():
-    from markdown_it import MarkdownIt
-
-    parser = MarkdownIt("gfm-like", {"html": True, "breaks": True, "linkify": False})
-    parser.disable("lheading")
-    parser.block.ruler.at("code", lambda state, start, end, silent: False)
-    return parser
-
-
-def logged_fragment(event: dict) -> bool:
-    """Whether a logged agent message or edit draws raw HTML."""
-    if (
-        event["kind"] not in ("comment", "reply", "edit")
-        or event.get("author") != "agent"
-        or "text" not in event
-    ):
-        return False
-    text = event["text"]
-    if "<" not in text:
-        return False
-    parser = _markdown_html()
-    tokens = parser.parse(text, {})
-    return any(
-        token.type == "html_block"
-        or any(child.type == "html_inline" for child in token.children or ())
-        for token in tokens
-    )

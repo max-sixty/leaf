@@ -40,8 +40,7 @@ import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { drawInline } from "../lib/inline.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 
@@ -97,6 +96,7 @@ import {
 
 
 
+  actGoes,
   makeItemActs,
 } from "../features/annotation-inventory.js";
 
@@ -405,9 +405,10 @@ class DismissMap extends UiCommand.Service            ()("PageMap.dismiss", {
   args: { land: Schema.NullOr(ElementRefSchema) },
 }) {}
 
-/** Run a row's act on an item as the map closes: land the user on the margin's place
- *  for its entry, else on the exact element a location without one is about, and run
- *  the act the item carries, which may open a thread or a question of its own
+/** Run a row's act on an item as the map closes. An act that goes to a thread, a draft or
+ *  a question lands the user itself, and reads where they were for Back as it leaves, so
+ *  it runs from where the map opened. Any other runs from the margin's place for the
+ *  entry, else from the exact element a location without one is about
  *  (`pressMapItemLayer`). */
 class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
   args: {
@@ -428,11 +429,11 @@ export const pressMapItemLayer = PressMapItem.toLayer(
     return ({ item, entry, target, returnTo }) =>
       Effect.gen(function* () {
         releaseForMap(entry);
-        const destination = mapFocusTarget(entry);
         yield* handOn(readAtom, DialogRef, () =>
-          !destination && target?.isConnected
-            ? focusDestination(target, "move")
-            : handBack(destination, returnTo),
+          handBack(
+            actGoes(item.act) ? null : (mapFocusTarget(entry) ?? target),
+            returnTo,
+          ),
         );
         act(item, entry);
       });

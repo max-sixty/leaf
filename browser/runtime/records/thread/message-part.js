@@ -58,7 +58,7 @@ import { threadRewrites } from "./message-edit.js";
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 
-import { declareThreadParts, THREAD, threadPart } from "./selectors.js";
+import { declareThreadParts, drawnParts, THREAD, threadPart } from "./selectors.js";
 import { landInThread } from "./landing.js";
 import {
   askedQuestion,
@@ -162,11 +162,6 @@ export const partsShownAtom = Atom.family((key        ) =>
 export const PartsShown = UiAtom.family(partsShownAtom, { name: "MessagePart.shown" });
 const Agent = UiAtom.share(agentAtom, { name: "MessagePart.agent" });
 
-/** The boxes `view` draws the parts of the thread `key` in (the header), in document
- *  order. */
-export const drawnParts = (view            , key        ) => [
-  ...view.querySelectorAll             (`[data-lf-part-of="${CSS.escape(key)}"]`),
-];
 /** The reply box of the thread `key` that a reply part `view` draws holds, else null. */
 export const partsReply = (view            , key        ) => {
   for (const part of drawnParts(view, key)) {

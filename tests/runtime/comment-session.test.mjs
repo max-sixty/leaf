@@ -31,6 +31,7 @@ const placed = createStateAtom(null);
 placedBy({ frame: () => null, placed });
 const PASSAGE = { element: "session" };
 const DRAFT = anchoredCommentBoxCtx(PASSAGE);
+const PLACED = { by: DRAFT, at: "bottom-start" };
 // The page keeps the last box's session (annotations/composing/comment-destination.js,
 // `commentLayer`).
 Effect.runSync(
@@ -76,7 +77,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
   const elsewhere = document.createElement("button");
   document.body.append(elsewhere);
   elsewhere.focus();
-  placed.set("bottom-start");
+  placed.set(PLACED);
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(writing(), false, "they are writing in it no longer");
   b.go();
@@ -93,7 +94,9 @@ test("the box can take the user by its own field, not another editor of its draf
   getService(CommentBox).open(PASSAGE, { focus: false });
   const elsewhere = bar();
   const own = bar();
-  placed.set("bottom-start");
+  placed.set({ ...PLACED, by: anchoredCommentBoxCtx({ element: "last" }) });
+  assert.equal(readAtom(boxStands), false, "the last box's place isn't this one's");
+  placed.set(PLACED);
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(readAtom(boxField), own.input);
   assert.equal(readAtom(boxStands), true);
@@ -115,7 +118,7 @@ test("the box stops taking the user as they act, before it stands", async () => 
   document.body.append(elsewhere);
   elsewhere.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
   assert.equal(readAtom(takingFocus), false, "they wrote elsewhere");
-  placed.set("bottom-start");
+  placed.set(PLACED);
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(document.activeElement, input);
   go();

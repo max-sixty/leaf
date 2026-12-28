@@ -88,7 +88,7 @@ import {
   returnToThreadCommand,
   supplyFocus,
 } from "./features/anchor-travel.js";
-import { RevisionHost, Versions,                      } from "./features/version.js";
+import { Versions,                      } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
 import {
@@ -104,7 +104,6 @@ import { restoreSelectionCommand } from "./annotations/composing/capture.js";
 import {
   commentBox,
   commentLayer,
-  PageField,
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
@@ -310,9 +309,10 @@ export function applicationLayer({
   initialDocument,
   annotationRenderer,
 }                    ) {
-  const versionsLayer = Versions.layer(initialDocument).pipe(
-    Layer.provide(Layer.succeed(RevisionHost, { midComposition, refreshLayout })),
-  );
+  const versionsLayer = Versions.layer(initialDocument, {
+    midComposition,
+    refreshLayout,
+  });
   const stateLayer = Layer.mergeAll(
     StateFeed.layer,
     Delivery.layer({ accountRefused: drawnAnswers }),
@@ -416,7 +416,6 @@ export function applicationLayer({
         Layer.succeed(Application, { floatingPanel }),
         Layer.succeed(Margin, margin),
         Layer.succeed(ThreadActions, threadActions),
-        Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
         Draw.layer,
         Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
           Layer.provideMerge(SelectMode.layer),
@@ -430,7 +429,7 @@ export function applicationLayer({
         restoreSelectionCommand,
         returnToThreadCommand,
         openReferenceCommand,
-        commentLayer,
+        commentLayer(floatingPanel.writeOnPage),
         threadKeysLayer,
         BoxAct.layer,
         reactionsLayer,

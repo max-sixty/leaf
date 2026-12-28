@@ -1534,7 +1534,7 @@ for (const widget of ["lf-draft", "lf-options"] as const) {
   });
 }
 
-test("a package widget that declares its words gets them back on undo", async ({
+test("a package widget's undone record waits for Resume writing", async ({
   isolatedSession,
   page,
   serve,
@@ -1566,8 +1566,10 @@ test("a package widget that declares its words gets them back on undo", async ({
   await expect(box).toHaveJSProperty("value", "");
   await undo(page);
   await expect(page.locator("#note .note-saved")).toHaveText("Saved words.");
-  await expect(box).toHaveJSProperty("value", words);
-  await page.locator("body").focus();
-  await press(page, "g", "i");
+  await expect(box).toHaveJSProperty("value", "");
+  const resume = page.locator(".lf-fp-field .lf-compose-press");
+  await expect(resume).toContainText("Resume writing");
+  await resume.click();
   await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", words);
 });

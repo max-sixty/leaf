@@ -12,7 +12,7 @@
    so a key pressed or an answer given anywhere else wakes no question. The drawing sends
    the message the answer's control sends on a click, so the answer is the widget's,
    recorded as a press there would be. The keys that answer the question where the user is
-   in it are the keyboard's (dom/keyboard/key-scopes.ts, `KeyScopeHere`). */
+   in it are the keyboard's (dom/keyboard/key-scopes.ts, `KeyScopeRows`). */
 import {
   Atom,
   Command,

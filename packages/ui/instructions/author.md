@@ -9,9 +9,9 @@ and `figure > img` without editorial framing so disclosure trees, ASCII diagrams
 app layouts compose cleanly.
 
 Add class `reading-prose` to a narrative section or article inside a `ui` page when
-you want editorial flush table edges, framed figures, padded `<details>`, and wrapped
-plain `<pre>` blocks in that region without affecting surrounding panes or trees. Islands
-keep `ui`'s heading scale so an island heading stays below the page's title.
+you want framed figures, padded `<details>`, and wrapped plain `<pre>` blocks in that
+region without affecting surrounding panes or trees. Islands keep `ui`'s heading scale so
+an island heading stays below the page's title.
 
 A theme that builds on this one is selected after it (`--package ui --package ./brand`)
 and states only what it changes (`references/extending-leaf.md`, "Cascade layers, sheets, and tokens").

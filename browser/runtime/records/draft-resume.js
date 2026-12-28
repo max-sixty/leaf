@@ -23,6 +23,7 @@ import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
   atEnd,
+  clearDraft,
   draftHoldsWork,
   dropWritingPlace,
   hasWritingPlaceAtom,
@@ -36,6 +37,7 @@ import {
   saveDraft,
   savedWritingSelection,
   standsInWidget,
+  undoneFrom,
   writingCaret,
 } from "./drafts.js";
 import {
@@ -45,6 +47,7 @@ import {
   firstEditorForContext,
   hasEditorsForContext,
 } from "./draft-editors.js";
+import { giveBackWords } from "./draft-delivery.js";
 import { readAtom } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
@@ -176,6 +179,16 @@ export const makeWritingResume = Effect.gen(function* () {
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
   const resumeDraft = async (ctx        , route             = {})                => {
+    const undone = loadDraft(ctx);
+    const box = undoneFrom(ctx);
+    if (undone && box) {
+      // Unsent words in the box come first, alone, and these go on waiting.
+      if (!loadDraft(box)?.text) {
+        giveBackWords(box, undone.text, undone.payload);
+        clearDraft(ctx);
+      }
+      return resumeDraft(box, route);
+    }
     const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {

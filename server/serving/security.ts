@@ -158,7 +158,8 @@ export const keyCookieSpecs = (
   const host = (headers["host"] ?? "").split(":", 1)[0]!.toLowerCase();
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
-  if (framed && (host === "127.0.0.1" || host === "localhost")) {
+  const loopback = host === "127.0.0.1" || host === "localhost";
+  if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
     return [
       {
         name,

@@ -321,10 +321,12 @@ export const boxElement = (get: AtomRead) =>
 type BoxPlacement = Readonly<{
   /** Where the box paints, which the card Send opens grows from. */
   frame: () => SendFrame | null;
-  /** Where it stands the box, by its target or its words, as Floating UI names it
-   *  (`bottom-start`), or null while it stands it nowhere. */
-  placed: StateReading<string | null>;
+  /** Where it stands the box, or null while it stands it nowhere. */
+  placed: StateReading<Placed | null>;
 }>;
+/** The draft the floating box is placed for (`standsBy`), which a box just opened
+ *  elsewhere isn't yet, and where, as Floating UI names it (`bottom-start`). */
+export type Placed = Readonly<{ by: string | null; at: string }>;
 const placing = createStateAtom<BoxPlacement | null>(null);
 export const placement: StateReading<BoxPlacement | null> = placing;
 /** The overlay places the floating box by `made`, until what this gives back runs. */
@@ -343,8 +345,8 @@ export const boxStands = Atom.make((get) => {
   const outlet = get(commentSeatAtom)?.outlet ?? null;
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
-  if (outlet === null && HOME === "floating" && !(placed && get(placed.atom)))
-    return false;
+  const placedFor = placed && get(placed.atom)?.by;
+  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -465,7 +467,7 @@ export const responseOffer = (get: AtomRead) => ({
  *  `get`: none where the page shows no keys, as on a touchscreen. */
 export const commentKeys = (get: AtomRead) => {
   if (!advertisesKeys(get)) return [];
-  return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
+  return keyReading(get).reading.bindings.flatMap(({ binding, to }) =>
     to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
   );
 };
@@ -886,7 +888,7 @@ const make = Effect.gen(function* () {
     // The thread the send starts is its acknowledgement. The hold says what its press did
     // beyond sending, and names the comment too, since it is the later write to the live
     // region and would otherwise be all a listener heard.
-    if (holds) notifications.notice("Held until resolved");
+    if (holds) notifications.notice("On hold until the thread is resolved");
     // A later draft or selection keeps its focus. The accepted comment still belongs in an
     // open panel, including when revealing it must widen the panel's filter.
     const available = () =>

@@ -133,14 +133,14 @@ test("a status that lasts is announced in its one line", async ({
     await expect(page.locator('.lf-fp-icon[data-lf-tone="working"]')).toBeVisible();
     await page.route("**/api/**", refuse);
     served.nudge();
-    const offline = /^Page offline — ask .+ for it$/;
+    const offline = /^Page offline — ask .+ to bring it back$/;
     await expect(live).toHaveText(offline);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 
     await page.route("**/api/state*", (route) =>
       route.fulfill({ status: 401, body: "{}" }),
     );
-    const lost = "This tab lost access — open its link in a new tab";
+    const lost = "Lost access — open the agent's link in a new tab";
     await expect(live).toHaveText(lost);
     expect(await page.evaluate("heard")).toEqual([
       expect.stringMatching(offline),

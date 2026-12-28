@@ -19,8 +19,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Views } from "./base/views.js";
-import { isWidgetHost } from "./base/ui-marks.js";
-import { drawingWidget } from "./base/widget-roots.js";
+import { widgetAt } from "./base/widget-roots.js";
 
 import { registerContribution } from "./features/contributions.js";
 
@@ -54,7 +53,7 @@ import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
-import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { OfferAnswers } from "./records/questions/offered.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
@@ -160,8 +159,7 @@ const declaredOn = new WeakMap                                       ();
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at             )                          => {
-  const owner =
-    at instanceof Element && isWidgetHost(at) ? at : at ? drawingWidget(at) : null;
+  const owner = at && widgetAt(at);
   return owner instanceof HTMLElement ? owner : undefined;
 };
 
@@ -367,11 +365,11 @@ export function withKeys
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>
       contents(h, [
-        KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
+        KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
           keyed.length > 0 &&
-          KeyScopeHere(h, {
+          KeyScopeRows(h, {
             key: "answers",
             props: {
               scope: {

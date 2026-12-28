@@ -1,21 +1,42 @@
 /** Unit tests for canonical arm extraction, base resolution, env scrubbing, and error formatting. */
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   armCommit,
   armEnvironment,
   type Arms,
   armSource,
+  copyWorkingTree,
   describeArms,
   extractCommittedArm,
   runArmLeaf,
 } from "./arms.ts";
+import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 import { formatTraceback, said } from "./visits.ts";
+
+const checkout = vi.hoisted(() => ({ root: null as string | null }));
+
+vi.mock("./repo.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./repo.ts")>();
+  return {
+    get REPO_ROOT() {
+      return checkout.root ?? actual.REPO_ROOT;
+    },
+  };
+});
 
 const tempDirs: Array<string> = [];
 const makeTemp = () => {
@@ -25,6 +46,7 @@ const makeTemp = () => {
 };
 
 afterEach(() => {
+  checkout.root = null;
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
@@ -40,6 +62,48 @@ describe("arms", () => {
     const extracted = await run(extractCommittedArm(headSha, scratch));
     expect(existsSync(path.join(extracted, "bin", "leaf"))).toBe(true);
     expect(existsSync(path.join(extracted, "dev", "leaf-dev"))).toBe(true);
+  });
+
+  it("copies the working tree with its edits and untracked files, and nothing ignored", async () => {
+    const scratch = makeTemp();
+    const tree = path.join(scratch, "tree");
+    const source = (name: string) => path.join(tree, "server", name);
+    mkdirSync(path.join(tree, "server"), { recursive: true });
+    writeFileSync(path.join(tree, ".gitignore"), "ignored.ts\n");
+    writeFileSync(source("edited.ts"), "export const COMMITTED = true;\n");
+    const git = (...args: ReadonlyArray<string>) =>
+      run(runChecked("git", ["-C", tree, ...args]));
+    await git("init", "-q");
+    await git("add", ".");
+    const identity = ["-c", "user.name=t", "-c", "user.email=t@example.test"];
+    await git(
+      ...identity,
+      "commit",
+      "-q",
+      "--no-verify",
+      "--no-gpg-sign",
+      "-m",
+      "base",
+    );
+    writeFileSync(source("edited.ts"), "export const EDITED = true;\n");
+    writeFileSync(source("untracked.ts"), "export const UNTRACKED = true;\n");
+    writeFileSync(source("ignored.ts"), "export const IGNORED = true;\n");
+
+    checkout.root = tree;
+    const copy = path.join(scratch, "copy");
+    await run(copyWorkingTree(copy));
+    // A run serves the tree as it started, however it is edited meanwhile.
+    writeFileSync(source("edited.ts"), "export const AFTER = true;\n");
+    rmSync(source("untracked.ts"));
+
+    const copied = (name: string) =>
+      readFileSync(path.join(copy, "server", name), "utf8");
+    expect(copied("edited.ts")).toBe("export const EDITED = true;\n");
+    expect(copied("untracked.ts")).toBe("export const UNTRACKED = true;\n");
+    expect(readdirSync(path.join(copy, "server")).sort()).toEqual([
+      "edited.ts",
+      "untracked.ts",
+    ]);
   });
 
   it("refuses unknown commit refs and formats arm descriptions", async () => {

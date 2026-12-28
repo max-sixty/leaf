@@ -75,7 +75,7 @@ where a package answers with the browser's own call instead.
 | Move a node, keeping the user's place in it                                                                | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                             | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                              | `lib/sibling-match.js` `matchSiblings`                                                 |
-| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
+| Whether a control takes typed letters                                                                      | `dom/focus-targets.js` `typesText`, `takesWords`, `takesLetters`                       |
 | Whether the user types, has hold of something or has only just stopped, which a reload waits out, by `get` | `dom/focus.js` `midUse(get)`                                                           |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included                   | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |

@@ -108,6 +108,7 @@ import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
   boxDraftOnPage,
+  boxField,
   boxOnWidget,
   CommentBox,
   commentSeatAtom,
@@ -164,9 +165,13 @@ import {
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
-import { elementById } from "./readings/passages.js";
+import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
-import { PageModes } from "./dom/page-modes.js";
+import { panelNodes } from "./panel/panel-nodes.js";
+import { TEXT_FIELD } from "./dom/control-selectors.js";
+import { onCurrentLocation } from "./dom/focus.js";
+import { takesWords } from "./dom/focus-targets.js";
+import { PageModes, pageModesStand, pageModeStands } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
@@ -271,6 +276,27 @@ function readThreadsWithComposing(get          , region               ) {
     },
   })                               ;
 }
+
+// Going to write ends the modes (dom/page-modes.js).
+const writingEndsModes = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const modes = yield* PageModes;
+    const get           = (atom) => registry.get(atom);
+    yield* registered(() =>
+      onCurrentLocation((at) => {
+        if (
+          pageModesStand(get) &&
+          takesWords(at) &&
+          (at.matches(TEXT_FIELD) || !leafOwn(at)) &&
+          at !== get(boxField) &&
+          (!pageModeStands(get, "changes") || panelNodes(get)?.editorSeat.contains(at))
+        )
+          modes.leaveAll();
+      }),
+    );
+  }),
+);
 
 const trafficWatchLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -659,6 +685,7 @@ export function applicationLayer({
             }),
           ),
         ),
+        writingEndsModes,
         // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,

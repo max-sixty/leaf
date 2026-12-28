@@ -55,7 +55,7 @@ the same.
 
 ## Mended
 
-- **A. Rows a fixed number of pixels tall.** `--lf-line`, a timeline's label and ruler
+- **A. Rows a fixed number of pixels tall.** One-line fields and selects, a timeline's label and ruler
   rows, a file tree's rows, the activity notice and a trace's moment number were set in
   pixels, while their words grow with the browser's text size.
 - **B. Charts measured for 16px text.** Plot's margins and tick spacing are pixels.

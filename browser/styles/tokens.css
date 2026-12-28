@@ -293,7 +293,7 @@
      that sets it sets it for all it seats. A finger's floor is a control's reach
      (surfaces.css), not a taller line; a finger's line is taller only because its typed
      words are (`--lf-entry-floor`). */
-  --lf-line: max(32px, 1.5rem);
+  --lf-line: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
      1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first paint,
      before its radios draw, and a widget holding room for one before its module loads reads. */
@@ -1005,7 +1005,7 @@ html:not([data-lf-live]) {
   :root {
     --lf-aim-floor: 44px;
     --lf-entry-floor: 16px;
-    --lf-line: max(34px, 1.5rem);
+    --lf-line: 34px;
     --lf-thread-pad: 7px;
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }

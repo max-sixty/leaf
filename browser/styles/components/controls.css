@@ -1955,7 +1955,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select design (3.16), drawn in Leaf's tokens: the field's frame a line tall
-   (`--lf-line`), so a row of them beside .lf-btn reads as one set of controls. It
+   (`--lf-line`), or as tall as larger words need, so a row of them beside .lf-btn reads as one set of controls. It
    stands on the card ground Leaf's search fields take, at its own width (a select's
    widest option, a text field's `size`), since it sits in a row beside presses, where
    the library's fills its form's width, and a line tall wherever a surface sets its
@@ -1980,7 +1980,7 @@ input[data-lf-voice="leaf"]::placeholder {
 ),
 :where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])),
 :where(textarea.lf-ui) {
-  height: var(--lf-line);
+  height: max(var(--lf-line), 1lh + 2px);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);

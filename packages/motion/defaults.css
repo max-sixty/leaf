@@ -3,7 +3,7 @@ lf-motion {
   min-width: 0;
   container-type: inline-size;
   --lf-motion-top: var(--lf-top);
-  --lf-motion-control-height: var(--lf-line);
+  --lf-motion-control-height: max(var(--lf-line), 1.5rem);
   --lf-motion-toolbar-height: calc(var(--lf-motion-control-height) + 16px);
   --lf-motion-speed-row: 0px;
 }

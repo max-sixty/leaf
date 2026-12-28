@@ -39,13 +39,18 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonAtom`).
  */
-import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {
-  afterSettling,
-  observePreparations,
-  renderingState,
-} from "../base/rendering.js";
-import type { PreparationPhase } from "../base/rendering.js";
+  Atom,
+  type AtomRegistry,
+  Effect,
+  FiberHandle,
+  Option,
+  Scheduler,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
+import { nativeModalAdmits } from "../dom/layer-stack.js";
+import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
@@ -63,7 +68,9 @@ import {
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
+import { listenEvents } from "../lib/effect-helpers.js";
 import {
+  cancelAnimation,
   cancelRender,
   nextAnimation,
   nextRender,
@@ -132,9 +139,14 @@ import {
   restoreDraftEditing,
 } from "../records/draft-editors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
-import type { CapturedView, RestoreView, Restoration } from "../records/history.js";
-import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
+import {
+  arrivedControls,
+  pendingRestoration,
+  retarget,
+  returnToRecord,
+} from "../records/history.js";
+import type { CapturedView, Restoration } from "../records/history.js";
+import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
@@ -149,14 +161,16 @@ import {
 
 type Controls = readonly (CarryRecord | TypedWords)[];
 
-export function createVersionContinuity({
+export const createVersionContinuity = Effect.fnUntraced(function* ({
   serverClient,
   edited,
+  get,
   signal,
 }: {
   serverClient: ServerClientService;
   /** Whether the user has changed a control (dom/user-inputs.js, `UserInputs`). */
   edited: (node: Element) => boolean;
+  get: AtomRead;
   /** Aborted as the scope that made continuity closes, which ends everything it heard. */
   signal: AbortSignal;
 }) {
@@ -168,10 +182,39 @@ export function createVersionContinuity({
   // with the newest revision the tab had shown by then.
   const savedViews = stateOf(tabValue("lf-view"));
 
-  // What a departure carries of the page's controls beside what the page holds
-  // (`installArrival`), which an arrival that still owes the page part of what it
-  // carried adds to.
-  let departing = (held: Controls): Controls => held;
+  // What the arrival still owes the page of what it carried, each record with the
+  // control that stood for it as the document arrived: the values until the page's own
+  // scripts, where it has any, have drawn the controls they name (`reapplyCarry`), and
+  // the words until they have joined a field or the page's draft (`landArrival`).
+  let owed: readonly {
+    record: CarryRecord | TypedWords;
+    first: Element | null | undefined;
+  }[] = [];
+  const control = (record: CarryRecord | TypedWords) =>
+    "words" in record
+      ? fieldFor(get(applicationState.atom), record)
+      : elementById(record.id, pageDocument());
+  // A record is older than what the user has typed since the document arrived into the
+  // control it names, or into the one that stood for it then, as before a page's own
+  // script drew the control anew, so it goes back into neither.
+  const unchanged = (): Controls =>
+    owed
+      .filter(
+        ({ record, first }) =>
+          ![first, control(record)].some((node) => node && edited(node)),
+      )
+      .map(({ record }) => record);
+  // What a departure carries of the page's controls: what the page holds, and beside it
+  // what the arrival still owes it.
+  const departing = (held: Controls): Controls => {
+    const ids = new Set(
+      held.flatMap((record) => ("words" in record ? [] : [record.id])),
+    );
+    return [
+      ...held,
+      ...unchanged().filter((record) => "words" in record || !ids.has(record.id)),
+    ];
+  };
 
   // Patch against the authored baselines. Retained nodes keep their live state;
   // replacement nodes recover eligible state through carry and question restoration. A
@@ -223,7 +266,7 @@ export function createVersionContinuity({
       draftEditingStands(draftEditing),
     );
     if (!mayRestore()) return;
-    if (restoreDraftEditing(draftEditing, focused(readAtom))) return;
+    if (restoreDraftEditing(draftEditing, focused(get))) return;
     const input = draftEditingDestination(draftEditing, mayRestore.handoff);
     if (input) mayRestore.handoff(() => focusDestination(input, "return"));
     if (mayRestore()) restoreDraftEditing(draftEditing, input);
@@ -269,7 +312,7 @@ export function createVersionContinuity({
   function restoreView(view: CapturedView, currentIntent: UserIntent) {
     // Every restore of a whole view is a handoff that supersedes the places held
     // before it, as a shift's are while widgets upgrade before an arrival lands.
-    releaseHolds();
+    holds.clear();
     const regions = new Map(readingRegions().map((region) => [region.id, region]));
     const active =
       (view.activeRegion === undefined ? undefined : regions.get(view.activeRegion)) ??
@@ -454,7 +497,11 @@ export function createVersionContinuity({
   // revision leaves memory with the document, and its hold ends at its next reading.
   const holds = new Map<string, PlaceHold>();
   const subjectPlaces: Map<string, Map<string | null, ReadingPlace>> = new Map();
-  let reapply: ResizeObserver | null = null;
+  // The layout a restore's holds settle in, one at a time (`watchHolds`).
+  const layoutSettling = yield* FiberHandle.make<void>();
+  const settle = yield* FiberHandle.runtime(
+    layoutSettling,
+  )<AtomRegistry.AtomRegistry>().pipe(Effect.map(unhandledRunner));
   // The identity a box scrolls as: the page, a bounded region's id, or undefined.
   const boxId = (box: Element) => (box === pageScroller ? PAGE : regionForBox(box)?.id);
   // The hold `box` still keeps, or null once someone has moved it: input aimed at the
@@ -480,7 +527,6 @@ export function createVersionContinuity({
     const acted = box !== undefined && inputSince(box, hold.since);
     if (!moved && !acted && hold.currentIntent()) return hold;
     holds.delete(id);
-    if (!holds.size) stopReapplying();
     // Where the reader acted in the box the restore put them in, that place is theirs,
     // as if recorded before they acted, so whatever their act moves records over it.
     // Where a scroll carried the landmark away, the place it left is that scroll's.
@@ -508,7 +554,7 @@ export function createVersionContinuity({
     hold: PlaceHold,
     region: ReadingRegion | null,
   ) => {
-    const settling = reapply !== null;
+    const settling = Option.isSome(FiberHandle.getUnsafe(layoutSettling));
     const node = placeNode(hold.reading);
     if (!node) return settling ? null : "gone";
     // A landmark another box now carries, as a pane taking its words from the page, is
@@ -569,7 +615,7 @@ export function createVersionContinuity({
     if (
       shifting ||
       compositionChanges.size ||
-      !regionsSettled([...boxes, focused(readAtom)])
+      !regionsSettled([...boxes, focused(get)])
     )
       return;
     dropGonePlaces();
@@ -708,111 +754,78 @@ export function createVersionContinuity({
 
   // While the layout a shift or a revision began settles, put each held place back when a
   // late drawing moves it, and only then: outliving that layout would put back a place
-  // under whatever else changes the page. `settled` runs as the window closes. The
-  // window closes at the first quiet rendering update after the last widget
-  // preparation lands (base/rendering.js, `afterSettling`), which includes the layout the
-  // preparation committed and the size changes it made, with every region standing
-  // where it was last seen (`regionsSettled`); or once the last hold ends. A
-  // preparation keeps it open however long a slow device takes, and its release, not a
-  // frame, is what the window waits on. Two caps stand
-  // for a page that never settles, as one whose animated chart keeps redrawing:
-  // `SETTLING` deliveries, and `SETTLING_MS` with no preparation pending, counted from
-  // the window's opening or the last release and closing a rendering update after, so a
-  // release's layout lands first even when frames paused. Without them, every later move
-  // would read as layout's. What moves a place is the page's own content or its bounded
-  // region's, and it lands only in the box it was restored into.
+  // under whatever else changes the page. `settled` runs as that ends, unless a newer
+  // restore's settling has replaced it. It ends at the first quiet rendering update
+  // after the last widget preparation lands (base/rendering.js, `afterSettling`), which
+  // includes the layout the preparation committed and the size changes it made, with
+  // every region standing where it was last seen (`regionsSettled`). A preparation
+  // keeps it open however long a slow device takes. Two caps stand for a page that
+  // never settles, as one whose animated chart keeps redrawing: `SETTLING` deliveries,
+  // and a second with no preparation pending, counted from the start or the last
+  // release and ending a rendering update after, so a release's layout lands first even
+  // when frames paused. Without them, every later move would read as layout's. What
+  // moves a place is the page's own content or its bounded region's, and it lands only
+  // in the box it was restored into.
   const SETTLING = 12;
-  const SETTLING_MS = 1000;
-  let closeWindow = () => {};
-  // Heard from the service's start, since a preparation reports its end only to
-  // those who heard it begin, and one a width change sets going can begin before the
-  // shift that opens the window is announced.
-  let preparation: (phase: PreparationPhase) => void = () => {};
-  whileOpen(observePreparations((phase) => preparation(phase)));
-  const stopReapplying = () => {
-    reapply?.disconnect();
-    reapply = null;
-    closeWindow();
-  };
-  whileOpen(stopReapplying);
-  const releaseHolds = () => {
-    holds.clear();
-    stopReapplying();
-  };
-  function watchHolds(settled = () => {}) {
-    stopReapplying();
-    if (!holds.size) return;
-    const again = () => {
-      for (const id of [...holds.keys()]) {
-        const hold = holdOf(id);
-        if (!hold) continue;
-        const box = hold.box.deref();
-        const region = regionForBox(box);
-        if (!box || region === undefined) continue;
-        const now = placeOffset(hold.reading, region);
-        if (now === null || Math.abs(now - hold.offset) <= SCROLL_SLACK) continue;
-        const from = box.scrollTop;
-        restorePlace(hold.reading, region, hold.currentIntent);
-        wrote(box, from);
-        const offset = placeOffset(hold.reading, region);
-        if (offset !== null) hold.offset = offset;
-        hold.top = box.scrollTop;
-      }
-      if (!holds.size) stopReapplying();
-    };
-    let deliveries = 0;
-    const observer = sizeObserver(() => {
-      if (reapply !== observer) return;
-      if (++deliveries > SETTLING) return close();
-      again();
-    });
-    reapply = observer;
-    const close = () => {
-      if (reapply !== observer) return;
-      stopReapplying();
-      settled();
-    };
-    const prepared = () => renderingState().preparationsSettled;
-    let unwait = () => {};
-    let cap = 0;
-    // The cap's turn: a preparation beginning, a later wait or the window closing ends
-    // it, standing down closing frames an expired cap has already queued.
-    let turn = 0;
-    const standDown = () => {
-      clearTimeout(cap);
-      turn++;
-    };
-    const wait = () => {
-      unwait();
-      standDown();
-      const mine = turn;
-      // A held box far off screen is checked too, as a record checks its own box.
-      const held = () => [...holds.values()].map(({ box }) => box.deref());
-      unwait = afterSettling(
-        () => prepared() && (regionsSettled(held()) ? close() : wait()),
-      );
-      cap = window.setTimeout(
-        () => nextAnimation(() => nextAnimation(() => mine === turn && close())),
-        SETTLING_MS,
-      );
-    };
-    preparation = (phase) => {
-      if (phase === "begin") standDown();
-      else if (prepared()) wait();
-    };
-    closeWindow = () => {
-      closeWindow = preparation = () => {};
-      unwait();
-      standDown();
-    };
-    if (prepared()) wait();
-    reapply.observe(pageDocument());
-    for (const hold of holds.values()) {
+  const heldBoxes = () => [...holds.values()].map(({ box }) => box.deref());
+  const putBack = () => {
+    for (const id of [...holds.keys()]) {
+      const hold = holdOf(id);
+      if (!hold) continue;
       const box = hold.box.deref();
-      if (box && box !== pageScroller)
-        for (const child of builtIn(box, "children")) reapply.observe(child);
+      const region = regionForBox(box);
+      if (!box || region === undefined) continue;
+      const now = placeOffset(hold.reading, region);
+      if (now === null || Math.abs(now - hold.offset) <= SCROLL_SLACK) continue;
+      const from = box.scrollTop;
+      restorePlace(hold.reading, region, hold.currentIntent);
+      wrote(box, from);
+      const offset = placeOffset(hold.reading, region);
+      if (offset !== null) hold.offset = offset;
+      hold.top = box.scrollTop;
     }
-  }
+  };
+  const resized = listenEvents<void>((delivered) => {
+    const observer = sizeObserver(() => {
+      putBack();
+      delivered();
+    });
+    observer.observe(pageDocument());
+    for (const box of heldBoxes())
+      if (box && box !== pageScroller)
+        for (const child of builtIn(box, "children")) observer.observe(child);
+    return () => observer.disconnect();
+  });
+  const quiet = Effect.callback<void>((resume) => {
+    const unwait = afterSettling(() => resume(Effect.void));
+    return Effect.sync(unwait);
+  }).pipe(
+    // A held box far off screen is checked too, as a record checks its own box.
+    Effect.repeat({ until: () => regionsSettled(heldBoxes()) }),
+  );
+  const frame = Effect.callback<void>((resume) => {
+    const asked = nextAnimation(() => resume(Effect.void));
+    return Effect.sync(() => cancelAnimation(asked));
+  });
+  const watchHolds = (settled = () => {}) =>
+    settle(
+      Atom.toStream(preparingAtom).pipe(
+        Stream.switchMap((preparing) =>
+          preparing
+            ? Stream.never
+            : Stream.fromEffect(
+                Effect.timeoutOrElse(quiet, {
+                  duration: "1 second",
+                  orElse: () => Effect.andThen(frame, frame),
+                }),
+              ),
+        ),
+        Stream.merge(resized.pipe(Stream.drop(SETTLING))),
+        Stream.runHead,
+        Effect.andThen(Effect.sync(settled)),
+        Effect.provideService(Scheduler.Scheduler, syncScheduler),
+      ),
+    );
 
   // Each composition change in progress (`preserveReadingRegions`), by its owner: the
   // user's intent when it began and the places of its own scrollers then. Inside a
@@ -992,7 +1005,7 @@ export function createVersionContinuity({
       }),
     );
     for (const type of ["popstate", "hashchange"])
-      addEventListener(type, releaseHolds, { signal });
+      addEventListener(type, () => holds.clear(), { signal });
     // Arriving or editing changes the place even when no scroller moves. It is recorded
     // once a frame for each box, after any seat or layout commits, in the latest record's
     // turn: a key and the arrival it makes, or a key and its input, are read there once,
@@ -1019,7 +1032,7 @@ export function createVersionContinuity({
       return pane && pane !== boxOf(at) && !followingItsEnd(pane) ? pane : null;
     };
     const recordCurrentLocation = () => {
-      const at = focused(readAtom);
+      const at = focused(get);
       if (!at || !focusInPage(at)) return;
       recordLocation(boxOf(at));
       const pane = paneBeside(at);
@@ -1034,8 +1047,7 @@ export function createVersionContinuity({
         if (event.type === "keydown" || event.type === "input") recordCurrentLocation();
         if (!["wheel", "touchstart", "keydown", "pointerdown"].includes(event.type))
           return;
-        const at =
-          event.type === "keydown" ? focused(readAtom) : event.composedPath()[0];
+        const at = event.type === "keydown" ? focused(get) : event.composedPath()[0];
         const element =
           at instanceof Element ? at : at instanceof Node ? at.parentElement : null;
         const box = inputScroller(element, event);
@@ -1065,7 +1077,6 @@ export function createVersionContinuity({
     threadId,
     landAutofocus,
     releaseInitialFocus,
-    get,
   }: {
     offline: boolean;
     navigation: NavigationKind;
@@ -1075,7 +1086,6 @@ export function createVersionContinuity({
     threadId: string | null;
     landAutofocus?: () => void;
     releaseInitialFocus?: () => void;
-    get: AtomRead;
   }) {
     // Document-arrival precedence is decided once in `records/document-arrival.js`.
     // A reload, whoever asked for it, and Back or Forward from another document return
@@ -1239,52 +1249,20 @@ export function createVersionContinuity({
     // and is owed nothing of where they were in it either, since their input ended the
     // arrival's claim on the place (dom/user-inputs.js, `UserInputs`); so its record
     // goes unrestored.
-    const initialCarry = arrivedControls(navigation);
-    // A record is older than what the user has typed since the document arrived into the
-    // control it names, or into the one that stood for it then, as before a page's own
-    // script drew the control anew, so it goes back into neither.
-    const control = (record: CarryRecord | TypedWords) =>
-      "words" in record
-        ? fieldFor(get(applicationState.atom), record)
-        : elementById(record.id, pageDocument());
-    const first = new Map(
-      (initialCarry ?? []).map((record) => [record, control(record)]),
-    );
-    const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
-      records.filter(
-        (record) =>
-          ![first.get(record), control(record)].some((node) => node && edited(node)),
-      );
+    owed = (arrivedControls(navigation) ?? []).map((record) => ({
+      record,
+      first: control(record),
+    }));
     const restoreArrived = (tell = false) => {
-      if (!initialCarry) return;
-      restoreCarry(unchanged(initialCarry), new Map(), tell);
+      if (!owed.length) return;
+      restoreCarry(unchanged(), new Map(), tell);
       // A widget may have taken focus as it was drawn, which the arrival keeps.
       currentIntent.handoff(() => {});
     };
     restoreArrived();
-    // What the arrival still owes the page of what it carried: the words until they have
-    // joined a field or the page's draft (`landArrival`), and the values until the
-    // page's own scripts, where it has any, have drawn the controls they name
-    // (`reapplyCarry`). A departure before then carries them on beside what the page
-    // holds, but for a control the user has changed since (`departing`); once both are
-    // delivered, it carries what the page holds alone.
-    let owesWords = true;
-    let owesValues = true;
-    const delivered = () => {
-      if (!owesWords && !owesValues) departing = (held) => held;
-    };
-    departing = (held) => {
-      const ids = new Set(
-        held.flatMap((record) => ("words" in record ? [] : [record.id])),
-      );
-      const owed = unchanged(initialCarry ?? []).filter((record) =>
-        "words" in record ? owesWords : owesValues && !ids.has(record.id),
-      );
-      return [...held, ...owed];
-    };
-    // The arrival in order, returning to the entry's record where it calls for it
-    // (`returnToRecord`, records/history.js `arrive`).
-    const landArrival = (returnToRecord: (restore: RestoreView) => Promise<void>) =>
+    // The arrival in order, all of it the restoration's work (records/history.js,
+    // `run`).
+    const landArrival = () =>
       landContinuity(async () => {
         // Words the user typed that no control holds now, as where their field's id names
         // none that can hold them, join the page's own draft, unless the user has typed
@@ -1293,17 +1271,16 @@ export function createVersionContinuity({
         const root = get(applicationState.atom);
         keepOnPage(
           root,
-          unchanged(initialCarry ?? []).filter(
+          unchanged().filter(
             (record): record is TypedWords =>
               "words" in record && !keepTyped(record.words, fieldFor(root, record)),
           ),
         );
-        owesWords = false;
-        delivered();
+        owed = [];
         standWhereLeft();
         stopHearing();
         if (!currentIntent()) return;
-        await returnToRecord(restoreOnceDrawn);
+        await returnToRecord(restoration, restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
@@ -1318,21 +1295,23 @@ export function createVersionContinuity({
       landArrival,
       reapplyCarry: () => {
         restoreArrived(true);
-        owesValues = false;
-        delivered();
+        owed = owed.filter(({ record }) => "words" in record);
         standWhereLeft();
       },
     };
   }
 
   return {
-    departing: (held: Controls) => departing(held),
+    departing,
     captureView,
     restoreView,
-    releaseHolds,
+    releaseHolds: () => holds.clear(),
     captureEditingContinuity,
     landContinuity,
     restoreEditingContinuity,
     installArrival,
   };
-}
+});
+export type VersionContinuity = Effect.Success<
+  ReturnType<typeof createVersionContinuity>
+>;

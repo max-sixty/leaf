@@ -1,6 +1,6 @@
-/* Compiled from focus-layers.ts by build/typescript.mjs; edit that file. */ /* Landing the user on the page as a whole (`releaseFocus`), and what each landing on the
-   page and each let-go tells its readers (`onLanding`, `onLetGo`). readings/let-go.js
-   decides where the user lands beside what they were reading. */
+/* Compiled from focus-layers.ts by build/typescript.mjs; edit that file. */ /* Landing the user on the page as a whole (`releaseFocus`), and what each landing on
+   the page and each let-go tells its readers (`onLanding`, `onLetGo`).
+   readings/let-go.js decides where the user lands beside what they were reading. */
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom,                   } from "../base/state-atom.js";
 import { arriveWhereFocusIs, focusDestination } from "./focus.js";

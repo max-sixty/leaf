@@ -358,8 +358,8 @@ export const commentLayer = (openPageField: () => unknown) =>
   PressComment.toLayer(
     Effect.gen(function* () {
       const { keep } = yield* EditorSessions;
-      // Kept in the task that opens the box, whose history a drawing's first stroke joins
-      // before any field stands.
+      // Kept in the task that opens the box, whose history a drawing's first stroke
+      // joins before any field stands.
       yield* Atom.mount(
         Atom.make((get) => {
           const draft = get(lastDraft);

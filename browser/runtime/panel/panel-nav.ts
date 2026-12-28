@@ -300,11 +300,11 @@ export function closePanel() {
 // the command owns any navigation it causes. Hand back to the icon before its
 // command runs, so the pressed row going takes no one's focus to the body: folding
 // leaves the user on the icon it folds to, and a command that places the user elsewhere
-// still does. The hand-back comes before the state changes, since Effect UI commits what
-// is pending before a handler hears the icon's focus. After it, Effect UI commits once
-// per microtask and `box-motion.ts` reports the closed row rect while no view stands, so
-// the command runs against the cleared page immediately and the panel commits once at
-// the final state.
+// still does. The hand-back comes before the state changes, since Effect UI commits
+// what is pending before a handler hears the icon's focus. After it, Effect UI commits
+// once per microtask and `box-motion.ts` reports the closed row rect while no view
+// stands, so the command runs against the cleared page immediately and the panel
+// commits once at the final state.
 export function putAwayThen(run: () => unknown) {
   if (inPanel()) focusIcon();
   closePanel();

@@ -350,8 +350,10 @@ export const pagePassages = (
       if (val === "" || val === "true" || val === "plaintext-only") editable = true;
       else if (val === "false") editable = false;
     }
-    const walled = opaque || editable !== Boolean(parent?.editable);
-    const fenced = walled || Boolean(parent?.opaque);
+    // Words on either side of a data body have what its module draws between them.
+    const data = opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">);
+    const walled = data || editable !== Boolean(parent?.editable);
+    const fenced = walled || opaque || Boolean(parent?.opaque);
     if (fenced) fences.add(owner.length);
     if (walled) walls.add(owner.length);
 
@@ -382,9 +384,7 @@ export const pagePassages = (
       Array.isArray(entry.owners) &&
       entry.owners.includes(parent.node.tagName) &&
       entry.content === "markup";
-    const withheld =
-      (Boolean(parent?.withheld) && !member) ||
-      (opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">));
+    const withheld = data || (Boolean(parent?.withheld) && !member);
     const sub =
       !silenced && !popover && wid !== undefined ? rewrites.get(wid) : undefined;
 

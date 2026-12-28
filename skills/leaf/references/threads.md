@@ -17,12 +17,11 @@ leaf thread create <page> --quote "<passage in the current page>" --title "…" 
 leaf thread create <page> --element <widget-id> --part <part-id> --title "…" --text "…"
 ```
 
-Quote exact words that occur once in the active revision, all inside one widget or all
-outside it. `--part` takes what a user can point at in a widget: a part of a picture, or
-an item of the data it draws, such as a row or a diff's line.
-`leaf page state <page> <widget-id>` lists the ids of both under `widget.parts`, up to
-200; for an item past those, quote its words with `--element`. To name a thread in a
-later command, give the id of any message in it.
+Quote exact words that occur once in the active revision. `--part` takes what a user can
+point at in a widget: a part of a picture, or an item of the data it draws, such as a
+row or a diff's line. `leaf page state <page> <widget-id>` lists the ids of both under
+`widget.parts`, up to 200; for an item past those, quote its words with `--element`. To
+name a thread in a later command, give the id of any message in it.
 
 Threads lists each thread by its title: the question it asks, or a few words naming its
 subject. Give one with `--title` when you open a thread with `leaf thread create`. When the user opens a

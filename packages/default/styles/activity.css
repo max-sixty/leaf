@@ -8,14 +8,13 @@ lf-activity {
   font: var(--lf-font-ui);
 }
 /* The feed's notice ("Show activity · 1 new") is an inline press on the feed's line
-   (controls.css), across the feed and the aim floor tall, so its words changing move
+   (controls.css), across the feed and a fixed height, so its words changing move
    no edge of it. */
 lf-activity .lf-activity-news {
   display: block;
   box-sizing: border-box;
   inline-size: 100%;
-  block-size: var(--lf-aim-floor);
-  min-block-size: var(--lf-aim-floor);
+  block-size: max(var(--lf-aim-floor), 1lh);
   text-align: start;
   white-space: nowrap;
   overflow: hidden;
@@ -28,7 +27,7 @@ lf-activity .lf-activity-list {
 }
 @media screen {
   html[data-lf-interactive] lf-activity {
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: max(var(--lf-aim-floor), 1lh);
   }
   /* A bounded feed scrolls its list (`data-lf-bound-box`, lf-activity.ts), never the
      host, so the host keeps no room for marks inside it. Its loading view, drawn before

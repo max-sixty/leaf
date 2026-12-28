@@ -602,6 +602,16 @@ lf-shot {
 .lf-shot-key-swatch {
   background: var(--lf-warn);
 }
+/* A forced palette leaves a capture's colours alone, and what is drawn on it. */
+.lf-shotplane,
+.lf-shot-key-swatch {
+  forced-color-adjust: none;
+}
+@media (forced-colors: active) {
+  .lf-shotdiff > span {
+    box-shadow: 0 0 0 1px Canvas;
+  }
+}
 /* Captures at two widths stand side by side, each window its own capture's size: as
    large as half the row and the screen's height allow, and never past the size it was
    captured at. */

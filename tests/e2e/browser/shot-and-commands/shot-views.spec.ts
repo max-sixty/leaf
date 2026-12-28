@@ -722,6 +722,12 @@ test("a shot outlines and explains its pixel difference", async ({
   const stage = patch.locator(".lf-shotstage");
   await expect(stage).toHaveAttribute("aria-description", "1 changed area");
 
+  // A forced palette leaves the capture's colors, and the mark on it with them.
+  const edge = await marks.evaluate((el) => getComputedStyle(el).borderTopColor);
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(marks).toHaveCSS("border-top-color", edge);
+  await page.emulateMedia({ forcedColors: "none" });
+
   // The views are one radio group, whose arrows choose the next.
   await pair.click();
   await page.keyboard.press("ArrowLeft");

@@ -623,7 +623,7 @@ const ServedWidgetQuestionSource = named(
     id: Schema.String,
     tag: Schema.String,
   }),
-  "A widget asks the question, as its `awaits` declares: `id` is the widget's, `tag` its element's.",
+  "A widget asks the question, as its `question` declares: `id` is the widget's, `tag` its element's.",
 );
 
 const ServedMessageQuestionSource = named(

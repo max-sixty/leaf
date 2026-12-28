@@ -58,7 +58,7 @@ import {
   renderedParent,
   renderedUnder,
 } from "../../lib/shadow-tree.js";
-import { KeyLocation } from "./key-reading.js";
+import type { KeyLocation } from "./key-reading.js";
 import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
 
 /** The attribute an element lists the scopes it stands for in, nearer first, separated by
@@ -175,11 +175,6 @@ function locationAt(
 export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get) =>
   locationAt(get, focused(get), get(pressedAt) ?? undefined),
 ).pipe(Atom.withEquality(Equal.equals));
-
-export const KeyLocationShare = UiAtom.share(keyLocation, {
-  name: "KeyLocation",
-  schema: KeyLocation,
-});
 
 /** Whether a user at a location is in the element carrying the scope's name. */
 export const locatedIn = ({ on, around }: KeyLocation, scope: string) =>

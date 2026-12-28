@@ -10,8 +10,7 @@
  *   click description from the clean screenshot landed on the task's live DOM target,
  *   picked the wrong control, or failed to find it.
  */
-import { JUDGE_MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask, evalJudgeHarness } from "../../dev/leaf_dev/ask.mjs";
+import { ask, evalJudgeHarness, JUDGE_MODELS } from "../../dev/ts/lib/harnesses/ask.ts";
 import { answerJson } from "./provider.mjs";
 
 const READING_SYSTEM =

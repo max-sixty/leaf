@@ -64,7 +64,8 @@ import {
 import { FileLock, type FileLockError } from "../../server/platform/file-lock";
 import { Leases, type ServerChangingError } from "../../server/platform/leases";
 import { RefusedError } from "../../server/platform/refusals";
-import { elapsedMs, findExecutable, readEnv } from "../../server/platform/util";
+import { elapsedMs, readEnv } from "../../server/platform/util";
+import { findExecutable } from "../../server/platform/which";
 import type {
   WebSocketConnection,
   WebSocketError,

@@ -204,14 +204,19 @@ export const linuxFontEnv: Effect.Effect<
 });
 
 /** Launch Playwright's pinned Chromium headless shell inside `Scope`. */
-export const launchHeadlessShell = (
-  env?: Readonly<Record<string, string>>,
-): Effect.Effect<Playwright.Browser, CliError.UserError, Scope.Scope> =>
+export const launchHeadlessShell = ({
+  env,
+  args = [],
+}: {
+  readonly env?: Readonly<Record<string, string>>;
+  readonly args?: ReadonlyArray<string>;
+} = {}): Effect.Effect<Playwright.Browser, CliError.UserError, Scope.Scope> =>
   importPlaywright.pipe(
     Effect.flatMap((pw) =>
       scopedBrowser(() =>
         pw.chromium.launch({
           ...NO_SIGNALS,
+          args: [...args],
           ...(env !== undefined ? { env: { ...Bun.env, ...env } } : {}),
         }),
       ),
@@ -383,11 +388,15 @@ export async function ticked(page: Playwright.Page): Promise<void> {
   await clockInPage.waitFor("hasTicked", page);
 }
 
-/** Stand the floating panel at its resting row with no view open above it. */
-export async function unfoldRow(page: Playwright.Page): Promise<void> {
+/** Stand the floating panel at its resting row with no view open above it. `press` is
+ *  how the window's pointer presses a control, a click unless told otherwise. */
+export async function unfoldRow(
+  page: Playwright.Page,
+  press: (control: Playwright.Locator) => Promise<void> = (control) => control.click(),
+): Promise<void> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) !== null) {
-    await page.locator(".lf-fp-close").click();
+    await press(page.locator(".lf-fp-close"));
     await page.locator(`${PANEL}:not([data-lf-open])`).waitFor({ state: "attached" });
   }
   if ((await host.getAttribute("data-lf-rest")) === "mark") {

@@ -339,7 +339,7 @@ const reduceQuestions = (params: {
 
     const entry = elementDeclaration(registry, record.tag)!;
     const stands = isAnswered ? ended("done") : local ? on("user") : ended("dropped");
-    const valueVerb = entry.awaits!.value;
+    const valueVerb = entry.question!.answer;
     const [value, hasContent] = questionValue(
       unit,
       valueVerb,

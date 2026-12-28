@@ -249,6 +249,13 @@ lf-draft > pre {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
   }
+  /* Each mark wears the digit that presses it, while it does, on its top edge, clear of
+     its symbol. */
+  [data-lf-draft-action] > .lf-key-badge {
+    inset-block-end: calc(100% - 4px);
+    inset-inline-start: 50%;
+    translate: -50%;
+  }
   .lf-draft-saved {
     display: grid;
     place-items: center;

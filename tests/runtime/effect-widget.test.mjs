@@ -94,10 +94,9 @@ import {
   textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
-import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
@@ -2633,8 +2632,8 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
 });
 
 const Answering = UiSchema.TaggedEnum({ Picked: { id: Schema.String } });
-// A widget asking a question: two answers by digit, the first the page advises and the
-// second the user gave, and a commit no key reaches, which waits on a pick.
+// A widget asking a question: two answers, the first the page advises and the second the
+// user gave, and a commit, which waits on a pick.
 const Asking = Html.component({
   name: "Asking",
   props: Schema.Struct({ ...widgetProps }),
@@ -2651,11 +2650,10 @@ const Asking = Html.component({
           {
             title: "In the question",
             rows: [
-              ...["yes", "no"].map((id, at) => ({
+              ...["yes", "no"].map((id) => ({
                 id: `ask.${id}`,
                 title: id,
-                decision: true,
-                contextKeys: [String(at + 1)],
+                answer: true,
                 recommended: id === "yes",
                 chosen: picked.includes(id),
                 message: Answering.Picked({ id }),
@@ -2663,7 +2661,7 @@ const Asking = Html.component({
               {
                 id: "ask.done",
                 title: "Done",
-                decision: true,
+                answer: true,
                 commits: true,
                 when: picked.includes("yes"),
                 message: Answering.Picked({ id: "done" }),
@@ -2676,7 +2674,7 @@ const Asking = Html.component({
     ),
 });
 
-test("a widget offers its question's answers wherever the user is, and their keys to a user in the question", async () => {
+test("a widget offers its question's answers wherever the user is, and their digits to a user in the question", async () => {
   const tag = registerWidget(`lf-asking-${++tags}`, Asking);
   const id = `asking-${tags}`;
   const item = /** @type {any} */ ({ id: `widget:${id}` });
@@ -2691,7 +2689,7 @@ test("a widget offers its question's answers wherever the user is, and their key
   // The keys the question offers, as the keyboard beside the tree reads them.
   const keyed = () =>
     keyReading(readAtom)
-      ?.input.scopes.find(({ scope }) => scope === question)
+      .input.scopes.find(({ scope }) => scope === question)
       ?.rows.map(({ command, keys }) => [command, keys]);
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
   try {
@@ -2729,12 +2727,92 @@ test("a widget offers its question's answers wherever the user is, and their key
     assert.deepEqual(keyed(), [
       ["ask.yes", ["1"]],
       ["ask.no", ["2"]],
+      ["ask.done", ["3"]],
     ]);
   } finally {
     mountedTree.close();
   }
   await settled();
   assert.equal(choicesOf(readAtom, item), null);
+});
+
+const listed = Atom.make(/** @type {readonly string[]} */ ([]));
+// A widget whose answers are the ids the atom above holds, as a revision changes them.
+const Listed = Html.component({
+  name: "Listed",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Null,
+  message: Answering,
+  reads: { ids: UiAtom.share(listed, { name: "Listed.ids" }) },
+}).make({
+  init: () => null,
+  update: { Picked: ($) => $.model },
+  view: (h) =>
+    drawRoot(h, (root) =>
+      root.children(
+        withKeys(
+          h,
+          {
+            title: "In the question",
+            rows: h.reads.ids.map((id) => ({
+              id: `pick.${id}`,
+              title: id,
+              answer: true,
+              message: Answering.Picked({ id }),
+            })),
+          },
+          () => h.output,
+        ),
+      ),
+    ),
+});
+
+test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {
+  const tag = registerWidget(`lf-listed-${++tags}`, Listed);
+  const id = `listed-${tags}`;
+  const digits = () =>
+    keyReading(readAtom)
+      ?.input.scopes.find(({ scope }) => scope === `question:widget:${id}`)
+      ?.rows.map(({ title, keys }) => [title, ...keys]);
+  const answers = async (/** @type {readonly string[]} */ ids) => {
+    documentRuntime.registry.set(listed, ids);
+    await settled();
+    return digits();
+  };
+  documentRuntime.registry.set(listed, ["tea", "coffee"]);
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    el.tabIndex = -1;
+    el.focus();
+    await settled();
+    assert.deepEqual(digits(), [
+      ["tea", "1"],
+      ["coffee", "2"],
+    ]);
+    assert.deepEqual(await answers(["milk", "tea", "coffee"]), [
+      ["milk", "3"],
+      ["tea", "1"],
+      ["coffee", "2"],
+    ]);
+    // A question whose options are replaced again and again, beside answers that stay.
+    for (const [one, other] of [
+      ["juice", "water"],
+      ["soup", "bread"],
+    ])
+      assert.deepEqual(await answers([one, other, "coffee"]), [
+        [one, "1"],
+        [other, "3"],
+        ["coffee", "2"],
+      ]);
+    assert.deepEqual(await answers(["undo"]), [["undo", "1"]]);
+    const ids = Array.from({ length: 10 }, (_, at) => `answer-${at}`);
+    assert.deepEqual((await answers(ids))?.at(-1), ["answer-9"]);
+  } finally {
+    mountedTree.close();
+  }
 });
 
 test("a question drawn twice is answered away from its widget through the drawing that offered first", async () => {
@@ -2788,7 +2866,7 @@ const Advised = Html.component({
             rows: ["yes", "no"].map((id) => ({
               id: `ask.${id}`,
               title: id,
-              decision: true,
+              answer: true,
               recommended: id === h.props.advised,
               message: Answering.Picked({ id }),
             })),
@@ -2827,9 +2905,9 @@ test("a question's drawing that goes in the task that drew it offers nothing, an
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    Layer.launch(BrowserHost.mount(Page, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));
@@ -2907,11 +2985,7 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(
-      BrowserHost.mount(
-        Page.pipe(Component.provide([...keyboardProviders, TooltipDismissal])),
-        {},
-        at,
-      ),
+      BrowserHost.mount(Page.pipe(Component.provide([TooltipDismissal])), {}, at),
     ).pipe(
       Effect.provide(documentRuntime.layer),
       Effect.provideService(MessageLog, log),
@@ -2925,9 +2999,8 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   updated.length = 0;
   askKey({ scope: "page", command: "page.fold" });
   await settled();
-  // The keyboard, the page's own commands and the page that runs the one pressed.
+  // The page's own commands and the page that runs the one pressed.
   assert.deepEqual(updated.map((path) => path.split("/").at(-1)).sort(), [
-    "KeyPresses[%provider]",
     "KeyScopeRows[page]",
     "Page",
   ]);

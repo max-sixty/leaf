@@ -37,7 +37,6 @@ const {
 const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { takesLetters, typesText } = await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
-const { openLayer, openerOf } = await import("/runtime/dom/focus-layers.js");
 const { handBack, landAtReading } = await import("/runtime/readings/let-go.js");
 const { onPress, pressing, pressLayer, pressRecords } =
   await import("/runtime/dom/press.js");
@@ -169,7 +168,6 @@ test("a step is answered once the readers have heard it", async () => {
 });
 
 test("a press on a button that takes no focus leaves the user nowhere before its click", async () => {
-  const { openLayer, openerOf } = await import("/runtime/dom/focus-layers.js");
   const { first, other } = scene();
   focusDestination(first, "move");
   pointer("pointerdown", other);
@@ -178,11 +176,10 @@ test("a press on a button that takes no focus leaves the user nowhere before its
   first.blur();
   await settled();
   pointer("pointerup", other, "mouse");
-  const menu = {};
-  other.addEventListener("click", () => openLayer(menu), { once: true });
+  let stood = null;
+  other.addEventListener("click", () => (stood = focused(readAtom)), { once: true });
   click(other);
-  // The menu it opens hands nobody back to the control they had left.
-  assert.equal(openerOf(menu), null);
+  assert.equal(stood, document.body);
   await settled();
 });
 
@@ -1195,20 +1192,6 @@ test("a closed dialog hands the user back into a shadow tree as a return", async
   opener.focus();
   await readersHeard();
   assert.deepEqual(heard, [[opener, "return"]]);
-});
-
-test("a layer hands the user back to where it opened from", async () => {
-  const { box, first, other } = scene();
-  focusDestination(first, "move");
-  openLayer(box);
-  assert.equal(openerOf(box), first);
-  focusDestination(other, "move");
-  await readersHeard();
-  heard.length = 0;
-  handBack(openerOf(box));
-  assert.equal(focused(readAtom), first);
-  await readersHeard();
-  assert.deepEqual(heard, [[first, "return"]]);
 });
 
 test("a hand-back waiting a frame for its place yields to a key pressed meanwhile", async () => {

@@ -23,7 +23,8 @@ import {
   writeFile,
   writeStub,
 } from "./launcher-test-helpers";
-import { findExecutable, readEnv } from "./util";
+import { readEnv } from "./util";
+import { findExecutable } from "./which";
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "../..");
 const LAUNCHER = path.join(PLUGIN_ROOT, "bin/leaf");

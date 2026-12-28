@@ -247,9 +247,10 @@ test("thread walk, Go-to doors, and reaction chips in the panel view", async ({
 
 test("resolving a thread from Threads moves on to the next with accurate notices", async ({
   browserName,
-  page,
   serve,
+  watchedBrowser,
 }) => {
+  const page = await watchedBrowser.newPage({ nativeFrames: true });
   const served = await serve(LONG_PAGE);
   for (const text of [
     "Is the window long enough?",
@@ -304,6 +305,9 @@ test("resolving a thread from Threads moves on to the next with accurate notices
   await expect(opening(page)).not.toHaveText(second);
   await expect(words).toHaveText(`Resolved “${second}”`);
   await expect(nextPress).toHaveCount(0);
+  // With no next step to offer, the words give the reply its place back in their time.
+  await page.clock.runFor(await renderFloatingPanel.call("noticeMs", page));
+  await expectSays(page, "turn");
 
   await sending(page, "the last resolve", () => press(page, "r"));
   const threads = viewOf(page, "threads");

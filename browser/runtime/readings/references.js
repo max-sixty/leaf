@@ -3,8 +3,8 @@
    module looks up (anchor-resolution.js, `elementNamed`); and find what a widget's seat
    drew from the widget's identity, whose scope names one drawing of a message where
    several stand. */
-import { drawnFrom, isWidgetHost, MESSAGE_DRAWING } from "../base/ui-marks.js";
-import { drawingWidget } from "../base/widget-roots.js";
+import { drawnFrom, MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { widgetAt } from "../base/widget-roots.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { readAtom } from "../base/state-atom.js";
 import { registry } from "../state/registry.js";
@@ -62,7 +62,7 @@ export const drawnWidget = ({
 export function widgetAround(
   node         ,
 )                                              {
-  const host = isWidgetHost(node) ? node : drawingWidget(node);
+  const host = widgetAt(node);
   const source = host && drawnFrom(host);
   const id = source?.attrs.id;
   if (!host || !id) return null;

@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import {
   BrowserHost,
-  Component,
   Effect,
   Fiber,
   Html,
@@ -16,10 +15,9 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { coarsePointer } from "/runtime/base/pointer.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -57,9 +55,9 @@ async function drawn(rowsOf, other) {
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Owner.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    Layer.launch(BrowserHost.mount(Owner, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
   );
   after(() => Effect.runPromise(Fiber.interrupt(root)));
   await settled();

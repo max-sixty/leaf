@@ -62,6 +62,11 @@ leaf-composition-field,
 .lf-compose-field > leaf-text {
   grid-area: 1 / 1;
 }
+/* The words stand in by the padding the field states, which places Send too, on a
+   surface that gives a text box no padding of its own, as a package's widget does. */
+:where(.lf-compose-field > leaf-text) {
+  padding: var(--lf-compose-pad-block) var(--lf-compose-pad-inline-start);
+}
 /* A field's ring says the caret is in its words. A field the user stands on rather
    than in, as a walk's stop at a kept comment leaves them (field-frame.js, `text.enter`),
    keeps its resting edge, and its key says what puts the caret in. The user
@@ -540,7 +545,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-comment-box leaf-composition-field > .lf-compose-field {
   font: var(--lf-font-message);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text {
+.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text,
+.lf-compose-field[data-lf-focus-face=""] > leaf-text {
   padding: var(--lf-compose-pad-block) var(--lf-compose-pad-inline-start);
   border: 0;
   border-radius: 0;

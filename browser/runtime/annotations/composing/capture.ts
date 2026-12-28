@@ -109,7 +109,7 @@ async function restoreSelection(
   });
   if (!restored && intent())
     getService(Errors).raiseError(
-      "That selected passage is unavailable on this version",
+      "The selected passage is unavailable on this version",
     );
 }
 class RestoreSelection extends Command.Service<RestoreSelection>()(

@@ -144,6 +144,7 @@ describe("leaf --help", () => {
           "leaf package install",
           "leaf package run",
           "leaf page export",
+          "leaf page try",
         ]),
       );
 

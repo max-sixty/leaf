@@ -53,6 +53,16 @@ import { transcriptRowKey, transcriptRows,                    } from "./transcri
 
 
 
+/** The key of the first reply to the user's last message in `messages`, else null: what a
+ *  send brings into view (reply-landing.js, `landAnswer`). */
+export function answerIn(
+  messages                                                                         ,
+) {
+  const said = messages.filter(({ progress }) => !progress);
+  const last = said.findLastIndex(({ author }) => author === "user");
+  return said[last + 1]?.key ?? null;
+}
+
 // The last message of a thread, by its key, work under way aside.
 const lastMessage = (model               ) =>
   model.messages.findLast((message) => !message.progress)?.key;

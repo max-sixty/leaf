@@ -258,7 +258,7 @@ causes, or with the user's next message in chat (`deliverable` in
 what the user has changed through a widget, such as a saved draft or a moved card. The
 delivery carries each change as it then stands, so it leaves out one the user replaced
 or took back before the agent heard of it. It also leaves out what they haven't sent: an
-act whose verb declares `unsent`, or one at the verb `awaits.value` names while that
+act whose verb declares `unsent`, or one at the verb `question.answer` names while that
 question is open, unless that verb declares `attention` (`actionsInForce` in
 `../agents/page-ops.ts`). Its pickup names them with the input they go with, so the page
 marks an edit it carried as delivered. A `resolve` or `reopen` without `attention` goes
@@ -307,7 +307,7 @@ recover without that vocabulary, admission records in the `meaning` of each `act
   (`../source/layer-registry.md`). A new description or `attention` leaves the event in
   force.
 - **`answer`** is present on the action that answers its widget's question, even one the
-  page only ever showed settled (`awaits` in `../../browser/registry.json`). It holds the
+  page only ever showed settled (`question` in `../../browser/registry.json`). It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed, or the widget had stopped asking.
 
@@ -442,7 +442,7 @@ An agent's message waits on the user only where it asks a question:
   next message in the thread answers it, whatever it says. Where those words didn't
   settle it, the agent asks it again under the same id and words by giving a later
   message's `question` a list holding that id.
-- **With a widget** in its markup that declares `awaits`. The question is open until an
+- **With a widget** in its markup that declares `question`. The question is open until an
   action on the widget answers it ("Widget answers"). Leaf leaves `question: true` off a
   message that holds such a widget, so that the message asks one question.
 

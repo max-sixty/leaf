@@ -21,8 +21,8 @@
         "controls": [false]
       }
     },
-    "awaits": {
-      "value": "choose",
+    "question": {
+      "answer": "choose",
       "submits": true,
       "when": {
         "settled": [false]
@@ -64,6 +64,10 @@
                 "minLength": 1
               },
               "additionalProperties": {}
+            },
+            "scripted": {
+              "type": "array",
+              "items": { "type": "string" }
             }
           },
           "required": ["values"]

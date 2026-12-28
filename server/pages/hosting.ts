@@ -1177,7 +1177,8 @@ export const withRestartingServer = <A, E, R>(
     );
   });
 
-const watchCallerExit = (
+/** Run `shutdown` once the process that started this one is gone. */
+export const watchCallerExit = (
   shutdown: Effect.Effect<void>,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {

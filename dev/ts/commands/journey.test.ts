@@ -37,7 +37,9 @@ import {
   pickupWait,
   replyBreakdown,
 } from "../lib/reply-phases.ts";
+import { copyPageLogs } from "../lib/page-logs.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { prepareReviewPage } from "../lib/visits.ts";
 import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
 import {
   chartMarkup,
@@ -64,7 +66,6 @@ import {
   checkTurnAnswered,
   cleanEnv,
   clockS,
-  copyPageLogs,
   deploymentAnswer,
   inputRows,
   leftRunningPidsFromPs,
@@ -76,7 +77,6 @@ import {
   namesOn,
   namesRelease,
   postComment,
-  prepareReviewPage,
   releaseAsk,
   releaseWordsIn,
   runJourney,
@@ -1828,7 +1828,7 @@ exec "${process.execPath}" -e '
     const dir = makeTempDir("leaf-agy-state-");
     const state = path.join(dir, "state");
     const pageDir = path.join(dir, "page");
-    await runEffect(prepareReviewPage(state, pageDir));
+    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
     const stubExe = path.join(dir, "agentapi");
     fs.writeFileSync(stubExe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
@@ -1940,7 +1940,7 @@ describe("HTTP transport diagnostics", () => {
           `
 import * as http from "node:http";
 import * as pw from "playwright";
-import { readState } from "${path.join(REPO_ROOT, "dev/ts/commands/_journey/website.ts")}";
+import { readState } from "${path.join(REPO_ROOT, "dev/ts/lib/page-client.ts")}";
 
 let stateAttempts = 0;
 const server = http.createServer((req, res) => {
@@ -2073,7 +2073,7 @@ describe("live HTTP release journey against local server", () => {
     const state = path.join(dir, "state");
     const pageDir = path.join(dir, "page");
     const version = `abcd1234${"0".repeat(32)}`;
-    await runEffect(prepareReviewPage(state, pageDir));
+    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
 
     const serverProc = spawn(
       path.join(REPO_ROOT, "bin", "leaf"),

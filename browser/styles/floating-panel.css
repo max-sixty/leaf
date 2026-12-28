@@ -2054,16 +2054,6 @@
   .lf-fp-choice-name {
     font-weight: 600;
   }
-  /* The page's recommendation keeps the agent's ink even on a picked answer. */
-  .lf-fp-choice-tag {
-    display: inline-block;
-    padding: var(--lf-chip-pad);
-    border-radius: var(--lf-r-s);
-    background: var(--lf-accent-tint);
-    color: var(--lf-accent);
-    font: var(--lf-font-chip);
-    white-space: nowrap;
-  }
   .lf-fp-choice-says {
     display: -webkit-box;
     -webkit-box-orient: vertical;

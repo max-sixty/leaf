@@ -29,9 +29,6 @@ import {
 import { makeWebsiteHttpApp, startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
 import {
-  AGENT_FAIL_PATH,
-  AGENT_PREWARM_PATH,
-  AGENT_START_PATH,
   FAULT_DETAIL_LIMIT,
   SITE_ORIGIN,
   agentEventFields,
@@ -41,6 +38,7 @@ import {
   siteMetadata,
   terminalFault,
 } from "./manifest";
+import { AGENT_PATHS } from "./protocol";
 import {
   BASIC_PAGE_HTML,
   type CapturedAgentLog,
@@ -289,7 +287,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
               );
 
             // H3 + H2: prewarm populates ServingRuntime's shared execCache BEFORE first GET.
-            const prewarm = yield* ask(`/examples/decision${AGENT_PREWARM_PATH}`, {
+            const prewarm = yield* ask(`/examples/decision${AGENT_PATHS.prewarm}`, {
               method: "POST",
             });
             expect(prewarm.status).toBe(204);
@@ -459,7 +457,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
             ).toHaveLength(1);
 
             // Agent start and fail routes.
-            const started = yield* ask(`/examples/decision${AGENT_START_PATH}`, {
+            const started = yield* ask(`/examples/decision${AGENT_PATHS.start}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ event: firstJson.event.id }),
@@ -471,12 +469,12 @@ describe("worker/server/routes + live-shell + manifest", () => {
             });
             expect(attached).toHaveLength(1);
 
-            const failedBad = yield* ask(`/examples/decision${AGENT_FAIL_PATH}`, {
+            const failedBad = yield* ask(`/examples/decision${AGENT_PATHS.fail}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 event: firstJson.event.id,
-                failure: "turn_failed",
+                failure: "startup_failed",
               }),
             });
             expect(failedBad.status).toBe(200);
@@ -648,16 +646,12 @@ describe("worker/server/routes + live-shell + manifest", () => {
             expect(attached).toHaveLength(0);
 
             // Security regression check: samples cannot reach /_leaf/agent/* endpoints.
-            for (const agentRoute of [
-              AGENT_PREWARM_PATH,
-              AGENT_START_PATH,
-              AGENT_FAIL_PATH,
-            ]) {
+            for (const agentRoute of Object.values(AGENT_PATHS)) {
               const sampleAgentRes = yield* Effect.promise(() =>
                 fetch(`${server.origin}${createdSample.url}${agentRoute.slice(1)}`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ event: "e1", failure: "turn_failed" }),
+                  body: JSON.stringify({ event: "e1", failure: "startup_failed" }),
                 }),
               );
               expect(sampleAgentRes.status).toBe(404);

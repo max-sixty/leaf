@@ -43,6 +43,7 @@ import {
   SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
+import type { SiteManifest, SitePage } from "../../../../worker/server/protocol.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import {
   catalogPreview,
@@ -397,7 +398,7 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
         path.join(pageDir, "index.html"),
       );
       const image = images[pageRoot] ?? images[""]!;
-      const entry = {
+      const entry: SitePage = {
         directory: toPosix(path.relative(out, pageDir)),
         assets: assetRoot,
         kind,
@@ -423,7 +424,7 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   );
 
   const manifestPages = Object.fromEntries(entries);
-  const manifest = {
+  const manifest: SiteManifest = {
     release,
     scope: `${KERNEL_PROTOCOL}.${storeFormat}`,
     drafts_format: DRAFTS_RECORD.format,

@@ -1,6 +1,7 @@
 /** Request routing for the public Leaf pages. */
 
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
+import type { PageRoutes, SiteManifest, SitePage } from "../server/protocol";
 import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
@@ -12,59 +13,10 @@ const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
-// The manifest `leaf-dev site build` writes beside the assets (`dev/ts/commands/_site/build.ts`), which
-// ships in the same release as this Worker. The build constructs each field: the asset
-// path from the release, the state from the page's current revision, the image from a
-// media file `check_links` proves resolves, and the title and description from the
-// page's head, which the build refuses without them. The fields the container alone
-// reads, such as each page's build directory, are left out.
-export interface SitePage {
-  /** `/_leaf-release/{release}/{key}`. */
-  assets: string;
-  description: string;
-  /** The card image a shared link unfurls into: a path on this site, which the
-   * container's page head joins to the origin. */
-  image: string;
-  kind: "product" | "example";
-  layer: string;
-  /** The current revision's entry in `states`. */
-  state: string;
-  /** Each revision's published projection, keyed by revision number. A request may
-   * name a revision the page lacks. */
-  states: Partial<Record<string, string>>;
-  title: string;
-}
-
-// A page's URL namespace beneath its root, by kind: its browser layer's directories,
-// the directories its session writes, and the layer's top files (`schema.BROWSER_DIRS`,
-// `SESSION_ROUTE_DIRS`, `LAYER_TOP_FILES`). The API directory is the page server's
-// protocol prefix, fixed with the endpoints under it that this Worker handles by name.
+// The API directory is the page server's protocol prefix, fixed with the endpoints under
+// it that this Worker handles by name.
 const API_DIR = "api";
 const VERSIONS_DIR = "versions";
-interface PageRoutes {
-  layer: string[];
-  session: string[];
-  files: string[];
-}
-
-export interface SiteManifest {
-  release: string;
-  /** What a visitor's record is readable by: the page protocol this release's Leaf serves
-   * and writes (`kernel_protocol`), and the store's own format for the tables holding it
-   * (`store-format.json`). Each scope has its own durable record and container, so a
-   * deploy that keeps both keeps a visitor's page, and one that moves either starts them
-   * on the published page. Container replacement keeps the same record. */
-  scope: string;
-  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS_RECORD` in
-   * `server/serving/drafts.ts`), which keys a page's drafts store (`storage.ts`). */
-  drafts_format: string;
-  routes: PageRoutes;
-  /** Keyed by public root: `/` or `/segment(/segment)*`. */
-  pages: Record<string, SitePage>;
-  /** The directory of the assets that holds the release this one replaces, laid out as
-   * this one is (`leaf-dev site carry`). */
-  carried?: string;
-}
 
 export type PageRoute = SitePage & {
   root: string;
@@ -75,7 +27,7 @@ export type PageRoute = SitePage & {
   resource: "document" | "api" | "session" | "asset";
 };
 
-const within = (dirs: string[], inside: string): boolean =>
+const within = (dirs: readonly string[], inside: string): boolean =>
   dirs.some((dir) => inside === dir || inside.startsWith(`${dir}/`));
 
 function pageResource(

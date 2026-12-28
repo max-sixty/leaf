@@ -1879,6 +1879,36 @@ test("a file's lines on an Arabic page: code left to right, a note its own way",
   expect(gutter.x).toBeLessThan(content.x);
 });
 
+test("a conflict's choices hang inside the editor on an Arabic page", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const body = '<lf-file-editor id="notes" source="notes"></lf-file-editor>';
+  const { file, widget, editor } = await openNotes(page, serve, ses, "Original.\n", {
+    body: `<div dir="rtl">${body}</div>`,
+  });
+  const held = await holdMatching(
+    page,
+    (request) => request.method() === "POST",
+    "**/api/files/notes",
+  );
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Mine.\n");
+  const save = await held.next();
+  writeText(file, "Theirs.\n");
+  await save.continue();
+  await held.release();
+  await widget.getByRole("button", { name: "Changed on disk", exact: true }).click();
+  await consumeBrowserErrors(page, httpErrorConsole(409));
+  const [menu, box] = await Promise.all([
+    boxOf(widget.getByRole("menu", { name: "The file changed on disk" })),
+    boxOf(widget),
+  ]);
+  expect(menu.x).toBeGreaterThanOrEqual(box.x);
+});
+
 test("a file tree reads left to right on an Arabic page", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

@@ -128,8 +128,8 @@ lf-file-editor {
   :scope .lf-file-editor-choices {
     position-anchor: --lf-file-editor-conflict;
     top: anchor(bottom);
-    right: anchor(right);
-    left: auto;
+    inset-inline-end: anchor(self-end);
+    inset-inline-start: auto;
     bottom: auto;
     margin: 6px 0;
     position-try-fallbacks: flip-block;

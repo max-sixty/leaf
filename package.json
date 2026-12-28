@@ -37,7 +37,7 @@
     "eval:legibility": "bun evals/control-legibility/views.ts && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
     "eval:root-guidance": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/root-guidance/promptfooconfig.mjs",
     "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo view -y",
-    "site:dev": "uv run leaf-dev site build && wrangler dev --config worker/wrangler.toml",
+    "site:dev": "dev/leaf-dev site build && wrangler dev --config worker/wrangler.toml",
     "deploy:dev": "worker/deploy-dev.sh"
   },
   "devDependencies": {
@@ -97,6 +97,7 @@
     "eslint": "10.17.0",
     "eventsource-parser": "4.1.3",
     "fflate": "0.8.4",
+    "gifenc": "1.0.3",
     "globals": "17.15.1",
     "happy-dom": "21.0.4",
     "jsdom": "31.3.0",

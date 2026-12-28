@@ -96,7 +96,12 @@ import {
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
 const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "website.js");
 const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
-const WRANGLER_SERVER = path.join(REPO_ROOT, "dev", "leaf_dev", "wrangler_server.mjs");
+export const WRANGLER_SERVER = path.join(
+  REPO_ROOT,
+  "dev",
+  "leaf_dev",
+  "wrangler_server.mjs",
+);
 
 const STATE_RESET_RETRIES = 5;
 const ADMISSION_LIMIT_S = 120;

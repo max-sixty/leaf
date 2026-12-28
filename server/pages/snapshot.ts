@@ -17,7 +17,6 @@ import {
   Result,
   Stream,
 } from "effect";
-import type { ServedReading, ServedState } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
 import { type EventRecord, readEvents } from "../records/events";
@@ -39,6 +38,7 @@ import {
   type ServingResource,
 } from "../serving/runtime";
 import { buildServedReading, servedView } from "../serving/served-page";
+import type { ServedReading, ServedState } from "../serving/served-state";
 import { withoutHeldData } from "../serving/tail";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";

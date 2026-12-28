@@ -133,7 +133,7 @@ const readExamplePage = (
     ),
   );
 
-export interface WidgetQualityOptions {
+interface WidgetQualityOptions {
   readonly packageRoot: string;
   readonly tags: ReadonlyArray<string>;
   readonly missingExampleTags?: ReadonlyArray<string> | undefined;

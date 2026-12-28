@@ -1,4 +1,4 @@
-/** What a test worker (`harness/leaf-host.ts` or `tests/render_harness.py`) and its host (`main.ts`) exchange. */
+/** What a test worker (`harness/leaf-host.ts`) and its host (`main.ts`) exchange. */
 
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;

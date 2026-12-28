@@ -7,21 +7,7 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
-import type {
-  EventMap,
-  ServedBrowser,
-  ServedEvent,
-  ServedMessage,
-  ServedProjection,
-  ServedQuestion,
-  ServedReading,
-  ServedTask,
-  ServedThread,
-  ServedVerb,
-  ServedView,
-  ServedViewDocument,
-  ServedViewResponse,
-} from "../../browser/types/contract";
+import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
 import {
   type WorkState,
@@ -40,6 +26,12 @@ import {
   pageReading,
 } from "../records/projection";
 import type { DocumentReading } from "../records/questions";
+import type {
+  ServedEvent,
+  ServedMessage,
+  ServedQuestion,
+  ServedTask,
+} from "../records/served-readings";
 import { answered } from "../records/standing";
 import { seenRevision, unreadContent } from "../records/read-state";
 import type { WorkReading } from "../records/workflows";
@@ -69,6 +61,16 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import { revisionDocument } from "../source/page-paths";
+import type {
+  ServedBrowser,
+  ServedProjection,
+  ServedReading,
+  ServedThread,
+  ServedVerb,
+  ServedView,
+  ServedViewDocument,
+  ServedViewResponse,
+} from "./served-state";
 
 /**
  * The event as the browser receives it: the logged record less its `facts`,

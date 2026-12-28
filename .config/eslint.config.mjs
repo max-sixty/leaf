@@ -1328,7 +1328,6 @@ export default [
       ".config/playwright.config.ts",
       ".config/vitest.dev.config.ts",
       "tests/e2e/**/*.ts",
-      "tests/render-check.ts",
       "tests/served-records.ts",
       ...compiledJs,
     ],
@@ -1980,7 +1979,7 @@ export default [
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
             // A field changed since it was sent, whose own box shadow may be in use
             // (playground/defaults.css).
-            '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
+            '[data-lf-playground-changed]:not( [type="hidden"], [type="radio"]:not(:checked), :focus-visible )',
             'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
         },

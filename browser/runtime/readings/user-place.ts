@@ -614,20 +614,24 @@ export const ReadingPlace = flushSubscription(
     let frame: number | null = null;
     let holds: typeof standsInWindow | undefined;
     let keep: (() => void) | null = null;
+    // Safari holds the reader's words still from a place it notes before a layout, except a
+    // layout it runs inside a style update, as an answer's can be. So a reading gets a
+    // layout of its own before it draws, which notes the place, and one after, which
+    // brings the page back to it. Changing the live region's width, which nobody sees,
+    // makes each.
+    const layOut = () => {
+      const said = document.querySelector<HTMLElement>("body > .lf-chrome > .lf-live");
+      if (!said) return;
+      said.style.width = said.style.width ? "" : "2px";
+      void said.offsetWidth;
+    };
     const open = (which?: typeof standsInWindow) => {
       if (which || frame === null) holds = which;
       if (frame !== null) return;
-      // Safari holds the reader's words still from a place it notes before a layout,
-      // except a layout it runs inside a style update, as an answer's can be. Changing the
-      // live region's width, which nobody sees, gives Safari a layout of its own to note
-      // the place in, so an answer above the reader doesn't move the page.
-      const said = document.querySelector<HTMLElement>("body > .lf-chrome > .lf-live");
-      if (said) {
-        said.style.width = said.style.width ? "" : "2px";
-        void said.offsetWidth;
-      }
+      layOut();
       frame = nextRender(() => {
         frame = null;
+        layOut();
       });
     };
     // Heard as the reading is adopted, since one that draws nothing would otherwise leave

@@ -141,11 +141,6 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
       reason: `revision r${revision} is already stamped as v${existing}`,
     });
   }
-  if (checked.registry === null) {
-    return yield* new RefusedError({
-      reason: "refusing to stamp index.html: the page has no registry.json",
-    });
-  }
 
   const settled = settledReports(tx.events, checked, revision);
   let maxVersion = 0;

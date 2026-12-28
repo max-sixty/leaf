@@ -19,6 +19,7 @@ import { currentLocationRing } from "../../harness/rings.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
+  compareWith,
   marginsLaidOut,
   openPage,
   panelSettled,
@@ -631,6 +632,31 @@ test(
     await page.keyboard.press("Enter");
     await page.keyboard.press("t");
     await expect(winter).toBeVisible();
+    expect(await readPanelThreads(page)).toEqual([]);
+  },
+);
+
+test(
+  "a change walked to in another tab leaves the open thread behind",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(SEASONS_PAGE, { events: [commentOn("summer-words")] });
+    await openPage(page, served.baseUrl);
+    const changed = SEASONS_PAGE.replace("when the captain says so", "at noon");
+    await served.publish(2, changed, "Winter leaves at noon");
+    await waitForRevision(page, 2);
+    await compareWith(page, 1);
+    await watchPanelThreads(page);
+    const card = page.locator(".lf-margin-preview");
+    await page.locator('[data-lf-margin-for="summer-words"] .lf-margin-marker').click();
+    await expect(textField(card)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(card).toBeVisible();
+    await page.keyboard.press("h");
+    await expect(page.locator("#winter-words")).toBeFocused();
+    await expect(page.locator("#winter-words")).toBeInViewport();
+    await expect(card).toBeHidden();
+    await rendered(page);
     expect(await readPanelThreads(page)).toEqual([]);
   },
 );

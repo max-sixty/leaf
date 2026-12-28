@@ -345,6 +345,47 @@ test(
       ).toBe(true);
     });
 
+    await test.step("RTL work plan on a phone", async () => {
+      const served = await serve(
+        PAGES.rtl[0].replace(
+          "</main>",
+          `<p id="about">${LONG}</p><lf-work-plan id="plan"></lf-work-plan><lf-agent-work id="work"></lf-agent-work></main>`,
+        ),
+        {
+          events: [
+            {
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "لماذا؟",
+              anchor: { element: "about" },
+            },
+          ],
+        },
+      );
+      const page = await openPage(
+        await browser.newPage({ viewport: { width: 390, height: 760 } }),
+        served.url,
+      );
+      const gap = await page
+        .locator("lf-work-plan .lf-plan-line")
+        .first()
+        .evaluate((line) => {
+          const [owner, status] = [".lf-plan-owner", ".lf-plan-status"].map((part) => {
+            const range = document.createRange();
+            range.selectNodeContents(line.querySelector(part)!);
+            return range.getBoundingClientRect();
+          });
+          return owner!.left - status!.right;
+        });
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(40);
+      await expect(page.locator(".lf-agent-meta > [aria-hidden]")).toHaveCSS(
+        "scale",
+        "-1 1",
+      );
+    });
+
     await test.step("boxed label on LTR page", async () => {
       const label = "تم!";
       const served = await serve(

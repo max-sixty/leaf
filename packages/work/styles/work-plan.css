@@ -152,10 +152,12 @@ lf-work-plan button.lf-plan-line {
     grid-column: 2;
   }
   .lf-plan-status {
-    text-align: start;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
   }
   .lf-plan-status::before {
     content: "·";
+    float: inline-start;
     margin-inline-end: var(--lf-sp-2);
     color: var(--lf-muted);
   }

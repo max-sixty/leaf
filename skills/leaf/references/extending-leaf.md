@@ -144,7 +144,6 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
-| A question that waits on the user        | `question`, the verb that answers it                                                |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
@@ -469,7 +468,8 @@ or `"reply"`. Leaf draws each part there, in the page's tree with the rest of th
 where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
 `Open` with one to show. Once you have drawn what one asks for, pass its `token` in
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`.
+show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
+`leaf --root` is a whole one to copy from.
 
 ## Themes, styling, and Leaf's chrome
 

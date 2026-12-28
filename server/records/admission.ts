@@ -4,7 +4,7 @@
  *
  * `validateCommand` validates raw incoming commands once against the kernel
  * schema and narrows them into the discriminated `AdmittableCommand` union
- * derived from `browser/types/contract.ts`, so every downstream gate and fact
+ * derived from `browser/types/kernel.ts`, so every downstream gate and fact
  * builder operates on typed event fields rather than untyped records.
  */
 import {
@@ -128,7 +128,7 @@ import {
 } from "./threads";
 
 // ============================================================================
-// Narrowed command union derived from `EventMap` (`browser/types/contract.ts`)
+// Narrowed command union derived from `EventMap` (`browser/types/kernel.ts`)
 // ============================================================================
 
 type DerivedEventFields = "seq" | "attention" | "facts" | "meaning";

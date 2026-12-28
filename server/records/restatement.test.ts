@@ -15,9 +15,10 @@
  * question and the undo list.
  */
 import { beforeAll, describe, expect, test } from "vitest";
-import type { ServedBrowser, ServedQuestion } from "../../browser/types/contract";
+import type { ServedBrowser } from "../serving/served-state";
 import type { ComposedRegistry } from "../source/registry";
 import { foldReading, leafPage, modelLayer, projected } from "./fold-test-helpers";
+import type { ServedQuestion } from "./served-readings";
 import { answered, collection } from "./standing";
 
 const CHOOSE = ["choice", "choice", "choose"] as const;

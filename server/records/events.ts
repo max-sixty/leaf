@@ -18,14 +18,13 @@ import {
 } from "effect";
 import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import type { Event as ContractEvent, EventMap } from "../../browser/types/kernel";
 import type {
-  Event as ContractEvent,
-  EventMap,
   ServedActionWords,
   ServedAnchor,
   ServedMessageEdited,
   ServedMessageWithdrawn,
-} from "../../browser/types/contract";
+} from "./served-readings";
 
 export type { EventMap, ServedActionWords, ServedAnchor };
 

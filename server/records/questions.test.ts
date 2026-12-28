@@ -7,12 +7,7 @@
  */
 import { assert, describe, test } from "@effect/vitest";
 import { Result } from "effect";
-import type {
-  ServedBrowser,
-  ServedQuestion,
-  ServedThread,
-  ServedView,
-} from "../../browser/types/contract";
+import type { ServedBrowser, ServedThread, ServedView } from "../serving/served-state";
 import {
   questionRows as listingQuestionRows,
   unreadThreadHeaders,
@@ -34,6 +29,7 @@ import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
+import type { ServedQuestion } from "./served-readings";
 import { answered, collection } from "./standing";
 import { UNCLAIMED, loadComposedRegistry } from "./test-helpers";
 

@@ -39,14 +39,13 @@ import {
   withActivatedPage,
 } from "../records/activation";
 import {
-  ActivityCounts,
-  ActivityDetailSource,
   type ServedWorkflow,
   type WorkLists,
   type WorkState,
   viewThreadLeading,
   workLists,
 } from "../records/activity";
+import { ActivityCounts, ActivityDetailSource } from "../records/served-readings";
 import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";

@@ -24,26 +24,28 @@ import {
   Cause,
   Context,
   Effect,
-  FiberHandle,
   FiberSet,
+  Latch,
   Layer,
   Schedule,
   Schema,
+  Scope,
   Sse,
   Stream,
 } from "/vendor/effect-ui.js";
-import { unhandledRunner } from "../base/effect-runtime.js";
 import { inSample } from "../base/sample-port.js";
+import { eventInvalidation, firstReading } from "../base/state-atom.js";
 import { Traffic } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import {
   applicationState,
+  reachAtom,
   sendingAtom,
   stateApplying,
 } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
-import { executeHttp, streamHttp } from "../transport/http.js";
+import { executeHttp, received, streamHttp } from "../transport/http.js";
 import { Drafts } from "../records/drafts.js";
 import {
   completeState,
@@ -53,9 +55,9 @@ import {
   ServerClient,
 } from "../transport/server-client.js";
 
-import { StateApplication } from "./state-application.js";
+import { StateApplication,                  } from "./state-application.js";
 import { Versions } from "../features/version.js";
-import { followsPages, hearPages, onFollowChange } from "./live-pages.js";
+import { hearPages, pagesFollowedAtom } from "./live-pages.js";
 
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
@@ -66,6 +68,16 @@ class NewsError extends Schema.TaggedError
  ()("NewsError", {
   message: Schema.String,
 }) {}
+
+/** The page's first answer brought a reading that the page didn't adopt. */
+class FirstAnswerRefused extends Schema.TaggedError
+
+
+ ()("FirstAnswerRefused", {
+  message: Schema.String,
+}) {}
+
+
 
 
 
@@ -138,7 +150,7 @@ export const readState
               }
               // Receiving headers does not complete delivery: the body can still be lost.
               // Keep transport failure separate from parsing a fully delivered answer.
-              const text = yield* Effect.tryPromise(() => res.text());
+              const text = yield* received(() => res.text());
               return { kind: "text", text }         ;
             }),
         ).pipe(
@@ -170,7 +182,7 @@ const fromStore = (load                             ) =>
 
 // The page's first answer: the state answer the document carries, a reading or the
 // fault the server met taking one, which the server that served it wrote as it served it
-// (`data-lf-first-answer`, `http.PageEndpoint.serve_document`), or an export's reading.
+// (`data-lf-first-answer`), or an export's reading.
 // It goes through the gate every answer passes (`admitResponse`) and completes as a
 // fetched answer would. The element goes once read, so the page holds the reading once.
 //
@@ -222,96 +234,8 @@ export const documentRead
   });
 });
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Coalesce a read request against the single in-flight read slot. An unconditional
-// request (`observed === null`) dominates any token-specific queued read.
-export function requestRead(
-  slot          ,
-  observed                = null,
-)                                         {
-  if (slot.phase === "idle") {
-    return { slot: { phase: "in-flight", queued: null }, startRead: true };
-  }
-  const queued             =
-    slot.queued?.kind === "any" || observed === null
-      ? { kind: "any" }
-      : { kind: "reading", token: observed };
-  return { slot: { phase: "in-flight", queued }, startRead: false };
-}
-
-// Release the in-flight read slot and decide whether a trailing read should start.
-// Drops a token-specific queued read when the page already holds that reading.
-export function releaseReadSlot(
-  slot          ,
-  readingInHand               ,
-)                                         {
-  if (slot.phase === "idle" || slot.queued === null) {
-    return { slot: { phase: "idle" }, startRead: false };
-  }
-  if (slot.queued.kind === "reading" && slot.queued.token === readingInHand) {
-    return { slot: { phase: "idle" }, startRead: false };
-  }
-  return { slot: { phase: "in-flight", queued: null }, startRead: true };
-}
-
-// Advance freshness state after the news names `observed` while the page holds `held`.
-export function observeNews(
-  freshness           ,
-  observed        ,
-  held               ,
-)                                                {
-  return {
-    freshness: {
-      token: observed,
-      crossed: observed === held ? null : { held },
-    },
-    shouldRead: observed !== freshness.token && observed !== held,
-  };
-}
-
-// Decide what the shared clock tick should run: a state read, the clock's tick, or
-// nothing.
-export function nextTickAction({
-  readAnswered,
-  sessionActive,
-  activityDue,
-  crossed,
-  readingInHand,
-  slot,
-}
-
-
-
-
-
-
- )                           {
-  const asks =
-    !readAnswered ||
-    (sessionActive &&
-      (activityDue || (crossed !== null && crossed.held === readingInHand)));
-  if (asks && slot.phase === "idle") return "read";
-  if (readAnswered) return "tick";
-  return "none";
-}
+const visibilityMoved = eventInvalidation(document, "visibilitychange");
+const pageIsVisible = () => document.visibilityState !== "hidden";
 
 export class StateFeed extends Context.Service                             ()(
   "leaf/StateFeed",
@@ -328,39 +252,62 @@ export class StateFeed extends Context.Service                             ()(
       const stateApplication = yield* StateApplication;
       const versions = yield* Versions;
       const applications = yield* FiberSet.make();
-      const runReadHandle = yield* FiberHandle.makeRuntime                    ().pipe(
-        Effect.map(unhandledRunner),
-      );
-      const runEar = yield* FiberHandle.makeRuntime                    ().pipe(
-        Effect.map(unhandledRunner),
-      );
-      const runClock = yield* FiberHandle.makeRuntime                    ().pipe(
-        Effect.map(unhandledRunner),
-      );
-      const runRereads = yield* FiberHandle.makeRuntime                    ().pipe(
-        Effect.map(unhandledRunner),
-      );
+      const scope = yield* Effect.scope;
 
-      const cleanups                    = [];
-      let disposed = false;
-      let readAnswered = false;
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          disposed = true;
-          for (const stop of cleanups.splice(0)) stop();
-        }),
-      );
+      // What the page asks its server for next: a reading the news named, or null for the
+      // latest whatever it is. One read runs at a time and the asks made meanwhile wait
+      // as one, so a burst of news while a container still answers one read makes one more.
+      // An ask for the latest stands whatever news follows it, since the page may already
+      // hold the reading that news names.
+      const asked = Atom.make                                 (null);
+      yield* Atom.mount(asked);
+      const ask = (named               ) =>
+        registry.update(asked, (waiting) =>
+          waiting?.named === null ? waiting : { named },
+        );
+      // A gesture this tab sends answers with the reading its write made, and the news of
+      // that write can arrive before the answer does, so a named reading waits until every
+      // send has answered.
+      const readDue = Atom.make((get) => {
+        const next = get(asked);
+        return next && (next.named === null || !get(sendingAtom).length) ? next : null;
+      });
+      // Never opened: `release` ends the read under way.
+      const superseded = yield* Latch.make(false);
+      const reading = Atom.make(0);
+      const applying = Atom.make(0);
+      // The latest news of the stream that stands: the reading it named, and the one the
+      // page had in hand as it came.
+      const heard = Atom.make                                               (null);
+      yield* Atom.mount(reading);
+      yield* Atom.mount(applying);
+      yield* Atom.mount(heard);
+      const during =          (
+        count                       ,
+        work                        ,
+      ) =>
+        Effect.acquireUseRelease(
+          Effect.sync(() => registry.update(count, (n) => n + 1)),
+          () => work,
+          () => Effect.sync(() => registry.update(count, (n) => n - 1)),
+        );
+      const readsNothing = () => !registry.get(readDue) && !registry.get(reading);
+      // Nothing is being read or applied: what the page shows is the latest it holds.
+      // The reading's own completions below ask less, since a newer read still in flight
+      // would otherwise hold a return open for as long as that read takes.
+      const feedQuiet = () =>
+        readsNothing() && !registry.get(applying) && !stateApplying.now;
 
       // What the page has adopted or has in hand, and so needs no read for.
       const readingInHand = () => stateApplication.stateInHand()?.reading ?? null;
 
       // A read that did not land: the page asks again on the next tick and says why. A fault
       // its producer already reported (a paint, a state application) is reported once.
-      function failed(error         ) {
-        readAnswered = false;
-        serverClient.reportCarried(error, `read failed`);
-        applicationState.setReach({ reach: "broken" });
-      }
+      const failed = (cause                      ) =>
+        Effect.sync(() => {
+          serverClient.reportCarried(Cause.squash(cause), `read failed`);
+          applicationState.setReach({ reach: "broken" });
+        });
 
       // The clock has no state to replay; time-dependent paints remember their own
       // displayed readings.
@@ -375,7 +322,6 @@ export class StateFeed extends Context.Service                             ()(
       // What the page does with an answer that brought no state, and the server's `fault`
       // where it said why.
       function readNothing(fault                = null) {
-        readAnswered = false;
         if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
         else
           applicationState.setReach({
@@ -384,346 +330,245 @@ export class StateFeed extends Context.Service                             ()(
         tick();
       }
 
-      // Applies the page's first answer and then starts the news and the clock. Fails
-      // where a reading isn't adopted, which the page's startup takes as its own fault.
-      // Where the answer brought no reading, the page draws as authored, its widgets
-      // taking no decision (state/semantic-application.js), and the clock asks again.
-      const startFeed = (firstRead           )                               =>
+      const applyRead = (state                , returned               ) =>
+        stateApplication.receiveState(state).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              // An overtaken candidate may fulfill before the newer candidate finishes
+              // preparing or painting. Only the last applying read can restore protection;
+              // otherwise the news closes it.
+              if (registry.get(applying) === 1 && !stateApplying.now)
+                completeReadingReturn(returned);
+            }),
+          ),
+          Effect.catchCause(failed),
+        );
+
+      const readOnce = Effect.gen(function* () {
+        const returned = readingReturn();
+        const { state, fault } = yield* readState.pipe(Effect.provideContext(services));
+        // Run in the feed's layer-owned FiberSet so neither the next read nor a reread
+        // waits for an application in flight or interrupts it. FiberSet.run starts
+        // synchronously, so `state` is in hand before the next ask is weighed.
+        if (state)
+          yield* FiberSet.run(
+            applications,
+            during(applying, applyRead(state, returned)),
+          );
+        else {
+          readNothing(fault);
+          if (!registry.get(applying) && !stateApplying.now)
+            completeReadingReturn(returned);
+        }
+      }).pipe(Effect.catchCause(failed));
+
+      const answerAsks = firstReading((get) => get(readDue)).pipe(
+        Effect.flatMap(() => {
+          const named = registry.get(asked)?.named ?? null;
+          registry.set(asked, null);
+          return named === null || named !== readingInHand()
+            ? during(reading, Effect.raceFirst(readOnce, superseded.await))
+            : Effect.void;
+        }),
+        Effect.forever,
+      );
+
+      // A revision a hold kept out asks for a fresh read as its hold ends
+      // (features/version.js, `rereads`). It takes the place of a read still out,
+      // so Open latest never waits on a slow answer to an earlier question.
+      const rereadAsHoldsEnd = versions.rereads.pipe(
+        Stream.runForEach(() =>
+          Effect.andThen(
+            superseded.release,
+            Effect.sync(() => ask(null)),
+          ),
+        ),
+      );
+
+      // Each visible document follows its news on one answer its server holds open
+      // (server/serving/sse.ts), which the server writes to only when the page's
+      // reading or the user's drafts move, and, while a reader follows the
+      // machine's other live pages, when those do (host/live-pages.js). State still
+      // travels through the coalesced read above, and an unchanged reading does not
+      // replay or repaint the page. A hidden tab ends its stream and opens another
+      // once shown, since six streams leave a seventh tab of the page no connection
+      // to load over. Meanwhile it asks for state every `HIDDEN_LOOK_MS`, so that
+      // its title counts what comes to wait on the user. A page in a hidden frame keeps
+      // its stream, and reads each change while hidden, so its host shows it current. A
+      // sample holds none: it changes only through its own gestures, whose answers
+      // carry its state, and a stream in each would hold its host's connections.
+      const newsPath = Atom.make((get) => {
+        get(visibilityMoved);
+        if (inSample || !pageIsVisible() || !get(serverClient.sessionActiveAtom))
+          return null;
+        return get(pagesFollowedAtom) ? "api/news?pages=1" : "api/news";
+      });
+      const admit = (response          ) =>
         Effect.gen(function* () {
-          if (disposed) return;
-          // What the page does when its news says it has moved. State application remains
-          // independent — see readState — but the network side admits only one read at a time.
-          // The page can move several times while a container is still answering one
-          // read; those wake-ups mean "read again afterwards", not "open another socket". One
-          // trailing read therefore absorbs the whole burst and keeps reads from queueing behind
-          // the page transaction they are trying to observe.
-          // Nothing asks before the first answer is applied, since the clock and the news
-          // start after it, so the slot starts idle.
-          let slot           = { phase: "idle" };
-          let applyingReads = 0;
-          // Nothing is being read or applied: what the page shows is the latest it holds.
-          // The reading's own completions below ask less, since a newer read still in flight
-          // would otherwise hold a return open for as long as that read takes.
-          const feedQuiet = () =>
-            slot.phase === "idle" && !applyingReads && !stateApplying.now;
-          const runReadLoop = () => {
-            if (disposed) return;
-            runReadHandle(
-              Effect.gen(function* () {
-                for (;;) {
-                  const returned = readingReturn();
-                  const outcome = yield* readState.pipe(
-                    Effect.provideContext(services),
-                    Effect.map((answer) => ({ ok: true         , answer })),
-                    Effect.catchCause((cause) =>
-                      Effect.succeed({
-                        ok: false         ,
-                        error: Cause.squash(cause),
-                      }),
-                    ),
-                  );
-                  if (!outcome.ok) {
-                    failed(outcome.error);
-                  } else if (outcome.answer.state) {
-                    const { state } = outcome.answer;
-                    // Run in the feed's layer-owned FiberSet so a reread replacing the
-                    // read loop never interrupts an application in flight. FiberSet.run
-                    // starts synchronously, so `inHand` already holds `state` when
-                    // `releaseReadSlot` reads `readingInHand()` below.
-                    applyingReads += 1;
-                    yield* FiberSet.run(
-                      applications,
-                      stateApplication.receiveState(state).pipe(
-                        Effect.matchCauseEffect({
-                          onSuccess: () =>
-                            Effect.sync(() => {
-                              readAnswered = true;
-                              // An overtaken candidate may fulfill before the newer candidate
-                              // finishes preparing or painting. Only the last applying read
-                              // can restore protection; otherwise the news closes it.
-                              if (applyingReads === 1 && !stateApplying.now)
-                                completeReadingReturn(returned);
-                            }),
-                          onFailure: (cause) =>
-                            Effect.sync(() => failed(Cause.squash(cause))),
-                        }),
-                        Effect.ensuring(
-                          Effect.sync(() => {
-                            applyingReads -= 1;
-                          }),
-                        ),
-                      ),
-                    );
-                  } else {
-                    readNothing(outcome.answer.fault);
-                    if (!applyingReads && !stateApplying.now)
-                      completeReadingReturn(returned);
-                  }
-                  const next = releaseReadSlot(slot, readingInHand());
-                  slot = next.slot;
-                  if (!next.startRead) break;
-                }
-              }).pipe(
-                Effect.tapDefect(() => Effect.sync(() => (slot = { phase: "idle" }))),
-              ),
-            );
-          };
-          /** @param observed the reading the news named, where news asks */
-          const item = (observed                = null) => {
-            if (disposed) return;
-            const next = requestRead(slot, observed);
-            slot = next.slot;
-            if (next.startRead) runReadLoop();
-          };
-          // Each visible document follows its news on one answer its server holds open
-          // (server/serving/sse.ts), which the server writes to only when the page's
-          // reading or the user's drafts move, and, while a reader follows the
-          // machine's other live pages, when those do (host/live-pages.js). State still
-          // travels through the coalesced read above, and an unchanged reading does not
-          // replay or repaint the page. A hidden tab ends its stream and opens another
-          // once shown, since six streams leave a seventh tab of the page no connection
-          // to load over. Meanwhile it asks for state every `HIDDEN_LOOK_MS`, so that
-          // its title counts what comes to wait on the user. A page in a hidden frame keeps
-          // its stream, and reads each change while hidden, so its host shows it current. A
-          // sample holds none: it changes only through its own gestures, whose answers
-          // carry its state, and a stream in each would hold its host's connections.
-          const pageIsVisible = () => document.visibilityState !== "hidden";
-          let ear           = { phase: "booting" };
-          const stopListening = () => {
-            if (ear.phase !== "listening") return;
-            ear = { phase: "stopped" };
-            runEar(Effect.void);
-          };
-          const admit = (response          ) =>
-            Effect.gen(function* () {
-              const admitted = yield* Effect.try(() =>
-                serverClient.admitResponse(response),
-              );
-              if (!admitted)
-                return yield* new LayerRefused({
-                  message: "news belongs to another delivery",
-                });
-              if (!response.ok)
-                return yield* new NewsError({
-                  message: `news returned HTTP ${response.status}`,
-                });
+          const admitted = yield* Effect.try(() =>
+            serverClient.admitResponse(response),
+          );
+          if (!admitted)
+            return yield* new LayerRefused({
+              message: "news belongs to another delivery",
             });
-          // A gesture this tab sends answers with the reading its write made, and the
-          // news of that write can arrive before the answer does. News of a reading the
-          // page lacks, heard while a send of this tab waits for its answer, waits with
-          // it: once every send has answered, the page asks for that reading only if
-          // the answers didn't bring it.
-          let heardWhileSending                = null;
-          cleanups.push(
-            registry.subscribe(sendingAtom, (attempts) => {
-              if (attempts.length || heardWhileSending === null) return;
-              const observed = heardWhileSending;
-              heardWhileSending = null;
-              if (observed !== readingInHand()) item(observed);
-            }),
-          );
-          // What the page does with the news its stream brings: the page's own reading
-          // and the user's drafts, or the machine's other live pages.
-          const hear = (state                          , event           ) =>
-            Effect.gen(function* () {
-              if (event.event === "pages") {
-                const pages                   = yield* Effect.try(() =>
-                  JSON.parse(event.data),
-                );
-                yield* Effect.sync(() => hearPages(pages));
-                return;
-              }
-              yield* Effect.try(() => {
-                const { reading: observed, drafts: draftsNews }                  =
-                  JSON.parse(event.data);
-                // The user's drafts, followed on their own.
-                drafts.hearDrafts(draftsNews);
-                const held = readingInHand();
-                const next = observeNews(state.freshness, observed, held);
-                state.freshness = next.freshness;
-                if (next.shouldRead) {
-                  if (registry.get(sendingAtom).length) heardWhileSending = observed;
-                  else item(observed);
-                }
-                // There is no newer state to ask for: what this tab held before the
-                // absence is the page's latest, and its new baseline is protected again.
-                else if (observed === runtime.reading && feedQuiet())
-                  completeReadingReturn(readingReturn());
-              });
+          if (!response.ok)
+            return yield* new NewsError({
+              message: `news returned HTTP ${response.status}`,
             });
-          const listen = () => {
-            if (
-              disposed ||
-              inSample ||
-              ear.phase !== "stopped" ||
-              !pageIsVisible() ||
-              !serverClient.sessionIsActive()
-            )
-              return;
-            const state                           = {
-              freshness: { token: null, crossed: null },
-            };
-            const path = followsPages(registry) ? "api/news?pages=1" : "api/news";
-            // A stream that ends, as a capture's does after its one reading, is asked for
-            // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
-            // page's sign that the server no longer answers: every request still out ends
-            // as a lost one, and the page asks for state at once. Interrupting the fiber
-            // aborts the stream and skips the failure handlers, so hiding the tab never
-            // mutates session state, abandons a request, or reschedules.
-            const follow                       = streamHttp(
-              config.pageUrl(path),
-              { headers: serverClient.documentHeaders() },
-              admit,
-            ).pipe(
-              Stream.timeoutOrElse({
-                duration: SILENCE_MS,
-                orElse: () =>
-                  Stream.fail(new NewsError({ message: "the news went silent" })),
-              }),
-              Stream.decodeText(),
-              Stream.pipeThroughChannel(Sse.decode()),
-              Stream.runForEach((event) => hear(state, event)),
-              // A server that answered in another delivery's name still answers, and may
-              // be taking the gestures a reload onto it waits for.
-              Effect.tapError((error) =>
-                error instanceof LayerRefused
-                  ? Effect.void
-                  : serverClient.abandonRequests,
-              ),
-              Effect.catch(() => Effect.sync(() => item())),
-              Effect.andThen(Effect.sleep(TICK_MS)),
-              Effect.forever,
-            );
-            const entry                                            = {
-              phase: "listening",
-              get freshness() {
-                return state.freshness;
-              },
-            };
-            ear = entry;
-            runEar(
-              follow.pipe(
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    if (ear === entry) ear = { phase: "stopped" };
-                  }),
-                ),
-              ),
-            );
-          };
-          // A reader that starts or stops following the other live pages changes what
-          // the stream asks for, so the page opens another.
-          cleanups.push(
-            onFollowChange(() => {
-              if (ear.phase !== "listening") return;
-              stopListening();
-              listen();
-            }),
-          );
-          const onVisibility = () => {
-            if (!pageIsVisible()) {
-              stopListening();
-              return;
-            }
-            // The clock stood still while the page was hidden, so it reads the time again
-            // before the return shows anything that says an age.
-            serverClock.tickClock(serverClient.reportCarried);
-            // Revealing cached news needs no network round trip. A live page keeps
-            // continuity interrupted until its freshness/state answer is applied; an
-            // offline page, or one no session reads for, already has its complete reading.
-            if (config.offlineInteractive || !serverClient.sessionIsActive())
-              completeReadingReturn(readingReturn());
-            listen();
-          };
-          document.addEventListener("visibilitychange", onVisibility);
-          cleanups.push(() =>
-            document.removeEventListener("visibilitychange", onVisibility),
-          );
-          cleanups.push(serverClient.onSessionActive(listen));
-          // The ear opens once the first answer is applied, whose freshness token means an
-          // unchanged page is not asked for twice.
-          const { state, fault } = firstRead;
-          if (!state) {
-            readNothing(fault);
-          } else {
-            yield* stateApplication.receiveState(state);
-            readAnswered = true;
-            if (!stateApplication.stateInHand())
-              throw new Error("the page's first state answer was not adopted");
-          }
-          if (config.offlineInteractive || disposed) return;
-          ear = { phase: "stopped" };
-          // One shared clock serves temporal paint, deferred work, and failed reads.
-          const runClockTick = Effect.sync(() => {
-            if (!pageIsVisible()) return;
-            // Ask again after a read that failed, when the state in hand says its
-            // activity has come due, or when the news last named a reading other
-            // than the one the page still has in hand: a state read crossed a
-            // short-lived process lease the news never named, or the page dropped an
-            // answer it could not adopt. Repair each on this clock, since the news
-            // says nothing more until the reading moves again. A read in flight, or an
-            // answer handed in since that news, settles it instead, and if it fails
-            // the next tick asks.
-            const action = nextTickAction({
-              readAnswered,
-              sessionActive: serverClient.sessionIsActive(),
-              activityDue: serverClock.activityTransitionDue(
-                stateApplication.stateInHand(),
-              ),
-              crossed: ear.phase === "listening" ? ear.freshness.crossed : null,
-              readingInHand: readingInHand(),
-              slot,
-            });
-            if (action === "read") item();
-            else if (action === "tick") tick();
-            // Draft words a write didn't land go again, and drafts a read didn't bring
-            // are read again, since the news may say nothing more.
-            drafts.catchUp();
-            // A return the news found current while a read was still out, which
-            // dropped the read the news asked for, closes here, since no later news
-            // may come to close it.
-            if (
-              ear.phase === "listening" &&
-              ear.freshness.token === runtime.reading &&
-              feedQuiet()
-            )
-              completeReadingReturn(readingReturn());
-          }).pipe(
-            Effect.catchCauseIf(
-              (cause) => !Cause.hasInterruptsOnly(cause),
-              (cause) =>
-                Effect.sync(() =>
-                  serverClient.reportCarried(Cause.squash(cause), "tick failed"),
-                ),
-            ),
-          );
-          const lookWhileHidden = Effect.sync(() => {
-            if (!inSample && !pageIsVisible() && serverClient.sessionIsActive()) item();
-          });
-          runClock(
-            Effect.all(
-              [
-                Effect.schedule(runClockTick, Schedule.spaced(TICK_MS)),
-                Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
-              ],
-              { concurrency: "unbounded", discard: true },
-            ),
-          );
-          // A revision a hold kept out asks for a fresh read as its hold ends
-          // (features/version.js, `rereads`). It takes the place of a read still out,
-          // so Open latest never waits on a slow answer to an earlier question.
-          runRereads(
-            versions.rereads.pipe(
-              Stream.runForEach(() =>
-                Effect.sync(() => {
-                  slot = { phase: "in-flight", queued: null };
-                  runReadLoop();
-                }),
-              ),
-            ),
-          );
-          listen();
         });
+      // What the page does with the news its stream brings: the page's own reading
+      // and the user's drafts, or the machine's other live pages.
+      const hear = (event           ) =>
+        Effect.try(() => {
+          if (event.event === "pages") {
+            const pages                   = JSON.parse(event.data);
+            hearPages(pages);
+            return;
+          }
+          const { reading: named, drafts: draftsNews }                  = JSON.parse(
+            event.data,
+          );
+          // The user's drafts, followed on their own.
+          drafts.hearDrafts(draftsNews);
+          const held = readingInHand();
+          const isNew = named !== registry.get(heard)?.named;
+          registry.set(heard, { named, held });
+          if (isNew && named !== held) ask(named);
+          // There is no newer state to ask for: what this tab held before the
+          // absence is the page's latest, and its new baseline is protected again.
+          else if (named === runtime.reading && feedQuiet())
+            completeReadingReturn(readingReturn());
+        });
+      // A stream that ends, as a capture's does after its one reading, is asked for
+      // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
+      // page's sign that the server no longer answers: every request still out ends
+      // as a lost one, and the page asks for state at once. Interrupting the fiber
+      // aborts the stream and skips the failure handlers, so hiding the tab never
+      // mutates session state, abandons a request, or reschedules.
+      const follow = (path        ) =>
+        Effect.suspend(() =>
+          streamHttp(
+            config.pageUrl(path),
+            { headers: serverClient.documentHeaders() },
+            admit,
+          ).pipe(
+            Stream.timeoutOrElse({
+              duration: SILENCE_MS,
+              orElse: () =>
+                Stream.fail(new NewsError({ message: "the news went silent" })),
+            }),
+            Stream.decodeText(),
+            Stream.pipeThroughChannel(Sse.decode()),
+            Stream.runForEach(hear),
+          ),
+        ).pipe(
+          // A server that answered in another delivery's name still answers, and may
+          // be taking the gestures a reload onto it waits for.
+          Effect.tapError((error) =>
+            error instanceof LayerRefused ? Effect.void : serverClient.abandonRequests,
+          ),
+          Effect.catch(() => Effect.sync(() => ask(null))),
+          Effect.andThen(Effect.sleep(TICK_MS)),
+          Effect.forever,
+          Effect.ignoreCause({ log: "Unhandled" }),
+        );
+      const followNews = Atom.toStream(newsPath).pipe(
+        Stream.switchMap((path) => {
+          registry.set(heard, null);
+          return path === null ? Stream.empty : Stream.fromEffectDrain(follow(path));
+        }),
+        Stream.runDrain,
+      );
+
+      // One shared clock serves temporal paint, deferred work, and failed reads.
+      const onTick = Effect.sync(() => {
+        if (!pageIsVisible()) return;
+        // Ask again after a read that failed, when the state in hand says its
+        // activity has come due, or when the news last named a reading other
+        // than the one the page still has in hand: a state read crossed a
+        // short-lived process lease the news never named, or the page dropped an
+        // answer it could not adopt. Repair each on this clock, since the news
+        // says nothing more until the reading moves again. A read in flight, or an
+        // answer handed in since that news, settles it instead, and if it fails
+        // the next tick asks.
+        const answered = registry.get(reachAtom).reach === "reached";
+        const news = registry.get(heard);
+        const lacks =
+          !answered ||
+          (serverClient.sessionIsActive() &&
+            (serverClock.activityTransitionDue(stateApplication.stateInHand()) ||
+              (news && news.named !== news.held && news.held === readingInHand())));
+        if (lacks && readsNothing()) ask(null);
+        else if (answered) tick();
+        // Draft words a write didn't land go again, and drafts a read didn't bring
+        // are read again, since the news may say nothing more.
+        drafts.catchUp();
+        // A return the news found current while a read was still out, which
+        // dropped the read the news asked for, closes here, since no later news
+        // may come to close it.
+        if (news && news.named === runtime.reading && feedQuiet())
+          completeReadingReturn(readingReturn());
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() =>
+            serverClient.reportCarried(Cause.squash(cause), "tick failed"),
+          ),
+        ),
+      );
+      const lookWhileHidden = Effect.sync(() => {
+        if (!inSample && !pageIsVisible() && serverClient.sessionIsActive()) ask(null);
+      });
+
+      const onVisibility = () => {
+        if (!pageIsVisible()) return;
+        // The clock stood still while the page was hidden, so it reads the time again
+        // before the return shows anything that says an age.
+        serverClock.tickClock(serverClient.reportCarried);
+        // Revealing cached news needs no network round trip. A live page keeps
+        // continuity interrupted until its freshness/state answer is applied; an
+        // offline page, or one no session reads for, already has its complete reading.
+        if (config.offlineInteractive || !serverClient.sessionIsActive())
+          completeReadingReturn(readingReturn());
+      };
+
+      // Applies the page's first answer and then starts the news and the clock, for as
+      // long as the layer stands. Fails where a reading isn't adopted, which the page's
+      // startup takes as its own fault. Where the answer brought no reading, the page draws
+      // as authored, its widgets taking no decision (state/semantic-application.js), and
+      // the clock asks again.
+      const startFeed                                = ({ state, fault }) =>
+        Effect.gen(function* () {
+          document.addEventListener("visibilitychange", onVisibility, {
+            signal: yield* Effect.abortSignal,
+          });
+          if (state) {
+            yield* stateApplication.receiveState(state);
+            if (!stateApplication.stateInHand())
+              return yield* new FirstAnswerRefused({
+                message: "the page's first state answer was not adopted",
+              });
+          } else readNothing(fault);
+          if (config.offlineInteractive) return;
+          yield* Effect.forEach(
+            [
+              answerAsks,
+              rereadAsHoldsEnd,
+              followNews,
+              Effect.schedule(onTick, Schedule.spaced(TICK_MS)),
+              Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
+            ],
+            (work) =>
+              work.pipe(
+                Effect.ignoreCause({ log: "Unhandled" }),
+                Effect.forkScoped({ startImmediately: true }),
+              ),
+            { discard: true },
+          );
+        }).pipe(
+          Effect.provideService(AtomRegistry.AtomRegistry, registry),
+          Scope.provide(scope),
+        );
 
       return {
         startFeed,

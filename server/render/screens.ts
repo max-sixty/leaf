@@ -12,9 +12,7 @@ import { saysAgain } from "./page-code";
 import {
   askedAgain,
   evaluateProbe,
-  PageNotReadyError,
   type PlaywrightOpError,
-  type ProbeTimeoutError,
   RENDER_VIEWPORT,
   rendered,
   scopedRenderContext,
@@ -24,6 +22,7 @@ import {
   type Viewport,
   waitUntilReady,
 } from "./probes";
+import { PageNotReadyError, type ProbeTimeoutError } from "./readiness";
 import {
   type ArrangementChange,
   finishAtTop,
@@ -304,7 +303,7 @@ const openScreenPage = (
           ],
         });
       }
-      return yield* readyOutcome.failure;
+      return yield* Effect.fail(readyOutcome.failure);
     }
 
     const freshErrors = errors.filter(

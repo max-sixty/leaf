@@ -20,12 +20,7 @@ import {
   Scope,
   Stream,
 } from "effect";
-import type {
-  ServedActivity,
-  ServedCompactActivity,
-  ServedThread,
-  ServedView,
-} from "../../browser/types/contract";
+import type { ServedActivity, ServedCompactActivity } from "../records/served-readings";
 import { isNews } from "../../browser/runtime/lib/thread-readings";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
@@ -37,6 +32,7 @@ import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/file
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
 import { pageReading } from "./page-inputs";
+import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
 
 const textEncoder = new TextEncoder();

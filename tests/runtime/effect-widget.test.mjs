@@ -56,7 +56,11 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { draft } from "/runtime/records/draft-delivery.js";
+import {
+  draft,
+  keepRefusedWords,
+  settleSent,
+} from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
@@ -2764,7 +2768,7 @@ const Listed = Html.component({
     ),
 });
 
-test("an answer keeps its digit as others come and go, and digits start again once all it was numbered with are gone", async () => {
+test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {
   const tag = registerWidget(`lf-listed-${++tags}`, Listed);
   const id = `listed-${tags}`;
   const digits = () =>
@@ -2789,10 +2793,21 @@ test("an answer keeps its digit as others come and go, and digits start again on
       ["tea", "1"],
       ["coffee", "2"],
     ]);
-    assert.deepEqual(await answers(["juice", "coffee"]), [
-      ["juice", "3"],
+    assert.deepEqual(await answers(["milk", "tea", "coffee"]), [
+      ["milk", "3"],
+      ["tea", "1"],
       ["coffee", "2"],
     ]);
+    // A question whose options are replaced again and again, beside answers that stay.
+    for (const [one, other] of [
+      ["juice", "water"],
+      ["soup", "bread"],
+    ])
+      assert.deepEqual(await answers([one, other, "coffee"]), [
+        [one, "1"],
+        [other, "3"],
+        ["coffee", "2"],
+      ]);
     assert.deepEqual(await answers(["undo"]), [["undo", "1"]]);
     const ids = Array.from({ length: 10 }, (_, at) => `answer-${at}`);
     assert.deepEqual((await answers(ids))?.at(-1), ["answer-9"]);
@@ -4505,7 +4520,12 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       /** @type {any} */ ({
         recordWidgetAction: (_target, detail) => {
           actions.push(detail);
-          return Promise.resolve(nextOutcome ? { id: "e1" } : null);
+          // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
+          return Promise.resolve().then(() => {
+            if (nextOutcome) settleSent(detail.attempt);
+            else keepRefusedWords([detail.attempt]);
+            return nextOutcome ? { id: "e1" } : null;
+          });
         },
       }),
     ),

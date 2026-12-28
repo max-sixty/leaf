@@ -69,9 +69,9 @@
    `MarginBars`, which the chrome draws (document-root.js), draws every box from these
    readings (`paintAtom`), each in the stand the last pass stood it in
    (readings/target-paint-geometry.js, `paintHomes`, `drawStands`). The card, keyed by its
-   change, keeps its node, and so its scroll, as it moves between stands. The layer's one
-   Mount measures and positions them (`PlaceBars`), on layout, a resize and a change in a
-   target's size, and writes only their styles. Each box is paint over the page, standing
+   change, keeps its node, and so its scroll, as it moves between stands. The set's Mount
+   places them (`barsPaint`), on layout, a resize and a change in the size of a box they
+   are read from, and writes only their styles. Each box is paint over the page, standing
    in the planes that carry its target, so a scroll moves it without a write and the
    target's own borders, shadows and display are left as authored. A widget drawn
    through `display: contents` stands where its parts do, a list item's paint stands
@@ -85,13 +85,12 @@ import {
   Html,
   Mount,
   Schema,
-  Stream,
   Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
+import { eventInvalidation, readAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   CHANGE_CARD,
@@ -110,17 +109,19 @@ import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
 import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { leafSurface } from "../readings/passages.js";
+import { followLayout, leafSurface } from "../readings/passages.js";
 import { inkedBox, landingBand, markedBox, scrollContainer } from "../dom/geometry.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
-import { LAYOUT } from "../lib/widget-events.js";
-import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+
+
+
+
 
 
 
@@ -500,66 +501,20 @@ export const removalProxy = (change        ) =>
 // stands.
 const NameStandIn = relatedNote("MarginBars.gap", gapElements, { presents: false });
 
-// The layer's placement: what the view draws (`paintAtom`, for the gap `ringed` names)
-// measured and positioned in a rendering pass, again on layout, a resize and a change in
-// the size of a box it reads, which a revision rewording a block makes. A paint with
-// nothing to draw takes no pass.
-const PlaceBars = Mount.make(
-  "MarginBars.place",
-  { args: { ringed: Schema.NullOr(Schema.String) } },
-  (layer             , _first, changes) =>
-    Effect.gen(function* () {
-      let items                  = [];
-      let frame = 0;
-      const place = () => {
-        frame = 0;
-        bars.place(
-          layer,
-          items.map(({ key, target, rect }) => ({
-            node: key,
-            target,
-            rect,
-            cut: false,
-          })),
-        );
-      };
-      const schedule = () => {
-        if (!frame) frame = nextRender(place);
-      };
-      const sizes = sizeObserver(schedule, { counted: false });
-      let observed = new Set         ();
-      const follow = ({ items: next }       ) =>
-        Effect.sync(() => {
-          items = next;
-          const watched = new Set(items.flatMap(({ watches }) => watches));
-          for (const target of observed)
-            if (!watched.has(target)) sizes.unobserve(target);
-          for (const target of watched)
-            if (!observed.has(target)) sizes.observe(target);
-          observed = watched;
-          if (items.length) return schedule();
-          cancelRender(frame);
-          place();
-        });
-      const shifted = () => items.length && schedule();
-      document.addEventListener(LAYOUT, shifted);
-      window.addEventListener("resize", shifted, { passive: true });
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          cancelRender(frame);
-          sizes.disconnect();
-          document.removeEventListener(LAYOUT, shifted);
-          window.removeEventListener("resize", shifted);
-        }),
-      );
-      // `changes` starts with the args the view drew first.
-      yield* changes.pipe(
-        Stream.switchMap(({ ringed }) => Atom.toStream(paintAtom(ringed))),
-        Stream.runForEach(follow),
-        Effect.forkScoped,
-      );
-      return Component.noop;
-    }),
+const resized = eventInvalidation(window, "resize");
+// Where the boxes stand that the view draws (`paintAtom`, for the gap `ringed` names),
+// each watching the boxes it reads, whose size a revision rewording a block changes.
+const barsPaint = Atom.family((ringed               ) =>
+  Atom.make((get)           => {
+    followLayout(get, document);
+    get(resized);
+    const { items } = get(paintAtom(ringed));
+    return {
+      items: () =>
+        items.map(({ key, target, rect }) => ({ node: key, target, rect, cut: false })),
+      watches: items.flatMap(({ watches }) => watches),
+    };
+  }),
 );
 
 // Opening the card brings it whole into the window, clear of the floating panel: the page
@@ -704,7 +659,7 @@ const Stands = Html.component({
     const stands = drawStands(h, h.reads.homes, box, bars.Stand);
     return h.div
       .class("lf-ui lf-margin-bars")
-      .onMount(PlaceBars({ ringed: h.props.ringed }))
+      .onMount(bars.Place({ paint: barsPaint(h.props.ringed) }))
       .children(
         stands,
         h.props.card

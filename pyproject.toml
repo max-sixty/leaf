@@ -1,10 +1,10 @@
-# Python developer-tooling and test workspace root.
+# Python developer-tooling workspace root.
 #
 # Leaf's server, CLI, hooks, render checks, and hosted worker run on Bun
 # (`server/`, `bin/leaf`, `worker/server/`), so this root project carries no
 # Python runtime dependencies or package build. Its `dev` dependency group
 # provides pytest, Playwright, `leaf-dev` (`dev/`), and Python lint/type tools
-# for the surviving Python browser tests and developer tooling.
+# for the developer tooling and its tests (`dev/tests/`).
 
 [project]
 name = "leaf"
@@ -14,21 +14,14 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-  # Accessible snapshots with rendered boxes for corpus round-trip checks.
   "playwright>=1.65",
   # pytest 9.2 renames the node id xdist 3.8's `--dist loadgroup` writes its group
-  # into, so grouped tests spread across workers and each rebuilds the module's
-  # shared setup, such as the site's build (pytest-dev/pytest-xdist#1386, fixed on
+  # into, so grouped tests spread across workers (pytest-dev/pytest-xdist#1386, fixed on
   # xdist's master but unreleased).
   "pytest>=9.1,<9.3",
   "pytest-xdist>=3",
-  "axe-playwright-python>=0.1.4",
   "pre-commit>=4.6.2",
-  # Browser screenshot assertions.
   "pillow>=12.1",
-  "pytest-regtest>=2.7",
-  # The YAML snapshots `interact_support.yaml_document` writes.
-  "pyyaml>=6",
   # The developer tooling package in `dev/`.
   "leaf-dev",
   "ty>=0.0.94",
@@ -53,7 +46,6 @@ extend-exclude = [
   "packages/**/vendor",
   "server/vendor",
   # The callers build/typescript.mjs writes beside each in-page module.
-  "tests/in_page/*.py",
   "dev/leaf_dev/in_page/[!_]*.py",
 ]
 
@@ -89,41 +81,22 @@ known-first-party = ["leaf_dev"]
 "dev/leaf_dev/cli.py" = ["TID251"]
 "dev/leaf_dev/commands/**" = ["TID251"]
 "dev/tests/**" = ["TID251"]
-"tests/**" = ["TID251"]
 
-[tool.ty.environment]
-# Match pytest's helper imports below, including tests/browser packages.
-extra-paths = ["tests"]
-
-# The suite is round trips through a real browser rather than computation, so tests
-# shard independently: every test gets its own tmp_path, XDG homes, and server.
-# The site's test modules are one load group because their module-scoped build and
-# host are the shared setup; everything else stays individually balanced. Chromium launches once
-# per worker for the run.
-# Two workers cap the browser load when suites overlap on one machine; CI's own
-# runner sets its count in ci.yaml.
+# Every test gets its own tmp_path, XDG homes and browser, so tests shard independently.
+# `loadgroup` is the scheduler `leaf_dev.suite_whole_run` takes a hung test out of.
+# Two workers cap the browser load when runs overlap on one machine; CI's own runner sets
+# its count in ci.yaml.
 # `-n0` to debug a single test.
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["tests"]
-addopts = "-n 2 --dist loadgroup --regtest-consider-line-endings -p leaf_dev.suite_profile -p leaf_dev.suite_whole_run"
-markers = [
-  "network: requires external network access after development setup",
-  "shifts_unsurveyed: its browser tests await a shift survey, so they do not reject unsolicited layout shifts",
-  "watch_shifts: a surveyed test marked `shifts_unsurveyed` rejects unsolicited layout shifts and typing that carries its field",
-]
+testpaths = ["dev/tests"]
+addopts = "-n 2 --dist loadgroup -p leaf_dev.suite_whole_run"
 # A test still running after half an hour is taken as hung. The limit guards the run
 # against a hang, and isn't held to the ten-times margin tests/AGENTS.md ("Results do not
 # depend on execution speed") gives an operation's deadline. The worker prints every
-# thread's stack and exits. A minute earlier `tests/conftest.py` prints every
-# greenlet's stack, since Playwright's sync API waits in its event loop's thread while
-# the test's own stack, which names the call that blocked, sits in a greenlet. xdist
-# reports the test as crashed and starts another worker for the rest
-# (`leaf_dev.suite_whole_run`). Without the timeout, a call with no
-# deadline of its own (`page.evaluate`, a new page, a lock) holds its worker until the
-# CI job's six-hour limit. Pytest cancels this timer when a test reports a failure,
-# so it does not bound that test's cleanup. CI also bounds the whole Python/profile
-# command, including failed-test cleanup, before the job deadline.
+# thread's stack and exits. xdist reports the test as crashed and starts another worker
+# for the rest (`leaf_dev.suite_whole_run`). Without the timeout, a call with no deadline
+# of its own (`page.evaluate`, a new page, a lock) holds its worker until the CI step's deadline. Pytest cancels this timer when a test reports a failure, so it does
+# not bound that test's cleanup, which the step's deadline bounds.
 faulthandler_timeout = 1800
 faulthandler_exit_on_timeout = true
 
@@ -157,7 +130,7 @@ backfil = "backfil"
 seeked = "seeked"
 # A shadow root's `clonable` member, named by the platform.
 clonable = "clonable"
-# A simulator's device id, as `simctl` and safaridriver name it (leaf_dev/ios_safari.py).
+# A simulator's device id, as `simctl` and safaridriver name it (dev/ts/lib/ios-safari.ts).
 udid = "udid"
 # Chrome's first-run experience, as its `--disable-fre` switch names it.
 fre = "fre"

@@ -35,7 +35,7 @@ import {
   servedEvent,
   tabEvents,
 } from "./served-page";
-import { ServedEvent, ServedMessage } from "./served-state";
+import { ServedEvent, ServedMessage } from "../records/served-readings";
 import { decodeStrict } from "./serving-test-helpers";
 
 const NOW = "2026-06-01T12:00:00+00:00";

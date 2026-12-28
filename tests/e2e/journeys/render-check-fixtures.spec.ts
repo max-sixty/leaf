@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Framing from "../../in_page/framing.ts";
 import type * as RenderedWords from "../../in_page/rendered_words.ts";
-import { renderRevision, startNearWorkProbe } from "../browser/check/helpers.ts";
+import { renderRevision, startNearWork } from "../browser/check/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -128,7 +128,7 @@ for (const source of AUTHORED_SOURCES) {
       ),
     };
 
-    await startNearWorkProbe(page);
+    await startNearWork(page);
     findings["scrolled"] = await scrollFindings(page);
     const standsForRest = ONE_OF_EACH_KIND.has(stem);
     if (standsForRest) findings["closed surfaces"] = await surfaceFindings(page);

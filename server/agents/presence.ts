@@ -27,7 +27,6 @@ import {
 import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
 import {
-  ActivityCounts,
   type PresenceReading,
   type Turn,
   claimantTurn,
@@ -35,6 +34,7 @@ import {
   nudgeDue,
   takesInput,
 } from "../records/activity";
+import { ActivityCounts } from "../records/served-readings";
 import {
   type EventRecord,
   UNNAMED_AGENT,

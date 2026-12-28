@@ -3221,9 +3221,17 @@ test("one button undoes changes, then resets, then undoes that", async ({
   await says("chosen");
   await expect(btn(page, "Start again")).toBeVisible();
 
+  // The option picked since is ringed as changed, and one no longer picked never is.
+  const ringed = (label: string) =>
+    page.getByLabel(label).evaluate((el) => getComputedStyle(el).outlineStyle);
+
   // A changed setting: one press of the reset button goes back to what was sent.
   await page.getByLabel("Never").check();
   await says("edited");
+  expect([await ringed("This week"), await ringed("Never")]).toEqual([
+    "none",
+    "dotted",
+  ]);
   await btn(page, "Undo", true).click();
   await says("chosen");
   await expect(page.getByLabel("This week")).toBeChecked();
@@ -3232,6 +3240,7 @@ test("one button undoes changes, then resets, then undoes that", async ({
   await btn(page, "Start again").click();
   await expect(note).toHaveValue("");
   await says("edited");
+  expect([await ringed("This week"), await ringed("Never")]).toEqual(["none", "none"]);
   await btn(page, "Undo", true).click();
   await expect(note).toHaveValue("Before the clocks change");
   await says("chosen");
@@ -6603,7 +6612,12 @@ test("a sample child wears the playground's values from its first paint", async 
         if (event.source !== parent || !event.ports.length || held.has(event)) return;
         event.stopImmediatePropagation();
         const { data, source, ports } = event;
-        const later = new MessageEvent("message", { data, source, ports: [...ports] });
+        // Firefox refuses a sandboxed frame's parent as a new event's `source`, and
+        // Chromium delivers nothing when an event it dispatched is dispatched again.
+        let later: MessageEvent = event;
+        try {
+          later = new MessageEvent("message", { data, source, ports: [...ports] });
+        } catch {}
         held.add(later);
         let frames = 12;
         const wait = () =>

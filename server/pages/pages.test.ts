@@ -420,7 +420,7 @@ describe("server/pages/hosting", () => {
           expect(badHost._tag).toBe("Failure");
 
           // Managed server starts inside its own scope, serves HTTP, and stopping via
-          // service@15.json ends cleanly with exact exit reason "stopped" (no race!)
+          // service.json ends cleanly with exact exit reason "stopped" (no race!)
           const endReason = yield* Effect.scoped(
             Effect.gen(function* () {
               const managed = yield* startManagedPageServer(canonDir, {

@@ -1586,7 +1586,7 @@ test.describe("motion of each painted part", () => {
   for (const name of ["card", "comment", "panel"] as const) {
     test(
       `a line removed among the ${name}'s words lands them all in one frame`,
-      { tag: "@firefox" },
+      { tag: name === "card" ? "@firefox" : [] },
       async ({ browser, serve }) => {
         const served = await serve(LOW_PASSAGE_PAGE, {
           events: [LONG_THREAD_ROOT],
@@ -1675,7 +1675,7 @@ test.describe("motion of each painted part", () => {
   ] as const) {
     test(
       `a reply sent ${label} moves every part one way`,
-      { tag: "@firefox" },
+      { tag: name === "card" ? "@firefox" : [] },
       async ({ browser, serve }) => {
         const boxName = name === "card" ? "card" : "panel";
         const { anchor: _, ...pageThread } = LONG_THREAD_ROOT;

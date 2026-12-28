@@ -688,6 +688,7 @@ describe("source/product-page contracts", () => {
         for (const rel of [
           "browser/registry.json",
           "browser/runtime/kernel-registry.json",
+          "server/records/served-readings.ts",
           "server/serving/served-state.ts",
         ]) {
           for (const match of (yield* readRepoText(rel)).matchAll(/`leaf +([^`]+)`/g)) {

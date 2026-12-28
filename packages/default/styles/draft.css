@@ -303,7 +303,7 @@ lf-draft > pre {
     lf-draft:hover > .lf-draft-saved,
     .lf-draft-tools:focus-within + .lf-draft-saved,
     lf-draft:not(:hover) .lf-draft-tools:not(:focus-within) > .lf-draft-saved {
-      display: none;
+      visibility: hidden;
     }
     .lf-draft-tools[data-lf-typing] {
       pointer-events: none;

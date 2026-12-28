@@ -4,7 +4,6 @@
  */
 import { Cause, Effect, Exit, FileSystem, Path, PlatformError } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
-import type { ServedState } from "../../browser/types/contract";
 import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
 import {
   canonicalPath,
@@ -32,6 +31,7 @@ import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
 import { revisionPath } from "../source/page-paths";
+import type { ServedState } from "./served-state";
 
 export const REVISION_DOC_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}\.html$/;
 export const VERSION_DOC_RE = /^v([1-9][0-9]*)\.html$/;

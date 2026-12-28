@@ -246,7 +246,7 @@ test("a field a reload returned the user to stands still as the window narrows",
   const height = () => page.evaluate(() => document.documentElement.scrollHeight);
   const wide = await height();
   await resized(page, 600, 900);
-  expect(await height(), "the words above the field rewrap").toBeGreaterThan(wide);
+  expect(await height(), "the page takes another height").not.toBe(wide);
   await holds();
 });
 

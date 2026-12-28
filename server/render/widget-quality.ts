@@ -17,7 +17,6 @@ import { attachPageCode, type PageCodeCollector } from "./page-code";
 import {
   askedAgain,
   evaluateProbe,
-  type HeldServerState,
   installDriver,
   observeOutputs,
   outputValues,
@@ -28,6 +27,7 @@ import {
   waitForProbe,
   waitUntilReady,
 } from "./probes";
+import { type HeldServerState } from "./readiness";
 import {
   type SavedScreens,
   saveExampleScreens,
@@ -133,7 +133,7 @@ const readExamplePage = (
     ),
   );
 
-export interface WidgetQualityOptions {
+interface WidgetQualityOptions {
   readonly packageRoot: string;
   readonly tags: ReadonlyArray<string>;
   readonly missingExampleTags?: ReadonlyArray<string> | undefined;

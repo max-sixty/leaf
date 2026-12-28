@@ -62,7 +62,7 @@ test("a reload the user takes while typing still waits for what they sent", asyn
   );
   assert.equal(owed(), true);
   assert.equal(serverClient.takeReload(), true);
-  // A wait of the reload's own kind (`reloadOnceIdle`), ended by a later change, ends after a
+  // A wait of the reload's own kind (`reloadDue`), ended by a later change, ends after a
   // reload that didn't wait for the send would have come.
   const { registry } = documentRuntime;
   const busy = Atom.make(true);

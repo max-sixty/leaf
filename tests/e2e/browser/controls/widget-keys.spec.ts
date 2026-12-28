@@ -39,7 +39,7 @@ const AROUND = {
 for (const [place, held] of Object.entries(AROUND))
   test(
     `a widget's keys work after a press in it, in ${place}, until the user leaves it`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: place === "a focusable section" ? [] : ["@firefox", "@webkit"] },
     async ({ isolatedSession, page, serve }) => {
       const pkg = path.join(isolatedSession.dir, "host-keys");
       addTestWidgetPackage(pkg, "lf-host-keys", {

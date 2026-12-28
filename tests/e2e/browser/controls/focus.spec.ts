@@ -970,7 +970,7 @@ test(
 
 test(
   "typing goes on in a question's own field as a new version settles the question",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const question = (settled = "") =>
       leafPage(

@@ -1,11 +1,25 @@
 /**
- * Typed Playwright browser probe driver, readiness waits, and Effect-scoped
- * page/context lifecycles.
+ * The render check's Effect boundary over Playwright: the readiness driver's waits
+ * (`readiness.ts`) as Effects, a page's published outputs and errors, its off-screen
+ * samples, and scoped page and context lifecycles.
  */
-import { Clock, Data, Effect, FileSystem, Path, Predicate, type Scope } from "effect";
+import { Data, Effect, Predicate, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
-import { pluginRoot } from "../storage/plugin-root";
+import { renderProbePath } from "../platform/render-host";
 import type { OutputReading } from "./findings";
+import * as readiness from "./readiness";
+import {
+  type HeldServerState,
+  isPlaywrightTimeout,
+  ownerPage,
+  PageNotReadyError,
+  PLAYWRIGHT_CALL_LIMIT_MS,
+  ProbeTimeoutError,
+  type ProbeTarget,
+  type ReadinessOptions,
+  type RenderBrowserGlobal,
+  SERVED_TIMEOUT_MS,
+} from "./readiness";
 
 export interface Viewport {
   readonly width: number;
@@ -13,55 +27,7 @@ export interface Viewport {
 }
 
 export const RENDER_VIEWPORT: Viewport = { width: 1280, height: 720 };
-export const SERVED_TIMEOUT_MS = 120_000;
-export const HANDOVER_DEADLINE_MS = 240_000;
-const PROBE_POLL_MS = 4;
 const UNSHOWN_STALL_MS = 20_000;
-const PROBE_ROUTE = "/probes/index.js";
-const STAGE_READ_MS = 5_000;
-// Playwright waits without end on an `evaluate` in a page whose script never returns.
-// This is longer than every limit the calls below give Playwright themselves.
-const PLAYWRIGHT_CALL_LIMIT = "5 minutes";
-const DOCUMENT_REPLACED = "Execution context was destroyed";
-
-/** Structural view of browser globals inside serialized Playwright evaluate functions. */
-interface RenderDriverGlobal {
-  load(route: string): boolean;
-  call(call: { readonly name: string; readonly args: ReadonlyArray<unknown> }): unknown;
-  requestFrame(): number;
-  framePresented(asked: number): boolean;
-  renderingState(): Readonly<Record<string, boolean>>;
-}
-
-interface LeafEntryScript {
-  readonly lfReadiness?: (
-    held: { readonly reading: string; readonly taken: number } | null,
-    through?: string,
-  ) => string | null;
-  readonly lfArrivalsOutstanding?: () => number;
-  readonly lfPaintsAsked?: () => ReadonlyArray<{
-    readonly localName: string;
-    readonly id: string;
-  }>;
-  readonly lfPresentationStanding?: () => Readonly<Record<string, unknown>> | null;
-}
-
-interface RenderBrowserGlobal {
-  readonly __leafRenderDriver?: RenderDriverGlobal;
-  readonly __leafOutputsReported?: () => boolean;
-  readonly window?: {
-    readonly lfInputRenderingOpen?: () => boolean;
-    readonly setTimeout?: (callback: () => void, ms?: number) => unknown;
-    readonly requestAnimationFrame?: (callback: () => void) => unknown;
-  };
-  readonly document: {
-    readonly documentElement: {
-      readonly dataset: Readonly<Record<string, string | undefined>>;
-      hasAttribute(name: string): boolean;
-    };
-    querySelector(selector: string): LeafEntryScript | null;
-  };
-}
 
 interface BrowserScrollNode {
   readonly assignedSlot: BrowserScrollNode | null;
@@ -81,66 +47,18 @@ interface BrowserFrameElement {
   hasAttribute(name: string): boolean;
 }
 
-interface ProbeCallArg {
-  readonly name: string;
-  readonly args: ReadonlyArray<unknown>;
-}
-
-interface ReadinessAskedArg {
-  readonly held: { readonly reading: string; readonly taken: number } | null;
-  readonly through: string | null;
-}
-
-interface StandingMovedArg {
-  readonly asked: ReadinessAskedArg;
-  readonly refusable: boolean;
-  readonly last: unknown;
-}
-
-export class PageNotReadyError extends Data.TaggedError("PageNotReadyError")<{
-  readonly stage: string;
-  readonly message: string;
-}> {}
-
-export class ProbeTimeoutError extends Data.TaggedError("ProbeTimeoutError")<{
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
-
 export class PlaywrightOpError extends Data.TaggedError("PlaywrightOpError")<{
   readonly message: string;
   readonly isTimeout: boolean;
   readonly cause?: unknown;
 }> {}
 
-export type ProbeTarget = Playwright.Page | Playwright.Frame;
-
 export interface WindowErrorPayload {
   readonly text: string;
   readonly resizeLoop: boolean;
 }
 
-export interface HeldServerState {
-  readonly reading: string;
-  readonly taken: number;
-}
-
-const ownerPage = (target: ProbeTarget): Playwright.Page =>
-  "mainFrame" in target ? target : target.page();
-
-const probeTimeoutByPage = new WeakMap<Playwright.Page, number>();
-const driverInstalledPages = new WeakSet<Playwright.Page>();
 const outputsByPage = new WeakMap<Playwright.Page, Array<OutputReading>>();
-
-export const setPageProbeTimeout = (page: Playwright.Page, timeoutMs: number): void => {
-  probeTimeoutByPage.set(page, timeoutMs);
-};
-
-const pageProbeTimeout = (target: ProbeTarget, override?: number): number =>
-  override ?? probeTimeoutByPage.get(ownerPage(target)) ?? SERVED_TIMEOUT_MS;
-
-const isPlaywrightTimeout = (error: unknown): boolean =>
-  error instanceof Error && error.name === "TimeoutError";
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message.trim() : String(error).trim();
@@ -150,20 +68,19 @@ export const firstLine = (error: unknown): string => {
   return text.split(/\r?\n/, 1)[0] ?? text;
 };
 
+const playwrightError = (cause: unknown): PlaywrightOpError =>
+  new PlaywrightOpError({
+    message: errorText(cause),
+    isTimeout: isPlaywrightTimeout(cause),
+    cause,
+  });
+
 export const tryPlaywright = <A>(
   run: () => Promise<A>,
 ): Effect.Effect<A, PlaywrightOpError> =>
-  Effect.tryPromise({
-    try: run,
-    catch: (cause) =>
-      new PlaywrightOpError({
-        message: errorText(cause),
-        isTimeout: isPlaywrightTimeout(cause),
-        cause,
-      }),
-  }).pipe(
+  Effect.tryPromise({ try: run, catch: playwrightError }).pipe(
     Effect.timeoutOrElse({
-      duration: PLAYWRIGHT_CALL_LIMIT,
+      duration: PLAYWRIGHT_CALL_LIMIT_MS,
       orElse: () =>
         Effect.fail(
           new PlaywrightOpError({
@@ -174,38 +91,42 @@ export const tryPlaywright = <A>(
     }),
   );
 
-const probeAssetPath = (fileName: string) =>
-  Effect.gen(function* () {
-    const root = yield* pluginRoot();
-    const pathService = yield* Path.Path;
-    return pathService.join(root, "server", "render", "render-probes", fileName);
-  }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new PlaywrightOpError({
-          message: `Cannot locate render probe ${fileName}: ${String(cause)}`,
-          isTimeout: false,
-          cause,
-        }),
-    ),
-  );
+/** A call of the readiness driver, which keeps the limit above itself, as an Effect that
+ *  can also fail with each error class in `expected`. */
+const driven =
+  <
+    Args extends ReadonlyArray<unknown>,
+    A,
+    E extends PageNotReadyError | ProbeTimeoutError = never,
+  >(
+    run: (...args: Args) => Promise<A>,
+    ...expected: ReadonlyArray<abstract new (...args: never) => E>
+  ) =>
+  (...args: Args): Effect.Effect<A, E | PlaywrightOpError> =>
+    Effect.tryPromise({
+      try: () => run(...args),
+      catch: (cause) =>
+        expected.some((kind) => cause instanceof kind)
+          ? (cause as E)
+          : playwrightError(cause),
+    });
 
-const readProbeAsset = (fileName: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const filePath = yield* probeAssetPath(fileName);
-    const contents = yield* fs.readFileString(filePath).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PlaywrightOpError({
-            message: `Cannot read render probe ${fileName}: ${String(cause)}`,
-            isTimeout: false,
-            cause,
-          }),
-      ),
-    );
-    return { filePath, contents };
-  });
+const waitForDriver = driven(readiness.waitForDriver, ProbeTimeoutError);
+export const installDriver = driven(readiness.installDriver);
+export const oneFrame = driven(readiness.oneFrame, ProbeTimeoutError);
+export const rendered = driven(readiness.rendered, ProbeTimeoutError);
+export const waitUntilReady = driven(readiness.waitUntilReady, PageNotReadyError);
+export const waitForProbe = driven<
+  Parameters<typeof readiness.waitForProbe>,
+  void,
+  PageNotReadyError | ProbeTimeoutError
+>(readiness.waitForProbe, PageNotReadyError, ProbeTimeoutError);
+export const evaluateProbe = <A = unknown>(
+  target: ProbeTarget,
+  name: string,
+  ...args: ReadonlyArray<unknown>
+): Effect.Effect<A, PlaywrightOpError> =>
+  driven(readiness.evaluateProbe<A>)(target, name, ...args);
 
 /** `url` marked with `_leaf-recovered` so a fixed-server check does not reload. */
 export const askedAgain = (url: string): string =>
@@ -249,34 +170,10 @@ export const scopedRenderPage = (
     closeRenderPage,
   );
 
-export const installDriver = (target: ProbeTarget) =>
-  Effect.gen(function* () {
-    const page = ownerPage(target);
-    if (driverInstalledPages.has(page)) return;
-    const filePath = yield* probeAssetPath("driver.js");
-    yield* tryPlaywright(() => page.addInitScript({ path: filePath }));
-    driverInstalledPages.add(page);
-  });
-
-const ensureDriver = (target: ProbeTarget) =>
-  Effect.gen(function* () {
-    yield* installDriver(target);
-    const present = yield* tryPlaywright(() =>
-      target.evaluate(() =>
-        Boolean((globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver),
-      ),
-    );
-    if (!present) {
-      const { contents } = yield* readProbeAsset("driver.js");
-      yield* tryPlaywright(() => target.evaluate(contents));
-    }
-  });
-
 export const observeOutputs = (page: Playwright.Page) =>
   Effect.gen(function* () {
     const collected: Array<OutputReading> = [];
     outputsByPage.set(page, collected);
-    const filePath = yield* probeAssetPath("outputs.js");
     yield* tryPlaywright(async () => {
       await page.exposeBinding("__leafOutputValue", (source, rawValue: unknown) => {
         if (!Predicate.isObject(rawValue)) return;
@@ -293,173 +190,13 @@ export const observeOutputs = (page: Playwright.Page) =>
         };
         collected.push(entry);
       });
-      await page.addInitScript({ path: filePath });
+      await page.addInitScript({ path: renderProbePath("outputs.js") });
     });
   });
 
-// Every function below runs serialized inside the browser via Playwright
-// `evaluate` / `waitForFunction` (`typeof fn === "function"`), so each must be
-// completely self-contained with zero references to outer module bindings.
+// Each `…Fn` below runs serialized in the browser, so it names no module binding.
 const outputsReportedFn = (): boolean =>
   (globalThis as unknown as RenderBrowserGlobal).__leafOutputsReported?.() ?? true;
-
-const loadProbesFn = (route: string): boolean | null =>
-  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver?.load(route) ??
-  null;
-
-const probesSettledFn = (route: string): boolean | null => {
-  try {
-    return (
-      (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver?.load(route) ??
-      null
-    );
-  } catch {
-    return true;
-  }
-};
-
-const probeFn = (call: ProbeCallArg): unknown =>
-  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver!.call(call);
-
-const requestFrameFn = (): number | null =>
-  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver?.requestFrame() ??
-  null;
-
-const framePresentedFn = (asked: number): boolean =>
-  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver!.framePresented(
-    asked,
-  );
-
-const frameAndSettledFn = ({
-  asked,
-  facts,
-}: {
-  readonly asked: number;
-  readonly facts: ReadonlyArray<string> | null;
-}): boolean => {
-  const g = globalThis as unknown as RenderBrowserGlobal;
-  if (!g.__leafRenderDriver!.framePresented(asked)) return false;
-  const state = g.__leafRenderDriver!.renderingState();
-  return (
-    (facts ?? Object.keys(state)).every((fact) => Boolean(state[fact])) &&
-    (!g.window?.lfInputRenderingOpen || !g.window.lfInputRenderingOpen())
-  );
-};
-
-export const refusedFn = (): string | null => {
-  const root = (globalThis as unknown as RenderBrowserGlobal).document.documentElement;
-  return root.hasAttribute("data-lf-startup-error") &&
-    !root.hasAttribute("data-lf-interactive")
-    ? (root.dataset["lfStartupError"] ?? "")
-    : null;
-};
-
-const probeOrRefusedFn = (call: ProbeCallArg): unknown => {
-  const g = globalThis as unknown as RenderBrowserGlobal;
-  const answer = g.__leafRenderDriver!.call(call);
-  if (answer) return answer;
-  const root = g.document.documentElement;
-  return (
-    root.hasAttribute("data-lf-startup-error") &&
-    !root.hasAttribute("data-lf-interactive")
-  );
-};
-
-export const standingMovedFn = ({
-  asked,
-  refusable,
-  last,
-}: StandingMovedArg): unknown => {
-  const g = globalThis as unknown as RenderBrowserGlobal;
-  const root = g.document.documentElement;
-  const refused =
-    refusable &&
-    root.hasAttribute("data-lf-startup-error") &&
-    !root.hasAttribute("data-lf-interactive");
-  let now: unknown;
-  if (refused) {
-    now = "refused";
-  } else {
-    const entry = g.document.querySelector("script[data-lf-entry]");
-    if (!entry?.lfReadiness) {
-      now = ["started", 0];
-    } else {
-      const stage = entry.lfReadiness(asked.held, asked.through ?? undefined);
-      now = stage === null ? "ready" : [stage, entry.lfArrivalsOutstanding?.() ?? 0];
-    }
-  }
-  return JSON.stringify(now) !== JSON.stringify(last) && now;
-};
-
-const outstandingFn = (asked: ReadinessAskedArg): string => {
-  const entry = (globalThis as unknown as RenderBrowserGlobal).document.querySelector(
-    "script[data-lf-entry]",
-  );
-  if (!entry?.lfReadiness) return "started";
-  const stage = entry.lfReadiness(asked.held, asked.through ?? undefined);
-  return stage === null ? "ready" : stage;
-};
-
-const paintsAskedFn = (): ReadonlyArray<string> => {
-  const asked = (globalThis as unknown as RenderBrowserGlobal).document
-    .querySelector("script[data-lf-entry]")
-    ?.lfPaintsAsked?.();
-  return (asked ?? []).map((el) => `<${el.localName}${el.id ? ` id=${el.id}` : ""}>`);
-};
-
-const presentationStandingFn = (): Readonly<Record<string, unknown>> | null =>
-  (globalThis as unknown as RenderBrowserGlobal).document
-    .querySelector("script[data-lf-entry]")
-    ?.lfPresentationStanding?.() ?? null;
-
-export const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
-  answering: "the page stopped answering",
-  started: "the runtime never started",
-  upgraded: "the widget layer never finished upgrading",
-  state: "the runtime never applied the state the server held",
-  presented: "the runtime never presented the page after applying its current state",
-  arrived: "work the page deferred past presentation never landed",
-  rendering: "the page's rendering never settled",
-};
-
-const waitForCondition = <E>(
-  wait: (options: {
-    readonly timeout: number;
-    readonly polling: number;
-  }) => Promise<Playwright.JSHandle>,
-  timeout: number,
-  onTimeout: (err: PlaywrightOpError) => E,
-): Effect.Effect<void, E | PlaywrightOpError> =>
-  tryPlaywright(async () => {
-    const handle = await wait({ timeout, polling: PROBE_POLL_MS });
-    await handle.dispose();
-  }).pipe(
-    Effect.catchIf(
-      (err) => err.isTimeout,
-      (err) => Effect.fail(onTimeout(err)),
-    ),
-  );
-
-const waitForDriver = (
-  target: ProbeTarget,
-  wait: (options: {
-    readonly timeout: number;
-    readonly polling: number;
-  }) => Promise<Playwright.JSHandle>,
-  missing: string,
-  timeoutOverride?: number,
-): Effect.Effect<void, ProbeTimeoutError | PlaywrightOpError> => {
-  const timeout = pageProbeTimeout(target, timeoutOverride);
-  return waitForCondition(
-    wait,
-    timeout,
-    (err) =>
-      new ProbeTimeoutError({
-        message: `${missing} within ${timeout}ms`,
-        cause: err.cause,
-      }),
-  );
-};
 
 export const outputValues = (
   page: Playwright.Page,
@@ -477,302 +214,6 @@ export const outputValues = (
       );
     }
     return outputsByPage.get(page) ?? [];
-  });
-
-const loadProbes = (target: ProbeTarget, timeoutMs: number) =>
-  Effect.gen(function* () {
-    let loaded = yield* tryPlaywright(() => target.evaluate(loadProbesFn, PROBE_ROUTE));
-    if (loaded === null) {
-      yield* ensureDriver(target);
-      loaded = yield* tryPlaywright(() => target.evaluate(loadProbesFn, PROBE_ROUTE));
-    }
-    if (!loaded) {
-      yield* waitForCondition(
-        (opts) => target.waitForFunction(probesSettledFn, PROBE_ROUTE, opts),
-        timeoutMs,
-        (err) =>
-          new PlaywrightOpError({
-            message: `Leaf browser probes did not load from ${PROBE_ROUTE} within ${timeoutMs}ms`,
-            isTimeout: false,
-            cause: err.cause,
-          }),
-      );
-      yield* tryPlaywright(() => target.evaluate(loadProbesFn, PROBE_ROUTE));
-    }
-  });
-
-export const evaluateProbe = <A = unknown>(
-  target: ProbeTarget,
-  name: string,
-  ...args: ReadonlyArray<unknown>
-) =>
-  Effect.gen(function* () {
-    yield* loadProbes(target, pageProbeTimeout(target));
-    return (yield* tryPlaywright(() => target.evaluate(probeFn, { name, args }))) as A;
-  });
-
-const refuseUnstarted = (
-  target: ProbeTarget,
-): Effect.Effect<void, PageNotReadyError | PlaywrightOpError> =>
-  Effect.gen(function* () {
-    const reason = yield* tryPlaywright(() => target.evaluate(refusedFn));
-    if (reason !== null) {
-      return yield* new PageNotReadyError({
-        stage: "refused",
-        message: `the runtime could not start: ${reason}`,
-      });
-    }
-  });
-
-export const waitForProbe = (
-  target: ProbeTarget,
-  name: string,
-  args: ReadonlyArray<unknown> = [],
-  options?: {
-    readonly timeoutMs?: number | undefined;
-    readonly fixedServer?: boolean | undefined;
-  },
-) =>
-  Effect.gen(function* () {
-    const timeout = pageProbeTimeout(target, options?.timeoutMs);
-    const fixedServer = options?.fixedServer ?? false;
-    yield* loadProbes(target, timeout);
-    yield* waitForDriver(
-      target,
-      (opts) =>
-        target.waitForFunction(
-          fixedServer ? probeOrRefusedFn : probeFn,
-          { name, args },
-          opts,
-        ),
-      `Leaf wait probe ${name} did not become true`,
-      timeout,
-    );
-    if (fixedServer) {
-      yield* refuseUnstarted(target);
-    }
-  });
-
-const requestFrame = (target: ProbeTarget) =>
-  Effect.gen(function* () {
-    let requested = yield* tryPlaywright(() => target.evaluate(requestFrameFn));
-    if (requested === null) {
-      yield* ensureDriver(target);
-      requested = yield* tryPlaywright(() => target.evaluate(requestFrameFn));
-    }
-    if (requested === null) {
-      return yield* new PlaywrightOpError({
-        message: "render-probe driver failed to install",
-        isTimeout: false,
-      });
-    }
-    return requested;
-  });
-
-const boundedRead = <A>(
-  read: (options: { readonly timeout: number }) => Promise<Playwright.JSHandle<A>>,
-): Effect.Effect<A | undefined, PlaywrightOpError> =>
-  tryPlaywright(async () => {
-    const handle = await read({ timeout: STAGE_READ_MS });
-    const value = await handle.jsonValue();
-    await handle.dispose();
-    return value;
-  }).pipe(
-    Effect.catchIf(
-      (err) => err.isTimeout,
-      () => Effect.undefined,
-    ),
-  );
-
-export const oneFrame = (target: ProbeTarget, timeoutMs?: number) =>
-  Effect.gen(function* () {
-    const asked = yield* requestFrame(target);
-    yield* waitForDriver(
-      target,
-      (opts) => target.waitForFunction(framePresentedFn, asked, opts),
-      "no rendering update arrived",
-      timeoutMs,
-    );
-  });
-
-export const rendered = (
-  target: ProbeTarget,
-  options?: {
-    readonly facts?: ReadonlyArray<string> | undefined;
-    readonly timeoutMs?: number | undefined;
-  },
-) =>
-  Effect.gen(function* () {
-    const requested = yield* requestFrame(target);
-    const timeout = pageProbeTimeout(target, options?.timeoutMs);
-    yield* waitForDriver(
-      target,
-      (opts) =>
-        target.waitForFunction(
-          frameAndSettledFn,
-          { asked: requested, facts: options?.facts ?? null },
-          opts,
-        ),
-      "the page's rendering never settled",
-      timeout,
-    ).pipe(
-      Effect.catchTag("ProbeTimeoutError", (timeoutErr) =>
-        Effect.gen(function* () {
-          const presented = yield* boundedRead((opts) =>
-            target.waitForFunction(
-              (frame: number) => [
-                Boolean(
-                  (
-                    globalThis as unknown as RenderBrowserGlobal
-                  ).__leafRenderDriver?.framePresented(frame),
-                ),
-              ],
-              Math.trunc(requested),
-              opts,
-            ),
-          );
-          if (!Array.isArray(presented) || presented[0] !== true) {
-            return yield* new ProbeTimeoutError({
-              message: `no rendering update arrived within ${timeout}ms`,
-              cause: timeoutErr.cause,
-            });
-          }
-          return yield* timeoutErr;
-        }),
-      ),
-    );
-  });
-
-class HandoverProgress {
-  private readonly fewest = new Map<string, number>();
-
-  moved(stage: string, left: number): boolean {
-    const previous = this.fewest.get(stage);
-    if (previous !== undefined && left >= previous) return false;
-    this.fewest.set(stage, left);
-    return true;
-  }
-}
-
-export const waitUntilReady = (
-  target: ProbeTarget,
-  state?: HeldServerState | null,
-  options?: {
-    readonly through?: string | undefined;
-    readonly timeoutMs?: number | undefined;
-    readonly fixedServer?: boolean | undefined;
-  },
-): Effect.Effect<void, PageNotReadyError | PlaywrightOpError> =>
-  Effect.gen(function* () {
-    const asked: ReadinessAskedArg = {
-      held: state == null ? null : { reading: state.reading, taken: state.taken },
-      through: options?.through ?? null,
-    };
-    const timeoutMs = options?.timeoutMs ?? HANDOVER_DEADLINE_MS;
-    const fixedServer = options?.fixedServer ?? false;
-    const progress = new HandoverProgress();
-    let standing: unknown = null;
-    const startNow = yield* Clock.currentTimeMillis;
-    let stallsAt = startNow + timeoutMs;
-    let left = timeoutMs;
-
-    while (left > 0) {
-      const step = yield* tryPlaywright(async () => {
-        const handle = await target.waitForFunction(
-          standingMovedFn,
-          { asked, refusable: fixedServer, last: standing },
-          { timeout: left, polling: PROBE_POLL_MS },
-        );
-        const value: unknown = await handle.jsonValue();
-        await handle.dispose();
-        return value;
-      }).pipe(Effect.result);
-
-      if (step._tag === "Failure") {
-        const err = step.failure;
-        if (err.isTimeout) break;
-        if (err.message.includes(DOCUMENT_REPLACED)) {
-          standing = null;
-          const now = yield* Clock.currentTimeMillis;
-          left = Math.round(stallsAt - now);
-          continue;
-        }
-        return yield* err;
-      }
-
-      standing = step.success;
-      if (standing === "ready" || standing === "refused") {
-        if (fixedServer) {
-          yield* refuseUnstarted(target);
-        }
-        return;
-      }
-      if (
-        Array.isArray(standing) &&
-        typeof standing[0] === "string" &&
-        typeof standing[1] === "number"
-      ) {
-        const now = yield* Clock.currentTimeMillis;
-        if (progress.moved(standing[0], standing[1])) {
-          stallsAt = now + timeoutMs;
-          left = timeoutMs;
-        } else {
-          left = Math.round(stallsAt - now);
-        }
-      } else {
-        const now = yield* Clock.currentTimeMillis;
-        left = Math.round(stallsAt - now);
-      }
-    }
-
-    const stage = yield* tryPlaywright(async () => {
-      const handle = await target.waitForFunction(outstandingFn, asked, {
-        timeout: STAGE_READ_MS,
-      });
-      const value = (await handle.jsonValue()) as string;
-      await handle.dispose();
-      return value;
-    }).pipe(
-      Effect.catchIf(
-        (err) => err.isTimeout,
-        () => Effect.succeed("answering"),
-      ),
-    );
-
-    if (stage === "ready") return;
-    const baseWords =
-      stage === "state" && asked.held !== null
-        ? `the runtime never applied the state the server held (reading ${asked.held.reading})`
-        : (UNREADY_MESSAGES[stage] ?? `page unready at stage ${stage}`);
-    let message = `${baseWords}: no progress in ${timeoutMs}ms`;
-    if (stage === "rendering") {
-      const painting =
-        (yield* boundedRead((opts) =>
-          target.waitForFunction(paintsAskedFn, undefined, opts),
-        )) ?? [];
-      if (painting.length > 0) {
-        const were = painting.length === 1 ? "was" : "were";
-        message += `, and ${painting.join(", ")} ${were} still asking for a paint`;
-      }
-    }
-    if (stage === "upgraded" || stage === "presented") {
-      const presenting = yield* boundedRead((opts) =>
-        target.waitForFunction(presentationStandingFn, undefined, opts),
-      );
-      if (Predicate.isObject(presenting)) {
-        const pending = Array.isArray(presenting["pending"])
-          ? presenting["pending"].filter(
-              (item): item is string => typeof item === "string",
-            )
-          : [];
-        if (pending.length > 0) {
-          message += `, and its presentation still waited on ${pending.join(", ")}`;
-        } else {
-          message += ", with its presentation complete";
-        }
-      }
-    }
-    return yield* new PageNotReadyError({ stage, message });
   });
 
 const holdersFn = (rawFrame: unknown) => {
@@ -839,11 +280,7 @@ const showFrame = (
   frame: Playwright.Frame,
   page: Playwright.Page,
   state: HeldServerState | null | undefined,
-  readyOptions: {
-    readonly through?: string | undefined;
-    readonly timeoutMs?: number | undefined;
-    readonly fixedServer?: boolean | undefined;
-  },
+  readyOptions: ReadinessOptions,
 ) =>
   Effect.gen(function* () {
     const elements = yield* holdingFrames(frame);
@@ -941,11 +378,7 @@ const awaitUnshown = (frame: Playwright.Frame) =>
 export const startNearWork = (
   target: ProbeTarget,
   state?: HeldServerState | null,
-  options?: {
-    readonly through?: string | undefined;
-    readonly timeoutMs?: number | undefined;
-    readonly fixedServer?: boolean | undefined;
-  },
+  options?: ReadinessOptions,
 ) =>
   Effect.gen(function* () {
     const readyOptions = options ?? {};
@@ -1007,7 +440,6 @@ export const installWindowErrors = (
   Effect.gen(function* () {
     yield* installDriver(target);
     const page = ownerPage(target);
-    const filePath = yield* probeAssetPath("init.js");
     yield* tryPlaywright(async () => {
       await page.exposeBinding("__leafWindowError", (_source, raw: unknown) => {
         if (!Predicate.isObject(raw)) return;
@@ -1017,6 +449,6 @@ export const installWindowErrors = (
           resizeLoop: Boolean(raw["resizeLoop"]),
         });
       });
-      await page.addInitScript({ path: filePath });
+      await page.addInitScript({ path: renderProbePath("init.js") });
     });
   });

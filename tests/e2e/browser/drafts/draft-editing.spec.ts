@@ -1805,6 +1805,30 @@ test("switching tabs while typing leaves the toolbar away", async ({
   );
 });
 
+test("a draft the page lays out as a block keeps its height under the pointer", async ({
+  page,
+  serve,
+}) => {
+  // Away from Leaf's own grid, what the draft holds beside its words takes room in its
+  // box, so taking any of it away as the pointer arrives would move the page below.
+  const served = await serve(
+    leafPage(
+      "Steps",
+      '<h1>Steps</h1><lf-draft id="note"><pre>Bake for 50 minutes.</pre></lf-draft>' +
+        '<p id="below">Then eat it.</p>',
+      { head: "<style>lf-draft { display: block; }</style>" },
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("h1").hover();
+  const tools = page.locator("#note .lf-draft-tools");
+  await expect(tools).toHaveCSS("opacity", "0");
+  const before = await boxOf(page.locator("#below"));
+  await page.locator("#note").hover();
+  await expect(tools).toHaveCSS("opacity", "1");
+  expect(await boxOf(page.locator("#below"))).toEqual(before);
+});
+
 test("typing puts the toolbar away until the pointer moves over the draft", async ({
   page,
   serve,

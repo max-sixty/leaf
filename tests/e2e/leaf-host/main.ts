@@ -1,5 +1,5 @@
 /**
- * One Bun process per Playwright or Python test worker that serves its tests' pages,
+ * One Bun process per Playwright test worker that serves its tests' pages,
  * runs the page, data and thread commands the harness needs, and drives the server-only
  * thread, delivery, and Codex-claim calls that have no CLI flag, through the modules
  * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
@@ -12,11 +12,11 @@
  * environment instead, so a test of one gives its page a persistent lifetime, whose
  * server is a process of its own.
  *
- * `tests/e2e/harness/leaf-host.ts` is the TypeScript end (Node IPC channel), and
- * `tests/render_harness.py` is the Python end (NDJSON on stdin + `--reply-fd`). The
- * process ends when its channel or stdin closes.
+ * `tests/e2e/harness/leaf-host.ts` starts it and asks it over a Node IPC channel. The
+ * process ends when that channel closes.
  */
-import readline from "node:readline";
+import fs from "node:fs";
+import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import {
   Cause,
@@ -30,7 +30,21 @@ import {
   Scope,
 } from "effect";
 import { Command } from "effect/cli";
-import type { HostAnswer, HostRequest, HostSessionEnv } from "./messages.ts";
+import type {
+  HostAnswer,
+  HostComposedDoc,
+  HostRequest,
+  HostSessionEnv,
+} from "./messages.ts";
+import { composeProductDoc, mediaUrl } from "../../../dev/ts/lib/docs.ts";
+import { pinnedAssets } from "../../../dev/ts/lib/leaf-assets.ts";
+import {
+  type LeafRunner,
+  namedSource,
+  preparePage,
+  readFixture,
+} from "../../../dev/ts/lib/page-fixtures.ts";
+import { runChecked } from "../../../dev/ts/lib/process.ts";
 import { Claims } from "../../../server/agents/claims.ts";
 import { Delivery } from "../../../server/agents/delivery.ts";
 import { Sessions } from "../../../server/agents/sessions.ts";
@@ -42,8 +56,7 @@ import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
-import { writeRawFd } from "../../../server/platform/fs-ops.ts";
-import { Leases } from "../../../server/platform/leases.ts";
+import { Leases, WAITER_LOCK } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { randomHex } from "../../../server/platform/util.ts";
 import { initialTailState, readTail } from "../../../server/records/events.ts";
@@ -98,6 +111,15 @@ const withLive = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) 
   effect.pipe(Effect.provide(LiveLayer), (provided) => inSession(env, provided));
 
 const servers = new Map<string, Scope.Closeable>();
+const waitLeases = new Map<string, Scope.Closeable>();
+
+const closing = (scopes: Map<string, Scope.Closeable>, key: string) => {
+  const scope = scopes.get(key);
+  scopes.delete(key);
+  return scope === undefined
+    ? Effect.succeed("")
+    : Scope.close(scope, Exit.void).pipe(Effect.as(""));
+};
 
 const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
   switch (request.op) {
@@ -157,13 +179,8 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
           outputFindings(request.outputs, request.registry as ComposedRegistry),
         ),
       );
-    case "stop": {
-      const scope = servers.get(request.url);
-      servers.delete(request.url);
-      return scope !== undefined
-        ? Scope.close(scope, Exit.void).pipe(Effect.as(""))
-        : Effect.succeed("");
-    }
+    case "stop":
+      return closing(servers, request.url);
     case "setClock":
       return Effect.sync(() => {
         fixedClockMs = request.timeMs;
@@ -212,6 +229,59 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
           ),
         ),
       ).pipe(Effect.as(""));
+    case "prepareAuthored": {
+      const runLeaf: LeafRunner = (args, stdin) =>
+        runChecked(path.resolve("bin/leaf"), args, {
+          env: request.env,
+          label: `leaf ${args.join(" ")}`,
+          ...(stdin === undefined ? {} : { stdin }),
+        });
+      return withLive(
+        request.env,
+        Effect.gen(function* () {
+          const source = fs.existsSync(request.source)
+            ? request.source
+            : yield* namedSource(request.source);
+          const fixture = yield* readFixture(source, { runLeaf });
+          const { versions } = yield* preparePage(request.pageDir, fixture, runLeaf, {
+            currentNote: "t",
+          });
+          return String(versions);
+        }),
+      );
+    }
+    case "composeDoc":
+      return withLive(
+        request.env,
+        Effect.gen(function* () {
+          const markup = fs.readFileSync(request.source, "utf8");
+          const html = yield* composeProductDoc(request.source, markup);
+          const media = fs
+            .globSync(path.join(yield* pinnedAssets(), "examples", "example-*.jpg"))
+            .map((file) => [mediaUrl(file), file] as const)
+            .filter(([url]) => html.includes(url));
+          const composed: HostComposedDoc = { html, media: Object.fromEntries(media) };
+          return JSON.stringify(composed);
+        }),
+      );
+    case "takeWaitLease": {
+      const scope = Scope.makeUnsafe();
+      return withLive(
+        request.env,
+        Leases.use((leases) =>
+          leases.takeLease(path.join(request.pageDir, WAITER_LOCK)),
+        ),
+      ).pipe(
+        Scope.provide(scope),
+        Effect.flatMap(Effect.fromOption),
+        Effect.map(() => {
+          waitLeases.set(request.pageDir, scope);
+          return "";
+        }),
+      );
+    }
+    case "releaseWaitLease":
+      return closing(waitLeases, request.pageDir);
     case "claimCodex": {
       const scope = servers.get(request.url)!;
       const acquire = Effect.gen(function* () {
@@ -258,34 +328,9 @@ const toAnswer = (id: number, exit: Exit.Exit<string, unknown>): HostAnswer =>
     ? { id, value: exit.value }
     : { id, error: Cause.pretty(exit.cause) };
 
-if (typeof process.send === "function") {
-  process.on("disconnect", () => process.exit());
-  process.on("message", (request: HostRequest) => {
-    void Effect.runPromiseExit(answer(request)).then((exit) =>
-      process.send!(toAnswer(request.id, exit)),
-    );
-  });
-} else {
-  const replyFd = Number(process.argv[process.argv.indexOf("--reply-fd") + 1]);
-  const encoder = new TextEncoder();
-  const rl = readline.createInterface({
-    input: process.stdin,
-    crlfDelay: Infinity,
-  });
-  rl.on("line", (line) => {
-    if (!line.trim()) return;
-    const request = JSON.parse(line) as HostRequest;
-    void Effect.runPromise(
-      Effect.exit(answer(request)).pipe(
-        Effect.flatMap((exit) =>
-          writeRawFd(
-            replyFd,
-            encoder.encode(`${JSON.stringify(toAnswer(request.id, exit))}\n`),
-          ),
-        ),
-        Effect.ignore,
-      ),
-    );
-  });
-  rl.on("close", () => process.exit());
-}
+process.on("disconnect", () => process.exit());
+process.on("message", (request: HostRequest) => {
+  void Effect.runPromiseExit(answer(request)).then((exit) =>
+    process.send!(toAnswer(request.id, exit)),
+  );
+});

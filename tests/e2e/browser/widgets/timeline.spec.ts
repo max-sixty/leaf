@@ -451,7 +451,7 @@ test("compared runs line up on one axis under one playhead and show short-form l
   await nextButton.click();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".lf-live")).toHaveText(
-    "Step 3 of 4. Before the fix · Job B: Writes 70",
+    "Step 3 of 4 · 5.2 s. Before the fix · Job B: Writes 70",
   );
 
   // Short forms (`abbr`) stand beside their full labels in a visible legend and stay

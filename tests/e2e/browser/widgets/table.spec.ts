@@ -493,7 +493,7 @@ test(
       expect(hit, `Done obscured at width ${width}`).toBe(true);
     }
 
-    const counts = page.locator("#branches tfoot").getByRole("status");
+    const counts = page.locator("#branches tfoot").locator(".lf-table-sum");
     let width = 700;
     await resized(page, width, 900);
     const lineHeight = (await boxOf(counts)).height;

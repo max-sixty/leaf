@@ -931,3 +931,11 @@ test("bookkeeping delivery reports accepted, refused, or unreached and applies r
     "unreached",
   );
 });
+
+test("a fault in a bookkeeping send reaches its sender rather than reading as unreached", async (t) => {
+  const { delivery } = setupDelivery(t);
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  // A body that can't be written as JSON is Leaf's own mistake, not a lost request.
+  const event = { kind: "seen", revision: 1n };
+  await assert.rejects(delivery.deliverBookkeeping(event), TypeError);
+});

@@ -200,7 +200,7 @@ export class Delivery extends Context.Service                           ()(
             if (!event) return { accepted: null };
             const kind = eventKindWord(event);
             const waits = `${capitalized(kind)} not through yet — trying again…`;
-            const answered = yield* serverClient.postEventEffect(event).pipe(
+            const answered = yield* serverClient.postEvent(event).pipe(
               Effect.mapError(() => new DeliveryRetry({})),
               Effect.tapError(() =>
                 Effect.sync(() => {
@@ -337,8 +337,8 @@ export class Delivery extends Context.Service                           ()(
         )                                                      =>
           Effect.gen(function* () {
             const answered = yield* serverClient
-              .postEventEffect(event)
-              .pipe(Effect.catchCause(() => Effect.succeed(null)));
+              .postEvent(event)
+              .pipe(Effect.orElseSucceed(() => null));
             if (!answered) return "unreached";
             if (answered.state) yield* applyAnswerState(answered.state);
             const outcome = outcomeOf(answered, event.attempt);

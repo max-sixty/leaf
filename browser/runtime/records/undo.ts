@@ -900,7 +900,7 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
       if (offlineInteractive) return;
       const registry = yield* AtomRegistry.AtomRegistry;
       const errors = yield* Errors;
-      const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
+      const { sessionIsActive, requestJson, pageUrl } = yield* ServerClient;
       const browser = KeyValueStore.toSchemaStore(
         yield* KeyValueStore.KeyValueStore,
         Unsent,
@@ -943,7 +943,7 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
 
       if (!left.length) return;
       const ask = (path: string) =>
-        requestJsonEffect<ServedState>(
+        requestJson<ServedState>(
           pageUrl(path),
           { cache: "no-store" },
           "what the log holds",

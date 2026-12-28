@@ -271,7 +271,7 @@ const hostRequestLayers = Layer.unwrap(
       Effect.suspend(() =>
         serverReachable()
           ? client
-              .requestJsonEffect   (client.pageUrl(path), init, what)
+              .requestJson   (client.pageUrl(path), init, what)
               .pipe(Effect.mapError(onError))
           : Effect.fail(new HostRequestError({ message: offlineMessage })),
       );

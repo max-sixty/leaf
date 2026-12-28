@@ -260,7 +260,7 @@ class RequestLost extends Schema.TaggedError
 
  ()("RequestLost", {}) {}
 
-/** The structured HTTP failure produced by requestJsonEffect, including a file conflict. */
+/** The structured HTTP failure produced by requestJson, including a file conflict. */
 export class RequestError extends Schema.TaggedError
 
 
@@ -661,7 +661,7 @@ export class ServerClient extends Context.Service                               
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      const requestJsonEffect =    (url        , init             , what        ) =>
+      const requestJson =    (url        , init             , what        ) =>
         request(
           url,
           init,
@@ -692,7 +692,7 @@ export class ServerClient extends Context.Service                               
         }
       };
 
-      const postEventEffect                                         = (event) =>
+      const postEvent                                   = (event) =>
         Effect.gen(function* () {
           if (config.offlineInteractive)
             return yield* new EventPostError({
@@ -797,7 +797,7 @@ export class ServerClient extends Context.Service                               
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
           Effect.runPromise(
-            postEventEffect({
+            postEvent({
               kind: "error",
               text,
               ...(runtime.currentRevision != null && {
@@ -877,7 +877,7 @@ export class ServerClient extends Context.Service                               
           return owed;
         },
         documentHeaders,
-        requestJsonEffect,
+        requestJson,
         sameLayer,
         admitResponse,
         admitReading,
@@ -895,7 +895,7 @@ export class ServerClient extends Context.Service                               
         writeLaunchesAgent: () => registry.get(agentStopped),
         whileAnswering,
         abandonRequests: answersFail.release,
-        postEventEffect,
+        postEvent,
         uploadMedia,
         reportPageError,
         reportCarried,

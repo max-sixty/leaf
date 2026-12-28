@@ -143,12 +143,12 @@ page and never in a tooltip alone.
 - **No block wears a coloured rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
-  alone. Leaf's margin bars (`runtime/features/margin-bars.ts`) are no such rule: Leaf
-  keeps the lane beside a block for whose move it is there and what changed, and a bar
-  leaves once that is settled. Widgets draw nothing in that lane. A line that draws
-  structure stays, such as a quotation's rule, a tree's
-  branches, a patch's gutter, a divider between columns, the current row's mark in a menu
-  or the tick that stands a label at its time on an axis.
+  alone. Leaf's margin bars (`runtime/features/margin-bars.ts`) are no such rule: they
+  stand in a lane beside the block that Leaf keeps to show whose move it is and what
+  changed, and each leaves once that is settled. Widgets draw nothing in that lane. A
+  line that draws structure stays, such as a quotation's rule, a tree's branches, a
+  patch's gutter, a divider between columns, the current row's mark in a menu or the
+  tick that stands a label at its time on an axis.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets
   the edge takes the frame's rounding at the corners they share and is square at the
   others. One that stands clear does so by `--lf-clear` or more.

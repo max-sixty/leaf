@@ -1015,12 +1015,14 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
       .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
   return [
-    h.div.class("lf-fleet-row-main").children(
-      mark === null ? null : standingMark(h, mark),
-      h.span.class("lf-fleet-row-title").children(title),
-      beneath ? words : null,
-      waitingMarks(h, unread, counters),
-    ),
+    h.div
+      .class("lf-fleet-row-main")
+      .children(
+        mark === null ? null : standingMark(h, mark),
+        h.span.class("lf-fleet-row-title").children(title),
+        beneath ? words : null,
+        waitingMarks(h, unread, counters),
+      ),
     beneath
       ? null
       : h.div
@@ -2762,7 +2764,10 @@ const Fleet = Html.component({
                             .on("pointerenter", ({ pointerType }) =>
                               pointerType === "touch"
                                 ? undefined
-                                : FleetMessage.InSummary({ by: "pointer", inside: true }),
+                                : FleetMessage.InSummary({
+                                    by: "pointer",
+                                    inside: true,
+                                  }),
                             )
                             .on("pointerleave", ({ pointerType }) =>
                               pointerType === "touch"
@@ -2780,7 +2785,10 @@ const Fleet = Html.component({
                             .on("focusout", ({ within }) =>
                               within
                                 ? undefined
-                                : FleetMessage.InSummary({ by: "focus", inside: false }),
+                                : FleetMessage.InSummary({
+                                    by: "focus",
+                                    inside: false,
+                                  }),
                             )
                             .children(
                               Summary(h, {

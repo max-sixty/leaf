@@ -4,7 +4,10 @@ import type { Html } from "/vendor/effect-ui.js";
 import type { PriorityCounter, StandingMark } from "./model.js";
 
 /** How a session, page or request stands, as a mark. The words beside it say the same. */
-export const standingMark = <M>(h: Html.H<M>, mark: StandingMark | "asked" | "failed") =>
+export const standingMark = <M>(
+  h: Html.H<M>,
+  mark: StandingMark | "asked" | "failed",
+) =>
   h.span
     .class("lf-fleet-mark")
     .attr("data-lf-mark-kind", mark)

@@ -310,8 +310,8 @@ export const Summary = Html.component({
         .attr("data-lf-open", open ? "" : undefined)
         .children(
           name
-            ? h
-                .a.key("about")
+            ? h.a
+                .key("about")
                 .class("lf-fleet-about")
                 .attr("href", about ? `#${widget}:${about.key}` : undefined)
                 .children(at?.quote ? `${name}: ${quotedInline(at.quote, 40)}` : name)
@@ -375,8 +375,7 @@ export const Summary = Html.component({
         );
     };
 
-    const listed = model.questions
-      .toReversed();
+    const listed = model.questions.toReversed();
     const standing = listed.filter((one) => !one.resolved);
     const earlier = listed.filter((one) => one.resolved);
     const reader = PrimaryReader({ ready: model.ready, release: model.release }).pipe(

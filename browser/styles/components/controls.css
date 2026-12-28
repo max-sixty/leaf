@@ -674,6 +674,10 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-disclosure-marker::before {
     visibility: hidden;
   }
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 /* Leaf's disclosure arrow, on each summary Leaf draws and each aria-expanded button
    that opens what follows it (`.lf-disclosure-marker`): Leaf's chevron (symbols.js,

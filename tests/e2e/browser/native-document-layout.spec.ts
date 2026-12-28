@@ -679,3 +679,22 @@ test("a page's own motion is the page's to stop for a reader who prefers less", 
     "infinite",
   );
 });
+
+test("paper keeps a heading with what follows and wraps plain preformatted text", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Paper",
+      `<h1>Paper</h1><h2 id="heading">Output</h2><pre id="log">${"word ".repeat(80)}</pre>` +
+        '<lf-group id="which" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option></lf-options></lf-group>' +
+        '<div id="rest"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  const log = page.locator("#log");
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});

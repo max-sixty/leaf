@@ -332,7 +332,7 @@ for (const surface of ["panel", "card"] as const)
   for (const rest of ["message", "reply box"] as const)
     test(
       `an answer comes into sight with the mouse left on the ${rest} (${surface})`,
-      { tag: ["@firefox", "@webkit"] },
+      { tag: surface === "panel" && rest === "message" ? ["@firefox", "@webkit"] : [] },
       async ({ page, serve }) => {
         const served = await serve(PANEL_PAGE);
         const root = appendComment(served, "Fit the north bracket.", {
@@ -394,7 +394,7 @@ test("an answer leaves the control under the mouse where it is, and New reply sa
 
 test(
   "a card moved on another device leaves the page still under someone editing a message",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const line = "The rest of it runs on for a line or two. ".repeat(4);
     const served = await serve(

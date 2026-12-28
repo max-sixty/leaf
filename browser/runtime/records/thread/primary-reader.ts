@@ -70,6 +70,7 @@ import { ThreadCard } from "./card.js";
 import { ReplyBox } from "./reply-box.js";
 import { landSend, SendFootSchema } from "./reply-landing.js";
 import {
+  drawnParts,
   drawnThreadsWithId,
   messageWithId,
   threadPart,
@@ -78,7 +79,6 @@ import {
 import { threadReplyInput } from "./focus.js";
 import { PartNews, PARTS, placesAtom, READER, showHeld, shownIn } from "./held-news.js";
 import {
-  drawnParts,
   MessagePart,
   partCommands,
   PartsShown,

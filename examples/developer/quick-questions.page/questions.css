@@ -59,8 +59,6 @@ lf-quick-questions {
     background: var(--lf-ground);
   }
   .frame {
-    padding: 0.5rem 0.75rem;
-    --lf-compose-action-foot: calc((1.3125rem - var(--lf-symbol-action-face)) / 2);
     border: 1px solid var(--lf-border);
     border-radius: var(--lf-r);
     background: var(--lf-card);

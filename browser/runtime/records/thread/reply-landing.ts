@@ -55,10 +55,12 @@ import {
   SAY_ROW,
   THREAD,
   THREAD_SAY_ROW,
+  drawnParts,
   ownSayRow,
   wholeThread,
 } from "./selectors.js";
 import type { ThreadReading } from "../../base/held-place.js";
+import { drawingWidget } from "../../base/widget-roots.js";
 import type { ThreadRecord } from "./thread-card.js";
 import { firstUnreadIn } from "../../state/thread/model.js";
 
@@ -284,11 +286,26 @@ export const SendFootSchema = Schema.NullOr(
   Schema.Struct({ foot: Schema.Number, within: Schema.Number }),
 );
 export type SendFoot = NonNullable<typeof SendFootSchema.Type>;
-// The row's foot on screen, and below the top of the thread it grows in.
-const footOf = (held: Element, row: Element): SendFoot => ({
-  foot: edgeAt(row, "bottom"),
-  within: row.getBoundingClientRect().bottom - held.getBoundingClientRect().top,
-});
+// What draws the thread that `held` draws, from its beginning, in the box that scrolls
+// `held`: itself, or, for a part of it that a package's reader draws (primary-reader.js),
+// each of its parts. The reader's reply part is one, standing after the messages.
+const drawingsBeside = (held: Element): readonly Element[] => {
+  const part = held.closest("[data-lf-part-of]");
+  const key = part?.getAttribute("data-lf-part-of");
+  if (!part || key == null) return [held];
+  const scroller = scrollerFor(part);
+  return drawnParts(drawingWidget(part) ?? document, key).filter(
+    (one) => scrollerFor(one) === scroller,
+  );
+};
+// The row's foot on screen, and below where the thread it grows in begins.
+const footOf = (held: Element, row: Element): SendFoot => {
+  const [start = held] = drawingsBeside(held);
+  return {
+    foot: edgeAt(row, "bottom"),
+    within: row.getBoundingClientRect().bottom - start.getBoundingClientRect().top,
+  };
+};
 export function readSendFoot(input: Element): SendFoot | null {
   const held = input.closest(THREAD);
   const reply = held && replyRowOf(held, input);
@@ -447,9 +464,12 @@ export function readBoxPlace(input: Element) {
 // A user on a thread whose reply box holds something to send, as Escape leaves a draft
 // there, is still at that draft: the box and its Send stay as an answer joins, and what
 // stands above them moves up. Once it is sent, nothing above the answer moves (the user's
-// choice, held-news.js).
+// choice, held-news.js), so a user on a reader's reply part, below the thread's
+// messages, stands at the first of them in view, as one on its card stands at the card.
 standsAt(THREAD, (thread) => {
   const box = thread.querySelector(SAY_BOX);
-  const send = box?.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
-  return send && !send.hasAttribute("data-lf-empty") ? box : null;
+  if (!box) return null;
+  const send = box.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
+  if (send && !send.hasAttribute("data-lf-empty")) return box;
+  return drawingsBeside(thread).find(onScreen) ?? null;
 });

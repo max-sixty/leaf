@@ -87,7 +87,20 @@ lf-chat {
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  .end {
+    block-size: 1px;
+    margin-block-start: calc(-0.75rem - 1px);
+  }
+  .newest {
+    position: absolute;
+    inset: auto 0 100%;
+    inline-size: fit-content;
+    margin: 0 auto 0.5rem;
+    border: 1px solid var(--lf-border);
+    background: var(--lf-card);
+  }
   .write {
+    position: relative;
     padding: 0.75rem 1rem 1rem;
     border-block-start: 1px solid var(--lf-rule);
   }

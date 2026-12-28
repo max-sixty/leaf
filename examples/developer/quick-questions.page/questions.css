@@ -11,8 +11,6 @@
 .sessions article {
   padding-block: 0.875rem;
   border-block-start: 1px solid var(--lf-rule);
-}
-.sessions article {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.25rem 1rem;
@@ -40,9 +38,6 @@
     padding-inline: 1.25rem;
     gap: 2rem;
   }
-  .board > aside {
-    order: -1;
-  }
 }
 
 lf-quick-questions {
@@ -59,6 +54,9 @@ lf-quick-questions {
     background: var(--lf-ground);
   }
   .frame {
+    --lf-compose-action-foot: calc(
+      (1.3125rem + 16px - var(--lf-symbol-action-face)) / 2
+    );
     border: 1px solid var(--lf-border);
     border-radius: var(--lf-r);
     background: var(--lf-card);
@@ -83,11 +81,26 @@ lf-quick-questions {
   .asked {
     --lf-font-message: 600 0.9375rem/1.45 var(--lf-sans);
   }
-  /* A name, three lines and the top of a fourth, from the moment the question is asked. */
+  .title {
+    margin: 0;
+    padding: 0.25rem 3px;
+    font: 600 0.9375rem/1.45 var(--lf-sans);
+  }
+  /* A name, the first lines and the top of the next, with a line for More below them, from
+   * the moment the question is asked. */
   .entry:not(.open) > .answer {
-    block-size: 7.5rem;
+    display: grid;
+    grid-template-rows: var(--words) 1.75rem;
+    justify-items: start;
+    --words: 5rem;
+  }
+  .entry:not(.open) .words {
+    inline-size: 100%;
     overflow: clip;
     mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  }
+  .more {
+    margin-inline-start: -0.5rem;
   }
   .foot {
     display: flex;
@@ -116,7 +129,7 @@ lf-quick-questions {
       grid-area: 1 / 2 / -1;
     }
     .entry:not(.open) > .answer {
-      block-size: 6.5rem;
+      --words: 6.25rem;
     }
   }
 }

@@ -465,11 +465,12 @@ export function readBoxPlace(input         ) {
 // there, is still at that draft: the box and its Send stay as an answer joins, and what
 // stands above them moves up. Once it is sent, nothing above the answer moves (the user's
 // choice, held-news.js), so a user on a reader's reply part, below the thread's
-// messages, stands at the first of them in view, as one on its card stands at the card.
+// messages, stands at the last of them, which an answer joins below.
 standsAt(THREAD, (thread) => {
   const box = thread.querySelector(SAY_BOX);
   if (!box) return null;
   const send = box.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
   if (send && !send.hasAttribute("data-lf-empty")) return box;
-  return drawingsBeside(thread).find(onScreen) ?? null;
+  const above = drawingsBeside(thread).filter((one) => !under(thread, one));
+  return above.findLast(onScreen) ?? null;
 });

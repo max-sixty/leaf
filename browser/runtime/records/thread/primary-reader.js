@@ -60,6 +60,7 @@ import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { sameFields } from "../../base/snapshot.js";
 import { getService } from "../../base/document-context.js";
+import { drawingWidget } from "../../base/widget-roots.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { renderedUnder, treesUnder, under } from "../../lib/shadow-tree.js";
 import { currentLocationIn } from "../../dom/focus.js";
@@ -68,7 +69,7 @@ import { REPLY_HINT } from "../../base/voice.js";
 import { ThreadActions } from "./actions.js";
 import { ThreadCard } from "./card.js";
 import { ReplyBox } from "./reply-box.js";
-import { landSend, SendFootSchema } from "./reply-landing.js";
+import { landAnswer, landSend, SendFootSchema } from "./reply-landing.js";
 import {
   drawnParts,
   drawnThreadsWithId,
@@ -262,17 +263,35 @@ const OpenPartRewrite = Command.make(
 // The send from the part's box lands on its turn (reply-landing.js, `landSend`) once
 // the reader's view has laid out the threads it was told of since (`laidOut`), while the
 // user stands in the part where the send left them. Each send lands once, by its number.
+// Its `answer`, the message after the user's last, by its key, comes into view the same
+// way (`landAnswer`).
 const LandsSend = Mount.make(
   "ReplyPart.send",
-  { args: { sent: Schema.NullOr(Sent), laidOut: Schema.Boolean } },
+  {
+    args: {
+      thread: Schema.String,
+      sent: Schema.NullOr(Sent),
+      answer: Schema.NullOr(Schema.String),
+      laidOut: Schema.Boolean,
+    },
+  },
   (node             , args, changes) =>
     Effect.gen(function* () {
       let landed = args.sent?.n ?? 0;
-      yield* Stream.runForEach(changes, ({ sent, laidOut }) =>
+      yield* Stream.runForEach(changes, ({ thread, sent, answer, laidOut }) =>
         Effect.sync(() => {
-          if (!sent || sent.n === landed || !laidOut) return;
-          landed = sent.n;
-          if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+          if (!sent || !laidOut) return;
+          if (sent.n !== landed) {
+            landed = sent.n;
+            if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+          }
+          if (answer !== null)
+            landAnswer(
+              node,
+              drawnParts(drawingWidget(node) ?? document, thread).find(
+                (part) => part.dataset.lfMessage === answer,
+              ) ?? null,
+            );
         }),
       );
       return Component.noop;
@@ -312,6 +331,9 @@ const ReplyPart = Html.component({
     const { shown, laidOut } = h.reads;
     const { thread, notice } = h.props;
     if (!shown) return contents(h, []);
+    const said = shown.messages.filter(({ progress }) => !progress);
+    const last = said.findLastIndex(({ author }) => author === "user");
+    const answer = said[last + 1]?.key ?? null;
     return h.div
       .class("lf-page-thread lf-ui lf-primary-part")
       .attr("data-lf-focus-face", "over")
@@ -320,7 +342,7 @@ const ReplyPart = Html.component({
       .attr("data-lf-offer", "")
       .attr("data-lf-thread", shown.id)
       .attr("data-lf-attempt", shown.source.root.attempt ?? undefined)
-      .onMount(LandsSend({ sent: model.sent, laidOut }))
+      .onMount(LandsSend({ thread, sent: model.sent, answer, laidOut }))
       .children(
         ReplyBox(h, {
           key: thread,

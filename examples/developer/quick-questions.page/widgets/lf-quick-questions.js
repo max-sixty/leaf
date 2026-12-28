@@ -4,13 +4,15 @@
  * lands in this list: a link, `t`, a comment just sent on a passage. Leaf draws every
  * message and the reply box, and the list chooses which of a thread's messages show. At
  * rest that is the question and the last thing the agent said to it, cut to a height
- * that stands from the moment it is asked, so an answer moves nothing as it arrives.
- * The question that is open shows them all, whole, and its reply box.
+ * that stands from the moment it is asked, so an answer moves nothing as it arrives,
+ * with More under it where the thread holds more than that. The question that is open
+ * shows them all, whole, and its reply box. A thread the agent opened stands under its
+ * title, with what the agent said beside it, since the question is the agent's.
  *
  * Leaf holds an answer back where its growth could move what the user is reading. At
  * rest nothing here grows, so the list shows each at once (`release`). It leaves the
  * hold standing only while the user writes in the open question's reply box, which an
- * answer would push down. */
+ * answer would push down, and shows what was held as they leave it. */
 import {
   Atom,
   Command,
@@ -38,14 +40,15 @@ import {
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { drawInline, quotedInline } from "/runtime/lib/inline.js";
+import { drawInline, inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
 import { draft, focusDestination, nameOf, WidgetField } from "/runtime/widget-api.js";
 
 const Question = Schema.Struct({
   key: Schema.String,
   resolved: Schema.Boolean,
-  asked: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  asked: Schema.NullOr(Schema.String),
   replies: Schema.Array(Schema.String),
   answer: Schema.NullOr(Schema.String),
 });
@@ -57,6 +60,7 @@ const Message = UiSchema.TaggedEnum({
   WantedBox: {},
   WantedReply: {},
   RepliedTo: { key: Schema.String },
+  LeftReply: {},
   Arrived: {},
   Released: {},
   Fitted: { key: Schema.String, cut: Schema.Boolean },
@@ -197,6 +201,7 @@ const QuickQuestions = Html.component({
     RepliedTo: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "reply" }).pipe(Command.asNoop)),
     Arrived: ($) => $.run(ReleaseUnlessReplying.make({})),
+    LeftReply: ($) => $.evolve({ release: $.model.release + 1 }),
     Released: ($) => $.evolve({ release: $.model.release + 1 }),
     Fitted: ($, { key, cut }) => $.evolve({ cut: { ...$.model.cut, [key]: cut } }),
     Showed: ($, { token, questions }) =>
@@ -224,8 +229,8 @@ const QuickQuestions = Html.component({
   },
   view: (h, model) => {
     const { id } = h.props;
-    const word = (label, name, message) =>
-      h.button.attrs(pressAttributes("word", name, label)).on("click", message);
+    const word = (name, message) =>
+      h.button.attrs(pressAttributes("word", name)).on("click", message);
     const entry = (one) => {
       const open = one.key === model.open;
       const place = h.reads.standing[one.key]?.place;
@@ -255,32 +260,51 @@ const QuickQuestions = Html.component({
                 .attr("href", `#${place.id}`)
                 .children(drawInline(h, place.name))
             : null,
-          part("message", "asked", one.asked),
+          one.asked
+            ? part("message", "asked", one.asked)
+            : h.h3.key("title").class("title").children(one.title),
           h.div
             .key("answer")
             .class("answer")
             .children(
               h.div
-                .onMount(
-                  Cut().pipe(Mount.map((cut) => Message.Fitted({ key: one.key, cut }))),
-                )
+                .key("words")
+                .class("words")
                 .children(
-                  shown.map((key) => part("message", "said", key)),
-                  open ? part("reply", "reply") : null,
+                  h.div
+                    .onMount(
+                      Cut().pipe(
+                        Mount.map((cut) => Message.Fitted({ key: one.key, cut })),
+                      ),
+                    )
+                    .children(
+                      shown.map((key) => part("message", "said", key)),
+                      open
+                        ? h.div
+                            .key("reply")
+                            .on("focusout", Message.LeftReply())
+                            .children(part("reply", "reply"))
+                        : null,
+                    ),
                 ),
+              !open && more
+                ? word("more", Message.Opened({ key: one.key }))
+                    .key("more")
+                    .attr("aria-expanded", "false")
+                    .children("More")
+                : null,
             ),
           h.div
             .key("foot")
             .class("foot")
             .children(
               word(
-                one.resolved ? "Reopen" : "Resolve",
                 "settle",
                 Message.Settled({ key: one.key, resolved: !one.resolved }),
               ).children(one.resolved ? "Reopen" : "Resolve"),
-              word(open ? "Close" : "Open", "open", Message.Opened({ key: one.key }))
-                .attr("aria-expanded", String(open))
-                .children(open ? "Close" : more ? "More" : "Reply"),
+              open
+                ? word("close", Message.Opened({ key: one.key })).children("Close")
+                : word("open", Message.RepliedTo({ key: one.key })).children("Reply"),
             ),
         );
     };
@@ -300,12 +324,14 @@ const QuickQuestions = Html.component({
             })
           : Message.Showed({
               token: event.token,
-              questions: event.threads.map(({ key, resolved, turns }) => {
-                const replies = said(turns).slice(1);
+              questions: event.threads.map(({ key, title, resolved, turns }) => {
+                const heads = turns[0].author === "agent" && title;
+                const replies = said(turns).slice(heads ? 0 : 1);
                 return {
                   key,
                   resolved: resolved !== null,
-                  asked: turns[0].key,
+                  title: heads ? inlineText(title) : null,
+                  asked: heads ? null : turns[0].key,
                   replies: replies.map((turn) => turn.key),
                   answer:
                     replies.findLast((turn) => turn.author === "agent")?.key ?? null,
@@ -336,51 +362,46 @@ const QuickQuestions = Html.component({
       },
       (keys) =>
         drawRoot(h, (root) =>
-          root.children(
+          root.onMount(reader).children(
             h.div
-              .class("column")
-              .onMount(reader)
+              .key("ask")
+              .class("ask")
               .children(
                 h.div
-                  .key("ask")
-                  .class("ask")
+                  .class("frame")
+                  .attr("data-lf-focus-face", "")
                   .children(
-                    h.div
-                      .class("frame")
-                      .attr("data-lf-focus-face", "")
-                      .children(
-                        WidgetField(h, {
-                          key: "ask",
-                          props: {
-                            widget: id,
-                            verb: "question",
-                            name: "question",
-                            label: "Question",
-                            hint: "Ask about any of this…",
-                            sends: "ask",
-                          },
-                          onEmit: {
-                            Edited: ({ value }) => Message.Wrote({ text: value }),
-                            RequestedSend: () => Message.Asked(),
-                          },
-                        }),
-                      ),
+                    WidgetField(h, {
+                      key: "ask",
+                      props: {
+                        widget: id,
+                        verb: "question",
+                        name: "question",
+                        label: "Question",
+                        hint: "Ask about any of this…",
+                        sends: "ask",
+                      },
+                      onEmit: {
+                        Edited: ({ value }) => Message.Wrote({ text: value }),
+                        RequestedSend: () => Message.Asked(),
+                      },
+                    }),
                   ),
-                h.ol.key("standing").class("entries").children(standing.map(entry)),
-                earlier.length
-                  ? h.div
-                      .key("earlier")
-                      .class("earlier")
-                      .children(
-                        word("Resolved questions", "fold", Message.Unfolded())
-                          .attr("aria-expanded", String(model.earlier))
-                          .children(counted(earlier.length, "resolved question")),
-                        model.earlier
-                          ? h.ol.class("entries").children(earlier.map(entry))
-                          : null,
-                      )
-                  : null,
               ),
+            h.ol.key("standing").class("entries").children(standing.map(entry)),
+            earlier.length
+              ? h.div
+                  .key("earlier")
+                  .class("earlier")
+                  .children(
+                    word("fold", Message.Unfolded())
+                      .attr("aria-expanded", String(model.earlier))
+                      .children(counted(earlier.length, "resolved question")),
+                    model.earlier
+                      ? h.ol.class("entries").children(earlier.map(entry))
+                      : null,
+                  )
+              : null,
           ),
         ),
     );

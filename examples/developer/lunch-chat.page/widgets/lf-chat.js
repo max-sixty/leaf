@@ -5,9 +5,10 @@
  * they were sent, and gives the one box at its foot to the thread the user last opened,
  * so a comment on a passage carries on here and its next words go to the same place.
  *
- * New messages join at the end of a box that follows its end, where they move nothing
- * the user is reading, so the chat shows each as it comes (`release`) rather than
- * holding it back. */
+ * New messages join at the end, where they move nothing the user is reading, so the chat
+ * shows each as it comes (`release`) rather than holding it back. It goes on to the end
+ * with a user who stood there, and with one who sent the message. For a user reading
+ * further up it says that there is something new, and a press goes to it. */
 import {
   Atom,
   Command,
@@ -27,7 +28,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { PrimaryReader, readThreads, ThreadPart } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { nextDraw } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { drawInline, quotedInline } from "/runtime/lib/inline.js";
 import { nameOf, scrollIntoView } from "/runtime/widget-api.js";
 
@@ -40,7 +41,6 @@ const Said = Schema.Struct({
 
 const Message = UiSchema.TaggedEnum({
   Arrived: {},
-  Released: { atEnd: Schema.Boolean },
   Showed: {
     token: Schema.Number,
     said: Schema.Array(Said),
@@ -48,6 +48,8 @@ const Message = UiSchema.TaggedEnum({
   },
   Reached: { token: Schema.Number, thread: Schema.String },
   Returned: {},
+  Stood: { atEnd: Schema.Boolean },
+  WantedNewest: {},
 });
 
 /** A thread's messages, with what the agent said of its progress only while that is the
@@ -72,6 +74,7 @@ const Standing = UiAtom.share(
         thread.key,
         {
           place: placeOf(get, thread.anchor),
+          name: thread.title ?? quotedInline(thread.turns[0].text ?? "", 60),
           messages: thread.turns.map((turn) => [turn.key, turn.content_version]),
         },
       ]),
@@ -81,19 +84,19 @@ const Standing = UiAtom.share(
 );
 
 const stream = (id) => document.getElementById(id)?.querySelector(".stream");
-// Leaf keeps the message the user stands on still, as the comment they just sent is, so
-// an answer to it would come in below the end of the stream. Someone at the end when it
-// came is shown it.
-const Release = Command.make(
-  "Chat.release",
-  { args: { id: Schema.String } },
-  ({ id }) =>
-    Effect.sync(() => {
-      const box = stream(id);
-      const below = box ? box.scrollHeight - box.clientHeight - box.scrollTop : 0;
-      return Message.Released({ atEnd: below < 2 });
-    }),
+/** Whether the end of the stream is in view, which the last thing in it stands for. */
+const AtEnd = Mount.makeStream("Chat.atEnd", {}, (end) =>
+  listenEvents((send, signal) => {
+    const watch = new IntersectionObserver(([entry]) => send(entry.isIntersecting), {
+      root: end.parentElement,
+      rootMargin: "0px 0px 24px",
+    });
+    watch.observe(end);
+    signal.addEventListener("abort", () => watch.disconnect());
+  }),
 );
+// Leaf keeps the message the user stands on still, as the comment they just sent is, so
+// an answer to it would come in below the end of the stream.
 const ShowNewest = Command.make(
   "Chat.showNewest",
   { args: { id: Schema.String } },
@@ -115,6 +118,7 @@ const Chat = Html.component({
     ready: Schema.Number,
     release: Schema.Number,
     atEnd: Schema.Boolean,
+    unseen: Schema.Boolean,
   }),
   message: Message,
   reads: {
@@ -127,21 +131,26 @@ const Chat = Html.component({
     to: null,
     ready: 0,
     release: 0,
-    atEnd: false,
+    atEnd: true,
+    unseen: false,
   }),
   update: {
-    Arrived: ($) => $.run(Release.make({ id: $.props.id })),
-    Released: ($, { atEnd }) => $.evolve({ release: $.model.release + 1, atEnd }),
+    Arrived: ($) => $.evolve({ release: $.model.release + 1 }),
+    Stood: ($, { atEnd }) => $.evolve({ atEnd, unseen: $.model.unseen && !atEnd }),
+    WantedNewest: ($) => $.run(ShowNewest.make({ id: $.props.id })),
     Showed: ($, { token, said, main }) => {
       const { id } = $.props;
-      const { atEnd } = $.model;
-      const more = said.length > $.model.said.length;
+      const was = $.model.said;
+      const first = was.length === 0;
+      const more = said.length > was.length;
+      const follows = more && !first && ($.model.atEnd || said.at(-1).mine);
       const next = $.evolve({
         said,
         main,
         ready: Math.max($.model.ready, token),
+        unseen: $.model.unseen || (more && !first && !follows),
       });
-      return atEnd && more ? next.run(ShowNewest.make({ id })) : next;
+      return follows ? next.run(ShowNewest.make({ id })) : next;
     },
     Reached: ($, { token, thread }) =>
       $.evolve({ to: thread, ready: Math.max($.model.ready, token) }),
@@ -149,7 +158,8 @@ const Chat = Html.component({
   },
   view: (h, model) => {
     const { said, main } = model;
-    const to = model.to ?? main;
+    // A comment taken back leaves the box to the chat.
+    const to = h.reads.standing[model.to] ? model.to : main;
     const placeOfThread = (thread) => h.reads.standing[thread]?.place ?? null;
     const placeLink = (place) =>
       h.a
@@ -157,7 +167,6 @@ const Chat = Html.component({
         .class("place")
         .attr("href", `#${place.id}`)
         .children(drawInline(h, place.name));
-    const about = to && to !== main ? placeOfThread(to) : null;
     const reader = PrimaryReader({
       ready: model.ready,
       release: model.release,
@@ -213,20 +222,39 @@ const Chat = Html.component({
                       }),
                     );
                 }),
+                h.li
+                  .key("end")
+                  .class("end")
+                  .attr("role", "presentation")
+                  .onMount(
+                    AtEnd().pipe(Mount.map((atEnd) => Message.Stood({ atEnd }))),
+                  ),
               ),
             h.div
               .key("write")
               .class("write")
               .children(
-                about
+                model.unseen
+                  ? h.button
+                      .key("newest")
+                      .attrs(pressAttributes("word", "newest"))
+                      .on("click", Message.WantedNewest())
+                      .children("New message below")
+                  : null,
+                to && to !== main
                   ? h.div
                       .key("about")
                       .class("about")
                       .children(
                         h.span.children("About "),
-                        placeLink(about),
+                        placeOfThread(to)
+                          ? placeLink(placeOfThread(to))
+                          : h.span
+                              .key("name")
+                              .class("place")
+                              .children(drawInline(h, h.reads.standing[to].name)),
                         h.button
-                          .attrs(pressAttributes("word", "back", "Back to the chat"))
+                          .attrs(pressAttributes("word", "back"))
                           .on("click", Message.Returned())
                           .children("Back to the chat"),
                       )

@@ -242,13 +242,6 @@ leaf-composition-field,
     );
     transition: opacity var(--lf-motion-disclosure);
   }
-  /* Dictate stands on the same line. */
-  .lf-compose-field:has(> .lf-compose-submit) > .lf-compose-dictate {
-    inset-block-end: calc(
-      var(--lf-compose-pad-block) + (var(--lf-field-row) - var(--lf-symbol-action-hit)) /
-        2
-    );
-  }
   .lf-compose-field:has(> .lf-compose-submit) > .lf-compose-submit::before {
     /* An even number of pixels, so the arrow centres in it. */
     --lf-send-square: round(

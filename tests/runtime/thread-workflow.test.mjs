@@ -199,7 +199,7 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
   ]);
   for (const unheld of [true, false])
     assert.deepEqual(said({ ...local("pending:unsent"), unheld, unsent: true }), [
-      "Not sent yet",
+      "Waiting to send",
       "leaf",
     ]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [

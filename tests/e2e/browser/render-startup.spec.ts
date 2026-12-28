@@ -296,7 +296,7 @@ for (const watched of [true, false] as const) {
       const icon = page.locator(".lf-fp-icon");
       await expect(icon).toHaveAttribute("aria-label", offline);
       await page.locator("#br-steel .lf-pick").click();
-      await expectPanelSays(page, "Not sent yet");
+      await expectPanelSays(page, "Waiting to send");
       expect(
         await page.evaluate(() =>
           dispatchEvent(new Event("beforeunload", { cancelable: true })),
@@ -306,7 +306,7 @@ for (const watched of [true, false] as const) {
       await writeField(await pageComment(page), "Sent while the page was closed.");
       await page.keyboard.press("ControlOrMeta+Enter");
       await expect(page.locator(`${panelView("thread")} .lf-msg-sending`)).toHaveText(
-        "Not sent yet",
+        "Waiting to send",
       );
       await expect(page.locator(".lf-thread-name-pending")).toHaveCount(0);
       await expect(icon).toHaveAttribute("aria-label", offline);

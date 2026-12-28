@@ -294,7 +294,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Pin** | A margin row drawn over the page beside its target where the rail has no room; a **folded pin** shows its options toggle alone | `rowPlacement`, `data-lf-folded` |
 | **Margin lane** | The layer holding one scroller's margin rows | |
 | **Margin content** | Anything beside the prose: annotations, the reading map and notes | |
-| **Margin bars** | Bars beside the blocks the agent is working on, or that changed since the comparison's base | `features/margin-bars.ts` |
+| **Margin bars** | Bars beside a question waiting on the user, the blocks the agent is working on, and those that changed since the comparison's base | `features/margin-bars.ts` |
 | **Contents outline** | Navigation built from the page's headings; under a mouse, beside a column with room for it, it is the **reading map** | `lf-toc` |
 | **Section marks** | What a contents row says of its section: questions, open threads and changes | |
 

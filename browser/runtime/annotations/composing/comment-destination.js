@@ -84,11 +84,6 @@ import {
 } from "./page-selection.js";
 import { ThreadDestinations } from "../../records/app-services.js";
 
-/** The page's own comment field, the floating panel's, which the panel opens. */
-export class PageField extends Context.Service
-
-
- ()("leaf/PageField") {}
 
 
 // What a destination's press acts by: the comment box, the page's field, and the thread
@@ -215,7 +210,7 @@ function commentDestination(get          , threads      , now = false)          
   return {
     ...commenting("page"),
     box: pageField(),
-    go: ({ field }) => field.open(),
+    go: ({ openPageField }) => openPageField(),
   };
 }
 const pageField = () =>
@@ -344,7 +339,7 @@ export const CommentKeys = reportedKeys(
 const presses                                                          = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
-  "comment.page": (_here, { field }) => field.open(),
+  "comment.page": (_here, { openPageField }) => openPageField(),
   "comment.options": (_here, { comment }) => comment.toggleOptions(),
   "comment.box.close": (_here, { comment }) => dismissSelection(comment),
   "selection.dismiss": (_here, { comment }) => dismissSelection(comment),
@@ -357,27 +352,29 @@ const lastDraft = Atom.make(
 );
 /** What every page keeps for as long as the document's root stands: the last box's editing
  *  session, so its passage opened again takes up its caret and history; and what the keys
- *  of `c` and of the box do. */
-export const commentLayer = PressComment.toLayer(
-  Effect.gen(function* () {
-    const { keep } = yield* EditorSessions;
-    // Kept in the task that opens the box, whose history a drawing's first stroke joins
-    // before any field stands.
-    yield* Atom.mount(
-      Atom.make((get) => {
-        const draft = get(lastDraft);
-        return draft === null ? Effect.void : keep(draft);
-      }),
-    );
-    const here = yield* ThreadDestinations;
-    const acting = {
-      comment: yield* CommentBox,
-      field: yield* PageField,
-      threads: yield* ThreadActions,
-    };
-    return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
-  }),
-);
+ *  of `c` and of the box do. `openPageField` opens the page's own comment field, the
+ *  floating panel's. */
+export const commentLayer = (openPageField               ) =>
+  PressComment.toLayer(
+    Effect.gen(function* () {
+      const { keep } = yield* EditorSessions;
+      // Kept in the task that opens the box, whose history a drawing's first stroke joins
+      // before any field stands.
+      yield* Atom.mount(
+        Atom.make((get) => {
+          const draft = get(lastDraft);
+          return draft === null ? Effect.void : keep(draft);
+        }),
+      );
+      const here = yield* ThreadDestinations;
+      const acting = {
+        comment: yield* CommentBox,
+        openPageField,
+        threads: yield* ThreadActions,
+      };
+      return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
+    }),
+  );
 
 // ---------------------------------------------------------------------------
 // What shows it

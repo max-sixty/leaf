@@ -644,13 +644,19 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   );
   await expect(thread).toHaveAccessibleName(/\bDraft\b/);
 
-  const threadInk = await thread.evaluate(
-    (n) => getComputedStyle(n.querySelector(".lf-margin-entry-symbol")!).color,
-  );
+  const ink2 = await tokenColour(page, "--lf-ink-2");
+  const faint = await tokenColour(page, "--lf-faint");
   const draftInks = await drafts.evaluateAll((ns) =>
     ns.map((n) => getComputedStyle(n.querySelector(".lf-margin-entry-symbol")!).color),
   );
-  expect(draftInks).not.toContain(threadInk);
+  expect(draftInks).toEqual([ink2, ink2]);
+  for (let i = 0; i < 2; i += 1) {
+    const draftDot = drafts
+      .nth(i)
+      .locator(".lf-badges > .lf-unread-dot[data-lf-drafts]");
+    await expect(draftDot).toBeVisible();
+    await expect(draftDot).toHaveCSS("background-color", faint);
+  }
 
   const panel = page.locator(".lf-floating-panel");
   const mapList = page.locator(".lf-page-map-list");

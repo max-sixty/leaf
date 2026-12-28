@@ -838,6 +838,37 @@ export async function planMarksDraft(
   await page.keyboard.insertText("Say what this rests on");
 }
 
+export async function groupThreadMarkOpenDraft(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const mark = page.locator("#plan-shared > .lf-group-controls > .lf-group-comment");
+  await mark.scrollIntoViewIfNeeded();
+  await mark.click();
+  const field = page.locator(".lf-response-control");
+  await ctx.expect(field).toBeFocused();
+  await page.keyboard.insertText("Check whether external editors keep read access.");
+  await page.mouse.move(0, 0);
+  await settle(page);
+}
+
+export async function groupThreadMarkPutAway(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await groupThreadMarkOpenDraft(page, ctx);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await ctx
+    .expect(
+      page.locator(
+        "#plan-shared > .lf-group-controls > .lf-group-comment .lf-unread-dot[data-lf-drafts]",
+      ),
+    )
+    .toBeVisible();
+  await settle(page);
+}
+
 export async function elementThread(page: Playwright.Page): Promise<void> {
   await page.locator("#off-t-vendor").evaluate((el) => {
     el.scrollIntoView({ block: "center" });

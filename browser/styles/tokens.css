@@ -784,11 +784,11 @@
   --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
   /* --lf-faint is the neutral step between --lf-border and --lf-muted that holds 3:1
      against the panel's ground in either scheme, the least WCAG 1.4.11 asks of a mark
-     the user must see. A press that starts a thread draws its bubble in it. An unsent
-     draft's dot wears it too, on the icon and a thread's margin entry where nothing
-     is unread, since at a dot's size the muted ink is hard to tell from news's. A
-     standalone draft's margin entry keeps the muted ink. Both rules are in
-     controls.css. */
+     the user must see. A press that starts a thread draws its bubble in it, and every
+     put-away draft's dot wears it where nothing is unread (on the icon, a thread's
+     margin entry, a standalone margin-rail draft, and a widget's Thread button), since
+     at a dot's size the muted ink is hard to tell from news's. A draft's own bubble
+     uses standing ink (`--lf-ink-2` / `--lf-ink`). Both rules are in controls.css. */
   --lf-faint: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 44%) l

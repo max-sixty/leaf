@@ -521,6 +521,36 @@ test("a reload puts the reader back in the file's text, where they type on", asy
   await onDisk(...LONG.with(69, "Line 70. Four persons."));
 });
 
+test("a reload puts the reader back in a file that is slow to load", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line } = await openLines(page, serve, isolatedSession, LONG);
+  await page.locator("#notes .cm-scroller").evaluate((port) => {
+    port.scrollTop = port.scrollHeight / 2;
+  });
+  const mine = line("Line 70.");
+  await mine.click();
+  const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/files/*", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.reload();
+  await waitUntilReady(page);
+  const text = page.locator("#notes .cm-content");
+  await expect(text).toContainText("Loading file…");
+  await expect(text).toBeFocused();
+  answered.resolve();
+  await expect(mine).toBeVisible();
+  await rendered(page);
+  await expect(text).toBeFocused();
+  expect(Math.abs((await top()) - before)).toBeLessThan(2);
+});
+
 test("a reload reopens the file the reader had open, unless the address names another", async ({
   isolatedSession,
   page,

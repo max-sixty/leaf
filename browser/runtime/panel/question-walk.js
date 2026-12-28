@@ -78,7 +78,8 @@ export const NEXT_QUESTION = Object.freeze({
   tone: "user"         ,
 });
 
-// The seats, each a stop where any item arrived at there waits on the user.
+// The seats, each a stop where any item arrived at there (`holds`) waits on the user. An
+// action handed back on a question's own widget is arrived at where the question is.
 const seatsAtom = Atom.make((get)                        => {
   const inventory = get(workAtom);
   const threads = get(threadStateAtom);
@@ -98,17 +99,28 @@ const seatsAtom = Atom.make((get)                        => {
   const seats = new Map                              ();
   for (const item of groups.flatMap(({ items }) => items)) {
     const { stop, place } = seatOf(get, item);
-    const at =
-      (stop.kind === "question" && questionPlace(stop.question, inventory).node) ||
-      stop.key;
+    const asks =
+      stop.kind === "question"
+        ? stop.question
+        : stop.kind === "subject"
+          ? questionAt(get, place)
+          : null;
+    const { source, node } = questionPlace(asks, inventory);
+    const at = ((stop.kind === "question" || source === place) && node) || stop.key;
     const thread = stop.thread && threadNamed(stop.thread, threads);
     // Resolved here, and the list hasn't heard. What the list holds of a thread whose
     // resolve the log has, such as a reply that failed since, still waits on the user.
     const resolved = thread && thread.resolved && thread.resolved.seq === undefined;
     const waits = item.record.next_actor === "user" && !resolved;
-    if (seats.has(at) && (!waits || seats.get(at) .waits)) continue;
+    const before = seats.get(at);
+    const holds = [...(before?.holds ?? []), item.id];
+    if (before && (!waits || before.waits)) {
+      seats.set(at, { ...before, holds });
+      continue;
+    }
     seats.set(at, {
       ...stop,
+      holds,
       record: item.record,
       place,
       waits,
@@ -127,7 +139,7 @@ function seatAt(get          , at                   ) {
   if (at?.kind !== "current-location" && at?.kind !== "at") return null;
   const seats = get(seatsAtom);
   const asking = (id                           ) =>
-    id && seats.find(({ record }) => record.id === id);
+    id && seats.find(({ holds }) => holds.includes(id));
   const drawn = at.thread ? questionHolding(readWork(get), at.node) : null;
   const seat =
     asking(at.question ?? (drawn?.thread === at.thread ? drawn?.id : null)) ||

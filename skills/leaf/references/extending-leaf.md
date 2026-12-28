@@ -33,7 +33,6 @@ widget module or vendored bundle, can change or go in any Leaf update, and
 
 - **Hold still under the pointer.** Redraws, new data and tooltips move nothing the user
   is about to press.
-- **Never lose typed words**, and show what a press did at once.
 - **Few, quiet controls**, built by role from `/runtime/lib/controls.js`. Draw none that
   nobody asked for.
 - **Nothing essential in a tooltip**, since a touch screen has none. An element with a
@@ -454,11 +453,10 @@ From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a 
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
-id of a drawing that declares its parts in `visual`. From `effect-widget.js`,
-`.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
-take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
-resolved threads under one line, which you style by `.lf-resolved-threads` and
-`.lf-resolved-summary`.
+id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
+`effect-widget.js`, `.onMount(Contribute({ margin }))` puts an entry in the margin.
+`ThreadCards` folds resolved threads under one line, which you style by
+`.lf-resolved-threads` and `.lf-resolved-summary`.
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
@@ -537,10 +535,6 @@ and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.
-
-For what a page's own rules reach here, see [page-authoring.md](page-authoring.md),
-"Style the page", and [page-margins-and-layers.md](page-margins-and-layers.md), "Page CSS
-and Leaf's controls".
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 

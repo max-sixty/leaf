@@ -184,9 +184,7 @@ breakout pass-through and caps the child at `wide`.
 Without a `data-width`, a `table` in the column or a flow widens to what its columns
 need, and a `pre` or `lf-code` to its longest line, up to `wide`, so none needs
 `data-width="wide"`. `data-width="available"` lets a table keep the prose's start edge
-and widen toward the end edge past `wide`, up to the full available margin. Breakout
-follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
-scrolling.
+and widen toward the end edge past `wide`, up to the full available margin.
 
 ## The rail and the margin
 

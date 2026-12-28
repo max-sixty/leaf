@@ -675,10 +675,9 @@ function panelCore({
     };
   }
   // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
-  // first (with `peekPress` for news); otherwise, while folded or while the page's
-  // field is covered, a staying offline-lost error (`coveredError`) or a waiting
-  // revision (`pageWaits` folded; `coveredReady` after `NOTICE_MS` while covered so
-  // quick comments stay quiet).
+  // first (with `peekPress` for news); otherwise what the field doesn't say: a staying
+  // offline-lost error (`unsaidError`) or a waiting revision (`pageWaits` folded;
+  // `unsaidReady` after `NOTICE_MS` unfolded, so quick comments stay quiet).
   // Maintainer note: max-sixty does not love this floating toast/peek as a separate
   // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
   // the primitive at all.
@@ -694,9 +693,9 @@ function panelCore({
         };
       }
     }
-    const error = field.coveredError(get);
+    const error = field.unsaidError(get);
     if (error) return { kind: "error"         , ...error };
-    const ready = folded ? field.pageWaits(get) : field.coveredReady(get);
+    const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
     return ready ? { kind: "ready"         , words: ready } : null;
   }
   // Where the user goes, while the box stands (`bind`).

@@ -1,7 +1,8 @@
 # Testing leaf
 
-This suite protects shipped Leaf behavior; developer-tool tests belong in `dev/tests/`
-(`dev/AGENTS.md`, "Tests").
+This suite protects shipped Leaf behavior. It is TypeScript and JavaScript, run by
+Playwright, Bun and Vitest; developer-tool tests, the Python ones included, belong in
+`dev/` (`dev/AGENTS.md`, "Tests").
 
 Agents wrote most of this suite, and many of its tests assert the shape the code had
 rather than behavior a user depends on. Prove each contract at the lowest boundary that
@@ -30,21 +31,19 @@ claimed as passing.
 
 ## Run what the change needs
 
-Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`,
-runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
+Run `wt setup` before testing. Run runtime tests with `pnpm run test:runtime [file]`,
+server tests with `pnpm run test:server [file]`, and Playwright tests with
 `pnpm run test:e2e --project=smoke|browser|journeys|smoke-firefox|browser-firefox|firefox-main|webkit-main [file]`.
 
-A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
-a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
+A test's directory is its tier, the boundary it crosses, with a per-test budget on CI's
+runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
 
-- `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
-  tests what a server or subprocess itself does; `model/` holds the rest, and its tests
-  may still start a subprocess or a server.
-- `tests/e2e/smoke/`: the Playwright browser journeys both landing gates keep, every
-  run (`--project=smoke`, and `--project=smoke-firefox` nightly).
-- `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
-- `journeys/`: tests over budget, or needing the external network and marked
-  `network`; daily and on dispatch.
+- `tests/runtime/`: one runtime module or several, in Bun without a browser; every run.
+- `tests/e2e/smoke/`: the browser journeys both landing gates keep, every run
+  (`--project=smoke`, and `--project=smoke-firefox` nightly).
+- `tests/e2e/browser/`: a browser, its pages and gestures; under 8 s, every four hours
+  on `main`.
+- `tests/e2e/journeys/`: tests over budget; daily and on dispatch.
 - Server tests, which sit beside the code in `server/` and `worker/server/`: under 3 s,
   every run, except those tagged `integration` (`server/AGENTS.md`, "Conventions"), which
   run every four hours on `main` and on a pull request that changes their file.
@@ -52,18 +51,12 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
   phone; nightly (`phone-suite`), and no change waits for it. A fault goes here only where
   it needs the phone's own keyboard, bars or finger.
 
-Put a new test in the directory of the boundary it crosses, choosing between `model/`
-and `process/` by its subject. Put new browser and journey tests in
-`tests/e2e/smoke/`, `tests/e2e/browser/`, or `tests/e2e/journeys/` rather than Python
-`tests/browser/` (which holds only what is left until `#10097` retires it), tagging a
-Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }` or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
-on `main` and on a pull request that changes its file. Move a test earlier by making it
-cheaper.
-
-Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
-every tier; both landing gates add the later-tier tests whose own source the change
-edits (`--changed-since`, whose misses `pytest_collection_modifyitems` lists, with how
-to run offline).
+Put a new test in the directory of the boundary it crosses. Tag a Firefox-specific or
+WebKit-specific regression in `tests/e2e/browser/` `{ tag: "@firefox" }` or
+`{ tag: "@webkit" }`, so `firefox-main` and `webkit-main` run it every four hours on
+`main` and on a pull request that changes its file. Move a test earlier by making it
+cheaper. Both landing gates add the later-tier tests whose own source the change edits
+(`--only-changed` and `test:server:edited`).
 
 Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
 temporary paths and ids but never for instruction text; after an intentional change,
@@ -88,15 +81,15 @@ whole browser file, a tier, or the other engines on the head you hand over, disp
 `ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
 nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
-pre-commit and pytest don't, which its `package.json` script lists. The website's
-delivery checks (the site build and `leaf-dev site verify website-worker`) run only in
-`publish-site`, which deploys nothing they fail (`worker/README.md`, "Local
-development").
+pre-commit, Playwright and the server tests don't, which its `package.json` script
+lists. The website's delivery checks (the site build and
+`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing they fail
+(`worker/README.md`, "Local development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
 doesn't cause, such as one main's latest finished run also shows (`gh run list -w
-main-suite`; confirm by running the test on main by node id), blocks nothing and needs
+main-suite`; confirm by running the test on main), blocks nothing and needs
 no rerun: name it in the pull request as inherited, check that someone is fixing it
 (`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
@@ -110,17 +103,18 @@ its tests or what the gates run.
 
 ## Put each assertion at the boundary that owns it
 
-Put a new test in the module whose docstring names the behavior it protects, starting
-one where none does.
+Put a new test in the file whose header or name states the behavior it protects,
+starting one where none does.
 
 - One runtime module's own decision is a Bun test in `tests/runtime/` (`dom.mjs`,
   `tests/served.mjs`); a result that depends on a primitive Bun and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
-- Where the product already answers a question, use its answer (`root_overflow`,
-  `stored_draft`, `bin/leaf page events`); read the page through its public entries
+- Where the product already answers a question, use its answer (`rootOverflow`,
+  `bin/leaf page events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
-  a library module by its served path, never a private source path. Read `events.jsonl`
-  and CLI commands in Python tests through `tests/leaf_support.py`.
+  a library module by its served path, never a private source path. Code that names the
+  runtime inside the page goes in a typed module of `tests/in_page/`, called through
+  `inPage` (`dev/leaf_dev/in_page/__init__.py` says how to write one).
 - What stays still for the user as something changes is a case of the matrix in
   `e2e/journeys/page-holds-still.spec.ts`: a place the user can be (`places.ts` beside
   it), a change that can arrive (`changes.ts`), or a move the maintainer chose. A
@@ -135,19 +129,16 @@ one where none does.
 ## Fixtures
 
 A case takes another engine only where the engine decides what it asserts, such as a
-native scroll, a focus move, layout or paint, and not where Leaf's code does. Every test
-that takes `browser` among its fixtures or as an engine parameter also runs in Firefox
-each night, where `--browser firefox` lends Firefox as `browser` (the `test-firefox`
-job); one that asks for it by name at run time stays in Chromium. So a test asserts what
-the user depends on in both engines, and takes a reading only Chromium gives, such as
-`devtools` or a trace, through `chromium_alone`, which skips the test in Firefox at that
-reading.
+native scroll, a focus move, layout or paint, and not where Leaf's code does. Every
+Playwright test but the phones' also runs in Firefox each night (the `test-firefox`
+job). So a test asserts what the user depends on in both engines, and one that takes a
+reading only Chromium gives, such as a DevTools session or a trace, skips other engines
+with `test.skip`.
 
 ### One page for the cases that can share it
 
 Opening a page until it is ready takes close to half of main's browser time, so a
-test's cases that can share a page run on it as subtests, which `suite_profile` budgets
-per case.
+test's cases that can share a page run on it, each in a `test.step`.
 
 ### Processes and servers
 
@@ -157,19 +148,19 @@ and burns no CPU while it waits.
 ## Driving the browser
 
 Drive the page as a user does, and observe it without changing it. Drag selections with
-`select`, since `dispatchEvent` skips the event sequence the runtime hears.
-`locator.click()` scrolls its target into view, so where scroll is the subject, scroll
-first and read the baseline after. A box CSS anchor positioning places moves only at the
-rendering update after a scroll, so scroll it into view and wait for `rendered` before
-pressing it.
+`select` (`e2e/harness/waits.ts`), since `dispatchEvent` skips the event sequence the
+runtime hears. `locator.click()` scrolls its target into view, so where scroll is the
+subject, scroll first and read the baseline after. A box CSS anchor positioning places
+moves only at the rendering update after a scroll, so scroll it into view and wait for
+`rendered` before pressing it.
 
 ### Browser errors
 
-The `browser` fixture fails a test on any problem a page it made has left at the end;
+The `watchedBrowser` fixture fails a test on any problem a page has left at the end;
 don't add a second collector or filter it. Consume an expected problem where it
-happens, with `consume_browser_errors`, or `reported_browser_errors` when it arrives in
-parts, naming it by its fields or a console fragment (`is_problem`); close a page with a
-recurring fault first.
+happens, with `consumeBrowserErrors`, or `drainBrowserErrors` for any already recorded,
+naming it by its fields or a console fragment; close a page with a recurring fault
+first.
 
 Four watches hold every test to rules in `browser/AGENTS.md`, and each header says what
 its watch reports and how to fix it. Fix what they report rather than consuming it;
@@ -177,8 +168,8 @@ there is no allowance list.
 
 - `write_watch.js`: a write that changes nothing, a scroll write that moves nothing.
 - `shift_watch.js`: a box moving without input, typing moving its field, a gesture's
-  scroll carrying its control ("The page holds still under the user's aim"); in a
-  module marked `shifts_unsurveyed`, only a test marked `watch_shifts` runs it.
+  scroll carrying its control ("The page holds still under the user's aim"); a file or
+  group not yet surveyed turns it off with `test.use({ watchShifts: false })`.
 - `words_watch.js`: typed words leaving the screen without a key or press ("Typed words
   survive"); close a box as a user does.
 - `swap_watch.js`: a row resizing as one occupant gives way to another ("Shared
@@ -186,7 +177,7 @@ there is no allowance list.
 
 ## Page readiness
 
-Open pages through `open_page`, and after any manual navigation call `wait_until_ready`,
+Open pages through `openPage`, and after any manual navigation call `waitUntilReady`,
 which waits on the runtime's one readiness signal.
 
 ## Waits
@@ -200,17 +191,19 @@ a benchmark's reading (`leaf-dev bench` reports readings for a reader to judge),
 test makes every order it relies on between independent clocks, such as the page's
 timers and rendering, the server and its own steps, by holding or stepping one or
 waiting for the event that ends the other's work. Running it starved of CPU checks this
-("Races"), as CI's daily macOS job does for the suite and no landing gate does.
+("Races"), which no landing gate does.
 
 - Control or advance the clock behind an age, lease, grace period or timer; a fixed
   `Date.now()` stops no timer, frame, paint or observer.
 - Wait for the operation's own completion signal, never elapsed time, matching samples,
   a frame count or network quiet, which look the same before an effect starts as after
-  it ends: no assertion reads what a sleep left (`test_no_assertion_rests_on_a_sleep`),
-  and `lock_contention`, not a sleep, shows a lock taken. Count frames (`one_frame`)
-  only where one rendering update is the claim, check `getAnimations()` where the
-  subject may be moving, and poll readiness stated in the page with `wait_for_probe`,
-  since `page.evaluate` takes no timeout.
+  it ends: no assertion reads what a sleep left (`leaf-dev lint`,
+  `test-no-sleep-assertion`). Count frames (`oneFrame`) only where one rendering update
+  is the claim, check `getAnimations()` where the subject may be moving, and poll
+  readiness stated in the page with `inPage`'s `waitFor`, since `page.evaluate` takes no
+  timeout.
+- A wait takes the suite's deadline, `SERVED_TIMEOUT_MS` or `HANDOVER_DEADLINE_MS`,
+  never a literal (`leaf-dev lint`, `test-literal-timeout`).
 - Test a race by holding and releasing the request, callback, frame or lock explicitly,
   with completion delayed tenfold, and keep a control that still fails.
 
@@ -219,17 +212,17 @@ waiting for the event that ends the other's work. Running it starved of CPU chec
 Use `expect(...)` for a state that becomes stable. Read a transient one once, after the
 step that causes it has finished, since an auto-retrying assertion passes on the first
 matching frame whatever the gesture does next. The choice is which step must have
-finished, and each helper's docstring says what it waits for: the gesture's own answer
-(`sending` around the gesture with `round_trip`; `undo` for ⌘Z); a change written behind
-a live page (`told`); the page's next read or tick (`nudge`, `ticked`); the repaints
-input queued (`rendered`, also between repeated presses); or a motion's end
-(`panel_settled`, `resized`, `scroll_settled` once the scroll has started).
+finished, and each helper's comment says what it waits for: the gesture's own answer
+(`sending` around the gesture with `roundTrip`; `undo` for ⌘Z); a change written behind
+a live page (`told`); the repaints input queued (`rendered`, also between repeated
+presses); or a motion's end (`panelSettled`, `resized`, `scrollSettled` once the scroll
+has started).
 
 ## Races
 
-Order a race that appears only under load with `hold_routes` (or `page.route` inside
-one), registered before the gesture it catches (`primed` or `held_events` for the first
-navigation), rather than repeating the test, and assert the order the route created.
+Order a race that appears only under load with `holdRoutes` (or `page.route` inside
+one), registered before the gesture or navigation it catches, rather than repeating the
+test, and assert the order the route created.
 
 `leaf-dev suite flake` reproduces a failure under load and then confirms the route
 holds; run the merge base the same way to learn whether the change caused it.
@@ -258,7 +251,7 @@ non-empty and every expected kind was reached.
 An absence asserted before the runtime's deferred step passes on the frame before the
 decision, and a fixed wait reaches that step later on a slower machine. Read it once,
 after an event ordered behind the moment the forbidden behavior would have happened,
-such as `round_trip`, `told`, `ticked` or a later gesture of the same kind, and keep a
+such as `roundTrip`, `told` or a later gesture of the same kind, and keep a
 control that first produces it.
 
 ### Removing a test another covers
@@ -266,4 +259,4 @@ control that first produces it.
 One surviving test has to reach the same fixture state by the same route and make the
 same assertion; survivors that each hold one part leave the combination unheld, as two
 routes into one command can differ around it. Read the survivor itself, since its name
-or docstring can claim a state its fixture never reaches.
+or comment can claim a state its fixture never reaches.

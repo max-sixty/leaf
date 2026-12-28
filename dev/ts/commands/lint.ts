@@ -51,9 +51,8 @@ const DEADLINE_FIRST_METHODS = new Set([
 ]);
 
 /**
- * No assertion or returned value follows a sleep, past assignments, in the same block,
- * as `test_no_assertion_rests_on_a_sleep` holds the Python tests (`tests/AGENTS.md`,
- * "Absences").
+ * No assertion or returned value follows a sleep, past assignments, in the same block
+ * (`tests/AGENTS.md`, "Absences").
  */
 export const lintNoSleepAssertions = (
   source: string,
@@ -99,9 +98,8 @@ export const lintNoSleepAssertions = (
 };
 
 /**
- * No E2E test or harness helper spells a nonzero literal timeout/deadline, as
- * `test_a_wait_takes_the_suites_deadline` holds Python tests (`tests/AGENTS.md`,
- * "Results do not depend on execution speed"). Zero asks without waiting; named
+ * No E2E test or harness helper spells a nonzero literal timeout/deadline
+ * (`tests/AGENTS.md`, "Results do not depend on execution speed"). Zero asks without waiting; named
  * suite constants (`SERVED_TIMEOUT_MS`, `HANDOVER_DEADLINE_MS`) bound hangs.
  */
 export const lintLiteralTimeouts = (

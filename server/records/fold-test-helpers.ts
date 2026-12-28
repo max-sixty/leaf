@@ -1,6 +1,6 @@
 /**
- * Pure in-memory fold harness for `server/records/` contract tests, matching
- * `tests/model_folds.py` against the live TypeScript admission, projection, and
+ * Pure in-memory fold harness for `server/records/` contract tests, over
+ * the live TypeScript admission, projection, and
  * served-state pipeline (`admitEvent`, `replaced`, `workState`, `buildServedReading`).
  */
 import { Result } from "effect";

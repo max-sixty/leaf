@@ -16,13 +16,12 @@ import { standInOtherPages, withHoldingPresses } from "./console";
 import type { RenderFinding } from "./findings";
 import { formatRenderFinding } from "./format-finding";
 import {
-  PageNotReadyError,
-  ProbeTimeoutError,
   scopedRenderPage,
   tryPlaywright,
   waitForProbe,
   waitUntilReady,
 } from "./probes";
+import { PageNotReadyError, ProbeTimeoutError } from "./readiness";
 import { previewShiftAdvice } from "./readings";
 import { renderPage, renderRevision } from "./version";
 

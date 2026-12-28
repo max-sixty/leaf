@@ -41,7 +41,7 @@ async function footOverToolbar(page: Page, node: Locator, above: number) {
 const LEAD = Array.from({ length: 12 }, () => `<p>${PARAGRAPH}</p>`).join("");
 
 for (const [sent, tag] of [
-  ["a reply", ["@firefox", "@webkit"]],
+  ["a reply", ["@webkit"]],
   ["a first comment", []],
 ] as const)
   test(

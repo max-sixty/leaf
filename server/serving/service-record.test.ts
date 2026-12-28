@@ -156,7 +156,7 @@ describe("serving/service-record", () => {
               { host: "my-box.ts.net", bind: "::" },
             );
 
-            // Bad --host values (scheme, port, path, whitespace) are refused without writing service@15.json; bare IPv6 binds ::.
+            // Bad --host values (scheme, port, path, whitespace) are refused without writing service@16.json; bare IPv6 binds ::.
             for (const junk of [
               "http://example.com:8080",
               "devbox:8443",
@@ -286,6 +286,14 @@ describe("serving/service-record", () => {
               bind: "127.0.0.1",
               port: 41235,
             });
+            // A copy of the page takes neither its port nor its server.
+            const copy = `${pageDir}-copy`;
+            yield* fs.copy(pageDir, copy);
+            assert.isUndefined(yield* svc.readService(copy));
+            assert.deepStrictEqual(yield* svc.pageAccess(copy), {
+              host: "tailnet.example",
+              bind: "::",
+            });
           }),
         ).pipe(
           Effect.provide(
@@ -405,7 +413,7 @@ describe("serving/service-record", () => {
   );
 
   it.live(
-    "round-trips Python-shaped service@15.json (server_id), access@13.json, and preview@13.json",
+    "round-trips Python-shaped service@16.json (server_id), access@13.json, and preview@13.json",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -418,8 +426,8 @@ describe("serving/service-record", () => {
           const svc = yield* PageServices;
           const home = yield* StateHome;
 
-          // Write raw Python-shaped service@15.json, access@13.json, preview@13.json.
-          const servicePath = pathService.join(pageDir, "service@15.json");
+          // Write raw Python-shaped service@16.json, access@13.json, preview@13.json.
+          const servicePath = pathService.join(pageDir, "service@16.json");
           assert.strictEqual(
             SERVICE.file(pathService.join(pageDir, SERVICE_FILE), pathService),
             servicePath,
@@ -427,7 +435,8 @@ describe("serving/service-record", () => {
           yield* fs.writeFileString(
             servicePath,
             `${JSON.stringify({
-              format: "leaf-service/15",
+              format: "leaf-service/16",
+              page: pageDir,
               host: "127.0.0.1",
               bind: "127.0.0.1",
               port: 55123,
@@ -479,7 +488,7 @@ describe("serving/service-record", () => {
           const writtenSvc = JSON.parse(
             yield* fs.readFileString(servicePath),
           ) as Record<string, unknown>;
-          assert.strictEqual(writtenSvc["format"], "leaf-service/15");
+          assert.strictEqual(writtenSvc["format"], "leaf-service/16");
           assert.strictEqual(writtenSvc["server_id"], "py-srv-99");
           assert.isUndefined(writtenSvc["serverId"]);
 

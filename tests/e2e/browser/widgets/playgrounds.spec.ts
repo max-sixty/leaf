@@ -6600,7 +6600,12 @@ test("a sample child wears the playground's values from its first paint", async 
         if (event.source !== parent || !event.ports.length || held.has(event)) return;
         event.stopImmediatePropagation();
         const { data, source, ports } = event;
-        const later = new MessageEvent("message", { data, source, ports: [...ports] });
+        // Firefox refuses a sandboxed frame's parent as a new event's `source`, and
+        // Chromium delivers nothing when an event it dispatched is dispatched again.
+        let later: MessageEvent = event;
+        try {
+          later = new MessageEvent("message", { data, source, ports: [...ports] });
+        } catch {}
         held.add(later);
         let frames = 12;
         const wait = () =>

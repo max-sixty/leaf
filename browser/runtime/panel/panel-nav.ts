@@ -18,7 +18,8 @@ import {
   focused,
   pressLed,
 } from "../dom/focus.js";
-import { letGo, openLayer } from "../dom/focus-layers.js";
+import { openLayer } from "../dom/focus-layers.js";
+import { letGo } from "../readings/let-go.js";
 import { getService } from "../base/document-context.js";
 import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";

@@ -1,4 +1,5 @@
 /* What tests/e2e/browser/threads/layout.spec.ts does inside the page. */
+import { Effect, Scope } from "/vendor/effect-ui.js";
 import {
   floatingPlacement,
   floatingUi,
@@ -117,24 +118,29 @@ export async function zoomedPlacements(): Promise<
         const floating = document.createElement("div");
         floating.style.cssText = `position:fixed;width:100px;height:50px;zoom:${zoom}`;
         holder.append(floating);
-        const driver = floatingPlacement({ floating, update() {} });
-        const answer = await driver.position(
-          computePosition,
-          reference,
-          {
-            placement: "top-end",
-            middleware: [
-              shift({
-                boundary: [],
-                rootBoundary: new DOMRect(8, 8, 589, 882),
-                padding: 0,
-              }),
-            ],
-          },
-          () => "window",
-          reference,
+        const driver = Effect.runSync(
+          floatingPlacement({ floating, update() {} }).pipe(
+            Scope.provide(Scope.makeUnsafe()),
+          ),
         );
-        if (!answer) throw new Error("a later placement superseded the box's");
+        const answer = await Effect.runPromise(
+          driver.position(
+            computePosition,
+            reference,
+            {
+              placement: "top-end",
+              middleware: [
+                shift({
+                  boundary: [],
+                  rootBoundary: new DOMRect(8, 8, 589, 882),
+                  padding: 0,
+                }),
+              ],
+            },
+            () => "window",
+            reference,
+          ),
+        );
         driver.stand(answer);
         await new Promise(requestAnimationFrame);
         const target = reference.getBoundingClientRect();

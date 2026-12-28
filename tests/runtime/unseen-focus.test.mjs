@@ -2,12 +2,16 @@
    acts from the page; typing and Escape keep the control (panel/page-keys/controller.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { capturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { startScroll } from "../../browser/runtime/dom/scrolling.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+
+// jsdom lays nothing out, so no point of the window shows a block to read.
+document.elementsFromPoint = () => [];
 
 // The keys Leaf hears in capture, for the file's length, as a page's root holds them.
 Effect.runSync(Layer.buildWithScope(capturedKeys, Scope.makeUnsafe()));

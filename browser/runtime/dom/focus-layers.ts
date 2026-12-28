@@ -1,22 +1,10 @@
-/* Handing the user back as a layer closes (`openLayer`, `openerOf`, `handBack`), and
-   landing the user in the document's reading block
-   (`declareReading`, `releaseFocus`, `declareRelease`, `release`, `onLetGo`, `letGo`,
-   `onLanding`, `landAtReading`).
-
-   A layer waiting one frame for its return target releases a hidden focused control
-   immediately; a newer input owns the page and cancels that pending return. */
-import { nextRender } from "../lib/frame-pass.js";
-import {
-  deepFocus,
-  drawn,
-  focusElement,
-  nativeFocusTarget,
-  placeable,
-  type FocusDestination,
-} from "./focus-targets.js";
-import { inputCount } from "./user-inputs.js";
-import { arriveWhereFocusIs, focusDestination, focused, lastPlace } from "./focus.js";
-import { readAtom } from "../base/state-atom.js";
+/* The layer's record of who opened it (`openLayer`, `openerOf`), landing the user on the
+   page as a whole (`releaseFocus`), and what each landing on the page and each let-go
+   tells its readers (`onLanding`, `onLetGo`). readings/let-go.js decides where the user
+   lands beside what they were reading. */
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom, readAtom, type StateReading } from "../base/state-atom.js";
+import { arriveWhereFocusIs, focusDestination, focused } from "./focus.js";
 
 // Where a layer hands the user back when it closes: the control they had focused as it
 // opened, or the one its opener names, as a menu row's door. Recorded once at the opening
@@ -28,162 +16,45 @@ export function openLayer(layer: object, opener: Element | null = focused(readAt
 }
 export const openerOf = (layer: object) => openers.get(layer) ?? null;
 
-// Landing the user in the document. One act at both ends of the ladder, and for every
-// step that would otherwise leave them on Leaf's own apparatus, because being on an
-// item out on the page and being on a panel button are the same state — the user
-// holding something — reached from either side of the chrome. What those rungs do not
-// share is the word, and neither word is the other's: leaving the chrome names where the
-// user lands, since that is the whole of what the rung is for, and letting go of a question
-// names the act, since they were on the page all along.
-//
-// Where they land is beside what they let go of, while they see it, since that is what
-// they were reading; otherwise the block they are reading in the page region they last
-// acted in (readings/reading-regions.js, `pageReadingRegion`), which is a reading of that region's
-// current scroll rather than a place remembered from before the press: a surface closing
-// moves the page under them, and what they can see when it has gone is the answer. Only
-// the region is remembered, so no revision, repaint or reflow can strand the block.
-//
-// Focus and then blur, which is the pair and not either half. The focus moves the
-// browser's sequential focus navigation starting point to the block, so the user's next
-// Tab carries on from what they are reading rather than from the top of the document,
-// which is where `document.body.focus()` puts it. The blur hands Space, PageDown, arrows,
-// Home and End back to the page's own scroll box, which a focused block would keep.
-//
-// `releaseFocus` is the other half of the pair and the top of the document is the point of
-// it: a page that has just arrived is not a page anybody has read yet, so its first Tab
-// belongs at its first control rather than part-way through the prose that happens to be on
-// screen. It is also the fallback here, for a page whose view holds nothing to land on,
-// such as a run of figures, where the honest answer is that the user has no reading
-// position for the browser to continue from. A region in that state still has one: the
-// declared reading lands on its body (readings/reading-place.js, `landingPlace`).
-let readingBlock: (from?: Element | null) => Element | null = () => null;
-export function declareReading(read: typeof readingBlock) {
-  readingBlock = read;
-}
+// Where the last landing on the page took the user: the block Tab now starts from, or the
+// body. And what the last let-go left them beside. Each write is a new object, so readers
+// hear a landing on the same node again: within the call, or as an open batch commits, as
+// where a door puts its view away (panel/panel-nav.js, `openDoor`).
+type Heard = WeakRef<Element> | null;
+const landing = createStateAtom<Heard>(null);
+const lettingGo = createStateAtom<Heard>(null);
+export const landedAt = (at: Element) => landing.set(new WeakRef(at));
+export const letGoOf = (from: Element) => lettingGo.set(new WeakRef(from));
+const hears =
+  ({ atom }: StateReading<Heard>) =>
+  (read: (at: Element) => unknown) =>
+    documentRuntime.registry.subscribe(atom, (at) => {
+      try {
+        read(at!.deref()!);
+      } catch (error) {
+        reportError(error);
+      }
+    });
+/** Hears where each landing on the page takes the user, which names where they read
+ *  though they stand at nothing (readings/reading-regions.js, `actedAt`). */
+export const onLanding = hears(landing);
+/** Hears what each let-go leaves the user beside, once its landing is done
+ *  (records/walks.js, `walkOrigin`). */
+export const onLetGo = hears(lettingGo);
 
-// `releaseFocus` is the same pair on the body, which is lent a stop for the one focus that
-// moves the starting point to the top. With a stop of its own it would be the focusable
-// ancestor of every word, so a click on a pane's words would focus it, and Space, PageDown
-// and the arrows would scroll the page rather than the pane.
-// It is a landing on the page as a whole, which `handBack` is no part of while it waits.
+// The top of the document, for a page nobody has read yet, or one whose view holds nothing
+// to land on. Focus and then blur, as `landAtReading` does (readings/let-go.js). The body
+// is lent a stop for the one focus that moves the starting point to the top. With a stop of
+// its own it would be the focusable ancestor of every word, so a click on a pane's words
+// would focus it, and Space, PageDown and the arrows would scroll the page rather than the
+// pane.
 export function releaseFocus() {
   leaveFocus();
   landedAt(document.body);
 }
-function leaveFocus() {
+/** The same pair with no landing, for a hand-back still waiting for its place. */
+export function leaveFocus() {
   focusDestination(document.body, "move");
   document.body.blur();
   arriveWhereFocusIs();
-}
-
-// Letting go of what the user is on, the current scope's Escape, is a landing that
-// also closes what was shown beside that location: the thread card beside the target they held.
-// Other landings reach the page without letting go of anything — `g p`, a surface
-// closing — so the release is its own act rather than something read off focus leaving.
-let released = () => {};
-export function declareRelease(release: () => unknown) {
-  released = release;
-}
-export function release() {
-  released();
-  letGo();
-}
-// A landing on the page is the user going on to it, a `move`. It leaves them at nothing,
-// beside what they let go of rather than anywhere else, and each reader `onLetGo` names
-// hears that node once the landing is done (records/walks.js, `walkOrigin`). A closer
-// whose layer stands for a place on the page, as a thread card stands for its target,
-// names that place as `from`, since the node focused in the layer is beside nothing.
-const letGoReaders: Set<(from: Element) => unknown> = new Set();
-export const onLetGo = (read: (from: Element) => unknown) => {
-  letGoReaders.add(read);
-  return () => letGoReaders.delete(read);
-};
-export function letGo(from: Element | null = focused(readAtom)) {
-  landAtReading(from);
-  if (from && from !== document.body) for (const read of letGoReaders) read(from);
-}
-
-// A landing names no current location, but it does name where the user reads: the block
-// Tab now starts from, or the body where none took focus. Readers of where the user reads,
-// rather than where they stand, hear it (readings/reading-regions.js, `actedAt`).
-const landingReaders: Set<(at: Element) => unknown> = new Set();
-export const onLanding = (read: (at: Element) => unknown) => {
-  landingReaders.add(read);
-  return () => landingReaders.delete(read);
-};
-const landedAt = (at: Element) => {
-  for (const read of landingReaders)
-    try {
-      read(at);
-    } catch (error) {
-      reportError(error);
-    }
-};
-// The landing alone: the user at nothing, with Tab starting from the block read on
-// screen beside `from`, as a move, so no hold takes the node they left for a place a
-// change dropped them from. A return to a working place lands so where it puts focus
-// nowhere (records/history.js, `returnPlace`).
-// Where they `stay` in what they pressed, it is still theirs, and Tab starts from it.
-export function landAtReading(from: Element | null = null, stay = false) {
-  const pressed = stay ? lastPlace().pressed : null;
-  const held = focused(readAtom) as HTMLElement | null;
-  const block = stay && from && placeable(from) ? from : readingBlock(from);
-  // Focus `block` so Tab starts there, then blur it. The readers hear only the script's
-  // last move, the user at nothing (dom/focus.js, `onCurrentLocation`). No platform
-  // call sets where Tab starts without a focus: a selection collapsed into the block
-  // moves it in Firefox alone, and drops the user's selection there.
-  try {
-    const landed = block?.isConnected ? focusDestination(block, "move") : null;
-    if (landed) {
-      nativeFocusTarget(landed).blur();
-      landedAt(block!);
-    } else releaseFocus();
-    // A page an open modal holds inert takes no focus, so the landing above moved
-    // nothing.
-    held?.blur();
-  } finally {
-    arriveWhereFocusIs(pressed);
-  }
-}
-
-// Handing the user back when a layer closes with them inside it. The closer names where,
-// most particular first — the control whose press opened the layer, the proxy the layer's
-// subject has on the page, the door a folded toolbar shows in a control's place — and the
-// user lands on the first that takes focus. The page's body is nowhere: an opener read
-// while nothing held focus names no place to return to.
-//
-// A destination still in the document may not take focus yet: reconciliation can
-// replace a control in the same task, and the paint the close asked for may still hold
-// it hidden. So where none lands but one is still there, the list is read once more on
-// the next frame. A destination then gone or hidden is gone for good — the layer it
-// was in closed while this one was up — and the user lands where `letGo` puts them,
-// which is also where a closer that names nothing sends them. A user who acted or moved
-// in that frame, or a caller that landed them itself, said the newer word.
-export function handBack(...destinations: (FocusDestination | null | undefined)[]) {
-  const places = destinations.flatMap((place) =>
-    place && focusElement(place) !== document.body ? [place] : [],
-  );
-  // A reader of a landing that moved the user elsewhere said a newer word, and no later
-  // destination lands over it.
-  const landed = () => {
-    const at = lastPlace();
-    return places.some(
-      (place) =>
-        lastPlace() !== at ||
-        (placeable(focusElement(place)) && focusDestination(place, "return")),
-    );
-  };
-  if (landed()) return;
-  if (!places.some((place) => focusElement(place).isConnected)) {
-    letGo();
-    return;
-  }
-  // The close has already hidden its focused control. Give the next key the page
-  // while a connected return target has one frame to become focusable again.
-  if (!drawn(deepFocus())) leaveFocus();
-  const at = lastPlace();
-  const inputs = inputCount();
-  nextRender(() => {
-    if (inputCount() === inputs && lastPlace() === at && !landed()) letGo();
-  });
 }

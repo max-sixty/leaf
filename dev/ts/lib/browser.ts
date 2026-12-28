@@ -10,19 +10,45 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, type FileSystem, type Path, type Scope } from "effect";
+import { Effect, type Scope } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import * as probes from "../../../server/render/probes.ts";
+import {
+  scopedRenderContext,
+  scopedRenderPage,
+} from "../../../server/render/probes.ts";
+import {
+  oneFrame,
+  rendered,
+  waitForProbe,
+  waitUntilReady,
+} from "../../../server/render/readiness.ts";
 import { blurActive, hoverCaughtUp } from "../../leaf_dev/in_page/browser_probes.ts";
 import type * as BrowserProbesMod from "../../leaf_dev/in_page/browser_probes.ts";
 import type * as ClockMod from "../../leaf_dev/in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { inPage } from "../../../tests/e2e/harness/in-page.ts";
+import {
+  openMenu,
+  PANEL,
+  panelTabButton as panelTab,
+  panelView,
+  scrollSettled,
+} from "../../../tests/e2e/harness/panel.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-export { inPage };
+export {
+  inPage,
+  oneFrame,
+  openMenu,
+  PANEL,
+  panelTab,
+  panelView,
+  rendered,
+  scrollSettled,
+  waitForProbe,
+  waitUntilReady,
+};
 
 export interface ViewportWindow {
   readonly size: readonly [width: number, height: number];
@@ -250,23 +276,21 @@ export const openTab = Effect.fn("browser.openTab")(function* (
 ) {
   const [width, height] = window.size;
   const touch = window.touch ?? false;
-  const ctx = yield* probes
-    .scopedRenderContext(browser, {
-      viewport: { width, height },
-      deviceScaleFactor: opts?.scale ?? 1,
-      colorScheme: opts?.scheme ?? "light",
-      reducedMotion: opts?.motion ?? "reduce",
-      hasTouch: touch,
-      isMobile: touch,
-    })
-    .pipe(Effect.mapError(asUserError));
+  const ctx = yield* scopedRenderContext(browser, {
+    viewport: { width, height },
+    deviceScaleFactor: opts?.scale ?? 1,
+    colorScheme: opts?.scheme ?? "light",
+    reducedMotion: opts?.motion ?? "reduce",
+    hasTouch: touch,
+    isMobile: touch,
+  }).pipe(Effect.mapError(asUserError));
   yield* tryAsync(async () => {
     await ctx.addInitScript(POINTER_INIT);
     if (opts?.person !== false) {
       await ctx.addInitScript({ path: PERSON_SCRIPT });
     }
   });
-  return yield* probes.scopedRenderPage(ctx).pipe(Effect.mapError(asUserError));
+  return yield* scopedRenderPage(ctx).pipe(Effect.mapError(asUserError));
 });
 
 // --- Plain-promise Playwright drivers ---
@@ -281,19 +305,6 @@ export const browserProbes = inPage<typeof BrowserProbesMod>(BROWSER_PROBES);
 const clockInPage = inPage<typeof ClockMod>("dev/leaf_dev/in_page/clock.js");
 
 // --- Readiness, settlement, scrolling, and screenshots ---
-
-/** One of the server's Effect probes as a plain promise. */
-const plain =
-  <Args extends ReadonlyArray<unknown>, A, E>(
-    probe: (...args: Args) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-  ) =>
-  (...args: Args): Promise<A> =>
-    Effect.runPromise(probe(...args).pipe(Effect.provide(BunServices.layer)));
-
-export const oneFrame = plain(probes.oneFrame);
-export const rendered = plain(probes.rendered);
-export const waitForProbe = plain(probes.waitForProbe);
-export const waitUntilReady = plain(probes.waitUntilReady);
 
 /** Wait until the page is ready, fonts have loaded, `pageSettled` holds, and hover has caught up. */
 export async function settle(page: Playwright.Page): Promise<void> {
@@ -313,24 +324,6 @@ export async function settle(page: Playwright.Page): Promise<void> {
 export async function loadPage(page: Playwright.Page, url: string): Promise<void> {
   await page.goto(url);
   await settle(page);
-}
-
-/** Wait until `scroller` (default: document) holds one offset on `axis` for 3 animation frames. */
-export async function scrollSettled(
-  page: Playwright.Page,
-  scroller: string | null = null,
-  axis: "x" | "y" = "y",
-): Promise<void> {
-  await browserProbes.call("resetScrollStill", page);
-  try {
-    await browserProbes.waitFor("scrollStill", page, [scroller, axis]);
-  } catch (err) {
-    const held = await browserProbes.call("scrollStillState", page).catch(() => null);
-    throw new Error(
-      `${scroller ?? "the document"} never held one position for 3 frames: gave up on ${JSON.stringify(held)}`,
-      { cause: err },
-    );
-  }
 }
 
 /** Capture a viewport PNG screenshot holding caret blink still, optionally clipped to CSS pixels. */
@@ -372,12 +365,6 @@ export const evalExpression = <A = unknown>(
 
 // --- Floating panel and page helpers shared across drivers ---
 
-const ICON = ".lf-fp-icon";
-export const PANEL = ".lf-floating-panel";
-
-export const panelView = (name: string): string =>
-  `.lf-fp-view[data-lf-route="${name}"]`;
-
 export const textField = (
   scope: Playwright.Page | Playwright.Locator | Playwright.FrameLocator,
   name?: string | RegExp,
@@ -389,9 +376,6 @@ export const textField = (
       ...(options?.exact !== undefined ? { exact: options.exact } : {}),
     })
     .and(scope.locator("leaf-text"));
-
-export const panelTab = (page: Playwright.Page, name: string): Playwright.Locator =>
-  page.locator(".lf-fp-controls .lf-fp-filters button", { hasText: name });
 
 /** Wait for the page's shared clock to tick and any deferred projection to finish. */
 export async function ticked(page: Playwright.Page): Promise<void> {
@@ -410,33 +394,6 @@ export async function unfoldRow(page: Playwright.Page): Promise<void> {
     await page.locator("body").press(".");
     await page.locator(`${PANEL}[data-lf-rest="row"]`).waitFor({ state: "attached" });
   }
-}
-
-/** Open the Leaf menu by pointer from whatever the panel shows and return the menu view. */
-export async function openMenu(page: Playwright.Page): Promise<Playwright.Locator> {
-  const menu = page.locator(panelView("menu"));
-  const host = page.locator(PANEL);
-  if ((await host.getAttribute("data-lf-open")) !== "menu") {
-    const back = page
-      .locator(".lf-fp-head")
-      .getByRole("button", { name: "Back to Menu", exact: true });
-    if ((await back.count()) > 0) {
-      await back.click();
-    } else {
-      await rendered(page, { facts: ["updatesSettled"] });
-      const open = await host.getAttribute("data-lf-open");
-      if (open !== "menu" && open !== "work-list" && open !== "threads") {
-        const icon = page.locator(ICON);
-        await icon.click();
-        if ((await host.getAttribute("data-lf-open")) === null) {
-          await icon.click();
-        }
-      }
-      await panelTab(page, "Menu").click();
-    }
-  }
-  await menu.waitFor();
-  return menu;
 }
 
 /** Open the floating panel's Threads view by Go to Threads (`g` then `T`). */

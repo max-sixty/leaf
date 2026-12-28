@@ -847,41 +847,40 @@ for (const across of [false, true] as const) {
   }
 }
 
-test(
-  "pressing Send by keyboard or pointer puts the user back in the field",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openQ(page, serve, QUESTION_PAGE, true);
-    const { form, field, own } = optGroup(page, "jobs");
-    const send = form.locator(".lf-compose-submit");
+test("pressing Send by keyboard or pointer puts the user back in the field", async ({
+  page,
+  serve,
+}) => {
+  await openQ(page, serve, QUESTION_PAGE, true);
+  const { form, field, own } = optGroup(page, "jobs");
+  const send = form.locator(".lf-compose-submit");
 
-    await test.step("keyboard Space on Send", async () => {
-      await writeField(field, "Ask the neighbours first");
-      await send.focus();
-      await sending(page, "the keyboard-pressed send", () =>
-        page.keyboard.press("Space"),
-      );
-      await expect(own).toHaveCount(1);
-      await expect(field).toBeFocused();
-    });
+  await test.step("keyboard Space on Send", async () => {
+    await writeField(field, "Ask the neighbours first");
+    await send.focus();
+    await sending(page, "the keyboard-pressed send", () =>
+      page.keyboard.press("Space"),
+    );
+    await expect(own).toHaveCount(1);
+    await expect(field).toBeFocused();
+  });
 
-    await test.step("pointer click on Send that takes no focus", async () => {
-      await writeField(field, "Ask the neighbours next");
-      await page.keyboard.press("Escape");
-      await expect(field).not.toBeFocused();
-      await send.hover();
-      await expect(form.locator(".lf-compose-field")).toHaveAttribute(
-        "data-lf-send-armed",
-        "",
-      );
-      await sending(page, "the pressed send", () => send.click());
-      await expect(own).toHaveCount(2);
-      await expect(field).toBeFocused();
-      await page.keyboard.type("Then the council");
-      await expect(field).toHaveJSProperty("value", "Then the council");
-    });
-  },
-);
+  await test.step("pointer click on Send that takes no focus", async () => {
+    await writeField(field, "Ask the neighbours next");
+    await page.keyboard.press("Escape");
+    await expect(field).not.toBeFocused();
+    await send.hover();
+    await expect(form.locator(".lf-compose-field")).toHaveAttribute(
+      "data-lf-send-armed",
+      "",
+    );
+    await sending(page, "the pressed send", () => send.click());
+    await expect(own).toHaveCount(2);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Then the council");
+    await expect(field).toHaveJSProperty("value", "Then the council");
+  });
+});
 
 test("the field says why it will not take a pasted image", async ({ page, serve }) => {
   const served = await openQ(page, serve);

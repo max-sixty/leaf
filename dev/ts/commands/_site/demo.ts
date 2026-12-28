@@ -41,10 +41,8 @@ import {
 import { readObservations } from "../../../../server/records/observations.ts";
 import { cmdStamp } from "../../../../server/records/stamping.ts";
 import { renderedRevision } from "../../../../server/render/console.ts";
-import {
-  type HeldServerState,
-  waitUntilReady,
-} from "../../../../server/render/probes.ts";
+import { waitUntilReady } from "../../../../server/render/probes.ts";
+import { type HeldServerState } from "../../../../server/render/readiness.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
 import type * as QuotesMod from "../../../leaf_dev/in_page/quotes.ts";
 import {

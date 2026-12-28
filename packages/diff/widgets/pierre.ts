@@ -5,4 +5,10 @@
  * caller a task later even once the module has loaded, so a file the reader opens would
  * paint a frame or two with no rows before its rows arrived. */
 let renderer: Promise<typeof import("/vendor/pierre-diffs.esm.js")> | undefined;
-export const pierre = () => (renderer ??= import("/vendor/pierre-diffs.esm.js"));
+export const pierre = () =>
+  (renderer ??= import("/vendor/pierre-diffs.esm.js").then((module) => {
+    // An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
+    const unmodifiedLines = "{count, plural, one {# more line} other {# more lines}}";
+    module.i18n.set({ messages: { unmodifiedLines } });
+    return module;
+  }));

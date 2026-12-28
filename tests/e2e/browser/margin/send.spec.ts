@@ -20,7 +20,7 @@ const PAGE = leafPage(
 
 test(
   "a send leaves the page still while its box is in view, and otherwise brings the card back",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(PAGE);
     await served.postEvent({

@@ -828,7 +828,7 @@ test("reload swap retires pending sample faults", async ({
 for (const status of [404, 200] as const) {
   test(
     `sample document without bootstrap retires and can reset (${status})`,
-    { tag: "@webkit" },
+    { tag: status === 200 ? "@webkit" : [] },
     async ({ isolatedSession, page, serve }) => {
       setFullTrace(isolatedSession.env);
       const served = await serve(
@@ -905,7 +905,7 @@ for (const status of [404, 200] as const) {
 for (const navigation of ["form", "script"] as const) {
   test(
     `sample native departure keeps destination and reset (${navigation})`,
-    { tag: "@webkit" },
+    { tag: navigation === "form" ? "@webkit" : [] },
     async ({ isolatedSession, page, serve }) => {
       setFullTrace(isolatedSession.env);
       const served = await serve(

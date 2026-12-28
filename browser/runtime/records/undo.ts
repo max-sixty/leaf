@@ -229,6 +229,7 @@ import {
   rewriteContext,
   threadDraft,
   undoneDraft,
+  undoneDrafts,
   widgetDraft,
 } from "./drafts.js";
 import {
@@ -529,13 +530,13 @@ function settleActionWords(
     const { value: _value, ...beside } = event.detail as Record<string, unknown>;
     if (event.attempt) settleSent(event.attempt);
     moveEditOver(ctx, { id: text }, over);
-    const undone = undoneDraft(ctx);
     // An edit going on from them may hold them still, and one waiting stands for them.
     if (activeDraftRecord(ctx)?.text.includes(text)) return;
-    if (moveEditOver(undone, { id: text }, over)) return;
+    if (undoneDrafts(ctx).some((each) => moveEditOver(each, { id: text }, over)))
+      return;
     // A box that Resume writing opens stays as it is until the user asks for them.
     const box = firstEditorForContext(ctx);
-    const to = box && !box.resume ? ctx : undone;
+    const to = box && !box.resume ? ctx : undoneDraft(ctx, event);
     giveBackWords(to, text, { ...beside, over });
     return;
   }
@@ -1057,7 +1058,9 @@ export function createUndo({
     const written = writtenIn(event);
     const wrote = written ? null : actionWrote(readAtom, event);
     const boxes = (
-      wrote ? [wrote.ctx, undoneDraft(wrote.ctx)] : [written?.ctx, written?.under]
+      wrote
+        ? [wrote.ctx, undoneDraft(wrote.ctx, event), ...undoneDrafts(wrote.ctx)]
+        : [written?.ctx, written?.under]
     ).filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });

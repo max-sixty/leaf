@@ -2878,14 +2878,6 @@ for (const [label, again] of [
     },
   ],
   [
-    "undone and taken up on another device",
-    async (page: Page, other: Page) => {
-      await undo(page);
-      await expect(other.locator("#email .lf-draft-body")).toContainText("hat");
-      await press(other, "g", "i");
-    },
-  ],
-  [
     "typed on and saved again",
     async (page: Page) => {
       await openEdit(page, "email");
@@ -3095,8 +3087,27 @@ test("words another device takes back wait beside a letter typed over them", asy
   await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
   await expectVal(editor, "Open Friday.");
   await saveLetter(page);
-  await press(page, "g", "i");
-  await expectVal(editor, "Open Tuesday.");
+  await press(other, "g", "i");
+  await expectVal(other.locator("#email leaf-text"), "Open Tuesday.");
+});
+
+test("Resume writing opens each letter taken back on its own, newest first", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.baseUrl);
+  const editor = page.locator("#email leaf-text");
+  for (const words of ["Open Tuesday.", "Open Friday."]) {
+    await writeField(await openEdit(page, "email"), words);
+    await saveLetter(page);
+    await undo(page);
+  }
+  for (const words of ["Open Friday.", "Open Tuesday."]) {
+    await press(page, "g", "i");
+    await expectVal(editor, words);
+    await saveLetter(page);
+  }
 });
 
 test("typing in Edit leaves the words an undo took back to Resume writing", async ({

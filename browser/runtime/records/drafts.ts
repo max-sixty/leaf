@@ -933,14 +933,17 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // name holds no colon and an id no space, so the context names one box.
 export const widgetDraft = (widget: string, verb: string, unit?: string) =>
   `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
-// Words an undo took back from a widget's record wait in a draft of their own, so no box
+// Words an undo took back from a widget's record wait in a draft for each act, so no box
 // opens on them and no typing replaces them, until Resume writing moves them to the box's
 // (draft-resume.js). No verb's name holds a space.
-const UNDONE = `${PREFIX.widget}undone `;
-export const undoneDraft = (ctx: string) => ctx.replace(PREFIX.widget, UNDONE);
-/** The box's draft that the words waiting at `ctx` go to, or null where it's no such draft. */
+const UNDONE = /^widget:undone \S+ /;
+export const undoneDraft = (ctx: string, act: { attempt?: string; id: string }) =>
+  ctx.replace(PREFIX.widget, `widget:undone ${act.attempt ?? act.id} `);
+/** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
 export const undoneFrom = (ctx: string) =>
-  ctx.startsWith(UNDONE) ? ctx.replace(UNDONE, PREFIX.widget) : null;
+  UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
+export const undoneDrafts = (ctx: string) =>
+  readAtom(contexts).filter((each) => undoneFrom(each) === ctx);
 const widgetIn = (name: string) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0]!;
 
 type CommentAnchor = NonNullable<EventMap["comment"]["anchor"]>;
@@ -1276,23 +1279,17 @@ const writingPlaces = stateOf(
     defaultValue: () => [],
   }),
 );
-// A place every device has: words an undo took back, which no box shows.
-const undoneAtom = Atom.make((get) =>
-  get(listed).find(({ context }) => undoneFrom(context)),
-);
 // Reactive presence alone — every keystroke and caret move updates the stored
 // selection, while `RESUME_WRITING` only cares whether a writing place stands.
 export const hasWritingPlaceAtom = Atom.make(
-  (get) => get(writingPlaces.atom).length > 0 || get(undoneAtom) !== undefined,
+  (get) => get(writingPlaces.atom).length > 0,
 );
 export const currentWritingPlace = () => writingPlaces.peek()[0] ?? null;
 const findWritingPlace = (found: (ctx: string) => boolean) =>
   writingPlaces.peek().find(({ context }) => found(context)) ?? null;
 /** Where Resume writing goes. Words being sent count as none (`activeDraftRecord`). */
 export const resumeWritingPlace = () =>
-  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ??
-  readAtom(undoneAtom) ??
-  currentWritingPlace();
+  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ?? currentWritingPlace();
 /** Return the saved caret for `ctx` only while it matches the active draft attempt. */
 export const savedWritingSelection = (ctx: string): Caret | null => {
   const attempt = activeDraftRecord(ctx)?.attempt;

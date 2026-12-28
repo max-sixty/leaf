@@ -1674,13 +1674,16 @@ test("a letter typed on one device outlasts an edit another took back offline", 
   await laptop.context().setOffline(false);
 
   // The words taken back wait for Resume writing, and leave the phone's box alone.
-  await heardDraft(phone, "widget:undone edit:draft-ops", "Taken back on the laptop.");
+  await roundTrip(laptop);
   await expect(typing).toHaveJSProperty("value", "Typed on the phone.");
   await expect(typing).toBeFocused();
   await sending(phone, "the save", () => phone.keyboard.press("Escape"));
-  await expect(typing).toHaveCount(0);
-  await press(phone, "g", "i");
-  await expect(typing).toHaveJSProperty("value", "Taken back on the laptop.");
+  await expect(letter).toHaveText("Typed on the phone.");
+  await press(laptop, "g", "i");
+  await expect(laptop.locator("#draft-ops leaf-text")).toHaveJSProperty(
+    "value",
+    "Taken back on the laptop.",
+  );
   takeBrowserErrors(laptop);
 });
 

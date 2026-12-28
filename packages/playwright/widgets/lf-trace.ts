@@ -859,8 +859,8 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
   return {
     bar,
     steps: [
-      keyed("previous", "ArrowLeft", "previous timeline point", back),
-      keyed("next", "ArrowRight", "next timeline point", on),
+      keyed("previous", "ArrowLeft", "previous capture", back),
+      keyed("next", "ArrowRight", "next capture", on),
     ],
     onTimeline: [
       keyed("zoom-in", "=", "zoom the timeline in", zoomIn),

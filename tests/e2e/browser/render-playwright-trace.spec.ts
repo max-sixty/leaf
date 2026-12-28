@@ -333,6 +333,22 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
   expect(numX).toBeLessThan(unitX);
 });
 
+test("the key list names a recording's steps as its buttons do", async ({
+  page,
+  serve,
+}) => {
+  const { served } = await tracePage(serve, trace("journey"), {
+    sources: { recording: recorded() },
+  });
+  await openPage(page, served.url);
+  await timelineOf(page.locator("#journey")).focus();
+  await page.keyboard.press("?");
+  const listed = (name: string) =>
+    page.locator(`.lf-command-reference [data-lf-command="trace.${name}"]`);
+  await expect(listed("previous")).toContainText("Previous capture");
+  await expect(listed("next")).toContainText("Next capture");
+});
+
 test("trace tree remembers each checkpoint's scroll and keeps a browser-opened match", async ({
   browser,
   serve,

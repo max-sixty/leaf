@@ -177,8 +177,8 @@ export const spawnJsonLinesChild = Effect.fn("harness.spawnJsonLinesChild")(func
     Effect.forkScoped,
   );
 
-  const exited = Effect.suspend(() =>
-    Effect.fail(userError(`${name} exited\n${stderr.slice(-4000)}`)),
+  const exited = Effect.failSync(() =>
+    userError(`${name} exited\n${stderr.slice(-4000)}`),
   );
 
   const receive = Effect.fnUntraced(function* (seconds: number) {

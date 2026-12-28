@@ -29,8 +29,8 @@ import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
 import { hearHandedKeys } from "../../base/field-keys.js";
 import { scopesAround } from "./key-location.js";
 import { KeyAddress, KeyBinding } from "./key-reading.js";
-import { AskKey, sayRan, scopesNamed } from "./key-scopes.js";
-import { Keyboard } from "./shown-keys.js";
+import { AskKey, sayRan } from "./key-scopes.js";
+import { Keyboard, keyReading } from "./shown-keys.js";
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
@@ -269,8 +269,10 @@ const clickedCommands                                                           
           const command = control.getAttribute(KEY_COMMAND);
           const names = scopesAround(control);
           const offered = () =>
-            scopesNamed((atom) => registry.get(atom), names)
-              .filter(({ stands }) => stands === "around")
+            keyReading((atom) => registry.get(atom))
+              .input.scopes.filter(
+                ({ stands, scope }) => stands === "around" && names.has(scope),
+              )
               .flatMap(({ rows }) => rows)
               .find((one) => one.command === command && one.does === "runs");
           // Capture the row before the click can change it (Resolve to Reopen).

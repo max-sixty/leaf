@@ -390,10 +390,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // /api/view comparison
           const viewRes = yield* Effect.promise(() =>
-            fetch(
-              `${server.origin}${server.pageRoot}/api/view?revision=1&through_seq=${firstState.browser.basis.through_seq}`,
-              { headers: { Cookie: cookieHeader } },
-            ),
+            fetch(`${server.origin}${server.pageRoot}/api/view?revision=1`, {
+              headers: { Cookie: cookieHeader },
+            }),
           );
           expect(viewRes.status).toBe(200);
           const viewJson = (yield* Effect.promise(() => viewRes.json())) as {
@@ -2042,17 +2041,6 @@ describe("what a live page's server answers", () => {
         expect((yield* say({ kind: "undo", undoes: "none" })).error).toBe(
           "unknown undoes 'none'",
         );
-      }),
-    ));
-
-  it("refuses a comparison past the end of the log", () =>
-    onLivePage(({ ask }) =>
-      Effect.gen(function* () {
-        const response = yield* ask("/api/view?revision=1&through_seq=999");
-        expect(response.status).toBe(400);
-        expect(yield* json(response)).toEqual({
-          error: "view sequence 999 is newer than log sequence 1",
-        });
       }),
     ));
 

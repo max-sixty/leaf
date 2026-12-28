@@ -44,7 +44,7 @@ import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 import type { TextRun } from "../lib/text-alignment.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
-import { ADDRESSABLE } from "../readings/anchor-resolution.js";
+import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
 import {
   elementById,
   pageDocument,
@@ -57,7 +57,7 @@ import { buildPageSource } from "../records/leaf-root.js";
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
-import { pageUrl, runtime } from "../state/context.js";
+import { pageUrl } from "../state/context.js";
 import { foldWidgetStates, questionValue } from "../state/projection/model.js";
 import {
   bodyIsData,
@@ -72,28 +72,31 @@ import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 import type { ServedRevision, ServedViewResponse } from "../../types/contract.js";
-import type { ProjectionEntry } from "../../types/domain.js";
+import type { Anchor, ProjectionEntry } from "../../types/domain.js";
 
 /** A revision a comparison can start from: a stamped version, or a draft the user saw,
  *  which `visit` names by when. */
 export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> & {
   visit?: "your last visit" | "an earlier visit";
+  /** On the one the user last saw, the log's sequence as they came back to the page. */
+  through?: number | null;
 };
 
 /** A comparison's base: the revision the page is compared with, its document's address,
  *  and its name in what the comparison says. */
-export const revisionBase = ({ revision, version, url, visit }: BaseRevision) =>
-  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
+export const revisionBase = ({ version, ...base }: BaseRevision) =>
+  Object.freeze({ ...base, name: base.visit ?? `v${version}` });
 
 export type ComparisonBase = ReturnType<typeof revisionBase>;
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
- * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
- * block that kept that id. */
+ * word for the reader (lib/element-word.js), the id it had, and the nearest id it stood
+ * at or in (`within`), which a comment on it names (`removedAnchor`). */
 // A block a change took out, with where it stood among the base version's blocks
 // (`stood`), so its card reads it in its place (`buildChangeRedline`).
 type Removed = Readonly<{
   id: string;
+  within: string | null;
   tag: string;
   word: string;
   words: string;
@@ -283,24 +286,22 @@ export class VersionLoadError extends Schema.TaggedError<
   cause: Schema.optional(Schema.Unknown),
 }) {}
 
-/** What a comparison folds of one revision at a log boundary, as `/api/view` answers it:
- * its document projection. */
+/** What a comparison folds of one revision, as `/api/view` answers it: its document
+ * projection. */
 function baseReading(
-  baseRevision: number,
-  throughSeq: number,
+  base: ComparisonBase,
 ): Effect.Effect<ServedViewResponse, VersionLoadError | LayerRefused, ServerClient> {
+  const { revision, through } = base;
   const failed = (cause?: unknown) =>
     new VersionLoadError({
-      message: `revision r${baseRevision} not projected`,
+      message: `revision r${revision} not projected`,
       cause,
     });
+  const at = through == null ? "" : `&through_seq=${through}`;
   return Effect.gen(function* () {
-    const params = new URLSearchParams({
-      revision: String(baseRevision),
-      through_seq: String(throughSeq),
-    });
     const res = yield* Effect.tryPromise({
-      try: (signal) => pageFetch(pageUrl(`api/view?${params}`), { signal }),
+      try: (signal) =>
+        pageFetch(pageUrl(`api/view?revision=${revision}${at}`), { signal }),
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
@@ -428,7 +429,8 @@ type Gap = { gone: [Element, string][]; at: Element };
 // such as a table's "No" cell is unchanged only where it lines up with the base, not
 // wherever the base holds the same words. A block the diff inserts with words it
 // removed elsewhere has only moved, and stays unmarked, and the base block it came from
-// was not taken out.
+// was not taken out. Nor was one whose id a block of `current` still has: it stands
+// wherever that block does.
 //
 // Every other base block the diff removes stands in the gap it left, in the part of the
 // page it stood in. It stands after the unchanged block before the gap where it shared
@@ -461,6 +463,7 @@ export function changedSince(
   for (const part of parts)
     if (part.removed)
       for (const key of part.value) removed.set(key, (removed.get(key) ?? 0) + 1);
+  const ids = new Set(after.map(([block]) => builtIn(block, "id")).filter(Boolean));
   const changed = new Set<Element>();
   const kept = new Set<Element>();
   const moved = new Map<string, number>();
@@ -551,7 +554,11 @@ export function changedSince(
   let gone = 0;
   for (const part of parts) {
     if (part.removed) {
-      pending.push(...baseBlocks.slice(gone, (gone += part.value.length)));
+      pending.push(
+        ...baseBlocks
+          .slice(gone, (gone += part.value.length))
+          .filter(([block]) => !ids.has(builtIn(block, "id"))),
+      );
       continue;
     }
     const from = gone;
@@ -626,6 +633,17 @@ export const elementKey = (element: Element) => {
 export const changeKey = ({ at, gap }: Pick<Change, "at" | "gap">) =>
   `${elementKey(at)} ${gap ?? "blocks"}`;
 
+/** What a comment on the blocks a change took out is about, in the words its card strikes
+ *  and as the base version holds them. Words the page still shows somewhere else claim no
+ *  place there (`detached`). */
+export function removedAnchor({ removed }: Pick<Change, "removed">): Anchor {
+  const [within, ...others] = new Set(removed.map((record) => record.within));
+  const quote = removed.map(({ words, word }) => words || word).join(" ");
+  const anchor = { element: others.length ? null : (within ?? null), quote };
+  const shown = resolveAnchor(anchor)?.kind === "passage";
+  return shown ? { ...anchor, detached: true } : anchor;
+}
+
 /** The element a change that only took blocks out stands in: the one its gap is in. */
 export const gapHolder = ({ at, gap }: Pick<Change, "at" | "gap">) =>
   gap === "in" ? at : (at.parentElement ?? at);
@@ -662,9 +680,7 @@ type Gaps = Map<Element, { at: Element; gone: Removed[] }>;
 // of the walk and one place in a widget's count. A block answers for its own words, so an
 // unchanged block inside a marked one ends the run as one after it does. A run ends where a
 // view does, so a change hidden in a closed disclosure or another tab doesn't hold the
-// margin entry of one the reader can see. A base block that kept its id in a run's
-// blocks is that block edited, and reads there (`changeRedline`) rather than as taken
-// out.
+// margin entry of one the reader can see.
 function changeRuns(
   marked: Set<Element>,
   kept: Set<Element>,
@@ -717,16 +733,13 @@ function changeRuns(
     place(gapIn.get(node), "in");
     place(gapAfter.get(node), "after");
   }
-  return runs.map((each) => {
-    const ids = new Set(
-      each.blocks.map((block) => builtIn(block, "id")).filter(Boolean),
-    );
-    return Object.freeze({
+  return runs.map((each) =>
+    Object.freeze({
       ...each,
       blocks: Object.freeze(each.blocks),
-      removed: Object.freeze(each.removed.filter(({ id }) => !id || !ids.has(id))),
-    });
-  });
+      removed: Object.freeze(each.removed),
+    }),
+  );
 }
 
 // A change whose blocks have each taken the base block they edit, where no id says which
@@ -765,6 +778,7 @@ export function diffWith(
   baseAuthored: Parameters<typeof foldWidgetStates>[0],
   baseDocument: ServedViewResponse["document"],
   currentVersion: VersionSource,
+  widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
   // its authored values under the projection the server read for it. A report in force
@@ -786,7 +800,7 @@ export function diffWith(
   const marked = new Set<Element>();
   const mark = (target: Element) => marked.add(target);
   const base = paintedSource(buildPageSource(pageDocument(doc)), baseWidgets);
-  const current = paintedSource(currentVersion, readApplication().effective.widgets);
+  const current = paintedSource(currentVersion, widgets);
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
     current,
@@ -797,7 +811,7 @@ export function diffWith(
   // own. Compare declared state instead: the base fold above against the
   // publisher's current one. Body records are words and the block keys above own
   // them.
-  for (const [id, now] of readApplication().effective.widgets) {
+  for (const [id, now] of widgets) {
     const before = baseWidgets.get(id);
     const widget = elementById(id);
     // New to this revision: the content half marks it.
@@ -881,6 +895,7 @@ export function diffWith(
     blocks.map((block) =>
       Object.freeze({
         id: builtIn(block, "id"),
+        within: block.closest("[id]")?.getAttribute("id") ?? null,
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : ownWords(block, opaque),
@@ -899,41 +914,31 @@ export function diffWith(
   return { paired, words, changes };
 }
 
-// A base's document and the server's projection of it at the log this tab has applied,
-// which `diffWith` reads. Interrupting the fiber aborts any in-flight fetches.
+// A base's document and the server's projection of it, which `diffWith` reads: the one the
+// user last saw as they left it (`through`), so what they did there is no change since it,
+// and any other as it stood when it was stamped. Interrupting the fiber aborts any
+// in-flight fetches.
 export function loadBase(
   base: ComparisonBase,
   fetchDocument: (url: string) => Effect.Effect<Document, VersionLoadError>,
 ) {
-  const noReading = () =>
-    new VersionLoadError({ message: "A comparison requires an accepted log reading" });
   return Effect.gen(function* () {
-    let throughSeq = runtime.lastEventSeq;
-    if (throughSeq === null) return yield* noReading();
-    const [doc, initialView] = yield* Effect.all(
-      [fetchDocument(base.url), baseReading(base.revision, throughSeq)],
+    const [doc, { document }] = yield* Effect.all(
+      [fetchDocument(base.url), baseReading(base)],
       { concurrency: 2 },
     );
-    let baseDocument = initialView.document;
-    while (runtime.lastEventSeq !== throughSeq) {
-      throughSeq = runtime.lastEventSeq;
-      if (throughSeq === null) return yield* noReading();
-      ({ document: baseDocument } = yield* baseReading(base.revision, throughSeq));
-    }
-    const baseAuthored = stageAuthoredStates(doc);
-    return { doc, baseDocument, baseAuthored };
+    return { doc, baseDocument: document, baseAuthored: stageAuthoredStates(doc) };
   });
 }
 
 // ---------- what a change replaced ----------
-// A marked block's two readings, where its live words are its source's: a block a module
-// writes into shows what the page shows and compares nothing.
+// A marked block's two readings, where it holds words.
 function blockWords(
   target: Element,
   diffWordsOf: ReadonlyMap<Element, ComparisonWords>,
 ) {
   const words = diffWordsOf.get(target);
-  return words && "is" in words && words.is === ownWords(target) ? words : null;
+  return words && "is" in words ? words : null;
 }
 
 // One word for a set of blocks: theirs where they share one, else "block".

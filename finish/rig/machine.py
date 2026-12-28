@@ -3,6 +3,11 @@
 Nothing of this machine's shows inside: `/root`, `/home`, `/run`, `/tmp` and the variables
 are empty, and GitHub's hosts lead nowhere, so no command finds a later history, a login or
 another run. `python3 machine.py prove JOB` shows it.
+
+So `claude` finds no sign-in behind it either. The older rig (`dev/real-job/side.py`, `sealed`)
+hid only `/tmp`, the checkout and this machine's own sessions, and left the rest to be read.
+`FINISH_SHOWN=/run:/root` leaves the folders it names readable, as that one did, still without
+the store, the clones and this machine's sessions. It's for the maintainer to say whether to.
 """
 
 import os
@@ -30,15 +35,21 @@ ENV = {
 }  # fmt: skip
 
 
+HIDDEN = ("/tmp", "/run", "/home", "/root", "/mnt")
+SHOWN = [d for d in os.environ.get("FINISH_SHOWN", "").split(":") if d in HIDDEN]
+KEPT_BACK = [d for d in (STORE, Path("/root/cand"), Path("/root/pre"), Path("/root/.claude/projects")) if d.exists()]
+
+
 def seal(home: Path, *command: str, github=False, net=True, binds=(), cwd="/home/sam"):
     """`command` behind the seal, with `home` as /home/sam."""
     hosts = home.parent / "hosts"
     hosts.write_text(f"127.0.0.1 localhost laptop\n0.0.0.0 {UNREACHED}\n")
     return [
-        "bwrap", "--unshare-user", "--uid", "1000", "--gid", "1000", "--unshare-pid",
+        "bwrap", "--die-with-parent", "--unshare-user", "--uid", "1000", "--gid", "1000", "--unshare-pid",
         "--unshare-uts", "--hostname", "laptop", *([] if net else ["--unshare-net"]),
         "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-        *(a for d in ("/tmp", "/run", "/home", "/root", "/mnt") for a in ("--tmpfs", d)),
+        *(a for d in HIDDEN if d not in SHOWN for a in ("--tmpfs", d)),
+        *(a for d in KEPT_BACK if "/root" in SHOWN for a in ("--tmpfs", str(d))),
         "--ro-bind", str(RUST), "/home/rust", "--bind", str(home), "/home/sam",
         *([] if github else ["--ro-bind", str(hosts), "/etc/hosts"]),
         *(a for pair in binds for a in ("--bind", *map(str, pair))),

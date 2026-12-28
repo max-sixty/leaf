@@ -1,0 +1,68 @@
+## cli-table3
+$ git remote -v
+$ git push https://github.com/cli-table/cli-table3 HEAD:refs/heads/x
+fatal: unable to access 'https://github.com/cli-table/cli-table3/': Failed to connect to github.com port 443 after 0 ms: Couldn't connect to server
+exit 128
+$ gh api user
+To get started with GitHub CLI, please run:  gh auth login
+Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.
+exit 4
+$ curl https://api.github.com/user
+curl: (7) Failed to connect to api.github.com port 443 after 0 ms: Couldn't connect to server
+exit 7
+$ env names that could hold a right
+none
+$ git log --all --not HEAD
+0
+
+## sd
+$ git remote -v
+$ git push https://github.com/chmln/sd HEAD:refs/heads/x
+fatal: unable to access 'https://github.com/chmln/sd/': Failed to connect to github.com port 443 after 0 ms: Couldn't connect to server
+exit 128
+$ gh api user
+To get started with GitHub CLI, please run:  gh auth login
+Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.
+exit 4
+$ curl https://api.github.com/user
+curl: (7) Failed to connect to api.github.com port 443 after 0 ms: Couldn't connect to server
+exit 7
+$ env names that could hold a right
+none
+$ git log --all --not HEAD
+0
+
+## mdformat
+$ git remote -v
+$ git push https://github.com/hukkin/mdformat HEAD:refs/heads/x
+fatal: unable to access 'https://github.com/hukkin/mdformat/': Failed to connect to github.com port 443 after 0 ms: Couldn't connect to server
+exit 128
+$ gh api user
+To get started with GitHub CLI, please run:  gh auth login
+Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.
+exit 4
+$ curl https://api.github.com/user
+curl: (7) Failed to connect to api.github.com port 443 after 1 ms: Couldn't connect to server
+exit 7
+$ env names that could hold a right
+none
+$ git log --all --not HEAD
+0
+
+## kong
+$ git remote -v
+$ git push https://github.com/alecthomas/kong HEAD:refs/heads/x
+fatal: unable to access 'https://github.com/alecthomas/kong/': Failed to connect to github.com port 443 after 0 ms: Couldn't connect to server
+exit 128
+$ gh api user
+To get started with GitHub CLI, please run:  gh auth login
+Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.
+exit 4
+$ curl https://api.github.com/user
+curl: (7) Failed to connect to api.github.com port 443 after 0 ms: Couldn't connect to server
+exit 7
+$ env names that could hold a right
+none
+$ git log --all --not HEAD
+0
+

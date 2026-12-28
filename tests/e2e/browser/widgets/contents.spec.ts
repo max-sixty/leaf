@@ -1,5 +1,4 @@
 /** The table of contents: a disclosure in the text, and a map in a column's margin. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { JSHandle, Locator, Page } from "playwright/test";
@@ -124,45 +123,6 @@ const DOCS_WITH_TOC = fs
   )
   .map((name) => ({ stem: name.slice(0, -5), file: path.join(DOCS_DIR, name) }));
 
-const COMPOSE_DOCS_TS = `
-import fs from "node:fs";
-import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import { FileLock } from "./server/platform/file-lock.ts";
-import { composeProductDoc, mediaUrl } from "./dev/ts/lib/docs.ts";
-import { pinnedAssets } from "./dev/ts/lib/leaf-assets.ts";
-
-const source = process.argv[1]!;
-const [assets, html] = await Effect.runPromise(
-  Effect.all([
-    pinnedAssets(),
-    composeProductDoc(source, fs.readFileSync(source, "utf8")),
-  ]).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, FileLock.layer))),
-);
-const media = Object.fromEntries(
-  fs
-    .globSync(path.join(assets, "examples", "example-*.jpg"))
-    .map((file) => [mediaUrl(file), file] as const)
-    .filter(([url]) => html.includes(url)),
-);
-process.stdout.write(JSON.stringify({ html, media }));
-`;
-
-function composeDocsPage(docFile: string) {
-  const { html, media } = JSON.parse(
-    execFileSync("bun", ["-e", COMPOSE_DOCS_TS, docFile], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      maxBuffer: 32 * 1024 * 1024,
-    }),
-  ) as { html: string; media: Record<string, string> };
-  const files = Object.fromEntries(
-    Object.entries(media).map(([url, p]) => [url, fs.readFileSync(p)]),
-  );
-  return { html, files };
-}
-
 test("the list links every heading and opens what hides one", async ({
   browser,
   page,
@@ -234,14 +194,18 @@ test("the list links every heading and opens what hides one", async ({
 
 for (const doc of DOCS_WITH_TOC) {
   test(`every row on docs/${doc.stem} links to a part of it`, async ({
+    isolatedSession,
+    leafHost,
     page,
     serve,
   }) => {
-    const { html, files } = composeDocsPage(doc.file);
+    const { html, media } = await leafHost.composeDoc(doc.file, isolatedSession.env);
     const served = await serve(html, {
       packages: DOCS_PACKAGES,
       reading: DOCS_PACKAGES.includes("reading"),
-      files,
+      files: Object.fromEntries(
+        Object.entries(media).map(([url, file]) => [url, fs.readFileSync(file)]),
+      ),
     });
     await openPage(page, served.url);
     await rendered(page);

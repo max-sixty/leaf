@@ -37,7 +37,7 @@ export default {
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
     "tests/fixtures/**/*.js",
-    // The in-page modules, whose exports Python calls by name
+    // The in-page modules, whose exports `inPage` and `leaf_dev`'s Python call by name
     // (dev/leaf_dev/in_page/__init__.py).
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",

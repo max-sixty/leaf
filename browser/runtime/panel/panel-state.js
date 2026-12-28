@@ -632,7 +632,7 @@ export const panelRow = (get           = readAtom) => {
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.
-export const standingDraft = (get           = readAtom) => {
+const standingDraft = (get           = readAtom) => {
   const key = panelTop(get)?.thread;
   return !key ? PAGE_DRAFT : panelThread(get) ? replyContext(key) : null;
 };

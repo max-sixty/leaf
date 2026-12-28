@@ -1,8 +1,6 @@
 /** When a page says it is ready and settled, as the check waits for it. */
 import fs from "node:fs";
 import path from "node:path";
-import { NodeServices } from "@effect/platform-node";
-import { Effect } from "effect";
 import type { Page, Route } from "playwright/test";
 import type * as RenderCheck from "../../../in_page/render_check.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
@@ -20,8 +18,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { readiness, takeWaitLease } from "../startup/helpers.ts";
-import { REPLAY_THROWS_PAGE, replayThrowsPackages } from "./helpers.ts";
+import { readiness } from "../startup/helpers.ts";
+import { REPLAY_THROWS_PAGE, replayThrowsPackages, startNearWork } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -296,7 +294,7 @@ test("the state wait covers a status that moves neither log nor data", async ({
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
   served.appendEvent({ kind: "handover", author: "agent" });
-  const release = await takeWaitLease(served.pageDir);
+  const release = await served.takeWaitLease();
   try {
     await waitUntilReady(page, await heldState(page));
     // No retry: a page caught up with the answer already shows what it carries.
@@ -307,12 +305,6 @@ test("the state wait covers a status that moves neither log nor data", async ({
     await release();
   }
 });
-
-// The server compiles without the DOM's types, so its own types don't load here.
-const SERVER_PROBES: string = "../../../../server/render/probes.ts";
-interface ServerProbes {
-  startNearWork(page: Page): Effect.Effect<void, Error, NodeServices.NodeServices>;
-}
 
 const sample =
   '<lf-sample id="practice" window><template id="practice-source" data-sample><p>Practice</p></template></lf-sample>';
@@ -358,10 +350,7 @@ for (const [where, holder] of [
     });
     try {
       await page.goto(served.url);
-      const { startNearWork } = (await import(SERVER_PROBES)) as ServerProbes;
-      await Effect.runPromise(
-        startNearWork(page).pipe(Effect.provide(NodeServices.layer)),
-      );
+      await startNearWork(page);
     } finally {
       asked.resolve();
     }

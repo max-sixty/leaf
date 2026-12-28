@@ -1,7 +1,8 @@
 /**
  * Run tests as concurrent copies so a failure that needs a loaded machine shows.
  *
- *   dev/leaf-dev suite flake "tests/journeys/test_render_widgets.py::test_x[pr-walkthrough]"
+ *   dev/leaf-dev suite flake tests/e2e/browser/aim/aiming.spec.ts
+ *   dev/leaf-dev suite flake "dev/tests/process/test_setup.py::test_x[pnpm]"
  *
  * Runs pytest node ids as `--copies` private checkouts of a working-tree snapshot,
  * `--workers` at a time (in macOS's background band `taskpolicy -b` outside CI, with
@@ -89,7 +90,7 @@ export interface FlakeOptions {
 /** Whether `selection` is Playwright specs, refusing one that mixes them with pytest. */
 const selectsSpecs = (
   selection: ReadonlyArray<string>,
-  projects: ReadonlyArray<string>,
+  { projects, throttle }: FlakeOptions,
 ): Effect.Effect<boolean, CliError.UserError> => {
   const specs = selection.filter((s) => SPEC.test(s)).length;
   const message =
@@ -97,7 +98,9 @@ const selectsSpecs = (
       ? "Run pytest node ids and Playwright specs apart."
       : projects.length > 0 && specs === 0
         ? "--project picks Playwright projects for specs."
-        : undefined;
+        : throttle !== undefined && specs === 0
+          ? "--cpu-throttle slows the pages of Playwright specs."
+          : undefined;
   return message === undefined
     ? Effect.succeed(specs > 0)
     : Effect.fail(userError(message));
@@ -108,7 +111,7 @@ export const runFlake = Effect.fn(function* (
   options: FlakeOptions,
   root: string = REPO_ROOT,
 ) {
-  const copies = (yield* selectsSpecs(selection, options.projects))
+  const copies = (yield* selectsSpecs(selection, options))
     ? playwrightCopies
     : pytestCopies;
   const { outDir, scratch } = yield* runDirectory(root, "flake");
@@ -137,21 +140,14 @@ const pytestCopies = Effect.fn(function* (
   yield* checkout(root, candidate, collection);
   const items = yield* collect(collection, selection, path.join(outDir, "collect.log"));
   fs.rmSync(collection, { recursive: true });
-  const args = options.throttle
-    ? ["-n0", `--cpu-throttle=${options.throttle}`]
-    : ["-n0"];
   const copy = (n: number) => {
     const name = `copy-${String(n + 1).padStart(2, "0")}`;
     const target = path.join(scratch, name);
     const out = path.join(outDir, name);
     return checkout(root, candidate, target).pipe(
-      Effect.andThen(runSelection(target, selection, items, out, args, BACKGROUND)),
+      Effect.andThen(runSelection(target, selection, items, out, ["-n0"], BACKGROUND)),
       Effect.ensuring(
-        Effect.sync(() => {
-          const screens = path.join(target, ".tmp/test-results/screens");
-          if (fs.existsSync(screens)) fs.renameSync(screens, `${out}-screens`);
-          fs.rmSync(target, { recursive: true, force: true });
-        }),
+        Effect.sync(() => fs.rmSync(target, { recursive: true, force: true })),
       ),
     );
   };
@@ -331,7 +327,7 @@ export const flakeCommand = Command.make(
         () => "number >= 1",
       ),
       Flag.withDescription(
-        "Slow every Chromium page the tests open this many times. One rate can miss " +
+        "Slow every Chromium page the specs open this many times. One rate can miss " +
           "what another reproduces; try more than one, from 6 to 20.",
       ),
       Flag.optional,

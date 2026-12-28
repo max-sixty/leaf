@@ -39,7 +39,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
-import { letGo } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";

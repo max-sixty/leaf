@@ -498,7 +498,6 @@ const Table = Html.component({
               // What Done sends and leaves, or once pressed what it sent.
               h.div
                 .class("lf-table-sum")
-                .attr("role", "status")
                 .children(
                   answered.length > 0 &&
                     h.span

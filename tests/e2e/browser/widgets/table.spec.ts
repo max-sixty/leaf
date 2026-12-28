@@ -272,6 +272,8 @@ test("a row says what its answer rests on", async ({ page, serve }) => {
   await expect(page.locator("#tax")).toHaveAccessibleDescription("");
   await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
   await expect(row).toHaveAccessibleDescription("answered Keep");
+  await expect(page.locator(".lf-live")).toHaveText("Keep: nav");
+  await expect(page.locator("#branches").getByRole("status")).toHaveCount(0);
 });
 
 test("a key stands clear of the name under it", async ({ page, serve }) => {

@@ -39,12 +39,10 @@ to work through, since most sites it counts are one read as the user acts.
    still worth its size.
 2. **Owners that make themselves**, in place of `application.ts`'s factories: sending,
    undo and Resume writing as Layers.
-3. **Arriving.** A reload's arrival returns to its record in one function, and the settling
-   window is one fiber.
-4. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
+3. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
    fiber, tooltips' order.
-5. **Back and Forward** on Effect UI's Router, tried on one real page first.
-6. **A last look.** For each boundary still standing, name what a user or a package relies
+4. **Back and Forward** on Effect UI's Router, tried on one real page first.
+5. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

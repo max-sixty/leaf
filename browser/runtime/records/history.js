@@ -842,7 +842,7 @@ let draftReturn
 // ---------- returning to an entry ----------
 // One restoration at a time returns the user to the record of an entry they arrive at:
 // the document's own arrival, by a reload or by Back or Forward from another document
-// (`beginArrival`, `arrive`), or a traversal within the document (`mountHistory`). Each
+// (`beginArrival`), or a traversal within the document (`mountHistory`). Each
 // is one ordered operation under one intent, which its every step and every route it
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
@@ -948,23 +948,14 @@ export const arrivedControls = (navigation                ) =>
     ? ((window.lfCheckpoint.arrived                      )?.controls ?? null)
     : null;
 
-// The document's arrival run as one operation: `land`, the arrival's own landing
-// (features/version-continuity.js, `installArrival`), returning to the record where it
-// calls for it (`returnToRecord`), then settled.
-export const arrive = (
-  restoration             ,
-  land                                                                                ,
-) => restoration.run(() => land((restore) => returnToRecord(restoration, restore)));
-
 // Return to an arrival's record once the page has presented, as a traversal within the
 // document returns to its destination's: the page and its reading regions placed by its
 // record (features/version-continuity.js, `restoreView`), the thread or
 // list the entry shows opened by the URL's claim (thread/address.js), then where the user
 // was in it (`returnTo`).
-
-async function returnToRecord(
+export async function returnToRecord(
   { record, intent }             ,
-  restoreView             ,
+  restoreView                                                  ,
 ) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;

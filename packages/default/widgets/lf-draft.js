@@ -1083,8 +1083,7 @@ export const Draft = Html.component({
     ReturnedEdit: ($, words) =>
       $.model.editing ? $ : openEditor($, { ...words, at: null }),
     ClosedEditor: ($, { focused, fold, top }) => closeEditor($, focused, fold, top),
-    ClearedEdit: ($, { focused }) =>
-      $.model.editing ? closeEditor($, focused) : $,
+    ClearedEdit: ($, { focused }) => ($.model.editing ? closeEditor($, focused) : $),
     ChangedElsewhere: ($, { text, began }) =>
       $.model.editing ? $.evolve({ text, began, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),

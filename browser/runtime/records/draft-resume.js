@@ -45,9 +45,8 @@ import {
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
-import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
-import { Layer } from "/vendor/effect-ui.js";
-import { registered } from "../lib/effect-helpers.js";
+import { pageCommand } from "../dom/keyboard/key-scopes.js";
+import { Command, Effect,            } from "/vendor/effect-ui.js";
 
 
 
@@ -89,7 +88,7 @@ export function keepOnPage(root              , records                       ) {
     .join("\n\n");
   if (!words) return;
   saveDraft(PAGE_DRAFT, onPage(words));
-  noticeDraftKept();
+  noticeDraftKept(PAGE_DRAFT);
 }
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the
@@ -121,9 +120,26 @@ function promoteSavedPageDraft(ctx        , selection              )          {
     generation: randomId(),
   });
   dropWritingPlace(ctx);
-  if (parked) noticeDraftKept();
+  if (parked) noticeDraftKept(parked);
   return true;
 }
+
+class ResumeWriting extends Command.Service               ()("leaf/ResumeWriting", {
+  args: {},
+}) {}
+export const ResumeWritingKeys = pageCommand(
+  "ResumeWritingKeys",
+  (get) => ({
+    command: "writing.resume",
+    title: "Resume writing",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "i" },
+    does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+    travels: true,
+    touch: { words: "Resume writing", group: "navigate" },
+  }),
+  () => ResumeWriting.make({}),
+);
 
 // The command resumes the writing place; `resumeDraft` resumes the draft a press names,
 // as a row of Threads' Drafts does, at the caret the place last kept for it, else at its
@@ -256,25 +272,11 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  // Resume writing's row, for as long as the document's root stands.
-  const layer = Layer.effectDiscard(
-    registered(() =>
-      declarePageCommand(
-        (get) => ({
-          command: "writing.resume",
-          title: "Resume writing",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "i" },
-          does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
-          travels: true,
-          touch: { words: "Resume writing", group: "navigate" },
-        }),
-        () => {
-          modes.leaveAll();
-          void resume();
-        },
-      ),
-    ),
+  const layer = ResumeWriting.toLayer(() =>
+    Effect.sync(() => {
+      modes.leaveAll();
+      void resume();
+    }),
   );
   return { resumeDraft, showDraft, layer };
 }

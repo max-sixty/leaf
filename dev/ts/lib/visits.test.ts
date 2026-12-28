@@ -78,8 +78,8 @@ const createSyntheticArm = (scratch: string, markerPath: string): string => {
     path.join(serverDir, "source", "revisions.ts"),
     `import { Effect, Layer } from "effect";
 export const RevisionCache = { layer: Layer.empty };
-export const listRevisions = (events) =>
-  events.filter((e) => e.kind === "revision").map((e) => e.revision);
+export const latestRevision = (events) =>
+  events.findLast((e) => e.kind === "revision")?.revision ?? null;
 export const captureCandidateArtifact = (_pageDir, doc) =>
   doc.html.includes("/media/base-only.png")
     ? Effect.fail({

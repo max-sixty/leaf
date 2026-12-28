@@ -3,11 +3,7 @@
 import json
 from typing import Any
 
-from interact_support import (
-    WIDGET_FIXTURES,
-    add_test_widget,
-    append_carried_log_record,
-)
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import (
     ROOT,
@@ -139,18 +135,6 @@ SEATED_QUESTION_PAGE = leaf_page(
 </lf-test-plan>
 """,
 )
-# The outlet a fixture widget (`lf-test-task`, `lf-verdict`) seats its threads in.
-SEAT = ".lf-test-threads"
-
-
-def open_seat_box(page, host):
-    """Press the Comment control of the fixture widget `host` selects, and return its
-    outlet and the comment box now standing in it."""
-    seat = page.locator(f"{host} {SEAT}")
-    page.locator(f"{host} .lf-test-comment").click()
-    box = seat.locator(".lf-response-control")
-    expect(box).to_be_focused()
-    return seat, box
 
 
 # Where an exhibit's own boxes begin and end, which is what the marking beside them has
@@ -347,21 +331,6 @@ QUESTION_WITH_CONTEXT_PAGE = leaf_page(
 {"".join(f"<p id='tail-{i}'>Later finding {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
 """,
 )
-# A group that takes a pick and a paragraph beside it, so the diff below has one real
-# change to find while the generated add-option cell remains runtime chrome.
-THREAD_DIFF_PAGE = leaf_page(
-    "thread-diff",
-    """
-<h1 id="cd-h">Bracket order</h1>
-<p id="cd-lede">The south pair is up and drawing traffic.</p>
-<lf-test-plan id="cd-command" label="Bracket extras">
-  <lf-test-task id="cd-q" status="active" talk>
-    <strong>Which extras go in?</strong>
-    <p>Choose between a seed tray and a second pole.</p>
-  </lf-test-task>
-</lf-test-plan>
-""",
-)
 LIVE_READING = (
     "The user is halfway through this account of the cutover and its evidence."
 )
@@ -449,296 +418,6 @@ def live_url(version_url):
 
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
 
-
-# One instance for every verb the vocabulary declares an action or a report for, so a
-# log holding one event apiece leaves the whole of it in force at once. `choose` and
-# `answer` share one option-group unit but are distinct verbs, so both stand; two
-# suggestions let both of `decide`'s outcomes stand. The floor below derives the list
-# from the registry, so a newly declared verb fails here rather than passing
-# unexercised.
-IN_FORCE_PAGE = leaf_page(
-    "state in force",
-    """
-<h1 id="ab-t">The v1 cutover</h1>
-<lf-group id="ab-pick-decision" label="How should the schema migrate?"><h2 id="ab-pick-decision-h">How should the schema migrate?</h2>
-<lf-options id="ab-pick">
-  <lf-option id="ab-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
-  <lf-option id="ab-stage" label="Migrate in stages"><strong>Migrate in stages</strong> Table by table.</lf-option>
-</lf-options></lf-group>
-<lf-group id="ab-scope-decision" label="Which callers should migrate?"><h2 id="ab-scope-decision-h">Which callers should migrate?</h2>
-<lf-options id="ab-scope">
-  <lf-option id="ab-all" label="Every caller"><strong>Every caller</strong> Nobody is left on v1.</lf-option>
-  <lf-option id="ab-ten" label="The top ten"><strong>The top ten</strong> The rest follow in August.</lf-option>
-</lf-options></lf-group>
-<lf-board id="ab-work">
-  <lf-column id="ab-doing" label="Doing"><lf-card id="ab-importer" label="Wire the importer"><strong>Wire the importer</strong></lf-card></lf-column>
-  <lf-column id="ab-done" label="Done"><lf-card id="ab-notes" label="Draft the notes"><strong>Draft the notes</strong></lf-card></lf-column>
-</lf-board>
-<lf-test-tasks id="ab-plan">
-  <lf-test-task id="ab-baffles" status="active" owner="wren"><strong>Fit the baffles</strong></lf-test-task>
-</lf-test-tasks>
-<lf-test-roster id="ab-crew">
-  <lf-test-worker id="ab-wren" state="working"><strong>wren</strong> The importer.</lf-test-worker>
-</lf-test-roster>
-<lf-draft id="ab-email"><pre>The words as this version authored them.</pre></lf-draft>
-<lf-suggestion id="ab-sug-410">
-  <lf-old><p id="ab-404">The retired response is a plain 404.</p></lf-old>
-  <lf-new><p>The retired response is a 410 Gone.</p></lf-new>
-</lf-suggestion>
-<lf-suggestion id="ab-sug-logs">
-  <lf-old><p id="ab-roll">Access logs roll off after 30 days.</p></lf-old>
-  <lf-new><p>Access logs are kept for 90 days.</p></lf-new>
-</lf-suggestion>
-<lf-group id="ab-triage-decision" label="Which edge cases survive?"><h2 id="ab-triage-decision-h">Which edge cases survive?</h2>
-<lf-options id="ab-triage" multiple>
-  <lf-option id="ab-expiry" label="Buffer expiry writes"><strong>Buffer expiry writes</strong></lf-option>
-  <lf-option id="ab-capacity" label="Partition capacity"><strong>Partition capacity</strong></lf-option>
-</lf-options></lf-group>
-<lf-group id="ab-card-decision" label="How should the cutover note look?"><h2 id="ab-card-decision-h">How should the cutover note look?</h2>
-<lf-playground id="ab-card" controls="top">
-  <form>
-    <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
-    <fieldset id="tone"><legend>Tone</legend>
-      <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
-      <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
-    </fieldset>
-  <button>Use these settings</button></form>
-  <div id="ab-card-preview">
-    <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
-  </div>
-  <output name="summary" id="ab-card-instruction">Use a
-    <output for="radius"></output>px corner radius and a
-    <output for="tone"></output> tone.
-  </output>
-</lf-playground></lf-group>
-<lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
-<lf-table id="ab-callers" answers="Delete, Keep"><table>
-  <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
-  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
-</table></lf-table></lf-group>
-<lf-diff id="ab-patch"><pre>
-diff --git a/ab/bracket.py b/ab/bracket.py
---- a/ab/bracket.py
-+++ b/ab/bracket.py
-@@ -1,2 +1,2 @@
- def bracket():
--    return "plastic"
-+    return "steel"
-</pre></lf-diff>
-<lf-fleet id="ab-fleet"></lf-fleet>
-<lf-inbox id="ab-inbox"></lf-inbox>
-""",
-)
-
-# The event that leaves each declared verb in force, written out because a detail is
-# the verb's own shape and a schema is no help in inventing one.
-#
-# Two moves into one column, both to its head, because one move cannot say what this
-# gate has to get right. `move` folds by card, so each is its own entry in force with
-# its own rank: the column holds the second above the first, and re-applying either
-# set of them puts each card where its own rank says, whichever other moves stand. The
-# ranks are the ones lf-board sends: importer before the authored notes ("1"), then
-# notes before importer.
-# Each act with the fields its gesture adds: the word an asking widget sends, which a
-# `multiple` pick or a tune leaves open until its Done or choice.
-ANSWERED = {"answered": True}
-OPEN = {"answered": False}
-ACTIONS_IN_FORCE = [
-    (
-        "ab-pick",
-        "choose",
-        {"value": ["ab-stage"], "words": ["Rewrite the callers first"]},
-        ANSWERED,
-    ),
-    ("ab-pick", "answer", {}, ANSWERED),
-    ("ab-work", "move", {"unit": "ab-importer", "value": "ab-done", "rank": "0i"}, {}),
-    ("ab-work", "move", {"unit": "ab-notes", "value": "ab-done", "rank": "09"}, {}),
-    ("ab-email", "edit", {"value": "The words as the user rewrote them."}, ANSWERED),
-    ("ab-sug-410", "decide", {"outcome": "accept"}, ANSWERED),
-    ("ab-sug-logs", "decide", {"outcome": "reject"}, ANSWERED),
-    ("ab-triage", "choose", {"value": ["ab-capacity"]}, OPEN),
-    ("ab-triage", "answer", {}, ANSWERED),
-    ("ab-card", "tune", {"values": {"radius": 20, "tone": "bold"}}, OPEN),
-    (
-        "ab-card",
-        "choose",
-        {
-            "values": {"radius": 20, "tone": "bold"},
-            "changed": ["radius", "tone"],
-            "says": {"summary": "Use a 20px corner radius and a bold tone."},
-        },
-        ANSWERED,
-    ),
-    ("ab-callers", "answer", {"row": "ab-feeder", "answer": "Keep"}, OPEN),
-    (
-        "ab-callers",
-        "done",
-        {"answered": {"ab-feeder": "Keep"}, "changed": ["ab-feeder"], "left": {}},
-        ANSWERED,
-    ),
-    ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
-    ("ab-inbox", "snooze", {"snoozed": {"elsewhere": "Which baffle first?"}}, {}),
-    (
-        "ab-fleet",
-        "launch",
-        {
-            "request": "ab-launch",
-            "asked": "2026-06-01T09:00:00Z",
-            "prompt": "Fit the baffles",
-            "repo": "~/aviary",
-        },
-        {},
-    ),
-    (
-        "ab-fleet",
-        "end",
-        {
-            "request": "ab-end",
-            "asked": "2026-06-01T09:05:00Z",
-            "page_key": "aviary-baffles",
-            "title": "Fit the baffles",
-        },
-        {},
-    ),
-    (
-        "ab-fleet",
-        "close",
-        {
-            "request": "ab-close",
-            "asked": "2026-06-01T09:07:00Z",
-            "page_key": "aviary-poles",
-            "title": "Mount the poles",
-        },
-        {},
-    ),
-    (
-        "ab-fleet",
-        "ask",
-        {
-            "request": "ab-ask",
-            "asked": "2026-06-01T09:10:00Z",
-            "harness": "codex",
-            "session": "ab-session",
-            "name": "Fit the baffles",
-        },
-        {},
-    ),
-]
-RELATIVE_WIDGET_PAGE = leaf_page(
-    "relative widget",
-    """
-<h1 id="tally-title">Squirrel baffles</h1>
-<lf-tally id="tally-fitted" count="2">
-  <pre>Baffles fitted. Counted on the last walk round.</pre>
-</lf-tally>
-<lf-tally id="tally-seen" count="0">
-  <pre>Nothing at the feeders this week.</pre>
-</lf-tally>
-""",
-)
-
-RELATIVE_WIDGET_MODULE = (WIDGET_FIXTURES / "relative.js").read_text()
-# A widget that stands out of place and settles into it, for the two tests below. The
-# distance is more than the blocks under it are tall, so while it is out of place its
-# words are over a neighbour's — which is a page the gate reports, and the whole of
-# what these tests measure. `offset` is the state and the transform is a rendering of
-# it, so the module never reads a position back off the page.
-DRIFT_PAGE = leaf_page(
-    "a page still settling",
-    """
-<h1 id="drift-title">The feeders</h1>
-<lf-drift id="drift-note" offset="120"><strong>Two greys at the north feeder</strong> They came over the fence at a run, took the sunflower hearts from the hanging tray, and were gone again before the camera on the shed had finished waking up.</lf-drift>
-<p id="drift-four">They came back at four and stayed until dusk.</p>
-<p id="drift-week">The baffles went up the following week.</p>
-<p id="drift-seed">Nothing has been at the seed since.</p>
-<p id="drift-count">The count runs again on Sunday.</p>
-<p id="drift-sunday">Sunday is when the tally goes in.</p>
-""",
-)
-
-DRIFT_MODULE = (WIDGET_FIXTURES / "drift.js").read_text()
-
-
-def drifting_widget(tmp_path, monkeypatch, deep=False, bare=False):
-    """Vendor <lf-drift> as a project widget, and hand back the page it renders."""
-    monkeypatch.chdir(tmp_path)
-    add_test_widget(tmp_path / ".leaf", "lf-drift", upgrade=True)
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    declarations = json.loads(registry_path.read_text())
-    declarations["lf-drift"]["attributes"]["properties"]["offset"] = {
-        "type": "string",
-        "pattern": "^[0-9]+$",
-    }
-    declarations["lf-drift"]["attributes"].setdefault("required", []).append("offset")
-    declarations["lf-drift"]["example"] = declarations["lf-drift"]["example"].replace(
-        'id="drift"', 'id="drift" offset="120"'
-    )
-    declarations["lf-drift"]["attributes"]["properties"]["deep"] = {"type": "boolean"}
-    declarations["lf-drift"]["attributes"]["properties"]["bare"] = {"type": "boolean"}
-    deep = deep or bare
-    if deep:
-        # The body is rendered from the widget's own root, so the entry stops
-        # claiming the user gets it verbatim from the markup.
-        declarations["lf-drift"]["shadow"] = True
-        del declarations["lf-drift"]["verbatim"]
-    # The registry holds a widget-unit verb to the attribute a version retracts a
-    # decision with, so a state channel arrives with its way out of one.
-    declarations["lf-drift"]["attributes"]["properties"]["restated"] = {
-        "type": "boolean"
-    }
-    declarations["lf-drift"]["verbs"] = {
-        "settle": {
-            "unit": "widget",
-            "record": {"kind": "value", "attr": "offset"},
-        }
-    }
-    registry_path.write_text(json.dumps(declarations, indent=2))
-    (tmp_path / ".leaf" / "widgets" / "lf-drift.js").write_text(DRIFT_MODULE)
-    if not deep:
-        return DRIFT_PAGE
-    opens = "<lf-drift deep bare id=" if bare else "<lf-drift deep id="
-    return DRIFT_PAGE.replace("<lf-drift id=", opens)
-
-
-TWO_HOLDER_PAGE = leaf_page(
-    "two owners",
-    """
-<h1 id="th-t">The cache trial</h1>
-<lf-trial id="th-cache">
-  <lf-current><p id="th-now">The cache is warmed on every deploy.</p></lf-current>
-  <lf-proposed><p id="th-next">The cache is warmed on the first request.</p></lf-proposed>
-</lf-trial>
-""",
-)
-
-
-THREAD_QUESTIONS = [
-    {
-        "kind": "comment",
-        "id": "c-which",
-        "author": "agent",
-        "revision": 1,
-        "text": "Which store?\n\n"
-        + '<lf-group id="tq-one-decision" label="Which store?">\n<h3 id="tq-one-decision-h">Which store?</h3>'
-        '<lf-options id="tq-one">'
-        '<lf-option id="tq-redis">Redis</lf-option>'
-        '<lf-option id="tq-cookie">Signed cookie</lf-option>'
-        "</lf-options></lf-group>",
-    },
-    {
-        "kind": "comment",
-        "id": "c-any",
-        "author": "agent",
-        "revision": 1,
-        "text": "Pick any that apply.\n\n"
-        + '<lf-group id="tq-set-decision" label="Which extras apply?">\n<h3 id="tq-set-decision-h">Which extras apply?</h3>'
-        '<lf-options id="tq-set" multiple>'
-        '<lf-option id="tq-logs">Logs</lf-option>'
-        '<lf-option id="tq-metrics">Metrics</lf-option>'
-        "</lf-options></lf-group>",
-    },
-]
-
 # A widget the shipped packages don't have: one the user owes an answer on that also
 # seats a thread of its own. A thread anchored on any question splits the user's list
 # from the unanswered decisions while the agent has the next word, taking the question
@@ -775,11 +454,6 @@ SEATED_QUESTION_ENTRY: dict[str, Any] = {
 }
 
 
-# The press paints before it sends, which is what `lf-options` does with a pick and the
-# reason the browser door matters as much as the POST one: with the wrong list read here
-# the answer is already on the page, so a refusal is not a refusal the user can see —
-# the control flips, nothing is logged, and the next poll puts it back saying nothing.
-SEATED_QUESTION_MODULE = (WIDGET_FIXTURES / "seated-ask.js").read_text()
 SEATED_QUESTION_LAYER = {SEATED_QUESTION_TAG: SEATED_QUESTION_ENTRY}
 
 # The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of
@@ -798,8 +472,6 @@ KEYBOARD_HINT_REGISTRY = {
         "awaits": SEATED_QUESTION_LAYER["lf-verdict"]["awaits"],
     }
 }
-
-SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
 
 
 # Three anchored threads in reading order: one with only its opening question, one

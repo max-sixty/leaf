@@ -1408,7 +1408,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await waitNavIdle(page);
     await page.goForward();
     await expect(page.locator("#ask")).toBeFocused();
+    // The return puts the entry's selection back once the browser has applied the
+    // traversal (records/history.js), so clearing it any earlier is undone, and the
+    // selection then holds the revision, whose first paragraph it changes.
+    await waitNavIdle(page);
     await page.evaluate(() => getSelection()?.removeAllRanges());
+    await expect(page.getByText("“words to select”")).toHaveCount(0);
     await served.publish(
       2,
       leafPage(
@@ -2198,12 +2203,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       files: {
         "page/registry.json": JSON.stringify({
           "lf-projecting": {
-            description: "An element whose tag declares bound data.",
-            attributes: { properties: { source: { type: "string" } } },
-            inputs: { text: { contract: "text-document", source: "source" } },
+            description: "A widget that draws what its author wrote.",
+            attributes: { properties: {} },
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper.js"),
       },
     });
     await openPage(page, served.url);

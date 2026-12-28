@@ -1,7 +1,7 @@
 /**
  * What a state answer leaves out for a tab that names what it holds: with
  * `Leaf-Held-Basis`, everything but the changes since the reading it names
- * (`Tail` in `state.schema.json`, completed by `completeState` in
+ * (`ServedTail` in `served-state.ts`, completed by `completeState` in
  * `browser/runtime/transport/server-client.ts`); with `Leaf-Data-Version`, the data
  * sources.
  *

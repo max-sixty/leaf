@@ -45,6 +45,9 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
+- Server tests, which sit beside the code in `server/` and `worker/server/`: under 3 s,
+  every run, except those tagged `integration` (`server/AGENTS.md`, "Conventions"), which
+  run every four hours on `main` and on a pull request that changes their file.
 - `tests/e2e/phones/`: what people do with a phone, on a simulated iPhone and Android
   phone; nightly (`phone-suite`), and no change waits for it. A fault goes here only where
   it needs the phone's own keyboard, bars or finger.
@@ -99,7 +102,8 @@ no rerun: name it in the pull request as inherited, check that someone is fixing
 (`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
 
-Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
+Both gates leave most of `browser/`, `journeys/` and the server's `integration` tests to
+main's own runs. The maintainer
 decided this deliberately, because running every test on each change costs far too much.
 They also chose not to make `test` a required check on `main`. So a pull request may
 land green and break a test it never ran, and a red main is no reason to widen a change,
@@ -119,9 +123,9 @@ one where none does.
   a library module by its served path, never a private source path. Read `events.jsonl`
   and CLI commands in Python tests through `tests/leaf_support.py`.
 - What stays still for the user as something changes is a case of the matrix in
-  `journeys/test_page_holds_still.py`: a place the user can be, a change that can
-  arrive, or a move the maintainer chose. A separate test covers only what those cases
-  don't measure.
+  `e2e/journeys/page-holds-still.spec.ts`: a place the user can be (`places.ts` beside
+  it), a change that can arrive (`changes.ts`), or a move the maintainer chose. A
+  separate test covers only what those cases don't measure.
 - Test prose against what the machine states, such as a shown command against the click
   tree; wording with no machine side is left to review.
 - Test focus with real clicks and keyboard arrivals, requiring `:focus` and comparing

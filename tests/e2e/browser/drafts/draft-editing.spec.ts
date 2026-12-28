@@ -26,6 +26,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
   allowClipboard,
   availableCommands,
@@ -2450,42 +2451,6 @@ test(
   },
 );
 
-const HUNG = "He hung there with his mouth open.";
-const SINNERS =
-  "The sinners came crawling up in their thousands and climbed busily up the shining thread.";
-const THREAD = "He must do something at once or the thread would break.";
-for (const [label, revised] of [
-  [
-    "the last two",
-    `${HUNG} As the sinners climbed up in their thousands, he must do something at once or the thread would break.`,
-  ],
-  [
-    "all three",
-    "He hung there while the sinners came crawling up in their thousands and climbed the shining thread, and he must do something at once or it would break.",
-  ],
-] as const)
-  test(
-    `a save keeps the box's sentences once as the agent joins ${label}`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const story = (words: string) =>
-        leafPage("Story", oneDraft("Story", "story", words));
-      const served = await serve(story(`${HUNG} ${SINNERS} ${THREAD}`));
-      await openPage(page, served.baseUrl);
-      const editor = await openEdit(page, "story");
-      const own = `${HUNG} ${SINNERS} Something had to be done, and done now, or the thread would go.`;
-      await writeField(editor, own);
-      await served.publish(2, story(revised), "Tighten");
-      await waitForRevision(page, 2);
-      await expectVal(editor, own);
-      await page.locator("h1").click();
-      await expect(editor).toHaveCount(0);
-      await roundTrip(page);
-      expect(await actionValues(served)).toEqual([own]);
-      await expect(page.locator("#story .lf-draft-body")).toHaveText(own);
-    },
-  );
-
 test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
   await openPage(page, served.baseUrl);
@@ -2656,7 +2621,7 @@ test("an undone edit saved again keeps what a version added", async ({
   await writeField(editor, own);
   await sending(page, "the save", () => page.locator("h1").click());
   await undo(page);
-  await served.publish(2, emailPage(`${PRICE_EMAIL}\n\nAsk us anything.`), "Ask us");
+  await served.publish(2, emailPage(`Ask us anything.\n\n${PRICE_EMAIL}`), "Ask us");
   await waitForRevision(page, 2);
   await page.reload();
   await waitUntilReady(page);
@@ -2666,7 +2631,7 @@ test("an undone edit saved again keeps what a version added", async ({
   await page.keyboard.type(" and Mel");
   await sending(page, "the save", () => page.locator("h1").click());
   expect((await actionValues(served)).slice(1)).toEqual([
-    `${own} and Mel\n\nAsk us anything.`,
+    `Ask us anything.\n\n${own} and Mel`,
   ]);
 });
 
@@ -2920,9 +2885,9 @@ test(
     await served.publish(3, emailPage("Open Wednesday."), "Wednesday");
     await waitForRevision(page, 3);
     await pressDraftControl(page, "save", "email");
-    await expect(shown).toHaveText("Open Wednesday. Bring a coat.");
+    await expect(shown).toHaveText("Open Tuesday. Bring a coat.");
     await roundTrip(page);
-    expect(await actionValues(served)).toEqual(["Open Wednesday. Bring a coat."]);
+    expect(await actionValues(served)).toEqual(["Open Tuesday. Bring a coat."]);
   },
 );
 
@@ -3206,7 +3171,7 @@ test("draft comparison detects format changes but not the same current edit", as
   await served.publish(2, second, "Change emphasis");
   await openPage(page, served.versionUrl(2));
   await compareWith(page);
-  await expect(page.locator("#source")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "source")).toHaveCount(1);
 
   await postDraftEdit(served, "source", "Current **edit**.", 2);
   await served.publish(
@@ -3217,8 +3182,8 @@ test("draft comparison detects format changes but not the same current edit", as
   await page.goto(served.versionUrl(3));
   await waitUntilReady(page);
   await compareWith(page);
-  await expect(page.locator("#following")).toHaveAttribute("data-lf-ins-block", "");
-  await expect(page.locator("#source")).not.toHaveAttribute("data-lf-ins-block", /.*/);
+  await expect(changeBar(page, "following")).toHaveCount(1);
+  await expect(changeBar(page, "source")).toHaveCount(0);
   await expect(page.locator("#source .lf-draft-body strong")).toHaveText("edit");
 });
 

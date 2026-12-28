@@ -342,57 +342,61 @@ describe("server/serving/handover", () => {
     );
   });
 
-  it("reads a handed-over page in a child process, and notes a child that never ran", async () => {
-    const handedOver = Layer.mock(Presence, {
-      claimantReading: () =>
-        Effect.succeed([
-          { session_alive: true } as PagePresence,
-          { running: false } as Turn,
-        ] as const),
-    });
-    const noChild = Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
-      spawn: () =>
-        Effect.fail(
-          PlatformError.systemError({
-            _tag: "NotFound",
-            module: "ChildProcess",
-            method: "spawn",
-          }),
-        ),
-    });
-    const outcomes = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-handover-" });
-          const pageDir = pathService.join(dir, "p");
-          yield* cmdInit(pageDir, { selected: [] });
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
-          );
-          const look = startHandoverPass({ pageDir, quietMs: 0 }).pipe(
-            Effect.flatMap((pass) => pass.look),
-          );
-          yield* look.pipe(Effect.provide(noChild));
-          yield* look;
-          return (yield* readObservations(pageDir, { types: ["render_pass"] })).map(
-            (pass) => pass["outcome"],
-          );
-        }),
-      ).pipe(
-        Effect.provideService(
-          ConfigProvider.ConfigProvider,
-          ConfigProvider.fromEnvRecord({ LEAF_RENDER_PASS: "off" }).pipe(
-            ConfigProvider.orElse(ConfigProvider.fromEnv()),
+  it(
+    "reads a handed-over page in a child process, and notes a child that never ran",
+    { tags: ["integration"], timeout: 60_000 },
+    async () => {
+      const handedOver = Layer.mock(Presence, {
+        claimantReading: () =>
+          Effect.succeed([
+            { session_alive: true } as PagePresence,
+            { running: false } as Turn,
+          ] as const),
+      });
+      const noChild = Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
+        spawn: () =>
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
+            }),
           ),
+      });
+      const outcomes = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-handover-" });
+            const pageDir = pathService.join(dir, "p");
+            yield* cmdInit(pageDir, { selected: [] });
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
+            );
+            const look = startHandoverPass({ pageDir, quietMs: 0 }).pipe(
+              Effect.flatMap((pass) => pass.look),
+            );
+            yield* look.pipe(Effect.provide(noChild));
+            yield* look;
+            return (yield* readObservations(pageDir, { types: ["render_pass"] })).map(
+              (pass) => pass["outcome"],
+            );
+          }),
+        ).pipe(
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromEnvRecord({ LEAF_RENDER_PASS: "off" }).pipe(
+              ConfigProvider.orElse(ConfigProvider.fromEnv()),
+            ),
+          ),
+          Effect.provide(handedOver.pipe(Layer.provideMerge(BaseDeps))),
         ),
-        Effect.provide(handedOver.pipe(Layer.provideMerge(BaseDeps))),
-      ),
-    );
-    expect(outcomes).toEqual(["failed", "read"]);
-  }, 60_000);
+      );
+      expect(outcomes).toEqual(["failed", "read"]);
+    },
+  );
 });
 
 describe("server/serving/listing-publisher & lifetime", () => {

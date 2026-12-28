@@ -286,7 +286,12 @@ const servedThreads = (browser: ServedBrowser | null): ReadonlyArray<ServedThrea
   onlyView(browser).thread.threads;
 
 const servedUpdates = (browser: ServedBrowser | null) =>
-  onlyView(browser).tasks.filter((item) => item.source.kind === "update");
+  onlyView(browser).tasks.filter(
+    (
+      item,
+    ): item is Extract<typeof item, { readonly source: { readonly kind: "update" } }> =>
+      item.source.kind === "update",
+  );
 
 const servedThreadQuestions = (browser: ServedBrowser | null) =>
   collection(onlyView(browser).questions.filter((item) => item.thread !== null));

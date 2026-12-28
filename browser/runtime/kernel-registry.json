@@ -540,7 +540,7 @@
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put yours into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. Leave out a change of theirs, and one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -952,7 +952,7 @@
                   "pattern": "^[0-9a-f]{16}$"
                 },
                 "unsent": {
-                  "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`event_contracts.unsent_work`).",
+                  "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`unsentWork`, `server/records/admission.ts`).",
                   "type": "array",
                   "items": { "type": "object" }
                 }
@@ -1662,7 +1662,7 @@
               "minimum": 1
             },
             "moved": {
-              "description": "Where this revision leaves each open thread whose words it dropped, by the thread's id: on the element that held them, or null where the revision drops that too (`source_history.revision_moves`).",
+              "description": "Where this revision leaves each open thread whose words it dropped, by the thread's id: on the element that held them, or null where the revision drops that too (`revisionMoves`, `server/records/source-checks.ts`).",
               "type": "object",
               "additionalProperties": {
                 "type": ["object", "null"],

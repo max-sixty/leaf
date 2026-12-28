@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsTabs from "../../../in_page/widgets_tabs.ts";
 import {
@@ -11,6 +12,7 @@ import {
   openThreads,
   PANEL_THREAD,
   undo,
+  undoOffered,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -19,23 +21,27 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   paneScrollBehavior,
   rendered,
   resized,
   rootOverflow,
+  roundTrip,
   scrollSettled,
   sending,
   told,
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { panelSays } from "../drafts/helpers.ts";
 import { expectNear, scrollInstant } from "../margin/helpers.ts";
 import { holdMotion } from "../threads/support.ts";
 import { boxOf, displayed, rep } from "./helpers.ts";
 
+const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
 const tabsInPage = inPage<typeof WidgetsTabs>("tests/in_page/widgets_tabs.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
@@ -589,27 +595,25 @@ test("a workspace page tab gives its only block its box before upgrade", async (
   expectNear(upgraded.block, first.block, 0.5);
 });
 
+const evidenceTables = (where: string) =>
+  (["wide", "available"] as const)
+    .map(
+      (space) =>
+        `<table id="${where}-${space}" data-width="${space}"><thead><tr>${rep(12, (i) => `<th>Case ${i}</th>`)}</tr></thead>` +
+        `<tbody><tr>${"<td>Result</td>".repeat(12)}</tr></tbody></table>`,
+    )
+    .join("");
+
 for (const layout of ["column", "workspace"] as const) {
   test(`wide evidence in a page tab takes the room it would outside one (${layout})`, async ({
     browser,
     serve,
   }) => {
-    const tables = (where: string) => {
-      const heads = rep(12, (i) => `<th>Case ${i}</th>`);
-      const cells = "<td>Result</td>".repeat(12);
-      return (["wide", "available"] as const)
-        .map(
-          (space) =>
-            `<table id="${where}-${space}" data-width="${space}"><thead><tr>${heads}</tr></thead>` +
-            `<tbody><tr>${cells}</tr></tbody></table>`,
-        )
-        .join("");
-    };
     const content =
-      `<h1 id="t">Evidence in page tabs</h1><p id="prose">Prose.</p>${tables("out")}` +
-      `<lf-tabs id="root-tabs" flow="page"><lf-tab id="compare" label="Compare">${tables("in")}` +
+      `<h1 id="t">Evidence in page tabs</h1><p id="prose">Prose.</p>${evidenceTables("out")}` +
+      `<lf-tabs id="root-tabs" flow="page"><lf-tab id="compare" label="Compare">${evidenceTables("in")}` +
       '</lf-tab><lf-tab id="notes" label="Notes"><p>Notes.</p></lf-tab></lf-tabs>' +
-      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${tables("boxed")}` +
+      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${evidenceTables("boxed")}` +
       '</lf-tab><lf-tab id="boxed-other" label="Other"><p>Other.</p></lf-tab></lf-tabs></section>';
     const served = await serve(leafPage("Evidence in page tabs", content, { layout }));
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
@@ -1492,7 +1496,16 @@ test("each part's row says where its question stands", async ({ page, serve }) =
     page.locator("#reopened .lf-pick").first().click(),
   );
   await expect(answer("reopened")).toHaveText("Alpha");
-  await undo(page);
+  // The row reopens from the press, before the log admits the undo.
+  const withdrawal = await holdMatching(page, () => true);
+  await undoOffered(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  const sent = await withdrawal.next();
+  await status("reopened", "inbox");
+  await expect(answer("reopened")).toHaveCount(0);
+  await sent.continue();
+  await withdrawal.release();
+  await roundTrip(page);
   await status("reopened", "inbox");
   await expect(answer("reopened")).toHaveCount(0);
   await expect(summary("reopened")).toHaveText("Two routes");
@@ -2536,3 +2549,928 @@ test(
     });
   },
 );
+
+test("a side list workspace scrolls its list and its item apart", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const tickets = rep(
+    30,
+    (n) =>
+      `<lf-tab id="t-${n}" label="Ticket ${n}" summary="sev ${n % 3}">` +
+      rep(
+        40,
+        (line) =>
+          `<p id="p-${n}-${line}">Line ${line} of what went wrong with ticket ${n}.</p>`,
+      ) +
+      "</lf-tab>",
+  );
+  const source = leafPage(
+    "a long queue",
+    `<header><h1>Queue</h1></header><lf-tabs id="queue" list="side">${tickets}</lf-tabs>`,
+    { layout: "workspace" },
+  );
+  const served = await serve(source);
+  await openPage(page, served.url);
+  await resized(page, 1280, 720);
+
+  const readState = (target: Page) =>
+    target.evaluate(() => {
+      const strip = document.querySelector("#queue > .lf-tabstrip")!;
+      const item = document.querySelector("#queue lf-tab:not([hidden])")!;
+      const selected = strip
+        .querySelector('[aria-selected="true"]')!
+        .getBoundingClientRect();
+      const room = strip.getBoundingClientRect();
+      return {
+        page: document.scrollingElement!.scrollHeight - innerHeight,
+        list: [strip.scrollTop, strip.scrollHeight - strip.clientHeight] as const,
+        item: [item.scrollTop, item.scrollHeight - item.clientHeight] as const,
+        itemTop: item.getBoundingClientRect().top,
+        stripBottom: room.bottom,
+        selectedShown:
+          selected.top >= room.top - 1 && selected.bottom <= room.bottom + 1,
+      };
+    });
+
+  const before = await readState(page);
+  expect(before.page).toBeLessThanOrEqual(0);
+  expect(before.list[1]).toBeGreaterThan(0);
+  expect(before.item[1]).toBeGreaterThan(0);
+
+  await page.locator("#p-0-2").click();
+  await page.keyboard.press("d");
+  await page.waitForFunction(() => document.querySelector("#t-0")!.scrollTop > 0);
+  const read = await readState(page);
+  expect(read.list[0]).toBe(0);
+  expect(read.page).toBeLessThanOrEqual(0);
+
+  // Reading on while the window is too narrow to fill preserves the reading line on widen.
+  const topLine = () =>
+    page.evaluate(() => {
+      const item = document.querySelector("#t-0")!;
+      const top = Math.max(item.getBoundingClientRect().top, 60);
+      return [...item.querySelectorAll("p")].findIndex(
+        (p) => p.getBoundingClientRect().bottom > top + 2,
+      );
+    });
+  await resized(page, 700, 720);
+  await rendered(page);
+  const narrow = await topLine();
+  await page.keyboard.press("d");
+  await expect.poll(topLine).toBeGreaterThan(narrow + 4);
+  await scrollSettled(page);
+  await rendered(page);
+  const readOn = await topLine();
+  await resized(page, 1280, 720);
+  await rendered(page);
+  const widened = await topLine();
+  expect(Math.abs(widened - readOn)).toBeLessThanOrEqual(2);
+
+  await page.getByRole("tab", { name: "Ticket 0" }).focus();
+  for (let i = 0; i < 20; i += 1) await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("tab", { name: "Ticket 20" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const walked = await readState(page);
+  expect(walked.list[0]).toBeGreaterThan(0);
+  expect(walked.selectedShown).toBe(true);
+  expect(walked.itemTop).toBe(before.itemTop);
+  expect(walked.page).toBeLessThanOrEqual(0);
+
+  // Below 41.5rem in a filled workspace, the queue bar stacks over the scrolling item.
+  const narrowSource = source.replace(
+    "</head>",
+    "<style>#queue { max-inline-size: 36rem }</style></head>",
+  );
+  const narrowPage = await browser.newPage();
+  await openPage(narrowPage, (await serve(narrowSource)).url);
+  await resized(narrowPage, 1280, 600);
+  await narrowPage.waitForFunction(() => {
+    const bar = document.querySelector("#queue > .lf-tabbar")!.getBoundingClientRect();
+    const item = document
+      .querySelector("#queue lf-tab:not([hidden])")!
+      .getBoundingClientRect();
+    return bar.width > 0 && bar.right > item.left + 1 && item.top >= bar.bottom - 1;
+  });
+  const stacked = await readState(narrowPage);
+  expect(stacked.page).toBeLessThanOrEqual(0);
+  expect(stacked.item[1]).toBeGreaterThan(0);
+});
+
+async function verifyViewsNavigationAndHistory(
+  page: Page,
+  url: string,
+  config: {
+    readonly rootId: string;
+    readonly planId: string;
+    readonly evidenceId: string;
+    readonly rollbackId: string;
+    readonly signInId: string;
+    readonly backKey: "ArrowLeft" | "ArrowUp";
+    readonly resizeWidth: number;
+    readonly stripHoldsStill: boolean;
+    readonly checkPlanStart: (planStart: number, evidenceRead: number) => Promise<void>;
+    readonly checkShortSummary: (summaryY: number) => Promise<void>;
+  },
+): Promise<void> {
+  await openPage(page, url);
+  await resized(page, 1280, 720);
+  const tabs = page.locator(`#${config.rootId}`);
+  const plan = tabs.getByRole("tab", { name: "Plan", exact: true });
+  const evidence = tabs.getByRole("tab", { name: "Evidence", exact: true });
+  const summary = tabs.getByRole("tab", { name: "Summary", exact: true });
+  const strip = page.locator(`#${config.rootId} > .lf-tabstrip`);
+
+  const settled = async () => {
+    await scrollSettled(page);
+    return page.evaluate(() => scrollY);
+  };
+  const switchTo = async (tab: Locator) => {
+    const before = config.stripHoldsStill ? await boxOf(strip) : null;
+    await clickCentre(page, tab);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    const at = await settled();
+    if (before) {
+      const after = await boxOf(strip);
+      expectNear(after.x, before.x, 1);
+      expectNear(after.y, before.y, 1);
+      expectNear(after.width, before.width, 1);
+      expectNear(after.height, before.height, 1);
+    }
+    return at;
+  };
+  const readAt = async (y: number) => {
+    await scrollInstant(page, y);
+    return settled();
+  };
+
+  await expect(plan).toHaveAttribute("aria-selected", "true");
+  expect(await settled()).toBe(0);
+  expect(await switchTo(summary)).toBe(0);
+  expect(await switchTo(evidence)).toBe(0);
+  expect(page.url().endsWith(`#${config.evidenceId}`)).toBe(true);
+
+  const evidenceRead = await readAt(450);
+  const planStart = await switchTo(plan);
+  await config.checkPlanStart(planStart, evidenceRead);
+  await config.checkShortSummary(await switchTo(summary));
+
+  expectNear(await switchTo(evidence), evidenceRead, 2);
+  expectNear(await switchTo(evidence), evidenceRead, 2);
+
+  await expect(evidence).toBeFocused();
+  await page.keyboard.press(config.backKey);
+  await expect(plan).toHaveAttribute("aria-selected", "true");
+  await expect(plan).toBeFocused();
+  expectNear(await settled(), planStart, 2);
+  await page.keyboard.press("ArrowRight");
+  await expect(evidence).toHaveAttribute("aria-selected", "true");
+  await expect(evidence).toBeFocused();
+  expectNear(await settled(), evidenceRead, 2);
+
+  await page.goBack();
+  await expect(plan).toHaveAttribute("aria-selected", "true");
+  expect(page.url().endsWith(`#${config.planId}`)).toBe(true);
+  expectNear(await settled(), planStart, 2);
+  await page.goForward();
+  await expect(evidence).toHaveAttribute("aria-selected", "true");
+  expect(page.url().endsWith(`#${config.evidenceId}`)).toBe(true);
+  expectNear(await settled(), evidenceRead, 2);
+
+  // Fragment jump into a hidden view lands on target and returns on Back.
+  await page.evaluate((id) => {
+    location.hash = id;
+  }, config.rollbackId);
+  await expect(plan).toHaveAttribute("aria-selected", "true");
+  await settled();
+  await expect(page.locator(`#${config.rollbackId} h2`)).toBeInViewport();
+  await switchTo(evidence);
+  await page.goBack();
+  await expect(plan).toHaveAttribute("aria-selected", "true");
+  expect(page.url().endsWith(`#${config.rollbackId}`)).toBe(true);
+
+  // Reveal updates the history entry so stepping away and going Back returns there.
+  await revealing.call("revealHeld", page.locator(`#${config.evidenceId}`));
+  await rendered(page);
+  await expect(evidence).toHaveAttribute("aria-selected", "true");
+  expect(page.url().endsWith(`#${config.evidenceId}`)).toBe(true);
+  await switchTo(plan);
+  await page.goBack();
+  await expect(evidence).toHaveAttribute("aria-selected", "true");
+
+  // A fresh load restoring the remembered view opens at the page's top.
+  await switchTo(evidence);
+  await page.goto(url);
+  await expect(evidence).toHaveAttribute("aria-selected", "true");
+  expect(page.url().endsWith(`#${config.evidenceId}`)).toBe(true);
+  expect(await settled()).toBe(0);
+
+  // Passage place in a hidden view survives rewrapping across a resize.
+  const passage = page.locator(`#${config.signInId} p`).first();
+  const belowLandingEdge = () =>
+    passage.evaluate(
+      (element) =>
+        element.getBoundingClientRect().top -
+        Number.parseFloat(
+          getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+        ),
+    );
+  await passage.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  await page.evaluate(() => scrollBy({ top: -40, behavior: "instant" }));
+  await settled();
+  const left = await belowLandingEdge();
+  expectNear(left, 40, 2);
+  await switchTo(plan);
+  await resized(page, config.resizeWidth, 720);
+  await switchTo(evidence);
+  expectNear(await belowLandingEdge(), left, 2);
+}
+
+test("root tabs switch views without moving the strip and follow history", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ROOT_TABS_HTML);
+  await verifyViewsNavigationAndHistory(page, served.url, {
+    rootId: "root-tabs",
+    planId: "plan-tab",
+    evidenceId: "evidence-tab",
+    rollbackId: "plan-rollback",
+    signInId: "evidence-sign-in",
+    backKey: "ArrowLeft",
+    resizeWidth: 520,
+    stripHoldsStill: false,
+    checkPlanStart: async (planStart, evidenceRead) => {
+      expect(planStart).toBeGreaterThan(0);
+      expect(planStart).toBeLessThan(evidenceRead);
+      const geometry = await page.evaluate(() => {
+        const strip = document.querySelector("#root-tabs > .lf-tabstrip")!;
+        return {
+          panel: document.querySelector("#plan-tab")!.getBoundingClientRect().top,
+          strip: strip.getBoundingClientRect().toJSON() as DOMRect,
+          inset: Number.parseFloat(getComputedStyle(strip).top),
+        };
+      });
+      expectNear(geometry.strip.top, geometry.inset, 1);
+      expectNear(geometry.panel, geometry.strip.bottom, 1);
+    },
+    checkShortSummary: async (summaryY) => {
+      expect(summaryY).toBe(
+        await page.evaluate(() =>
+          Math.max(0, document.scrollingElement!.scrollHeight - innerHeight),
+        ),
+      );
+      await expect(page.locator("#release-summary")).toBeInViewport({ ratio: 1 });
+    },
+  });
+});
+
+test("parts switch without moving the list and follow history", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ROOT_PARTS_HTML);
+  await verifyViewsNavigationAndHistory(page, served.url, {
+    rootId: "root-parts",
+    planId: "plan-part",
+    evidenceId: "evidence-part",
+    rollbackId: "part-plan-rollback",
+    signInId: "part-evidence-sign-in",
+    backKey: "ArrowUp",
+    resizeWidth: 900,
+    stripHoldsStill: true,
+    checkPlanStart: async (planStart) => {
+      expect(planStart).toBe(0);
+      const top = await page
+        .locator("#plan-part")
+        .evaluate((el) => el.getBoundingClientRect().top);
+      const header = await boxOf(page.locator("main > header"));
+      expectNear(top, header.y + header.height, 1);
+    },
+    checkShortSummary: async (summaryY) => {
+      expect(summaryY).toBe(0);
+      expect(
+        await page.evaluate(
+          () => document.scrollingElement!.scrollHeight - innerHeight,
+        ),
+      ).toBeLessThanOrEqual(0);
+    },
+  });
+});
+
+test("a strip marks its open tab by the way it runs", async ({ browser, serve }) => {
+  const queue = leafPage(
+    "Queue",
+    '<h1 id="title">Queue</h1><section id="queue-section"><lf-tabs id="queue" list="side">' +
+      rep(
+        3,
+        (i) =>
+          `<lf-tab id="q-${i}" label="Item ${i}" summary="sev ${i}">` +
+          `<p id="q-words-${i}">Item ${i}.</p></lf-tab>`,
+      ) +
+      "</lf-tabs></section>",
+  );
+  const readMark = (strip: Locator) =>
+    strip.evaluate((el) => {
+      const tab = el.querySelector('[aria-selected="true"]')!;
+      const name = getComputedStyle(tab.querySelector(".lf-tab-name")!);
+      const edge = (row: Element) => getComputedStyle(row).borderInlineStartColor;
+      const other = el.querySelector('[aria-selected="false"]')!;
+      return {
+        flow: getComputedStyle(el).flexDirection,
+        filledRow:
+          getComputedStyle(tab).backgroundColor !==
+          getComputedStyle(other).backgroundColor,
+        linedRow:
+          Number.parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0 &&
+          edge(tab) !== edge(other),
+        rule: Number.parseFloat(name.borderBottomWidth),
+        ruleInk: name.borderBottomColor === name.color,
+      };
+    });
+
+  for (const [source, stripId] of [
+    [ROOT_PARTS_HTML, "#root-parts"],
+    [queue, "#queue"],
+  ] as const) {
+    const page = await browser.newPage();
+    await openPage(page, (await serve(source)).url);
+    await resized(page, 1280, 720);
+    const strip = page.locator(`${stripId} > .lf-tabstrip`);
+    const column = await readMark(strip);
+    expect(column.flow).toBe("column");
+    expect(column.filledRow).toBe(true);
+    expect(column.linedRow).toBe(false);
+    expect(column.rule).toBe(0);
+
+    await page.emulateMedia({ forcedColors: "active" });
+    expect((await readMark(strip)).linedRow).toBe(true);
+    await page.emulateMedia({ forcedColors: "none" });
+
+    await resized(page, 390, 800);
+    await page.locator(`${stripId} > .lf-tabbar .lf-tabbar-toggle`).click();
+    const drawer = await readMark(strip);
+    expect(drawer.flow).toBe("column");
+    expect(drawer.filledRow).toBe(true);
+    expect(drawer.linedRow).toBe(false);
+    expect(drawer.rule).toBe(0);
+  }
+
+  // A horizontal strip runs across a row and draws only the open tab's rule under forced colors.
+  const page = await browser.newPage();
+  await openPage(page, (await serve(ROOT_TABS_HTML)).url);
+  await resized(page, 390, 800);
+  const strip = page.locator("#root-tabs > .lf-tabstrip");
+  const row = await readMark(strip);
+  expect(row.flow).toBe("row");
+  expect(row.linedRow).toBe(false);
+  expect(row.rule).toBe(2);
+  expect(row.ruleInk).toBe(true);
+  await page.emulateMedia({ forcedColors: "active" });
+  const ruled = await strip.evaluate((el) => {
+    const ground = getComputedStyle(el).backgroundColor;
+    return [...el.querySelectorAll(".lf-tab-name")].map((name) => {
+      const style = getComputedStyle(name);
+      return (
+        Number.parseFloat(style.borderBottomWidth) > 0 &&
+        style.borderBottomColor !== ground
+      );
+    });
+  });
+  expect(ruled.filter(Boolean)).toHaveLength(1);
+});
+
+for (const layout of ["column", "workspace"] as const) {
+  test(`wide evidence in a part takes the room it would on a page of its own (${layout})`, async ({
+    browser,
+    serve,
+  }) => {
+    const content =
+      `<h1 id="t">Evidence</h1><p id="prose">Prose.</p>${evidenceTables("in")}` +
+      `<section><lf-tabs id="boxed"><lf-tab id="boxed-open" label="Boxed">${evidenceTables("boxed")}` +
+      '</lf-tab><lf-tab id="boxed-other" label="Other"><p>Other.</p></lf-tab></lf-tabs></section>';
+    const parts = leafPage(
+      "Evidence in a view",
+      '<header><h1>Evidence</h1></header><lf-tabs id="parts" list="side">' +
+        `<lf-tab id="compare-tab" label="Compare"><div id="compare" class="layout-${layout}">` +
+        `${content}</div></lf-tab><lf-tab id="notes" label="Notes"><div class="layout-column">` +
+        "<p>Notes.</p></div></lf-tab></lf-tabs>",
+      { layout: null },
+    );
+    const alone = leafPage("Evidence on a page", content, { layout });
+
+    type BoxMeasure = { left: number; width: number; columns: number };
+    const measure = (target: Page) =>
+      target.evaluate(() => {
+        const box =
+          document.getElementById("compare") ?? document.querySelector("main")!;
+        const shell = box.parentElement!;
+        const origin = shell.getBoundingClientRect().left + shell.clientLeft;
+        const ids = [
+          "prose",
+          "in-wide",
+          "in-available",
+          "boxed-open",
+          "boxed-wide",
+          "boxed-available",
+        ];
+        return {
+          width: Math.round(shell.clientWidth),
+          boxes: Object.fromEntries(
+            ids.map((id) => {
+              const el = document.getElementById(id)!;
+              const rect = el.getBoundingClientRect();
+              return [
+                id,
+                {
+                  left: Math.round(rect.left - origin),
+                  width: Math.round(rect.width),
+                  columns: Math.round(
+                    el.querySelector("thead")?.getBoundingClientRect().width ?? 0,
+                  ),
+                },
+              ];
+            }),
+          ) as Record<string, BoxMeasure>,
+        };
+      });
+
+    const checkBoxed = (
+      state: string,
+      at: { width: number; boxes: Record<string, BoxMeasure> },
+    ) => {
+      for (const space of ["wide", "available"] as const) {
+        const table = at.boxes[`boxed-${space}`]!;
+        const panel = at.boxes["boxed-open"]!;
+        expect(table.left, `${state} ${space}`).toBeGreaterThanOrEqual(panel.left);
+        expect(table.left + table.width, `${state} ${space}`).toBeLessThanOrEqual(
+          panel.left + panel.width,
+        );
+      }
+    };
+
+    const aloneServed = await serve(alone);
+    const checkTwin = async (
+      at: { width: number; boxes: Record<string, BoxMeasure> },
+      state: string,
+    ) => {
+      const twin = await browser.newPage();
+      await openPage(twin, aloneServed.url);
+      await resized(twin, at.width, 900);
+      expect(await measure(twin), state).toEqual(at);
+      await twin.close();
+    };
+
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    await openPage(page, (await serve(parts)).url);
+    const desktop = await measure(page);
+    checkBoxed("desktop", desktop);
+    await checkTwin(desktop, "desktop");
+    expect(await rootOverflow(page)).toBe(0);
+    expect(desktop.boxes["in-wide"]!.width).toBeGreaterThan(720);
+
+    await resized(page, 390, 800);
+    const phone = await measure(page);
+    checkBoxed("phone", phone);
+    expect(await rootOverflow(page)).toBe(0);
+    await checkTwin(phone, "phone");
+  });
+}
+
+test(
+  "a side list longer than the window keeps its tab and open item in view",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const items = (key: string, count: number) =>
+      rep(
+        count,
+        (i) =>
+          `<lf-tab id="${key}-${i}" label="${capitalise(key)} ${i}">` +
+          rep(30, (n) => `<p>${key} ${i} reads on, paragraph ${n}.</p>`) +
+          "</lf-tab>",
+      );
+    const served = await serve(
+      leafPage(
+        "Long queue",
+        `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${items("item", 30)}` +
+          `</lf-tabs><lf-tabs id="brief" list="side">${items("brief", 4)}</lf-tabs>` +
+          rep(20, (n) => `<p>What follows, paragraph ${n}.</p>`),
+      ),
+    );
+    await openPage(page, served.url);
+    await resized(page, 1200, 500);
+    const tabs = page.locator("#queue").getByRole("tab");
+    const itemStartsInView = (id: string) =>
+      page.waitForFunction((targetId) => {
+        const top = document.getElementById(targetId)!.getBoundingClientRect().top;
+        return top >= 0 && top < innerHeight / 2;
+      }, id);
+
+    await expect(tabs.last()).not.toBeInViewport();
+    await tabs.first().click();
+    await expect(tabs.first()).toBeFocused();
+    const panel = page.locator(".lf-floating-panel");
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+
+    const walk: readonly [string, number][] = [
+      ...Array.from({ length: 30 }, (_, i): [string, number] => [
+        "ArrowDown",
+        (i + 1) % 30,
+      ]),
+      ["ArrowUp", 29],
+      ...Array.from({ length: 19 }, (_, i): [string, number] => ["ArrowUp", 28 - i]),
+    ];
+    for (const [key, landing] of walk) {
+      await page.keyboard.press(key);
+      const tab = tabs.nth(landing);
+      await expect(tab).toBeFocused();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(tab).toBeInViewport({ ratio: 0.99 });
+      const ahead = key === "ArrowDown" ? landing + 1 : landing - 1;
+      if (ahead >= 0 && ahead < 30) {
+        await expect(tabs.nth(ahead)).toBeInViewport({ ratio: 0.99 });
+      }
+      await itemStartsInView(`item-${landing}`);
+    }
+    await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+
+    // Read down the open item, then walk on from the list.
+    const item = await boxOf(page.locator("#item-10"));
+    await page.mouse.move(item.x + item.width / 2, 300);
+    await page.mouse.wheel(0, 400);
+    await scrollSettled(page);
+    await expect(page.locator("#item-10")).not.toBeInViewport({ ratio: 0.9 });
+    await expect(tabs.nth(10)).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("ArrowDown");
+    await expect(tabs.nth(11)).toBeFocused();
+    await expect(tabs.nth(11)).toHaveAttribute("aria-selected", "true");
+    await itemStartsInView("item-11");
+
+    // Read the short list's item to near its end: the list still stands beside it.
+    await page.evaluate(() => {
+      const brief = document.getElementById("brief-0")!;
+      scrollTo({
+        top: scrollY + brief.getBoundingClientRect().bottom - 200,
+        behavior: "instant",
+      });
+    });
+    await scrollSettled(page);
+    await expect(page.locator("#brief").getByRole("tab").first()).toBeInViewport({
+      ratio: 0.99,
+    });
+  },
+);
+
+test("a workspace inside views flows when its view or root font is narrow", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const body =
+    "<header><h1>Release check</h1></header>" +
+    '<lf-tabs id="root-parts" list="side">' +
+    '<lf-tab id="ws-tab" label="Board"><div id="ws-part" class="layout-workspace">' +
+    '<header id="ws-head"><h2>Board</h2></header>' +
+    '<div id="ws-body" style="height: 1200px">Tall workspace body</div>' +
+    "</div></lf-tab>" +
+    '<lf-tab id="notes-part" label="Notes"><div class="layout-column">' +
+    "<h2>Notes</h2><p>Context.</p></div></lf-tab></lf-tabs>";
+
+  const readState = (target: Page) =>
+    target.evaluate(() => {
+      const part = document.getElementById("ws-part")!;
+      const head = document.getElementById("ws-head")!;
+      const bar = document.querySelector("#root-parts > .lf-tabbar");
+      const rect = part.getBoundingClientRect();
+      return {
+        partHeight: Math.round(rect.height),
+        partBottom: Math.round(rect.bottom),
+        fullHeight: getComputedStyle(part).getPropertyValue("--lf-full-height").trim(),
+        headPos: getComputedStyle(head).position,
+        barVisible: bar ? getComputedStyle(bar).display !== "none" : false,
+      };
+    });
+
+  const expectFlowing = async (target: Page, width: number, label: string) => {
+    await resized(target, width, 720);
+    const flowed = await readState(target);
+    expect(flowed.fullHeight, label).toBe("");
+    expect(flowed.headPos, label).toBe("static");
+    expect(flowed.partHeight, label).toBeGreaterThanOrEqual(1200);
+    expect(flowed.barVisible, label).toBe(false);
+  };
+
+  await openPage(
+    page,
+    (await serve(leafPage("Release check", body, { layout: null }))).url,
+  );
+
+  for (const width of [1280, 952]) {
+    await resized(page, width, 720);
+    const full = await readState(page);
+    expect(full.fullHeight, `width=${width}`).toBe("1");
+    expect(full.partBottom, `width=${width}`).toBe(720);
+    expect(full.headPos, `width=${width}`).toBe("static");
+    expect(full.barVisible, `width=${width}`).toBe(false);
+  }
+  for (const width of [951, 800]) {
+    await expectFlowing(page, width, `width=${width}`);
+  }
+
+  // Padded `main` narrows the shell container below 44rem at 1015px viewport width.
+  const paddedPage = await browser.newPage();
+  await openPage(
+    paddedPage,
+    (
+      await serve(
+        leafPage("Release check", body, {
+          layout: null,
+          head: "<style>main { padding-inline: 32px; }</style>",
+        }),
+      )
+    ).url,
+  );
+  await expectFlowing(paddedPage, 1015, "padded 1015");
+
+  // Larger root font (20px) collapses both the 41.5rem side rail and 44rem workspace.
+  const zoomedPage = await browser.newPage();
+  await openPage(
+    zoomedPage,
+    (
+      await serve(
+        leafPage("Release check", body, {
+          layout: null,
+          head: "<style>html { font-size: 20px; }</style>",
+        }),
+      )
+    ).url,
+  );
+  await resized(zoomedPage, 730, 600);
+  const zoomed = await readState(zoomedPage);
+  expect(zoomed.barVisible).toBe(true);
+  expect(zoomed.fullHeight).toBe("");
+  expect(zoomed.headPos).toBe("sticky");
+  expect(zoomed.partHeight).toBeGreaterThanOrEqual(1200);
+});
+
+test("a queue stands its items under their groups", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const item = (key: string, group: string | null) => {
+    const name =
+      `Item ${key} with a long name` +
+      (key === "c" ? " that no label can share a phone's row with" : "");
+    return (
+      `<lf-tab id="i-${key}" label="${name}"` +
+      (group ? ` group="${group}"` : "") +
+      ` summary="${key} summary"><p id="p-${key}">Item ${key}.</p></lf-tab>`
+    );
+  };
+  const queue = (groups: readonly (string | null)[]) =>
+    leafPage(
+      "Grouped queue",
+      '<h1 id="title">Triage</h1><lf-tabs id="queue" list="side">' +
+        ["a", "b", "c", "d", "e", "f"].map((key, i) => item(key, groups[i]!)).join("") +
+        "</lf-tabs>",
+    );
+
+  const served = await serve(queue(["Merge", "Merge", "Close", null, "FYI", "FYI"]));
+  await openPage(page, served.baseUrl);
+  await resized(page, 1200, 900);
+
+  const readRuns = (target: Page) =>
+    target.evaluate(() => {
+      const box = (el: Element) => el.getBoundingClientRect();
+      return [...document.querySelectorAll("#queue > .lf-tabstrip > .lf-tab-run")].map(
+        (run) => {
+          const label = run.querySelector<HTMLElement>(":scope > .lf-tab-group");
+          const first = run.querySelector('[role="tab"]')!;
+          const style = getComputedStyle(run);
+          return {
+            label: label?.textContent ?? null,
+            placed:
+              !label ||
+              (label.getAttribute("aria-hidden") === "true" &&
+                label.tabIndex === -1 &&
+                (box(label).bottom <= box(first).top + 0.5 ||
+                  box(label).right <= box(first).left + 0.5)),
+            ruled:
+              Number.parseFloat(style.borderTopWidth) +
+                Number.parseFloat(style.borderLeftWidth) >
+              0,
+            tabs: [...run.querySelectorAll('[role="tab"]')].map((tab) =>
+              tab.getAttribute("aria-controls"),
+            ),
+          };
+        },
+      );
+    });
+
+  expect(await readRuns(page)).toEqual([
+    { label: "Merge", placed: true, ruled: false, tabs: ["i-a", "i-b"] },
+    { label: "Close", placed: true, ruled: true, tabs: ["i-c"] },
+    { label: null, placed: true, ruled: true, tabs: ["i-d"] },
+    { label: "FYI", placed: true, ruled: true, tabs: ["i-e", "i-f"] },
+  ]);
+  expect(
+    await page.evaluate(
+      () => getComputedStyle(document.getElementById("i-a")!, "::before").content,
+    ),
+  ).toMatch(/^(?:none|normal)$/);
+
+  const tabs = page.locator("#queue").getByRole("tab");
+  await expect(tabs).toHaveCount(6);
+  await expect(tabs.nth(2)).toHaveAccessibleName(/ c summary$/);
+  await expect(tabs.nth(2)).toHaveAccessibleDescription("Close group");
+  await expect(tabs.nth(3)).toHaveAccessibleDescription("");
+  await tabs.nth(1).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(2)).toBeFocused();
+
+  const revised = queue(["Merge", "Merge", "Merge", null, "FYI", "FYI"]);
+  const stamped = await served.publish(2, revised, "Regroup");
+  await waitForRevision(page, stamped.revision);
+  await expect(page.locator("#queue > .lf-tabstrip .lf-tab-group")).toHaveText([
+    "Merge",
+    "FYI",
+  ]);
+  await expect(tabs.nth(2)).toHaveAccessibleDescription("Merge group");
+  // Removing the Close heading moves only rows below it straight up by its height.
+  await page.evaluate(() =>
+    (window as Window & { lfShiftsJudged?: () => Promise<void> }).lfShiftsJudged?.(),
+  );
+  const moves = await consumeBrowserErrors(
+    page,
+    (problem) => problem.code === "moved-without-input",
+  );
+  const rises = new Set(moves.map((problem) => JSON.stringify(problem.values["by"])));
+  expect(rises.size).toBe(1);
+  for (const problem of moves) {
+    const [dx, dy] = problem.values["by"] as [number, number];
+    expect(dx).toBe(0);
+    expect(dy).toBeLessThan(0);
+  }
+
+  // Below 41.5rem, the grouped list opens as an anchored overlay drawer from the bar.
+  const thin = await browser.newPage({ viewport: { width: 603, height: 800 } });
+  await openPage(thin, served.baseUrl);
+  const bar = thin.locator("#queue > .lf-tabbar");
+  const toggle = bar.locator(".lf-tabbar-toggle");
+  const thinStrip = thin.locator("#queue > .lf-tabstrip");
+  await expect(bar).toBeVisible();
+  await expect(thinStrip).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(bar.locator(".lf-tabbar-group")).toHaveText("Merge");
+  await expect(bar.locator(".lf-tabbar-label")).toHaveText("Item a with a long name");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("1 / 6");
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(thinStrip).toBeVisible();
+  expect(await readRuns(thin)).toEqual([
+    { label: "Merge", placed: true, ruled: false, tabs: ["i-a", "i-b", "i-c"] },
+    { label: null, placed: true, ruled: true, tabs: ["i-d"] },
+    { label: "FYI", placed: true, ruled: true, tabs: ["i-e", "i-f"] },
+  ]);
+  const barBox = await boxOf(bar);
+  const stripBox = await boxOf(thinStrip);
+  const thinPanel = thin.locator("#queue > lf-tab:not([hidden])");
+  expectNear((await boxOf(thinPanel)).width, barBox.width, 1);
+  expectNear(stripBox.y, barBox.y + barBox.height + 4, 1);
+  expect(stripBox.y + stripBox.height).toBeLessThanOrEqual(800);
+
+  const thinTabs = thin.locator("#queue").getByRole("tab");
+  await expect(thinTabs.first()).toBeFocused();
+  await thin.keyboard.press("ArrowDown");
+  await expect(thinTabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(thinTabs.nth(1)).toBeFocused();
+  await expect(thinStrip).toBeVisible();
+  await thin.keyboard.press("Enter");
+  await expect(thinStrip).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("2 / 6");
+
+  await toggle.click();
+  await expect(thinStrip).toBeVisible();
+  await thin.keyboard.press("Escape");
+  await expect(thinStrip).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await toggle.click();
+  await expect(thinStrip).toBeVisible();
+  await expect(thinTabs.nth(1)).toBeFocused();
+  await thin.keyboard.press("Tab");
+  await expect(thinStrip).toBeHidden();
+  await expect(bar.getByRole("button", { name: "Previous tab" })).toBeFocused();
+
+  await toggle.click();
+  await thinTabs.nth(4).click();
+  await expect(thinStrip).toBeHidden();
+  await expect(bar.locator(".lf-tabbar-group")).toHaveText("FYI");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("5 / 6");
+
+  await toggle.click();
+  await expect(thinStrip).toBeVisible();
+  await thin.mouse.click(550, 400);
+  await expect(thinStrip).toBeHidden();
+
+  await bar.getByRole("button", { name: "Next tab" }).click();
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("6 / 6");
+  await bar.getByRole("button", { name: "Next tab" }).click();
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("1 / 6");
+  await bar.getByRole("button", { name: "Previous tab" }).click();
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("6 / 6");
+
+  await toggle.click();
+  await expect(thinStrip).toBeVisible();
+  await resized(thin, 800, 800);
+  await expect(bar).toBeHidden();
+  await expect(thinStrip).toBeVisible();
+  await thin.waitForFunction(
+    () => !document.querySelector("#queue > .lf-tabstrip")!.matches(":popover-open"),
+  );
+  const rail = (await boxOf(thinStrip)).width;
+  expect(rail).toBeGreaterThanOrEqual(190);
+  expect(rail).toBeLessThan(230);
+  expect((await boxOf(thinPanel)).width).toBeGreaterThan(480);
+});
+
+test("side views keep reading place across workspace round trips", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const paragraphs = rep(
+    49,
+    (n) =>
+      `<p id="p-${n + 1}">Paragraph ${n + 1} with enough prose to keep reading down the column.</p>`,
+  );
+  const source = leafPage(
+    "Place round trip",
+    "<header><h1>Release</h1><p>Status summary.</p></header>" +
+      '<lf-tabs id="views" list="side">' +
+      `<lf-tab id="read-tab" label="Read"><article class="layout-column"><h2>Read</h2>${paragraphs}</article></lf-tab>` +
+      '<lf-tab id="work-tab" label="Work"><div class="layout-workspace"><div><p>Workspace body.</p></div></div></lf-tab>' +
+      "</lf-tabs>",
+    { layout: null },
+  );
+  await openPage(page, (await serve(source)).url);
+  await resized(page, 1280, 800);
+  await scrollInstant(page, 900);
+  await scrollSettled(page);
+  const before = await page.evaluate(() => Math.round(scrollY));
+  expect(before).toBe(900);
+
+  for (let i = 0; i < 2; i += 1) {
+    await page.getByRole("tab", { name: "Work" }).click();
+    await expect(page.locator("#work-tab")).toBeVisible();
+    await page.getByRole("tab", { name: "Read" }).click();
+    await expect(page.locator("#read-tab")).toBeVisible();
+    await scrollSettled(page);
+    expectNear(await page.evaluate(() => Math.round(scrollY)), before, 2);
+  }
+
+  // With an in-flow tab strip, returning by keyboard restores reading place rather than scrolling up to the focused tab.
+  const inFlowParagraphs = rep(
+    49,
+    (n) =>
+      `<p id="ip-${n + 1}">Paragraph ${n + 1} with enough prose to keep reading down the column.` +
+      (n + 1 === 20 ? ' <a id="go-work" href="#work-tab">Jump to Work</a>' : "") +
+      "</p>",
+  );
+  const inFlowSource = leafPage(
+    "In-flow strip place",
+    "<header><h1>Release</h1></header>" +
+      '<lf-tabs id="views" list="side">' +
+      `<lf-tab id="read-tab" label="Read"><article class="layout-column"><h2>Read</h2>${inFlowParagraphs}</article></lf-tab>` +
+      '<lf-tab id="work-tab" label="Work"><div class="layout-column"><h2>Work</h2><p>Short view.</p></div></lf-tab>' +
+      "</lf-tabs>",
+    {
+      layout: null,
+      head: "<style>#views > .lf-tabstrip { position: static; }</style>",
+    },
+  );
+  const inFlow = await browser.newPage();
+  await openPage(inFlow, (await serve(inFlowSource)).url);
+  await resized(inFlow, 1280, 300);
+  await inFlow.locator("#go-work").scrollIntoViewIfNeeded();
+  await scrollSettled(inFlow);
+  const savedY = await inFlow.evaluate(() => Math.round(scrollY));
+  expect(savedY).toBeGreaterThanOrEqual(500);
+  await inFlow.locator("#go-work").click();
+  await expect(inFlow.locator("#work-tab")).toBeVisible();
+  await scrollSettled(inFlow);
+  const workTab = inFlow.getByRole("tab", { name: "Work" });
+  await workTab.focus();
+  await expect(workTab).toBeFocused();
+  await inFlow.keyboard.press("ArrowUp");
+  await expect(inFlow.locator("#read-tab")).toBeVisible();
+  await scrollSettled(inFlow);
+  expectNear(await inFlow.evaluate(() => Math.round(scrollY)), savedY, 2);
+});

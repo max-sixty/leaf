@@ -1,4 +1,4 @@
-/* Compiled from widgets_pressed_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/widgets/test_pressed_controls.py reads inside the page. */
+/* Compiled from widgets_pressed_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/journeys/pressed-controls-helper.ts reads inside the page. */
 import { declarationFor, readApplication } from "/runtime/check-api.js";
 
 /** The tab's unresolved gestures, each by its attempt and kind and whether it records

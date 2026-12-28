@@ -365,6 +365,7 @@ describe("serving/server-lifetime contracts", () => {
           }).pipe(Effect.ensuring(cmdStop(failPage).pipe(Effect.ignore)));
         }).pipe(Effect.provide(layer));
       }),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -548,6 +549,7 @@ describe("serving/server-lifetime contracts", () => {
           }).pipe(Effect.ensuring(cmdStop(newerPage).pipe(Effect.ignore)));
         }).pipe(Effect.provide(layer));
       }),
+    { tags: ["integration"] },
   );
 
   it.effect(
@@ -1030,6 +1032,7 @@ describe("serving/server-lifetime contracts", () => {
           assert.isTrue(findings.some((f) => f.text.includes("stays down")));
         }).pipe(Effect.provide(layer));
       }),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -1155,5 +1158,6 @@ describe("serving/server-lifetime contracts", () => {
           });
         });
       }),
+    { tags: ["integration"] },
   );
 });

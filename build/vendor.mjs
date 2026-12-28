@@ -196,42 +196,6 @@ const codemirrorAdaptations = (fullViewport = false) => [
             }
             cur = cur.assignedSlot || cur.parentNode;`,
       ],
-      // CodeMirror 6.44.3 reads the line break after a line's DOM only when
-      // `isEmptyToEnd` finds content after it, and that check looks no further than the
-      // line's own siblings, so the last line inside a `BlockWrapper` counts as the
-      // document's last. Letters typed at the end of a list item then join it to the
-      // next line. Look on from each parent up to the content element. Without the
-      // check, as in 6.44.2, the document's last line is read with a break after it: on
-      // an iPhone, where the browser deletes before the editor does, Delete on a new
-      // empty line then takes the letter before it.
-      // 6.44.4 looks on as this does, in `isAtDocEnd`, but never past a block widget:
-      // where one stands below the line, a typed letter throws `Invalid array length`
-      // and is lost. Keep an edit here until a release steps past it.
-      [
-        `    for (let cur = node.nextSibling; cur && node != end; cur = cur.nextSibling) {
-        let tile = Tile.get(node);`,
-        `    const following = (at) => {
-        while (!at.nextSibling) {
-            at = at.parentNode;
-            if (!at || (Tile.get(at) && !Tile.get(at).parent)) return null;
-        }
-        return at.nextSibling;
-    };
-    for (let cur = following(node); cur; cur = following(cur)) {
-        let tile = Tile.get(cur);`,
-      ],
-      // On Android, CodeMirror 6.44.3 leaves the drawn caret alone for a second once the
-      // user drags one end of a selection, which it tells by a selection read from the
-      // page that shares an end with its own. Its own caret read back passes for one, as
-      // when a box takes focus back: a letter typed in that second leaves the drawn caret
-      // before it, the editor then reads the caret there as the user's, and the letters
-      // after it go in ahead of it. Only a selection that differs from the editor's is a
-      // drag. 6.44.4 asks the same, but can loop for ever reading a change from the page,
-      // which 6.44.5 mends.
-      [
-        "!domChange.domChanged && domChange.newSel &&",
-        "!domChange.domChanged && domChange.newSel &&\n            !domChange.newSel.main.eq(startState.selection.main) &&",
-      ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
       // lines, where the cursor and selection stand, a gutter's height, the width of
@@ -310,12 +274,6 @@ const bundles = {
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
   //
-  // Works around Effect: Effect UI creates MathML elements as XHTML.
-  //   `dom.js`: Effect UI creates `<math>` and what stands in it in the XHTML namespace,
-  //   where a browser draws a formula's words as plain text. The edit creates them in
-  //   MathML's, except under the elements that hold words or HTML. Removed by Effect UI
-  //   creating MathML in its namespace (Effect-TS/effect#11760).
-  //
   // Works around Effect: a text write collapses every selection in the node.
   //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
   //   collapses every Range in the node to its start: the user's selection in words a
@@ -350,20 +308,6 @@ const bundles = {
   //   upgrade adds one outside these edits. Removed by Effect UI indexing dirty
   //   ancestors and bound-child readers (not filed).
   //
-  // Works around Effect: Atom.batch rebuilds kept-alive atoms nothing reads.
-  //   `AtomRegistry.js`: a batch rebuilds every atom it made stale, so a lazy atom nothing
-  //   reads runs before the state it needs stands. The edits, from Effect-TS/effect#11585
-  //   (closed unmerged while #11584 settles the intended behavior), leave such an atom
-  //   stale until read, and still rebuild observed atoms and atoms written during the
-  //   batch (`Atom.fn`). Removed by an Effect release that fixes Effect-TS/effect#11584.
-  //
-  // Works around Effect: a settled lazy child keeps removed nodes alive.
-  //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
-  //   the entry it pushes on the module-wide stack of children born in a draw (`born`,
-  //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
-  //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
-  //   Removed by Effect's `settle` truncating `born` (not filed).
-  //
   // Works around Effect: a dropped row lands away from its marked place.
   //   `sortableDrag.js`: `Sortable` reads the slot under the pointer only as the pointer
   //   moves or lets go, so a scroll leaves the marked place behind. The edits read it on
@@ -382,12 +326,6 @@ const bundles = {
         file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
         edits: [
           [
-            'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);',
-            'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);\n' +
-              '      const MATHML = "http://www.w3.org/1998/Math/MathML";\n' +
-              '      if (tag === "math" || parent?.namespaceURI === MATHML && !/^(m[inos]|mtext|annotation-xml)$/.test(parent.localName)) return document.createElementNS(MATHML, tag);',
-          ],
-          [
             "node.data = text;",
             "const held = node.data;\n" +
               "      if (held === text) return;\n" +
@@ -403,43 +341,6 @@ const bundles = {
             "  const showDialog = (dialog, want) => {\n" +
               "    if (want !== false && !dialog.open && showings.get(dialog)?.at(-1)?.closed === false) return;\n" +
               "    adoptShowing(dialog);\n",
-          ],
-        ],
-      },
-      {
-        file: /effect\/dist\/reactivity\/AtomRegistry\.js$/,
-        edits: [
-          [
-            "    atom.write(this.ensureNode(atom).writeContext, value);\n  }\n",
-            "    this.write(atom, this.ensureNode(atom), value);\n  }\n" +
-              "  write(atom, node, value) {\n" +
-              "    node.writing++;\n" +
-              "    if (batchState.depth > 0) batchState.written.add(node);\n" +
-              "    try {\n      atom.write(node.writeContext, value);\n" +
-              "    } finally {\n      node.writing--;\n    }\n  }\n",
-          ],
-          [
-            "atom.write(node.writeContext, result[1]);",
-            "this.write(atom, node, result[1]);",
-          ],
-          [
-            "atom.write(node.writeContext, f(node.value()));",
-            "this.write(atom, node, f(node.value()));",
-          ],
-          ["  failed = false;\n", "  failed = false;\n  writing = 0;\n"],
-          [
-            "  notify: /*#__PURE__*/new Set()\n};",
-            "  notify: /*#__PURE__*/new Set(),\n  written: /*#__PURE__*/new Set()\n};",
-          ],
-          [
-            "    notify.clear();\n",
-            "    notify.clear();\n    batchState.written.clear();\n",
-          ],
-          [
-            "    node.disposeLifetime();\n  }\n  node.value();\n}",
-            "    node.disposeLifetime();\n  }\n" +
-              "  if (node.isObserved || node.writing > 0 || batchState.written.has(node)) node.value();\n" +
-              "  else node.invalidateChildren();\n}",
           ],
         ],
       },
@@ -516,14 +417,6 @@ const bundles = {
               "        if (same[index].dirty) above.push(same[index]);\n" +
               "      }\n" +
               "    }",
-          ],
-          [
-            "  const old = rec.kids[0];\n  const outer = slot;\n  slot = at;\n",
-            "  const old = rec.kids[0];\n  const outer = slot;\n  const from = born.length;\n  slot = at;\n",
-          ],
-          [
-            '    fail(owner, "view", Cause.die(error));\n  } finally {\n    slot = outer;\n  }\n};\nconst noContent',
-            '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
           ],
         ],
       },
@@ -925,14 +818,15 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents and, since
-  // `default` precedes every selected package, the diff package's prose diff. A
-  // runtime bundle `$public-modules` doesn't name is no package's to import.
+  // The array comparisons of the default package: jsdiff's for its text documents and,
+  // since `default` precedes every selected package, the diff package's prose diff, and
+  // node-diff3's three-way one for its drafts. A runtime bundle `$public-modules`
+  // doesn't name is no package's to import.
   "array-diff": () => ({
     out: `${packageVendor("default")}/array-diff.esm.js`,
     entryPoints: [input("entries/array-diff/entry.mjs")],
     banner: {
-      js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
+      js: `/*! jsdiff ${version("diff")} — BSD-3-Clause; node-diff3 ${version("node-diff3")} — MIT — licenses: array-diff.LICENSES.txt */`,
     },
   }),
 

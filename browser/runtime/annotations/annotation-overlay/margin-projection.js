@@ -100,7 +100,6 @@ import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { onPaper } from "../../lib/paper.js";
 import {
-  MARGIN_LAYOUT,
   marginColumn,
   marginLayout,
   marginLayoutNow,
@@ -139,9 +138,8 @@ import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 
 import {
   nativeLayerHolding,
@@ -151,6 +149,7 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
+import { marginLaidOut } from "../page-geometry.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
 import { blurFocused,                       } from "../../dom/focus-targets.js";
 import {
@@ -168,13 +167,22 @@ import { currentLocationThreadId } from "../../records/thread/focus.js";
 import { questionNodeHere } from "../../records/questions/view.js";
 import {
   createStateAtom,
-  eventInvalidation,
   followKeys,
   invalidateKeys,
   readAtom,
 
 } from "../../base/state-atom.js";
-import { AtomRegistry, Atom, Effect, Equal, Layer, Option } from "/vendor/effect-ui.js";
+import {
+  AtomRegistry,
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Layer,
+  Option,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import {
   markControl,
@@ -524,8 +532,7 @@ export function createMarginProjection({
   // and asking would force that content's style and layout (`skipped`). The target and
   // the column are both read as the window draws them, so a zoom or transform on the
   // column scales the two alike, and the read costs two boxes however much the column
-  // holds. It is read again once a layout pass may have moved it (`lf-margin-layout`).
-  const layoutPassed = eventInvalidation(document, MARGIN_LAYOUT);
+  // holds. It is read again once a layout pass may have moved it (`marginLaidOut`).
   const focusedMarkerKey = Atom.make((get) => {
     const marker = roving.focusedRow(get);
     const row = marker ? rowOf(marker) : null;
@@ -534,7 +541,7 @@ export function createMarginProjection({
   const markerPlace = Atom.family((key        ) =>
     Atom.make((get)               => {
       if (get(focusedMarkerKey) !== key) return null;
-      get(layoutPassed);
+      get(marginLaidOut);
       const rail = get(railAtom);
       const entry = rail.byKey.get(key);
       const target = targetFor(entry);
@@ -669,7 +676,9 @@ export function createMarginProjection({
       leftRow();
       registeredWith?.unregister(row.element);
     };
-    return { registered, release };
+    const redrawn = (controls         ) =>
+      registeredWith?.redrawn(row.element, controls);
+    return { registered, redrawn, release };
   }
 
   // A press on the control `id` of the row for `key`: More opens or folds the options, the
@@ -1251,40 +1260,42 @@ export function createMarginProjection({
     "margin-options": optionsRung,
   }         ;
   const COMMANDS = { card: "margin.back", "margin-options": "margin.options.close" };
-  const declareCardKeys = () =>
-    declareKeys(
-      Atom.make((get)                      =>
-        (["card", "margin-options"]         ).flatMap((place) => {
-          const step = steps[place](get);
-          return step
-            ? [
-                {
-                  scope: place,
-                  stands: "page"         ,
-                  title: null,
-                  rows: [
-                    {
-                      command: COMMANDS[place],
-                      keys: ["Escape"],
-                      title: step.title,
-                      does: "runs"         ,
-                    },
-                  ],
-                },
-              ]
-            : [];
-        }),
-      ).pipe(Atom.withEquality(Equal.equals)),
-      (row, { scope }, binding) => {
-        const step =
-          scope === "card" || scope === "margin-options"
-            ? steps[scope](readAtom)
-            : null;
-        if (!step || row.does !== "runs") return;
-        step.out();
-        sayRan(row, binding);
-      },
-    );
+  const TakeStep = Command.make(
+    "Margin.takeStep",
+    { args: { place: Schema.Literals(["card", "margin-options"]) } },
+    ({ place }) =>
+      Effect.sync(() => {
+        steps[place](readAtom)?.out();
+        return Component.noop;
+      }),
+  );
+  const StepKeys = reportedKeys(
+    "MarginStepKeys",
+    Atom.make((get)                      =>
+      (["card", "margin-options"]         ).flatMap((place) => {
+        const step = steps[place](get);
+        return step
+          ? [
+              {
+                scope: place,
+                stands: "page"         ,
+                title: null,
+                rows: [
+                  {
+                    command: COMMANDS[place],
+                    keys: ["Escape"],
+                    title: step.title,
+                    does: "runs"         ,
+                  },
+                ],
+              },
+            ]
+          : [];
+      }),
+    ).pipe(Atom.withEquality(Equal.equals)),
+    ({ command }) =>
+      TakeStep.make({ place: command === COMMANDS.card ? "card" : "margin-options" }),
+  );
 
   // A press on a margin control, which stands only where its entry has a margin host;
   // the Page Map runs its own rows' acts (panel/page-map-dialog.js, `PressMapItem`). The
@@ -1335,7 +1346,7 @@ export function createMarginProjection({
     if (!found) return held;
     // Whether its passage shows is geometry, read again as the margin's layout passes,
     // as a layout shows or hides the passage at a width.
-    get(layoutPassed);
+    get(marginLaidOut);
     const target = targetFor(found.entry);
     const passageDrawn = target !== null && visibleTargetParts(target).length > 0;
     if (held) return passageDrawn;
@@ -1876,7 +1887,11 @@ export function createMarginProjection({
       );
     }),
   );
-  const chrome                   = card.chrome(drawnRail.MarginRail, follows);
+  const chrome                   = card.chrome(
+    drawnRail.MarginRail,
+    [roving.MarginKeys, StepKeys],
+    follows,
+  );
 
   // A widget's press of its `ThreadMark`, for the thread or draft the margin leaves to it.
   function pressMark(widgetId        ) {
@@ -1920,13 +1935,12 @@ export function createMarginProjection({
       return entry ? shownEntryControl(entry) : null;
     },
   };
-  // The margin's keys and where the user is in it, for as long as the document's root
+  // Where the user is in the margin, for as long as the document's root
   // stands (margin-roving.js), what its card reports to the thread opening it can draw
   // (records/thread/destination.js, `supplyCard`), and its focus on one of its controls,
   // which travel lands by (features/anchor-travel.js, `supplyFocus`).
   const layer = Layer.mergeAll(
     roving.layer,
-    Layer.effectDiscard(registered(declareCardKeys)),
     Layer.effectDiscard(registered(() => opening.supplyCard(marginCard))),
     Layer.effectDiscard(registered(() => supplyFocus(roving.focusForNavigation))),
   );
@@ -1958,14 +1972,11 @@ export function createMarginProjection({
               returnToCovered(raised.target, raised.from);
           }),
         );
-        const signal = yield* Effect.abortSignal;
-        document.addEventListener(
-          MARGIN_LAYOUT,
-          () => {
+        yield* registered(() =>
+          registry.subscribe(marginLaidOut, () => {
             accompanyShownRow();
             card.place();
-          },
-          { signal },
+          }),
         );
         // A drop is the change's own to put right: the margin follows where the user is.
         yield* registered(() =>

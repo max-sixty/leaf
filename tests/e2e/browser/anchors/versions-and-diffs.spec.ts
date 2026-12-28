@@ -8,8 +8,9 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   expectPanelSays,
@@ -40,7 +41,6 @@ import {
   lineKey,
   pageWidgets,
   pageWordsInPage,
-  patchManifest,
   renderAnchors,
   selectedCommentMarksChosenStart,
   showOnPage,
@@ -203,8 +203,11 @@ test("a change card reads across elements and past astral text", async ({
     const change = page.locator(
       '[data-lf-margin-for="note"] [data-lf-kinds~="change"]',
     );
+    const before = await page.locator("#between").boundingBox();
     await change.click();
     await expect(change).toHaveAttribute("aria-expanded", "true");
+    // The card stands over the page, which holds still beneath it.
+    expect(await page.locator("#between").boundingBox()).toEqual(before);
     await expect(card.locator("del")).toHaveCount(2);
     expect(await card.locator("del").allInnerTexts()).toEqual(["old", "stood"]);
     expect(await card.locator("ins").allInnerTexts()).toEqual(["new", "stands"]);
@@ -216,6 +219,11 @@ test("a change card reads across elements and past astral text", async ({
     );
     await wording.click();
     await expect(wording).toHaveAttribute("aria-expanded", "true");
+    // One card at a time.
+    await expect(
+      page.locator('[data-lf-margin-for="note"] [data-lf-kinds~="change"]'),
+    ).toHaveAttribute("aria-expanded", "false");
+    await expect(card).toHaveCount(1);
     await expect(card.locator("del")).toHaveCount(3);
     expect((await card.locator("del").allInnerTexts()).map((t) => t.trim())).toEqual([
       "old",
@@ -255,7 +263,7 @@ test("a state-only version change does not offer an empty card", async ({
   await waitForRevision(page, 2);
 
   await compareWith(page, 1);
-  await expect(page.locator("#card")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "card")).toHaveCount(1);
   const change = page.locator('[data-lf-margin-for="card"] [data-lf-kinds~="change"]');
   await expect(change).not.toHaveAttribute("aria-expanded", /.*/);
   await expect(change).not.toHaveAttribute("aria-controls", /.*/);
@@ -352,12 +360,8 @@ test("version comparison distinguishes authored graphics from button icons", asy
   await expect(page.locator("#decoration-icon[data-lf-gen]")).toHaveCount(1);
 
   await compareWith(page, 1);
-  await expect(page.locator("#route")).toHaveAttribute("data-lf-ins-block", "");
-  expect(
-    await page
-      .locator("[data-lf-ins-block]")
-      .evaluateAll((els) => els.map((e) => e.id).sort()),
-  ).toEqual(["new-map", "route"]);
+  await expect(changeBar(page, "route")).toHaveCount(1);
+  await expect.poll(() => barredIds(page)).toEqual(["new-map", "route"]);
 });
 
 test("a version published under an open menu reaches it", async ({ page, serve }) => {
@@ -422,13 +426,13 @@ test("pending comparison moves with a live revision", async ({ page, serve }) =>
     await waitForRevision(page, 3);
     await failed;
 
-    await expect(page.locator("#compound")).toHaveAttribute("data-lf-ins-block", "");
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
+    await expect(changeBar(page, "compound")).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(2);
     expect(requests.length).toBeGreaterThanOrEqual(2);
 
     await first.continue().catch(() => {});
     await rendered(page);
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
+    await expect(changeBars(page)).toHaveCount(2);
   } finally {
     await held.release();
   }
@@ -447,12 +451,12 @@ test("the menu compares with any older version and retries after a failed compar
 
   await test.step("menu compares with any older version, toggles off, and works by keyboard", async () => {
     await compareWith(page, 2);
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
-    await expect(page.locator("#compound")).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBars(page)).toHaveCount(1);
+    await expect(changeBar(page, "compound")).toHaveCount(1);
 
     await compareWith(page, 1);
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
-    await expect(page.locator("#p2")).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBars(page)).toHaveCount(2);
+    await expect(changeBar(page, "p2")).toHaveCount(1);
 
     let menu = await goToVersions(page);
     await expect(
@@ -464,7 +468,7 @@ test("the menu compares with any older version and retries after a failed compar
     );
 
     await menu.getByRole("button", { name: "Hide changes since v1" }).click();
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
+    await expect(changeBars(page)).toHaveCount(0);
 
     menu = await openVersionsMenu(page);
     await menu
@@ -476,7 +480,34 @@ test("the menu compares with any older version and retries after a failed compar
     const compare = menu.getByRole("button", { name: "Compare with v1" });
     await expect(compare).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
+    await expect(changeBars(page)).toHaveCount(2);
+  });
+
+  await test.step("a version pressed again before another has loaded is read afresh", async () => {
+    const held = await holdMatching(
+      page,
+      (req) => req.url().includes("/api/view?"),
+      "**/api/view*",
+    );
+    try {
+      await compareWith(page, 2);
+      await held.next();
+      await expect(changeBars(page)).toHaveCount(0);
+      await compareWith(page, 1);
+      const again = await held.next();
+      // The held read keeps the page from settling, so this waits for two frames alone.
+      await page.evaluate(
+        () =>
+          new Promise((drawn) =>
+            requestAnimationFrame(() => requestAnimationFrame(drawn)),
+          ),
+      );
+      await expect(changeBars(page)).toHaveCount(0);
+      await again.continue();
+      await expect(changeBars(page)).toHaveCount(2);
+    } finally {
+      await held.release();
+    }
   });
 
   await test.step("a failed comparison clears its pending choice and can retry", async () => {
@@ -488,7 +519,7 @@ test("the menu compares with any older version and retries after a failed compar
     try {
       await compareWith(page, 2);
       const route = await held.next();
-      await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
+      await expect(changeBars(page)).toHaveCount(0);
       await route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -504,8 +535,8 @@ test("the menu compares with any older version and retries after a failed compar
     const compare = menu.getByRole("button", { name: "Compare with v2" });
     await expect(compare).toHaveAttribute("aria-pressed", "false");
     await compare.click();
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
-    await expect(page.locator("#compound")).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBars(page)).toHaveCount(1);
+    await expect(changeBar(page, "compound")).toHaveCount(1);
   });
 });
 
@@ -985,6 +1016,50 @@ test("a comment stays on its line while the diff holds the line", async ({
   await expect(status).toHaveCount(0);
   await show([...lines.slice(0, 3), "    return row.slug", ...lines.slice(4)]);
   await expect(status).toHaveText("Earlier data");
+  await expect(page.locator("#patch [data-line]")).toHaveCount(0);
+});
+
+test("a comment on a closed file's line takes its new number as the line moves", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "one closed file",
+      '<h1>Review</h1><lf-diff id="patch" source="review-patch" collapsed></lf-diff>',
+    ),
+  );
+  const show = (lines: readonly string[]) =>
+    served.setData(
+      "review-patch",
+      `diff --git a/rows.py b/rows.py\nnew file mode 100644\n--- /dev/null\n+++ b/rows.py\n@@ -0,0 +1,${lines.length} @@\n` +
+        lines.map((line) => `+${line}\n`).join(""),
+    );
+  await show(["import csv", "import json", "import os"]);
+  await openPage(page, served.url);
+  await waitForDiffRendered(page);
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Is this used?",
+    anchor: {
+      element: "patch",
+      datum: lineKey("rows.py", "new", "import csv"),
+      source: "review-patch",
+    },
+  });
+  await told(page);
+  const [id] = await commentIds(served);
+  const head = await threadHead(page, id!);
+  await expect(head).toHaveText("§ rows.py · new line 1");
+
+  // The file keeps its counts, so nothing the diff draws changes.
+  const drawn = () => page.locator("#patch").evaluate((diff) => diff.outerHTML);
+  const before = await drawn();
+  await show(["import json", "import os", "import csv"]);
+  await told(page);
+  await expect(head).toHaveText("§ rows.py · new line 3");
+  expect(await drawn()).toBe(before);
   await expect(page.locator("#patch [data-line]")).toHaveCount(0);
 });
 

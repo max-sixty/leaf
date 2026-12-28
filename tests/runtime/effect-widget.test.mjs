@@ -64,6 +64,7 @@ import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
+  applicationPresented,
   applicationRegionsPresented,
   applicationState,
   readApplicationPresentation,
@@ -210,7 +211,6 @@ function pushWidgetState(updates) {
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
-                actions: events.map((event) => event.id),
                 desired,
               },
             },
@@ -256,14 +256,11 @@ function mountMarkup(html, { onError, keys = false } = {}) {
 
 const Message = UiSchema.TaggedEnum({ ClickedShip: {} });
 
-// A widget that shows its `state.decide.value` and an optional `note` prop, renders
+// A widget that shows its `state.decide.value`, renders
 // authored children inside `drawAuthored`, and records "ship" when its button is pressed.
 const Verdict = Html.component({
   name: "Verdict",
-  props: Schema.Struct({
-    ...widgetProps,
-    note: Schema.optional(InputReading()),
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({}),
   message: Message,
 }).make({
@@ -285,7 +282,6 @@ const Verdict = Html.component({
           h.output.children(
             String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
           ),
-          h.span.class("note").children(h.props.note?.value ?? ""),
           h.button.on("click", Message.ClickedShip()).children("Ship"),
           h.props.children?.length ? drawAuthored(h, h.props.children) : null,
         ),
@@ -4818,6 +4814,7 @@ test("what a widget owes the page lasts while a page script keeps its element ou
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     heldReader("DetachedReader", holding),
+    { decl: { content: "data" } },
   );
   const id = `detached-${tags}`;
   const region = `widget:${id}:render`;
@@ -4855,6 +4852,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     heldReader("LeavingReader", holding),
+    { decl: { content: "data" } },
   );
   /** @type {string[]} */
   const phases = [];
@@ -4880,7 +4878,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   }
 });
 
-test("a revision that redraws a data-bound widget as another tag at its id holds the data version until the new widget has drawn", async () => {
+test("a revision that redraws a data-bound widget as another tag at its id holds the page until the new widget has drawn", async () => {
   const holding = createStateAtom(false);
   const inputs = {
     decl: {
@@ -4905,19 +4903,16 @@ test("a revision that redraws a data-bound widget as another tag at its id holds
   try {
     await whenApplicationPresented();
     await settled();
-    const before = document.body.getAttribute("data-lf-data-version");
-
     holding.set(true);
     mountedTree.revise(`<${secondTag} id="${id}" source="${id}"></${secondTag}>`);
     await settled();
     const delivered = pushData({ [id]: "v2" });
     await settled();
     assert.equal(mountedTree.host.querySelector("output")?.textContent, "v2");
-    assert.equal(document.body.getAttribute("data-lf-data-version"), before);
+    assert.equal(applicationPresented(), false);
 
     holding.set(false);
     await delivered;
-    assert.notEqual(document.body.getAttribute("data-lf-data-version"), before);
   } finally {
     mountedTree.close();
   }

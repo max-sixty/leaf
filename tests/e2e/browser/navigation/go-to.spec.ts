@@ -11,6 +11,8 @@ import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   openPanelThread,
   openQuestions,
+  pageComment,
+  panelField,
   postUserEvent,
   saveSource,
 } from "../../harness/actions.ts";
@@ -22,7 +24,9 @@ import {
   addressCode,
   allowClipboard,
   copiedText,
+  expectPanelSays,
   heldFrames,
+  observeLiveRegion,
   oneFrame,
   openPage,
   panelControl,
@@ -2114,6 +2118,7 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
   await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
   expect(await readConfirms()).toEqual([]);
   await page.keyboard.press("Escape");
+  await page.keyboard.press(".");
 
   await page.keyboard.press("g");
   await page.keyboard.press("h");
@@ -2419,3 +2424,248 @@ for (const over of ["page", "Questions"] as const)
         .toBe("go on");
     },
   );
+
+test("a destination replaces the view standing, and the Page Map opens over it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE, { comments: 1 });
+  await openPage(page, served.url);
+  await resized(page, 420, 800);
+  const goTo = async (key: string) => {
+    await page.keyboard.press("g");
+    await page.keyboard.press(`Shift+${key}`);
+  };
+  await goTo("q");
+  await panelSettled(page, true, "work-list");
+  await goTo("t");
+  await panelSettled(page, true, "threads");
+  await goTo("p");
+  const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+  await expect(map.getByRole("searchbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(map).toBeHidden();
+  await panelSettled(page, true, "threads");
+
+  // From a thread, Versions opens over the menu, which Escape steps back to.
+  const comment = (await served.readEvents()).find(({ kind }) => kind === "comment");
+  await (await openPanelThread(page, comment!.id as string)).focus();
+  await goTo("v");
+  await panelSettled(page, true, "versions");
+  await expect(page.locator(".lf-fp-head .lf-fp-back")).toHaveAccessibleName(
+    "Back to Menu",
+  );
+  await page.keyboard.press("Escape");
+  await panelSettled(page, true, "menu");
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+});
+
+test("go to filters keep the margin's questions and threads, and an empty one holds news back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ADDRESSED_PAGE, {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        id: "on-question",
+        text: "A visible thread.",
+        anchor: { element: "opts-decision" },
+      },
+    ],
+  });
+  // Answered, so the question waits on the user again rather than on the agent.
+  appendAgentReply(served, "on-question", "Noted.", { responds: "on-question" });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  const live = page.locator(".lf-live");
+  const shown = page.locator(`${CHIPS}:visible`);
+
+  await test.step("m keeps the question's entry, t the thread's mark, which its code opens", async () => {
+    await armGoTo(page);
+    const question = await addressCode(page, "Margin entry", "opts-decision");
+    const thread = await addressCode(page, "Control", "lf-margin-preview");
+    await page.keyboard.press("m");
+    expect(await addressCodes(page)).toEqual([question]);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("t");
+    expect(await addressCodes(page)).toEqual([thread]);
+    await page.keyboard.type(thread);
+    await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await goToAddress(page, "Margin entry", "opts-decision");
+    await expect(page.locator("#opts-decision")).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("a filter with no members stays empty through a resize, over waiting news", async () => {
+    await page.mouse.move(640, 400);
+    await page.mouse.wheel(0, 5000);
+    await expect(page.locator("#lk1")).not.toBeInViewport();
+    await scrollSettled(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("h");
+    await expect(live).toHaveText("No visible hyperlinks");
+    await expect(shown).toHaveCount(0);
+    const said = await observeLiveRegion(page);
+    const news = "Agent replied — open Threads";
+    await noticesInPage.call("sayInBackground", page, news);
+    await resized(page, 1200, 800);
+    await expectPanelSays(page, "No visible hyperlinks");
+    await expectPanelSays(page, news, false);
+    await expect(shown).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(shown.first()).toBeVisible();
+    await expectPanelSays(page, news);
+    await expect(live).toHaveText(news);
+    await page.keyboard.press("Escape");
+    await expect(live).toHaveText("Go to cancelled");
+    expect((await said()).filter((words) => words === news)).toHaveLength(1);
+  });
+});
+
+test("go to stands each hint where its target starts and takes the user there", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ADDRESSED_PAGE, {
+    events: [
+      anchoredComment("p1", "passage under discussion"),
+      anchoredComment("p1", "two separate remarks"),
+    ],
+  });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  /** The hint centred on the corner where `selector`'s words, or its box, start. */
+  const hintAt = (selector: string, words: boolean) =>
+    page.evaluate(
+      ([at, chips, inWords]) => {
+        const target = document.querySelector(at)!;
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        const start = (inWords ? range : target).getClientRects()[0]!;
+        return [...document.querySelectorAll<HTMLElement>(chips)].find((chip) => {
+          const box = chip.getBoundingClientRect();
+          return (
+            Math.abs(box.left + box.width / 2 - start.left) < 2 &&
+            Math.abs(box.top + box.height / 2 - start.top) < 2
+          );
+        })?.dataset["lfHintCode"];
+      },
+      [selector, CHIPS, words] as const,
+    );
+
+  await test.step("a link that wraps, at its first line", async () => {
+    await armGoTo(page);
+    expect(
+      await page.locator("#lk1").evaluate((link) => link.getClientRects().length),
+    ).toBeGreaterThan(1);
+    for (const link of ["lk1", "lk2"])
+      expect(await hintAt(`#${link}`, false)).toBe(
+        await addressCode(page, "Link", link),
+      );
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("a fold, which opens on arrival and toggles there", async () => {
+    await armGoTo(page);
+    const code = await addressCode(page, "Fold", "dsc-head");
+    expect(await hintAt("#dsc-head", true)).toBe(code);
+    await page.keyboard.type(code);
+    await expect(page.locator("#dsc-head")).toBeFocused();
+    await expect(page.locator("#dsc")).toHaveAttribute("open", "");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#dsc")).not.toHaveAttribute("open", "");
+    await page.keyboard.press(" ");
+    await expect(page.locator("#dsc")).toHaveAttribute("open", "");
+  });
+
+  await test.step("a margin entry, whose thread it opens", async () => {
+    await armGoTo(page);
+    const entries = page.locator(
+      `${CHIPS}[data-lf-go-to-kind="Margin entry"][data-lf-go-to-target="p1"]`,
+    );
+    await expect(entries).toHaveCount(2);
+    await page.keyboard.type(
+      (await entries.first().getAttribute("data-lf-hint-code"))!,
+    );
+    await expect(page.locator(".lf-margin-thread .lf-page-thread")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  });
+
+  await test.step("an option's pick, which it presses", async () => {
+    await page
+      .locator("#opts-decision")
+      .evaluate((group) => group.scrollIntoView({ block: "center" }));
+    await scrollSettled(page);
+    await armGoTo(page);
+    const code = await hintAt("#opt-a > .lf-pick", false);
+    expect(code, "the pick the widget built got no hint").toBeTruthy();
+    await page.keyboard.type(code!);
+    await expect(page.locator("#opt-a")).toHaveAttribute("selected", "");
+  });
+
+  await test.step("typed in a box, the same keys are words", async () => {
+    await (await pageComment(page)).focus();
+    await page.keyboard.type("gc1");
+    await expect(panelField(page)).toHaveJSProperty("value", "gc1");
+  });
+});
+
+test("a link that leaves the page keeps its author's words and target, or opens a new tab", async ({
+  page,
+  serve,
+}) => {
+  const other = await serve(leafPage("The other leaf", "<h1>The other leaf</h1>"));
+  const href = other.baseUrl;
+  const served = await serve(
+    leafPage(
+      "external links",
+      `<h1 id="top">Links</h1>
+<p>Read the <a id="named" href="${href}" aria-label="Leaf guide" aria-describedby="note">other
+leaf</a>. <span id="note" hidden>curated source</span></p>
+<p>Return to <a id="fragment" href="#top">the heading</a>, or
+<a id="same-tab" href="${href}" target="_self">stay here</a>.</p>
+<p><a id="picture" href="${href}"><img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="16" height="16"></a>
+<a id="icon-label" href="${href}"><svg width="16" height="16"><circle cx="8" cy="8" r="6"/></svg> Docs</a></p>
+<svg viewBox="0 0 40 20" aria-label="map"><a id="drawn" href="${href}"><text y="15">map</text></a></svg>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const named = page.locator("#named");
+  const reading = () =>
+    page.evaluate(() =>
+      ["named", "fragment", "same-tab", "picture", "icon-label", "drawn"].map((id) => {
+        const link = document.getElementById(id)!;
+        return [id, link.getAttribute("target"), link.hasAttribute("data-lf-external")];
+      }),
+    );
+  // Only a link holding words wears the mark, and only an HTML one.
+  expect(await reading()).toEqual([
+    ["named", "_blank", true],
+    ["fragment", null, false],
+    ["same-tab", "_self", true],
+    ["picture", "_blank", false],
+    ["icon-label", "_blank", true],
+    ["drawn", "_blank", false],
+  ]);
+  await expect(named).toHaveAccessibleName("Leaf guide");
+  await expect(named).toHaveAccessibleDescription("curated source");
+
+  const opened = async (press: () => Promise<unknown>) => {
+    const opening = page.context().waitForEvent("page");
+    await press();
+    const tab = await opening;
+    await tab.waitForURL((url) => url.origin === new URL(href).origin);
+    await expect(tab.locator("h1")).toHaveText("The other leaf");
+    await tab.close();
+  };
+  await opened(() => named.click());
+  await opened(() => goToAddress(page, "Link", "named"));
+  await expect(page.locator(".lf-live")).toHaveText("Opened Leaf guide in a new tab");
+  await expect(named).toBeVisible();
+});

@@ -3,13 +3,22 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommandReference from "../../../in_page/navigation_command_reference.ts";
-import { openPanelThread, openThreads, PANEL_THREAD } from "../../harness/actions.ts";
+import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
+import {
+  openPanelThread,
+  openQuestions,
+  openThreads,
+  PANEL_THREAD,
+  panelField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
+  availableCommands,
   openPage,
   panelControl,
   panelMenu,
@@ -21,14 +30,21 @@ import {
   roundTrip,
   sending,
   tabOnto,
+  waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { appendComment } from "../threads/support.ts";
 import { CONTROL_LABEL_PAGE, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const navigationCommandReference = inPage<typeof NavigationCommandReference>(
   "tests/in_page/navigation_command_reference.js",
+);
+
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+const renderNavigation = inPage<typeof RenderNavigation>(
+  "tests/in_page/render_navigation.js",
 );
 
 interface ReferenceWindow extends Window {
@@ -777,6 +793,7 @@ test("nested scopes list each key where it lands and open from both menu routes"
   serve,
 }) => {
   const served = await serve(NOTED_PAGE);
+  appendComment(served, "Which passage?", { anchor: { element: "p1" } });
   await openPage(page, served.url);
   await nestScopes(page);
   const reference = page.locator(".lf-command-reference");
@@ -829,13 +846,13 @@ test("nested scopes list each key where it lands and open from both menu routes"
     await page.keyboard.press("Escape");
     await expect(reference).toBeHidden();
 
-    await page.locator("#inner").focus();
+    await page.locator(".lf-margin-marker").first().focus();
     await panelMenu(page);
-    await page.getByRole("combobox", { name: "Search menu" }).fill("Run inner");
+    await page.getByRole("combobox", { name: "Search menu" }).fill("Next marker");
     await page.locator('[data-lf-walk-key="find-commands"]').click();
     const search = page.getByRole("combobox", { name: "Search commands" });
-    await expect(search).toHaveValue("Run inner");
-    await expect(reference.locator('[data-lf-command="test.inner"]')).toHaveCount(1);
+    await expect(search).toHaveValue("Next marker");
+    await expect(reference.locator('[data-lf-command="margin.next"]')).toHaveCount(1);
   });
 });
 
@@ -1489,4 +1506,329 @@ test("a move as the reference opens ends it", async ({ page, serve }) => {
   await page.keyboard.press("Enter");
   await rendered(page);
   expect(await navigationCommandReference.call("ran", page)).toEqual([]);
+});
+
+test("the reference walks, ranks and runs the commands that work where it opened", async ({
+  page,
+  serve,
+}) => {
+  // Go-to's kind filters need a visible page target.
+  const html = NOTED_PAGE.replace(
+    '<p id="p2">',
+    '<a href="#p1">Jump to the first passage</a><p id="p2">',
+  );
+  await openPage(page, (await serve(html, { comments: 2 })).url);
+  const reference = page.locator(".lf-command-reference");
+  const search = page.getByRole("combobox", { name: "Search commands" });
+  const commands = reference.locator(".lf-command-reference-command:visible");
+  const titles = commands.locator(".lf-command-reference-title-words");
+  const place = page.locator(".lf-fp-field .lf-stops");
+  const chosen = async (at: number, count: number) => {
+    await expect(commands.nth(at)).toHaveAttribute("aria-selected", "true");
+    await expect(place).toHaveAttribute("aria-label", `Command ${at + 1} of ${count}`);
+  };
+
+  await test.step("the panel says the choice's place through a step and a search", async () => {
+    await page.keyboard.press("?");
+    await expect(search).toBeFocused();
+    const listed = await titles.allInnerTexts();
+    expect(listed.length).toBeGreaterThan(1);
+    await page.keyboard.press("ArrowDown");
+    await chosen(0, listed.length);
+    await page.keyboard.press("ArrowUp");
+    await chosen(0, listed.length);
+    const next = "Next thread or draft";
+    for (let i = listed.indexOf(next); i > 0; i -= 1)
+      await page.keyboard.press("ArrowDown");
+    await search.pressSequentially("thread");
+    await expect(reference.locator('[aria-selected="true"]')).toContainText(next);
+    const found = await titles.allInnerTexts();
+    const at = found.indexOf(next);
+    expect(found.length).toBeGreaterThan(at + 1);
+    await chosen(at, found.length);
+    await page.keyboard.press("ArrowDown");
+    await chosen(at + 1, found.length);
+    await page.keyboard.press("Escape");
+    await expect(place).toHaveCount(0);
+  });
+
+  await test.step("ArrowUp first takes the last command", async () => {
+    await page.keyboard.press("?");
+    await expect(search).toBeFocused();
+    const last = (await commands.count()) - 1;
+    await page.keyboard.press("ArrowUp");
+    await chosen(last, last + 1);
+    await page.keyboard.press("ArrowDown");
+    await chosen(last, last + 1);
+  });
+
+  await test.step("typed keys lead with the commands they start, in the case typed", async () => {
+    const rows = reference.locator("[role=option][data-lf-command]:visible");
+    await search.fill("g ");
+    const leads = await rows.evaluateAll((all) =>
+      all.map((row) =>
+        [...row.querySelectorAll("kbd")]
+          .map((key) => key.textContent)
+          .join(" ")
+          .startsWith("g "),
+      ),
+    );
+    expect(leads[0]).toBe(true);
+    expect(leads).toEqual([...leads].sort((a, b) => Number(b) - Number(a)));
+    await search.fill("g T");
+    await expect(rows.first()).toHaveAttribute(
+      "data-lf-command",
+      "navigation.panel.threads",
+    );
+  });
+
+  await test.step("Enter runs the choice, and nothing where no words match", async () => {
+    await search.fill("thread.previous");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    // The last thread, which has no card on the page, opens in the panel.
+    await expect(page.locator(PANEL_THREAD)).toBeFocused();
+    await page.keyboard.press("?");
+    await search.fill("r resolve");
+    const resolve = reference.locator(
+      '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]',
+    );
+    await page.keyboard.press("ArrowDown");
+    await expect(resolve).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.type("!");
+    await expect(reference.locator(".lf-rows-empty")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(search).toBeFocused();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("ArrowDown");
+    await expect(resolve).toHaveAttribute("aria-selected", "true");
+    await sending(page, "the resolve", () => page.keyboard.press("Enter"));
+    await expect(reference).toBeHidden();
+  });
+});
+
+test("a phone's reference keeps each binding and command whole", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(NOTED_PAGE)).url);
+  await resized(page, 390, 800);
+  await page.keyboard.press("?");
+  const reference = page.locator(".lf-command-reference");
+  await expect(reference).toBeVisible();
+  /** The rows whose keys leave their cell or cover their action, or whose words wrap or
+   *  run under the scope beside them. */
+  const crowded = () =>
+    reference.evaluate((help) => {
+      const covers = (one: Element, other: Element | null) => {
+        if (!other) return false;
+        const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()];
+        return (
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+        );
+      };
+      const results = help.querySelector(".lf-command-reference-results")!;
+      if (results.scrollWidth > results.clientWidth) return ["the results"];
+      const rows = [...help.querySelectorAll<HTMLElement>("[role=option]")].filter(
+        (row) => row.checkVisibility(),
+      );
+      return rows
+        .filter((row) => {
+          const keys = row.querySelector(".lf-binding-sequence");
+          const cell = row.querySelector(".lf-command-reference-key");
+          const title = row.querySelector(".lf-command-reference-title-words")!;
+          const outside =
+            keys &&
+            keys.getBoundingClientRect().right - cell!.getBoundingClientRect().right >
+              0.5;
+          return (
+            outside ||
+            (keys && covers(keys, row.querySelector(".lf-command-reference-action"))) ||
+            covers(title, row.querySelector(".lf-command-reference-scope"))
+          );
+        })
+        .map((row) => row.dataset["lfCommand"]);
+    });
+  expect(await crowded()).toEqual([]);
+
+  // Search adds a scope to each match, which wraps below rather than squeezing the words.
+  await page.getByRole("combobox", { name: "Search commands" }).fill("d");
+  const matches = reference.locator(
+    ".lf-command-reference-binding-matches .lf-command-reference-title-words:visible",
+  );
+  expect(await matches.count()).toBeGreaterThan(0);
+  expect(await crowded()).toEqual([]);
+  const lines = await matches.evaluateAll((all) =>
+    all.map((title) => {
+      const words = document.createRange();
+      words.selectNodeContents(title);
+      return new Set([...words.getClientRects()].map(({ top }) => Math.round(top)))
+        .size;
+    }),
+  );
+  expect(new Set(lines)).toEqual(new Set([1]));
+});
+
+test("the reference lists the options of the group the user is in and no other's", async ({
+  page,
+  serve,
+}) => {
+  const group = (n: number, labels: readonly string[], attrs = "") =>
+    `<lf-group id="g${n}" label="Choice ${n}"><h2 id="g${n}-h">Choice ${n}</h2>` +
+    `<lf-options id="opts-${n}" ${attrs}>${labels
+      .map(
+        (label, at) =>
+          `<lf-option id="o${n}-${at}" label="${label}">${label}</lf-option>`,
+      )
+      .join("")}</lf-options></lf-group>`;
+  const ten = Array.from({ length: 10 }, (_, n) => `Option ${n + 1}`);
+  const served = await serve(
+    leafPage(
+      "option groups",
+      '<h1 id="title">Groups</h1>' +
+        group(1, ["Alpha", "Beta"]) +
+        group(2, ["One", "Two"], "multiple") +
+        group(3, ["Kept", "Dropped"], "settled") +
+        group(4, ten),
+    ),
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await page.keyboard.press("?");
+  const reference = page.locator(".lf-command-reference");
+  await expect(reference).toBeVisible();
+  expect(
+    await reference
+      .locator('[role=option][data-lf-command^="option."]')
+      .evaluateAll((rows) =>
+        rows.map((row) => [
+          (row as HTMLElement).dataset["lfCommand"],
+          row.querySelector(".lf-command-reference-title-words")!.textContent,
+          ...[...row.querySelectorAll("kbd")].map((key) => key.textContent?.trim()),
+        ]),
+      ),
+  ).toEqual([
+    ["option.choose-o1-0", "Alpha", "1"],
+    ["option.choose-o1-1", "Beta", "2"],
+    ["option.write", "Something else", "3"],
+  ]);
+  // A keyless label row keeps its keycap.
+  await expect(
+    reference.locator('[role=option][data-lf-command="aim.comment"] kbd'),
+  ).toHaveText(/^(⌥|Alt) click$/);
+  await page.keyboard.press("Escape");
+
+  // Questions runs the choices that have no digit, a tenth option and Something else.
+  await openQuestions(page);
+  const card = page.locator(
+    `${panelView("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]`,
+  );
+  await card.getByRole("button", { name: "Something else", exact: true }).click();
+  await expect(page.locator("#opts-4 .lf-options-write leaf-text")).toBeFocused();
+  // Questions closed over the field, which it would have covered.
+  await openQuestions(page);
+  await card.getByRole("button", { name: "Option 10", exact: true }).click();
+  await expect(page.locator("#o4-9")).toHaveAttribute("selected", "");
+});
+
+test("quick shortcuts turned off stay off, leave every command runnable, and come back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "quick keys",
+      `<h1 id="title">Field day</h1>
+<lf-group id="map-ask" label="Which map?"><h3 id="map-ask-h">Which map?</h3>
+<lf-options id="map"><lf-option id="map-street">Street map</lf-option>
+<lf-option id="map-trail">Trail map</lf-option></lf-options></lf-group>
+<div id="sample" tabindex="0"><label>Sample note <input id="shortcut-note"></label></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const reference = page.locator(".lf-command-reference");
+  const search = page.getByRole("combobox", { name: "Search commands" });
+  const setting = page.getByRole("checkbox", { name: "Quick keyboard shortcuts" });
+  const sample = page.locator("#sample");
+  const note = page.locator("#shortcut-note");
+  const pick = page.locator("#map-street .lf-pick");
+  const digit = /(?:^| )1(?: |$)/;
+  await renderNavigation.call("giveSampleKeys", sample);
+  const run = async (words: string, command: string) => {
+    await (await panelControl(page, "keyboard")).click();
+    await search.fill(words);
+    await reference.locator(`[role=option][data-lf-command="${command}"]`).click();
+  };
+
+  await test.step("off, no key, digit or hint runs or shows", async () => {
+    await sample.focus();
+    expect((await availableCommands(page))["note.focus"]).toEqual(["1"]);
+    await (await panelControl(page, "keyboard")).click();
+    // The preference itself is reachable by Tab and native Space.
+    await search.press("Shift+Tab");
+    await expect(setting).toBeFocused();
+    await setting.press("Space");
+    await expect(setting).not.toBeChecked();
+    await expect(
+      reference.locator('[role=option][data-lf-command="comment.create"] kbd'),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Close Keyboard shortcuts" }).click();
+
+    await sample.focus();
+    expect((await availableCommands(page))["note.focus"]).toEqual([]);
+    for (const key of ["1", "c", "?", "Shift+t", "g", "Shift+t"])
+      await page.keyboard.press(key);
+    await rendered(page);
+    await expect(sample).toBeFocused();
+    await expect(reference).toBeHidden();
+    await pick.focus();
+    await expect(pick).not.toHaveAttribute("aria-keyshortcuts", digit);
+    await page.keyboard.press("1");
+    await rendered(page);
+    await expect(page.locator("#map-street")).not.toHaveAttribute("selected", "");
+  });
+
+  await test.step("the reference still runs commands, and Select mode walks by Tab", async () => {
+    await focusInPage.call("releaseFocus", page);
+    await run("Comment on the page", "comment.create");
+    await expect(panelField(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await run("Select mode", "select.mode.open");
+    await rendered(page);
+    await expect(page.locator(".lf-select-mode-hint")).toHaveCount(0);
+    await page.keyboard.press("a");
+    await expect(page.locator(".lf-response-control")).toBeHidden();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".lf-live")).toContainText("Enter choose target");
+    const target = page.locator('[data-lf-hint-native="Enter"]');
+    await expect(target.locator("kbd")).toHaveText("⏎");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expect(target).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("a reload keeps them off until the user turns them on", async () => {
+    await page.reload();
+    await waitUntilReady(page);
+    await renderNavigation.call("giveSampleKeys", sample);
+    await sample.focus();
+    await page.keyboard.press("1");
+    await rendered(page);
+    await expect(sample).toBeFocused();
+    await (await panelControl(page, "keyboard")).click();
+    await expect(setting).not.toBeChecked();
+    await setting.check();
+    await page.keyboard.press("Escape");
+    await pick.focus();
+    await expect(pick).toHaveAttribute("aria-keyshortcuts", digit);
+    await page.keyboard.press("1");
+    await expect(page.locator("#map-street")).toHaveAttribute("selected", "");
+    await sample.focus();
+    await page.keyboard.press("1");
+    await expect(note).toBeFocused();
+    await page.keyboard.type("c ? 1 T");
+    await expect(note).toHaveValue("c ? 1 T");
+  });
 });

@@ -1,8 +1,10 @@
 /** Suggestions: margin controls and labels, accepting/rejecting/undoing a change,
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
 import type { Page, Route } from "playwright/test";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import {
   NESTED_PROPOSAL_PAGE,
   PROPOSED_PAGE,
@@ -11,7 +13,6 @@ import {
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   compose,
-  evaluateProbe,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
@@ -34,6 +35,8 @@ import { appendComment, openMarginCard } from "../threads/support.ts";
 import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 interface SugWindow extends Window {
   __lfHeld?: Animation[];
@@ -218,11 +221,7 @@ test("suggestion controls stay out of the column", async ({ page, serve }) => {
   expect(first!.bottom).toBeLessThanOrEqual(second!.top);
 
   const standsBy = async (widgetId: string) => {
-    const words = await evaluateProbe<PaintedWord[]>(
-      page,
-      "paintedWords",
-      `#${widgetId}`,
-    );
+    const words = await renderedWords.call("paintedWords", page, `#${widgetId}`);
     return rowFor(page, widgetId).evaluate((row, painted) => {
       const change = document.getElementById(
         (row as HTMLElement).dataset["lfMarginFor"]!,
@@ -1114,7 +1113,10 @@ test("a refused decision returns to pending", async ({ page, serve }) => {
   await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
   await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
   await expectAcceptAll(page, 3);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Not saved —/);
+  await expect(panelField(page)).toHaveAttribute(
+    "placeholder",
+    /Not saved: Accepted .+ —/,
+  );
   expect(await readDecisions(served)).toEqual([]);
 
   await marginBtn(page, "sug-refill", "accept").click();

@@ -1,7 +1,8 @@
 /* How long a notice stands (runtime/transport/notifications.js, `showNotice`): every notice its
    time; one answering the user's own gesture with a press then until the user's next
    input, which an input within its time doesn't end; news passes with its press; and
-   each seat occupant (`idle`, `notice`, `step`) releases its own timer and watch on exit. */
+   whatever takes the seat ends the moment before it. A notice whose premise falls is gone
+   by the browser's next paint, which `setImmediate` stands for here. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -89,7 +90,7 @@ test("newer news replaces news with no press, and waits behind news with one", (
   assert.equal(readAtom(noticeReadingAtom).message, "Updated to v2");
 });
 
-test("retiring a notice early clears its timer so a later step or news is not cut short", (t) => {
+test("retiring a notice early clears its timer so a later step or news is not cut short", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
@@ -101,6 +102,7 @@ test("retiring a notice early clears its timer so a later step or news is not cu
   // Retire early via premise atom before NOTICE_MS elapses.
   t.mock.timers.tick(NOTICE_MS / 2);
   valid.set(false);
+  await setImmediate();
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 
   // Start a queued background notice after the early retirement.
@@ -117,7 +119,7 @@ test("retiring a notice early clears its timer so a later step or news is not cu
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
-test("a foreground notice supersedes answerStep cleanly and releases queued news when retired", (t) => {
+test("a foreground notice supersedes answerStep cleanly and releases queued news when retired", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
@@ -137,6 +139,7 @@ test("a foreground notice supersedes answerStep cleanly and releases queued news
   // instead of staying blocked behind a stale `stepping` flag.
   t.mock.timers.tick(NOTICE_MS / 4);
   valid.set(false);
+  await setImmediate();
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Queued news");
 
@@ -169,7 +172,30 @@ test("yielding a holding notice for a step does not leak holding into a later no
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
-test("a notice whose press or premise does not stand is skipped without speaking or disturbing queued news", (t) => {
+test("a notice replaces one whose premise falls in the same task with no blank between", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  const resolved = createStateAtom(true);
+  t.after(() => resolved.dispose());
+  const said = [];
+  t.after(
+    documentRuntime.registry.subscribe(noticeReadingAtom, ({ message }) => {
+      said.push(message);
+    }),
+  );
+
+  notice("Resolved", { press: { ...press, stands: (get) => get(resolved.atom) } });
+  resolved.set(false);
+  notice("Undone", { holds: true });
+  await setImmediate();
+  assert.deepEqual(said, ["Resolved", "Undone"]);
+
+  // The replaced notice's own time ends nothing.
+  t.mock.timers.tick(NOTICE_MS - 1);
+  assert.equal(readAtom(noticeReadingAtom).held, false);
+});
+
+test("a notice whose press or premise does not stand is skipped without speaking or disturbing queued news", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
@@ -198,6 +224,7 @@ test("a notice whose press or premise does not stand is skipped without speaking
   notice("Valid queued", { background: true });
   notice("Stale queued", { background: true, stands: () => false });
   newsValid.set(false);
+  await setImmediate();
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Valid queued");
 
@@ -218,7 +245,7 @@ test("a notice whose press or premise does not stand is skipped without speaking
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
-test("the user's own words yield active background news without dropping a foreground notice", (t) => {
+test("the user's own words yield active background news without dropping a foreground notice", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
@@ -241,12 +268,50 @@ test("the user's own words yield active background news without dropping a foreg
   // as it first showed.
   const said = readAtom(announcementAtom);
   usersWords.set(false);
+  await setImmediate();
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Background news");
   t.mock.timers.tick(30);
   assert.equal(readAtom(announcementAtom), said);
   t.mock.timers.tick(NOTICE_MS);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
+});
+
+test("news the user's own words displace waits however long they stand", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+
+  notice("Background news", { background: true });
+  usersWords.set(true);
+  t.mock.timers.tick(NOTICE_MS * 2);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+  usersWords.set(false);
+  await setImmediate();
+  assert.equal(readAtom(noticeReadingAtom).message, "Background news");
+  t.mock.timers.tick(NOTICE_MS);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+});
+
+test("a foreground notice interrupts background news, which comes back unannounced", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  notice("Agent replied — open Threads", { background: true });
+  t.mock.timers.tick(30);
+  assert.equal(readAtom(announcementAtom)?.words, "Agent replied — open Threads");
+
+  notice("Saved");
+  assert.equal(readAtom(noticeReadingAtom).message, "Saved");
+  t.mock.timers.tick(30);
+  const said = readAtom(announcementAtom);
+  assert.equal(said?.words, "Saved");
+
+  t.mock.timers.tick(NOTICE_MS);
+  assert.deepEqual(
+    [readAtom(noticeReadingAtom).visible, readAtom(noticeReadingAtom).message],
+    [true, "Agent replied — open Threads"],
+  );
+  t.mock.timers.tick(30);
+  assert.equal(readAtom(announcementAtom), said);
 });
 
 test("repeated answerStep extends the step window without bouncing answeringStepAtom to false", (t) => {

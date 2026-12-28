@@ -3,16 +3,18 @@
  *
  * Reads `results.xml` (whose `profile` junit properties are written by the pytest plugin
  * `dev/leaf_dev/suite_profile.py`), `playwright-results.json` (Playwright's JSON
- * reporter output), py-spy's `stacks.txt`, and `sa`'s `cpu-by-command.txt`. Accounting
+ * reporter output), `server-results.json` (Vitest's, from the server suite), py-spy's
+ * `stacks.txt`, and `sa`'s `cpu-by-command.txt`. Accounting
  * names a process after its last thread to exit, so Chrome appears under names like
  * `ThreadPoolForeg`, Python file watchers as `notify-rs inoti`, and py-spy as `ctrl-c`.
- * Also lists passing tests over `BUDGETS` and Playwright `journeys/` tests under the
- * `browser/` budget.
+ * Also lists passing tests over `BUDGETS`, server tests tagged `integration` aside, and
+ * Playwright `journeys/` tests under the `browser/` budget.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { Config, Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
+import type { JsonTestResults } from "vitest/node";
 import { userError } from "../../lib/cli.ts";
 import { junitCases, junitOutcome } from "./runs.ts";
 
@@ -21,6 +23,7 @@ const BUDGETS: Readonly<Record<string, number>> = {
   model: 3.0,
   process: 3.0,
   browser: 8.0,
+  server: 3.0,
 };
 const PHASES = ["setup", "call", "teardown"] as const;
 // py-spy raw records: a command line can hold `;` and newlines, so a record runs until
@@ -167,6 +170,20 @@ const readPlaywrightCases = (reportPath: string): Array<PlaywrightCaseRecord> =>
   return cases;
 };
 
+const readServerCases = (reportPath: string) =>
+  (
+    JSON.parse(fs.readFileSync(reportPath, "utf8")) as JsonTestResults
+  ).testResults.flatMap(({ name, assertionResults }) => {
+    // The report names each file by its path on the runner.
+    const file = /(?:worker\/)?server\/.+/.exec(name)?.[0] ?? name;
+    return assertionResults.map((c) => ({
+      test: `${file}::${c.fullName}`,
+      seconds: (c.duration ?? 0) / 1000,
+      passed: c.status === "passed",
+      integration: c.tags.includes("integration"),
+    }));
+  });
+
 /** Format the full `leaf-dev suite profile` report for `directory`. */
 export const formatProfileReport = (
   directory: string,
@@ -175,11 +192,13 @@ export const formatProfileReport = (
   Effect.gen(function* () {
     const resultsPath = path.join(directory, "results.xml");
     const playwrightPath = path.join(directory, "playwright-results.json");
+    const serverPath = path.join(directory, "server-results.json");
     const hasPytest = fs.existsSync(resultsPath);
     const hasPlaywright = fs.existsSync(playwrightPath);
-    if (!hasPytest && !hasPlaywright)
+    const hasServer = fs.existsSync(serverPath);
+    if (!hasPytest && !hasPlaywright && !hasServer)
       return yield* userError(
-        `No results.xml or playwright-results.json in ${directory}`,
+        `No results.xml, playwright-results.json or server-results.json in ${directory}`,
       );
     const out: Array<string> = [];
     const emitTable = (
@@ -367,6 +386,27 @@ export const formatProfileReport = (
       }
     }
 
+    if (hasServer) {
+      const cases = readServerCases(serverPath);
+      const integration = cases.filter((c) => c.integration);
+      const seconds = (group: typeof cases) => minutes(sum(group, (c) => c.seconds));
+      out.push(
+        `\n${cases.length} server tests, ${seconds(cases)} worker-minutes, ` +
+          `${integration.length} of them \`integration\` with ${seconds(integration)}`,
+      );
+      const budget = BUDGETS["server"]!;
+      const over = cases
+        .filter((c) => c.passed && !c.integration && c.seconds >= budget)
+        .sort((a, b) => b.seconds - a.seconds);
+      if (over.length > 0) {
+        emitTable(
+          "Server tests over budget without the `integration` tag",
+          ["seconds", "budget", "test"],
+          over.map((c) => [c.seconds.toFixed(1), budget.toFixed(0), c.test]),
+        );
+      }
+    }
+
     const stacksPath = path.join(directory, "stacks.txt");
     if (fs.existsSync(stacksPath)) {
       if (options.rate === undefined) {
@@ -464,12 +504,13 @@ export const profileCommand = Command.make(
   }),
 ).pipe(
   Command.withShortDescription(
-    "Where the Python suite's time goes: recorded during a run, read back after it.",
+    "Where the test suites' time goes: recorded during a run, read back after it.",
   ),
   Command.withDescription(
     "Print where one suite run's CPU and worker time went, from the results in DIRECTORY: " +
-      "`results.xml` with `leaf_dev.suite_profile`'s `profile` properties, and, where present, " +
+      "any of `results.xml` with `leaf_dev.suite_profile`'s `profile` properties, " +
+      "`playwright-results.json` and `server-results.json`, and, where present, " +
       "py-spy's `stacks.txt` and `sa`'s `cpu-by-command.txt`. CI's `test` job uploads " +
-      "all three as its `pytest-results-*` artifact.",
+      "them all as its `pytest-results-*` artifact.",
   ),
 );

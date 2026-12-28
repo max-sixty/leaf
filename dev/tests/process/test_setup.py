@@ -8,9 +8,10 @@ from pathlib import Path
 
 import click
 import pytest
-from interact_support import STATED_TIMEOUT, wait_for
 
 from leaf_dev.commands import setup as setup_cmd
+
+from .._support import STATED_TIMEOUT, wait_for
 
 INSTALLERS = {"browsers", "pnpm"}
 if sys.platform == "linux":

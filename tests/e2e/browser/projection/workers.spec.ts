@@ -16,6 +16,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { REPORT_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   draftControl,
@@ -153,12 +154,8 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   await expect(task).not.toHaveAttribute("data-lf-reported", "1");
 
   await compareWith(page);
-  await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
-  expect(
-    await page
-      .locator("[data-lf-ins-block]")
-      .evaluateAll((els) => els.map((e) => e.id)),
-  ).toEqual(["t-parser"]);
+  await expect(changeBar(page, "t-parser")).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
 });
 
 test("comparison retries a stale base view when the live projection advances", async ({
@@ -216,11 +213,8 @@ test("comparison retries a stale base view when the live projection advances", a
     await route.fulfill({ response: staleResponse });
     await retryRequest;
 
-    await expect(page.locator("#new-copy")).toHaveAttribute("data-lf-ins-block", "");
-    await expect(page.locator("#route-a")).not.toHaveAttribute(
-      "data-lf-ins-block",
-      /.*/,
-    );
+    await expect(changeBar(page, "new-copy")).toHaveCount(1);
+    await expect(changeBar(page, "route-a")).toHaveCount(0);
     expect(viewRequests).toBeGreaterThanOrEqual(2);
 
     const versions = await goToVersions(page);
@@ -253,14 +247,14 @@ test("comparison reaches a version stamped before a re-vendor", async ({
 
   await compareWith(page, 1);
 
-  await expect(page.locator("#new-copy")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "new-copy")).toHaveCount(1);
   await expect(panelField(page)).not.toHaveAttribute(
     "placeholder",
     /Waiting for the server to finish updating/,
   );
 });
 
-test("worker note paints on its row, coverage waits for its own preparation, and an absorbing version clears it", async ({
+test("worker note paints on its row, its drawing waits for its own preparation, and an absorbing version clears it", async ({
   isolatedSession,
   page,
   serve,
@@ -268,7 +262,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   const served = await serve(ROSTER_PAGE);
   await openPage(page, served.baseUrl);
   const wren = page.locator("#ag-wren");
-  const body = page.locator("body");
 
   await expect(wren.locator(".lf-state")).toHaveText("working");
   await expect(wren.locator(".lf-doing")).toHaveCount(0);
@@ -282,7 +275,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   );
   await told(page);
   await expect(wren.locator(".lf-doing")).toHaveText("first report");
-  await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("prepare", page.locator("#ag-wren strong"), "wren");
   await widgetPreparation.call("prepare", page.locator("#ag-finch strong"), "finch");
@@ -300,13 +292,14 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   expect(
     await widgetPreparation.call("drawingsPending", page, "ag-wren"),
   ).toBeGreaterThan(0);
-  await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("finish", page, "wren");
-  await expect(body).toHaveAttribute("data-lf-applied", "2");
+  await expect
+    .poll(() => widgetPreparation.call("drawingsPending", page, "ag-wren"))
+    .toBe(0);
   expect(
     await widgetPreparation.call("drawingsPending", page, "ag-finch"),
-    "an unrelated widget's preparation must not hold the report's coverage",
+    "an unrelated widget's preparation must not hold the report's drawing",
   ).toBeGreaterThan(0);
   await widgetPreparation.call("finish", page, "finch");
 

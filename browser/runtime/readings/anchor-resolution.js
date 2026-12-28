@@ -65,7 +65,6 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
-  dataOwner,
   elementById,
   excerpt,
   findQuote,
@@ -207,33 +206,36 @@ export const projectedDatum = (source                , key        ) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: what its widget's module calls the item its key
-// names (`datumLabel`, a `defineWidget` option), from the key and the widget's data, so
-// a thread on a line of a closed file is named as its row would be, whether or not the
-// row is drawn; else the label its projection gave the element drawn for it, found as
-// resolution finds it, as the page stands. A passage across data is named by its first
-// datum and its last. Read through `get`, it follows the page's Source, the module's
-// options and the widget: each layout it tells of where the module names the item, as
-// where a change to its data moves one, and else each draw.
+// What an anchor's datum is called: the label its projection gave the element drawn for
+// it, found as resolution finds it, as the page stands; else, as for a line of a closed
+// file, what its widget's module calls the item its key names (`datumLabel`, a
+// `defineWidget` option), from the key and the widget's data. A passage across data is
+// named by its first datum and its last. Where either has no name now, the anchor goes
+// by the label it was made with (`shown`). Read through `get`, it follows the page's
+// Source, the module's options and the widget: each draw, and each layout it tells of
+// where the module names items, as where a change to its data moves one undrawn.
 export function datumLabel(get          , anchor                           ) {
   if (!anchor?.datum) return "";
   const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);
-  if (source) (named ? followLayout : followDrawn)(get, source);
+  if (source) followDrawn(get, source);
+  if (source && named) followLayout(get, source);
   const drawnLabel = (key        , identity               ) => {
     const datums = currentDatums(source, key, identity, anchor.source ?? null);
     return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
   const labelOf = (key        , identity               ) =>
     (
-      named?.(key, source ? widgetDataOf(source) : {}) ??
       drawnLabel(key, identity) ??
+      named?.(key, source ? widgetDataOf(source) : {}) ??
       ""
     ).trim();
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
+  const kept = anchor.shown?.label;
+  if (kept && (!last || (anchor.from && !first))) return kept;
   return first && last ? `${first} – ${last}` : last;
 }
 
@@ -532,7 +534,7 @@ const anchorForDatum = (
   datum         ,
   fields                                    = {},
 )                => {
-  const owner = dataOwner(datum);
+  const owner = drawingWidget(datum);
   const section = owner?.id;
   const key = datum.getAttribute("data-lf-datum");
   if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
@@ -563,7 +565,7 @@ const anchorForDatum = (
 // Whether a widget drew two datums from one source, as both ends of a passage across
 // its data are: the passage's own words say whether what stands between them still holds.
 const drawnTogether = (a         , b         ) =>
-  dataOwner(a) === dataOwner(b) &&
+  drawingWidget(a) === drawingWidget(b) &&
   a.getAttribute("data-lf-source") === b.getAttribute("data-lf-source");
 
 export function datumAimTarget(datum             )                   {

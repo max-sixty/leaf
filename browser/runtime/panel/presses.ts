@@ -13,10 +13,9 @@ import { messageWithId } from "../records/thread/selectors.js";
 import { walkPosition } from "../records/walk-position.js";
 import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
-import { noticeReadingAtom } from "../transport/notifications.js";
+import { noticeReadingAtom, peekPress } from "../transport/notifications.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading, type createField } from "./field.js";
-import { drawnPanelIcon } from "./icon.js";
 import type { createIcon } from "./icon-press.js";
 import type { createPanelKeys } from "./keys.js";
 import { chooseGrouping, layOutAgentList } from "./question-groups.js";
@@ -33,7 +32,7 @@ import {
   putAwayThen,
   turnPanelTab,
 } from "./panel-nav.js";
-import { panelNodes, threadView } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes, threadView } from "./panel-nodes.js";
 import { FOLD, GROUPS, type PanelTabId } from "./panel-routes.js";
 import {
   clearFieldExpanded,
@@ -87,6 +86,7 @@ const actsOf = (
     PressedBack: () => goBack(),
     PressedClose: closePanel,
     PressedShowOnPage: thread.showOpenOnPage,
+    EnteredReply: thread.enterReply,
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
     PressedNextUnread: ({ thread: key }) => thread.nextUnread(key),
     PressedNews: ({ thread: id }) => thread.showNews(id),
@@ -207,7 +207,7 @@ const actsOf = (
     PressedSave: field.savePage,
     PressedFieldEnd: field.pressEnd,
     // A press on the folded icon's peek opens what its notice names.
-    PressedNotice: () => get(noticeReadingAtom).opens?.(),
+    PressedNotice: () => peekPress(get(noticeReadingAtom))?.(),
     // Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
     // view standing in the panel and the words in its field as they are.
     PressedReady: showLatest,

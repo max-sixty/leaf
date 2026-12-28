@@ -27,7 +27,6 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
-import { drainBrowserErrors } from "../../harness/watches.ts";
 import { CHIPS } from "../navigation/helpers.ts";
 import { appendComment } from "../threads/support.ts";
 
@@ -393,6 +392,34 @@ test(
     await expect(tip).toHaveCount(0);
   },
 );
+
+for (const [typing, key] of [
+  ["a comment", "c"],
+  ["a search", "/"],
+] as const)
+  test(
+    `Escape leaves ${typing} being typed while the pointer rests on commented words`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serveThreadOnPassage(serve, 80);
+      await page.clock.install();
+      await openPage(page, served.url);
+      const tip = page.locator(PREVIEW);
+      await page.keyboard.press(key);
+      const field = page.locator("leaf-text:focus, input:focus");
+      await expect(field).toHaveCount(1);
+      await page.keyboard.type("ship");
+      const line = await markLine(page, MARKED);
+      await page.mouse.move(line.left - 20, line.top - 20);
+      await page.mouse.move(line.left + 10, line.top + line.height / 2, { steps: 3 });
+      await dwelt(page);
+      await expect(tip).toBeVisible();
+      await expect(field).toHaveJSProperty("value", "ship");
+
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveCount(0);
+    },
+  );
 
 test("tapping commented words on a phone opens their thread with no hover preview", async ({
   browser,
@@ -1007,11 +1034,7 @@ async function readsHoverWord(
     : null;
 }
 
-test("a link into the page previews where it points", async ({
-  browserName,
-  page,
-  serve,
-}) => {
+test("a link into the page previews where it points", async ({ page, serve }) => {
   const served = await serve(LINKS_PAGE);
   // A question is answered by the user's pick in the log, never by the markup's own.
   await served.postEvent({
@@ -1113,12 +1136,6 @@ test("a link into the page previews where it points", async ({
   await page.keyboard.press("Enter");
   await expect(preview).toBeHidden();
   await page.waitForFunction(() => location.hash === "#stall");
-  if (browserName === "firefox") {
-    // Effect UI places a popup from its scroll listener (#10213), and this scroll may
-    // begin before the preview is gone.
-    await rendered(page);
-    drainBrowserErrors(page, "scroll-linked positioning effect");
-  }
 });
 
 test(

@@ -71,7 +71,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { diffArrays } from "/vendor/array-diff.esm.js";
+import { diff3Merge, diffPatch } from "/vendor/array-diff.esm.js";
 import {
   aimedAt,
   backgroundFlash,
@@ -112,7 +112,6 @@ import {
 import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
-import { sentenceUnits } from "/runtime/lib/text-alignment.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
@@ -494,8 +493,7 @@ const HostDraft = Mount.makeStream(
             if (!editor || event.target !== editor) return;
             const text = editor.value;
             const kept = unsentEdit(args.id);
-            if (kept?.text !== text)
-              edit.save(text, { over: kept?.over ?? over, typed: true });
+            if (kept?.text !== text) edit.save(text, { over: kept?.over ?? over });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -655,19 +653,19 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
-// The unsent edit the draft store holds, with the words it began from (`over`), which an
-// undo names too. Words an undo took back aren't one until the user asks for them by
-// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
-// device typed, are they `typed`.
+// The unsent edit the draft store holds, with the words it began from (`over`). While its
+// words are only those an undo took back (`undone`), it isn't one until the user asks for
+// them by Resume writing (`takeUpEdit`).
 const unsentEdit = (id: string) => {
   const kept = draft(id, "edit").read();
-  const beside = kept?.payload as { over?: string; typed?: true } | undefined;
-  return kept && beside?.typed ? { text: kept.text, over: beside.over } : null;
+  const { over, undone } = (kept?.payload ?? {}) as { over?: string; undone?: string };
+  return kept && kept.text !== undone ? { text: kept.text, over } : null;
 };
 const takeUpEdit = (id: string) => {
   const edit = draft(id, "edit");
   const kept = edit.read();
-  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, typed: true });
+  if (kept && !unsentEdit(id))
+    edit.save(kept.text, { ...kept.payload, undone: undefined });
 };
 const clearEdit = (id: string) => {
   if (unsentEdit(id)) draft(id, "edit").clear();
@@ -684,126 +682,39 @@ const keptEdit = (id: string, saved: string) => {
   return null;
 };
 
-type Change = { was: string; now: string };
-type Merged = { text: string; unmerged: Change[] };
+const paragraphs = (text: string) => text.split(/(\n\s*\n)/);
 
-/** `own`, which began as `was`, with what `now` changed in it. Where both changed a
- *  paragraph, changes to different sentences both stand. Where they meet in a sentence,
- *  or `now` joins two or takes one out there, the paragraph stays whole as `own` has it,
- *  and `unmerged` lists what `now` changed that the `text` leaves out. Where `now` holds
- *  each paragraph `own` changed word for word, they stand where `now` moved them. */
-export function mergeEdits(was: string, own: string, now: string): Merged {
-  const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
-  const keptOnce = (paragraph: string) =>
-    [base, current].every(
-      (text) => text.filter((part) => part === paragraph).length === 1,
-    );
-  if (
-    edited.length === base.length &&
-    base.every((part, at) => part === edited[at] || keptOnce(part))
-  )
-    return {
-      text: current.map((part) => edited[base.indexOf(part)] ?? part).join(""),
-      unmerged: [],
-    };
-  const unmerged: Change[] = [];
-  const text = mergeBy([paragraphs, sentences], was, own, now, unmerged)!;
-  // The user's text stands whole where a sentence both hold would go, or one would stand
-  // more often than they have it.
-  const times = (all: string, part: string) => all.split(part).length;
-  const astray = [...sentences(was), ...sentences(own)].some(
-    (part) =>
-      part.trim() &&
-      (times(text, part) > times(own, part) ||
-        (own.includes(part) && now.includes(part) && !text.includes(part))),
-  );
-  return astray ? { text: own, unmerged: [changed(was, now)] } : { text, unmerged };
+/** What a save of `own`, written from `was`, holds where the draft now reads `now`: the
+ *  paragraphs each side changed, whole. Where both changed one place, or places that
+ *  touch, `text` is `own` exactly, and `unmerged` lists every change that `now` made. */
+export function joined(was: string, own: string, now: string) {
+  const [base, mine, theirs] = [paragraphs(was), paragraphs(own), paragraphs(now)];
+  // A change both made alike is a clash too: each may have moved its sentence to a
+  // different paragraph, and the join would hold it twice.
+  const parts = diff3Merge(mine, base, theirs, { excludeFalseConflicts: false });
+  // So is a paragraph both added, or both took a copy of out, in two places.
+  const gained = (side: string[], part: string) => {
+    const times = (text: string[]) => text.filter((other) => other === part).length;
+    return times(side) - times(base);
+  };
+  const astray = (part: string) => gained(mine, part) * gained(theirs, part) > 0;
+  if (parts.every(({ ok }) => ok) && !mine.some((part) => part.trim() && astray(part)))
+    return { text: parts.flatMap(({ ok }) => ok ?? []).join(""), unmerged: [] };
+  // One the user made as well is listed: they may have moved the words that the agent
+  // took out.
+  const unmerged = diffPatch(base, theirs).map(({ buffer1, buffer2 }) => ({
+    was: buffer1.chunk.join(""),
+    now: buffer2.chunk.join(""),
+  }));
+  return { text: own, unmerged };
 }
 
-type Split = (text: string) => string[];
-const paragraphs: Split = (text) => text.split(/(\n\s*\n)/);
-// The space after a sentence is a part of its own, so a sentence keeps its words where
-// another comes after it.
-const sentences: Split = (text) =>
-  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
-    segment.split(/(\s+)$/).filter(Boolean),
-  );
-const written = (parts: string[]) => parts.filter((part) => part.trim());
-
-// The sentences from the first that differs between `was` and `now` to the last, with the
-// space between them, since a paragraph break moved may be all that changed.
-function changed(was: string, now: string): Change {
-  const [old, fresh] = [sentences(was), sentences(now)];
-  while (old.length && old[0] === fresh[0]) [old, fresh].forEach((all) => all.shift());
-  while (old.length && old.at(-1) === fresh.at(-1))
-    [old, fresh].forEach((all) => all.pop());
-  return { was: old.join(""), now: fresh.join("") };
-}
-
-// What a text puts in the place of the parts of `base` from `from` to `to`.
-type Edit = { from: number; to: number; put: string[] };
-function editsOf(base: string[], text: string[]) {
-  const edits: Edit[] = [];
-  let at = 0;
-  for (const { added, removed, value } of diffArrays(base, text)) {
-    if (added || removed) {
-      if (edits.at(-1)?.to !== at) edits.push({ from: at, to: at, put: [] });
-      const edit = edits.at(-1)!;
-      if (added) edit.put.push(...value);
-      else edit.to += value.length;
-    }
-    if (!added) at += value.length;
-  }
-  return edits;
-}
-
-// The two edits of `was` together, part by part. A paragraph both changed merges by its
-// sentences, and is null where those can't stand together.
-function mergeBy(
-  [split, finer]: [Split, Split?],
-  was: string,
-  own: string,
-  now: string,
-  unmerged: Change[] = [],
-): string | null {
-  const base = split(was);
-  const mine = editsOf(base, split(own));
-  const edits = [...mine];
-  for (const edit of editsOf(base, split(now))) {
-    const { from, to } = edit;
-    const [old, put] = [base.slice(from, to), edit.put.join("")];
-    const same = mine.find((at) => at.from === from && at.to === to);
-    const typed = same?.put.join("") ?? "";
-    if (same && from === to) {
-      // Both added here, so each stands, and one the user wrote on from stands once.
-      if (!typed.startsWith(put)) same.put.push(...edit.put);
-    } else if (
-      mine.every((at) => at.to <= from || to <= at.from) &&
-      (finer || written(edit.put).length >= written(old).length)
-    )
-      edits.push(edit);
-    else if (!finer) return null;
-    else if (!same || typed !== put) {
-      // With none of its old sentences left, what the user has there is another paragraph.
-      const both = written(finer(old.join(""))).some((part) => typed.includes(part))
-        ? mergeBy([finer], old.join(""), typed, put)
-        : null;
-      if (both === null) unmerged.push(changed(old.join(""), put));
-      else same!.put = [both];
-    }
-  }
-  for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
-    base.splice(from, to - from, ...put);
-  return base.join("");
-}
-
-// The words the open editor saves: those the user typed, with what changed in the saved
-// words since the ones the edit began from (`over`, kept beside it in the draft store).
-const wordsToSave = (id: string, saved: string): Merged => {
+// The words the open editor saves: those the user typed, joined with what changed in the
+// saved words since the ones the edit began from (`over`, kept beside it in the draft
+// store).
+const wordsToSave = (id: string, saved: string) => {
   const kept = unsentEdit(id);
-  return kept
-    ? mergeEdits(kept.over ?? saved, kept.text, saved)
-    : { text: saved, unmerged: [] };
+  return joined(kept?.over ?? saved, kept?.text ?? saved, saved);
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.

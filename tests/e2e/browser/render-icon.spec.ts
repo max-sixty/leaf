@@ -19,6 +19,7 @@ import {
   rendered,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
 } from "../harness/waits.ts";
 import { hideAndShow, pasteImage, solidPng } from "./drafts/helpers.ts";
@@ -360,8 +361,7 @@ test("the icon falls back on hide and scroll and keeps editor", async ({
   await expect(sEditor).toBeVisible();
   await wheel(-1000);
   await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
-  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
-  await expect(sEditor).toBeVisible();
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
   await sp.keyboard.press("c");
   await expect(sEditor).toBeFocused();
 
@@ -381,6 +381,53 @@ test("the icon falls back on hide and scroll and keeps editor", async ({
   await wheel(-1000);
   await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
   await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
+});
+
+test("a user on the icon stays on it wherever it goes", async ({ page, serve }) => {
+  // The header keeps its room as its seat goes.
+  const source = INFLOW_PAGE.replace(
+    "padding:8px 12px",
+    "padding:8px 12px;height:80px",
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await preferRest(page, "mark");
+  const { panel, seat } = chrome(page);
+  const [seated, inRow] = [seat.locator(".lf-fp-icon"), panel.locator(".lf-fp-icon")];
+  const wheel = async (dy: number) => {
+    await page.mouse.move(400, 300);
+    await page.mouse.wheel(0, dy);
+  };
+  const hideSeat = (hidden: boolean) =>
+    seat.evaluate((el, hide) => el.toggleAttribute("hidden", hide), hidden);
+
+  await seated.click();
+  await panelSettled(page, true, "threads");
+  await seated.click();
+  await panelSettled(page, false);
+  await expect(seated).toBeFocused();
+  await wheel(1000);
+  await expect(inRow).toBeFocused();
+  await wheel(-1000);
+  await expect(seated).toBeFocused();
+  await hideSeat(true);
+  await expect(inRow).toBeFocused();
+  await hideSeat(false);
+  await expect(seated).toBeFocused();
+
+  await served.publish(
+    2,
+    source.replace("Scroll past the header.", "Scroll on past the header."),
+    "reworded",
+  );
+  await waitForRevision(page, 2);
+  await expect(seated).toBeFocused();
+
+  await page.keyboard.press("c");
+  await expect(chrome(page).editor).toBeFocused();
+  await wheel(1000);
+  await expect(inRow).toHaveCount(1);
+  await expect(chrome(page).editor).toBeFocused();
 });
 
 test("the icon ignores one rendered in a reply", async ({ page, serve }) => {
@@ -782,7 +829,7 @@ test("the icon menu Comment on the page opens field", async ({ page, serve }) =>
   await panelSettled(page, true, "menu");
   await page.getByRole("combobox", { name: "Search menu" }).focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["g", "C"]);
+  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["c"]);
   await commentRow.click();
   await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
   await expect(panel).not.toHaveAttribute("data-lf-open", /.+/);

@@ -715,5 +715,6 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           },
         ]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 });

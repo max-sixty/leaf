@@ -74,13 +74,13 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
   clearFieldExpanded,
+  doneWriting,
   hasFieldDraft,
   panelNow,
   panelRow,
   panelSearch,
   panelThread,
   panelTop,
-  showPageDraft,
   standingDraft,
 } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
@@ -107,7 +107,7 @@ import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
-import { goToAtom, goToWords } from "./page-keys/go-to-state.js";
+import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes,                 } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
@@ -738,6 +738,7 @@ export function createField({
       () => {
         const top = panelTop();
         if (top && top.thread !== handle?.attempt) return;
+        clearPanelRow();
         focusPageField();
       },
     );
@@ -753,8 +754,9 @@ export function createField({
       return;
     }
     if (loadDraft(PAGE_DRAFT)?.text.trim()) {
-      if (!parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) return;
-      noticeDraftKept();
+      const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
+      if (!parked) return;
+      noticeDraftKept(parked);
       const host = panelNodes()?.host;
       if (host) letGo(host);
       return;
@@ -816,15 +818,19 @@ export function createField({
       event.preventDefault();
       event.stopPropagation();
     };
-    // A press while Go-to stands, when the field takes no words, enters the editor, which
-    // ends Go-to (page-keys/go-to-sequence.ts).
+    // A press while a mode stands, when the field takes no words, ends the page modes and
+    // enters the editor, which ends Go-to (page-keys/go-to-sequence.ts).
     const enterPressed = (event            ) => {
       const act = taken;
       taken = null;
       if (act && !pressIsKeyboardActivation(event) && pressedEditor(event)) act();
-      else if (readAtom(goToAtom)) {
+      else if (modeSays(readAtom) !== null) {
         const editor = pressedEditor(event);
-        if (editor) focusDestination(editor, "press");
+        if (!editor) return;
+        // The page's field stays drawn where the panel rests folded, which the mode held up.
+        if (pressedEditor(event, PAGE_BOX)) openPageField();
+        else modes.leaveAll();
+        focusDestination(editor, "press");
       }
     };
     // The user's first edit in the field passes every error it could say to the menu's
@@ -853,13 +859,8 @@ export function createField({
               where: input() ?? host,
               input,
               frame: () => input()?.closest             (".lf-compose-field") ?? null,
-              close: () => showPageDraft(false),
-              open: () => {
-                modes.leaveAll();
-                if (panelRow().restsFolded) showPageDraft(true);
-                else clearPanelRow();
-                goesToPage();
-              },
+              close: doneWriting,
+              open: openPageField,
               present: () => until((get) => get(pageBox.atom)),
             }
           : null,
@@ -911,7 +912,8 @@ export function createField({
   const askAgent = (words        ) =>
     putAwayThen(() => {
       if (loadDraft(PAGE_DRAFT)?.text !== words) {
-        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
+        if (parked) noticeDraftKept(parked);
         saveDraft(PAGE_DRAFT, words);
       }
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });

@@ -26,7 +26,7 @@
    widget gave it (`says`), else by its verb's own name. The age is the gesture's own
    `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
-   data the widget draws was written since and may hold the gesture already
+   widget's data or markup was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
    agent acts, so the notice says "Undone, and told Claude" before what was taken.
    While the annotations are hidden (`g H`), all of these leave out what was taken: the
@@ -181,7 +181,7 @@ import { askKey } from "../dom/keyboard/outside-keys.js";
 import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
-import { contents, registered } from "../lib/effect-helpers.js";
+import { contents, nextDraw, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
@@ -210,7 +210,7 @@ import {
 import { capitalized } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
-import { dragHeld } from "../dom/widget-elements.js";
+import { dragHeld } from "../dom/press.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
@@ -519,7 +519,8 @@ function settleActionWords(
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over)) giveBackWords(ctx, text, { over });
+    else if (!moveEditOver(ctx, { id: text }, over))
+      giveBackWords(ctx, text, { over, undone: text });
     return;
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
@@ -748,7 +749,7 @@ const untouchedBoxes = (get          )                             => {
 // "undo" and never the verb it is about to state — `move` is one widget's word, and a
 // line that said it would be naming a member where the mechanism is what holds.
 // Dead while a drag is held, since the widget draws nothing until it ends
-// (dom/widget-elements.js, `dragHeld`).
+// (dom/press.js, `dragHeld`).
 const available = (get          ) => !dragHeld(get) && get(nextAtom) !== null;
 // Whether ⌘Z takes nothing because the live version replaced what the newest gesture set.
 const replaced = (get          ) =>
@@ -789,40 +790,17 @@ const UndoScopes = UiAtom.share(undoScopes, {
 /** A press of ⌘Z: the last thing the user did to this page, put back (`createUndo`'s
  *  `undoLast`, whose layer the application provides). */
 class UndoLast extends Command.Service          ()("leaf/UndoLast") {}
-// What a press of ⌘Z shows once the page draws its withdrawal (the header): the
-// gesture it took back, by its id, until the landing has run, then null. The press
-// writes it with the withdrawal it posts, so the draw that shows one shows the other,
-// and `UndoKeys` hears it and issues the landing (`LandUndo`), which runs once that draw
-// has committed, as a close hands the user on (records/dialog-opening.js, `handOn`).
-// What the landing reads, the gesture, the user's intent and whether it travels, stays
-// in host code (`createUndo`, `owed`).
-const shows = createStateAtom               (null);
-const UndoShows = UiAtom.share(shows.atom, {
-  name: "UndoShows",
-  schema: Schema.NullOr(Schema.String),
-});
-/** The landing a press of ⌘Z owes (`UndoShows`): the page goes to the gesture's place
- *  and tints what the withdrawal changed (`createUndo`'s `land`). */
-class LandUndo extends Command.Service          ()("leaf/LandUndo") {}
-const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {}, Withdrew: {} });
-/** ⌘Z, reported while the chrome draws it (document-root.js), and the landing its press
- *  owes once the page draws what it took back. */
+const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
+/** ⌘Z, reported while the chrome draws it (document-root.js). */
 export const UndoKeys = Html.component({
   name: "UndoKeys",
   model: Schema.Null,
   message: UndoKeysMessage,
-  reads: {
-    scopes: UndoScopes,
-    shows: {
-      provider: UndoShows,
-      onChange: (shown) => (shown === null ? undefined : UndoKeysMessage.Withdrew()),
-    },
-  },
+  reads: { scopes: UndoScopes },
 }).make({
   init: () => null,
   update: {
     Pressed: ($) => $.run(UndoLast.make({})),
-    Withdrew: ($) => $.run(LandUndo.make({})),
   },
   view: (h) =>
     contents(
@@ -875,7 +853,7 @@ const typedIn = (act           ) => {
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
     .filter(holds(act.detail));
 };
-const notSent = (get          , one            )                 => {
+export const notSent = (get          , one            )                 => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
   const taken =                                 (event   ) => event.attempt === undoes;
@@ -902,7 +880,7 @@ const notSent = (get          , one            )                 => {
     widget: act.widget,
     place: one.coordinate ?? what,
     act,
-    words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
     at: Date.now(),
   };
@@ -994,9 +972,12 @@ const unsentLayer = (show                                             , post    
             }
             const last = lastIn(read, act)?.detail;
             const answer = widget ? standingAnswer(read, widget) : "";
-            const later = left
-              .slice(at + 1)
-              .some((other) => !other.undoes && other.place === place);
+            const here = read(runtimeAtoms.unresolved).map((other) =>
+              notSent(read, other),
+            );
+            const later = [...left.slice(at + 1), ...here].some(
+              (other) => other && !other.undoes && other.place === place,
+            );
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
             if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
@@ -1006,7 +987,7 @@ const unsentLayer = (show                                             , post    
             }
             const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
-              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
+              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {
                 line: true,
                 press: {
@@ -1189,41 +1170,24 @@ export function createUndo({
       if (node) backgroundFlash(node);
   }
 
-  // The landing a press of ⌘Z owes until it has run (`UndoShows`).
-  let owed
-
-
-
-
-           = null;
-  // Take back `event`, then leave the user at its place: for a resolution this page
-  // made, its thread, else the place where it stood out of view when they pressed. Both
-  // are read before the withdrawal, which takes the resolution's mark with it. What it
-  // changed is tinted once the user is there. Only a place out of view is travelled to;
-  // a thread in view opens where the user stands. Both wait for the page's draw of the
-  // withdrawal (`land`).
-  function walkTo(event           ) {
+  // Take back `event`, then leave the user at its place once the page has drawn the
+  // withdrawal: for a resolution this page made, its thread, else the place where it stood
+  // out of view when they pressed. Both are read before the withdrawal, which takes the
+  // resolution's mark with it. What it changed is tinted once the user is there. Only a
+  // place out of view is travelled to; a thread in view opens where the user stands.
+  const walkTo = Effect.fnUntraced(function* (event           ) {
     const resolved = resolvedHere(event);
-    const away = outOfView(event);
-    const travels = resolved || away;
+    const inSight = !outOfView(event);
     const intent = retainUserIntent();
-    const answer = withdraw(event, null);
-    owed = { event, travels, away, intent };
-    shows.set(String(event.id));
-    return answer;
-  }
-  // Goes where the press owes, once the draw showing its withdrawal has committed.
-  async function land() {
-    const landing = owed;
-    owed = null;
-    shows.set(null);
-    if (!landing) return;
-    const { event, travels, intent } = landing;
-    // An action's undo may move its place, as a board's card goes back to its column.
-    const away = landing.away || (event.kind === "action" && outOfView(event));
-    if (travels || away) await show(event, intent, away);
-    tint(event);
-  }
+    void withdraw(event, null);
+    yield* nextDraw;
+    yield* Effect.tryPromise(async () => {
+      // An action's undo may move its place, as a board's card goes back to its column.
+      const away = !inSight || (event.kind === "action" && outOfView(event));
+      if (resolved || away) await show(event, intent, away);
+      tint(event);
+    }).pipe(Effect.ignore);
+  });
   // Take a discard back: its words go back to their draft as a withdrawn message's do
   // (records/draft-delivery.js, `giveBackWords`), and the user is put in their box where Resume writing
   // opens it, which is tinted once they stand in it. The box is the discard's place, so
@@ -1238,13 +1202,17 @@ export function createUndo({
     const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
   }
-  function undoLast() {
+  const undoLast = Effect.gen(function* () {
     if (replaced(readAtom))
       notify("Not undone: changed in a later version", { holds: true });
     const event = available(readAtom) ? readAtom(nextAtom) : null;
-    if (!event) return null;
-    return event.kind === "discard" ? takeDiscard(event) : walkTo(event);
-  }
+    if (!event) return;
+    if (event.kind === "discard")
+      yield* Effect.promise(() => takeDiscard(event)).pipe(
+        Effect.ignoreCause({ log: "Unhandled" }),
+      );
+    else yield* walkTo(event);
+  });
 
   // The press a notice of the gesture made under `attempt` offers (transport/notifications.js,
   // `press`), as a Reopen's notice, or a Resolve's that leaves no thread open, offers
@@ -1324,8 +1292,7 @@ export function createUndo({
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
       unsentLayer(show, post).pipe(Layer.provide(unsentActStore)),
-      UndoLast.toLayer(() => Effect.sync(undoLast)),
-      LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
+      UndoLast.toLayer(() => undoLast),
       keepTypingLayer,
     ),
     offerUndo,

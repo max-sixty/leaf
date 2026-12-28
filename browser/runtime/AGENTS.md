@@ -48,7 +48,7 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
   stateless runtime helper it needs moves into the library. The runtime imports a
   library module by relative path and never re-exports one (lint,
   `../../.config/eslint.config.mjs`).
-- A prepared installation compiles the library into one chunk that every page's boot
+- leaf.page compiles the library into one chunk that every page's boot
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
   (`lib/markdown.js`), and one only some pages need is imported lazily.
@@ -100,7 +100,7 @@ change that creates an owner adds its row.
 
 A fact the server and the browser both use has one home. One runtime owns it and sends
 it to the other as data, as the server sends its state in `/api/state`, whose type the
-build generates from `../../server/serving/state.schema.json`; or the kernel
+build generates from `../../server/serving/served-state.ts`; or the kernel
 registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`). An
 algorithm both runtimes run shares a case file (`tests/*_cases.json`). A parity fixture,
 or a test that scans one language's source for the other's names, is the last resort.

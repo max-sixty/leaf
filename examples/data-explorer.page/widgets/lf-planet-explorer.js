@@ -1221,6 +1221,5 @@ function nothing(h, filters, reading) {
 
 export default defineWidget("lf-planet-explorer", Explorer, {
   kept: ["filters", "sort"],
-  datumLabel,
   standIn: () => [ALL],
 });

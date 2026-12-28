@@ -190,8 +190,8 @@ describe("leaf --help", () => {
       assert.strictEqual(bound.exitCode, 0, bound.stdout);
       const { header, prefix, remaining } = JSON.parse(bound.stdout);
       const help = yield* helpOf("connection bind");
-      assert.include(help, `(default: ${header})`);
-      assert.include(help, `(default: '${prefix}')`);
+      assert.include(help, `(default: ${JSON.stringify(header)})`);
+      assert.include(help, `(default: ${JSON.stringify(prefix)})`);
       assert.include(help, `(default: ${remaining})`);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

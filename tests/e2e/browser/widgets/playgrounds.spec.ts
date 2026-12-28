@@ -20,7 +20,8 @@ import {
 import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { markEdges, parseRgb, tokenColour } from "../../harness/rings.ts";
+import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
+import { markEdges, parseRgb, samplePng, tokenColour } from "../../harness/rings.ts";
 import {
   leafPage,
   runLeaf,
@@ -29,12 +30,15 @@ import {
 } from "../../harness/serve.ts";
 import {
   allowClipboard,
+  contentFrameOf,
   copiedText,
   dwelt,
+  holdMatching,
   holdRoutes,
   marginsLaidOut,
   openPage,
   PREVIEW,
+  putPreviewAway,
   readTraffic,
   refuse,
   rendered,
@@ -98,6 +102,10 @@ const FILTERS_PAGE = leafPage(
   draw();
 </script>`,
 );
+
+interface PaintedWindow extends Window {
+  shown?: string[];
+}
 
 interface ActionDetail {
   readonly values: Record<string, unknown>;
@@ -1858,42 +1866,45 @@ function serveSlowVan(serve: ServeFixture, late = ""): Promise<ServedPage> {
   );
 }
 
-test("words typed while a page script loads are the user's", async ({
-  page,
-  serve,
-}) => {
-  const served = await serveSlowVan(
-    serve,
-    'document.querySelector("[name=note]").value = "None";',
-  );
-  await openPage(page, served.baseUrl);
-  const note = page.getByLabel("Note");
-  const packers = page.getByLabel("Packers");
-  await page.route("**/api/event", refuse);
-  await note.fill("Side door");
-  await holdRoutes(page, "**/held.js", async (held) => {
-    await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+test(
+  "words typed while a page script loads are the user's",
+  {
+    tag: "@firefox",
+  },
+  async ({ page, serve }) => {
+    const served = await serveSlowVan(
+      serve,
+      'document.querySelector("[name=note]").value = "None";',
+    );
+    await openPage(page, served.baseUrl);
+    const note = page.getByLabel("Note");
+    const packers = page.getByLabel("Packers");
+    await page.route("**/api/event", refuse);
+    await note.fill("Side door");
+    await holdRoutes(page, "**/held.js", async (held) => {
+      await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+      await expect(packers).toHaveValue("5");
+      await expect(note).toHaveValue("Side door");
+      await page.unroute("**/api/event", refuse);
+      await note.fill("Back gate");
+      await note.press("Tab");
+      await expect
+        .poll(() => lastValues(served), {
+          message: "the later words were never saved alone",
+        })
+        .toEqual([{ note: "Back gate" }]);
+    });
+    await waitUntilReady(page);
+    await expect(note).toHaveValue("Back gate");
+    await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
+    await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
+    expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
+    await sending(page, "the reset", () => btn(page, "Reset", true).click());
     await expect(packers).toHaveValue("5");
-    await expect(note).toHaveValue("Side door");
-    await page.unroute("**/api/event", refuse);
-    await note.fill("Back gate");
-    await note.press("Tab");
-    await expect
-      .poll(() => lastValues(served), {
-        message: "the later words were never saved alone",
-      })
-      .toEqual([{ note: "Back gate" }]);
-  });
-  await waitUntilReady(page);
-  await expect(note).toHaveValue("Back gate");
-  await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
-  await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
-  expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
-  await sending(page, "the reset", () => btn(page, "Reset", true).click());
-  await expect(packers).toHaveValue("5");
-  await expect(note).toHaveValue("None");
-  expect(await lastValues(served)).toEqual([{}]);
-});
+    await expect(note).toHaveValue("None");
+    expect(await lastValues(served)).toEqual([{}]);
+  },
+);
 
 for (const reloads of ["after", "before"] as const) {
   test(`a setting undone before the server has it stays undone, reloading ${reloads} the answer`, async ({
@@ -5695,6 +5706,120 @@ for (const [name, source] of Object.entries(WORDS_CASES))
     await expect(page.locator(PICTURES)).toHaveCount(0);
   });
 
+const distinctPictures = async (page: Page, pictures: Locator) => {
+  const shots = new Set<string>();
+  for (const picture of await pictures.all()) {
+    const box = (await picture.boundingBox())!;
+    // Inset past the picture frame's current/hovered border so only the preview pixels compare.
+    const shot = await page.screenshot({
+      clip: {
+        x: box.x + 4,
+        y: box.y + 4,
+        width: box.width - 8,
+        height: box.height - 8,
+      },
+    });
+    shots.add(shot.toString("base64"));
+  }
+  return shots.size;
+};
+
+const PRESET_DISTINCTION_CASES = [
+  {
+    name: "pictures frame what distinguishes every option instead of a partial change beside it",
+    style: ".row { display: flex; gap: 360px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=soft&amp;fill=blue",
+      "edge=soft&amp;fill=violet",
+    ],
+    expected: 4,
+  },
+  {
+    name: "pictures frame what distinguishes every option instead of a partial change above it",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=soft&amp;fill=blue",
+      "edge=soft&amp;fill=violet",
+    ],
+    expected: 4,
+  },
+  {
+    name: "a distant change above the anchor does not push the anchor out of the frame",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 3,
+  },
+  {
+    name: "a distinguishing change above an anchor taller than the frame still joins the frame",
+    style:
+      ".row { display: flex; flex-direction: column; gap: 100px; } #early { margin-top: 300px; } #main { height: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 4,
+  },
+] as const;
+
+for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
+  test(name, async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Presets",
+        `<h1>Presets</h1>
+<style>
+  .row { padding: 16px; }
+  .swatch { width: 32px; height: 32px; border: 2px solid #ccc; background: #eee; }
+  ${style}
+  #pick[data-lf-playground-field-edge="firm"] #early { border-color: #666; }
+  #pick[data-lf-playground-field-fill="ink"] #main { background: #222; }
+  #pick[data-lf-playground-field-fill="blue"] #main { background: #2f5480; }
+  #pick[data-lf-playground-field-fill="violet"] #main { background: #6b46c1; }
+</style>
+<lf-playground id="pick" label="Which preset?" controls="rail"><form>
+<fieldset>
+  ${presets
+    .map(
+      (value, i) =>
+        `<button id="p-${i}" commandfor="pick" command="--set" value="${value}">${String.fromCharCode(65 + i)}</button>`,
+    )
+    .join("\n  ")}
+</fieldset>
+<fieldset><legend>Edge</legend>
+  <label><input type="radio" name="edge" value="firm" checked> Firm</label>
+  <label><input type="radio" name="edge" value="soft"> Soft</label>
+</fieldset>
+<fieldset><legend>Fill</legend>
+  <label><input type="radio" name="fill" value="none" checked> None</label>
+  <label><input type="radio" name="fill" value="ink"> Ink</label>
+  <label><input type="radio" name="fill" value="blue"> Blue</label>
+  <label><input type="radio" name="fill" value="violet"> Violet</label>
+</fieldset>
+<footer><button>Use it</button></footer></form>
+<div class="row"><div class="swatch" id="early"></div><div class="swatch" id="main"></div></div>
+</lf-playground>`,
+      ),
+    );
+    await page.setViewportSize({ width: 960, height: 800 });
+    await openPage(page, served.url);
+    await page.locator("#p-1").hover();
+    const pictures = page.locator(PICTURES);
+    await expect(pictures).toHaveCount(4);
+    await expect(pictures.first()).toBeVisible();
+    expect(await distinctPictures(page, pictures)).toBe(expected);
+  });
+
 test("a finger on an option sets it, under words that stand on the page", async ({
   browser,
   serve,
@@ -5751,4 +5876,611 @@ test("words typed as a save lands survive a reload where the tab's storage has r
   await page.route("**/api/event", refuse);
   await reloadReady(page);
   await expect(story).toHaveValue(`${long}Ribbon ran out`);
+});
+
+test("a playground records an edit made while loading or as the page leaves", async ({
+  page,
+  serve,
+}) => {
+  const served = await openServed(
+    serve,
+    page,
+    PLAYGROUND_PAGE.replace("</main>", `${HELD_WIDGET}</main>`),
+  );
+  const title = page.locator('input[name="title"]');
+  const titles = async () =>
+    (await actions(served))
+      .filter((event) => event.verb === "tune")
+      .map((event) => event.detail.values["title"]);
+
+  // An edit the pause hadn't recorded when the page reloads records as it leaves.
+  await title.fill("Leaving note");
+  await reloadReady(page);
+  await expect(title).toHaveValue("Leaving note");
+  expect((await titles()).slice(-1)).toEqual(["Leaving note"]);
+
+  // An edit made while the page starts, before presentation finishes, records as well.
+  await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+    await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+    await expect(page.locator("#card-playground")).toHaveAttribute(
+      "data-lf-rendered",
+      "",
+    );
+    await title.fill("Loading note");
+    await page.keyboard.press("Tab");
+  });
+  await waitUntilReady(page);
+  await expect
+    .poll(async () => (await titles()).slice(-1), {
+      message: "the edit made while the page started was never recorded",
+    })
+    .toEqual(["Loading note"]);
+
+  // Leaving records nothing else, even when a logged out-of-range value draws as default.
+  const values = {
+    ...(await fieldValues(page.locator("#card-playground"))),
+    radius: 40,
+  };
+  const lastEvent = (await served.readEvents()).at(-1)!;
+  await served.postEvent({
+    kind: "action",
+    revision: lastEvent["revision"],
+    widget: "card-playground",
+    verb: "tune",
+    detail: { values },
+    answered: false,
+  });
+  const recorded = (await titles()).length;
+  const radius = page.getByRole("slider", { name: "Corner radius" });
+  await expect(radius).toHaveValue("12");
+  for (let i = 0; i < 2; i += 1) {
+    await reloadReady(page);
+    await expect(radius).toHaveValue("12");
+  }
+  await title.fill("Last note");
+  await reloadReady(page);
+  await expect
+    .poll(async () => (await titles()).slice(-1), {
+      message: "the edit left for the last leave was never recorded",
+    })
+    .toEqual(["Last note"]);
+  expect((await titles()).length, "leaving recorded more than its edit").toBe(
+    recorded + 1,
+  );
+});
+
+test("playground keeps a page script's edits until reset or a new choice", async ({
+  page,
+  serve,
+}) => {
+  const served = await openServed(serve, page, FILTERS_PAGE);
+  const playground = page.locator("#query-config");
+  const submit = playground.locator(SUBMIT);
+  const field = page.getByRole("textbox", { name: "Region filter" });
+  const reflected = async () => ({
+    stream: await playground.getAttribute(`${FIELD}stream`),
+    filters: JSON.parse((await playground.getAttribute(`${FIELD}filters`))!) as {
+      region: string;
+    },
+  });
+
+  await field.fill("us-east-1");
+  await expect(playground.locator("output[name=summary]")).toHaveText(
+    "Implement checkout alerts for region us-east-1.",
+  );
+  await field.press("ArrowLeft");
+  const billing = playground.getByRole("radio", { name: "Billing", exact: true });
+  const option = playground.locator("#stream-billing");
+  await option.click();
+  await expect(billing).toBeFocused();
+  await expect(field).toHaveValue("us-east-1");
+  expect((await reflected()).filters.region).toBe("us-east-1");
+
+  await field.fill("eu-north-1");
+  await btn(playground, "Checkout stream").click();
+  await expect(btn(playground, "Checkout stream")).toBeFocused();
+  await expect(field).toHaveValue("eu-north-1");
+  expect(await reflected()).toEqual({
+    stream: "checkout",
+    filters: { region: "eu-north-1" },
+  });
+
+  await btn(playground, "Undo", true).click();
+  await expect(billing).toBeChecked();
+  await expect(field).toHaveValue("eu-north-1");
+  await btn(playground, "Reset", true).click();
+  await expect(field).toHaveValue("eu-west-1");
+  await field.fill("chosen-region");
+
+  // Programmatic activation leaves focus in the field; hold only the choose request.
+  const held = await holdMatching(
+    page,
+    (req) => (req.postDataJSON() as { verb?: string } | null)?.verb === "choose",
+  );
+  try {
+    const [chooseRoute] = await Promise.all([
+      held.next(),
+      btn(playground, "Use these settings").evaluate((button: HTMLButtonElement) =>
+        button.click(),
+      ),
+    ]);
+    await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+    await field.fill("unsent-region");
+    await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+    await field.press("ArrowLeft");
+    await chooseRoute.continue();
+  } finally {
+    await held.release();
+  }
+  await roundTrip(page);
+
+  const choice = [...(await actions(served))]
+    .reverse()
+    .find((e) => e.widget === "query-config" && e.verb === "choose")!;
+  expect(choice.detail.values).toEqual({
+    stream: "checkout",
+    filters: '{"region":"chosen-region"}',
+  });
+  await expect(field).toHaveValue("unsent-region");
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(
+    "unsent-region".length - 1,
+  );
+
+  served.nudge();
+  await told(page);
+  await expect(field).toHaveValue("unsent-region");
+  await field.blur();
+  await roundTrip(page);
+
+  // Another tab's settings and choice replace the working values here.
+  for (const [verb, detail] of [
+    ["tune", { values: choice.detail.values }],
+    ["choose", choice.detail],
+  ] as const) {
+    await served.postEvent({
+      kind: "action",
+      revision: choice.revision,
+      widget: "query-config",
+      verb,
+      detail,
+      answered: true,
+    });
+  }
+  await expect(field).toHaveValue("chosen-region");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "unsent-region",
+    place: ["input#region-filter"],
+  });
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await option.click();
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await roundTrip(page);
+  await undo(page);
+  await expect(billing).not.toBeChecked();
+  await expect(field).toHaveValue("chosen-region");
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await reloadReady(page);
+  await expect(field).toHaveValue("chosen-region");
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "chosen");
+
+  // A refused choice leaves the configuration the user sent in the controls.
+  await page.route("**/api/event", async (route) => {
+    const body = route.request().postDataJSON() as { verb?: string } | null;
+    if (body?.verb !== "choose") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 400,
+      json: { ok: false, final: true, error: "refused before append" },
+    });
+  });
+  await field.fill("refused-region");
+  await sending(page, "the refused query configuration", () => submit.click());
+  await expect(field).toHaveValue("refused-region");
+  await expect(submit).toHaveAttribute("data-lf-playground-submit", "edited");
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+});
+
+test("a short workspace shows more below its playground regions", async ({
+  page,
+  serve,
+}) => {
+  const cuePixels = async (body: Locator) => {
+    const box = await boxOf(body);
+    const clip = {
+      x: Math.floor(box.x),
+      y: Math.floor(box.y + box.height - 12),
+      width: Math.floor(box.width),
+      height: 12,
+    };
+    const marked = await page.screenshot({ clip });
+    const had = await body.evaluate((el) => {
+      const present = el.hasAttribute("data-lf-more-below");
+      el.removeAttribute("data-lf-more-below");
+      return present;
+    });
+    const bare = await page.screenshot({ clip });
+    await body.evaluate(
+      (el, restore) => el.toggleAttribute("data-lf-more-below", restore),
+      had,
+    );
+    const points = Array.from(
+      { length: clip.width * clip.height },
+      (_, i): [number, number] => [i % clip.width, Math.floor(i / clip.width)],
+    );
+    const a = (await samplePng(page, marked, points, clip.width)).pixels;
+    const b = (await samplePng(page, bare, points, clip.width)).pixels;
+    return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
+  };
+
+  const { html, options } = readExample("notification-playground", {
+    edit: (source) =>
+      source.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
+  });
+  await openServed(serve, page, html, options);
+  await resized(page, 1100, 530);
+  const playground = page.locator("#notification-playground");
+  const controls = playground.locator("> form");
+  expect(await controls.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(
+    true,
+  );
+  await expect(controls).toHaveAttribute("data-lf-more-below", "");
+
+  // Scroll the first cut-off control so its label sits under the bottom fade band.
+  await controls.evaluate((el) => {
+    const foot = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+    const cut = [...el.querySelectorAll(":scope > *")].find(
+      (child) => child.getBoundingClientRect().bottom > foot,
+    );
+    if (!cut) throw new Error("no control extends past the controls pane foot");
+    el.scrollTop += Math.max(0, cut.getBoundingClientRect().top - foot + 20);
+  });
+  await expect(controls).toHaveAttribute("data-lf-more-below", "");
+  expect(await cuePixels(controls)).toBeGreaterThan(100);
+
+  // Focusing a control inside the region lifts the cue so its ring is not faded.
+  const slider = playground.getByRole("slider", {
+    name: "Concurrent release events",
+  });
+  await slider.press("ArrowRight");
+  await page.keyboard.press("Tab");
+  await expect(playground.getByRole("slider", { name: "Corner radius" })).toBeFocused();
+  expect(await cuePixels(controls)).toBe(0);
+
+  await controls.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(controls).not.toHaveAttribute("data-lf-more-below", /.*/);
+});
+
+test("a playground name explains itself to the pointer and the keyboard and pins its card", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const source = leafPage(
+    "Option details",
+    `<lf-group id="detail-ask" label="How should panel width behave?">
+  <h2>How should panel width behave?</h2>
+  <lf-playground id="detail-playground" data-width="available" controls="top">
+    <form>
+      <fieldset id="persist">
+        <legend><lf-gloss>When leaving a thread<span popover>Controls whether wide mode persists across navigation.</span></lf-gloss></legend>
+        <label id="persist-close"><input type="radio" name="persist" value="close" checked /> <lf-gloss>Reset on panel close<span popover>Returns to 540px on reopen.</span></lf-gloss></label>
+        <label id="persist-sticky"><input type="radio" name="persist" value="sticky" /> <lf-gloss>Sticky for session<span popover>Remembers wide width until you press Fit.</span></lf-gloss></label>
+        <label id="persist-thread"><input type="radio" name="persist" value="thread" /> Reset on thread switch</label>
+      </fieldset>
+      <label id="compact"><input type="checkbox" name="compact" /> <lf-gloss>Compact padding<span popover>Tightens vertical spacing.</span></lf-gloss></label>
+      <label id="theme-field" for="theme"><lf-gloss>Theme<span popover>Sets the preview colour scheme.</span></lf-gloss></label>
+      <select id="theme" name="theme">
+        <option value="light" selected>Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    <button>Use these settings</button></form>
+    <p>Active: <output for="persist"></output></p>
+    <output name="summary">Use <output for="persist"></output>.</output>
+  </lf-playground>
+</lf-group>`,
+  );
+  const served = await serve(source);
+  const page = await watchedBrowser.newPage({ nativeFrames: true });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  const playground = page.locator("#detail-playground");
+  const preview = page.locator(PREVIEW);
+  const card = playground.locator(".lf-gloss-popover:popover-open");
+  const gloss = (words: string) =>
+    playground.locator("lf-gloss").filter({ hasText: words });
+
+  // Each label still names its own field, including `for="theme"`.
+  expect(
+    await page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLLabelElement>("#detail-playground form label"),
+      ].map((label) => (label.control as HTMLInputElement | null)?.name),
+    ),
+  ).toEqual(["persist", "persist", "persist", "compact", "theme"]);
+
+  // Hovering shows the tooltip and moving onto it keeps it open.
+  await gloss("Reset on panel close").hover();
+  await dwelt(page);
+  await expect(preview).toContainText("Returns to 540px on reopen.");
+  await expect(card).toHaveCount(0);
+  await preview.hover();
+  await dwelt(page);
+  await expect(preview).toContainText("Returns to 540px on reopen.");
+
+  // Clicking pins the card below the name without toggling the radio; clicking inside does not toggle either.
+  const sticky = gloss("Sticky for session");
+  await sticky.click();
+  await expect(card).toHaveText("Remembers wide width until you press Fit.");
+  await expect(sticky.locator(".lf-gloss-mark")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const stickyBox = await boxOf(sticky);
+  expect((await boxOf(card)).y).toBeGreaterThanOrEqual(stickyBox.y + stickyBox.height);
+  await card.click();
+  await expect(card).toHaveCount(1);
+  await expect(page.getByRole("radio").first()).toBeChecked();
+  await expect(page.locator('input[value="sticky"]')).not.toBeChecked();
+
+  // Pinned card stays while pointer reads another name.
+  await gloss("Reset on panel close").hover();
+  await dwelt(page);
+  await expect(card).toHaveText("Remembers wide width until you press Fit.");
+
+  // Clicking another name swaps the card leaving its checkbox untouched; second click or Escape closes it.
+  const compact = gloss("Compact padding");
+  await compact.click();
+  await expect(card).toHaveText("Tightens vertical spacing.");
+  await expect(page.locator('input[name="compact"]')).not.toBeChecked();
+  await compact.click();
+  await expect(card).toHaveCount(0);
+  await sticky.click();
+  await expect(card).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+
+  // Escape dismisses a hovered tooltip.
+  await gloss("Reset on panel close").hover();
+  await dwelt(page);
+  await expect(preview).toContainText("Returns to 540px on reopen.");
+  await putPreviewAway(page);
+
+  // Keyboard Tab shows tooltip; Enter pins and unpins keeping focus on the name.
+  const legend = btn(playground, "Explain “When leaving a thread”");
+  await page.mouse.move(2, 2);
+  await tabOnto(legend);
+  await expect(preview).toContainText(
+    "Controls whether wide mode persists across navigation.",
+  );
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveText(
+    "Controls whether wide mode persists across navigation.",
+  );
+  await expect(legend).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveCount(0);
+  await expect(legend).toBeFocused();
+});
+
+test("playground candidates keep previews operable and submit one choice", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const source = leafPage(
+    "Choose the notification",
+    `<lf-group id="candidates-q" label="Which notification?">
+<lf-playground id="candidates" controls="top">
+  <form id="candidates-settings"><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label><button type="reset">Reset</button><button>Use these settings</button></form>
+    <fieldset id="format"><legend>Notification</legend>
+      <div id="format-banner"><label><input form="candidates-settings" type="radio" name="format" value="banner" checked /> Banner</label>
+        <p>Checkout deployed.</p>
+      </div>
+      <div id="format-strip"><label><input form="candidates-settings" type="radio" id="format-strip-input" name="format" value="strip" /> Status strip</label>
+        <label for="format-strip-input"><p>Checkout · deployed · 18 checks passed</p></label>
+        <label>Preview title <input id="preview-title" value="Checkout"></label>
+        <details><summary>Open preview</summary><p>Preview details</p></details>
+      </div>
+    </fieldset>
+  <output name="summary">Build the <output for="format"></output>.</output>
+</lf-playground></lf-group>`,
+  );
+  const served = await openServed(serve, page, source);
+  const playground = page.locator("#candidates");
+  const strip = page.locator("#format-strip-input");
+  const preview = page.locator("#preview-title");
+  const before = (await served.readEvents()).length;
+
+  await page.getByText("Open preview", { exact: true }).click();
+  await expect(page.getByText("Preview details", { exact: true })).toBeVisible();
+  await preview.fill("Release complete");
+  expect(await fieldValues(playground)).toEqual({
+    radius: 10,
+    format: "banner",
+  });
+  await page.getByRole("radio", { name: "Banner", exact: true }).press("ArrowRight");
+  await expect(strip).toBeChecked();
+  await expect(preview).toHaveValue("Release complete");
+  await roundTrip(page);
+  expect(
+    ((await served.readEvents()).slice(before) as unknown as ActionEvent[]).map(
+      (event) => [event.verb, event.detail.values],
+    ),
+  ).toEqual([["tune", { format: "strip" }]]);
+
+  await reloadReady(page);
+  await expect(strip).toBeChecked();
+  await btn(page, "Reset", true).click();
+  await expect(page.getByRole("radio", { name: "Banner", exact: true })).toBeChecked();
+  await page
+    .getByText("Checkout · deployed · 18 checks passed", { exact: true })
+    .click();
+  await expect(strip).toBeChecked();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("radio", { name: "Banner", exact: true })).toBeChecked();
+  await page.keyboard.press("ArrowRight");
+  await sending(page, "the selected candidate", () =>
+    btn(page, "Use these settings").click(),
+  );
+  expect((await lastAction(served)).detail).toEqual({
+    values: { radius: 10, format: "strip" },
+    changed: ["format"],
+    says: { summary: "Build the strip." },
+  });
+
+  // Quoting the candidate playground disables external `form=` inputs while showing them.
+  const quoted = source
+    .replace(
+      '<lf-playground id="candidates" controls="top">',
+      '<lf-sample id="quoted-candidates" label="Notification comparison">' +
+        '<lf-playground id="candidates" controls="top">',
+    )
+    .replace("</lf-playground>", "</lf-playground></lf-sample>");
+  const quotedPage = await browser.newPage();
+  await openServed(serve, quotedPage, quoted);
+  await expect(quotedPage.getByRole("radio")).toHaveCount(2);
+  await expect(quotedPage.locator("#candidates input[name]:enabled")).toHaveCount(0);
+  await expect(quotedPage.getByText("Banner", { exact: true })).toBeVisible();
+  await expect(quotedPage.getByText("Status strip", { exact: true })).toBeVisible();
+  await expect(
+    quotedPage.getByText("Checkout · deployed · 18 checks passed", { exact: true }),
+  ).toBeVisible();
+});
+
+test("a sample child wears the playground's values from its first paint", async ({
+  page,
+  serve,
+}) => {
+  const LOUD = "rgb(200, 0, 0)";
+  await openDoc(
+    serve,
+    page,
+    "sample playground",
+    `
+<h1>Tone playground</h1>
+<p id="host-note">The page around the playground.</p>
+<lf-group id="tone-ask" label="Which tone?"><h2 id="tone-ask-h">Which tone?</h2>
+  <lf-playground id="tone-playground" controls="top">
+    <form><fieldset id="tone"><legend>Tone</legend>
+      <label><input type="radio" name="tone" value="quiet" checked> Quiet</label>
+      <label><input type="radio" name="tone" value="loud"> Loud</label>
+    </fieldset><button>Use these settings</button></form>
+    <lf-sample id="tone-sample" label="tone sample"><template id="tone-page" data-sample>
+      <style>:root[data-lf-playground-field-tone="loud"] p { color: ${LOUD}; }</style>
+      <h1>Child page</h1>
+      <p id="child-note">The page the candidate restyles.</p>
+      <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
+    </template></lf-sample>
+    <output name="summary">Use the <output for="tone"></output> tone.</output>
+  </lf-playground></lf-group>`,
+  );
+  const sample = page.locator("#tone-sample");
+  const child = page.frameLocator("#tone-sample iframe");
+  const root = child.locator(":root");
+  await expect(root).toHaveAttribute(`${FIELD}tone`, "quiet");
+  await page.getByRole("radio", { name: "Quiet", exact: true }).press("ArrowRight");
+  await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
+  await expect(child.locator("#child-note")).toHaveCSS("color", LOUD);
+  await expect(page.locator("#host-note")).not.toHaveCSS("color", LOUD);
+
+  // The next child notes the color its words show in each frame, while its parent's first
+  // answer, which carries the port and the values, waits as it would on a busy machine.
+  await page.addInitScript(() => {
+    if (window === top) return;
+    const shown: string[] = [];
+    (window as PaintedWindow).shown = shown;
+    const look = () => {
+      for (const words of document.querySelectorAll("#child-note, #child-draft p"))
+        if (words.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+          shown.push(getComputedStyle(words).color);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    const held = new WeakSet<Event>();
+    addEventListener(
+      "message",
+      (event) => {
+        if (event.source !== parent || !event.ports.length || held.has(event)) return;
+        event.stopImmediatePropagation();
+        const { data, source, ports } = event;
+        const later = new MessageEvent("message", { data, source, ports: [...ports] });
+        held.add(later);
+        let frames = 12;
+        const wait = () =>
+          (frames -= 1) ? requestAnimationFrame(wait) : dispatchEvent(later);
+        requestAnimationFrame(wait);
+      },
+      true,
+    );
+  });
+  await btn(sample, "Reset", true).click();
+  await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
+  await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+  const frame = await contentFrameOf(sample.locator("iframe"));
+  await frame.waitForFunction(() => (window as PaintedWindow).shown!.length > 0);
+  expect(
+    await frame.evaluate(() => [...new Set((window as PaintedWindow).shown)]),
+  ).toEqual([LOUD]);
+});
+
+test("a press on a playground's control leaves the user in its sample", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "focus playground",
+    `
+<h1>Ring playground</h1>
+<lf-group id="ring-ask" label="Which ring?"><h2 id="ring-ask-h">Which ring?</h2>
+  <lf-playground id="ring-playground" controls="top">
+    <form>
+      <button id="ring-wide" commandfor="ring-playground" command="--set" value="width=4">Wide</button>
+      <fieldset id="ring"><legend>Ring</legend>
+        <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
+        <label><input type="radio" name="ring" value="thick"> Thick</label>
+      </fieldset>
+      <label>Width <input type="range" name="width" min="1" max="4" value="2"></label>
+      <label><input type="checkbox" name="dim" role="switch"> Dim</label>
+      <button type="reset">Reset</button><button>Use these settings</button>
+    </form>
+    <lf-sample id="ring-sample" label="ring sample"><template id="ring-page" data-sample>
+      <p>The page the candidate restyles.</p>
+      <button id="child-button" type="button">The current location</button>
+    </template></lf-sample>
+    <output name="summary">Use the <output for="ring"></output> ring.</output>
+  </lf-playground></lf-group>`,
+  );
+  const playground = page.locator("#ring-playground");
+  const child = page.frameLocator("#ring-sample iframe");
+  const inChild = child.locator("#child-button");
+  const holdsUser = () =>
+    inChild.evaluate((el) => el.matches(":focus") && document.hasFocus());
+
+  await inChild.focus();
+  await playground.getByRole("switch", { name: "Dim" }).click();
+  expect(await fieldValues(playground)).toMatchObject({ dim: true });
+  expect(await holdsUser(), "after the switch").toBe(true);
+  await btn(playground, "Wide", true).click();
+  expect(await fieldValues(playground)).toMatchObject({ width: 4 });
+  expect(await holdsUser(), "after the preset").toBe(true);
+  // A change of the user's own ends the preset's Undo, and the button resets again.
+  await playground.getByRole("slider", { name: "Width" }).fill("1");
+  await inChild.focus();
+  await playground.locator("form button[type=reset]").click();
+  expect(await fieldValues(playground)).toMatchObject({ width: 2, dim: false });
+  expect(await holdsUser(), "after Reset").toBe(true);
+
+  // A sample whose page has nothing focused holds no one, so the press takes the user to
+  // the control.
+  await child.getByText("The page the candidate").click();
+  await page.locator("#ring-thin").click();
+  await expect(page.getByRole("radio", { name: "Thin", exact: true })).toBeFocused();
 });

@@ -25,6 +25,7 @@ import { serveExample } from "../harness/examples.ts";
 import { inPage } from "../harness/in-page.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
+import { changeBars } from "../harness/change-bars.ts";
 import {
   closePanelMenu,
   compareWith,
@@ -291,6 +292,24 @@ for (const name of ["index", "how-it-works", "internals"] as const) {
     } finally {
       await server.stop();
     }
+  });
+}
+
+// A figure caption in the product docs draws its title on a line of its own above its
+// text, so page search finds the title's last word and the text's first apart.
+for (const [stem, words] of [
+  ["extending", "window The workspace"],
+  ["internals", "there The quote"],
+] as const) {
+  test(`page search reads a docs caption's title apart from its text on ${stem}`, async ({
+    browser,
+    hostedSite,
+  }) => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await navigateReady(page, `${hostedSite.origin}/${stem}/`);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill(words);
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
   });
 }
 
@@ -660,7 +679,7 @@ test("a website example keeps its version identity, diff comparison, and history
     page.waitForRequest(`${url}versions/v1.html`),
     compareWith(page, 1),
   ]);
-  await expect(page.locator("main [data-lf-ins-block]")).not.toHaveCount(0);
+  await expect(changeBars(page)).not.toHaveCount(0);
 
   await (
     await openVersionsMenu(page)

@@ -14,6 +14,7 @@ import {
   openPage,
   pressVisible,
   PREVIEW,
+  previewParts,
   rendered,
   resized,
   REST_MS,
@@ -687,3 +688,70 @@ test(
     await expect(skim).toHaveAttribute("aria-checked", "true");
   },
 );
+
+test("a section without a gist folds whole", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Dial",
+      '<hgroup id="title"><h1>Report</h1></hgroup>' +
+        '<p class="lf-lede">What happened.</p><lf-dial id="dial">' +
+        '<section id="cause"><h2>Cause</h2>' +
+        '<p class="gist" id="cause-gist">The key changed ' +
+        '(<a id="cause-link" href="#impact">see impact</a>).</p>' +
+        '<section id="detail"><h3 id="detail-heading">Detail</h3>' +
+        '<p id="detail-0">How the key changed.</p></section></section>' +
+        '<section id="method"><h2 id="method-heading">Method</h2>' +
+        '<p id="method-0">How we measured.</p></section>' +
+        '<section id="impact"><header><h2 id="impact-heading">Impact</h2>' +
+        '<p id="impact-byline">By the on-call team.</p></header>' +
+        '<p class="gist">Checkout slowed.</p></section>' +
+        '<h2 id="fix-heading">Fix</h2><p class="gist">Roll back.</p>' +
+        '<h3 id="steps-heading">Steps</h3><p id="steps-0">First this.</p>' +
+        '<h2 id="appendix-heading">Appendix</h2><p id="appendix-0">Raw.</p>' +
+        "</lf-dial>",
+    ),
+  );
+  await openPage(page, served.url);
+
+  await depth(page, "Skim");
+  for (const kept of [
+    "#title h1",
+    "#cause h2",
+    "#cause-gist",
+    "#impact-heading",
+    "#fix-heading",
+  ]) {
+    await expect(page.locator(kept)).toBeVisible();
+  }
+  for (const folded of [
+    "#detail-heading",
+    "#method-heading",
+    "#method-0",
+    "#impact-byline",
+    "#steps-heading",
+    "#appendix-heading",
+    "#appendix-0",
+  ]) {
+    await expect(page.locator(folded)).toBeHidden();
+  }
+  // One ⋯ for each gap: Cause's rest with Method, the byline, and Fix's rest.
+  await expect(page.locator("main .lf-dial-more")).toHaveCount(3);
+  const gap = page.locator("#cause .lf-dial-more button");
+  expect(await previewParts(gap)).toEqual(["Show the rest", "Detail", "Method"]);
+  expect(await previewParts(page.locator("#impact .lf-dial-more button"))).toEqual([
+    "Show the rest",
+  ]);
+  // A top-level ⋯ sibling and authored link inside the flat dial keep Leaf's preview face.
+  expect(await previewParts(page.locator("lf-dial > .lf-dial-more button"))).toEqual([
+    "Show the rest",
+    "Steps",
+    "Appendix",
+  ]);
+  expect(await previewParts(page.locator("#cause-link"))).toContain("Impact");
+  await gap.click();
+  await expect(page.locator("#detail-heading")).toBeVisible();
+  await expect(page.locator("#method-heading")).toBeVisible();
+  await expect(page.locator("#appendix-heading")).toBeHidden();
+  await depth(page, "Read");
+  await expect(page.locator("main [hidden]")).toHaveCount(0);
+});

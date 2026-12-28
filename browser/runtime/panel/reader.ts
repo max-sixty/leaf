@@ -5,7 +5,7 @@
    (transport/person-reading.js), so an agent's check never overwrites the reader's
    snapshot, and a visitor to leaf.page starts no container merely by looking. Nothing
    here changes page state, layout, or the event log. */
-import { Effect, FiberHandle, FiberSet, HttpClient, Layer } from "/vendor/effect-ui.js";
+import { Effect, FiberHandle, FiberSet, Layer } from "/vendor/effect-ui.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";
@@ -25,9 +25,7 @@ export const readerLayer = Layer.effectDiscard(
     const runPending = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
       Effect.map(unhandledRunner),
     );
-    const runHttpFork = yield* FiberSet.makeRuntime<HttpClient.HttpClient>().pipe(
-      Effect.map(unhandledRunner),
-    );
+    const runHttpFork = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
 
     function report() {
       if (!personSeesPage()) return;

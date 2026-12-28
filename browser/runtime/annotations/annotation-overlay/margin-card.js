@@ -286,6 +286,7 @@ import { alike } from "../../records/drafts.js";
 import { MarginChrome } from "../margin-chrome.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 
+
 import {
   resolveCard,
 
@@ -369,6 +370,7 @@ const isObject = (value         )                  =>
 
 
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
+
 
 /** The margin's chrome layer, as the card composes it with the rail. */
 
@@ -1248,52 +1250,57 @@ export function createMarginCard({
                     rises,
                   });
                   watch();
-                  const position = await driver.position(
-                    floatingUi.computePosition,
-                    commentReference(place, reference),
-                    { placement, middleware },
-                    plane,
-                    place.element,
-                  );
-                  if (!position || !stillCurrent()) return;
-                  active.arriving = false;
-                  if (held?.key === active.threadKey) held = null;
-                  const { scale } = active.side.landed(position);
-                  const anew = !active.followed;
-                  if (anew) active.followed = true;
-                  const region = boundary.cut;
-                  const reach = region ? shadowReach() : 0;
-                  driver.stand(position);
-                  carryPlaced?.();
-                  keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
-                  const box = driver.clientBox(position);
-                  if (anew && active.sent)
-                    cardMotion.play(box, scale.y, active.sent.field);
-                  card.style.removeProperty("visibility");
-                  if (region) {
-                    const cuts = {
-                      "--lf-cut-top": (region.top - box.top) / scale.y,
-                      "--lf-cut-right": (box.right - region.right) / scale.x,
-                      "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
-                      "--lf-cut-left": (region.left - box.left) / scale.x,
-                    };
-                    for (const [edge, cut] of Object.entries(cuts))
-                      card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
-                  } else for (const edge of CUT_EDGES) card.style.removeProperty(edge);
-                  active.withheldFocus?.();
-                  active.withheldFocus = null;
-                  cardAway.set(
-                    box.bottom <= boundary.top || box.top >= boundary.bottom,
-                  );
-                  // Its thread fits its answer to where the card stands in this task,
-                  // which may follow a draw that changed the card's content.
-                  landed.set({
-                    route,
-                    key: active.threadKey,
-                    side,
-                    entry: subject.entry.key,
-                  });
-                  if (driver.resized()) placeNow(active);
+                  // `.then`, not `await`: the tests' word watch follows a press through nothing else.
+                  return driver
+                    .position(
+                      floatingUi.computePosition,
+                      commentReference(place, reference),
+                      { placement, middleware },
+                      plane,
+                      place.element,
+                    )
+                    .then((position) => {
+                      if (!position || !stillCurrent()) return;
+                      active.arriving = false;
+                      if (held?.key === active.threadKey) held = null;
+                      const { scale } = active.side.landed(position);
+                      const anew = !active.followed;
+                      if (anew) active.followed = true;
+                      const region = boundary.cut;
+                      const reach = region ? shadowReach() : 0;
+                      driver.stand(position);
+                      carryPlaced?.();
+                      keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
+                      const box = driver.clientBox(position);
+                      if (anew && active.sent)
+                        cardMotion.play(box, scale.y, active.sent.field);
+                      card.style.removeProperty("visibility");
+                      if (region) {
+                        const cuts = {
+                          "--lf-cut-top": (region.top - box.top) / scale.y,
+                          "--lf-cut-right": (box.right - region.right) / scale.x,
+                          "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
+                          "--lf-cut-left": (region.left - box.left) / scale.x,
+                        };
+                        for (const [edge, cut] of Object.entries(cuts))
+                          card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
+                      } else
+                        for (const edge of CUT_EDGES) card.style.removeProperty(edge);
+                      active.withheldFocus?.();
+                      active.withheldFocus = null;
+                      cardAway.set(
+                        box.bottom <= boundary.top || box.top >= boundary.bottom,
+                      );
+                      // Its thread fits its answer to where the card stands in this task,
+                      // which may follow a draw that changed the card's content.
+                      landed.set({
+                        route,
+                        key: active.threadKey,
+                        side,
+                        entry: subject.entry.key,
+                      });
+                      if (driver.resized()) placeNow(active);
+                    });
                 };
                 void land().catch((error) => {
                   if (stillCurrent()) close();
@@ -1607,14 +1614,16 @@ export function createMarginCard({
   // The margin's chrome (annotations/margin-chrome.js): the rail (margin-rail.js), and
   // after it the card, which its thread asks the margin's growth rule as it decides
   // (card.ts, `FloatingThread`), with what follows the page's readings for them
-  // (`follows`), and the beacon toward a comment box a scroll carried away
-  // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
-  // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other. The application builds it on Effect UI's sync
-  // Scheduler, with the root's other views (application.js, `applicationLayer`): what
-  // the user types in the card's reply reaches its draft in the task they type in.
+  // (`follows`), the beacon toward a comment box a scroll carried away
+  // (writing-beacon.js), and the margin's keys. The card follows the rail so that Tab
+  // reaches it from the rail's stop and leaves it past the rail (`cardKeys`); their
+  // z-indexes, not this order, decide which paints over the other. The application
+  // builds it on Effect UI's sync Scheduler, with the root's other views
+  // (application.js, `applicationLayer`): what the user types in the card's reply
+  // reaches its draft in the task they type in.
   const chrome = (
     rail          ,
+    keys                     ,
     follows                                                      ,
   ) => {
     const MarginChromeView = Html.component({
@@ -1631,6 +1640,7 @@ export function createMarginCard({
           rail(h, { key: "rail", props: {} }),
           MarginCard(h, { key: "card", props: h.reads.card }),
           h.reads.writing ? WritingBeacon(h, { key: "beacon" }) : null,
+          ...keys.map((Keys) => Keys(h, {})),
         ]),
     });
     return MarginChrome.toLayer(

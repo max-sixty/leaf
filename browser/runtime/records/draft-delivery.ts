@@ -224,17 +224,12 @@ export function sendMessage(
 // drawing (`joinedDraftPayload`); one holding nothing takes the words'. A new
 // generation, so the log's record of the send settles nothing here
 // (server/serving/drafts.ts). They are the user's newest unsent words, so Resume writing
-// goes to their end, wherever the box stands. A comment's words, alone in their box, come
-// back `selected`: that box is down until the user next comments there, when they may
-// type without a look at it, and new words then replace the old ones.
+// goes to their end, wherever the box stands.
 export function giveBackWords(
   ctx: string,
   text: string,
   payload?: DraftPayload,
-  {
-    under = null,
-    selected = false,
-  }: { under?: string | null; selected?: boolean } = {},
+  under: string | null = null,
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
@@ -254,11 +249,7 @@ export function giveBackWords(
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });
   if (reply && under !== null) clearDraft(under);
-  keepWritingPlace({
-    context: ctx,
-    selection: selected && words === text ? [0, words.length] : atEnd(ctx),
-    generation: randomId(),
-  });
+  keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }
 
 // What a refusal left the user, given every attempt it refused. The words of each come

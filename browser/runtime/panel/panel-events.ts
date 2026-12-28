@@ -14,7 +14,6 @@ export const PANEL_EVENTS = {
   // Enter on the open thread.
   EnteredReply: {},
   PressedStepThread: { delta: Schema.Literals([-1, 1]) },
-  PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },
   // This opening of the open thread offers Next unread on the head line.

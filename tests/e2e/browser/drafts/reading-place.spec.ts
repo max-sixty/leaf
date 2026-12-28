@@ -6,6 +6,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as DraftsReadingPlace from "../../../in_page/drafts_reading_place.ts";
 import type * as Landing from "../../../in_page/landing.ts";
+import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { currentLocationRing, ringFaults } from "../../harness/rings.ts";
@@ -31,6 +32,9 @@ const draftsReadingPlace = inPage<typeof DraftsReadingPlace>(
   "tests/in_page/drafts_reading_place.js",
 );
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
+const widgetPreparation = inPage<typeof WidgetPreparation>(
+  "tests/in_page/widget_preparation.js",
+);
 const ROOT_PARTS_HTML = fs.readFileSync(
   path.join(REPO_ROOT, "tests", "fixtures", "pages", "root-parts.html"),
   "utf8",
@@ -828,6 +832,58 @@ for (const height of [600, 760] as const) {
   });
 }
 
+test("a held place waits for a widget however long it prepares", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Slow widget",
+      '<h1>Slow widget</h1><lf-pane id="log-pane" label="Log"><section id="log" style="height:400px;overflow:auto;overflow-anchor:none"><div id="late"></div>' +
+        `${rep(80, (n) => `<p id="line-${n}">Line ${n} of the bounded log.</p>`)}</section></lf-pane>`,
+    ),
+  );
+  const page = await openPage(
+    await watchedBrowser.newPage({ nativeFrames: true }),
+    served.url,
+  );
+  await resized(page, 1200, 800);
+  const box = (await page.locator("#log").boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 100);
+  await page.mouse.wheel(0, 900);
+  await expect
+    .poll(() => page.locator("#log").evaluate((log) => log.scrollTop))
+    .toBe(900);
+  await settleScroll(page);
+  const below = () =>
+    page.evaluate(
+      () =>
+        document.getElementById("line-40")!.getBoundingClientRect().top -
+        document.getElementById("log")!.getBoundingClientRect().top,
+    );
+  const read = await below();
+  const late = (height: number) =>
+    page.locator("#late").evaluate((node, px) => {
+      node.style.height = `${px}px`;
+    }, height);
+
+  await widgetPreparation.call("prepare", page.locator("#log-pane"), "first");
+  await resized(page, 700, 800);
+  await rendered(page, ["updatesSettled"]);
+  // A second preparation, begun as the first lands, holds the place as the first did.
+  await widgetPreparation.call("prepare", page.locator("#log-pane"), "second");
+  await widgetPreparation.call("finish", page, "first");
+  await page.clock.fastForward(1500);
+  await rendered(page, ["updatesSettled"]);
+  await late(200);
+  await widgetPreparation.call("finish", page, "second");
+  await rendered(page);
+  expectNear(await below(), read, 2);
+  await late(300);
+  await rendered(page);
+  expectNear(await below(), read + 100, 2, "the place is held no longer than that");
+});
+
 test("a page that never settles lets the held place go after a while", async ({
   serve,
   watchedBrowser,
@@ -867,7 +923,7 @@ test("a page that never settles lets the held place go after a while", async ({
 
   const settle = async () => {
     // The page never reads settled, so its scrolls end, its preparations land, and
-    // the held place is let go: the cap's timer (`SETTLING_MS`), then two frames.
+    // the held place is let go: the cap's second (`watchHolds`), then two frames.
     await scrollSettled(page);
     await rendered(page, ["preparationsSettled"]);
     await page.clock.fastForward(1500);

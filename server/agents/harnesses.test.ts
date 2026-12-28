@@ -833,7 +833,6 @@ describe("agents/harnesses", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-nudge-" });
 
         // Start a local target server + a local proxy server, set HTTP_PROXY to the proxy,
@@ -921,12 +920,9 @@ console.log(resp);
         assert.strictEqual(proxyHits, 0);
 
         // Failing agentapi executable must invoke onFailure before scope exits.
-        const fakeBinDir = pathService.join(dir, "bin");
-        yield* fs.makeDirectory(fakeBinDir);
-        const fakeAgentApi = pathService.join(fakeBinDir, "agentapi");
-        yield* fs.writeFileString(fakeAgentApi, "#!/bin/sh\nexit 1\n");
-        yield* fs.chmod(fakeAgentApi, 0o755);
-
+        // A script written here could outlast the drain, since macOS checks a new one for
+        // up to 3 s before it first runs.
+        const fakeAgentApi = "/usr/bin/false";
         let failureCalled = false;
         yield* Effect.scoped(
           Effect.gen(function* () {

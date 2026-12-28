@@ -8,6 +8,7 @@
  * Playwright records no time for the input itself: the Action checkpoint is taken just
  * before it is sent. */
 import { seconds } from "/runtime/lib/time-axis.js";
+import { capitalized } from "/runtime/lib/words.js";
 
 
 
@@ -90,7 +91,7 @@ export const inputName = ({ method, input }                ) => {
       : method === "keyboardUp"
         ? `Key up ${input.key}`
         : `Press ${input.key}`;
-  return INPUT_NAMES[method] ?? method.charAt(0).toUpperCase() + method.slice(1);
+  return INPUT_NAMES[method] ?? capitalized(method);
 };
 const inputWord = (call      ) =>
   !call.input?.key
@@ -336,7 +337,7 @@ function index(trace           , children                       ) {
           id: String(index),
           label: String(number),
           start: point .time,
-          name: label ?? `Moment ${number}`,
+          name: label,
           detail: [`Moment ${number} · ${clock(point .time)}`],
         })),
         input: inputs.map((call) => ({
@@ -423,9 +424,7 @@ const bookmarksOf = (children                       ) =>
     .filter((child) => typeof child !== "string")
     .filter(({ tag }) => tag === "lf-trace-bookmark")
     .map(({ attrs }, at)           => {
-      const { target = null, group = null, phase = null, label = null } = attrs;
-      if (!target && !group)
-        throw new Error("A recording bookmark needs its target or group");
+      const { target = null, group = null, phase = null, label = "" } = attrs;
       const paired = group && phase && phase !== "after" ? `${group}:${phase}` : group;
       const key = attrs.key ?? (target ? null : paired);
       return { index: at, target, group, phase, label, key };

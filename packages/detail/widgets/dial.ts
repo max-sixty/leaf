@@ -869,6 +869,7 @@ function governed(
         folded.add(block);
         mark(block, FOLDED, run.token);
         mark(block, "hidden", "until-found");
+        mark(block, "tabindex", "-1");
       }
       markers.set(run.lastInFirstBox, run);
     }

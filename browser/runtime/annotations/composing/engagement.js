@@ -9,27 +9,11 @@ import { selectionAtom } from "../../dom/native-selection.js";
 
 import { replyDraftsHold } from "../../records/thread/replies.js";
 import { pageSelection, selectionAnchor } from "./capture.js";
-import { activeDraft } from "../../records/drafts.js";
-import { engagedAtom, sessionAt } from "../../records/editor-sessions.js";
+import { writingAt } from "../../records/editor-sessions.js";
 import { elementById } from "../../readings/passages.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { box, boxAnchor, capturing } from "./box.js";
 import { standingReactions } from "../margin-reactions.js";
-
-// Whether the user is writing in the field they stand in, with or without words yet. They
-// are in a box of Leaf's until a send accepted or a discard ends their writing there
-// (records/editor-sessions.js), though the caret stays, so the version that answers what
-// they sent shows at once; and they are again once it holds a draft, as an Undo gives
-// them their words back. They are in any other field while they stand in it.
-const writing = (get          , field         ) => {
-  if (!typesText(field)) return false;
-  const session = sessionAt(field);
-  return (
-    session === null ||
-    get(engagedAtom).has(session) ||
-    activeDraft(get, session) !== null
-  );
-};
 
 // Admission says what its install leaves as the user has it (`intact`). A selected
 // passage, the comment box's or the reactions' anchor needs its complete authored scope
@@ -61,6 +45,6 @@ export function midComposition(
     capturing(get) ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
-    (active !== null && !intact(active) && writing(get, active)),
+    (active !== null && !intact(active) && typesText(active) && writingAt(get, active)),
   );
 }

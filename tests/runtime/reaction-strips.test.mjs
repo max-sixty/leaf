@@ -54,7 +54,6 @@ function reply({ liked = false } = {}) {
       asked: null,
       keys: null,
       commands: {
-        read: { observeMessage: () => () => {} },
         reply: { actions: {} },
         edit: {
           land: () => {},

@@ -74,22 +74,24 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down, and news waits behind the thread's notice until the
-   rewrite ends, since the card rises and widens for an answer. Below a subject it has room to stand clear of, the
-   card keeps its top even while the user writes, so it never grows up over it. Over its subject it
-   keeps its foot while the user writes too. What they type grows the card up, and once the
-   card fills the room above those words, the draft takes its room from the transcript. A
-   card that already covers those words, as where the window's head holds it over a section
-   taller than the window, grows down as the user types instead (comment-placement.js,
-   `stood`). Its send gives back the lines the draft took and leaves the box for the
-   thread, so the card rises, as beside its subject: it grows up from its foot until the
-   window's head holds it, then down past the box. Nothing else
-   chooses the line, whatever the user pressed, and the card remembers no press or send
-   (`keptLine`). News at the thread's end shows at once where that line keeps still what
-   the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
-   pointer resting on Resolve or a message's control is not where the user is, so that
-   news may carry the control from under it, as the floating panel's growth does
-   (panel/panel.js, the user's choice).
+   as well, so the rewrite grows down. Below a subject it has room to stand clear of,
+   the card keeps its top even while the user writes, so it never grows up over it. Over
+   its subject it keeps its foot while the user writes too. What they type grows the
+   card up, and once the card fills the room above those words, the draft takes its room
+   from the transcript. A card that already covers those words, as where the window's
+   head holds it over a section taller than the window, grows down as the user types
+   instead (comment-placement.js, `stood`). Its send gives back the lines the draft took
+   and leaves the box for the thread, so the card rises, as beside its subject: it grows
+   up from its foot until the window's head holds it, then down past the box. Nothing
+   else chooses the line, whatever the user pressed, and the card remembers no press or
+   send (`keptLine`). News at the thread's end waits behind the thread's notice while it
+   would move what the user has in hand, and shows once they let go (`endNewsMoves`;
+   records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
+   in, unless the line kept is that box's own. Held by its foot, the card also keeps
+   still what they read above it. Otherwise news shows at once. A pointer resting on
+   Resolve or a message's control has nothing in hand, so that news may carry the
+   control from under it, as the floating panel's growth does (panel/panel.js, the
+   user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI
@@ -277,8 +279,8 @@ import {
   ThreadCardEvents,
 } from "../../records/thread/card.js";
 
-import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
-import { rewritingAtom } from "../../records/thread/message-edit.js";
+import { dismissReply } from "../../records/thread/replies.js";
+import { inHandAtom } from "../../records/editor-sessions.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
@@ -672,18 +674,15 @@ export function createMarginCard({
     const shown = shownNow();
     const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
+    const hand = readAtom(inHandAtom);
+    if (hand === "press") return true;
     const { active, line } = keptLine(card, standing.side);
+    // Held by its top the card still rises for an answer that outgrows the room under it,
+    // and widens for a long one, so either moves what the user has in hand.
+    if (line === "top") return Boolean(hand && under(hand, card));
     const at = active && under(active, card) ? focusInSight() : null;
     const on = at && standingAt(at);
-    const inReply = Boolean(
-      on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
-    );
-    // Held by its top the card still rises for an answer that outgrows the room under it,
-    // and widens for a long one, so either moves the words of a message being rewritten.
-    return line !== "top"
-      ? !inReply
-      : readAtom(rewritingAtom(standing.key)) ||
-          (inReply && replyIsEditing(readAtom, standing.key));
+    return !(on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")));
   }
 
   // The margin row a card with no target stands by, for which its opener is drawn.

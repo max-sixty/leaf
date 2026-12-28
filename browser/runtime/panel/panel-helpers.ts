@@ -5,15 +5,14 @@
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
-   - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status line
-     with the shared read-tracking owner while a view draws it and releases it when the
-     view stops drawing it.
+   - `statusNodes`: draws the agent's status line, whose exposure read tracking watches
+     (records/thread/read.js, `Exposure`).
    - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
      relative age text, computed in the reading that draws it, which follows the clock.
    - `BandedGroups`: draws a list's groups, each a sticky title band, or a foldable
      disclosure heading (`.lf-fp-settled`) with its count, followed by its rows. */
 import type { View } from "effect/ui";
-import { Effect, Html, Mount, Option, Renderer, Schema } from "/vendor/effect-ui.js";
+import { Html, Renderer, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import {
   KeySequence,
@@ -21,7 +20,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
-import { ThreadActions } from "../records/thread/actions.js";
+import { Exposure, type ReadTracking } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
 import { clockWords } from "../state/clock-words.js";
 
@@ -101,28 +100,6 @@ export const AgeProps = Schema.Struct({
 });
 export type AgeProps = typeof AgeProps.Type;
 
-const FeedbackSpecSchema = Schema.Struct({
-  input_id: Schema.String,
-  reply_id: Schema.String,
-  reply_kind: Schema.String,
-  presentation_kind: Schema.String,
-  surface: Schema.String,
-});
-export type FeedbackSpec = typeof FeedbackSpecSchema.Type;
-
-// Each node of the agent's status line is observed while a view draws it, where the page
-// keeps what the user has read (records/thread/read.js), and let go as it stops.
-export const ObserveFeedback = Mount.make(
-  "FloatingPanel.observeFeedback",
-  { args: { feedback: FeedbackSpecSchema } },
-  (node: Element, { feedback }: { feedback: FeedbackSpec }) =>
-    Effect.gen(function* () {
-      const actions = Option.getOrNull(yield* Effect.serviceOption(ThreadActions));
-      const stop = actions?.commands.read.observeFeedback(node, feedback);
-      return yield* Effect.never.pipe(Effect.ensuring(Effect.sync(() => stop?.())));
-    }),
-);
-
 const isStatusWordList = (
   words: StatusWord | readonly StatusWord[],
 ): words is readonly StatusWord[] => Array.isArray(words);
@@ -133,9 +110,9 @@ const isStatusWordList = (
 export const statusNodes = <Msg>(
   h: Html.H<Msg>,
   words: StatusWord | readonly StatusWord[],
-): (string | View.Content<Msg>)[] => {
+): (string | View.Content<Msg, ReadTracking>)[] => {
   const parts: readonly StatusWord[] = isStatusWordList(words) ? words : [words];
-  const nodes: (string | View.Content<Msg>)[] = [];
+  const nodes: (string | View.Content<Msg, ReadTracking>)[] = [];
   for (const part of parts) {
     if (typeof part === "object" && "keys" in part) {
       nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
@@ -153,7 +130,8 @@ export const statusNodes = <Msg>(
           .class("lf-fp-status-feedback")
           .attr("data-lf-voice", part.voice)
           .onMount(
-            ObserveFeedback({
+            Exposure({
+              items: [],
               feedback: {
                 input_id: part.source.item,
                 reply_id: part.source.event_id,

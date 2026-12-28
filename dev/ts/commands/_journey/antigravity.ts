@@ -27,28 +27,30 @@ import * as path from "node:path";
 import { Effect } from "effect";
 import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright";
-import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
-import { userError } from "../../lib/cli.ts";
+import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { checkFlag, requireValue, userError } from "../../lib/errors.ts";
+import {
+  type AcpSession,
+  acpUpdate,
+  openAcp,
+} from "../../lib/harnesses/antigravity.ts";
+import {
+  hearWith,
+  type JsonRecord,
+  makeCommands,
+  toolResult,
+  toolUse,
+} from "../../lib/harnesses/child.ts";
 import { runChecked } from "../../lib/process.ts";
 import type { PhaseRecord } from "../../lib/reply-phases.ts";
 import {
   type AnsweringTarget,
-  asRecord,
-  checkFlag,
   cleanEnv,
-  hearWith,
   type Isolation,
-  type JsonLinesChild,
-  type JsonRecord,
   type LeafState,
-  makeCommands,
   makeTerminal,
-  requireValue,
   SLEEP,
-  spawnJsonLinesChild,
   type Terminal,
-  toolResult,
-  toolUse,
   type User,
   withIsolated,
 } from "./shared.ts";
@@ -67,22 +69,17 @@ export const makeAntigravityFold = () => {
       trace.push({ type: "turn_end", received_at });
       return;
     }
-    if (message["method"] !== "session/update") return;
-    const update = asRecord(asRecord(message["params"])["update"]);
-    const callId = String(update["toolCallId"]);
-    const input = asRecord(update["rawInput"]);
-    const command = input["CommandLine"] ?? input["command"];
-    switch (update["sessionUpdate"]) {
-      case "tool_call": {
-        const title = String(update["title"] ?? "");
-        commands.start(callId, command ?? (title.includes(SLEEP) ? title : undefined));
-        const name = title || String(update["kind"] ?? "tool");
+    const update = acpUpdate(message);
+    if (update === null) return;
+    const { kind, callId, name, input, command, ended } = update;
+    switch (kind) {
+      case "tool_call":
+        commands.start(callId, command ?? (name.includes(SLEEP) ? name : undefined));
         trace.push(toolUse(callId, name, input, received_at));
         break;
-      }
       case "tool_call_update":
         commands.start(callId, command);
-        if (update["status"] === "completed" || update["status"] === "failed") {
+        if (ended) {
           commands.end(callId);
           trace.push(toolResult(callId, received_at));
         }
@@ -110,17 +107,16 @@ export const makeAntigravityFold = () => {
 export const makeAntigravity = (
   leaf: LeafState,
   session: string,
-  child: JsonLinesChild,
+  acp: Pick<AcpSession, "receive" | "prompt" | "terminate">,
   fold: ReturnType<typeof makeAntigravityFold>,
-): Terminal => {
-  let nextId = 3; // After the two requests `spawnAntigravity` makes.
-  return makeTerminal({
+): Terminal =>
+  makeTerminal({
     session,
     leaf,
     records: Effect.succeed(fold.trace),
     running: fold.commands.running,
     failure: fold.commands.failure,
-    hear: hearWith(child.receive),
+    hear: hearWith(acp.receive),
     idle: Effect.gen(function* () {
       if (fold.prompting()) return false;
       const state = yield* leaf.pageState;
@@ -140,19 +136,9 @@ export const makeAntigravity = (
           state.activity.presence === "here",
       ),
     ),
-    say: Effect.fnUntraced(function* (text: string) {
-      const id = nextId++;
-      fold.prompt(id, yield* localNowIso);
-      yield* child.send({
-        jsonrpc: "2.0",
-        id,
-        method: "session/prompt",
-        params: { sessionId: session, prompt: [{ type: "text", text }] },
-      });
-    }),
-    leave: child.terminate,
+    say: (text) => acp.prompt(text, fold.prompt),
+    leave: acp.terminate,
   });
-};
 
 const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
   executable: string,
@@ -160,46 +146,18 @@ const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
   sandbox: boolean,
 ) {
   const fold = makeAntigravityFold();
-  const child = yield* spawnJsonLinesChild(
-    executable,
-    [
-      "acp",
-      "--dangerously-skip-permissions",
+  const acp = yield* openAcp(executable, {
+    args: [
       "--log-file",
       path.join(evidence, "agy-acp.log"),
       ...(sandbox ? ["--sandbox"] : []),
     ],
-    {
-      cwd: work,
-      env,
-      stderrPath: path.join(evidence, "agy-stderr.log"),
-      hear: fold.hear,
-    },
-  );
-  const request = Effect.fnUntraced(function* (
-    id: number,
-    method: string,
-    params: JsonRecord,
-  ) {
-    const answer = yield* child.request(
-      { jsonrpc: "2.0", id, method, params },
-      (message) => message["id"] === id,
-    );
-    yield* checkFlag(
-      !("error" in answer),
-      `agy acp refused \`${method}\`: ${JSON.stringify(answer["error"])}`,
-    );
-    return asRecord(answer["result"]);
-  });
-  yield* request(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
-  const created = yield* request(2, "session/new", {
     cwd: work,
-    mcpServers: [],
+    env,
+    stderrPath: path.join(evidence, "agy-stderr.log"),
+    hear: fold.hear,
   });
-  const session = String(
-    yield* requireValue(created["sessionId"], "agy acp returned no sessionId"),
-  );
-  return makeAntigravity(leaf, session, child, fold);
+  return makeAntigravity(leaf, acp.session, acp, fold);
 });
 
 const swapPluginInPlace = (place: Isolation): void => {

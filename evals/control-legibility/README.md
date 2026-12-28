@@ -27,9 +27,10 @@ pnpm run eval:view
 Running `eval:legibility` captures the views from this working tree into
 `.tmp/control-legibility/` via `views.ts`, then runs Promptfoo on the host's signed-in
 login (`models` and `judge_models` in `dev/arms.json`) and writes `results.json`
-there. Set `EVAL_HARNESS` and `EVAL_JUDGE_HARNESS` to select the reader and judge
-harnesses (`dev/leaf_dev/ask.mjs`). To capture screenshots and `tests.json` without
-calling any model:
+there. Set `EVAL_HARNESS` and `EVAL_JUDGE_HARNESS` to `claude-code`, `codex` or
+`antigravity` to select the reader and judge harnesses
+(`dev/ts/lib/harnesses/ask.ts`). To capture screenshots and `tests.json` without calling
+any model:
 
 ```sh
 bun evals/control-legibility/views.ts

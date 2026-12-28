@@ -136,7 +136,8 @@ export const settleSent = (attempt        ) =>
 
 // A refused generation's words back in the draft they were sent from, unless the store
 // settled them meanwhile, as another tab's send of them or a Cancel there does
-// (records/drafts.js, `adopt`). A draft still on that generation shows them again. Where
+// (records/drafts.js, `adopt`). A draft still on that generation shows them again, as does
+// one another window joined them into (`parts`). Where
 // the draft holds words written apart from them since, in the box the send emptied, by
 // sending again from it or on a device that never had them, they come back ahead of what
 // it holds, as one new generation, the way an undo gives words back (`giveBackWords`), so
@@ -147,7 +148,9 @@ function giveBackRefused(attempt        ) {
   const sent = takeSending(attempt);
   if (!sent) return null;
   const { ctx, words, apart } = sent;
-  if (activeDraftRecord(ctx)?.attempt === attempt) return ctx;
+  const now = activeDraftRecord(ctx);
+  if (now?.attempt === attempt || now?.parts?.some((part) => part.attempt === attempt))
+    return ctx;
   if (!apart) return null;
   giveBackWords(ctx, words.text, words.payload);
   return ctx;

@@ -31,12 +31,13 @@
    server held, and its own writes still unanswered. It also names those the server
    refuses if they arrive later (`writtenOver`). The server answers with what it holds, so
    words another tab or device wrote in the meantime come back, and the draft becomes
-   both (`adopt`). Words written apart are rare, and the maintainer asked for the simplest
-   rule that loses none: a three-way merge would need every copy to keep the text it
-   started from, and still leave conflicting edits for the user to sort. The log knows
-   nothing of the joined generation, so where another tab sends or cancels its words
-   while they are on their way here, they come back beside this document's, for the user
-   to delete.
+   both (`adopt`). The maintainer asked for the simplest rule that loses no words: a join
+   never judges by the text whether one copy already holds the other's words, so some can
+   stand twice, for the user to delete. It goes by the generations each copy holds or was
+   written over, which the joined one lists as its parts (`lib/draft-parts.ts`). Once the
+   log holds a part, however late, the server takes its words out of the draft, whose
+   attempt stays, and leaves those typed since. A part knows nothing of a Cancel, so words
+   another tab discards while they are on their way here come back beside this document's.
 
    The server's store names itself, and nothing this document heard from one store goes
    back. A store that replaced it, as a new leaf.page release starts one, gets this
@@ -71,12 +72,19 @@ import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
+import {
+  partsIn,
+  withoutParts,
+
+
+} from "../lib/draft-parts.js";
 import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { selectPart, sendingAtom } from "../state/semantic-state.js";
 import { readAtom, stateOf,               } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
+
 
 
 
@@ -130,6 +138,15 @@ const UnsentEntrySchema = Schema.Struct({
     Schema.Struct({
       attempt: Schema.String,
       text: Schema.String,
+      parts: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            attempt: Schema.String,
+            start: Schema.Number,
+            end: Schema.Number,
+          }),
+        ),
+      ),
       payload: Schema.optionalKey(Schema.ObjectKeyword),
       held: Schema.optionalKey(Schema.String),
       heldAttempt: Schema.optionalKey(Schema.String),
@@ -259,23 +276,51 @@ const recordOf = (
   const { version: _, ...rest } = record;
   return rest               ;
 };
-// Two copies of a draft's words as one: the longer, where one holds the other once
-// both are trimmed, or this document's where only the space around them differs, as after
-// a space just typed; else the paragraphs of the server's that this document's lacks, a
-// blank line, then this document's.
-const bothWords = (theirs         = "", mine         = "") => {
-  if (mine.trim().includes(theirs.trim())) return mine;
-  if (theirs.trim().includes(mine.trim())) return theirs;
-  const own = mine.split("\n\n");
-  const lacks = (part        ) => !own.some((each) => each.startsWith(part.trim()));
-  return [...theirs.split("\n\n").filter(lacks), mine].join("\n\n");
-};
-// The two copies of a draft that meet as one, this document's begun over `before`.
-const bothCopies = (theirs             , mine             , before               ) => ({
-  text: bothWords(theirs.text, mine.text),
-  held: bothWords(theirs.held, mine.held),
-  payload: joinedDraftPayload(mine.payload, theirs.payload, before),
+// Two texts as one, theirs first: this document's alone where they differ only in the
+// space around them, as after a space just typed.
+const bothWords = (theirs         = "", mine         = "") =>
+  theirs.trim() === mine.trim()
+    ? mine
+    : [theirs, mine].filter((words) => words.trim()).join("\n\n");
+// A generation with its own words as one more part, over any it was joined from.
+const asPart = ({ attempt, text, parts = [] }             ) => ({
+  text,
+  parts: text ? [...parts, { attempt, start: 0, end: text.length }] : [],
 });
+// The words of the two copies of a draft that meet, theirs first, less those a copy went
+// over: the parts of theirs that `copy`, which holds mine, holds too or replaces, and the
+// part this document last knew the server held, where theirs no longer holds it.
+const joinedWords = (
+  theirs             ,
+  mine             ,
+  copy           ,
+)         => {
+  const [other, own] = [asPart(theirs), asPart(mine)];
+  const holds = ({ parts }            , attempt        ) =>
+    parts.some((part) => part.attempt === attempt);
+  const before = withoutParts(
+    other,
+    (attempt) => replaces(copy, attempt) || holds(own, attempt),
+  );
+  const after = withoutParts(
+    own,
+    (attempt) => attempt === copy.pending?.attempt && !holds(other, attempt),
+  );
+  const text = bothWords(before.text, after.text);
+  const at = text.length - after.text.length;
+  const moved = ({ attempt, start, end }            ) => ({
+    attempt,
+    start: start + at,
+    end: end + at,
+  });
+  return {
+    text,
+    parts: [
+      ...(text.startsWith(before.text) ? before.parts : []),
+      ...(text.endsWith(after.text) ? after.parts.map(moved) : []),
+    ],
+  };
+};
 export const draftDrawing = (payload               ) =>
   isAnchoredCommentBoxDraft(payload) ? payload.drawing : null;
 const replacing = (record                     ) => ({
@@ -374,9 +419,12 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         const sent = mine && sendingOf(mine.attempt);
         if (unsaved && record && sent) startSending({ ...sent, apart: true });
         else if (unsaved && record && mine && !mine.settled) {
-          const { text, held, payload } = bothCopies(
-            record,
-            mine,
+          const words = joinedWords(record, mine, copy);
+          const { text } = words;
+          const held = bothWords(record.held, mine.held);
+          const payload = joinedDraftPayload(
+            mine.payload,
+            record.payload,
             copy.pending?.payload,
           );
           if (
@@ -385,7 +433,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             !alike(draftDrawing(payload), draftDrawing(record.payload)) ||
             (!isAnchoredCommentBoxDraft(payload) && !alike(payload, record.payload))
           ) {
-            const joined = createDraftRecord(ctx, text, payload, held || null);
+            const joined = createDraftRecord(ctx, words, payload, held || null);
             if ([mine, record].some(({ attempt }) => cameBack.has(attempt)))
               cameBack.add(joined.attempt);
             setCopy(ctx, {
@@ -514,8 +562,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         if (written && store === heard.store && version === heard.version + 1)
           heard = { store, version };
         const landed = acknowledged && copy.record === sent;
-        // The server has settled the words this wrote, as sent or discarded.
-        if (landed && !held && !sent.settled) return adopt(ctx, null, store, version);
+        // The server has settled some or all of the words this wrote, as sent or discarded.
+        if (landed && !sent.settled && held?.text !== sent.text)
+          return adopt(ctx, held, store, version, true);
         setCopy(ctx, {
           ...copy,
           pending: copy.pending && !landed ? replacing(held) : null,
@@ -1051,7 +1100,7 @@ export const settleDraft = (ctx        , attempt        ) => {
 };
 const createDraftRecord = (
   ctx        ,
-  text        ,
+  { text, parts }        ,
   payload               ,
   held                ,
 )              => {
@@ -1060,44 +1109,44 @@ const createDraftRecord = (
   return {
     attempt: newAttempt(),
     text,
+    ...(parts?.length ? { parts } : {}),
     ...(payload === undefined ? {} : { payload }),
     ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
   };
 };
 // `ahead` names words the new generation puts ahead of what the draft held, as words
-// given back do (draft-delivery.js, `giveBackWords`).
+// given back do (draft-delivery.js, `giveBackWords`), and `from` another draft whose
+// words it takes in. A reply a refusal handed back to the draft whose message opened its
+// thread (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply,
+// and whatever moves the draft moves the reply with it (`moveDraft`). A generation in
+// flight has already put its reply in the thread its send opened (`sendMessage`), so an
+// edit made meanwhile starts without it.
 export const saveDraft = (
   ctx        ,
   text        ,
   payload               ,
   {
-    held = carriedHeld(ctx),
+    held = activeDraftRecord(ctx)?.held,
     ahead,
-  }                                                                   = {},
+    from,
+  }                                                                      = {},
 ) => {
-  const previous = activeDraftRecord(ctx)?.attempt ?? null;
-  const record = createDraftRecord(ctx, text, payload, held);
+  const previous = activeDraftRecord(ctx);
+  const parts = [previous, from].flatMap((was) => (was ? partsIn(text, was) : []));
+  const record = createDraftRecord(ctx, { text, parts }, payload, held);
   keepDraft(ctx, record, ahead);
-  advanceWritingAttempt(ctx, previous, record.attempt);
+  advanceWritingAttempt(ctx, previous?.attempt ?? null, record.attempt);
 };
 // The attempt an action sends `ctx`'s words under. The server tells whose change an action
-// is by its attempt, so words written on another device first become this browser's.
+// is by its attempt, so words written on another device first become this browser's, with
+// that device's as their part.
 export const actionAttempt = (ctx        ) => {
   const record = activeDraftRecord(ctx);
-  if (record && !ownAttempt(record.attempt))
-    saveDraft(ctx, record.text, record.payload);
+  if (record && !ownAttempt(record.attempt)) {
+    const { attempt, text, payload } = record;
+    saveDraft(ctx, text, payload, { from: asPart({ attempt, text }) });
+  }
   return activeDraftRecord(ctx)?.attempt;
-};
-// A reply a refusal handed back to the draft whose message opened its thread
-// (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply, and
-// whatever moves the draft moves the reply with it (`moveDraft`). A generation in
-// flight has already put its reply in the thread its send opened (`sendMessage`), so an
-// edit made meanwhile starts without it.
-const carriedHeld = (ctx        ) => {
-  const previous = copyOf(ctx)?.record;
-  return previous && !previous.settled && !sendingOf(previous.attempt)
-    ? previous.held
-    : undefined;
 };
 // Hold a reply on the draft's current generation without minting another: the refused
 // attempt stays the one a resend re-evaluates. The reply takes the place of one the
@@ -1133,15 +1182,14 @@ export const clearDraft = (ctx        ) => {
 // Words whose box is gone move into another draft (`moveToPage`), joining any held
 // reply already there. `moveDraft` writes the destination and settles the source
 // immediately: the destination's non-durable copy stays carried by normal writes,
-// `adopt` (which merges another tab's concurrent generation via `bothWords`), and
-// `keepUnsent`.
+// `adopt` (which joins another tab's concurrent generation), and `keepUnsent`.
 export function moveDraft(from        , to        , text        )                {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
   // A destination already holding a reply keeps it, with the source's after it.
   const held =
-    [carriedHeld(to), carriedHeld(from)].filter(Boolean).join("\n\n") || null;
-  saveDraft(to, text, undefined, { held });
+    [activeDraftRecord(to)?.held, source.held].filter(Boolean).join("\n\n") || null;
+  saveDraft(to, text, undefined, { held, from: source });
   settleDraft(from, source.attempt);
   return activeDraftRecord(to)?.text ?? text;
 }

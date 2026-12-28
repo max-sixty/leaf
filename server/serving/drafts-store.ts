@@ -9,9 +9,19 @@ export const AttemptSchema = Schema.String.check(Schema.isMinLength(1)).check(
   Schema.isMaxLength(128),
 );
 
+/** Where one generation's words stand in a joined draft (`browser/runtime/lib/draft-parts.ts`). */
+export const DraftPartsSchema = Schema.Array(
+  Schema.Struct({
+    attempt: AttemptSchema,
+    start: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
+    end: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+);
+
 const StoredDraftSchema = Schema.Struct({
   attempt: AttemptSchema,
   text: Schema.String,
+  parts: Schema.optionalKey(DraftPartsSchema),
   payload: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   held: Schema.optionalKey(Schema.String),
   heldAttempt: Schema.optionalKey(AttemptSchema),

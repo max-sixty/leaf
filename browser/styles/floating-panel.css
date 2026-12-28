@@ -714,6 +714,7 @@
   .lf-fp-field .lf-compose-field > leaf-text {
     flex: 1;
     min-width: 0;
+    scrollbar-width: none;
     border: 0;
     background: none;
     box-shadow: none;
@@ -767,13 +768,13 @@
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* Words running past the field's top or bottom edge fade into it, so a glance says
-     there is more above or below, in place of a scrollbar, whose overlay flashed with
-     every line the field scrolled to. The field says which edges words run past
+     there is more above or below. The field draws no scrollbar, whose overlay flashed
+     with every line it scrolled to, and which a press's reach for a finger drew on
+     Android beside an empty field. The field says which edges words run past
      (text-field.js, `more-above`, `more-below`). */
   .lf-fp-field .lf-compose-field > leaf-text:state(overflows) {
     --lf-fp-fade-top: 0px;
     --lf-fp-fade-bottom: 0px;
-    scrollbar-width: none;
     mask-image: linear-gradient(
       to bottom,
       transparent 0,

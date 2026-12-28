@@ -202,8 +202,8 @@ const premisesHold = (read: AtomRead, { stands, press }: NoticeOptions) =>
 // time. One answering the user's own gesture with a press, or one its caller holds
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
-// from under a hand on its way there. The folded icon's peek draws no press at its end, so it drops
-// the notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
+// from under a hand on its way there. A surface that offers no such press drops the
+// notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending
 // its notice. News passes on its time,

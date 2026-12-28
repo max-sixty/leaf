@@ -1822,7 +1822,8 @@ test("what the user set by hand outlasts what a script makes of the rest", async
         note.value = "Dear customer,";
         if (says) note.dispatchEvent(new Event("input", { bubbles: true }));
       }, says);
-    // Moving through the page asks nothing of its scripts.
+    // Going into a field and out of it asks nothing of the page's scripts.
+    await page.getByLabel("Note").click();
     await page.keyboard.press("Tab");
     await arrives(true);
     await shows(page);

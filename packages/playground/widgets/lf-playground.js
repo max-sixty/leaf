@@ -546,7 +546,7 @@ const reading = (
         answered(before);
       };
       // Whether a script's late writes answer what Leaf filled in, as the user has pressed
-      // and picked nothing since that could have asked for them.
+      // and picked nothing since that could have asked for them. Typing doesn't count.
       let answering = false;
       /** Put back what the user set by hand where a script has written over it, but for
        *  `but`: each in turn, as one may bring the next its options. */
@@ -624,7 +624,8 @@ const reading = (
               act = event;
               // What a script wrote before this, without an event, is no answer to it.
               if (answering && args.seen === count) giveBack(setBy(event));
-              if (type === "click" || type === "change") answering = false;
+              const typed = (event.target           ).matches(":read-write");
+              if ((type === "click" || type === "change") && !typed) answering = false;
             },
             { capture: true, signal },
           );

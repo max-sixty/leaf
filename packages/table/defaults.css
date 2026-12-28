@@ -274,7 +274,7 @@ th.lf-table-answer {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: var(--lf-sp-3);
+    column-gap: calc(var(--lf-sp-2) + var(--lf-sp-1));
     /* A line's leading adds to the room above and below, so the sides take a step more. */
     padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
     border-block-end: 1px solid var(--lf-rule);
@@ -321,7 +321,7 @@ th.lf-table-answer {
   }
   .lf-table-mark {
     grid-template-columns: var(--lf-table-disc) auto;
-    column-gap: var(--lf-sp-2);
+    column-gap: var(--lf-sp-1);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);
   }

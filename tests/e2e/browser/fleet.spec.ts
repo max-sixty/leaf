@@ -15,7 +15,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { samplePng } from "../harness/rings.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
 import {
-  holdRoutes,
+  holdFetches,
   openPage,
   readTraffic,
   refuse,
@@ -691,7 +691,7 @@ test("new session takes back a send waiting for its pasted picture", async ({
   await page.keyboard.type(PROMPT);
 
   let mediaUploaded: Promise<unknown> | undefined;
-  await holdRoutes(page, "**/api/media", async (held) => {
+  await holdFetches(page, "/api/media", async (held) => {
     await pastePngFromClipboard(page, 240, 120);
     await held;
 

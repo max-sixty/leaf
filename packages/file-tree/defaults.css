@@ -3,6 +3,7 @@
  * and scrolls; in a definite-height grid or flex container, such as a pane's body, it
  * fills the cell. */
 lf-file-tree {
+  direction: ltr;
   position: relative;
   display: flex;
   flex-direction: column;

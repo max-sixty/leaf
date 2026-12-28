@@ -33,6 +33,7 @@ import {
   waitUntilReady,
   wordPoint,
 } from "../harness/waits.ts";
+import { boxOf } from "./widgets/helpers.ts";
 import {
   confirmingResizeNotices,
   consumeBrowserErrors,
@@ -1842,4 +1843,40 @@ test("an editor resized in a sample with classic scrollbars leaves the page arou
       expect(await page.evaluate("scrollY")).toBe(at);
     },
   );
+});
+
+test("a file tree reads left to right on an Arabic page", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "ملفات",
+      '<div dir="rtl"><lf-file-tree id="files" source="project"></lf-file-tree></div>',
+    ),
+    { packages: ["file-tree"] },
+  );
+  await served.setData("project", {
+    files: [{ path: "src/main.ts", status: "modified", additions: 3, deletions: 1 }],
+  });
+  await openPage(page, served.url);
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  const counts = await row("main.ts")
+    .locator('[data-item-section="decoration"]')
+    .evaluate((node) => {
+      const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const lefts: number[] = [];
+      for (let n = words.nextNode(); n; n = words.nextNode())
+        for (let at = 0; at < n.textContent!.length; at += 1) {
+          const range = document.createRange();
+          range.setStart(n, at);
+          range.setEnd(n, at + 1);
+          if (range.toString().trim()) lefts.push(range.getBoundingClientRect().left);
+        }
+      return lefts;
+    });
+  expect(counts).toHaveLength(4);
+  expect(counts).toEqual(counts.toSorted((a, b) => a - b));
+  const [folder, file] = await Promise.all([
+    boxOf(row("src").locator('[data-item-section="content"]')),
+    boxOf(row("main.ts").locator('[data-item-section="content"]')),
+  ]);
+  expect(folder.x).toBeLessThan(file.x);
 });

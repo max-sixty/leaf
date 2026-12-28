@@ -157,7 +157,12 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { contents, listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import {
+  contents,
+  listenEvents,
+  noop,
+  strictRef,
+} from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";

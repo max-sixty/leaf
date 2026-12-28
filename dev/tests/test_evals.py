@@ -256,8 +256,8 @@ REPLAYED = {
                     "text": "Both regions pass the preflight. When should I run the "
                     "production rebuild?\n\n"
                     '<lf-options id="rebuild-when">\n'
-                    '<lf-option id="rebuild-tonight" label="Rebuild tonight" '
-                    "recommended><strong>Rebuild tonight</strong></lf-option>\n"
+                    '<lf-option id="rebuild-tonight" label="Rebuild tonight"'
+                    "><strong class='lf-recommended'>Rebuild tonight</strong></lf-option>\n"
                     '<lf-option id="rebuild-now" label="Rebuild now">'
                     "<strong>Rebuild now</strong> p95 up 30%</lf-option>\n"
                     '<lf-option id="rebuild-saturday" label="Rebuild on Saturday">'

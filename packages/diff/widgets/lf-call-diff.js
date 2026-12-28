@@ -250,7 +250,6 @@ const CallRow = Html.component({
       .children(
         h.span
           .class("lf-call-marker")
-          .attr("aria-hidden", "true")
           .children(
             record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
           ),
@@ -260,7 +259,10 @@ const CallRow = Html.component({
             h.span
               .class("lf-call-body")
               .children([
-                h.span.class("lf-call-rail").children(record.rail),
+                h.span
+                  .class("lf-call-rail")
+                  .attr("aria-hidden", "true")
+                  .children(record.rail),
                 ...breakable(h, record.label, record.rail),
               ]),
             locationLink(h, href, record, CallRowMessage.ClickedLocation),

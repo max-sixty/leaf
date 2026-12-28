@@ -53,7 +53,6 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
   (`lib/markdown.js`), and one only some pages need is imported lazily.
-- Each library module's header describes its functions.
 
 ### One writer for each fact
 

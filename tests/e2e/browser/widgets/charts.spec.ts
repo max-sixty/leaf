@@ -881,6 +881,48 @@ test("a chart draws into the box its data-height states", async ({ page, serve }
   expect(narrowed).toBe(240);
 });
 
+test("a chart keeps its words apart in larger text", async ({ page, serve }) => {
+  const hours = `[..."abcdefghijkl"].map((_, i) => ({at: \`2026-06-01T\${10 + i}:00Z\`, ms: i * 50}))`;
+  const served = await serve(
+    leafPage(
+      "larger text",
+      `<h1 id="t">Latency</h1>\n${chartMarkup(
+        "c",
+        `{ariaLabel: "Latency by hour, rising from 0 to 550 ms", x: {type: "utc", label: "hour (UTC)"},
+  marks: [Plot.lineY(${hours}, {x: "at", y: "ms"})]}`,
+        'data-height="240"',
+      )}`,
+      { head: "<style>:root { font-size: 200%; }</style>" },
+    ),
+  );
+  await openPage(page, served.url);
+
+  const words = await page.locator("#c svg[role=img] text").evaluateAll((all) =>
+    all.map((text) => {
+      const { left, top, right, bottom } = text.getBoundingClientRect();
+      return { text: text.textContent, left, top, right, bottom };
+    }),
+  );
+  expect(words.length).toBeGreaterThan(6);
+  const crossed = words.flatMap((a, i) =>
+    words
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1,
+      )
+      .map((b) => `${a.text} over ${b.text}`),
+  );
+  expect(crossed).toEqual([]);
+
+  // The pointer still reads the point it is on.
+  const svg = await boxOf(page.locator("#c svg[role=img]"));
+  await page.mouse.move(svg.x + svg.width / 2, svg.y + svg.height / 2, { steps: 3 });
+  const ring = await boxOf(page.locator("#c .lf-chart-at circle"));
+  expectNear(ring.x + ring.width / 2, svg.x + svg.width / 2, svg.width / 10);
+});
+
 test("a height in the page's CSS sets the chart's", async ({ page, serve }) => {
   const body = teamBars(" color: {legend: true},");
   const served = await serve(

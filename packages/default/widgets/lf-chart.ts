@@ -46,7 +46,6 @@ import {
 import { bodyText } from "/runtime/lib/data-body.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -629,7 +628,7 @@ export const Chart = Html.component({
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root
-        .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
+        .style(stated ? { "--lf-chart-height": `${stated / 16}rem` } : {})
         // A chart with points to step through takes a stop of its own.
         .attr("tabindex", info?.lengths.length ? "0" : undefined)
         .children(

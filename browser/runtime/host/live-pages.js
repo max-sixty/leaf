@@ -20,8 +20,14 @@
    would then have two sources, this list and the framed page, and the framing page
    would need ordered updates to tell which is newer. If this list proves slow in use,
    that route is worth trying. */
-import { Atom,                   } from "/vendor/effect-ui.js";
-import {                createStateAtom } from "../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import {
+
+  createStateAtom,
+  invalidate,
+  invalidation,
+} from "../base/state-atom.js";
 
 
 // The list held, in title order (server/agents/presence.ts), with the reading that
@@ -32,14 +38,14 @@ const UNREAD       = Object.freeze({ reading: "", pages: null });
 const held = createStateAtom      (UNREAD, {
   equals: (before, after) => before.reading === after.reading,
 });
-const follows = new Set            ();
+const followMoved = invalidation();
 
 // Mounted only while a reactive reader follows it; Effect deletes the node before its
 // finalizer runs on the next task after the last reader unsubscribes.
 const watched = Atom.make((get) => {
-  for (const follow of follows) follow();
+  invalidate(followMoved);
   get.addFinalizer(() => {
-    for (const follow of follows) follow();
+    invalidate(followMoved);
     held.set(UNREAD);
   });
 });
@@ -54,16 +60,10 @@ export const readLivePages = (get          ) => {
 };
 
 /** Whether a reactive reader follows the list, so the news stream asks for it. */
-export const followsPages = (registry                           ) =>
-  registry.getNodes().has(watched);
-
-/** Call `listener` whenever a reactive reader starts or stops following the list. */
-export function onFollowChange(listener            ) {
-  follows.add(listener);
-  return () => {
-    follows.delete(listener);
-  };
-}
+export const pagesFollowedAtom = Atom.make((get) => {
+  get(followMoved);
+  return documentRuntime.registry.getNodes().has(watched);
+});
 
 /** Hold the list a `pages` event of the news stream brings. */
 export function hearPages({ reading, pages }                  ) {

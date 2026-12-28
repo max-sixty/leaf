@@ -8,8 +8,9 @@
    reactive graph while isolated documents (iframes, tests) stay apart. Code outside
    Effect UI's tree reads and writes the same registry (`documentRuntime.registry`), as
    the guide's code outside the tree does (`05_state/60_sharing-atoms.ts`). A background
-   fiber runs in the Layer that owns it, through a `FiberHandle` or `FiberSet` runner
-   (`unhandledRunner`).
+   fiber runs in the Layer that owns it: a loop as long as the Layer, forked into its
+   scope under `Effect.ignoreCause({ log: "Unhandled" })`, and work that plain code
+   starts, through a `FiberHandle` or `FiberSet` runner (`unhandledRunner`).
 
    Leaf's own code reports a fault it meets by logging its Cause at Error level under a
    message that says what failed (`Effect.logError`, or `Effect.ignoreCause` given `log`

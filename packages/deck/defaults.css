@@ -21,11 +21,9 @@ lf-deck {
 .lf-deck-forward {
   isolation: isolate;
   & > .lf-key-badge {
-    inset: 0;
+    inset: 2px;
     z-index: -1;
-    margin: auto;
-    inline-size: 22px;
-    height: 22px;
+    height: auto;
     &::before {
       content: none;
     }

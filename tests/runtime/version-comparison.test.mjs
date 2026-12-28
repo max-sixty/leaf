@@ -51,8 +51,6 @@ const closeVersions = provideDocumentLayer(
       Layer.succeed(RevisionHost, {
         midComposition: () => false,
         refreshLayout: () => {},
-        captureQuestionCurrentLocation: () => null,
-        restoreQuestionCurrentLocation: () => {},
       }),
     ),
   ),

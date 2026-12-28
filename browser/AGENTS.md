@@ -165,7 +165,7 @@ page and never in a tooltip alone.
   a walk to another place on the page scrolls smoothly, so the reader keeps their line
   and sees which way they went. Where the page stays put and the user steps in runs, as
   through a timeline, a card's threads or a diff's folds, each step shows its result at
-  once.
+  once. What a user puts away may move as it goes, while what stays closes up at once.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.

@@ -11,9 +11,10 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { letGo } from "/runtime/readings/let-go.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
-import { restingWalk, retireWalk } from "/runtime/records/walk-position.js";
+import { onward, restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
-import { Notifications } from "/runtime/transport/notifications.js";
+import { getService } from "/runtime/base/document-context.js";
+import { noticeReadingAtom, Notifications } from "/runtime/transport/notifications.js";
 import { byUser } from "./user-event.mjs";
 
 // jsdom lays nothing out, so no point of the window shows a block to read.
@@ -200,7 +201,7 @@ test("another walk, or the loss of the stop being arrived at, starts from the us
   const { walks, walk, arrivals, keep, stand } = await walking(t, ["a", "b", "c"]);
   stand("a");
   const first = walks.step(walk, 1);
-  const other = { ...walk, id: "work-list", keys: ["q"] };
+  const other = { ...walk, id: "question", keys: ["q"] };
   walks.step(other, -1);
   assert.equal(await first, false);
   assert.deepEqual(headings(arrivals), ["b", "c"]);
@@ -350,6 +351,62 @@ test("a landing hears every stop its steps left, by a key or a pip", async (t) =
   press("Escape");
   stand("b");
   assert.deepEqual(await lands(walks.step(walk, 1)), ["b"]);
+});
+
+/** Steps `walk` onto its stop after `from`, with the user arrived there. */
+async function walkedOnto({ walks, walk, arrivals, stand }, from) {
+  stand(from);
+  const step = walks.step(walk, 1);
+  arrivals.at(-1).ends(true);
+  assert.equal(await step, true);
+}
+
+test("an act that takes the user's stop out of the walk goes on to the next, and leaves its own notice standing", async (t) => {
+  const walked = await walking(t, ["a", "b", "c"]);
+  const { arrivals, keep, said } = walked;
+  await walkedOnto(walked, "a");
+  const goesOn = onward(readAtom);
+  keep(["a", "c"]);
+  getService(Notifications).notice("Put b away");
+  const going = goesOn()?.go();
+  assert.equal(arrivals.at(-1)?.key, "c");
+  // The strip marks the stop being arrived at, since the one the user was on is gone.
+  assert.equal(positionOf(walked.walk, readAtom)?.position, 2);
+  arrivals.at(-1)?.ends(true);
+  assert.equal(await going, true);
+  assert.equal(said.at(-1), "Stop 2 of 2, The c");
+  assert.equal(readAtom(noticeReadingAtom).message, "Put b away");
+  // Past the last stop it comes round.
+  const round = onward(readAtom);
+  keep(["a"]);
+  round()?.go();
+  assert.equal(arrivals.at(-1)?.key, "a");
+});
+
+test("an act goes nowhere from off the walk, from a stop it left as it was, or from the last", async (t) => {
+  const walked = await walking(t, ["a", "b"]);
+  const { keep, stand } = walked;
+  stand("a");
+  const unwalked = onward(readAtom);
+  keep(["b"]);
+  assert.equal(unwalked(), null);
+  keep(["a", "b"]);
+  await walkedOnto(walked, "a");
+  assert.equal(onward(readAtom)(), null);
+  const last = onward(readAtom);
+  keep([]);
+  assert.equal(last(), null);
+});
+
+test("a newer input than the act keeps the walk from going on", async (t) => {
+  const walked = await walking(t, ["a", "b", "c"]);
+  await walkedOnto(walked, "a");
+  const goesOn = onward(readAtom);
+  walked.keep(["a", "c"]);
+  const next = goesOn();
+  press("x");
+  assert.equal(await next?.go(), false);
+  assert.deepEqual(headings(walked.arrivals), ["b"]);
 });
 
 test("a step from the only stop goes back to it", async (t) => {

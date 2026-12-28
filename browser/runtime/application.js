@@ -47,6 +47,7 @@ import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
+import { ThreadWalk } from "./panel/thread-walk.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
@@ -545,7 +546,12 @@ export function applicationLayer({
   );
   return owners.pipe(
     Layer.provideMerge(
-      Layer.mergeAll(pageNavigationLayer, readTrackingLayer, commandDispatchLayer),
+      Layer.mergeAll(
+        pageNavigationLayer,
+        ThreadWalk.layer,
+        readTrackingLayer,
+        commandDispatchLayer,
+      ),
     ),
     Layer.provideMerge(undoLayer),
     Layer.provideMerge(writingResumeLayer),

@@ -59,14 +59,11 @@ export interface LeafHost {
     eventId: string,
     env: NodeJS.ProcessEnv,
   ): Promise<string>;
-  /** Prepare the page at `pageDir` from one authored example, fixture page or the
-   *  generated `corpus` (`dev/ts/lib/page-fixtures.ts`), and return its last version. */
   prepareAuthored(
     source: string,
     pageDir: string,
     env: NodeJS.ProcessEnv,
   ): Promise<number>;
-  /** Compose the site page at `source` (`dev/ts/lib/docs.ts`). */
   composeDoc(source: string, env: NodeJS.ProcessEnv): Promise<HostComposedDoc>;
   /** Hold the lease a running `leaf wait` holds on a page no session claims, until the
    *  answer is called. */

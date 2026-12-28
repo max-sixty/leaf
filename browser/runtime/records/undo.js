@@ -210,7 +210,7 @@ import {
 import { capitalized } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
-import { dragHeld } from "../dom/widget-elements.js";
+import { dragHeld } from "../dom/press.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
@@ -519,7 +519,8 @@ function settleActionWords(
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over)) giveBackWords(ctx, text, { over });
+    else if (!moveEditOver(ctx, { id: text }, over))
+      giveBackWords(ctx, text, { over, undone: text });
     return;
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
@@ -748,7 +749,7 @@ const untouchedBoxes = (get          )                             => {
 // "undo" and never the verb it is about to state — `move` is one widget's word, and a
 // line that said it would be naming a member where the mechanism is what holds.
 // Dead while a drag is held, since the widget draws nothing until it ends
-// (dom/widget-elements.js, `dragHeld`).
+// (dom/press.js, `dragHeld`).
 const available = (get          ) => !dragHeld(get) && get(nextAtom) !== null;
 // Whether ⌘Z takes nothing because the live version replaced what the newest gesture set.
 const replaced = (get          ) =>

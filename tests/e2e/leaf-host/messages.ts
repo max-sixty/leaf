@@ -12,7 +12,6 @@ export interface HostOutputReading {
   readonly document?: string;
 }
 
-/** A site page as `leaf-dev site` composes it, with the file behind each media URL. */
 export interface HostComposedDoc {
   readonly html: string;
   readonly media: Readonly<Record<string, string>>;

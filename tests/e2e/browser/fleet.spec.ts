@@ -1021,8 +1021,15 @@ test(
       ),
     );
     const served = await serve(FLEET, ON_FLEET);
-    const asking = (target: string) => [
-      { id: `widget:${target}`, kind: "widget", title: target, target, thread: null },
+    // As the server lists a question: by its widget, aimed at the group asking it.
+    const asking = (id: string) => [
+      {
+        id: `widget:${id}`,
+        kind: "widget",
+        title: id,
+        target: `${id}-ask`,
+        thread: null,
+      },
     ];
     const [first, second, third] = sessionPages({
       "Cut the film": {},

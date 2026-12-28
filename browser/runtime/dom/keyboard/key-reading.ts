@@ -10,7 +10,10 @@
    1. `over`: a layer standing over whatever the user is in, such as a tooltip, in the
       order of `PLACES`. Inside a modal, only a surface standing within the modal stands
       over the user (key-location.ts); any other is inert beneath it, and is read past
-      the modal, as the page's own scopes are.
+      the modal, as the page's own scopes are. A preview (annotations/previews.ts)
+      answers no key while the user is in a field that takes typing: it opens by itself
+      on the words they may have started a comment on, and would take the Escape that
+      leaves the field.
    2. The scope whose own element the user is on, then the keys the focused control keeps
       for itself (`KeyControl`): a text box's letters, a button's Enter and Space.
    3. `around` and `open`: the scopes around the user, as the document holds them, with a
@@ -382,18 +385,17 @@ function stepsOf({ location, scopes }: KeyInput): Step[] {
   const modal = location.around.find((at) => "layer" in at && at.layer === "modal");
   const within = modal && "layer" in modal ? (modal.within ?? []) : null;
   const over = (scope: PlacedScope) => within === null || within.includes(scope.scope);
+  const standing = placed(scopes, "over").filter(
+    ({ scope }) => !(location.control.types && scope === "preview"),
+  );
   return [
-    ...placed(scopes, "over")
-      .filter(over)
-      .map((scope) => offering(scope, false)),
+    ...standing.filter(over).map((scope) => offering(scope, false)),
     ...location.on.flatMap((id) => named(id, true)),
     { control: location.control },
     ...location.around.flatMap((at): Step[] =>
       "layer" in at ? [{ layer: at.layer }] : named(at.scope, false),
     ),
-    ...placed(scopes, "over")
-      .filter((scope) => !over(scope))
-      .map((scope) => offering(scope, false)),
+    ...standing.filter((scope) => !over(scope)).map((scope) => offering(scope, false)),
     ...placed(scopes, "page").map((scope) => offering(scope, false, true)),
   ];
 }

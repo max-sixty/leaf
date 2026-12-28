@@ -323,7 +323,6 @@ export interface ServedPage {
   failAnswer(responds: string): Promise<PostedReply>;
   /** Freeze one logged event into a delivery batch JSON string. */
   freezeEvent(eventId: string): Promise<string>;
-  /** Hold the lease of a running `leaf wait` on this page until the answer is called. */
   takeWaitLease(): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
    *  `postReply` helper voiced as Codex. */
@@ -468,8 +467,6 @@ export async function startServer(
 
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
-  /** Prepare one authored example, fixture page, or generated `corpus` and
-   *  serve it, through the worker's `leafHost`. */
   authored(sourceOrName: string): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;

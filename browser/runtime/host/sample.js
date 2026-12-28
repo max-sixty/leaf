@@ -231,7 +231,7 @@ export class SampleRuntime extends Context.Service
       const config = yield* DocumentConfig;
       const serverClient = yield* ServerClient;
       const interactionLog = yield* InteractionLog;
-      const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
+      const loadSemaphore = yield* Semaphore.make(MAX_LOADING_SAMPLES);
       const runFork = yield* FiberSet.makeRuntime();
       const runHttpPromise = yield* FiberSet.makeRuntimePromise();
       let nextHost = 0;

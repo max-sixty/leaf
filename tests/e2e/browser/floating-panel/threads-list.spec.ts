@@ -18,6 +18,7 @@ import {
 import { withDeckKeys } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { appendComment, expectClose, summarizeThread } from "../threads/support.ts";
+import { shiftsJudged } from "../threads/shifts.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
   AGENDA_PAGE,
@@ -315,9 +316,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     await expectPreviewWords(notice, "1 thread resolved");
     await settled(page);
     expect(await readTops(rows)).toEqual(landed);
-    await page.evaluate(() =>
-      (window as Window & { lfShiftsJudged?: () => Promise<void> }).lfShiftsJudged?.(),
-    );
+    await shiftsJudged(page);
     await expect(rows.first()).toHaveText(/Is the opening right\?/);
     await (await panelTab(page, "Threads")).click();
     await expect(notice).toHaveCount(0);
@@ -816,6 +815,24 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await expect(rows.nth(1)).toBeFocused();
     await expect(view.locator("[tabindex='0']")).toHaveCount(1);
     await expect(rows.nth(1)).toHaveAttribute("tabindex", "0");
+
+    // The list opened again keeps the stop; turning to another tab, or a search of the
+    // list, starts it over at the row the list opens at.
+    await press(page, "Escape");
+    await leafBtn(page).click();
+    await expect(view).toBeFocused();
+    await press(page, "Tab");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.getByRole("button", { name: "Questions 2", exact: true }).click();
+    await expect(cards.first()).toHaveAttribute("tabindex", "0");
+    await expect(questions.locator("[tabindex='0']")).toHaveCount(1);
+    await page.getByRole("button", { name: "Threads 2", exact: true }).click();
+    await expect(rows.first()).toHaveAttribute("tabindex", "0");
+    await rows.nth(1).focus();
+    await press(page, "/", "Escape");
+    await expect(view).toBeFocused();
+    await expect(view.locator("[tabindex='0']")).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("tabindex", "0");
   });
 
   await test.step("wheeling focused row out of Threads keeps ArrowDown advancing from it", async () => {

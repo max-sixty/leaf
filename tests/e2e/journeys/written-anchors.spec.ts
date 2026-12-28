@@ -40,11 +40,12 @@ interface PageState {
   }[];
 }
 
+// Not the corpus, which an earlier run may have assembled from these pages and their logs.
 const SEEDED = ["examples", "examples/developer", "tests/fixtures/pages"].flatMap(
   (dir) =>
     fs
       .readdirSync(path.join(REPO_ROOT, dir))
-      .filter((name) => name.endsWith(".jsonl"))
+      .filter((name) => name.endsWith(".jsonl") && name !== "corpus.jsonl")
       .map((name) => path.join(REPO_ROOT, dir, name)),
 );
 

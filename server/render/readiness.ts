@@ -105,7 +105,6 @@ export interface HeldServerState {
 }
 
 export interface ReadinessOptions {
-  /** The last stage to wait for, where the page needn't be ready whole. */
   readonly through?: string | undefined;
   readonly timeoutMs?: number | undefined;
   /** Whether the page's server stays the same, so a refused start is final. */
@@ -277,7 +276,6 @@ const readWhen = <A>(wait: Wait<A>, timeout: number): Promise<A> =>
     return value;
   });
 
-/** Wait out `wait`, or fail with `missing` once the page's probe limit has passed. */
 export const waitForDriver = async (
   target: ProbeTarget,
   wait: Wait,
@@ -296,7 +294,6 @@ export const waitForDriver = async (
   }
 };
 
-/** What `wait` reads of a page already known to have stalled, if it still answers. */
 const diagnosis = async <A>(wait: Wait<A>): Promise<A | undefined> => {
   try {
     return await readWhen(wait, STAGE_READ_MS);
@@ -306,7 +303,6 @@ const diagnosis = async <A>(wait: Wait<A>): Promise<A | undefined> => {
   }
 };
 
-/** Run the driver in every document `target`'s page opens from now on. */
 export const installDriver = async (target: ProbeTarget): Promise<void> => {
   const page = ownerPage(target);
   if (driverInstalledPages.has(page)) return;
@@ -346,7 +342,6 @@ const loadProbes = async (target: ProbeTarget, timeout: number): Promise<void> =
   await answered(load);
 };
 
-/** What the browser probe `name` (`render-probes/index.js`) answers. */
 export const evaluateProbe = async <A = unknown>(
   target: ProbeTarget,
   name: string,
@@ -366,7 +361,6 @@ const refuseUnstarted = async (target: ProbeTarget): Promise<void> => {
   }
 };
 
-/** Wait until the browser probe `name` answers true. */
 export const waitForProbe = async (
   target: ProbeTarget,
   name: string,
@@ -454,7 +448,6 @@ class HandoverProgress {
   }
 }
 
-/** What a page stalled at `stage` says it still waits for, to end the message with. */
 const stalledOn = async (target: ProbeTarget, stage: string): Promise<string> => {
   if (stage === "rendering") {
     const painting = await diagnosis((opts) =>

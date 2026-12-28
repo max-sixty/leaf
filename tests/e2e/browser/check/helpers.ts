@@ -89,7 +89,6 @@ export async function renderRevision(
   };
 }
 
-/** The refusal `waitUntilReady` gives a page that stalls for `timeoutMs`. */
 export const expectNotReady = (
   target: ProbeTarget,
   timeoutMs: number,
@@ -104,7 +103,6 @@ export const expectNotReady = (
     },
   );
 
-/** Start near work (such as off-screen live samples) as the render check does. */
 export const startNearWork = (target: ProbeTarget): Promise<void> =>
   Effect.runPromise(probes.startNearWork(target));
 

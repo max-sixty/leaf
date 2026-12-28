@@ -49,6 +49,11 @@ const firefoxUse = {
 export default defineConfig<LeafTestOptions>({
   testDir: "../tests/e2e",
   outputDir: "../.tmp/test-results/playwright",
+  // Playwright's own default, and the results `leaf-dev suite profile` reads.
+  reporter: [
+    [process.env["CI"] ? "dot" : "list"],
+    ["json", { outputFile: "../.tmp/test-results/playwright-results.json" }],
+  ],
   globalSetup: "../tests/e2e/harness/global-setup.ts",
   // Leave setup headroom above the handover progress budget so fixture startup
   // does not preempt a stalled handover's stage-specific diagnostic.

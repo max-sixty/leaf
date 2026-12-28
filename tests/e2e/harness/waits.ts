@@ -73,15 +73,11 @@ interface WatchGlobals extends Window {
   lfShiftsConnected?: () => Promise<void> | void;
 }
 
-/** Wait until the runtime has rendered every update queued by input so far, or those that
- *  settle `facts` (`rendered` in `server/render/readiness.ts`). */
 export const rendered = (
   target: ProbeTarget,
   facts?: readonly string[],
 ): Promise<void> => readiness.rendered(target, { facts });
 
-/** Wait until the page states every readiness stage, or through the `state` stage when a
- *  held `/api/state` reading is supplied. */
 export const waitUntilReady = (
   target: ProbeTarget,
   held?: HeldServerState,

@@ -62,6 +62,7 @@ export default {
     "dev/ts/lib/arm-records.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
+    "evals/control-legibility/views.ts",
     "dev/ts/server-bridge.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",

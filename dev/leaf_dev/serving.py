@@ -1,7 +1,7 @@
 """Building, serving, and talking to Leaf pages from a versioned arm.
 
 `serving` runs a temporary server for a page directory under an isolated state home;
-`serving_source` and `live_copies` build or copy authored pages on top of it.
+`live_copies` serves disposable copies of saved pages on top of it.
 `PageClient` posts events and reads state over HTTP as a browser tab does, and
 `read_page_state` reads canonical page state through the arm's CLI.
 """
@@ -16,7 +16,6 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterable
 from contextlib import ExitStack, contextmanager
-from contextvars import ContextVar
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -27,9 +26,7 @@ import click
 from leaf_dev import plain_html
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.page_fixtures import (
-    admit_events,
     prepare_page,
-    read_event_lines,
     read_fixture,
     record_run_context,
 )
@@ -88,40 +85,13 @@ def build_source(
 
 
 class ServedPage(NamedTuple):
-    """A page `serving_source` or `live_copies` serves: its directory, its address,
-    and the arm that serves it under the state home `state`."""
+    """A page `live_copies` serves: its directory, its address, and the arm that serves it
+    under the state home `state`."""
 
     directory: Path
     address: str
     arm: Path
     state: Path
-
-
-# The page `serving_source` serves while it does (`visits.py`).
-served_page: ContextVar[ServedPage] = ContextVar("served_page")
-
-
-@contextmanager
-def serving_source(arm: Path, source: Path, scratch: Path, log: Path | None = None):
-    """Build `source` into a page under `scratch` (`build_source`), admit `log`'s
-    events after its own history, unacknowledged as a writer's would be
-    (`admit_events`), serve it (`serving`), and yield the address, all from `arm`."""
-    state, page = scratch / "state", scratch / "page"
-    build_source(arm, state, source, page)
-    if log is not None:
-        admit_events(
-            arm,
-            page,
-            read_event_lines(log),
-            log=log,
-            env=environment(XDG_STATE_HOME=str(state)),
-        )
-    with serving(arm, state, page) as address:
-        bound = served_page.set(ServedPage(page, address, arm, state))
-        try:
-            yield address
-        finally:
-            served_page.reset(bound)
 
 
 @contextmanager

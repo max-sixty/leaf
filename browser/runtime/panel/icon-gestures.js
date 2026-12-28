@@ -3,7 +3,7 @@
    empties. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
-import { drawnPanelIcon } from "./icon.js";
+import { drawnPanelIcon } from "./panel-nodes.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import {

@@ -14,7 +14,6 @@ const rootAbove = (dir: string): string => {
   return rootAbove(parent);
 };
 
-/** Where Leaf ships the script `name` that it runs in a page it reads. */
 export const renderProbePath = (name: string): string =>
   path.join(rootAbove(import.meta.dirname), "server", "render", "render-probes", name);
 

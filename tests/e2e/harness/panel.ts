@@ -18,7 +18,6 @@ interface ScrollWindow extends Window {
   __lfScrollStill?: { at: number; frames: number };
 }
 
-/** Wait until `scroller` (default: document) holds one offset on `axis` for 3 frames. */
 export async function scrollSettled(
   page: Page,
   scroller: string | null = null,
@@ -56,7 +55,6 @@ export async function scrollSettled(
   }
 }
 
-/** How a caller presses a control: a plain click, or a gesture of its own. */
 type Press = (control: Locator) => Promise<void>;
 const click: Press = (control) => control.click();
 

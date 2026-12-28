@@ -1,6 +1,7 @@
 /** Version diffing ignores DOM words written by module or classic page scripts. */
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
+import { barredIds } from "../harness/change-bars.ts";
 import { compareWith, openPage, waitForRevision } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -79,14 +80,9 @@ for (const script of ["module", "classic"] as const) {
     const fresh = await openPage(await browser.newPage(), served.baseUrl);
     for (const shown of [page, fresh]) {
       await compareWith(shown, 1);
-      const marked = shown.locator("main [data-lf-ins-block]");
-      await expect(marked).toHaveCount(4);
-      expect(await marked.evaluateAll((blocks) => blocks.map((b) => b.id))).toEqual([
-        "readout",
-        "glossed",
-        "cloned",
-        "outro",
-      ]);
+      await expect
+        .poll(() => barredIds(shown))
+        .toEqual(["cloned", "glossed", "outro", "readout"]);
     }
 
     const change = (block: string) =>

@@ -93,7 +93,9 @@ jobs:
 
       - name: Wait until nobody has been connected for five minutes
         run: |
-          last=0
+          # Cloudflare can take over ten minutes to publish the tunnel's name, and until then
+          # nobody can connect. So the first connection has twenty minutes to come.
+          last=900
           while ((SECONDS < 3600 && SECONDS - last < 300)); do
             if pgrep -P "$(cat ~/door/pid)" > /dev/null; then last=$SECONDS; fi
             sleep 5

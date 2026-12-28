@@ -64,6 +64,10 @@
                 "minLength": 1
               },
               "additionalProperties": {}
+            },
+            "scripted": {
+              "type": "array",
+              "items": { "type": "string" }
             }
           },
           "required": ["values"]

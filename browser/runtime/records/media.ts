@@ -80,7 +80,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { handBack } from "../dom/focus-layers.js";
+import { handBack } from "../readings/let-go.js";
 import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";

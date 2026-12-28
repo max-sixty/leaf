@@ -170,8 +170,6 @@ import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
-import { declareReading } from "./dom/focus-layers.js";
-import { landingPlace } from "./readings/reading-place.js";
 import { PageModes } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
@@ -359,9 +357,6 @@ export function applicationLayer({
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
-      // Where a landing in the document goes, which is version continuity's reading of
-      // what is on screen.
-      declareReading(landingPlace);
       declareContainerScope((get, container) => {
         const held = readWork(get, container).all;
         return held.length === 1 ? questionScope(held[0] .id) : null;

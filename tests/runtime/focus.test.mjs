@@ -37,7 +37,8 @@ const {
 const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { takesLetters, typesText } = await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
-const { handBack, openLayer, openerOf } = await import("/runtime/dom/focus-layers.js");
+const { openLayer, openerOf } = await import("/runtime/dom/focus-layers.js");
+const { handBack, landAtReading } = await import("/runtime/readings/let-go.js");
 const { onPress, pressing, pressLayer, pressRecords } =
   await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
@@ -47,8 +48,11 @@ const { entryInputCount, inputCount, userInputsLayer } =
   await import("/runtime/dom/user-inputs.js");
 const { Atom, Layer } = await import("/vendor/effect-ui.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 // The root's hearing of the user, as a page that has drawn has it.
 provideDocumentLayer(document, Layer.mergeAll(pressLayer, currentLocationLayer));
+// The page's words, which a landing reads.
+provideDocumentLayer(document, coreServicesLayer);
 let stopInputs = provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
@@ -1730,15 +1734,22 @@ test("a reader of keyboard focus that moves the user has the readers' last word"
   }
 });
 
-test("landAtReading tells the readers the user is at nothing, as a move, and voids pending holds", async () => {
-  const { declareReading, landAtReading } =
-    await import("/runtime/dom/focus-layers.js");
-  const { box, first } = scene();
-  const block = document.createElement("p");
-  block.textContent = "Reading block paragraph.";
-  box.prepend(block);
+// jsdom lays nothing out, so no point of the window shows a block to read.
+document.elementsFromPoint = () => [];
+/** A figure on screen at the head of `box`, which holds no words, so a let-go beside it
+ *  lands on it. */
+function figureIn(box) {
+  const figure = document.createElement("figure");
+  const at = new DOMRect(0, 100, 100, 20);
+  figure.getBoundingClientRect = () => at;
+  figure.getClientRects = () => [at];
+  box.prepend(figure);
+  return figure;
+}
 
-  declareReading(() => block);
+test("landAtReading tells the readers the user is at nothing, as a move, and voids pending holds", async () => {
+  const { box, first } = scene();
+  const block = figureIn(box);
   focusDestination(first, "move");
   await readersHeard();
   const restore = holdFocus(box);
@@ -1747,7 +1758,7 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
     seen.push({ node, cause, left });
   });
   try {
-    landAtReading(first);
+    landAtReading(block);
     // The landing voids a pending hold at once.
     const fresh = document.createElement("input");
     first.replaceWith(fresh);
@@ -1757,7 +1768,6 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
     await readersHeard();
   } finally {
     stop();
-    declareReading(() => null);
   }
 
   assert.equal(seen.length, 1);
@@ -1767,13 +1777,9 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
 });
 
 test("a landing at the reading that throws still moves readings to where it left the user", async () => {
-  const { declareReading, landAtReading, onLanding } =
-    await import("/runtime/dom/focus-layers.js");
+  const { onLanding } = await import("/runtime/dom/focus-layers.js");
   const { box, first } = scene();
-  const block = document.createElement("p");
-  block.textContent = "Reading block paragraph.";
-  box.prepend(block);
-  declareReading(() => block);
+  const block = figureIn(box);
   focusDestination(first, "move");
   await readersHeard();
   heard.length = 0;
@@ -1783,7 +1789,7 @@ test("a landing at the reading that throws still moves readings to where it left
     throw new Error("a landing that fails");
   };
   try {
-    assert.throws(() => landAtReading(first), /a landing that fails/);
+    assert.throws(() => landAtReading(block), /a landing that fails/);
   } finally {
     delete first.blur;
   }
@@ -1804,11 +1810,10 @@ test("a landing at the reading that throws still moves readings to where it left
     throw new Error("a landing reader that fails");
   });
   try {
-    landAtReading(first);
+    landAtReading(block);
   } finally {
     stop();
     globalThis.reportError = report;
-    declareReading(() => null);
   }
   assert.deepEqual(reported, ["a landing reader that fails"]);
   assert.equal(focused(readAtom), document.body);
@@ -1818,13 +1823,9 @@ test("a landing at the reading that throws still moves readings to where it left
 });
 
 test("each landing reader hears the landing though another throws, and a landing that fails before it lands tells them nothing and leaves the readings with the user", async () => {
-  const { declareReading, landAtReading, onLanding } =
-    await import("/runtime/dom/focus-layers.js");
+  const { onLanding } = await import("/runtime/dom/focus-layers.js");
   const { box, first } = scene();
-  const block = document.createElement("p");
-  block.textContent = "Reading block paragraph.";
-  box.prepend(block);
-  declareReading(() => block);
+  const block = figureIn(box);
   focusDestination(first, "move");
   const reported = [];
   const report = globalThis.reportError;
@@ -1837,7 +1838,7 @@ test("each landing reader hears the landing though another throws, and a landing
     onLanding((at) => landed.push(at)),
   ];
   try {
-    landAtReading(first);
+    landAtReading(block);
     assert.deepEqual(reported, ["a landing reader that fails"]);
     assert.deepEqual(landed, [block]);
 
@@ -1847,7 +1848,7 @@ test("each landing reader hears the landing though another throws, and a landing
     block.focus = () => {
       throw new Error("a landing that fails");
     };
-    assert.throws(() => landAtReading(first), /a landing that fails/);
+    assert.throws(() => landAtReading(block), /a landing that fails/);
     assert.equal(document.activeElement, first);
     assert.equal(focused(readAtom), first);
     follows();
@@ -1857,7 +1858,6 @@ test("each landing reader hears the landing though another throws, and a landing
     for (const stop of stops) stop();
     delete block.focus;
     globalThis.reportError = report;
-    declareReading(() => null);
   }
 });
 

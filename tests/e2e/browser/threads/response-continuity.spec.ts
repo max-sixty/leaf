@@ -367,6 +367,7 @@ for (const place of ["a scroller at its end", "margin", "panel"] as const)
         }
         await expect(editor).toBeInViewport({ ratio: 1 });
         const before = await around();
+        const replyTop = (await reply.boundingBox())!.y;
         await first.fulfill({
           status: 400,
           json: { ok: false, attempt, error: "refused before append", final: true },
@@ -375,7 +376,13 @@ for (const place of ["a scroller at its end", "margin", "panel"] as const)
         await consumeBrowserErrors(page, httpErrorConsole(400));
         await expect(editor).toHaveJSProperty("value", words);
         await rendered(page);
-        expect(await around()).toEqual(before);
+        // The refusal swaps the sent turn for the taller reply box. In a scroller at its
+        // end, the engine's own scroll anchoring picks what holds: Chromium keeps the
+        // scroller at its end and so the tail, Firefox keeps the reply box. Either keeps
+        // in place something the user is reading or aiming at.
+        const replyHeld =
+          nested && Math.abs((await reply.boundingBox())!.y - replyTop) <= 0.5;
+        if (!replyHeld) expect(await around()).toEqual(before);
         expect(
           await editor.evaluate(
             (el) =>

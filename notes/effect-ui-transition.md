@@ -43,15 +43,13 @@ to work through, since most sites it counts are one read as the user acts.
    still worth its size.
 3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
    for going to a question or task; then sending, read marks, undo and Resume writing as
-   Layers; letting go without functions handed down.
-4. **Arriving.** A reload's arrival returns to its record in one function, a route's waits
-   end with its gesture, and the settling window is one fiber.
-5. **The margin.** One Mount for paint that stands over the page, and placement as one
-   fiber.
-6. **Smaller ones, each alone:** a notice's life as one fiber, the panel icon's own Mount,
-   Copy as a button component, the live sample as a scoped fiber, tooltips' order.
-7. **Back and Forward** on Effect UI's Router, tried on one real page first.
-8. **A last look.** For each boundary still standing, name what a user or a package relies
+   Layers.
+4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
+   window is one fiber.
+5. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
+   fiber, tooltips' order.
+6. **Back and Forward** on Effect UI's Router, tried on one real page first.
+7. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

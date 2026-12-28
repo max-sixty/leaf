@@ -52,7 +52,7 @@
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
- * place beside the page's landmark (dom/focus-layers.js, `landAtReading`); a draft's box opens
+ * place beside the page's landmark (readings/let-go.js, `landAtReading`); a draft's box opens
  * again by its owner's Resume writing route, its words coming from the drafts store,
  * which history never copies.
  *
@@ -174,7 +174,7 @@ import {
 } from "../dom/focus.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
-import { landAtReading } from "../dom/focus-layers.js";
+import { landAtReading } from "../readings/let-go.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";

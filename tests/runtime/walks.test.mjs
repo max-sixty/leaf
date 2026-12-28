@@ -8,7 +8,7 @@ import "./boot.mjs";
 import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { letGo } from "/runtime/dom/focus-layers.js";
+import { letGo } from "/runtime/readings/let-go.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";

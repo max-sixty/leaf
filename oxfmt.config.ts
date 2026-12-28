@@ -32,7 +32,6 @@ export default {
     // keep their producers' bytes.
     "**/pnpm-lock.yaml",
     ".github/workflows/tend-*.yaml",
-    "**/_regtest_outputs/",
     "build/browser/protocol-baseline.json",
   ],
 };

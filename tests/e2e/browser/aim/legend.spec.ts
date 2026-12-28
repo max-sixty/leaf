@@ -199,6 +199,33 @@ test("two names at one corner step apart", async ({ page, serve }) => {
   expect(await overlappingTags(page, 1)).toEqual([]);
 });
 
+test("the legend follows a size nothing else reports", async ({ page, serve }) => {
+  // The rule changes no markup, and the pane keeps the body's size, so only the block's
+  // own size says that the paragraph under it has moved up beneath its name.
+  await openSource(
+    page,
+    serve,
+    leafPage(
+      "size",
+      '<h1 id="t">Size</h1>' +
+        '<div style="height: 300px; overflow: auto; padding-top: 60px">' +
+        '<div id="block"></div><p id="under" style="margin: 0">Under it.</p></div>',
+    ).replace("</head>", "<style>#block { height: 100px; }</style></head>"),
+  );
+  await enterDesignMode(page);
+  await expect(tagOf(page, "block")).toBeVisible();
+  await expect(tagOf(page, "under")).toBeVisible();
+  await page.evaluate(() => {
+    for (const sheet of document.styleSheets)
+      for (const rule of sheet.cssRules)
+        if (rule instanceof CSSStyleRule && rule.selectorText === "#block")
+          rule.style.height = "4px";
+  });
+  await expect(page.locator("#block")).toHaveCSS("height", "4px");
+  await expect(legendFor(page, "block")).toHaveCSS("height", "6px");
+  await expect.poll(() => overlappingTags(page, 1)).toEqual([]);
+});
+
 // A sticky bar, a fixed bar, and a popover's content: three boxes that do not move with
 // the page's scroll alone.
 const OFF_FLOW_PAGE = leafPage(
@@ -280,6 +307,30 @@ test("each legend box stays on what it names without a pass", async ({
     [transformed] = await offsets(["p9"]);
   }
   expect(transformed).toEqual(["p9", -1, -1]);
+});
+
+test("a legend box ends where its figure cuts the shape it names", async ({
+  page,
+  serve,
+}) => {
+  await openSource(
+    page,
+    serve,
+    leafPage(
+      "overrun",
+      '<h1 id="t">Overrun</h1><figure id="plan"><svg viewBox="0 0 600 120">' +
+        '<rect id="over" x="450" y="80" width="190" height="80"/></svg></figure>' +
+        '<p id="after">After the figure.</p>',
+    ),
+    1280,
+    720,
+  );
+  await page.keyboard.press("l");
+  const box = legendFor(page, "over");
+  await expect(box).toBeVisible();
+  const [named, figure] = [await boxOf(box), await boxOf(page.locator("#plan svg"))];
+  expectNear(named.x + named.width, figure.x + figure.width, 1.5);
+  expectNear(named.y + named.height, figure.y + figure.height, 1.5);
 });
 
 test("a window resize places the legend in the frame it draws", async ({

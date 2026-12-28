@@ -125,7 +125,6 @@ import {
   canFold,
   clusterProjection,
 } from "../../features/margin-model.js";
-import { declareRelease } from "../../dom/focus-layers.js";
 import { seenRect } from "../../dom/geometry.js";
 import {
   focusDestination,
@@ -1580,12 +1579,6 @@ export function createMarginProjection({
     if (byKeyboard() && (previewOpen() || arrives)) accompany(active, entry);
     else if (previewOpen()) closePreview();
   }
-  // Letting go of where the user is leaves them nowhere, which takes the
-  // card with it (`declareRelease`). A landing on the page that is not a let-go — `g p`,
-  // a surface closing — leaves the card beside the target it is about.
-  declareRelease(() => {
-    if (previewOpen()) card.close();
-  });
   // A press away from the card puts it away (dom/press.js, `onPressAway`).
   const pressedAway = (path: EventTarget[]) => {
     if (!previewOpen()) return false;

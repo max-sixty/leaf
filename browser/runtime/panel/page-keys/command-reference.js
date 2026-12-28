@@ -83,7 +83,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
-import { dismissPopovers } from "../../dom/layer-stack.js";
+import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -92,7 +92,6 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 
-import { handBack } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { AnchorTravel } from "../../features/anchor-travel.js";
@@ -554,7 +553,7 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
  *  so the popovers go first and the catalog is read from where that leaves the user. A
  *  user working from the page stands on `body`, which is no place to hand back to:
  *  focusing it resets the browser's sequential focus navigation starting point to the
- *  top of the document, so closing lands them where they read (dom/focus-layers.js,
+ *  top of the document, so closing lands them where they read (readings/let-go.js,
  *  `handBack`). */
 export class CaptureReference extends UiCommand.Service                  ()(
   "CommandReference.capture",

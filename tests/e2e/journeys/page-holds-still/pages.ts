@@ -422,7 +422,7 @@ export const PAGES = {
   /** A table that takes answers, its Done in view under it. */
   table: (serve) => {
     const rows = ["csv", "nav", "pdf"]
-      .map((name) => `<tr id="${name}" data-answer="Keep"><td>${name}</td></tr>`)
+      .map((name) => `<tr id="${name}" data-recommended="Keep"><td>${name}</td></tr>`)
       .join("");
     return live(
       serve,

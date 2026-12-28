@@ -24,9 +24,9 @@ vars:
     and watch both drawer mockups animate side by side, then pick which curve to ship
     using Leaf's decision options.
 assert:
-  - type: python
+  - type: javascript
     metric: widgets-draw
-    value: file://../dev/leaf_dev/draw_failures.py
+    value: file://../dev/ts/commands/_eval/graders/draw-failures.ts
   - type: llm-rubric
     metric: single-tree-drawing-boundary
     value: |

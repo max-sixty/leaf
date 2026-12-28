@@ -75,12 +75,6 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   ),
   "console-warning": advice((_at, v) => `warning: ${str(v, "text")}`),
   "page-exception": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
-  "resize-loop": fails(
-    GUARANTEES.works,
-    (_at, v) =>
-      `window error: ${str(v, "text")}` +
-      (v["confirmation"] ? " (recurred on the confirming load)" : ""),
-  ),
   "thread-not-drawn": fails(
     GUARANTEES.reaches,
     (_at, v) =>

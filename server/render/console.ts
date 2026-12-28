@@ -300,9 +300,7 @@ export const consoleFinding = (
 };
 
 export const windowFinding = (error: WindowErrorPayload): RenderFinding =>
-  makeFinding(error.resizeLoop ? "resize-loop" : "page-exception", {
-    values: { text: error.text },
-  });
+  makeFinding("page-exception", { values: { text: error.text } });
 
 const exceptionFinding = (error: Error): RenderFinding => {
   const message = error.message || String(error);

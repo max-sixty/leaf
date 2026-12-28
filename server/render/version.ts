@@ -208,8 +208,7 @@ export const renderPage = <T = void>(
 
       yield* standInOtherPages(page, options?.liveOrigins ?? []);
       yield* installWindowErrors(page, (error) => {
-        const problem = windowFinding(error);
-        if (problem.code !== "resize-loop") errors.push(problem);
+        if (!error.resizeLoop) errors.push(windowFinding(error));
       });
       yield* observeOutputs(page);
       if (options?.hooks?.onPage !== undefined) {

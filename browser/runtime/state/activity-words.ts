@@ -324,8 +324,8 @@ export function pageStatus(
         : cutOff(get)
           ? ["You’re offline", "This page catches up once you’re back online."]
           : [
-              `Page offline — ask ${agent} for it`,
-              `If ${agent} has quit, start it and ask for this page.`,
+              `Page offline — ask ${agent} to bring it back`,
+              `If ${agent} has quit, start it first.`,
             ];
     return {
       kind: "unreachable",

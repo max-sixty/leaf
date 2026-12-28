@@ -108,8 +108,7 @@ const read = Schema.decodeUnknownOption(Criteria);
 
 const Message = UiSchema.TaggedEnum({
   Changed: { criteria: Criteria },
-  ToggleValue: { field: Schema.String, value: Schema.String },
-  ClearField: { field: Schema.String },
+  Picked: { field: Schema.String, values: Schema.Array(Schema.String) },
   Ranged: { field: Schema.String, range: Range },
   Found: { key: Schema.String },
   Reported: { key: Schema.String, reports: FilterReports },
@@ -296,11 +295,13 @@ const decimalsIn = (value        ) =>
 
 
 function renderFacetMenu(h             , facet           ) {
-  const popId = h.id("pop", facet.field);
+  const { field, picked } = facet;
+  const pick = (values                   ) => Message.Picked({ field, values });
+  const popId = h.id("pop", field);
   const count = facet.selected.length;
-  const text = count > 0 ? `${facet.label} (${count})` : facet.label;
+  const text = count > 0 ? `${field} (${count})` : field;
   return h.span
-    .key(`anchor-${facet.field}`)
+    .key(`anchor-${field}`)
     .class("lf-filter-anchor")
     .attr("data-lf-gen", "1")
     .children([
@@ -310,11 +311,11 @@ function renderFacetMenu(h             , facet           ) {
         .attr("aria-pressed", count > 0 ? "true" : "false")
         .attr(
           "aria-label",
-          count > 0 ? `${facet.label} (${count} selected)` : `Filter by ${facet.label}`,
+          count > 0 ? `${field} (${count} selected)` : `Filter by ${field}`,
         )
         .children([
           h.span
-            .attr("data-lf-room", `${facet.label} (${facet.options.length})`)
+            .attr("data-lf-room", `${field} (${facet.options.length})`)
             .children(h.span.children(text)),
           symbolSvg(h, "down", "lf-filter-chev"),
         ]),
@@ -325,30 +326,34 @@ function renderFacetMenu(h             , facet           ) {
         .class("lf-popover lf-filter-menu")
         .attr("data-lf-gen", "1")
         .attr("role", "group")
-        .attr("aria-label", `Filter by ${facet.label}`)
+        .attr("aria-label", `Filter by ${field}`)
         .children([
           h.div.class("lf-filter-menu-head").children([
-            h.span.class("lf-filter-menu-title").children(facet.label),
+            h.span.class("lf-filter-menu-title").children(field),
             h.button
               .attrs(pressAttributes("word", "lf-filter-menu-clear"))
               .attr("aria-disabled", count === 0 ? "true" : undefined)
-              .on("click", Message.ClearField({ field: facet.field }))
+              .on("click", () => (picked.length ? pick([]) : undefined))
               .children("Clear"),
           ]),
           h.div.class("lf-filter-menu-list").children(
             facet.options.map((opt) =>
               h.label
-                .key(`opt-${facet.field}-${opt.value}`)
+                .key(`opt-${field}-${opt.value}`)
                 .class("lf-filter-menu-row lf-choice")
                 .attr("data-lf-zero", opt.count === 0 && !opt.checked ? "" : undefined)
                 .children([
                   h.input
                     .attrs(offerAttributes("input", "", { type: "checkbox" }))
                     .attr("type", "checkbox")
-                    .attr("name", `filter-${facet.field}`)
+                    .attr("name", `filter-${field}`)
                     .checked(opt.checked)
                     .on("change", () =>
-                      Message.ToggleValue({ field: facet.field, value: opt.value }),
+                      pick(
+                        opt.checked
+                          ? picked.filter((value) => value !== opt.value)
+                          : [...picked, opt.value],
+                      ),
                     ),
                   h.span.class("lf-filter-menu-val").children(opt.value),
                   h.span.class("lf-filter-menu-cnt").children(String(opt.count)),
@@ -413,31 +418,18 @@ const Filter = Html.component({
   }),
   update: {
     Changed: ($, { criteria }) => applyCriteria($, criteria),
-    ToggleValue: ($, { field, value }) => {
-      const prev = $.model.criteria.fields[field] ?? [];
-      const nextVals = prev.includes(value)
-        ? prev.filter((v) => v !== value)
-        : [...prev, value];
-      const nextFields                                    = {
-        ...$.model.criteria.fields,
-        [field]: nextVals,
-      };
-      if (!nextVals.length) delete nextFields[field];
-      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
-    },
-    ClearField: ($, { field }) => {
-      if (!$.model.criteria.fields[field]?.length) return $.model;
-      const nextFields                                    = {
-        ...$.model.criteria.fields,
-      };
-      delete nextFields[field];
-      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
+    Picked: ($, { field, values }) => {
+      const { criteria } = $.model;
+      return applyCriteria($, {
+        ...criteria,
+        fields: { ...criteria.fields, [field]: values },
+      });
     },
     Ranged: ($, { field, range }) => {
-      const { [field]: _, ...ranges } = $.model.criteria.ranges;
+      const { criteria } = $.model;
       return applyCriteria($, {
-        ...$.model.criteria,
-        ranges: isOn(range) ? { ...ranges, [field]: range } : ranges,
+        ...criteria,
+        ranges: { ...criteria.ranges, [field]: range },
       });
     },
     Found: ($, { key }) =>
@@ -504,21 +496,14 @@ const Filter = Html.component({
       ),
     }));
 
-    const totalByField = fields.map(() => new Map                ());
-    for (const entry of entries) {
-      fields.forEach((_field, i) => {
-        const val = entry.values[i] ?? "";
-        if (!val) return;
-        const map = totalByField[i];
-        if (map) map.set(val, (map.get(val) ?? 0) + 1);
-      });
-    }
+    const offered = fields.map(
+      (_, i) => new Set(entries.flatMap(({ values }) => values[i] || [])),
+    );
 
     // A revision can remove a value the reader chose.
-    const picks = fields.map(({ name }, i) => {
-      const valid = totalByField[i];
-      return (criteria.fields[name] ?? []).filter((val) => valid?.has(val));
-    });
+    const picks = fields.map(({ name }, i) =>
+      (criteria.fields[name] ?? []).filter((value) => offered[i] .has(value)),
+    );
     const tests = fields.map(({ name, unit }, i) => {
       const range = criteria.ranges[name];
       const pick = picks[i] ?? [];
@@ -528,6 +513,7 @@ const Filter = Html.component({
           : undefined;
       return (
         range &&
+        isOn(range) &&
         (({ numbers: { [i]: number = null } }       ) =>
           number !== null && within(range, number))
       );
@@ -570,31 +556,25 @@ const Filter = Html.component({
     }
 
     // Disjunctive facet counts exclude each facet's own selection.
-    const facets              = [];
     // The rows every other filter leaves.
     const without = (fi        ) =>
       entries.filter((entry) => passes(entry, (i) => i === fi));
-    fields.forEach(({ name: field, unit }, fi) => {
-      if (unit !== undefined) return;
-      const totalsMap = totalByField[fi] ?? new Map                ();
-      if (totalsMap.size === 0) return;
-      const counts = new Map                ();
-      for (const val of totalsMap.keys()) counts.set(val, 0);
-      for (const entry of without(fi)) {
-        const val = entry.values[fi] ?? "";
-        if (val && counts.has(val)) counts.set(val, (counts.get(val) ?? 0) + 1);
-      }
-      const pickedSet = new Set(picks[fi] ?? []);
-      facets.push({
-        field,
-        label: field,
-        selected: picks[fi] ?? [],
-        options: [...totalsMap.keys()].map((value) => ({
-          value,
-          count: counts.get(value) ?? 0,
-          checked: pickedSet.has(value),
-        })),
-      });
+    const facets = fields.flatMap(({ name: field, unit }, fi)              => {
+      if (unit !== undefined || !offered[fi] .size) return [];
+      const rows = Map.groupBy(without(fi), ({ values }) => values[fi]);
+      const selected = picks[fi] ;
+      return [
+        {
+          field,
+          picked: criteria.fields[field] ?? [],
+          selected,
+          options: [...offered[fi] ].map((value) => ({
+            value,
+            count: rows.get(value)?.length ?? 0,
+            checked: selected.includes(value),
+          })),
+        },
+      ];
     });
 
     const menuControls = facets.map((facet) => renderFacetMenu(h, facet));

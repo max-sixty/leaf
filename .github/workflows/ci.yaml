@@ -153,7 +153,7 @@ jobs:
           (success() || failure()) && hashFiles('.tmp/test-results/playwright-results.json',
           '.tmp/test-results/server-results.json') != ''
         run: |
-          uv run leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
+          dev/leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
           { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
@@ -194,7 +194,7 @@ jobs:
       - name: 🧪 A new user's first run on a bare machine
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: uv run leaf-dev journey first-run
+        run: dev/leaf-dev journey first-run
 
   # Leaf with its server and Bun compiled into one program (`server/platform/build.ts`),
   # tried on each platform it could ship for, and kept a week to download and try. No
@@ -265,7 +265,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
+          dev/leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
           { echo '```'; cat .tmp/bench-report/browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # The page of tabs of large text documents, reading only the inputs that need its
@@ -278,7 +278,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench documents --rounds 2 \
+          dev/leaf-dev bench documents --rounds 2 \
             --input design --input inspect --input pick --input part \
             --input draw --input capture \
             --input data --input reveal --input search --input matches --input browse \
@@ -295,7 +295,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
+          dev/leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
             --input click --input hover --input scroll \
             | tee .tmp/bench-report/firefox.txt
           { echo '```'; cat .tmp/bench-report/firefox.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -316,7 +316,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --read server | tee .tmp/bench-report/server.txt
+          dev/leaf-dev bench --read server | tee .tmp/bench-report/server.txt
           { echo '```'; cat .tmp/bench-report/server.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the report
@@ -406,7 +406,7 @@ jobs:
         if: ${{ inputs.flake }}
         env:
           FLAKE: ${{ inputs.flake }}
-        run: printf '%s' "$FLAKE" | xargs uv run leaf-dev suite flake
+        run: printf '%s' "$FLAKE" | xargs dev/leaf-dev suite flake
 
       - name: Upload test results
         if: always()

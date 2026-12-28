@@ -13,7 +13,7 @@ name: ci
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
-# The daily schedule also runs the developer-tool tests in dev/tests and a new user's
+# The daily schedule also runs the developer-tool tests and a new user's
 # first run on a bare machine, and keeps a compiled Leaf for each platform to download
 # (`executable`), which no other event does.
 # No event here builds the website: publish-site builds it on each push to main that
@@ -183,14 +183,12 @@ jobs:
       # (`linuxSandbox`) fails here until the runner allows them.
       - name: Let Bubblewrap make user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: 🧪 Python developer-tool tests
-        timeout-minutes: 60
-        run: uv run pytest dev/tests -n 3 -v
       - name: 🧪 TypeScript developer-tool tests
-        if: ${{ !cancelled() }}
+        timeout-minutes: 60
         run: pnpm run test:dev
       - name: 🧪 Node developer-tool tests
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: pnpm run test:dev-node
       # Every other job runs Leaf where setup has put uv, Python and a browser's
       # libraries. This installs the commit in a container that has none of them

@@ -11,7 +11,7 @@
 // A second argument `print` runs it as `pi --print` does, with no UI. An optional
 // third argument is a JSON object configuring completions (`completeReply`,
 // `completeRefusals`).
-import "../dev/leaf_dev/pi_watch_observer.mjs";
+import "../dev/scripts/pi_watch_observer.mjs";
 import * as readline from "node:readline";
 import leaf from "../hooks/pi.ts";
 

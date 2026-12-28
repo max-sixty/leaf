@@ -157,8 +157,9 @@ export const mergeBase = (root: string = REPO_ROOT) =>
   }).pipe(Effect.map((out) => out.trim()));
 
 /**
- * Spawn a command inheriting stdio in this process group (`detached: false`),
- * so Ctrl-C reaches the child and lets its cleanup finish before exiting.
+ * Spawn a command in this process group (`detached: false`), so Ctrl-C reaches the
+ * child and lets its cleanup finish before exiting. Inherits stdio by default, or sends
+ * stdout and stderr to `outputFd` when given.
  * Fails quietly with `ExitStatusError` when the child exits non-zero.
  */
 export const runInherited = (
@@ -166,6 +167,7 @@ export const runInherited = (
   args: ReadonlyArray<string>,
   options?: Omit<ProcessOptions, "stdin" | "inheritStderr"> & {
     readonly stdin?: "ignore" | "inherit";
+    readonly outputFd?: number;
   },
 ): Effect.Effect<
   void,
@@ -175,13 +177,14 @@ export const runInherited = (
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const out = options?.outputFd ?? "inherit";
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
           ...childOptions(options),
           detached: false,
           stdin: options?.stdin ?? "inherit",
-          stdout: "inherit",
-          stderr: "inherit",
+          stdout: out,
+          stderr: out,
         }),
       );
       const status = yield* handle.exitStatus.pipe(

@@ -104,7 +104,7 @@ the diff.
 
 - **In review.** A CI repair that changes what a page draws (CSS, layout, or widget
   rendering) names the affected states in its description. Before giving a verdict,
-  capture base and head with `uv run leaf-dev stills --state NAME` (see `--help` for
+  capture base and head with `dev/leaf-dev stills --state NAME` (see `--help` for
   scheme and viewport, adding `--viewport phone` when the change could differ on a phone
   per `browser/AGENTS.md`, and `dev/ts/lib/states/index.ts`'s header for when to add a state),
   inspect the crops, and weigh the gain against every state that pays for it. Withhold

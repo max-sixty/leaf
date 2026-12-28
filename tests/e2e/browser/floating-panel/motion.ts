@@ -16,7 +16,7 @@ import {
   scrollSettled,
 } from "../../harness/waits.ts";
 
-const MOTION_FRAMES = ["dev/leaf_dev/frames.js", "tests/motion_frames.js"]
+const MOTION_FRAMES = ["dev/scripts/frames.js", "tests/motion_frames.js"]
   .map((file) => fs.readFileSync(path.join(REPO_ROOT, file), "utf8"))
   .join("\n");
 

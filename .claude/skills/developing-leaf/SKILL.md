@@ -18,10 +18,10 @@ A command goes to the Leaf that owns what it acts on (`server/agents/session-lif
   that page is about a change to Leaf: the session's own `leaf`, the copy its hooks
   run. In a session started normally, that is the bare `leaf` on `PATH`.
 - **This checkout's runtime**: run the tests and every `leaf-dev` command, `leaf-dev
-  preview` included, with `uv run` from `<root>`. Run a `leaf` command on a page that
+  preview` included, with `<root>/dev/leaf-dev`. Run a `leaf` command on a page that
   tests this branch, such as a preview or a fixture, with `<root>/bin/leaf`. Link a
   checkout preview from the page you talk to the user on, as you would a dev server. In
-  a checkout Worktrunk didn't create, run `uv run --frozen leaf-dev setup` before a
+  a checkout Worktrunk didn't create, run `dev/leaf-dev setup` before a
   `leaf-dev` command that drives a browser.
 
 ## Read the owning contract
@@ -54,7 +54,7 @@ check a page built in another checkout, such as a subagent's worktree, with that
 checkout's launcher, and judge it against that checkout's instructions. The session's
 hooks, its pages follower and the hooks module run the session's own copy of Leaf
 whichever launcher you use. To try a change to them, run the agent journey ("Run the
-agent journey") or `uv run leaf-dev journey session`, which load this checkout as the
+agent journey") or `dev/leaf-dev journey session`, which load this checkout as the
 harness's plugin.
 
 ## Prove and hand off a visible change
@@ -86,11 +86,11 @@ Where one of these `leaf-dev` commands can make a check, use it instead of writi
 own Playwright script, scratch test or computed-style sweep. Each one's `--help` and
 module header give its options.
 
-- **`uv run leaf-dev probe`** says where an element sits, what style it computes, or
+- **`dev/leaf-dev probe`** says where an element sits, what style it computes, or
   what holds focus after a key, on a page built from this working tree. A `--journey`
   file asserts the outcome of an important task with Playwright expectations, and
   `--state NAME` opens a state that `leaf-dev stills` already reaches.
-- **`uv run leaf-dev stills`** crops each changed catalogue state into a before/after
+- **`dev/leaf-dev stills`** crops each changed catalogue state into a before/after
   pair. It also lists each computed style that differs, with the declarations behind it,
   and each geometry fault the change adds, such as a focus ring that a clip cuts. Fix
   those faults before handoff. A change that moves a rule to another sheet, layer or
@@ -140,7 +140,7 @@ session for it.
 Read the file under this skill's `references/` when its task arises.
 
 - **Preview a page**: `previews.md`, before you start, restart, drive or hand over a
-  `uv run leaf-dev preview`, or serve a scratch page.
+  `dev/leaf-dev preview`, or serve a scratch page.
 - **Compare checkout versions**: `previews.md`, "Compare checkout versions", to serve
   this checkout beside its merge base when a change can alter browser startup, or when
   the user needs to explore it live.

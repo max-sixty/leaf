@@ -1,53 +1,78 @@
 /**
- * Run tests as concurrent copies so a failure that needs a loaded machine shows.
+ * Run Playwright tests as concurrent copies so a failure that needs a loaded machine
+ * shows.
  *
  *   dev/leaf-dev suite flake tests/e2e/browser/aim/aiming.spec.ts
- *   dev/leaf-dev suite flake "dev/tests/process/test_setup.py::test_x[pnpm]"
  *
- * Runs pytest node ids as `--copies` private checkouts of a working-tree snapshot,
- * `--workers` at a time (in macOS's background band `taskpolicy -b` outside CI, with
- * optional `--load` busy loops beside them), or Playwright `.spec.ts[:LINE]` selections
- * once via `--repeat-each`. Dispatches to CI's macOS runner via `ci`'s `flake` input:
+ * Runs `.spec.ts[:LINE]` selections once with Playwright's `--repeat-each`, `--workers`
+ * copies at a time (in macOS's background band `taskpolicy -b` outside CI, with optional
+ * `--load` busy loops beside them). Dispatches to CI's macOS runner via `ci`'s `flake`
+ * input:
  *
- *   gh workflow run ci --ref BRANCH -f flake="--workers 1 --load 4 'NODE_ID'"
  *   gh workflow run ci --ref BRANCH -f flake="--workers 3 --project webkit-main SPEC:LINE"
  */
 import fs from "node:fs";
 import path from "node:path";
 import { Console, Effect, Option } from "effect";
-import { Argument, type CliError, Command, Flag } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcess } from "effect/process";
-import { runDirectory, userError } from "../../lib/cli.ts";
+import { evidenceDirectory, userError } from "../../lib/cli.ts";
+import { runInherited } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import {
-  checkout,
-  collect,
-  type Outcome,
-  relativeTo,
-  type ResultKind,
-  runSelection,
-  snapshot,
-  spawnToFile,
-} from "./runs.ts";
 
 // On a shared Mac, run copies and load loops in the background band so other work
 // isn't starved; a CI runner has no other users, so it runs at normal priority to
 // match the nightly suite's conditions on `test-macos`.
-export const BACKGROUND: ReadonlyArray<string> =
+const BACKGROUND: ReadonlyArray<string> =
   process.platform === "darwin" && !("CI" in process.env) ? ["taskpolicy", "-b"] : [];
 
 // Spins only while this command is still its parent, so even a SIGKILL ends the loop.
 const SPIN = "const p = Number(process.argv.at(-1)); while (process.ppid === p) {}";
+
+type ResultKind = "passed" | "failed" | "skipped" | "not run";
+interface Outcome {
+  readonly result: ResultKind;
+  readonly message: string;
+}
+
 const LINES = 12;
-const RESULTS: ReadonlyArray<ResultKind> = [
-  "passed",
-  "failed",
-  "error",
-  "skipped",
-  "not run",
-];
+const RESULTS: ReadonlyArray<ResultKind> = ["passed", "failed", "skipped", "not run"];
 const SPEC = /\.spec\.ts(:\d+)?$/;
 const ANSI = /\u001b\[[0-9;]*m/g;
+
+/** Relative path under `root`, or `target` unchanged when outside `root`. */
+const relativeTo = (root: string, target: string): string => {
+  const rel = path.relative(root, target);
+  return rel.startsWith("..") ? target : rel;
+};
+
+/** Run a command with stdout and stderr combined into `outPath`, returning its status.
+ * It stays in this process group so Ctrl-C reaches Playwright, which closes its
+ * browsers and writes its results. */
+const spawnToFile = (
+  [command, ...args]: ReadonlyArray<string>,
+  cwd: string,
+  outPath: string,
+  env: Record<string, string | undefined> = {},
+) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fd = yield* Effect.acquireRelease(
+        Effect.sync(() => fs.openSync(outPath, "w")),
+        (opened) => Effect.sync(() => fs.closeSync(opened)),
+      );
+      return yield* runInherited(command!, args, {
+        cwd,
+        env: { FORCE_COLOR: undefined, ...env },
+        extendEnv: true,
+        stdin: "ignore",
+        outputFd: fd,
+      }).pipe(
+        Effect.as(0),
+        Effect.catchTag("ExitStatusError", ({ exitCode }) => Effect.succeed(exitCode)),
+      );
+    }),
+  );
 
 type PwError = {
   readonly message?: string;
@@ -87,34 +112,17 @@ export interface FlakeOptions {
   readonly projects: ReadonlyArray<string>;
 }
 
-/** Whether `selection` is Playwright specs, refusing one that mixes them with pytest. */
-const selectsSpecs = (
-  selection: ReadonlyArray<string>,
-  { projects, throttle }: FlakeOptions,
-): Effect.Effect<boolean, CliError.UserError> => {
-  const specs = selection.filter((s) => SPEC.test(s)).length;
-  const message =
-    specs > 0 && specs < selection.length
-      ? "Run pytest node ids and Playwright specs apart."
-      : projects.length > 0 && specs === 0
-        ? "--project picks Playwright projects for specs."
-        : throttle !== undefined && specs === 0
-          ? "--cpu-throttle slows the pages of Playwright specs."
-          : undefined;
-  return message === undefined
-    ? Effect.succeed(specs > 0)
-    : Effect.fail(userError(message));
-};
-
 export const runFlake = Effect.fn(function* (
   selection: ReadonlyArray<string>,
   options: FlakeOptions,
   root: string = REPO_ROOT,
 ) {
-  const copies = (yield* selectsSpecs(selection, options))
-    ? playwrightCopies
-    : pytestCopies;
-  const { outDir, scratch } = yield* runDirectory(root, "flake");
+  const other = selection.find((s) => !SPEC.test(s));
+  if (other !== undefined)
+    return yield* userError(
+      `${other} is not a Playwright spec file (\`.spec.ts\`, with an optional :LINE).`,
+    );
+  const outDir = yield* evidenceDirectory(path.join(root, ".tmp", "flake"));
   const [spin, ...args] = [...BACKGROUND, process.execPath, "-e", SPIN];
   for (let i = 0; i < options.load; i++)
     yield* ChildProcess.make(spin!, [...args, String(process.pid)], {
@@ -123,39 +131,9 @@ export const runFlake = Effect.fn(function* (
       stdout: "ignore",
       stderr: "ignore",
     }).pipe(Effect.mapError((cause) => userError(String(cause), cause)));
-  const [items, results] = yield* copies(root, selection, options, outDir, scratch);
+  const [items, results] = yield* playwrightCopies(root, selection, options, outDir);
   return yield* reportFlake(root, items, results, outDir);
 }, Effect.scoped);
-
-const pytestCopies = Effect.fn(function* (
-  root: string,
-  selection: ReadonlyArray<string>,
-  options: FlakeOptions,
-  outDir: string,
-  scratch: string,
-) {
-  const candidate = path.join(scratch, "snapshot");
-  const collection = path.join(scratch, "collection");
-  yield* snapshot(root, candidate);
-  yield* checkout(root, candidate, collection);
-  const items = yield* collect(collection, selection, path.join(outDir, "collect.log"));
-  fs.rmSync(collection, { recursive: true });
-  const copy = (n: number) => {
-    const name = `copy-${String(n + 1).padStart(2, "0")}`;
-    const target = path.join(scratch, name);
-    const out = path.join(outDir, name);
-    return checkout(root, candidate, target).pipe(
-      Effect.andThen(runSelection(target, selection, items, out, ["-n0"], BACKGROUND)),
-      Effect.ensuring(
-        Effect.sync(() => fs.rmSync(target, { recursive: true, force: true })),
-      ),
-    );
-  };
-  const results = yield* Effect.forEach(Array(options.copies).keys(), copy, {
-    concurrency: options.workers,
-  });
-  return [items, results] as const;
-});
 
 const playwrightOutcome = (root: string, test: PwTest): Outcome => {
   if (test.results.length === 0)
@@ -355,10 +333,9 @@ export const flakeCommand = Command.make(
   ),
   Command.withDescription(
     "Run tests as concurrent copies to surface load flakes.\n\n" +
-      "Runs SELECTION, pytest node ids or Playwright spec files (with an optional " +
-      ":LINE) from the working tree, as concurrent copies, and prints each test's " +
-      "count per outcome and every failure's message; each copy's output stays under " +
-      ".tmp/flake/. On macOS the copies run at background priority. Exits 1 unless " +
+      "Runs SELECTION, Playwright spec files (with an optional :LINE), from the " +
+      "working tree, as concurrent copies, and prints each test's count per outcome " +
+      "and every failure's message; the run's output stays under .tmp/flake/. On macOS the copies run at background priority. Exits 1 unless " +
       "every copy of every test passed.",
   ),
 );

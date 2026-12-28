@@ -6,7 +6,7 @@
  *
  * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
  * marks"). The answer the agent recommends is a ring in the agent's blue, which the header
- * names once with the recommendation's own chip (controls.css, `data-lf-recommended`) and a
+ * names once with the recommendation's own chip (idioms.css, `.lf-recommended`) and a
  * stacked row beside the answer. Only the user's answer fills a mark: a green disc with a
  * check, and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
@@ -159,7 +159,7 @@ th.lf-table-answer {
   border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
   border-radius: 50%;
 }
-.lf-table-mark:has(> [data-lf-recommended])::before {
+.lf-table-mark:has(> .lf-recommended)::before {
   border-color: var(--lf-accent);
 }
 .lf-table-mark[aria-checked="true"]::before {
@@ -186,7 +186,7 @@ th.lf-table-answer {
   .lf-table-mark:hover:not(
       [aria-disabled="true"],
       [aria-checked="true"],
-      :has(> [data-lf-recommended])
+      :has(> .lf-recommended)
     )::before {
     border-color: var(--lf-ink);
   }
@@ -196,7 +196,7 @@ th.lf-table-answer {
  * own colours. */
 @media (forced-colors: active) {
   .lf-table-key::before,
-  .lf-table-mark:has(> [data-lf-recommended]):not([aria-checked="true"])::before {
+  .lf-table-mark:has(> .lf-recommended):not([aria-checked="true"])::before {
     border-style: dashed;
   }
   .lf-table-mark[aria-checked="true"]::before {
@@ -318,6 +318,9 @@ th.lf-table-answer {
 
 /* Printing drops the presses, so each row's answer stands in their place. */
 @media print {
+  .lf-table-key {
+    display: none;
+  }
   /* A group's heading stays with its rows. */
   lf-table > table > tbody > tr:not([data-lf-row]) {
     break-after: avoid;
@@ -325,7 +328,7 @@ th.lf-table-answer {
   .lf-table-answer:has(> [aria-checked="true"])::after {
     content: "✓ " attr(data-lf-answer);
   }
-  tr[data-lf-row="left"] > .lf-table-answer:has([data-lf-recommended])::after {
+  tr[data-lf-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
     content: "Recommended: " attr(data-lf-answer);
     font: var(--lf-font-fine);
   }

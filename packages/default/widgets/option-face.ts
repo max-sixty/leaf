@@ -288,13 +288,17 @@ export const OptionItem = <Msg>(
   const { id, node, recommended } = option;
   // The recommendation follows the option's name: its title, or, where it has no `label`,
   // its own words. A labelled card with no title of its own opens with it.
-  const labelled = Object.hasOwn(node.attrs, "label");
-  const title = labelled
-    ? node.children.find(
-        (child): child is SourceElement =>
-          typeof child !== "string" && child.tag === "strong",
-      )
-    : undefined;
+  const named = !recommended
+    ? null
+    : Object.hasOwn(node.attrs, "label")
+      ? node.children.find(
+          (child): child is SourceElement =>
+            typeof child !== "string" && child.tag === "strong",
+        )
+      : node;
+  const advised = ({ attrs }: SourceElement) => ({
+    class: [attrs.class, "lf-recommended"].filter(Boolean).join(" "),
+  });
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
   const attrs = {
@@ -302,8 +306,7 @@ export const OptionItem = <Msg>(
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,
-    "data-lf-recommended":
-      recommended && !title ? (labelled ? "before" : "") : undefined,
+    ...(named === node && advised(node)),
   };
   const children = [
     // The digit covers the mark while the user is in the question, so it goes once the
@@ -322,9 +325,12 @@ export const OptionItem = <Msg>(
       : face.mark === "image"
         ? StaticMark(h, face)
         : null,
+    named === undefined
+      ? h.span.key("recommended").class("lf-recommended").attr("data-lf-gen", "1")
+      : null,
     ...node.children.map((child) =>
-      recommended && title && child === title
-        ? drawSource(h, title, { attrs: { "data-lf-recommended": "" } })
+      named && child === named
+        ? drawSource(h, named, { attrs: advised(named) })
         : drawSource(h, child),
     ),
     face.ref ? Reference(h, { option: id, ...face.ref }) : null,

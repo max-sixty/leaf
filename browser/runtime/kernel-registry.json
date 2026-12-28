@@ -11,7 +11,7 @@
     "prefixes": ["/runtime/lib/"]
   },
   "$public-styling": {
-    "description": "The `--lf-*` custom properties that bundled packages and pages may rely on, and the non-idiom `lf-*` classes, `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`) and `data-lf-recommended` chip (`\"\"` after the element's words, `\"before\"` ahead of them) that a widget may draw. A page's markup may wear only the idiom classes `browser/registry.json` declares. `server/source/theme-tokens.test.ts` holds bundled packages, taught examples, and shipped references to this list.",
+    "description": "The `--lf-*` custom properties that bundled packages and pages may rely on, and the non-idiom `lf-*` classes and `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`) that a widget may draw. A page's markup may wear only the idiom classes `browser/registry.json` declares. `server/source/theme-tokens.test.ts` holds bundled packages, taught examples, and shipped references to this list.",
     "properties": [
       "--lf-accent",
       "--lf-accent-tint",

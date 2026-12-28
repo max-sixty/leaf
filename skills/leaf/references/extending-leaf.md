@@ -372,8 +372,8 @@ on the widget's own words.
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
 question's thread, where the row's `contextKeys` work too. Where the widget draws a
-recommended answer, put `data-lf-recommended` on the element that holds the answer's name,
-which adds the “recommended” chip that Questions shows.
+recommended answer, give the element that holds the answer's name the class
+`lf-recommended`, which adds the “recommended” chip that Questions shows.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

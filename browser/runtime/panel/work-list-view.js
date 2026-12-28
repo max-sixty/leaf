@@ -278,8 +278,7 @@ const choiceView =      (
           told
             ? [
                 h.span
-                  .class("lf-fp-choice-name")
-                  .attr("data-lf-recommended", recommended ? "" : undefined)
+                  .class(`lf-fp-choice-name${recommended ? " lf-recommended" : ""}`)
                   .children(name),
                 description &&
                   h.span

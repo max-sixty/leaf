@@ -391,8 +391,7 @@ const Table = Html.component({
             .children(
               row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
               h.span
-                .class("lf-table-word")
-                .attr("data-lf-recommended", recommended ? "" : undefined)
+                .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
             ),
         );
@@ -409,9 +408,8 @@ const Table = Html.component({
           // said once where the header stays in view.
           index === 0 && list.some(({ recommended }) => recommended)
             ? h.span
-                .class("lf-table-key")
+                .class("lf-table-key lf-recommended")
                 .attr("aria-hidden", "true")
-                .attr("data-lf-recommended", "")
                 .children(keys.badge(h.kbd, "table.agree"))
             : null,
           answer,
@@ -431,11 +429,7 @@ const Table = Html.component({
       return drawSource(h, node, {
         attrs: row
           ? {
-              "data-lf-row": !row.ruling
-                ? "left"
-                : changed.includes(row)
-                  ? "changed"
-                  : "answered",
+              "data-lf-row": row.ruling ? "answered" : "left",
               ...(!exhibit && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",

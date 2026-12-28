@@ -49,7 +49,7 @@ async function stands(
 ): Promise<void> {
   for (const [row, [standing, answer]] of Object.entries(rows)) {
     await expect(page.locator(`#${row}`)).toHaveAttribute("data-lf-row", standing);
-    const mark = standing === "left" ? "[data-lf-recommended]" : "[aria-checked=true]";
+    const mark = standing === "left" ? ".lf-recommended" : "[aria-checked=true]";
     const marked = page
       .locator(`#${row} > [data-lf-answer]`)
       .filter({ has: page.locator(mark) });
@@ -83,7 +83,7 @@ test("Done sends the rows answered and closes the question", async ({
   await expect(page.locator("#nav")).toBeFocused();
   await page.keyboard.press("2");
   await expect(page.locator("#nav")).toBeFocused();
-  await stands(page, { csv: ["answered", "Delete"], nav: ["changed", "Keep"] });
+  await stands(page, { csv: ["answered", "Delete"], nav: ["answered", "Keep"] });
 
   // Enter stays on a row with no recommendation.
   await page.keyboard.press("Enter");
@@ -166,7 +166,7 @@ test(
     await expect(card).toBeHidden();
     await expect(page.locator("#nav")).toBeFocused();
     await page.keyboard.press("2");
-    await stands(page, { nav: ["changed", "Keep"] });
+    await stands(page, { nav: ["answered", "Keep"] });
     await page.keyboard.press("ArrowDown");
     await expect(page.locator("#tax")).toBeFocused();
     await page.keyboard.press("1");
@@ -226,7 +226,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(page.locator("#nav")).toBeFocused();
     await page.keyboard.press("2");
-    await stands(page, { nav: ["changed", "Keep"] });
+    await stands(page, { nav: ["answered", "Keep"] });
   },
 );
 
@@ -242,13 +242,13 @@ test("a second press clears a row's answer", async ({ page, serve }) => {
   await expect(done).toHaveAttribute("aria-pressed", "true");
 
   await sending(page, "the answer cleared", () => keep.click());
-  await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
+  await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#branches tfoot")).toContainText("1 answered: 1 Keep");
 
   await page.locator("#csv").focus();
   await sending(page, "the answer by its number", () => page.keyboard.press("2"));
-  await stands(page, { csv: ["changed", "Keep"] });
+  await stands(page, { csv: ["answered", "Keep"] });
   await sending(page, "cleared by its number", () => page.keyboard.press("2"));
   await stands(page, { csv: ["left", "Delete"] });
   await sending(page, "Done with what is left", () => done.click());
@@ -315,9 +315,9 @@ test("a ruling stays on its row through a revision", async ({ page, serve }) => 
   await waitForRevision(page, 2);
   await stands(page, {
     csv: ["left", "Keep"],
-    nav: ["changed", "Keep"],
+    nav: ["answered", "Keep"],
     new: ["left", "Delete"],
-    pdf: ["changed", "Keep"],
+    pdf: ["answered", "Keep"],
   });
 });
 
@@ -340,7 +340,7 @@ test("a version keeps the answer cell under a resting pointer", async ({
     await page.mouse.down();
     await page.mouse.up();
   });
-  await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
+  await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
 });
 
 test("rows marked restated ask again with the rest kept, and re-answering as before still waits for Done", async ({
@@ -383,7 +383,7 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   await openPage(page, served.baseUrl);
   await expectQuestions(page, 1);
   await stands(page, {
-    csv: ["changed", "Keep"],
+    csv: ["answered", "Keep"],
     nav: ["left", "Delete"],
     tax: ["answered", "Keep"],
     late: ["left", "Delete"],
@@ -574,7 +574,7 @@ test("every answer stays in the window", async ({ page, serve }) => {
     const box = await boxOf(keep);
     await keep.click({ position: { x: box.width / 2, y: box.height - 4 } });
   });
-  await stands(page, { csv: ["changed", "Keep"] });
+  await stands(page, { csv: ["answered", "Keep"] });
 });
 
 test(

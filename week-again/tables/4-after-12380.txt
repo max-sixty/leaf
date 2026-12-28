@@ -1,0 +1,12 @@
+  d12380 chromium 0: FAIL 701→582 on div.lf-fp-view[]
+  d12380 chromium 1: FAIL 701→582 on div.lf-fp-view[]
+  d12380 chromium 2: FAIL 701→582 on div.lf-fp-view[]
+  d12380 firefox 0: FAIL 701→582 on div.lf-fp-view[]
+  d12380 firefox 1: FAIL 701→582 on div.lf-fp-view[]
+  d12380 firefox 2: FAIL 701→582 on div.lf-fp-view[]
+  d12380 webkit 1: NONE !! page.evaluate: Target page, context or browser has been closed
+  d12380 webkit 2: NONE !! mouse.up: Protocol error (Input.dispatchMouseEvent): Page closed
+  d12380 webkit 0: NONE !! keyboard.type: Target page, context or browser has been closed
+| panelNews {} | chromium | firefox | webkit |
+|---|---|---|---|
+| d12380 | 3 of 3 | 3 of 3 | 0 of 0 (3 not played) |

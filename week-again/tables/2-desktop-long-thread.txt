@@ -1,3 +1,28 @@
   old chromium 2: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
   old chromium 0: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
   old chromium 1: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  old chromium 3: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  old firefox 0: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  old firefox 1: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  old firefox 2: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  old firefox 3: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  old webkit 0: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":889,"h":221,"hidden":213,"scrolls":"lf-thread-transcript"}
+  old webkit 1: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":889,"h":221,"hidden":213,"scrolls":"lf-thread-transcript"}
+  old webkit 2: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":889,"h":221,"hidden":213,"scrolls":"lf-thread-transcript"}
+  old webkit 3: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":889,"h":221,"hidden":213,"scrolls":"lf-thread-transcript"}
+  main chromium 0: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  main chromium 1: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  main chromium 2: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  main chromium 3: ok {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"}
+  main firefox 0: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main firefox 1: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main firefox 2: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main webkit 0: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main firefox 3: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main webkit 1: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main webkit 2: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+  main webkit 3: FAIL {"top":664,"h":221,"hidden":0,"scrolls":"lf-thread-transcript"} → {"top":874,"h":221,"hidden":198,"scrolls":"lf-thread-transcript"}
+| deskEdit {"save":"press"} | chromium | firefox | webkit |
+|---|---|---|---|
+| old | 0 of 4 | 4 of 4 | 4 of 4 |
+| main | 0 of 4 | 4 of 4 | 4 of 4 |

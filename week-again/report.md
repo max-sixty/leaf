@@ -31,4 +31,14 @@ Each total is split evenly over Chromium, Firefox and WebKit, with no try that d
    `inHandAtom` reads nothing here, since Open in panel leaves the user on the view and not
    in the box (`traces/4-*.txt`).
 
-`trial.patch` ends 1, 2 and 3.
+
+# Mends
+
+- `mend/one-step`: fault 3, alone, on `main` at `9ba6126e75`.
+- `mend/one-step-sends`: faults 1 and 2, on top of it.
+
+`tables/mends.txt` and `tables/1-first-comment.txt` play the faults, and a first comment
+come back to, on them. In those tables `f12` is `mend/one-step-sends`. Fault 4 is left.
+
+Correcting the last message of a long card on a desktop failed on `old` too, in Firefox
+and WebKit (`tables/2-desktop-long-thread.txt`), so #11785 didn't begin that part.

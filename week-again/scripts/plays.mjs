@@ -7,7 +7,7 @@ import { press, pressOn, type, key, at, settle, sleep, ready } from "./lib.mjs";
 const inView = async (p, words) => {
   let b = await at(p, words); const h = p.viewportSize().height;
   for (let i = 0; i < 6 && (b.y > h * 0.55 || b.y < h * 0.25); i++) {
-    await p.mouse.move(p.viewportSize().width * 0.8, h * 0.5); await p.mouse.wheel(0, b.y - h * 0.4); await settle(p, 300); b = await at(p, words);
+    await p.mouse.move(p.viewportSize().width * 0.8, h * 0.5); await p.mouse.wheel(0, b.y - h * 0.4).catch(() => p.evaluate((by) => scrollBy(0, by), b.y - h * 0.4)); await settle(p, 300); b = await at(p, words);
   }
   return b;
 };
@@ -114,16 +114,17 @@ export async function panelNews({ leaf, p, inBox = false, answered = true }) {
 // ---- cases of my own, which the shared cause predicts ----
 const fillThread = async (leaf, id, n = 4) => { for (let i = 0; i < n; i++) await leaf.reply(id, `Part ${i} of what I found. ${"The shelves were clear when I looked, and the card on each says who made what. ".repeat(3)}`); };
 /** On a desktop, a correction saved in a thread that scrolls: in its card, or in the panel. */
-export async function deskEdit({ leaf, p, panel = false, n = 9, save = "Enter" }) {
+export async function deskEdit({ leaf, p, panel = false, n = 9, save = "Enter", grow = false }) {
   const id = await leaf.create("Note 5 stands here", "Is this still so?"); await fillThread(leaf, id, n);
   await settle(p, 900); await openOn(p, "Note 5 stands");
-  const mine = "I would rather we moved it. Tuesday is when the shelves are clear, and Ana is in all day, so she could watch the first load go in and tell us what the new shelf does to the heat near the door. ".repeat(2).trim();
+  const mine = "I would rather we moved it. Tuesday is when the shelves are clear, and Ana is in all day, so she could watch the first load go in and tell us what the new shelf does to the heat near the door. ".repeat(grow ? 1 : 2).trim();
   await type(p, mine); await key(p, "Enter"); await leaf.said(mine.slice(0, 20)); await settle(p, 700);
   if (panel) { await pressOn(p, p.getByRole("button", { name: /open in panel/i }).locator("visible=true").first()); await settle(p, 800); }
   const m = await p.evaluateHandle(() => msg("I would rather")); const r = await m.asElement().boundingBox();
   await p.mouse.move(r.x + 40, r.y + r.height - 12, { steps: 6 }); await sleep(300);
   await pressOn(p, p.getByRole("button", { name: /edit message/i }).locator("visible=true").last()); await settle(p);
-  await key(p, "End"); await type(p, " ok"); await sleep(400);
+  await key(p, "ControlOrMeta+End"); await type(p, grow ? " " + "And one more thing about the shelves. ".repeat(8) : " ok"); await sleep(400);
+  if (grow) { const b = await (await p.evaluateHandle(() => deep().filter((e) => e.matches(".lf-thread-transcript") && shows(e)).at(-1))).asElement().boundingBox(); await p.mouse.move(b.x + 60, b.y + 60); await p.mouse.wheel(0, 3000); await settle(p); }
   await p.evaluate((w) => window.watchSave?.(w), "x");
   const how = () => p.evaluate(() => { const m = deep().filter((e) => e.matches(".lf-msg") && e.getAttribute("data-lf-author") === "user" && shows(e)).at(-1); const b = m.querySelector(".lf-msg-body").getBoundingClientRect(); let s = m; do s = s.parentElement ?? s.getRootNode().host; while (s && !(/auto|scroll/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1)); const f = s ? s.getBoundingClientRect() : { top: 0, bottom: innerHeight }; return { top: Math.round(b.top), h: Math.round(b.height), hidden: Math.round(Math.max(0, b.bottom - f.bottom) + Math.max(0, f.top - b.top)), scrolls: s ? s.className : null }; });
   const was = await how(); if (save === "Enter") await key(p, "Enter"); else await pressOn(p, p.getByRole("button", { name: /^save/i }).locator("visible=true").last()); await sleep(1300); const is = await how();
@@ -153,4 +154,56 @@ export async function diffLine({ leaf, p, inDiff = false }) {
   await type(p, "a line here"); await sleep(400);
   const got = await p.evaluate(() => active()?.value ?? null);
   return { fail: got !== "a line here", note: `box open: ${open}; from ${from}; c → ${on}; holds ${JSON.stringify(got)}` };
+}
+/** Alt and a click on a part of the page, with the first box left open on words: `at` is a
+ *  selector, and the words typed straight after must all be in the box. */
+export async function altClick({ leaf, p, sel = "lf-diff summary.lf-diff-head", quote = "", slow = 0 }) {
+  const b = await inView(p, "Note 5 stands here");
+  await p.mouse.move(b.x - 10, b.y); await p.mouse.move(b.x + 1, b.y, { steps: 4 }); await p.mouse.down(); await p.mouse.move(b.right - 1, b.y, { steps: 12 }); await p.mouse.up(); await sleep(300);
+  await key(p, "c"); await settle(p); await type(p, "first words");
+  const r = quote ? await at(p, quote) : await p.locator(sel).first().boundingBox();
+  const [x, y] = quote ? [r.x + 40, r.y] : [r.x + 120, r.y + r.height / 2];
+  await p.mouse.move(x, y, { steps: 8 }); await sleep(150);
+  await p.keyboard.down("Alt"); await sleep(120); await p.mouse.down(); await p.mouse.up(); await p.keyboard.up("Alt");
+  if (slow) await sleep(slow);
+  await p.keyboard.type("a whole sentence straight after", { delay: 15 }); await sleep(600);
+  const got = await p.evaluate(() => active()?.value ?? null);
+  return { fail: got !== "a whole sentence straight after", note: `holds ${JSON.stringify(got)} on ${await p.evaluate(() => nameOf(active()))}` };
+}
+/** `c` on the diff's file with a box left open, and at once something else: the box must not
+ *  pull the user in. `then`: "press" (a click on other words), or a key. */
+export async function otherAct({ leaf, p, then = "press" }) {
+  const b = await inView(p, "Note 5 stands here");
+  await p.mouse.move(b.x + 1, b.y); await p.mouse.down(); await p.mouse.move(b.right - 1, b.y, { steps: 12 }); await p.mouse.up(); await sleep(300);
+  await key(p, "c"); await settle(p); await key(p, "Shift+Tab"); await sleep(300);
+  const to = await at(p, "Note 6 stands"); await p.mouse.move(to.x + 300, to.y);
+  // Whether the other act was heard before focus reached the box, and what came after.
+  await p.evaluate(() => { window.__o = []; for (const t of ["keydown", "pointerdown"]) document.addEventListener(t, (e) => __o.push(e.key ?? "press"), true); document.addEventListener("focusin", (e) => e.composedPath()[0].id === "lf-comment-field" && __o.push("in box"), true); });
+  // The page is busy as it hears `c`, as on a slow machine, so the next act is waiting.
+  await p.evaluate(() => addEventListener("keydown", (e) => { if (e.key === "c") for (const t = performance.now(); performance.now() - t < 400; ); }, { once: true }));
+  const go = p.keyboard.press("c"); const more = then === "press" ? p.mouse.click(to.x + 300, to.y) : p.keyboard.press(then);
+  await go; await more; await sleep(900);
+  const o = await p.evaluate(() => __o), act = o.findIndex((x) => x !== "c" && x !== "in box");
+  const early = !o.slice(0, act).includes("in box");
+  return { fail: early ? o.slice(act).includes("in box") : null, note: `${o.join(", ")}; on ${await p.evaluate(() => nameOf(active()))}` };
+}
+/** A first comment begun, left, come back to and sent: its thread must open with the user on
+ *  it. `via`: the words again, or Resume writing. On a phone the box stands in the panel. */
+export async function firstComment({ leaf, p, tap = false, via = "words", part = "" }) {
+  const b = await inView(p, "Note 5 stands here");
+  const open = async () => {
+    if (part) { const r = await p.locator(part).first().boundingBox(); await p.mouse.move(r.x + 60, r.y + r.height / 2, { steps: 5 }); await p.keyboard.down("Alt"); await sleep(120); await p.mouse.down(); await p.mouse.up(); await p.keyboard.up("Alt"); }
+    else { const q = await at(p, "Note 5 stands here"); await p.mouse.move(q.x + 1, q.y); await p.mouse.down(); await p.mouse.move(q.right - 1, q.y, { steps: 12 }); await p.mouse.up(); await sleep(400); await p.keyboard.press("c"); }
+    await settle(p);
+  };
+  await open(); await type(p, "Is this right,"); await sleep(500);
+  await key(p, "Escape"); await settle(p); await key(p, "Escape"); await settle(p);
+  if (via === "words") await open(); else { await key(p, "g"); await key(p, "i"); await settle(p); }
+  const held = await p.evaluate(() => active()?.value ?? null);
+  await p.keyboard.press("End"); await type(p, " Ana?"); await sleep(300);
+  if (tap) await p.locator(".lf-anchored-comment-box .lf-compose-submit, .lf-fp-response .lf-compose-submit, .lf-fp-field .lf-compose-submit").locator("visible=true").last().click(); else await key(p, "Enter");
+  await sleep(1300);
+  await leaf.said("Is this right");
+  const r = await p.evaluate(() => { const m = msg("Is this right"); const a = active(); return { shown: Boolean(m), inThread: Boolean(m && a && (a.contains(m) || a.closest?.(".lf-page-thread, .lf-fp-view")?.contains(m))), on: nameOf(a), boxes: deep().filter((e) => e.localName === "leaf-text" && shows(e)).map((e) => e.value) }; });
+  return { fail: !r.shown || !r.inThread || held !== "Is this right,", note: `held ${JSON.stringify(held)}; ${JSON.stringify(r)}` };
 }

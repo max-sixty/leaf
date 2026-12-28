@@ -1,0 +1,12 @@
+| firstComment {"via":"resume"} | chromium | firefox | webkit |
+|---|---|---|---|
+| main | 0 of 2 | 0 of 2 | 0 of 2 |
+| f12 | 0 of 2 | 0 of 2 | 0 of 2 |
+| firstComment {"part":"#w6"} | chromium | firefox | webkit |
+|---|---|---|---|
+| main | 0 of 2 | 0 of 2 | 0 of 2 |
+| f12 | 0 of 2 | 0 of 2 | 0 of 2 |
+| firstComment {"phone":true} | chromium | firefox | webkit |
+|---|---|---|---|
+| main | 0 of 2 | 0 of 2 | 0 of 2 |
+| f12 | 0 of 2 | 0 of 2 | 0 of 2 |

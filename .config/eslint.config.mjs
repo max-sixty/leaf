@@ -1832,7 +1832,6 @@ export default [
       "browser/runtime/state/projection/model.ts",
       "browser/runtime/records/projection/state.ts",
       "browser/runtime/state/pending/model.ts",
-      "browser/runtime/records/pending/state.ts",
       "browser/runtime/state/thread/model.ts",
       "browser/runtime/records/thread/state.ts",
     ],

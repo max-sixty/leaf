@@ -894,7 +894,6 @@ const standingAnswer = (get          , widget        ) => {
   const words = asked?.answered && inlineText(answerWordsWith(get, asked));
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
-
 const unsentLayer = (show                                             , post      ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -1046,6 +1045,7 @@ export function createUndo({
     const boxes = [ctx, written?.under].filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
+    if (!answer) return null;
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&

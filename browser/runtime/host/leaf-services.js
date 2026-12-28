@@ -495,7 +495,7 @@ export const leafServicesLayer = (
             // Sent only while the draft still holds the generation. Words beside a record
             // are composed apart from the next ones, as a message's are (`sendDraft`).
             const holds = () => holding(ctx, sent);
-            return sendDraft(ctx, holds, send, Boolean(verb?.words));
+            return sendDraft(ctx, holds, send, { apart: Boolean(verb?.words) });
           });
         };
       }),

@@ -151,7 +151,7 @@ const StageMount = makeInboxStageMount<InboxMessage>(() => InboxMessage.FrameRet
 
 const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   name: "inbox-filter",
-  label: "Filter decisions",
+  label: "Find a question",
   placeholder: "Find…",
 });
 
@@ -373,7 +373,7 @@ const Inbox = Html.component({
       rows: [
         {
           id: "inbox.next",
-          title: "Next decision",
+          title: "Next question",
           keys: ["j", "ArrowDown"],
           repeat: true,
           when: walk.length > 0,
@@ -381,7 +381,7 @@ const Inbox = Html.component({
         },
         {
           id: "inbox.prev",
-          title: "Previous decision",
+          title: "Previous question",
           keys: ["k", "ArrowUp"],
           repeat: true,
           when: walk.length > 0,
@@ -389,7 +389,7 @@ const Inbox = Html.component({
         },
         {
           id: "inbox.open",
-          title: "Open focused decision",
+          title: "Open question",
           keys: ["Enter"],
           when: walk.length > 0,
           message: InboxMessage.OpenSelected(),
@@ -501,7 +501,7 @@ const Inbox = Html.component({
               h.div.class("lf-inbox-body").children(
                 h.section
                   .class("lf-inbox-queue-pane")
-                  .attr("aria-label", "Decision queue")
+                  .attr("aria-label", "Queue")
                   .children(
                     h.div.class("lf-inbox-queue-inner").children(
                       searchFieldView(h, SEARCH_MARKS, {
@@ -569,7 +569,7 @@ const Inbox = Html.component({
 
                 h.section
                   .class("lf-inbox-focus-pane")
-                  .attr("aria-label", "Focused decision")
+                  .attr("aria-label", "Question")
                   .children(
                     active
                       ? [

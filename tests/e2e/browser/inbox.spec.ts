@@ -162,7 +162,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   // 1. Default Queue layout: the first open lands keyboard focus on the question so `1`
   //    answers natively and Mod+Z undoes in place.
   await openPage(page, queue.baseUrl);
-  const find = page.getByRole("searchbox");
+  const find = page.getByRole("searchbox", { name: "Find a question" });
   await expect(find).toHaveAttribute("placeholder", "Find…");
   await expect(rows).toHaveCount(3);
   await rows.filter({ hasText: "Promote roaring bitmaps to default?" }).click();

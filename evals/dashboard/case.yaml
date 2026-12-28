@@ -62,6 +62,6 @@ variants:
           into one card each so a reader can't compare them down a column, if tiles
           are nested in tiles, or if tiles hold paragraphs. Judge what the reader
           gets, not the class names.
-      - type: python
+      - type: javascript
         metric: no-noticeable-defect
-        value: file://../dev/leaf_dev/page_defects.py
+        value: file://../dev/ts/commands/_eval/page-defects.ts

@@ -21,16 +21,14 @@ import {
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
 import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
-import type { PageStateSnapshot } from "../../lib/page-client.ts";
+import { answered, type PageStateSnapshot, readState } from "../../lib/page-client.ts";
 import { checkFlag, type JourneyServices } from "../_journey/shared.ts";
 import {
   activationUrl,
-  answered,
   loadPresented,
   localWorker,
   type LocalWorkerHandle,
   openUserSession,
-  readState,
   saidErrors,
   startupProfile,
   startupReading,

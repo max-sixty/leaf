@@ -341,7 +341,14 @@ def grading(
             assertion["value"] = (
                 f"file://{ROOT / 'evals' / value.removeprefix('file://')}"
             )
-        if (judge_harness or judge_model) and assertion.get("type") == "python":
+        if (judge_harness or judge_model) and (
+            assertion.get("type") == "python"
+            or (
+                assertion.get("type") == "javascript"
+                and isinstance(value, str)
+                and value.startswith("file://")
+            )
+        ):
             existing = assertion.get("config")
             config = dict(existing) if isinstance(existing, dict) else {}
             if judge_harness:

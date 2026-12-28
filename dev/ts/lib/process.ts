@@ -1,13 +1,14 @@
 /**
  * Non-blocking subprocess helpers built on Effect's `ChildProcessSpawner`.
  */
+import * as net from "node:net";
 import { Effect, Option, Stream } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
-import { asUserError, userError } from "./errors.ts";
+import { asUserError, tryAsync, userError } from "./errors.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const utf8Encoder = new TextEncoder();
@@ -134,6 +135,20 @@ export const runChecked = (
   runCheckedBytes(command, args, options).pipe(
     Effect.map((bytes) => utf8Decoder.decode(bytes)),
   );
+
+/** A local port nothing listens on, for a child that must be told its port. */
+export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
+  () =>
+    new Promise<number>((resolve, reject) => {
+      const srv = net.createServer();
+      srv.unref();
+      srv.on("error", reject);
+      srv.listen(0, "127.0.0.1", () => {
+        const { port } = srv.address() as net.AddressInfo;
+        srv.close((err) => (err ? reject(err) : resolve(port)));
+      });
+    }),
+);
 
 /** The merge base of `HEAD` and `origin/main`, as `leaf_dev.arms.merge_base` reads it. */
 export const mergeBase = (root: string = REPO_ROOT) =>

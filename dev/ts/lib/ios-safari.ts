@@ -2,7 +2,6 @@
  * Native W3C WebDriver client for Safari on an iOS simulator (`safaridriver` +
  * `xcrun simctl`), used by `leaf-dev probe --browser ios` and `stills --browser ios`.
  */
-import net from "node:net";
 import { Clock, Duration, Effect, Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -15,7 +14,7 @@ import {
 } from "../../../server/render/readiness.ts";
 import type { Scheme } from "./browser.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
-import { runChecked } from "./process.ts";
+import { freePort, runChecked } from "./process.ts";
 
 const SCRIPT_TIMEOUT_MS = 120_000;
 
@@ -106,21 +105,6 @@ const findIphone = Effect.gen(function* () {
   return phones[0]!;
 });
 
-const freePort = (): Effect.Effect<number, CliError.UserError> =>
-  tryAsync(
-    () =>
-      new Promise<number>((resolve, reject) => {
-        const srv = net.createServer();
-        srv.unref();
-        srv.on("error", reject);
-        srv.listen(0, "127.0.0.1", () => {
-          const addr = srv.address();
-          const port = typeof addr === "object" && addr !== null ? addr.port : 0;
-          srv.close((err) => (err ? reject(err) : resolve(port)));
-        });
-      }),
-  );
-
 const wdRequest = <A = unknown>(
   baseUrl: string,
   method: "GET" | "POST" | "DELETE",
@@ -163,7 +147,7 @@ export const launchIosSafari = Effect.fn("iosSafari.launch")(function* (
   yield* simctl(["bootstatus", udid, "-b"]);
   yield* simctl(["ui", udid, "appearance", scheme]);
 
-  const port = yield* freePort();
+  const port = yield* freePort;
   const baseUrl = `http://127.0.0.1:${port}`;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   yield* spawner

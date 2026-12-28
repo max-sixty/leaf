@@ -1184,3 +1184,22 @@ def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
     }
     assert delivered["metadata"]["texts"]["1"] == "edited delivery answer"
     assert delivered["metadata"]["checks"]["replied-1"]
+
+
+def test_grading_forwards_judge_config_to_file_js_assertions():
+    from leaf_dev.commands.eval import run as module
+
+    graded = module.grading(
+        module.catalog()["dashboard/cold"],
+        "leaf",
+        lambda: {},
+        judge_harness="antigravity",
+        judge_model="gemini-test",
+    )
+    by_metric = {a["metric"]: a for a in graded["assert"]}
+    assert by_metric["no-noticeable-defect"]["config"] == {
+        "harness": "antigravity",
+        "model": "gemini-test",
+    }
+    assert "config" not in by_metric["completed"]
+    assert "config" not in by_metric["page-valid"]

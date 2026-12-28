@@ -211,6 +211,7 @@ const READING_OPTIONS = new Set([
 ]);
 
 const text = (value: unknown) => String(value ?? "").trim();
+const oneOf = (names: object) => `use one of ${Object.keys(names).join(", ")}`;
 const unknownOptions = (
   offered: object,
   allowed: ReadonlySet<string>,
@@ -219,7 +220,7 @@ const unknownOptions = (
   const unknown = Object.keys(offered).filter((key) => !allowed.has(key));
   if (unknown.length)
     throw new TypeError(
-      `Unknown contribution ${kind} option: ${unknown.sort().join(", ")}`,
+      `Unknown ${kind} option: ${unknown.sort().join(", ")}; its options are ${[...allowed].join(", ")}`,
     );
 };
 type EntryRelation = CompleteUnion<
@@ -253,7 +254,7 @@ const freezeRelation = (relation: EntryRelationInput | null): EntryRelation | nu
 };
 
 export function contributionEntry(offered: EntryInput) {
-  unknownOptions(offered, ENTRY_OPTIONS, "entry");
+  unknownOptions(offered, ENTRY_OPTIONS, "contribution entry");
   const {
     key,
     glyph = null,
@@ -290,13 +291,19 @@ export function contributionEntry(offered: EntryInput) {
   const symbol = action ? actionSymbol(action) : mark;
   if (!text(label)) throw new TypeError("A contribution entry needs a label");
   if (!Object.hasOwn(TONES, tone))
-    throw new TypeError(`Unknown contribution entry tone: ${tone}`);
+    throw new TypeError(`Unknown contribution entry tone: ${tone}; ${oneOf(TONES)}`);
   if (!Object.hasOwn(BEHAVIORS, behavior))
-    throw new TypeError(`Unknown contribution entry behavior: ${behavior}`);
+    throw new TypeError(
+      `Unknown contribution entry behavior: ${behavior}; ${oneOf(BEHAVIORS)}`,
+    );
   if (!Object.hasOwn(RANK_PRIORITY, rank))
-    throw new TypeError(`Unknown contribution entry rank: ${rank}`);
+    throw new TypeError(
+      `Unknown contribution entry rank: ${rank}; ${oneOf(RANK_PRIORITY)}`,
+    );
   if (!Object.hasOwn(STATE_PRIORITY, state))
-    throw new TypeError(`Unknown contribution entry state: ${state}`);
+    throw new TypeError(
+      `Unknown contribution entry state: ${state}; ${oneOf(STATE_PRIORITY)}`,
+    );
   if (!Number.isSafeInteger(count) || count < 0)
     throw new TypeError("A contribution entry count must be a non-negative integer");
   if (behavior !== "status" && !text(activation))
@@ -348,13 +355,15 @@ export function normalizeContributionReading(reading: ReadingOptions, owner: str
     readings = [],
   } = reading;
   if (!Object.hasOwn(STATE_PRIORITY, state))
-    throw new TypeError(`Unknown contribution state: ${state}`);
+    throw new TypeError(
+      `Unknown contribution state: ${state}; ${oneOf(STATE_PRIORITY)}`,
+    );
   if (kind != null && !Object.hasOwn(KINDS, kind))
     throw new TypeError(
-      `Unknown contribution kind "${kind}" in contribution "${owner}"`,
+      `Unknown contribution kind "${kind}" in contribution "${owner}"; ${oneOf(KINDS)}`,
     );
   if (side !== "before" && side !== "after")
-    throw new TypeError(`Unknown contribution side: ${side}`);
+    throw new TypeError(`Unknown contribution side: ${side}; use before or after`);
   const keys = new Set();
   const normalizedEntries = entries.map((entry) => {
     const normalized = isContributionEntry(entry) ? entry : contributionEntry(entry);

@@ -495,6 +495,8 @@ test(
       await resized(page, width, 900);
     }
     await resized(page, width + 20, 900);
+    // Both in view, so the press doesn't scroll the page.
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     const before = await boxOf(done);
     await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
     await expect(counts).toContainText("1 changed");

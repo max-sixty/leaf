@@ -622,6 +622,22 @@ export async function chartPointAim(page: Playwright.Page): Promise<void> {
   await settle(page);
 }
 
+export async function tableRowAim(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await page.locator("#finding-labels > td").first().hover();
+  await page.keyboard.down("Alt");
+  await ctx.expect(page.locator("#finding-labels[data-lf-aimed]")).toHaveCount(1);
+  await settle(page);
+}
+
+export async function tableRowFocus(page: Playwright.Page): Promise<void> {
+  await page.locator("#finding-error").focus();
+  await page.keyboard.press("ArrowDown");
+  await settle(page);
+}
+
 export async function galleryPlans(page: Playwright.Page): Promise<void> {
   await page.getByRole("tab", { name: "Page & layout", exact: true }).click();
   await page.locator("#bg-plans-and-history").scrollIntoViewIfNeeded();

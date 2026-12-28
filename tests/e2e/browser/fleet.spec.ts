@@ -15,7 +15,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { samplePng } from "../harness/rings.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
 import {
-  holdRoutes,
+  holdFetches,
   openPage,
   readTraffic,
   refuse,
@@ -337,7 +337,7 @@ test("a row's menu puts words to its session's mark", async ({ page, serve }) =>
   for (const [title, words, waits] of [
     ["Cut the film", "Working", "Questions"],
     ["Fit the baffles", "Idle", "Unread threads"],
-    ["Map the feeders", "Last checked in 20m ago", "Unread threads"],
+    ["Map the feeders", "Claude went quiet 20m ago", "Unread threads"],
   ] as const) {
     const row = page.locator(".lf-fleet-row-shell", { hasText: title });
     const menu = await openRowMenu(page, row, title);
@@ -691,7 +691,7 @@ test("new session takes back a send waiting for its pasted picture", async ({
   await page.keyboard.type(PROMPT);
 
   let mediaUploaded: Promise<unknown> | undefined;
-  await holdRoutes(page, "**/api/media", async (held) => {
+  await holdFetches(page, "/api/media", async (held) => {
     await pastePngFromClipboard(page, 240, 120);
     await held;
 

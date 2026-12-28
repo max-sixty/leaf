@@ -38,6 +38,7 @@ import {
   roundTrip,
   told,
   waitUntilReady,
+  sending,
 } from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
@@ -1729,13 +1730,17 @@ test("a letter typed on one device outlasts an edit another took back offline", 
   await expect(letter).not.toHaveText("Taken back on the laptop.");
   await laptop.context().setOffline(false);
 
-  const both = "Typed on the phone.\n\nTaken back on the laptop.";
-  await heardDraft(phone, context, both);
-  await expect(typing).toHaveJSProperty("value", both);
+  // The words taken back wait for Resume writing, and leave the phone's box alone.
+  await roundTrip(laptop);
+  await expect(typing).toHaveJSProperty("value", "Typed on the phone.");
   await expect(typing).toBeFocused();
-  await phone.keyboard.press("Escape");
-  await expect(typing).toHaveCount(0);
-  await expect(await box(phone)).toHaveJSProperty("value", both);
+  await sending(phone, "the save", () => phone.keyboard.press("Escape"));
+  await expect(letter).toHaveText("Typed on the phone.");
+  await press(laptop, "g", "i");
+  await expect(laptop.locator("#draft-ops leaf-text")).toHaveJSProperty(
+    "value",
+    "Taken back on the laptop.",
+  );
   takeBrowserErrors(laptop);
 });
 

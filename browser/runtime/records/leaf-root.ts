@@ -16,6 +16,7 @@ import {
   walkSource,
   type ExtractedScript,
 } from "../readings/authored-tree.js";
+import { inSample } from "../base/sample-port.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
   indexSource,
@@ -168,7 +169,7 @@ export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   if (scripts.length) {
     const releaseHold = holdRendering();
     try {
-      for (const spec of scripts) await runOneScript(spec);
+      for (const [at, spec] of scripts.entries()) await runOneScript(spec, at + 1);
     } finally {
       releaseHold("settle");
     }
@@ -176,9 +177,7 @@ export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   pageScriptsRan.set(true);
 }
 
-let inlineScriptSeq = 0;
-
-async function runOneScript(spec: ExtractedScript) {
+async function runOneScript(spec: ExtractedScript, number: number) {
   const live = document.createElement("script");
   for (const [name, value] of Object.entries(spec.attrs)) {
     if (name === "async" || name === "defer") continue;
@@ -190,14 +189,16 @@ async function runOneScript(spec: ExtractedScript) {
   // Load an inline classic script from a blob URL so the browser raises its
   // ignore-destructive-writes counter and `document.write()` stays a no-op
   // (skills/leaf/references/page-behavior.md).
+  // An error in it names the script by its place among the page's scripts.
+  const text = `${spec.text}\n//# sourceURL=${inSample ? "sample" : "page"}-script-${number}`;
   const blobUrl =
     !live.src && !inlineModule
-      ? URL.createObjectURL(new window.Blob([spec.text], { type: "text/javascript" }))
+      ? URL.createObjectURL(new window.Blob([text], { type: "text/javascript" }))
       : null;
   if (blobUrl) live.src = blobUrl;
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const token = `${INLINE_SCRIPT_MARK}.${++inlineScriptSeq}`;
+  const token = `${INLINE_SCRIPT_MARK}.${number}`;
   let yieldTimer: ReturnType<typeof setTimeout> | null = null;
   const donePromise = new Promise<void>((done) => {
     const finish = () => {
@@ -223,7 +224,7 @@ async function runOneScript(spec: ExtractedScript) {
   });
   if (inlineModule) {
     const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
-    live.text = `${mark}?.(true);${spec.text}\n;${mark}?.(false);`;
+    live.text = `${mark}?.(true);${text}\n;${mark}?.(false);`;
   }
   document.head.append(live);
   try {

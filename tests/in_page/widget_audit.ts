@@ -5,7 +5,7 @@ import { at as locate } from "/probes/locate.js";
 import { openRoots } from "/probes/open-roots.js";
 import { readWork } from "/runtime/widget-api.js";
 import {
-  filedUnder,
+  scopesNamed,
   inPage,
   pageDocument,
   readAtom,
@@ -141,7 +141,7 @@ export function unshownDigits(tags: string[]) {
     if (!owner) continue;
     if (readWork(readAtom).byId.get(question.slice("question:".length))?.answered)
       continue;
-    for (const { rows } of filedUnder(readAtom, question))
+    for (const { rows } of scopesNamed(readAtom, [question]))
       for (const { command } of rows.slice(0, 9)) {
         const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
         if (places.some((place) => place.querySelector(face))) continue;

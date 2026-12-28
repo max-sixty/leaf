@@ -232,22 +232,10 @@ export async function panelUnreachable(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  const client = ctx.requireServed().client;
-  const state = (await client.state()) as Record<string, unknown>;
-  (state["activity"] as Record<string, unknown>)["presence"] = "here";
-  await page.route("**/api/state*", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Record<string, unknown>;
-    if ("activity" in body) {
-      (body["activity"] as Record<string, unknown>)["presence"] = "here";
-    }
-    await route.fulfill({ response, json: body });
-  });
+  // The icon turns red only where a session held the page.
+  const client = await watched(ctx);
   await withoutNews(page);
-  await waitUntilReady(
-    page,
-    state as { readonly reading: string; readonly taken: number },
-  );
+  await waitUntilReady(page, await client.state());
   await page.route("**/api/**", (route) => route.abort());
   await ctx.expect(page.locator('.lf-fp-icon[data-lf-tone="blocked"]')).toBeVisible();
 }
@@ -277,7 +265,7 @@ export async function panelRefused(
   );
   await ctx
     .expect(page.locator(".lf-fp-field leaf-text"))
-    .toHaveAttribute("placeholder", /This tab lost access/);
+    .toHaveAttribute("placeholder", /Lost access/);
 }
 
 export async function panelErrorsList(

@@ -803,6 +803,15 @@ const IN_FORCE_PAGE = leafPage(
   "state in force",
   `
 <h1 id="ab-t">The v1 cutover</h1>
+<p id="ab-moves">Moved by the page's own script</p>
+<script>
+  // Moves each time the tally draws, so it always moves within the check's replay.
+  let moves = 0;
+  new MutationObserver((records) => {
+    if (records.some(({ target }) => (target.closest ? target : target.parentElement)?.closest("#tally-fitted")))
+      document.getElementById("ab-moves").style.opacity = String(1 / (2 + (++moves % 7)));
+  }).observe(document, { attributes: true, characterData: true, childList: true, subtree: true });
+</script>
 <lf-group id="ab-pick-decision" label="How should the schema migrate?"><h2 id="ab-pick-decision-h">How should the schema migrate?</h2>
 <lf-options id="ab-pick">
   <lf-option id="ab-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>

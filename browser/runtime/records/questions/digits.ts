@@ -8,7 +8,7 @@
    arrives takes the first digit no answer standing has. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { KeyRow } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 const Answers = Schema.Array(KeyRow);
 
@@ -53,7 +53,7 @@ export const AnswerDigits = Html.component({
       const digit = digits.indexOf(answer.command) + 1;
       return { ...answer, keys: digit <= 9 ? [String(digit)] : [] };
     });
-    return KeyScopeHere(h, {
+    return KeyScopeRows(h, {
       props: { scope: { scope: question, of, title, stands: "around", rows } },
       onEmit: { Pressed: DigitsMessage.Keyed },
     });

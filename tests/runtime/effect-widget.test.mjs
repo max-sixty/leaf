@@ -94,10 +94,9 @@ import {
   textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
-import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
@@ -2840,11 +2839,7 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(
-      BrowserHost.mount(
-        Page.pipe(Component.provide([...keyboardProviders, TooltipDismissal])),
-        {},
-        at,
-      ),
+      BrowserHost.mount(Page.pipe(Component.provide([TooltipDismissal])), {}, at),
     ).pipe(
       Effect.provide(documentRuntime.layer),
       Effect.provideService(MessageLog, log),
@@ -2858,9 +2853,8 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   updated.length = 0;
   askKey({ scope: "page", command: "page.fold" });
   await settled();
-  // The keyboard, the page's own commands and the page that runs the one pressed.
+  // The page's own commands and the page that runs the one pressed.
   assert.deepEqual(updated.map((path) => path.split("/").at(-1)).sort(), [
-    "KeyPresses[%provider]",
     "KeyScopeRows[page]",
     "Page",
   ]);

@@ -3564,9 +3564,9 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input is not answering, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
+  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
@@ -3656,7 +3656,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">
-                    <th scope="row">Last checked in 20m ago</th>
+                    <th scope="row">Claude went quiet 20m ago</th>
                     <td>
                       The turn that received an update has said nothing for 15 minutes;
                       the agent still takes updates.

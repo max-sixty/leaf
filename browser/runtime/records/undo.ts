@@ -107,9 +107,10 @@
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a
    comment's words, and its drawing, go back to its passage's draft or the page's, a
    reply's to its thread's reply box, a rewrite's to the message's rewrite, and a
-   widget's action's to the widget's draft for its verb, wherever the verb declares the
-   words it records (a body record or `words`), so any package's widget gets them back
-   with no code of its own. Where the verb declares none, as one with a `detail` of its
+   widget's action's to the widget's draft for its verb, or, for a body record, to wait
+   beside it for Resume writing (`undoneDraft`), wherever the verb declares the words it
+   records (a body record or `words`), so any package's widget gets them back with no
+   code of its own. Where the verb declares none, as one with a `detail` of its
    own, the log can't say which field holds words, so the tab gives back the draft it
    sent the action from. From another tab they stay in the log alone. Rejected: a
    declaration of `words` on such a verb, which loses them wherever an author doesn't
@@ -176,8 +177,7 @@ import {
   type KeyScopeAddress,
 } from "../dom/keyboard/key-reading.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
@@ -224,9 +224,11 @@ import {
   RESUME_WRITING,
   resumeWritingPlace,
   saveDraft,
-  takeSending,
   rewriteContext,
   threadDraft,
+  undoneDraft,
+  undoneDrafts,
+  undoneFrom,
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
@@ -238,7 +240,7 @@ import { widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { readWork } from "./work/place.js";
-import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
+import { giveBackWords, keepDiscardsWith, settleSent } from "./draft-delivery.js";
 import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -359,11 +361,23 @@ function gestureWords(get: AtomRead, event: UndoEvent): Inline {
         ({ id }) => id === event.message,
       );
       const was = message?.edited?.id === event.id ? message.edited.was : null;
-      return `${event.text ? "edited" : "deleted"} ${was ? quoted(was, 48) : "a message"}`;
+      return joinInline(
+        [
+          event.text ? "edited " : "deleted ",
+          was ? quoted(messageWords({ text: was }), 48) : "a message",
+        ],
+        "",
+      );
     }
     case "comment":
     case "reply":
-      return `${event.kind === "comment" ? "commented" : "replied"} ${event.text ? quoted(event.text, 48) : "with a drawing"}`;
+      return joinInline(
+        [
+          event.kind === "comment" ? "commented " : "replied ",
+          event.text ? quoted(messageWords(event), 48) : "with a drawing",
+        ],
+        "",
+      );
     default:
       return `recorded “${event.verb}”`;
   }
@@ -478,19 +492,13 @@ const wordsBox = (get: AtomRead, event: UndoEvent) => {
   const words = actionWrote(get, event);
   return words && (words.sent || words.wrote.length) ? words.ctx : null;
 };
-// An edit kept in `ctx` and begun from what the undo takes back holds those words
-// already, so it stays as it is, over what stands `now`. A rewrite begun from one still
-// being sent names it by its pending id.
-function moveEditOver(
-  ctx: string,
-  from: { id: string; attempt?: string | undefined },
-  now: string | undefined,
-) {
+// An edit kept in `ctx` and begun from what the undo takes back, by any name it goes by
+// (`from`), stays as it is, over what stands `now`. A rewrite begun from one still being
+// sent names it by its pending id.
+function moveEditOver(ctx: string, from: readonly string[], now: string | undefined) {
   const kept = activeDraftRecord(ctx);
   const edit = kept?.payload as { over?: string } | undefined;
-  const begun =
-    edit?.over === from.id ||
-    (from.attempt !== undefined && edit?.over === `${PENDING}${from.attempt}`);
+  const begun = from.some((name) => name === edit?.over);
   if (now === undefined || !kept?.text || !begun) return false;
   saveDraft(ctx, kept.text, { ...edit, over: now });
   return true;
@@ -512,17 +520,22 @@ function settleActionWords(
   const held = standing?.detail
     ? declaredWords({ detail: standing.detail, meaning })
     : [];
-  if (!wrote.length && sent) {
-    giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
-    return;
-  }
+  if (!wrote.length && sent)
+    return giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
   const lost = wrote.filter((said) => !held.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
-    if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over))
-      giveBackWords(ctx, text, { over, undone: text });
-    return;
+    if (over === null) return giveBackWords(ctx, text);
+    // What the action said beside its words goes back beside them.
+    const { value: _value, ...beside } = event.detail as Record<string, unknown>;
+    // The box's edit may hold them still, whole, and one waiting stands for them.
+    moveEditOver(ctx, [text], over);
+    const waiting = undoneDrafts(ctx).filter((each) =>
+      moveEditOver(each, [text], over),
+    );
+    const kept = activeDraftRecord(ctx)?.text;
+    if (waiting.length || `\n\n${kept}\n\n`.includes(`\n\n${text}\n\n`)) return;
+    return giveBackWords(undoneDraft(ctx, event), text, { ...beside, over });
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
   const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
@@ -541,17 +554,17 @@ const seen = (where: Element | Range | null | undefined) => {
   );
 };
 
-// Whether the log holds `event`, and no undo of it is there or on its way.
+// The id of each event an undo takes back, in the log or on its way there.
+const undoneAtom = Atom.make((get) => {
+  const logged = get(runtimeAtoms.state)?.events.map(({ undoes }) => undoes) ?? [];
+  return new Set([...logged, ...get(runtimeAtoms.undone).keys()]);
+});
+// Whether the log holds `event`, and no undo takes it back.
 const inForce = (get: AtomRead, { id, attempt }: UndoEvent) => {
-  const events = get(runtimeAtoms.state)?.events ?? [];
-  const held = events.find(
+  const held = get(runtimeAtoms.state)?.events.find(
     (one) => one.id === id || (attempt && one.attempt === attempt),
   );
-  return (
-    held !== undefined &&
-    !get(runtimeAtoms.undone).has(held.id) &&
-    !events.some(({ undoes }) => undoes === held.id)
-  );
+  return held !== undefined && !get(undoneAtom).has(held.id);
 };
 
 const UNDO_KEYS = ["Mod+z"];
@@ -612,18 +625,18 @@ const gestures = tabEntry({
   schema: Schema.Record(Schema.String, GestureFacts),
   defaultValue: () => ({}),
 });
-const retained = () => readAtom(gestures);
-const setGestures = (kept: Readonly<Record<string, GestureFacts>>) =>
-  documentRuntime.registry.set(gestures, kept);
+type Gestures = Readonly<Record<string, GestureFacts>>;
+const updateGestures = (update: (kept: Gestures) => Gestures) =>
+  documentRuntime.registry.update(gestures, update);
 const gestureOf = (get: AtomRead, { attempt }: { attempt?: string | undefined }) =>
   attempt === undefined ? undefined : get(gestures)[attempt];
 function retainGesture(attempt: string, facts: GestureFacts) {
   const live = takeableWith(readAtom);
-  const kept = Object.entries(retained()).filter(([held]) => !live || live.has(held));
-  setGestures({
-    ...Object.fromEntries(kept),
-    [attempt]: { ...retained()[attempt], ...facts },
-  });
+  const stands = ([held]: [string, unknown]) => !live || live.has(held);
+  updateGestures((kept) => ({
+    ...Object.fromEntries(Object.entries(kept).filter(stands)),
+    [attempt]: { ...kept[attempt], ...facts },
+  }));
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
 // rewrite back says it, else the element its box stood in, as an action's undo names
@@ -686,12 +699,11 @@ const unlogged = (get: AtomRead) => {
 const newestLogged = (get: AtomRead) => {
   if (!get(runtimeAtoms.view)) return null;
   const [first] = get(runtimeAtoms.undo);
-  const undone = new Set(get(runtimeAtoms.undone).keys());
+  const undone = get(undoneAtom);
   if (first?.newest && !undone.has(first.event.id)) return first.event;
-  return get(runtimeAtoms.state)?.events.findLast((event) => {
-    if (event.kind === "undo") undone.add(event.undoes);
-    return event.author === "user" && event.kind !== "undo" && !undone.has(event.id);
-  });
+  return get(runtimeAtoms.state)?.events.findLast(
+    ({ author, kind, id }) => author === "user" && kind !== "undo" && !undone.has(id),
+  );
 };
 // That gesture where this document can take it back: one the server lists, or a message in
 // words, which it lists only while that is the newest.
@@ -1049,23 +1061,36 @@ export const makeUndo = Effect.gen(function* () {
     const undone = undoneSays(readAtom, event);
     const written = writtenIn(event);
     const wrote = written ? null : actionWrote(readAtom, event);
-    const ctx = written?.ctx ?? wrote?.ctx;
-    const boxes = [ctx, written?.under].filter((box) => box != null);
+    const boxes = (
+      wrote
+        ? [wrote.ctx, undoneDraft(wrote.ctx, event), ...undoneDrafts(wrote.ctx)]
+        : [written?.ctx, written?.under]
+    ).filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
     if (!answer) return null;
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
-      !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
+      !(
+        event.kind === "edit" &&
+        moveEditOver(written.ctx, [event.id, `${PENDING}${event.attempt}`], event.base)
+      )
     )
       giveBackWords(written.ctx, written.text, written.payload, written.under);
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
-    if (event.attempt && given[0]) takeSending(event.attempt);
-    const gave = given[0] && given[0].attempt !== held[0]?.attempt;
-    const resumes =
-      gave && ctx && !shownIn(ctx) && resumeWritingPlace()?.context === ctx;
+    if (event.attempt && given.some(Boolean)) settleSent(event.attempt);
+    const next = resumeWritingPlace()?.context;
+    // Words that wait behind an unsent edit aren't what Resume writing opens.
+    const behind = next && undoneFrom(next) && given[0]?.text;
+    const resumes = boxes.some(
+      (box, i) =>
+        box === next &&
+        given[i]?.attempt !== held[i]?.attempt &&
+        !behind &&
+        !shownIn(box),
+    );
     const notice = (words: Inline) =>
       notify(inlineWords(words), {
         holds: true,
@@ -1077,10 +1102,8 @@ export const makeUndo = Effect.gen(function* () {
     return answer.then((accepted) => {
       if (accepted) {
         if (accepted.attention && event.attention === false) notice(undone.told);
-        if (event.attempt) {
-          const { [event.attempt]: _taken, ...kept } = retained();
-          setGestures(kept);
-        }
+        const { attempt } = event;
+        if (attempt) updateGestures(({ [attempt]: _taken, ...kept }) => kept);
       } else if (
         inForce(readAtom, event) &&
         boxes.every((box, i) => activeDraftRecord(box)?.attempt === given[i]?.attempt)

@@ -763,9 +763,6 @@ export function showVersion(
 
 
 
-export class RevisionHost extends Context.Service                                   ()(
-  "leaf/RevisionHost",
-) {}
 
 // A press lands on what is under it at its release, so the revision waits for its click.
 // A user moving the pointer is on their way to a press, whose control the revision may
@@ -839,12 +836,11 @@ export const revisionWaits = Atom.make((get) => {
 export class Versions extends Context.Service                           ()(
   "leaf/Versions",
 ) {
-  static          layer = (initialDocument                 ) =>
+  static          layer = (initialDocument                 , host              ) =>
     Layer.effect(
       Versions,
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;

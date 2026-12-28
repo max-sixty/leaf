@@ -112,11 +112,11 @@ export { keyReading } from "./dom/keyboard/shown-keys.js";
 // A key binding as the keys Leaf shows spell it on this platform.
 export { spell } from "./dom/keyboard/bindings.js";
 // The commands filed under a scope's name, wherever the user is.
-export { filedUnder } from "./dom/keyboard/key-scopes.js";
+export { scopesNamed } from "./dom/keyboard/key-scopes.js";
 // A press of the command at an address, as a finger asks for it from the page's controls.
-export { askKey } from "./dom/keyboard/outside-keys.js";
+export { askKey } from "./dom/keyboard/key-scopes.js";
 // What a test gives an element of its own its keys with.
-export { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+export { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 export { mountRoot } from "./readings/effect-root.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.

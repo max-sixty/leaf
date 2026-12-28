@@ -281,7 +281,7 @@ export class InteractionLog extends Context.Service
           (response) => Effect.succeed({ status: response.status, ok: response.ok }),
         );
 
-      const flushOnce = ()                               =>
+      const flushOnce = () =>
         Effect.suspend(() => {
           const { count, body } = batch(0, 100_000);
           if (!count) return Effect.void;

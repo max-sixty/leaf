@@ -19,6 +19,7 @@ import {
   Context,
   Effect,
   Layer,
+  Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
@@ -57,13 +58,21 @@ const capturedBody = (body: CapturedBody, version: string | undefined): Captured
 const writable = <K, V>(map: ReadonlyMap<K, V>, prior: ReadonlyMap<K, V>) =>
   map === prior ? new Map(map) : (map as Map<K, V>);
 
+/** An answer that carries no view of the revision it names active. */
+export class ViewMissing extends Schema.TaggedError<
+  ViewMissing,
+  { readonly brand: unique symbol }
+>()("ViewMissing", {
+  message: Schema.String,
+}) {}
+
 export type StateApplicationOptions = Readonly<{
   accountPending: (events: readonly Event[]) => void;
 }>;
 
 export type StateApplicationService = Readonly<{
   stateInHand: () => CompletedState | null;
-  receiveState: (state: CompletedState) => Effect.Effect<void, unknown>;
+  receiveState: (state: CompletedState) => Effect.Effect<void, ViewMissing>;
   settle: <A>(commit: () => A) => Effect.Effect<A>;
 }>;
 
@@ -102,7 +111,7 @@ export class StateApplication extends Context.Service<
           return newest;
         }
 
-        const applyState = (state: CompletedState): Effect.Effect<void, unknown> =>
+        const applyState = (state: CompletedState): Effect.Effect<void, ViewMissing> =>
           Effect.gen(function* () {
             if (!serverClient.sameLayer(state.layer.identity)) return;
             // Data is ordered by when the server took the reading, even in a crossed older log read.
@@ -119,9 +128,9 @@ export class StateApplication extends Context.Service<
             // one is always served.
             const activeView = state.browser.views[state.active.revision];
             if (!activeView)
-              throw new Error(
-                `State has no view for active revision ${state.active.revision}`,
-              );
+              return yield* new ViewMissing({
+                message: `State has no view for active revision ${state.active.revision}`,
+              });
             const threads = activeView.thread.threads;
             const preparedMessages: MessagePreparation[] = [];
             const bodies = new Map<string, Map<string, CapturedBody>>();
@@ -255,7 +264,7 @@ export class StateApplication extends Context.Service<
             );
           });
 
-        const receiveState = (state: CompletedState): Effect.Effect<void, unknown> =>
+        const receiveState = (state: CompletedState) =>
           Effect.acquireUseRelease(
             Effect.sync(() => {
               inHand.add(state);

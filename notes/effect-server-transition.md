@@ -306,16 +306,12 @@ shares). Each remaining action deletes once its Python callers move:
    (`browser/startup/helpers.ts`), `COMPOSE_DOCS_TS` (`browser/widgets/contents.spec.ts`),
    and `journeys/fixtures-helper.ts`, which goes once its one caller
    (`render-startup.spec.ts`) uses `serve.authored`.
-5. **Rebuild `ServerClient` and `StateFeed` as idiomatic Effect layers:** both
-   (`browser/runtime/transport/server-client.ts`, `browser/runtime/host/state-feed.ts`)
-   are provided by `Layer.effect`, but inside, imperative functions start their work
-   through `makeRuntime` runners. Make that work scoped fibers and streams the layer owns.
-6. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
+5. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
    Python, plus `dev/ts/server-bridge.ts`, remain for `leaf-dev eval` ("Waiting on
    maintainer"). Either way, cut `dev/tests/test_evals.py` (1,234 lines) to a couple of
    smoke tests per `dev/AGENTS.md`. Keep `dev/leaf_dev/commands/setup.py` while fresh
    clones and worktree setup need Python to bootstrap Bun.
-7. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
+6. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
    that still follow the Python's structure. Remove what no command or reader uses, and
    move repeated mechanisms to `dev/ts/lib/`.
 

@@ -1680,7 +1680,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }
       for (const words of told) {
         assert.include(words, "make it again at the address the user has");
-        assert.notInclude(words, "leaf page init");
+        // `leaf page init` can't mend the old folder, only make the new page.
+        assert.match(words, /^((?!leaf page init).)*Move .*leaf page init/s);
       }
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
@@ -1734,7 +1735,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const told = yield* hook("UserPromptSubmit", { prompt: "and?" });
       assert.include(
         told,
-        "1 item you marked running reads On it until you answer or settle it: " +
+        "the page shows 1 item you marked running as “On it” until you answer or end it: " +
           `${comment} (“Boiling it”, for 0 min)`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
@@ -2058,7 +2059,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         told,
         `1 acknowledged user update with no answer (\`leaf thread reply ${record.id}:`,
       );
-      assert.include(told, `settle it: ${comment} `);
+      assert.include(told, `end it: ${comment} `);
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
@@ -2458,7 +2459,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           yield* serves;
 
           const prompted = yield* promptHook(env, "updated");
-          assert.include(prompted, `${page}: this Leaf can't serve the page`);
+          assert.include(
+            prompted,
+            `${page}: another copy of Leaf still serves this page`,
+          );
           assert.include(prompted, reason);
           yield* serves;
         }

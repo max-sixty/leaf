@@ -458,7 +458,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "move-refused",
       "advice",
-      `${page}: this Leaf can't serve the page, which the server it has goes on serving: ${error}`,
+      `${page}: another copy of Leaf still serves this page, since this one can't: ${error}`,
       { page, error },
     ),
   droppedPackages: (packages: ReadonlyArray<string>): StructuredFinding =>
@@ -1356,8 +1356,8 @@ export const formatRunningList = (
     })
     .join("; ");
   return (
-    `${items.length} item${one ? "" : "s"} you marked running read${one ? "s" : ""} ` +
-    `On it until you answer or settle ${one ? "it" : "each"}: ${named}`
+    `the page shows ${items.length} item${one ? "" : "s"} you marked running as “On it” ` +
+    `until you answer or end ${one ? "it" : "each"}: ${named}`
   );
 };
 

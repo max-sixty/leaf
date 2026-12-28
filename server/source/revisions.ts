@@ -272,8 +272,8 @@ export const pageUnreadable = (
       "new log holds no answers, so a question they answered asks them again, " +
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
-      `resolved. Move ${pageDir} to an unused name, which ends its server. Write ` +
-      `the page at ${pageDir}, with the old ` +
+      `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
+      `\`leaf page init ${pageDir}\` and write the page there, with the old ` +
       "`drafts@*.json` copied in. It holds words the user hasn't sent, so leave " +
       "them out of the page and your messages. Then " +
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +

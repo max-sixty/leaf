@@ -89,6 +89,8 @@ export class OwedAnswerError extends Schema.TaggedError<
 >()("OwedAnswerError", {
   thread: Schema.String,
   reason: Schema.String,
+  /** Whether the question was asked in words, which only `--question <id>` asks again. */
+  inWords: Schema.Boolean,
 }) {
   override get message(): string {
     return this.reason;
@@ -557,6 +559,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 threadId,
                 yield* provide(answerHere(owed, txn.pageDir)),
               ).text,
+              inWords,
             });
           }
 

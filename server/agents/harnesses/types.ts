@@ -20,7 +20,9 @@ export const NUDGE_OPENING = "leaf wake: ";
 
 export const ANSWER_INSTRUCTION =
   "`leaf page state <page>` lists what is owed, and " +
-  "`leaf page state <page> <message>` reads a thread's history.";
+  "`leaf page state <page> <message>` reads a thread's history. A reply takes its " +
+  "words with `--text` and says whose turn it leaves with `--done`, `--question` or " +
+  '`--task "<what you owe>"`.';
 
 export type EnvironmentHarnessName = "claude-code" | "codex" | "pi" | "antigravity";
 

@@ -269,14 +269,14 @@ describe("agents/acks", () => {
           assert.strictEqual(outcome._tag, "Failure");
           if (outcome._tag === "Failure") {
             assert.instanceOf(outcome.failure, DeliveryRefusedError);
-            assert.include(outcome.failure.reason, "this session doesn't hold");
+            assert.include(outcome.failure.reason, "only a session that holds");
           }
           assert.strictEqual(yield* ackCursor(pageDir), 0);
           assert.isFalse((yield* readEvents(pageDir)).some((e) => e.kind === "pickup"));
 
           const directErr = yield* delivery.cmdDeliveryAck(frozen.id).pipe(Effect.flip);
           assert.instanceOf(directErr, DeliveryRefusedError);
-          assert.include(directErr.reason, "this session doesn't hold");
+          assert.include(directErr.reason, "only a session that holds");
           assert.strictEqual((yield* claims.read(pageDir))?.claim.id, "successor");
           return { payload: frozen, commentSeq: comment.seq };
         }).pipe(
@@ -702,7 +702,7 @@ describe("agents/acks", () => {
               .cmdDeliveryRead(payload.id)
               .pipe(Effect.flip);
             assert.instanceOf(autoErr, DeliveryRefusedError);
-            assert.include(autoErr.reason, "this session doesn't hold");
+            assert.include(autoErr.reason, "only a session that holds");
             assert.deepStrictEqual(
               [yield* ackCursor(xfer), yield* readEvents(xfer)],
               [cursor, before],
@@ -719,7 +719,7 @@ describe("agents/acks", () => {
 
             const ackErr = yield* delivery.cmdDeliveryAck(payload.id).pipe(Effect.flip);
             assert.instanceOf(ackErr, DeliveryRefusedError);
-            assert.include(ackErr.reason, "this session doesn't hold");
+            assert.include(ackErr.reason, "only a session that holds");
             assert.strictEqual((yield* claims.read(xfer))?.claim.id, "successor");
           }).pipe(
             Effect.provide(

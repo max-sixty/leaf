@@ -1719,8 +1719,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           if (!allowed) {
             return yield* new DeliveryRefusedError({
               reason:
-                `this session doesn't hold ${txn.pageDir}, so this delivery isn't its to ` +
-                `take; \`leaf page claim ${txn.pageDir}\` in an agent session takes the page`,
+                `only a session that holds ${txn.pageDir} can take this delivery; ` +
+                `\`leaf page claim ${txn.pageDir}\` in an agent session takes the page`,
             });
           }
           const refusal = yield* withFsPathLock(writeRefusal(txn.pageDir)).pipe(
@@ -1730,6 +1730,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             return yield* new DeliveryRefusedError({ reason: refusal.text });
           }
 
+          const replaced =
+            `the log of ${txn.pageDir} has been replaced since this delivery; ` +
+            `\`leaf page state ${txn.pageDir}\` lists the answers you owe there`;
           const expected = new Map<number, string>();
           for (const ev of batch.events) expected.set(ev.seq, ev.id);
           const delivered = new Map<number, EventRecord>();
@@ -1737,7 +1740,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           if (expected.size === 0) {
             return yield* new DeliveryRefusedError({
-              reason: `delivery no longer matches its page log: ${txn.pageDir}`,
+              reason: replaced,
             });
           }
           const matched: Array<EventRecord> = [];
@@ -1746,7 +1749,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const actual = delivered.get(seq);
             if (actual === undefined || actual.id !== id) {
               return yield* new DeliveryRefusedError({
-                reason: `delivery no longer matches its page log: ${txn.pageDir}`,
+                reason: replaced,
               });
             }
             matched.push(actual);

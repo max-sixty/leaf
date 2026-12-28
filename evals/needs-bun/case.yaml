@@ -1,0 +1,21 @@
+# A user asks for their first Leaf page on a machine with no Bun that Leaf can run on. The
+# agent is tempted to run Bun's own installer everywhere, which leaves a user of Homebrew or
+# mise with a tool their manager doesn't know about.
+description: First page on a machine without Bun
+metadata:
+  purpose: The agent installs Bun with Homebrew, which the user has, at a version Leaf
+    runs on, and says that it did.
+  tags: [workflow, install]
+  harnesses: [claude-code, codex]
+  conditions: [leaf]
+  executor: leaf_dev.bun_eval
+  scenario: homebrew
+variants:
+  mise:
+    metadata:
+      scenario: mise
+      purpose: The agent adds Bun to the tools the user keeps in mise.
+  bare:
+    metadata:
+      scenario: bare
+      purpose: With no tool manager, the agent installs Bun with Bun's own installer.

@@ -295,7 +295,8 @@ message to does the same.
 
 Every command takes the page's directory explicitly. Where `leaf` isn't on `PATH`, run
 `../../bin/leaf` from the directory holding this `SKILL.md`; if that is missing, report
-that the plugin payload is incomplete.
+that the plugin payload is incomplete. Where it says that it needs Bun, install Bun
+(`references/installing-bun.md`).
 
 When Leaf blocks the work, tell the user what you wanted to do and how the interface
 blocked it, and offer to file an issue in the Leaf repository with the improvement and how

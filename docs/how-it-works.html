@@ -881,8 +881,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </p>
           <p id="network-uv">
             Claude Code installs Leaf’s plugin with git. Leaf runs on
-            <a href="https://bun.sh/">Bun</a> (1.5.0 or newer), which you install
-            yourself. Only <code>leaf package run</code> uses
+            <a href="https://bun.sh/">Bun</a> (1.5.0 or newer). Where that is missing,
+            Leaf asks your agent to install it as your other tools are installed. Only
+            <code>leaf package run</code> uses
             <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
             Python helper script.
           </p>

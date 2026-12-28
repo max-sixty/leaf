@@ -17,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
@@ -155,10 +156,10 @@ def install_codex_plugin(
 ) -> Path:
     """Install a complete Leaf payload through Codex's native marketplace commands.
 
-    Prepare the installed launcher's environment before native hooks acquire
-    their deadlines, and return its directory. Callers supply the isolated
-    task's environment and its CLI. Command output is captured on failures and
-    copied whole to `output` when the caller keeps a log.
+    Run the installed launcher once before native hooks acquire their deadlines, on
+    this machine's Bun where the task has none, and return its directory. Callers
+    supply the isolated task's environment and its CLI. Command output is captured on
+    failures and copied whole to `output` when the caller keeps a log.
     """
     _run_logged(
         [str(codex), "plugin", "marketplace", "add", str(payload), "--json"],
@@ -173,8 +174,12 @@ def install_codex_plugin(
         output=output,
     )
     installed = Path(json.loads(result.stdout)["installedPath"])
+    path = f"{env['PATH']}{os.pathsep}{Path(shutil.which('bun') or '').parent}"
     _run_logged(
-        [str(installed / "bin/leaf"), "--root"], cwd=cwd, env=env, output=output
+        [str(installed / "bin/leaf"), "--root"],
+        cwd=cwd,
+        env={**env, "PATH": path},
+        output=output,
     )
     return installed
 
@@ -323,7 +328,7 @@ def linux_sandbox(*owned: Path) -> list[str]:
     ]  # fmt: skip
 
 
-def authoring_sandbox(*owned: Path) -> str:
+def authoring_sandbox(*owned: Path, hidden: Sequence[Path] = ()) -> str:
     """Isolate native authoring sessions from the macOS host.
 
     The child's `TMPDIR` and zsh's `TMPPREFIX` are already private, but
@@ -335,8 +340,9 @@ def authoring_sandbox(*owned: Path) -> str:
     unique, Leaf's per-user package locks and each App Server's socket directory,
     and Codex's per-user daemon sockets and locks. Metadata remains readable for
     runtime directory traversal. The sandbox resolves `/tmp` to `/private/tmp`,
-    so the rules name that. `host_plugins` are inaccessible. Credentials
-    outside those payloads remain available. Signals stay within the inherited sandbox:
+    so the rules name that. `host_plugins` are inaccessible, and nothing in `hidden`
+    can be read, written or run. Credentials outside those payloads remain available.
+    Signals stay within the inherited sandbox:
     an author's browser cleanup cannot terminate another sample's or the host's browser.
     A child without a default keychain cannot ask the user to create one, even when
     the author launches the installed Chrome directly.
@@ -361,6 +367,16 @@ def authoring_sandbox(*owned: Path) -> str:
                 for path in host_plugins()
             ),
             *(
+                f"(deny file-read* file-write* process-exec* (subpath {json.dumps(str(path.resolve()))}))"
+                for path in hidden
+            ),
+            # Spotlight would still name what is there.
+            *(
+                ['(deny mach-lookup (global-name "com.apple.metadata.mds"))']
+                if hidden
+                else []
+            ),
+            *(
                 f"(allow file-read-data file-write* (subpath {json.dumps(str(path.resolve()))}))"
                 for path in owned
             ),
@@ -377,7 +393,9 @@ def authoring_sandbox_instructions(cwd: Path) -> str:
     )
 
 
-def private_program(executable: Path, home: Path, *owned: Path) -> Path:
+def private_program(
+    executable: Path, home: Path, *owned: Path, hidden: Sequence[Path] = ()
+) -> Path:
     """Wrap an executable with inherited temporary-file isolation.
 
     App Server accepts an executable, not an argv prefix. The private home's
@@ -389,7 +407,12 @@ def private_program(executable: Path, home: Path, *owned: Path) -> Path:
         return executable
     launcher = home / f"{executable.name}-private-tmp"
     command = shlex.join(
-        [sandbox, "-p", authoring_sandbox(home, *owned), str(executable)]
+        [
+            sandbox,
+            "-p",
+            authoring_sandbox(home, *owned, hidden=hidden),
+            str(executable),
+        ]
     )
     launcher.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
     launcher.chmod(0o700)

@@ -53,6 +53,10 @@ lf-table > table > * > tr > :where(:first-child) {
 lf-table > table > tbody > tr {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
+/* A group's heading stands nearer the rows it heads than the group above it. */
+lf-table > table > tbody > tr:where(:not([data-lf-row])) > th {
+  padding-block-start: var(--lf-sp-3);
+}
 /* The room over the names holds each answer's key, whatever padding the page gives its
  * cells. A theme sets the author's names smaller than the answers', so they share a
  * baseline rather than a top. */
@@ -271,8 +275,12 @@ th.lf-table-answer {
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: var(--lf-sp-3);
-    padding: var(--lf-sp-2);
+    /* A line's leading adds to the room above and below, so the sides take a step more. */
+    padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
     border-block-end: 1px solid var(--lf-rule);
+    &:not([data-lf-row]) {
+      padding-block-start: var(--lf-sp-3);
+    }
   }
   lf-table > table > tbody > tr > :is(td, th) {
     min-inline-size: 0;

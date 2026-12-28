@@ -37,7 +37,7 @@ import {
   rowSubtitle,
   steppingOrder,
   summaryEntries,
-  sweepStopAnswered,
+  sweepStopLeft,
   sweepStops,
   syncRailOrder,
   waitingTitle,
@@ -859,8 +859,8 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   );
   assert.equal(stops[0].label, "Question waiting in Claude");
 
-  // A stop is answered once its question leaves Questions, or its terminal stops
-  // waiting.
+  // A stop has left the queue once its question leaves Questions, or its terminal
+  // stops waiting.
   const later = normalizePages(
     [
       livePage({ page_key: "a", title: "A", questions: [ask("a2")] }),
@@ -869,13 +869,13 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
     BASE,
   );
   assert.deepEqual(
-    stops.map((stop) => sweepStopAnswered(stop, later)),
+    stops.map((stop) => sweepStopLeft(stop, later)),
     [true, true, true, false],
   );
 
-  // A page off the list, as while its server restarts, answers nothing.
+  // A page off the list, as while its server restarts, leaves no stop.
   assert.deepEqual(
-    stops.map((stop) => sweepStopAnswered(stop, [])),
+    stops.map((stop) => sweepStopLeft(stop, [])),
     [false, false, false, false],
   );
 

@@ -41,7 +41,6 @@ import { focused } from "../../dom/focus.js";
 import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
-import { PageModes, type PageModesService } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
@@ -50,11 +49,7 @@ import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
-import {
-  holdsDraft,
-  publishInputHint,
-  takesNoWords,
-} from "../../records/comment-field.js";
+import { holdsDraft, publishInputHint } from "../../records/comment-field.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { findDraftHost } from "../../records/draft-editors.js";
 import { PAGE_DRAFT } from "../../records/drafts.js";
@@ -100,7 +95,6 @@ type Comment = Context.Service.Shape<typeof CommentBox>;
 type Acting = Readonly<{
   comment: Comment;
   field: Context.Service.Shape<typeof PageField>;
-  modes: PageModesService;
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
@@ -193,7 +187,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
     return {
       ...commenting("thread"),
       box: reply,
-      go: async ({ comment, modes, threads }) => {
+      go: async ({ comment, threads }) => {
         const at =
           reply ??
           (await threads.threadActions.open(threadId!, {
@@ -202,7 +196,6 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
           }));
         if (!at) return;
         comment.standDown();
-        if (takesNoWords(get, at)) modes.leaveAll();
         landInThread(at);
       },
     };
@@ -253,8 +246,7 @@ export const commentBox = (get: AtomRead, here: Here) => get(reachFrom(here)).bo
 // with the panel standing open the key that promised "comment" answered "close". The row
 // names the destination in front of the user rather than the capability. A selection made
 // before the anchor pass has run can't be quoted yet, and commenting on the page instead
-// is not what the user asked for, so the press waits. While a page mode stands, writing in
-// the panel's field ends it.
+// is not what the user asked for, so the press waits.
 const pageKeysFrom = weakFamily((here: Here) =>
   Atom.make((get): readonly KeyScope[] => {
     const { title } = get(reachFrom(here));
@@ -377,7 +369,6 @@ export const commentLayer = PressComment.toLayer(
     const acting = {
       comment: yield* CommentBox,
       field: yield* PageField,
-      modes: yield* PageModes,
       threads: yield* ThreadActions,
     };
     return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));

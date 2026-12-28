@@ -243,6 +243,10 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
   assert.deepEqual(tsconfig.compilerOptions.paths["playwright-core"], [
     "./playwright-core.js",
   ]);
+  // A second bundle of Effect's own modules would be a second copy of them.
+  assert.deepEqual(tsconfig.compilerOptions.paths["effect/Schema"], [
+    "./effect-Schema.cjs",
+  ]);
 });
 
 test("server vendor gate allows literal relative and approved vendor dynamic imports only", async (context) => {

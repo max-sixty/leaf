@@ -5,8 +5,13 @@
  *
  * - Entering a mode ends the modes standing that it doesn't nest in, has open views give
  *   way unless it keeps them, and has floating comment boxes stand down.
- * - A panel view, writing in the panel's field, Resume writing and First unread end every
- *   mode as they open (`leaveAll`), and floating comment boxes stand down for them too.
+ * - Going to write, as the caret arrives in a box that takes words, whoever drew it,
+ *   ends the modes that keep a press there from writing (application.ts): every mode for
+ *   the panel's field, which any mode closes, and for any other box all but Changes, a way
+ *   of reading that leaves the page's presses alone. The comment box is part of the mode it
+ *   opens in, and a search of Leaf's own is no writing, so neither ends one.
+ * - A panel view, Resume writing and First unread end every mode as they open, and
+ *   floating comment boxes stand down for them, as for writing.
  * - Every draft and stroke is kept. View state, such as hidden annotations or a pinned
  *   version, and what stacks over the page, such as Page Map or the Leaf menu, have no
  *   part here.

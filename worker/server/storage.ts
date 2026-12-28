@@ -45,16 +45,16 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
-import type { PageRequestContext } from "../../server/serving/context";
 import {
   DRAFTS_RECORD,
   DraftsHost,
   DraftsHostError,
-  type DraftsHostReplaces,
-  type DraftsStore,
-  DraftsStoreSchema,
   readDrafts,
 } from "../../server/serving/drafts";
+import type {
+  DraftsHostReplaces,
+  DraftsStore,
+} from "../../server/serving/drafts-store";
 import {
   type PageRouteServices,
   type PageRouterEffect,
@@ -96,13 +96,25 @@ import type { RecordCorruptError } from "../../server/storage/records";
 import { sha256Hex } from "../../server/storage/state-home";
 import {
   PUBLICATION,
-  type SiteManifest,
   faultFields,
+  hostedPageRequest,
   logAgent,
   publishedRevisionRoot,
   readSiteManifest,
-  siteMetadata,
+  serverIdOf,
 } from "./manifest";
+import {
+  blobPath,
+  DraftsAnswerSchema,
+  type DraftsSave,
+  type PagePublication,
+  PrepareAnswerSchema,
+  type PublicationCommit,
+  type SiteManifest,
+  STORE_PATHS,
+  STORE_RECORDS_FILE,
+  StoreRecordsSchema,
+} from "./protocol";
 import {
   revisionDocument,
   revisionPath,
@@ -148,28 +160,6 @@ class RestoreCorruptError extends Schema.TaggedError<
 >()("RestoreCorruptError", {
   message: Schema.String,
 }) {}
-
-const ChunkFileRefSchema = Schema.Struct({
-  chunks: Schema.Array(Schema.String),
-  modified: Schema.Finite,
-});
-
-const RestoreSnapshotSchema = Schema.Struct({
-  records: Schema.Record(
-    Schema.String,
-    Schema.Record(Schema.String, ChunkFileRefSchema),
-  ),
-  drafts: Schema.Record(Schema.String, Schema.Unknown),
-});
-
-const PrepareResponseSchema = Schema.Struct({
-  identity: Schema.String,
-  missing: Schema.Array(Schema.String),
-});
-
-const SaveDraftsResponseSchema = Schema.Struct({
-  drafts: Schema.NullOr(DraftsStoreSchema),
-});
 
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -337,7 +327,7 @@ const pageDirectory = Effect.fnUntraced(function* (
 const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
   requestStore: StoreRequester,
 ) {
-  const tarBytes = yield* requestStore("/records");
+  const tarBytes = yield* requestStore(STORE_PATHS.records);
   const entries = yield* Effect.tryPromise({
     try: () => unpackTar(tarBytes),
     catch: (cause) =>
@@ -348,7 +338,7 @@ const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
   const first = entries[0];
   if (
     first === undefined ||
-    first.header.name !== "records.json" ||
+    first.header.name !== STORE_RECORDS_FILE ||
     first.data === undefined
   ) {
     return yield* new RestoreCorruptError({
@@ -357,8 +347,8 @@ const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
   }
   const snapshot = yield* decodeJsonBytes(
     first.data,
-    RestoreSnapshotSchema,
-    "page restore records.json",
+    StoreRecordsSchema,
+    `page restore ${STORE_RECORDS_FILE}`,
   );
   const blobs = new Map<string, Uint8Array>();
   for (let i = 1; i < entries.length; i++) {
@@ -465,10 +455,7 @@ const captureRecord = Effect.fn("storage.captureRecord")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const files = yield* recordFiles(pageDir);
-  const record: Record<
-    string,
-    { readonly chunks: ReadonlyArray<string>; readonly modified: number }
-  > = {};
+  const record: PagePublication["record"] = {};
   for (const file of files) {
     const readRes = yield* Effect.gen(function* () {
       const info = yield* fs.stat(file.fullPath);
@@ -533,7 +520,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   const snapshotSource = captured.source;
   const pageEntry = manifest.pages[root]!;
   const pageRoot = root === "/" ? "" : root;
-  const serverId = `website-${manifest.release}`;
+  const serverId = serverIdOf(manifest);
 
   const paths = new Set<string>(["", "api/state", "api/drafts", "registry.json"]);
   if (captured.state.activity.answers.length === 0) paths.add("api/news");
@@ -567,17 +554,8 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     makeSampleRegistry(() => Effect.succeed(snapshotSource)),
   );
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
-  const extraHead = siteMetadata(pageRoot, pageEntry);
-  const assetRoot = (rev: number) =>
-    publishedRevisionRoot(snapshotSource, pageEntry, rev);
 
-  const result: Record<
-    string,
-    {
-      readonly headers: Readonly<Record<string, string>>;
-      readonly chunks: ReadonlyArray<string>;
-    }
-  > = {};
+  const result: PagePublication["responses"] = {};
 
   for (const relPath of [...paths].sort()) {
     const fullUrl = new URL(`${pageRoot}/${relPath}`, "https://leaf.page");
@@ -589,26 +567,16 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       url: `${insidePath}${fullUrl.search}`,
     });
 
-    const ctx: PageRequestContext = {
+    const ctx = hostedPageRequest(manifest, root, {
       source: snapshotSource,
-      ownerSource: snapshotSource,
       liveSamples: emptySamples,
-      pageRoot,
-      ownerRoot: pageRoot,
-      pageScope: "",
-      isSample: false,
-      keyed: false,
-      release: manifest.release,
       requestUrl: fullUrl,
       runtime,
-      serverId,
-      token: "",
       shutdownSignal,
-      noteEventFindings: undefined,
-      extraHead,
-      assetRoot,
       dispatch,
-    };
+      noteEventFindings: undefined,
+      onFault: undefined,
+    });
 
     let response = yield* dispatch(ctx, routedRequest);
     if (response.status !== 200) {
@@ -636,14 +604,14 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
 
 const storePublication = Effect.fn("storage.storePublication")(function* (
   requestStore: StoreRequester,
-  publication: Readonly<Record<string, unknown>>,
+  publication: PagePublication,
   blobs: ReadonlyMap<string, Uint8Array>,
 ) {
-  const preparedBytes = yield* requestStore("/prepare", publication);
+  const preparedBytes = yield* requestStore(STORE_PATHS.prepare, publication);
   const prepared = yield* decodeJsonBytes(
     preparedBytes,
-    PrepareResponseSchema,
-    "page store /prepare response",
+    PrepareAnswerSchema,
+    `page store ${STORE_PATHS.prepare} response`,
   );
   yield* Effect.forEach(
     prepared.missing,
@@ -655,14 +623,14 @@ const storePublication = Effect.fn("storage.storePublication")(function* (
             message: `missing chunk ${digest} during upload`,
           });
         }
-        yield* requestStore(`/blobs/${digest}`, data);
+        yield* requestStore(blobPath(digest), data);
       }),
     { concurrency: UPLOADS, discard: true },
   );
-  yield* requestStore("/publication", {
-    root: publication["root"],
+  yield* requestStore(STORE_PATHS.publication, {
+    root: publication.root,
     identity: prepared.identity,
-  });
+  } satisfies PublicationCommit);
 });
 
 interface TrackedPage {
@@ -802,13 +770,17 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
     );
     const root = rootsByDir.get(canonicalDir);
     if (root === undefined) return drafts;
-    const rawBytes = yield* requestStore("/drafts", { root, replaces, drafts }).pipe(
+    const rawBytes = yield* requestStore(STORE_PATHS.drafts, {
+      root,
+      replaces,
+      drafts,
+    } satisfies DraftsSave).pipe(
       Effect.mapError((err) => new DraftsHostError({ message: err.message })),
     );
     const decoded = yield* decodeJsonBytes(
       rawBytes,
-      SaveDraftsResponseSchema,
-      "page store /drafts response",
+      DraftsAnswerSchema,
+      `page store ${STORE_PATHS.drafts} response`,
     ).pipe(Effect.mapError((err) => new DraftsHostError({ message: err.message })));
     return decoded.drafts;
   });
@@ -1038,7 +1010,7 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
     restoredRoots.add(root);
     const directory = yield* pageDirectory(canonicalSiteRoot, manifest, root);
     const targets: Array<{
-      readonly content: typeof ChunkFileRefSchema.Type;
+      readonly content: PagePublication["record"][string];
       readonly target: string;
     }> = [];
     for (const [name, content] of Object.entries(record)) {
@@ -1062,18 +1034,10 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
     }
   }
 
-  for (const [root, rawDrafts] of Object.entries(snapshot.drafts)) {
+  for (const [root, drafts] of Object.entries(snapshot.drafts)) {
     if (!(root in manifest.pages)) continue;
     const directory = yield* pageDirectory(canonicalSiteRoot, manifest, root);
-    const decoded = yield* Schema.decodeUnknownEffect(DraftsStoreSchema)(
-      rawDrafts,
-    ).pipe(
-      Effect.mapError(
-        (err) =>
-          new RestoreCorruptError({ message: `invalid stored drafts: ${err.message}` }),
-      ),
-    );
-    yield* DRAFTS_RECORD.write(pathService.join(directory, DRAFTS_FILE), decoded);
+    yield* DRAFTS_RECORD.write(pathService.join(directory, DRAFTS_FILE), drafts);
   }
 
   let totalBytes = 0;

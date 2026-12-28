@@ -25,6 +25,9 @@
       "effect": [
         "./effect.js"
       ],
+      "effect/Schema": [
+        "./effect-Schema.cjs"
+      ],
       "effect/ai": [
         "./effect.js"
       ],

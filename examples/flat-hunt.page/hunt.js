@@ -506,7 +506,7 @@ export const hours = (minutes) => {
   return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
 };
 
-/** What the same money rents within `reach` minutes' walk: the places closest in cost. */
+/** What the same money rents within a mile: the places closest in cost. */
 export function nearby(home, homes) {
   const metres = (other) => Math.hypot(other.x - home.x, other.y - home.y) * 5;
   const near = homes.filter(

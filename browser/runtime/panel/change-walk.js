@@ -8,9 +8,8 @@
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { objectIds } from "../base/ids.js";
 
-import { focusDestination } from "../dom/focus.js";
+
 import { retainUserIntent } from "../dom/user-intent.js";
-import { openedThisInput, reveal } from "../dom/widget-elements.js";
 import { removalProxy } from "../features/margin-bars.js";
 import {
   comparisonBaseAtom,
@@ -19,8 +18,7 @@ import {
 } from "../features/version.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
-import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { stopReadingScrolls } from "../readings/reading-regions.js";
+import { alreadyShown } from "../readings/landing-scroll.js";
 import { PLAIN } from "../records/walk-pips.js";
 
 
@@ -42,25 +40,18 @@ const stopsAtom = Atom.make((get)                        =>
   })),
 );
 
-const arriveAt = Effect.fnUntraced(function* (change        ) {
-  const intent = retainUserIntent();
-  yield* Effect.promise(async () => stopReadingScrolls());
-  if (!intent()) return false;
-  // A gap's stand-in opens what folds its gap away and shows it as it takes focus.
-  const { at, blocks } = change;
-  if (blocks.length) {
-    yield* Effect.promise(async () => reveal(at, intent).ready);
-    if (!intent()) return false;
-  }
-  // A new version can have replaced the change while its place was opened.
-  const place = blocks[0] ?? removalProxy(change);
-  if (!place?.isConnected || !focusDestination(place, "move")) return false;
-  if (blocks.length && !alreadyShown(at, { block: "start" }))
-    scrollIntoView(at, { block: "start", walk: !openedThisInput() });
-  return true;
-});
+// The block a change starts with, or the stand-in of a gap, which opens what folds its
+// gap away and shows it as it takes focus. A new version can replace either meanwhile.
+const arrivalAt = (change        )                 => {
+  const [block] = change.blocks;
+  const at = block ?? removalProxy(change);
+  if (!at?.isConnected) return null;
+  const when = () => !alreadyShown(at, { block: "start" });
+  return { where: at, focus: at, scroll: block ? [{ at, block: "start", when }] : [] };
+};
 
-export const CHANGE_WALK                   = {
+/** The walk, whose steps are navigations of `arrive` (features/anchor-travel.ts). */
+export const createChangeWalk = (arrive        )                   => ({
   id: "change",
   keys: ["h", "Shift+h"],
   press: { action: "next-change", command: "change.next" },
@@ -79,5 +70,8 @@ export const CHANGE_WALK                   = {
         )?.key ?? null)
       : null,
   stands: () => true,
-  arrive: ({ change }) => arriveAt(change),
-};
+  arrive: ({ change }) =>
+    Effect.promise(() =>
+      arrive(() => arrivalAt(change), { intent: retainUserIntent() }),
+    ),
+});

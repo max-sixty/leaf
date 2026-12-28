@@ -1,5 +1,4 @@
-/* What tests/e2e/browser/widgets/charts.spec.ts and tests/journeys/widgets/test_charts.py
-   read inside the page. */
+/* What tests/e2e/browser/widgets/charts.spec.ts reads inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 import { shownWindow } from "/runtime/widget-api.js";
 

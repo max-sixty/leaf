@@ -38,7 +38,7 @@ import {
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { panelSays } from "../drafts/helpers.ts";
 import { expectNear, scrollInstant } from "../margin/helpers.ts";
-import { holdMotion } from "../threads/support.ts";
+import { holdMotion, waitNavIdle } from "../threads/support.ts";
 import { boxOf, displayed, rep } from "./helpers.ts";
 
 const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
@@ -376,7 +376,7 @@ test("embedded tab selection preserves the document reading position", async ({
 
 for (const targetId of ["x", "two"] as const) {
   test(
-    `Back to a fragment the page has hidden since lands on it (${targetId})`,
+    `Back shows a fragment hidden since and returns to the link pressed (${targetId})`,
     { tag: "@firefox" },
     async ({ page, serve }) => {
       const filler = rep(60, (n) => `<p>Filler paragraph ${n}.</p>`);
@@ -402,7 +402,11 @@ for (const targetId of ["x", "two"] as const) {
       await page.getByRole("link", { name: "To target" }).click();
       await expect(two).toHaveAttribute("aria-selected", "true");
       await expect(target).toBeInViewport();
-      await page.getByRole("link", { name: "To top" }).click();
+      const link = page.getByRole("link", { name: "To top" });
+      await link.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      const stood = (await link.boundingBox())!.y;
+      await link.click();
       await page.waitForURL(/#top$/);
       await page.getByText("More", { exact: true }).click();
       await one.click();
@@ -410,15 +414,10 @@ for (const targetId of ["x", "two"] as const) {
 
       await page.goBack();
       await expect(two).toHaveAttribute("aria-selected", "true");
+      await expect(target).toBeVisible();
+      await waitNavIdle(page);
       await scrollSettled(page);
-      const landed = await target.evaluate((el) => ({
-        top: el.getBoundingClientRect().top,
-        edge:
-          Number.parseFloat(
-            getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-          ) + Number.parseFloat(getComputedStyle(el).scrollMarginTop),
-      }));
-      expectNear(landed.top, landed.edge, 1);
+      expectNear((await link.boundingBox())!.y, stood, 2);
     },
   );
 }

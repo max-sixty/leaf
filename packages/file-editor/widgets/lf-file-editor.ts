@@ -28,12 +28,12 @@
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first, and puts the reader
- * back at their caret and scroll where it is the file they were in (`Place`). Each file
- * keeps its own text, selection, history and scroll while another is open, and leaving a
- * file, or the words, saves what it holds at once, since a version that waited for the
- * reader to leave may take the editor out. A file the reader has left settles its
- * requests as the open one does; a failure or conflict there is announced by the file's
- * name and stands in the status when it is opened.
+ * back at their caret and scroll where it was open as the page went away (`Place`).
+ * Each file keeps its own text, selection, history and scroll while another is open,
+ * and leaving a file, or the words, saves what it holds at once, since a version that
+ * waited for the reader to leave may take the editor out. A file the reader has left
+ * settles its requests as the open one does; a failure or conflict there is announced by
+ * the file's name and stands in the status when it is opened.
  *
  * Autosave serializes snapshots, retaining later typing while each receipt adopts
  * exactly the submitted snapshot. A clean editor follows external revisions through
@@ -85,6 +85,7 @@
  */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -127,7 +128,13 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
+import {
+  createEditor,
+  followKept,
+  mergeFileText,
+  type KeptFile,
+  type Place,
+} from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -178,20 +185,7 @@ const Adoption = Schema.Struct({
 type OpenFile = typeof OpenFile.Type;
 type Snapshot = typeof Snapshot.Type;
 type Request = typeof Request.Type;
-// Where the reader was in the open file as the page last showed it, kept in the tab.
-const Place = Schema.Struct({
-  binding: Schema.String,
-  anchor: Schema.Number,
-  head: Schema.Number,
-  scroll: Schema.Struct({
-    from: Schema.Number,
-    by: Schema.Number,
-    left: Schema.Number,
-  }),
-});
-const decodePlace = Schema.decodeUnknownOption(Place);
 const Props = Schema.Struct({
-  place: Schema.NullOr(Place),
   id: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
   bindings: Schema.NonEmptyArray(Schema.String),
@@ -226,7 +220,6 @@ type Model = typeof Model.Type;
 const ChoiceKey = Schema.Literals(["ArrowUp", "ArrowDown", "Home", "End"]);
 export const FileEditorMessage = UiSchema.TaggedEnum({
   Typed: { binding: Schema.String, text: Schema.String },
-  Moved: { place: Place },
   Rested: { binding: Schema.String, generation: Schema.Number },
   SavePressed: {},
   RetryPressed: {},
@@ -799,10 +792,6 @@ export const FileEditor = Html.component({
       };
       return $.set(updated);
     },
-    Moved: ($, { place }) => {
-      const { id = "", scope } = $.props;
-      return $.run(KeptInTab.set({ id, name: "place", scope }, place));
-    },
     Rested: ($, { binding, generation }) => {
       const { open } = $.model;
       if (!$.model.typing || binding !== open.binding || generation !== open.generation)
@@ -979,12 +968,14 @@ const BindEditor = Mount.makeStream(
       jump: Schema.NullOr(Jump),
       ready: Schema.Boolean,
       returned: Model.fields.returned,
-      place: Props.fields.place,
+      id: Props.fields.id,
+      scope: Props.fields.scope,
     },
   },
   (node: HTMLElement, args, changes) =>
-    Stream.callback<Msg>((queue) =>
+    Stream.callback<Msg, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
         const view = node.closest("[data-lf-address]");
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const kept = new Map<string, KeptFile>();
@@ -996,20 +987,25 @@ const BindEditor = Mount.makeStream(
           keys: args.keys,
           readOnly: args.readOnly,
           onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
-          onPlace: (place) =>
-            send(Msg.Moved({ place: { binding: current.binding, ...place } })),
         });
-        // The first text of the file the reader was in as the page last left it, with
-        // them where they were.
-        let { place } = args;
-        const arrive = (text: string) => {
-          if (place?.binding !== current.binding) return false;
-          editor.resume(editor.keep(text, place), text, current.name);
-          place = null;
-          return true;
+        // Where the reader was in the file open as the page went away, for the next page to
+        // put them back once it has read that file.
+        const { id = "", scope } = args;
+        const placeAtom = KeptInTab.family({ id, name: "place", scope });
+        let place = registry.get(placeAtom) as
+          | (Place & { binding: string })
+          | undefined;
+        const arrive = ({ binding, ready }: typeof args) => {
+          if (!ready || place?.binding !== binding) return;
+          editor.place = place;
+          place = undefined;
         };
-        const recovered = args.adoptions[args.binding];
-        if (recovered) arrive(recovered.text);
+        const leave = () => {
+          const { binding, ready } = current;
+          if (ready) registry.set(placeAtom, { binding, ...editor.place });
+        };
+        window.addEventListener("pagehide", leave);
+        arrive(args);
         for (const [binding, recovery] of Object.entries(args.adoptions)) {
           if (binding !== args.binding) kept.set(binding, editor.keep(recovery.text));
         }
@@ -1027,6 +1023,7 @@ const BindEditor = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            window.removeEventListener("pagehide", leave);
             stopLanding();
             editor.destroy();
           }),
@@ -1038,8 +1035,7 @@ const BindEditor = Mount.makeStream(
             if (current.binding !== shown) {
               kept.set(current.binding, editor.suspend());
               editor.resume(
-                kept.get(shown) ?? null,
-                next.adoptions[shown]?.text ?? "",
+                kept.get(shown) ?? editor.keep(next.adoptions[shown]?.text ?? ""),
                 next.name,
               );
               kept.delete(shown);
@@ -1050,13 +1046,14 @@ const BindEditor = Mount.makeStream(
                 if (shown === binding) {
                   if (adoption.kind === "follow") editor.follow(adoption.text);
                   else if (adoption.kind === "choose") editor.choose(adoption.text);
-                  else if (!arrive(adoption.text)) editor.value = adoption.text;
+                  else editor.value = adoption.text;
                 } else {
                   const retained = kept.get(binding);
                   if (retained) kept.set(binding, followKept(retained, adoption.text));
                 }
               }
             }
+            arrive(next);
             editor.keys = next.keys;
             editor.readOnly = next.readOnly;
             editor.placeholder = next.placeholder;
@@ -1290,7 +1287,8 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
             BindEditor({
               // Named, so a reload puts the reader back in the same file's text.
               keys: { ...keys.field, "data-lf-carry": open.binding },
-              place: props.place,
+              id: props.id,
+              scope: props.scope,
               binding: open.binding,
               name,
               adoptions: model.adoptions,
@@ -1362,7 +1360,7 @@ const BoundFiles = UiAtom.family(
 const FileEditorHost = Html.component({
   name: "FileEditorHost",
   props: FileEditorHostProps,
-  model: Props.fields.place,
+  model: Schema.Null,
   message: Schema.Never,
   reads: {
     bound: {
@@ -1371,9 +1369,9 @@ const FileEditorHost = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => Option.getOrNull(decodePlace(props.kept?.place)),
+  init: () => null,
   update: {},
-  view: (h, place) => {
+  view: (h) => {
     const bound = h.reads.bound;
     return drawRoot(h, (root) =>
       root.children(
@@ -1385,7 +1383,6 @@ const FileEditorHost = Html.component({
             bindings: bound.bindings,
             labels: bound.labels,
             writable: bound.writable,
-            place,
           },
         }),
       ),
@@ -1393,4 +1390,4 @@ const FileEditorHost = Html.component({
   },
 });
 
-export default defineWidget("lf-file-editor", FileEditorHost, { kept: ["place"] });
+export default defineWidget("lf-file-editor", FileEditorHost);

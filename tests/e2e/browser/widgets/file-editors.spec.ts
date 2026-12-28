@@ -359,7 +359,7 @@ for (const where of ["where it arose", "on another device that opens the page"])
 
 const NOTES = leafPage(
   "Notes",
-  `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+  `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor><div style="height: 1500px"></div>`,
 );
 
 /** A page whose file editor shows `lines`, and `write`, which saves the file as another
@@ -442,8 +442,11 @@ test("Undo brings back a line the reader was typing in as another save took it o
   } as const);
 });
 
-for (const doing of ["type in", "read"])
-  test(`the line they ${doing} stays where it is as a save adds lines above the window`, async ({
+for (const [doing, at] of [
+  ["type in", "above the window"],
+  ["read", "above the window"],
+] as const)
+  test(`the line they ${doing} stays where it is as a save adds lines ${at}`, async ({
     isolatedSession,
     page,
     serve,
@@ -457,6 +460,8 @@ for (const doing of ["type in", "read"])
     );
     await page.locator("#notes .cm-scroller").evaluate((port) => {
       port.scrollTop = port.scrollHeight / 2;
+      // Room for the page to scroll either way, which must not stand in for the editor's.
+      scrollTo({ top: 100, behavior: "instant" });
     });
     const mine = line("Line 70.");
     await expect(mine).toBeInViewport();
@@ -471,9 +476,11 @@ for (const doing of ["type in", "read"])
     const top = () => mine.evaluate((node) => node.getBoundingClientRect().top);
     const before = await top();
     const typedIn = lines.join("");
-    // A line below shows when the save has arrived, as the added ones are out of view.
+    // A line below shows when the save has arrived, as the added ones may be out of view.
     lines[71] += " Changed";
-    write(...lines.toSpliced(10, 0, "New", "New", "New"));
+    write(
+      ...lines.toSpliced(at === "above the window" ? 10 : 66, 0, "New", "New", "New"),
+    );
     await expect(line("Line 72. Changed")).toBeVisible();
     await rendered(page);
     expect(Math.abs((await top()) - before)).toBeLessThan(1);

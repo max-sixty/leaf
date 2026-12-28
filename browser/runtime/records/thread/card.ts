@@ -85,8 +85,8 @@ import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { ThreadActions } from "./actions.js";
-import type { TranscriptCommands } from "./transcript.js";
-import { LISTED_NAME } from "./messages.js";
+import { OpenFirstUnread, ReadTracking } from "./read.js";
+import { LISTED_NAME, type MessageCommands } from "./messages.js";
 import {
   quoteReading,
   resolutionProps,
@@ -245,12 +245,12 @@ const ShownSchema = strictRef((value): value is ShownThread => isObject(value));
 /** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
  *  its rewrites of the user's own messages. */
 type Helpers = Readonly<{
-  transcript: TranscriptCommands;
+  transcript: MessageCommands;
 }>;
-// A press the card's Mount answers (`asked`): New reply, a jump to the messages' start
-// or end, or Next unread, numbered so a repeated press asks again.
+// A press the card's Mount answers (`asked`): New reply, or a jump to the messages'
+// start or end, numbered so a repeated press asks again.
 const Asked = Schema.Struct({
-  act: Schema.Literals(["answer", "start", "end", "unread"]),
+  act: Schema.Literals(["answer", "start", "end"]),
   n: Schema.Number,
 });
 // A send from the card's own reply box, which the Mount lands once the card draws the
@@ -419,6 +419,7 @@ const CardWork = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const { commands } = yield* ThreadActions;
+        const { afterPass } = yield* ReadTracking;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
         const panel =
           args.surface === PANEL
@@ -641,7 +642,6 @@ const CardWork = Mount.makeStream(
               const asked = next.asked;
               if (asked && asked.n !== was.asked?.n) {
                 if (asked.act === "answer") answers.showAnswer();
-                else if (asked.act === "unread") void commands.read.firstUnread(key);
                 else answers.jump(asked.act);
               }
               decideFor(next);
@@ -657,7 +657,7 @@ const CardWork = Mount.makeStream(
               const first = !stood;
               stood = true;
               if (!first || !(current.lined || current.surface === PANEL)) return;
-              commands.read.afterPass(() =>
+              afterPass(() =>
                 offer(
                   ThreadCardMessage.UnreadSeat({
                     offered: hasUnread(threadNamed(key, readAtom(threadStateAtom))),
@@ -975,7 +975,7 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedJump":
           return ask(event.to);
         case "RequestedFirstUnread":
-          return ask("unread");
+          return $.run(OpenFirstUnread.make({ thread: thread.key }));
         case "RequestedStep":
           return $.emit(ThreadCardEvents.Stepped({ delta: event.delta }));
         case "RequestedOpenInPanel":

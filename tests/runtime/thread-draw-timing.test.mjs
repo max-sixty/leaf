@@ -54,12 +54,6 @@ test("a reply read twice before its first draw still arrives in its tint", async
   const answer = said("answer", { seq: 2, parent: "question" });
   const [thread] = serveThreads("tinted", [{ messages: [question] }]);
   const card = mountCard(thread.key, {
-    read: {
-      observeMessage: () => () => {},
-      observeFeedback: () => () => {},
-      observeSummary: () => () => {},
-      afterPass() {},
-    },
     reply: { actions: {} },
     reaction: { actions: {} },
     resolution: {},
@@ -83,7 +77,6 @@ test("Resume writing answers none where the message can no longer be rewritten",
   const box = document.createElement("div");
   document.body.replaceChildren(box);
   const commands = {
-    read: { observeMessage: () => () => {} },
     reply: { actions: {} },
     edit: {
       land: () => {},

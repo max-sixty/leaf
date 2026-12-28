@@ -37,6 +37,7 @@ import { CommandDispatch, PageNavigation } from "./host/app-services.js";
 import { syncScheduler } from "./base/effect-runtime.js";
 import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
+import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { sayLeftDraft } from "./panel/left-drafts.js";
@@ -65,7 +66,6 @@ import {
 
 
 } from "./records/thread/actions.js";
-import { createReadTracking } from "./records/thread/read.js";
 import { readerAt } from "./records/thread/primary-reader.js";
 import {
   composeThread as composeThreadAt,
@@ -438,20 +438,6 @@ export function applicationLayer({
         withdraw: undo.withdraw,
       });
 
-      const read = createReadTracking({
-        modes,
-        // The one bookkeeping door (delivery.js): the page draws the versions read as it
-        // sends them, and they stand read or unread again by whatever the answer says.
-        markRead: async (messages                  ) => {
-          applicationState.markRead(messages);
-          try {
-            return await delivery.deliverBookkeeping({ kind: "read", messages });
-          } finally {
-            applicationState.settleMarkRead(messages);
-          }
-        },
-        openThread: openPageThread,
-      });
       const threadActions = createThreadActions({
         post,
         withdraw: undo.withdraw,
@@ -466,7 +452,6 @@ export function applicationLayer({
           scope: yield* Effect.scope,
         },
         reaction: { actions: threadActions },
-        read,
         openThread: openPageThread,
       };
       // The outlet the open box stands in, by the id its element wears.
@@ -474,7 +459,6 @@ export function applicationLayer({
       const floatingPanel = createPanel({
         comment,
         modes,
-        read,
         threadActions,
         goTo,
         withdraw: undo.withdraw,
@@ -548,7 +532,6 @@ export function applicationLayer({
         // What the owners hear on every page.
         sampleStepsLayer,
         undo.layer,
-        read.layer,
         overlay?.layer ?? Layer.empty,
         threadDestinations.layer,
         restoreSelectionCommand,
@@ -629,7 +612,6 @@ export function applicationLayer({
               selectionLayer,
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
-              read.watching,
               pageMapRow,
               commandReferenceRow,
             ]),
@@ -672,7 +654,7 @@ export function applicationLayer({
     }),
   );
   return owners.pipe(
-    Layer.provideMerge(pageNavigationLayer),
+    Layer.provideMerge(Layer.merge(pageNavigationLayer, readTrackingLayer)),
     Layer.provideMerge(
       Layer.mergeAll(
         anchorTravelLayer(threadDestinations),

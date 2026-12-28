@@ -266,6 +266,9 @@ export interface ChildOptions {
   readonly tools?: string | undefined;
   /** What it may read and write beyond its workspace and home. */
   readonly dirs?: ReadonlyArray<string> | undefined;
+  /** What macOS's sandbox keeps it from reading, writing or running, on Claude Code and
+   *  Codex. */
+  readonly hidden?: ReadonlyArray<string> | undefined;
   readonly env?: Readonly<Record<string, string>> | undefined;
   /** Where its stderr goes. Its native records go beside it. */
   readonly stderr: string;

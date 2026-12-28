@@ -101,24 +101,18 @@ export const startDetached = <A>(
         : undefined;
 
     const handle = yield* spawner.spawn(
-      ChildProcess.make(
-        "/bin/sh",
-        ["-c", '"$@" &', "leaf", options.command, ...args],
-        {
-          ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-          ...(options.env !== undefined
-            ? { env: options.env, extendEnv: true }
-            : {}),
-          detached: true,
-          stdin: "ignore",
-          stdout: logFd ?? "ignore",
-          stderr: logFd ?? "ignore",
-          additionalFds: {
-            fd3: { type: "output" },
-            fd4: options.lock.fd,
-          },
+      ChildProcess.make("/bin/sh", ["-c", '"$@" &', "leaf", options.command, ...args], {
+        ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+        ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
+        detached: true,
+        stdin: "ignore",
+        stdout: logFd ?? "ignore",
+        stderr: logFd ?? "ignore",
+        additionalFds: {
+          fd3: { type: "output" },
+          fd4: options.lock.fd,
         },
-      ),
+      }),
     );
 
     // Detach immediately so closing the spawn scope never kills the child.
@@ -222,21 +216,14 @@ export const withAnswering = <A, E, R>(
   Effect.suspend(() => {
     let answered = false;
 
-    const tell = (
-      words: Readonly<Record<string, unknown>>,
-    ): Effect.Effect<void> =>
-      writeRawFd(
-        answerFd,
-        textEncoder.encode(`${JSON.stringify(words)}\n`),
-      ).pipe(
+    const tell = (words: Readonly<Record<string, unknown>>): Effect.Effect<void> =>
+      writeRawFd(answerFd, textEncoder.encode(`${JSON.stringify(words)}\n`)).pipe(
         // A starter that left at its deadline closed its read end (EPIPE).
         Effect.ignore,
         Effect.ensuring(closeFd(answerFd)),
       );
 
-    const ready = (
-      words: Readonly<Record<string, unknown>>,
-    ): Effect.Effect<void> =>
+    const ready = (words: Readonly<Record<string, unknown>>): Effect.Effect<void> =>
       Effect.suspend(() => {
         if (answered) return Effect.void;
         answered = true;

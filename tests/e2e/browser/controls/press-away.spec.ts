@@ -454,39 +454,42 @@ test("a touch that closes the words a playground sends presses nothing under it"
   await context.close();
 });
 
-test("an icon the page seats puts the menu away by its own press", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Seated",
-      '<header style="display: flex; justify-content: flex-end; padding: 8px 12px">' +
-        "<lf-icon></lf-icon></header>" +
-        '<main style="min-height: 1500px"><h1>Seated</h1></main>',
-    ),
-  );
-  const context = await browser.newContext(PHONE);
-  const page = await openPage(await context.newPage(), served.url);
-  const icon = page.locator("lf-icon .lf-fp-icon");
-  await page.evaluate(() => {
-    const heard: string[] = [];
-    Object.assign(window, { heard });
-    document
-      .querySelector("lf-icon")!
-      .addEventListener("click", () => heard.push("click"));
-  });
-  await panelMenu(page);
-  await page.evaluate(() => (window as unknown as { heard: string[] }).heard.splice(0));
-  await page.touchscreen.tap(...(await centre(icon)));
-  await panelSettled(page, false);
-  expect(
-    await page.evaluate(() => (window as unknown as { heard: string[] }).heard),
-  ).toEqual(["click"]);
-  await page.touchscreen.tap(...(await centre(icon)));
-  await panelSettled(page, true, "threads");
-  await context.close();
-});
+test(
+  "an icon the page seats puts the menu away by its own press",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Seated",
+        '<header style="display: flex; justify-content: flex-end; padding: 8px 12px">' +
+          "<lf-icon></lf-icon></header>" +
+          '<main style="min-height: 1500px"><h1>Seated</h1></main>',
+      ),
+    );
+    const context = await browser.newContext(PHONE);
+    const page = await openPage(await context.newPage(), served.url);
+    const icon = page.locator("lf-icon .lf-fp-icon");
+    await page.evaluate(() => {
+      const heard: string[] = [];
+      Object.assign(window, { heard });
+      document
+        .querySelector("lf-icon")!
+        .addEventListener("click", () => heard.push("click"));
+    });
+    await panelMenu(page);
+    await page.evaluate(() =>
+      (window as unknown as { heard: string[] }).heard.splice(0),
+    );
+    await page.touchscreen.tap(...(await centre(icon)));
+    await panelSettled(page, false);
+    expect(
+      await page.evaluate(() => (window as unknown as { heard: string[] }).heard),
+    ).toEqual(["click"]);
+    await page.touchscreen.tap(...(await centre(icon)));
+    await panelSettled(page, true, "threads");
+    await context.close();
+  },
+);
 
 test.describe("under a page mode", () => {
   test.use({ hasTouch: true });
@@ -552,18 +555,22 @@ test.describe("under a page mode", () => {
     await expect(marks).toHaveCount(1);
   });
 
-  test("a quick second touch acts in Design mode", async ({ page, serve }) => {
-    await openPage(page, (await serve(WORDS)).url);
-    await page.keyboard.press("l");
-    await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
-    const menu = await menuOver(page);
-    const at = await centre(page.locator("#one"));
-    const box = page.locator(".lf-anchored-comment-box");
-    await page.touchscreen.tap(...at);
-    await page.touchscreen.tap(...at);
-    await expect(menu).toBeHidden();
-    await expect(box).toBeVisible();
-  });
+  test(
+    "a quick second touch acts in Design mode",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      await openPage(page, (await serve(WORDS)).url);
+      await page.keyboard.press("l");
+      await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
+      const menu = await menuOver(page);
+      const at = await centre(page.locator("#one"));
+      const box = page.locator(".lf-anchored-comment-box");
+      await page.touchscreen.tap(...at);
+      await page.touchscreen.tap(...at);
+      await expect(menu).toBeHidden();
+      await expect(box).toBeVisible();
+    },
+  );
 
   test("a quick second touch beside the marked match is the page's", async ({
     page,

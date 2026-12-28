@@ -81,7 +81,7 @@ from leaf_dev.regrade import REPLAY, judgment
 from leaf_dev.screenshot_judge import screenshot_judge
 from leaf_dev.sessions import WORKFLOW_LIMIT
 
-PROMPTFOO = ROOT / "node_modules/promptfoo/dist/src/main.js"
+PROMPTFOO = ROOT / "node_modules/promptfoo/dist/src/entrypoint.js"
 
 
 def promptfoo_command() -> list[str]:

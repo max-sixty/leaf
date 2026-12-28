@@ -15,6 +15,7 @@ import {
   HTML_NAME_RE,
   readLayerPackagesRaw,
 } from "../../../../../server/source/layer.ts";
+import { canonicalPath, isWithinDir } from "../../../../../server/storage/files.ts";
 
 export interface GraderContext {
   readonly config?: Readonly<Record<string, unknown>> | undefined;
@@ -90,17 +91,25 @@ const declarationsIn = (root: string): LocalPackage["declarations"] => {
 };
 
 /** The page's local packages, or none when it names one that isn't there. */
-export const localPackages = async (
-  page: string,
-): Promise<ReadonlyArray<LocalPackage>> => {
-  const roots = ((await read(readLayerPackagesRaw(page))) ?? [])
-    .filter((name) => !HTML_NAME_RE.test(name))
-    .map((name) => path.resolve(page, name));
-  if (!roots.every((root) => fs.existsSync(root))) return [];
-  return roots
-    .filter((root) => root.startsWith(path.resolve(page) + path.sep))
-    .map((root) => ({ root, declarations: declarationsIn(root) }));
-};
+export const localPackages = (page: string): Promise<ReadonlyArray<LocalPackage>> =>
+  read(
+    Effect.gen(function* () {
+      const pageDir = yield* canonicalPath(page);
+      const specs = (yield* readLayerPackagesRaw(pageDir)) ?? [];
+      const roots = specs
+        .filter((name) => !HTML_NAME_RE.test(name))
+        .map((name) => path.resolve(pageDir, name));
+      if (!roots.every((root) => fs.existsSync(root))) return [];
+      const found: Array<LocalPackage> = [];
+      for (const candidate of roots) {
+        const root = yield* canonicalPath(candidate);
+        if (isWithinDir(root, pageDir)) {
+          found.push({ root, declarations: declarationsIn(root) });
+        }
+      }
+      return found;
+    }),
+  );
 
 /** Files under `dir` whose names end in `suffix`, as sorted paths relative to it. */
 export const filesUnder = (dir: string, suffix: string): ReadonlyArray<string> =>

@@ -593,7 +593,7 @@ describe("promptfoo", () => {
         process.execPath,
         [
           "--bun",
-          path.join(REPO_ROOT, "node_modules/promptfoo/dist/src/main.js"),
+          path.join(REPO_ROOT, "node_modules/promptfoo/dist/src/entrypoint.js"),
           "eval",
           "--no-cache",
           "--no-table",

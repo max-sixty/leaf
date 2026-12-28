@@ -38,7 +38,7 @@
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
- * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
+ * (`runtime/state/activity-words.ts`) for a silence ("Claude went quiet", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
  * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
@@ -107,7 +107,7 @@ export type StandingMark =
   | "idle";
 
 /** Where a page stands, in words. `dated` words read with the page's age after them,
- *  as "Last checked in 5m ago". */
+ *  as "Claude went quiet 20m ago". */
 export type Standing = Readonly<{
   mark: StandingMark;
   text: string;
@@ -317,8 +317,8 @@ export function describeStanding(page: ServedLivePage): Standing {
     return act.reason === "stopped"
       ? { mark: "stalled", text: "Stopped", dated: Boolean(act.ts) }
       : act.ts
-        ? { mark: "stalled", text: "Last checked in", dated: true }
-        : said("stalled", "Haven’t checked in yet");
+        ? { mark: "stalled", text: `${page.agent} went quiet`, dated: true }
+        : said("stalled", `Not heard from ${page.agent} yet`);
   }
   if (act.state === "running") return said("running", act.detail || "Working");
   if (page.questions.length > 0) {

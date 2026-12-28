@@ -337,7 +337,7 @@ test("a row's menu puts words to its session's mark", async ({ page, serve }) =>
   for (const [title, words, waits] of [
     ["Cut the film", "Working", "Questions"],
     ["Fit the baffles", "Idle", "Unread threads"],
-    ["Map the feeders", "Last checked in 20m ago", "Unread threads"],
+    ["Map the feeders", "Claude went quiet 20m ago", "Unread threads"],
   ] as const) {
     const row = page.locator(".lf-fleet-row-shell", { hasText: title });
     const menu = await openRowMenu(page, row, title);

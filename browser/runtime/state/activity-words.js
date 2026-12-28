@@ -352,14 +352,15 @@ export function pageStatus(
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
   const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
-  const checkedIn = facts.silentSince
-    ? `Last checked in ${facts.silentSince}`
-    : "Haven't checked in yet";
+  // The name says who went quiet: without it, readers took their comment to be unseen.
+  const quiet = facts.silentSince
+    ? `${capitalized(agent)} went quiet ${facts.silentSince}`
+    : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,
-    dated: facts.left ? ended : checkedIn,
+    dated: facts.left ? ended : quiet,
     detail,
     detailSource: activity.detail_source,
     // While nobody works, the line says the agent awaits the user, as it did until 26

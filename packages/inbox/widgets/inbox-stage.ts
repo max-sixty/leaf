@@ -30,7 +30,7 @@ type StageArgsValue = Schema.Struct.Type<typeof StageArgs>;
 export function createInboxStage(options: {
   readonly container: HTMLElement;
   readonly signal: AbortSignal;
-  readonly onReturn: () => void;
+  readonly onReturn: () => unknown;
 }) {
   const focusFrame = (iframe: HTMLIFrameElement) => focusDestination(iframe, "move");
   // Start at 0 rather than `initial.focusSeq` so the first decision opened in Queue
@@ -80,38 +80,23 @@ export function createInboxStage(options: {
     }
   };
 
-  return { sync, dispose: () => pool.dispose() };
+  return sync;
 }
 
-export function makeInboxStageMount<Msg>(onReturn: () => Msg) {
-  return Mount.makeStream(
+export const makeInboxStageMount = <Msg>(onReturn: () => Msg) =>
+  Mount.makeStream(
     "Inbox.Stage",
     { args: StageArgs },
-    (container: HTMLElement, initial: StageArgsValue, changes) =>
+    (container: HTMLElement, _initial, changes) =>
       Stream.callback<Msg>((queue) =>
         Effect.gen(function* () {
-          const controller = new AbortController();
-          const stage = createInboxStage({
+          const signal = yield* Effect.abortSignal;
+          const sync = createInboxStage({
             container,
-            signal: controller.signal,
-            onReturn: () => {
-              Queue.offerUnsafe(queue, onReturn());
-            },
+            signal,
+            onReturn: () => Queue.offerUnsafe(queue, onReturn()),
           });
-
-          stage.sync(initial);
-
-          yield* Effect.forkScoped(
-            Stream.runForEach(changes, (next) => Effect.sync(() => stage.sync(next))),
-          );
-
-          yield* Effect.addFinalizer(() =>
-            Effect.sync(() => {
-              controller.abort();
-              stage.dispose();
-            }),
-          );
+          yield* Stream.runForEach(changes, (next) => Effect.sync(() => sync(next)));
         }),
       ),
   );
-}

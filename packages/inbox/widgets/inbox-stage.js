@@ -80,38 +80,23 @@ export function createInboxStage(options
     }
   };
 
-  return { sync, dispose: () => pool.dispose() };
+  return sync;
 }
 
-export function makeInboxStageMount     (onReturn           ) {
-  return Mount.makeStream(
+export const makeInboxStageMount =      (onReturn           ) =>
+  Mount.makeStream(
     "Inbox.Stage",
     { args: StageArgs },
-    (container             , initial                , changes) =>
+    (container             , _initial, changes) =>
       Stream.callback     ((queue) =>
         Effect.gen(function* () {
-          const controller = new AbortController();
-          const stage = createInboxStage({
+          const signal = yield* Effect.abortSignal;
+          const sync = createInboxStage({
             container,
-            signal: controller.signal,
-            onReturn: () => {
-              Queue.offerUnsafe(queue, onReturn());
-            },
+            signal,
+            onReturn: () => Queue.offerUnsafe(queue, onReturn()),
           });
-
-          stage.sync(initial);
-
-          yield* Effect.forkScoped(
-            Stream.runForEach(changes, (next) => Effect.sync(() => stage.sync(next))),
-          );
-
-          yield* Effect.addFinalizer(() =>
-            Effect.sync(() => {
-              controller.abort();
-              stage.dispose();
-            }),
-          );
+          yield* Stream.runForEach(changes, (next) => Effect.sync(() => sync(next)));
         }),
       ),
   );
-}

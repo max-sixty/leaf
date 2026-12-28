@@ -220,7 +220,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
   const container = document.createElement("div");
   const controller = new AbortController();
   const posted = [];
-  const stage = createInboxStage({
+  const sync = createInboxStage({
     container,
     signal: controller.signal,
     onReturn: () => {},
@@ -238,7 +238,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
 
   try {
     // Open page A on q1, load it, then open as many pages as the pool keeps so A is evicted.
-    stage.sync({
+    sync({
       pageKey: "pA",
       title: "Page A",
       url: "http://127.0.0.1:41001/pA/?focus=q1",
@@ -254,7 +254,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
 
     const kept = 12;
     for (let at = 1; at <= kept; at += 1)
-      stage.sync({
+      sync({
         pageKey: `p${at}`,
         title: `Page ${at}`,
         url: `http://127.0.0.1:${42000 + at}/p${at}/?focus=q`,
@@ -268,7 +268,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
 
     // Reopen page A on q2: inbox-stage must create a new frame and post target q2 (not stale q1).
     posted.length = 0;
-    stage.sync({
+    sync({
       pageKey: "pA",
       title: "Page A",
       url: "http://127.0.0.1:41001/pA/?focus=q2",
@@ -292,6 +292,5 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
     assert.equal(focusMessages[0].msg.land, true);
   } finally {
     controller.abort();
-    stage.dispose();
   }
 });

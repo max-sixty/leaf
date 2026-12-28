@@ -93,7 +93,6 @@ const InboxMessage = UiSchema.TaggedEnum({
   BackToQueue: {},
   ToggleExpanded: {},
   SetSearch: { value: Schema.String },
-  ClearSearch: {},
   ToggleSnoozedBand: {},
   SnoozeDecision: { decision: InboxDecision },
   FrameReturn: {},
@@ -292,8 +291,6 @@ const Inbox = Html.component({
 
     SetSearch: ($, { value }) => $.evolve({ search: value }),
 
-    ClearSearch: ($) => $.evolve({ search: "" }),
-
     ToggleSnoozedBand: ($) => {
       const snoozedOpen = !$.model.snoozedOpen;
       return $.evolve({ snoozedOpen }).run(
@@ -404,7 +401,7 @@ const Inbox = Html.component({
           message:
             model.layout === "queue" && model.view === "focus"
               ? InboxMessage.BackToQueue()
-              : InboxMessage.ClearSearch(),
+              : InboxMessage.SetSearch({ value: "" }),
         },
       ],
     };
@@ -447,9 +444,6 @@ const Inbox = Html.component({
           url: buildFocusUrl(item, location),
           target: focusTargetFor(item),
         }));
-
-    const activeFocusUrl = active ? buildFocusUrl(active, location) : null;
-    const openPageUrl = active ? buildOpenPageUrl(active, location) : null;
 
     return withKeys(h, inboxKeys, (keys) =>
       drawRoot(h, (root) =>
@@ -514,7 +508,7 @@ const Inbox = Html.component({
                               InboxMessage.SetSearch({ value }),
                             )
                             .onMount(SearchFieldMount()),
-                        onClear: InboxMessage.ClearSearch(),
+                        onClear: InboxMessage.SetSearch({ value: "" }),
                       }),
 
                       loading
@@ -526,30 +520,26 @@ const Inbox = Html.component({
                                 .children("Loading open decisions…"),
                             )
                         : openCount === 0 && snoozedItems.length === 0
-                          ? h.div
-                              .class("lf-inbox-empty")
-                              .children(
-                                h.p
-                                  .class("lf-inbox-empty-title")
-                                  .children(
-                                    model.search
-                                      ? "No matching decisions"
-                                      : "Inbox zero",
-                                  ),
-                                h.p
-                                  .class("lf-inbox-empty-sub")
-                                  .children(
-                                    model.search
-                                      ? "Try another filter or clear the search box."
-                                      : "Nothing waits on you across live Leaf pages.",
-                                  ),
-                                model.search
-                                  ? h.button
-                                      .attrs(pressAttributes("word"))
-                                      .on("click", InboxMessage.ClearSearch())
-                                      .children("Clear filter")
-                                  : null,
-                              )
+                          ? h.div.class("lf-inbox-empty").children(
+                              h.p
+                                .class("lf-inbox-empty-title")
+                                .children(
+                                  model.search ? "No matching decisions" : "Inbox zero",
+                                ),
+                              h.p
+                                .class("lf-inbox-empty-sub")
+                                .children(
+                                  model.search
+                                    ? "Try another filter or clear the search box."
+                                    : "Nothing waits on you across live Leaf pages.",
+                                ),
+                              model.search
+                                ? h.button
+                                    .attrs(pressAttributes("word"))
+                                    .on("click", InboxMessage.SetSearch({ value: "" }))
+                                    .children("Clear filter")
+                                : null,
+                            )
                           : null,
 
                       openCount > 0
@@ -626,14 +616,12 @@ const Inbox = Html.component({
                                     ? "Show focused slice"
                                     : "Show full page",
                                 ),
-                              openPageUrl
-                                ? h.a
-                                    .class("lf-inbox-open-link")
-                                    .attr("href", openPageUrl)
-                                    .attr("target", "_blank")
-                                    .attr("rel", "noopener noreferrer")
-                                    .children("Open page")
-                                : null,
+                              h.a
+                                .class("lf-inbox-open-link")
+                                .attr("href", buildOpenPageUrl(active, location))
+                                .attr("target", "_blank")
+                                .attr("rel", "noopener noreferrer")
+                                .children("Open page"),
                               !activeOffQueue
                                 ? h.button
                                     .attrs(pressAttributes("word"))
@@ -659,7 +647,7 @@ const Inbox = Html.component({
                                   StageMount({
                                     pageKey: active.pageKey,
                                     title: active.pageTitle,
-                                    url: activeFocusUrl,
+                                    url: buildFocusUrl(active, location),
                                     target: focusTargetFor(active),
                                     expanded: model.expanded,
                                     focusSeq: model.focusSeq,

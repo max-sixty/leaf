@@ -68,8 +68,9 @@ class PickerMeasure extends Context.Service                            ()(
 const openedAt = createStateAtom(pointerAt());
 /** Whether the pointer has moved since the mode opened, so the user may be choosing with
  *  it. Until then they may be choosing by letter, with the pointer left over a gap in a
- *  container as large as the window, all of which the aim would fill. The user chose
- *  this over an aim of brackets alone, which could show at once, as it does under Alt. */
+ *  container as large as the window, all of which the aim would fill. The maintainer
+ *  kept this, and the fill, over an aim of brackets alone, which could show at once as
+ *  Alt's aim does. */
 export const pointsAtTarget = (get          ) =>
   choosingTarget(get) && !Equal.equals(pointerAt(), get(openedAt.atom));
 // Whether a finger opened the mode from the menu, which has no key to type a letter with.

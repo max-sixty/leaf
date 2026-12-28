@@ -25,17 +25,11 @@
  * on what is a link, a heading or code.
  *
  * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
- * always the source, which is what the log holds. A typed character goes in as itself,
- * and any other key does what it does in a textarea, except where the field draws the
- * Markdown at the caret as something else. Then a key writes and takes only whitespace
- * and markers:
- * - Return and Shift+Enter continue the quotes and list items the caret stands in.
- * - Backspace and Delete take a marker whole, as the bullet or indent the field draws,
- *   and Cmd+Backspace takes the words after a marker before it takes the marker.
- * - Tab nests a list item, and Shift+Tab takes an item or quote out a level (down to
- *   plain text, stopping at a body's margin).
- * - Down from a draft's last line leaves the code it ends with, writing the closing marks
- *   (field-editor-motion.js, `leaveCode`).
+ * always the source, which is what the log holds. A key does what it does in a textarea,
+ * except that Return and a fence's closing marks also write whitespace and markers:
+ * - Return and Shift+Enter continue the quotes and list items the caret stands in, and on
+ *   an empty one leave it. On a blank last line of an open code block they close it and
+ *   begin the line below (field-editor-motion.js, `leaveCode`).
  * - Closing marks typed at the end of a fence's code move to a line of their own, where
  *   they close it, and a character typed straight after closing marks starts the line
  *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,
@@ -830,7 +824,6 @@ class LeafText extends HTMLElement {
       readOnly: this.#readOnly,
       attributes: this.#contentAttributes(),
       returned: () => this.#returned(),
-      body: () => this.hasAttribute("body"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),

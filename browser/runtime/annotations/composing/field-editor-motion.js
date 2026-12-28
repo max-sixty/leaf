@@ -1,10 +1,15 @@
 /* Compiled from field-editor-motion.ts by build/typescript.mjs; edit that file. */ /* Caret motion commands over preview geometry: vertical line steps across short gap
- * lines (`lineSteps`), row edges stopping at shown words (`rowEdge`), and ArrowDown
- * leaving a trailing code block (`leaveCode`).
+ * lines (`lineSteps`), row edges stopping at shown words (`rowEdge`), and Return
+ * leaving an open code block (`leaveCode`).
  */
 import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
 import { openingBefore } from "./field-editor-preview.js";
-import { codeAt, lineParts, reading,                  } from "./field-editor-reading.js";
+import {
+  codeAt,
+  lineParts,
+  reading,
+
+} from "./field-editor-reading.js";
 
 
 
@@ -61,9 +66,8 @@ const lineStep =
       }),
       selection.mainIndex,
     );
-    // A step that moves no caret leaves the press to the keys after this one, as Down
-    // on the last line leaves a code block (`leaveCode`), though it would drop the goal
-    // column a vertical step carries.
+    // A step that moves no caret leaves the press to the keys after this one, though it
+    // would drop the goal column a vertical step carries.
     if (
       moved.ranges.every(
         (range, at) =>
@@ -150,24 +154,22 @@ export const rowEdge =
     return true;
   };
 
-// Return on a blank last line of an open code block closes the block and begins a line
-// below it, in place of the blank lines ending its code, as Return on an empty item ends
-// a list.
+// Return on a blank last line of an open code block closes the block in place of that
+// line and begins a line below it, as Return on an empty item ends a list. In a block that
+// holds no code yet it begins another line.
 export function leaveCode(view             ) {
   const { state } = view;
   const { main } = state.selection;
   const at = main.empty ? codeAt(state, main.head) : null;
-  if (!at || state.readOnly) return false;
-  const { line, fence, opening, open, begin, words } = at;
-  if (!open || opening || words(line)) return false;
-  let last = line;
-  while (!words(last)) last = state.doc.line(last.number - 1);
-  if (last.from <= (fence.markers?.[0]?.[0] ?? 0)) return false;
+  if (!at?.open || state.readOnly) return false;
+  const { line, fence, begin, words } = at;
+  if (words(line) || line.number <= state.doc.lineAt(fence.from).number + 1) return false;
   const insert = begin + fence.token.markup + begin;
+  const from = line.from - 1;
   view.dispatch(
     state.update({
-      changes: { from: last.to, to: line.to, insert },
-      selection: { anchor: last.to + insert.length },
+      changes: { from, to: line.to, insert },
+      selection: { anchor: from + insert.length },
       scrollIntoView: true,
       userEvent: "input",
       annotations: isolateHistory.of("full"),

@@ -289,14 +289,12 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
 }) => {
   // Smoke gate for `lf-draft`: building a multi-block draft from empty with syntax
   // keys keeps the caret truthful on headings, line breaks, and blank lines after
-  // lists and quotes; Shift+Tab at the margin stays inside the draft while plain Tab
-  // reaches Save; and reopening the saved draft matches prose quote/item boxes and
-  // total height.
+  // lists and quotes; Tab reaches Save; and reopening the saved draft matches prose
+  // quote/item boxes and total height.
   const served = await serve(
     leafPage(
       "Draft smoke",
-      '<h1>Draft smoke</h1><button id="before-draft" type="button">Before</button>' +
-        '<lf-draft id="notes"><pre></pre></lf-draft>',
+      '<h1>Draft smoke</h1><lf-draft id="notes"><pre></pre></lf-draft>',
     ),
   );
   await page.addInitScript(MARGIN_EDITOR_ROOTS);
@@ -339,13 +337,6 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
   await expect(editor).toBeFocused();
   expect(await caretTruthfulProbe(page, draft)).toBeNull();
 
-  // Shift+Tab at plain margin stays in the draft instead of blurring to #before-draft.
-  await page.keyboard.press("Shift+Tab");
-  await rendered(page);
-  await expect(editor).toBeFocused();
-  await expect(page.locator("#before-draft")).not.toBeFocused();
-
-  // Tab from plain text reaches Save.
   await page.keyboard.press("Tab");
   await expect(draftControl(page, "save", "notes")).toBeFocused();
 

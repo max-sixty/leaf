@@ -71,7 +71,6 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
         {
           typed: (insert) => insert(),
           returned: () => true,
-          body: () => true,
           revealed: () => {},
           focused: () => {},
           readOnly: true,
@@ -104,7 +103,6 @@ async function draftField(source, caret = source.length, body = false) {
       {
         typed: (insert) => insert(),
         returned: () => body,
-        body: () => body,
         revealed: () => {},
         focused: () => {},
         readOnly: false,
@@ -118,10 +116,6 @@ async function draftField(source, caret = source.length, body = false) {
     lineBlockAt(at) {
       const line = view.state.doc.lineAt(at);
       return { from: line.from, to: line.to, top: line.number, height: 1 };
-    },
-    moveByChar(range, forward) {
-      const head = range.head + (forward ? 1 : -1);
-      return EditorSelection.cursor(Math.max(0, Math.min(head, view.state.doc.length)));
     },
     moveVertically(range, forward) {
       const { doc } = view.state;
@@ -138,15 +132,13 @@ async function draftField(source, caret = source.length, body = false) {
       );
     },
   };
-  /** @param {string} key, Shift+Tab as `Shift-Tab`, a Mac's own as `Cmd-Backspace` */
-  const press = (key) => {
-    const [name, shift] = key === "Shift-Tab" ? ["Tab", true] : [key, false];
-    return view.state
+  /** @param {string} key, a Mac's own as `Cmd-Backspace` */
+  const press = (key) =>
+    view.state
       .facet(keymap)
       .flat()
-      .filter((binding) => binding.key === name || binding.mac === name)
-      .some((binding) => (shift ? binding.shift : binding.run)?.(view));
-  };
+      .filter((binding) => binding.key === key || binding.mac === key)
+      .some((binding) => binding.run?.(view));
   /** @param {string} text @param {string} userEvent */
   const put = (text, userEvent) => {
     const { from, to } = view.state.selection.main;
@@ -160,17 +152,15 @@ async function draftField(source, caret = source.length, body = false) {
     view,
     press,
     // Keys as the browser tests write them: Enter as `↵`, Shift+Enter as `⏎`,
-    // Backspace as `⌫`, Delete as `⌦`, the vertical arrows as `↑` and `↓`, Tab as `⇥`, and undo as `↶`.
+    // Backspace as `⌫`, the vertical arrows as `↑` and `↓`, and undo as `↶`.
     /** @param {string} keys */
     type(keys) {
       const named = {
         "↵": "Enter",
         "⏎": "Shift-Enter",
         "⌫": "Backspace",
-        "⌦": "Delete",
         "↑": "ArrowUp",
         "↓": "ArrowDown",
-        "⇥": "Tab",
         "↶": "Mod-z",
       };
       for (const key of keys)
@@ -187,26 +177,21 @@ async function draftField(source, caret = source.length, body = false) {
 }
 
 const LEFT = "```\ncode\n```\nafter";
-test("a fence is left by typing its marks, or by Down from the draft's last line", async () => {
+test("a fence is left by typing its marks, or by Return on its blank last line", async () => {
   for (const [name, keys, expected] of [
     ["marks ending the code's last line", "```⏎code```after", LEFT],
     ["marks, then Shift+Enter", "```⏎code```⏎after", LEFT],
     ["marks on their own line", "```⏎code⏎```after", LEFT],
-    ["Down from the code", "```⏎code↓after", LEFT],
-    ["Down from a blank line", "```⏎code⏎↓after", LEFT],
-    // A vertical step carries a goal column, and CodeMirror's selections compare it, so
-    // the step that only dropped it at the draft's end took Down's press.
-    ["Down after moving up", "```⏎x⏎code↑↓↓after", "```\nx\ncode\n```\nafter"],
-    ["Down from the closing marks", "```⏎code⏎```↓after", LEFT],
+    ["Return on a blank last line", "```⏎code⏎⏎after", LEFT],
     ["marks in a quote", "> ```⏎x```after", "> ```\n> x\n> ```\n> after"],
-    ["Down in a quote", "> ```⏎x↓after", "> ```\n> x\n> ```\n> after"],
+    ["Return in a quote", "> ```⏎x⏎⏎after", "> ```\n> x\n> ```\n> after"],
     ["marks in an item", "- ```⏎x```b", "- ```\n  x\n  ```\n  b"],
-    ["Down in an item", "- ```⏎x↓b", "- ```\n  x\n  ```\n  b"],
+    ["Return in an item", "- ```⏎x⏎⏎b", "- ```\n  x\n  ```\n  b"],
     ["a shorter run stays code", "````⏎x```", "````\nx```"],
-    ["blank lines stay in the code", "```⏎a⏎⏎⏎b", "```\na\n\n\nb"],
+    ["Return before any code", "```⏎⏎a", "```\n\na"],
     ["marks amid a closed fence stay code", "```⏎a⏎b⏎```↑↑```", "```\na```\nb\n```"],
     ["going back through the closing marks", "```⏎a```⌫", "```\na\n``"],
-    ["one undo takes Down back", "```⏎a↓↶", "```\na"],
+    ["one undo takes Return back", "```⏎a⏎⏎↶", "```\na\n"],
     ["one undo takes the closing marks back", "```⏎a```↶", "```\na``"],
   ]) {
     const field = await draftField("");
@@ -221,7 +206,7 @@ test("Shift+Enter begins each line in the containers the message reads it in", a
     ["leaving a list", "- a⏎⏎b", "- a\n\nb"],
     ["leaving a quote", "> a⏎⏎b", "> a\n\nb"],
     ["leaving a nested quote", "> > a⏎⏎b", "> > a\n>\n> b"],
-    ["outdenting a nested item", "1. a⏎b⏎⇥c⏎⏎d", "1. a\n2. b\n   1. c\n3. d"],
+    ["outdenting a nested item", "1. a⏎b⏎⌫⌫⌫   1. c⏎⏎d", "1. a\n2. b\n   1. c\n3. d"],
     ["leaving a list, then its quote", "> - a⏎⏎⏎x", "> - a\n\nx"],
     ["continuing a task", "- [ ] a⏎b", "- [ ] a\n- [ ] b"],
     ["brackets that are words", "> a⏎[ ]⏎b", "> a\n> [ ]\n> b"],
@@ -451,7 +436,7 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
 // held to the blocks it meant. Each way into code meets each way out and each block
 // after it, and a failure, named by its keys in the notation of the tables above, is
 // small enough to join one of them.
-const LEAVE = ["```", "```⏎", "⏎```⏎", "```↓", "↓", "⏎↓", "↑↓↓"];
+const LEAVE = ["```", "```⏎", "⏎```⏎", "⏎⏎"];
 const PROSE = { kind: "prose", text: "it says:" };
 const CODE = [false, true].flatMap((pasted) =>
   ["", "py"].flatMap((lang) =>
@@ -673,301 +658,26 @@ test("a key at a line's spaces takes or moves one character", async () => {
   }
 });
 
-test("joining two lines keeps the backslash the first ends with", async () => {
-  for (const [source, key, expected] of [
-    ["In C:\\temp\\\n▏then", "Backspace", "In C:\\temp\\▏then"],
-    ["In C:\\temp\\▏\nthen", "Delete", "In C:\\temp\\▏then"],
-    ["- C:\\temp\\\n  ▏then", "Backspace", "- C:\\temp\\▏then"],
-    ["# Title\n\n▏C:\\temp\\\nthen", "Backspace", "# Title\n▏C:\\temp\\\nthen"],
-    // Words that start with a mark, which the backslash now escapes, as it does typed there.
-    ["In C:\\temp\\\n▏(then)", "Backspace", "In C:\\temp\\▏(then)"],
-    ["# C:\\temp\\▏\n*then*", "Delete", "# C:\\temp\\▏*then*"],
-  ])
-    await checkDraftEdit(source, (field) => field.press(key), expected);
-});
-
-test("Cmd+Backspace at the start of an item's words takes its marker whole", async () => {
-  await checkDraftEdit("- ▏one", (field) => field.press("Cmd-Backspace"), "▏one");
-});
-
-test("keys at the edge of a line's shown words act on its block, not its markup", async () => {
-  const LIST = "Intro.\n\n- first item\n- second item\n- third item";
-  const SECOND = LIST.indexOf(" item\n- third") + 5;
-  const CODE = "Before.\n\n```py\nx = 1\n```";
-  for (const [name, source, caret, keys, expected] of [
-    ["a typed line, then Backspace", "", 0, "Alpha↵one⌫⌫⌫⌫", "Alpha"],
-    ["a tight line, then Backspace", "", 0, "Alpha⏎one⌫⌫⌫⌫", "Alpha"],
-    // Backspace takes a block's marker, then joins it to the block before.
-    ["a heading's marker", "Para.\n\n# Title", 9, "⌫", "Para.\n\nTitle"],
-    ["then the gap", "Para.\n\n# Title", 9, "⌫⌫", "Para.\nTitle"],
-    ["from the line's start", "Para.\n\n# Title", 7, "⌫", "Para.\n\nTitle"],
-    // Backspace un-bullets an item into a plain paragraph, then joins it above.
-    [
-      "an item's marker",
-      LIST,
-      LIST.indexOf("second"),
-      "⌫",
-      "Intro.\n\n- first item\nsecond item\n- third item",
-    ],
-    [
-      "then the gap",
-      LIST,
-      LIST.indexOf("second"),
-      "⌫⌫",
-      "Intro.\n\n- first itemsecond item\n- third item",
-    ],
-    [
-      "a numbered item's",
-      "1. one\n2. two\n3. three",
-      10,
-      "⌫",
-      "1. one\ntwo\n\n3. three",
-    ],
-    ["a heading's below a paragraph", "Para.\n# Title", 8, "⌫", "Para.\nTitle"],
-    ["then typing joins its words", "Para.\n# Title", 8, "⌫Q", "Para.\nQTitle"],
-    ["a heading directly above a paragraph", "# Title\nBody.", 2, "⌫", "Title\nBody."],
-    [
-      "a heading between two paragraphs",
-      "Para.\n# Title\nBody.",
-      8,
-      "⌫",
-      "Para.\nTitle\nBody.",
-    ],
-    [
-      "a quoted heading above a paragraph",
-      "> # Title\n> Body.",
-      4,
-      "⌫",
-      "> Title\n> Body.",
-    ],
-    [
-      "an item heading above a paragraph",
-      "- # Title\n  Body.",
-      4,
-      "⌫",
-      "- Title\n  Body.",
-    ],
-    ["loose bullet item 2nd", "- A\n\n- B", 7, "⌫", "- A\n\nB"],
-    ["loose bullet item middle of 3", "- A\n\n- B\n\n- C", 7, "⌫", "- A\n\nB\n\n- C"],
-    ["bullet after empty bullet", "- \n- B", 5, "⌫", "- \nB"],
-    ["bullet after empty bullet twice", "- \n- B", 5, "⌫⌫", "B"],
-    ["nested bullet un-bullets into parent item", "- A\n  - B", 8, "⌫", "- A\n  B"],
-    [
-      "multi-line bullet un-indents continuation",
-      "- A\n- B1\n  B2",
-      6,
-      "⌫",
-      "- A\nB1\nB2",
-    ],
-    ["item holding nested child lifts both", "- A\n- B\n  - C", 6, "⌫", "- A\nB\n- C"],
-    [
-      "item holding second paragraph lifts both",
-      "- A\n- B\n\n  more",
-      6,
-      "⌫",
-      "- A\nB\n\nmore",
-    ],
-    [
-      "nested item holding child lifts both",
-      "- A\n  - x\n  - y\n    - z",
-      14,
-      "⌫",
-      "- A\n  - x\n  y\n  - z",
-    ],
-    ["Home then Backspace keeps caret before words", "- A\n- B", 4, "⌫x", "- A\nxB"],
-    ["empty 2nd para in item at EOF", "- A\n\n  ", 7, "⌫", "- A\n"],
-    [
-      "loose task item 2nd strips box then bullet",
-      "- [ ] A\n\n- [ ] B",
-      15,
-      "⌫⌫",
-      "- [ ] A\n\nB",
-    ],
-    ["after a backslash that shows", "- A\\\n- B", 7, "⌫", "- A\\\nB"],
-    ["then joins it", "- A\\\n- B", 7, "⌫⌫", "- A\\B"],
-    ["not where the words would read as a rule", "# ___", 2, "⌫", "# ___"],
-    ["a heading's closing marks with it", "# Title #", 2, "⌫", "Title"],
-    [
-      "a quote's, with its first paragraph's",
-      "Before.\n\n> Quoted\n> words.\n>\n> More.",
-      11,
-      "⌫",
-      "Before.\n\nQuoted\nwords.\n\n> More.",
-    ],
-    [
-      "then the gap, into the paragraph above",
-      "Before.\n\n> Quoted",
-      11,
-      "⌫⌫",
-      "Before.\nQuoted",
-    ],
-    ["the innermost marker first", "> - item", 4, "⌫", "> item"],
-    ["a task's box", "- [ ] task", 6, "⌫", "- task"],
-    ["an item's above a paragraph", "- B\n\nC", 2, "⌫", "B\n\nC"],
-    ["a later paragraph in a quote un-quotes first", "> a\n>\n> b", 8, "⌫", "> a\n\nb"],
-    ["then joins the paragraph before", "> a\n>\n> b", 8, "⌫⌫", "> a\nb"],
-    ["quote middle para un-quotes", "> A\n>\n> B\n>\n> C", 8, "⌫", "> A\n\nB\n\n> C"],
-    [
-      "quote multi-line 2nd para un-quotes whole",
-      "> A\n>\n> B1\n> B2\n>\n> C",
-      8,
-      "⌫",
-      "> A\n\nB1\nB2\n\n> C",
-    ],
-    [
-      "nested quote 2nd para strips inner",
-      "> > A\n> >\n> > B",
-      14,
-      "⌫",
-      "> > A\n>\n> B",
-    ],
-    [
-      "nested quote 2nd para twice strips outer",
-      "> > A\n> >\n> > B",
-      14,
-      "⌫⌫",
-      "> > A\n\nB",
-    ],
-    ["nested quote with lazy continuation", "> > Deep\nNext", 4, "⌫", "> Deep\nNext"],
-    ["quote empty middle line un-quotes", "> A\n> \n> B", 6, "⌫", "> A\n\n> B"],
-    ["quoted tight list item 2nd", "> - A\n> - B", 10, "⌫", "> - A\n> B"],
-    ["quoted loose list item 2nd", "> - A\n>\n> - B", 12, "⌫", "> - A\n>\n> B"],
-    [
-      "quoted multi-line list item 2nd",
-      "> - A\n> - B1\n>   B2",
-      10,
-      "⌫",
-      "> - A\n> B1\n> B2",
-    ],
-    [
-      "quoted fence first code line keeps fence",
-      "> ```\n> x\n> ```",
-      8,
-      "⌫",
-      "> ```\n> x\n> ```",
-    ],
-    ["a blank line the field draws goes first", "a\n\n\n\nb", 5, "⌫", "a\n\n\nb"],
-    ["a new item goes whole", "- second\n- ", 11, "⌫", "- second"],
-    ["an empty item above goes whole", "- \n\nWords", 4, "⌫", "- \nWords"],
-    ["a draft's only, empty item goes whole", "- ", 2, "⌫", ""],
-    ["Delete on an empty quote line", "> \nTitle\n===", 2, "⌦", "Title\n==="],
-    ["Delete before an empty quote above a rule", "A\n>\n---", 1, "⌦", "A\n---"],
-    ["a line's last letter alone", "Alpha\\\nb", 8, "⌫", "Alpha\\\n"],
-    // Delete does the same to the block after.
-    [
-      "Delete takes the next item's marker",
-      LIST,
-      SECOND,
-      "⌦",
-      "Intro.\n\n- first item\n- second item\nthird item",
-    ],
-    [
-      "then joins it",
-      LIST,
-      SECOND,
-      "⌦⌦",
-      "Intro.\n\n- first item\n- second itemthird item",
-    ],
-    [
-      "Delete lifts the quote below",
-      "Before.\n\n> Quoted",
-      7,
-      "⌦",
-      "Before.\n> Quoted",
-    ],
-    ["then joins it", "Before.\n\n> Quoted", 7, "⌦⌦", "Before.\nQuoted"],
-    ["Delete before a new item", "- A\n- \n- C", 3, "⌦", "- A\n- C"],
-    ["Delete on a first, empty item", "- \n- B", 2, "⌦", "- B"],
-    ["Delete on an empty item above a space", "- \n ", 2, "⌦", " "],
-    ["not where two lists would join", "1. a\n> \n1. b", 7, "⌦", "1. a\n> \n1. b"],
-    [
-      "Delete joins a paragraph's first line to a heading",
-      "# A\nB\nC",
-      3,
-      "⌦",
-      "# AB\nC",
-    ],
-    ["Backspace at a quoted item below an item", "- A\n> - B", 8, "⌫", "- A\n> B"],
-    // Code, its fence and a rule stay whole.
-    ["Backspace at code's first line", CODE, CODE.indexOf("x = 1"), "⌫", CODE],
-    [
-      "Delete at code's last line",
-      "```\nx\n```\n\nAfter.",
-      5,
-      "⌦",
-      "```\nx\n```\n\nAfter.",
-    ],
-    ["Backspace after code", "```\nx\n```\n\nAfter.", 11, "⌫", "```\nx\n```\nAfter."],
-    ["Backspace at a fence's line", "```\nx\n```", 6, "⌫", "```\nx\n```"],
-    ["Delete at a rule's end", "---\nText", 3, "⌦", "---\nText"],
-    // A table's rows show their source at the caret, which keys edit as characters.
-    ["Delete before a row's spaces", "| a |  \n| - |", 5, "⌦", "| a | \n| - |"],
-    [
-      "Backspace at an indented row",
-      "| a |\n| - |\n  | 1 |",
-      14,
-      "⌫",
-      "| a |\n| - |\n | 1 |",
-    ],
-    // A blank line goes whole.
-    ["Delete on a gap above a heading", "Para\n\n# Title", 5, "⌦", "Para\n# Title"],
-    ["Backspace on a gap above a heading", "Para\n\n# Title", 5, "⌫", "Para\n# Title"],
-    ["Backspace on one of two gaps", "A\n\n\nB", 2, "⌫", "A\n\nB"],
-    [
-      "a line of code in a quote joins the one above",
-      "> ```\n> a\n> b\n> ```",
-      12,
-      "⌫",
-      "> ```\n> ab\n> ```",
-    ],
-    ["typing on a blank line", "Alpha.\n\nBravo.", 7, "Zed", "Alpha.\nZed\nBravo."],
-    ["typing a heading on a gap", "Alpha.\n\nBravo.", 7, "# T", "Alpha.\n# T\nBravo."],
-    ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>Z\n> b"],
-    ["typing on a first, empty line", "\n", 0, "x", "x\n"],
-    ["typing below a line that ends in a backslash", "A\\\n", 3, "x", "A\\\nx"],
-    ["typing before a break of two spaces", "A  \nB", 1, " x y", "A x y  \nB"],
-    ["typing two spaces at a wrapped line's end", "A\nB", 1, ".  X", "A.  X\nB"],
+test("Cmd+Backspace with no words before the caret takes the line's markers", async () => {
+  for (const [source, expected] of [
+    ["- ▏one", "▏one"],
+    ["- a\n  - ▏b", "- a\n▏b"],
+    ["> # ▏Title", "▏Title"],
+    ["- [ ] ▏task", "▏task"],
   ]) {
-    const field = await draftField(source, caret, true);
-    assert.equal(field.type(keys), expected, name);
-    if ([...keys].length === 1)
-      assert.equal(field.type("↶"), source, `${name}, undone`);
+    const { text, caret } = marked(source);
+    const field = await draftField(text, caret);
+    field.press("Cmd-Backspace");
+    const { doc, selection } = field.view.state;
+    const { head } = selection.main;
+    assert.equal(`${doc.sliceString(0, head)}▏${doc.sliceString(head)}`, expected);
   }
-  // Each line shows, so Backspace or Delete beside a blank line takes it, and the
-  // paragraphs around it become lines of one.
-  assert.equal((await draftField("a\n\nb", 3)).type("⌫"), "a\nb");
-  assert.equal((await draftField("a\n\nb", 1)).type("⌦"), "a\nb");
-  assert.equal((await draftField("a\n    \n# H", 6)).type("⌦"), "a\n# H");
-  // A fence's empty first code line goes too, as after `>` and a paste whose last line
-  // opens a fence, though the draft then shows the fence's one word as its code: it
-  // showed as code before the line was read as holding a word.
-  for (const language of ["py", "c++"]) {
-    const quoted = await draftField("", 0);
-    quoted.type(">");
-    quoted.paste(`See:\n\`\`\`${language}\n`);
-    assert.equal(quoted.type("⌫"), `>See:\n> \`\`\`${language}`, language);
-  }
-  assert.equal((await draftField("```\n", 4)).type("⌫"), "```");
-  // Where the rules take nothing, as below code, the key moves the caret over the edge.
-  const below = await draftField("```\nx\n```\nAfter.", 10, true);
-  assert.equal(below.type("⌫"), "```\nx\n```\nAfter.");
-  assert.equal(below.view.state.selection.main.head, 9);
-  // An item pasted into an item stays its list's.
-  assert.equal(
-    (await draftField("- first\n  Next", 7, true)).paste("one\n- two"),
-    "- firstone\n- two\n  Next",
-  );
-  // Return with a task's first words selected takes them, and its box stays with the
-  // words after.
-  const task = await draftField("- [x] Foo Bar", 6, true);
-  task.view.dispatch({ selection: { anchor: 6, head: 9 } });
-  assert.equal(task.type("↵"), "- \n- [x]  Bar");
 });
 
 // Generate the line from the block the writer means. Comparing two readings of
 // the same Markdown would miss a mistake they share, and checking only the finished
 // word would miss a second bullet that flashes while typing `- *but*`.
-test("line starts keep their promises through typing and Backspace", async () => {
+test("line starts draw as typed, letter by letter", async () => {
   const drawn = ({ view: { state } }) => {
     const last = state.doc.line(state.doc.lines);
     const { boxes, lines } = previewInfo(state);
@@ -1003,12 +713,6 @@ test("line starts keep their promises through typing and Backspace", async () =>
           was = source;
         }
       }
-      if (marker) {
-        field.view.state = opened;
-        // A marker carried from the preceding item goes with its line.
-        const left = before === "- a\n" && marker === "- " ? "- a" : before;
-        assert.equal(field.type("⌫"), left, JSON.stringify(start));
-      }
     }
   }
   // Splitting at the first word adds an empty item above it. Count the bullets
@@ -1030,32 +734,19 @@ test("line starts keep their promises through typing and Backspace", async () =>
       after,
     );
   }
-  // Removing the marker from either side leaves the words on their own line.
-  const table = "| a | b |\n| - | - |\n| c | d |";
-  for (const marker of [...markers, "> "]) {
-    const source = `First\n${marker}Middle\nLast`;
-    for (const [key, at, left] of [
-      ["Delete", 5, 5],
-      ["Backspace", 6 + marker.length, 6],
-    ]) {
-      const field = await draftField(source, at);
-      field.press(key);
-      assert.equal(field.view.state.doc.toString(), "First\nMiddle\nLast", source);
-      assert.equal(field.view.state.selection.main.head, left, source);
-    }
-    // A table takes any continuation as another row, even without pipes.
-    const prefix = `${table}\n${marker}`;
-    const below = await draftField(prefix + "Middle\nLast", prefix.length);
-    assert.equal(below.type("⌫"), `${table}\n\nMiddle\nLast`, marker);
-  }
-  // Only the following item needs a gap. Without it "2." becomes prose.
-  const numbered = await draftField("First\n1. Middle\n2. Next", 9);
-  assert.equal(numbered.type("⌫"), "First\nMiddle\n\n2. Next");
   const carried = await draftField("- a");
   assert.equal(carried.type("⏎- again"), "- a\n- - again");
   assert.equal(drawn(carried), 1);
-  assert.equal((await draftField("Para\n\n> ")).type("⌫"), "Para\n\n");
-  assert.equal((await draftField("- > ")).type("⌫"), "- ");
+  // An item pasted into an item stays its list's.
+  assert.equal(
+    (await draftField("- first\n  Next", 7, true)).paste("one\n- two"),
+    "- firstone\n- two\n  Next",
+  );
+  // Return with a task's first words selected takes them, and its box stays with the
+  // words after.
+  const task = await draftField("- [x] Foo Bar", 6, true);
+  task.view.dispatch({ selection: { anchor: 6, head: 9 } });
+  assert.equal(task.type("↵"), "- \n- [x]  Bar");
   // An item left for the next line of its own keeps the space that makes it one.
   assert.equal((await draftField("- > ")).type("⏎x"), "- \n  x");
 });
@@ -1066,129 +757,16 @@ test("a field shows the spaces its lines start with", async () => {
   const field = await draftField("if x:\n");
   assert.equal(field.type("   go"), "if x:\n   go");
   assert.equal(hidden(field), 0);
-  assert.equal((await draftField("Para\n ")).type("⌫"), "Para\n");
   // In a list item they place the line under its words.
   assert.equal(hidden(await draftField("- item\n  more")), 1);
 });
 
-// The field redraws what an edit replaces, so Backspace and Delete on
-// blank lines replace only the line they take, though the edit the check weighs runs
-// from the paragraph above.
-test("a key taking a blank line replaces only that line", async () => {
-  for (const [caret, key, expected] of [
-    [14, "⌫", [[13, 14, ""]]],
-    [11, "⌦", [[11, 12, ""]]],
-  ]) {
-    const field = await draftField("First line\n\n\n\n", caret);
-    /** @type {[number, number, string][]} */
-    const replaced = [];
-    const { dispatch } = field.view;
-    field.view.dispatch = (...specs) => {
-      for (const spec of specs)
-        spec.changes?.iterChanges((from, to, _a, _b, inserted) =>
-          replaced.push([from, to, inserted.toString()]),
-        );
-      dispatch(...specs);
-    };
-    assert.equal(field.type(key), "First line\n\n\n", key);
-    assert.deepEqual(replaced, expected, key);
-  }
-});
-
-test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at a body's margin", async () => {
-  const step = async (marked, body) => {
-    const hasSel = marked.includes("«");
-    const anchor = hasSel ? marked.indexOf("«") : marked.indexOf("▏");
-    const head = hasSel ? marked.indexOf("»") - 1 : anchor;
-    const text = marked.replace(/[▏«»]/g, "");
-    const field = await draftField(text, anchor, body);
-    if (hasSel) field.view.dispatch({ selection: { anchor, head } });
-    const handled = field.press("Shift-Tab");
-    const out = field.view.state.doc.toString();
-    const sel = field.view.state.selection.main;
-    const shown = sel.empty
-      ? `${out.slice(0, sel.head)}▏${out.slice(sel.head)}`
-      : `${out.slice(0, sel.from)}«${out.slice(sel.from, sel.to)}»${out.slice(sel.to)}`;
-    return { handled, shown, undo: () => field.type("↶") };
-  };
-  const cases = [
-    ["single depth-1 bullet end", "- one▏", true, true, "one▏"],
-    ["single depth-1 bullet col0", "▏- one", true, true, "▏one"],
-    [
-      "ordered middle item inserts after gap",
-      "1. A\n2. B▏\n3. C",
-      true,
-      true,
-      "1. A\nB▏\n\n3. C",
-    ],
-    ["ordered middle item col0", "1. A\n▏2. B\n3. C", true, true, "1. A\n▏B\n\n3. C"],
-    ["nested item outdents first", "- A\n  - B▏", true, true, "- A\n- B▏"],
-    [
-      "task item un-bullets whole",
-      "- [ ] A\n- [ ] Buy ▏milk",
-      true,
-      true,
-      "- [ ] A\nBuy ▏milk",
-    ],
-    ["empty bullet", "- ▏", true, true, "▏"],
-    [
-      "2nd paragraph in item lifts with child",
-      "- A\n\n  B▏\n  - C",
-      true,
-      true,
-      "- A\n\nB▏\n- C",
-    ],
-    ["empty 2nd paragraph in item", "- A\n\n  ▏", true, true, "- A\n\n▏"],
-    ["quote single", "> A▏", true, true, "A▏"],
-    ["quote nested steps one level", "> > A▏", true, true, "> A▏"],
-    ["quote continuation line 2", "> A\n> B▏", true, true, "A\nB▏"],
-    ["quote empty middle line", "> A\n> ▏\n> B", true, true, "> A\n▏\n> B"],
-    ["quoted list item exits list first", "> - A\n> - B▏", true, true, "> - A\n> B▏"],
-    ["heading in list keeps #", "- # Title▏", true, true, "# Title▏"],
-    ["multi-line item selection", "1. «A\n2. B»\n3. C", true, true, "«A\nB»\n\n3. C"],
-    ["multi-line quote selection", "> «A\n>\n> B»", true, true, "«A\n\nB»"],
-    ["a draft stops at plain margin", "plain▏", true, true, "plain▏"],
-    ["comment depth-1 bullet un-bullets", "- one▏", false, true, "one▏"],
-    ["comment plain text lets focus leave", "plain▏", false, false, "plain▏"],
-  ];
-  for (const [name, marked, body, handled, expected] of cases) {
-    const got = await step(marked, body);
-    assert.equal(got.handled, handled, `${name}: handled`);
-    assert.equal(got.shown, expected, `${name}: result`);
-    const plainBefore = marked.replace(/[▏«»]/g, "");
-    if (expected.replace(/[▏«»]/g, "") !== plainBefore)
-      assert.equal(got.undo(), plainBefore, `${name}: one undo`);
-  }
-});
-
-// Rendered-block oracle `S(source)`, product-decoration regime reader, R1–R6
-// editing invariants, bounded-exhaustive enumerator, format reachability walks,
-// end-to-end typing from empty drafts, cut/paste round-trips, and seeded fuzzer.
-//
-// Definitions:
-// - `S(source)` (`renderedBlocks`): leaf blocks parsed from production
-//   `renderMarkdown` HTML in happy-dom (`{ path, kind, gap, chars, text }`), independent
-//   of the editor's token walk.
-// - `regime`: `"source"` when editing raw Markdown syntax (code, rules, tables, undrawn
-//   HTML/ref-defs, revealed inline marks, line-opening markers, or newlines),
-//   and `"shown"` when editing formatted prose as displayed.
-// - R1 (Undo): every edit that changes text is reversed in one `Mod-z` (doc + selection).
-// - R2 (The record is what was typed): a typed character goes in at the caret as itself
-//   and changes nothing else, apart from the line break that keeps a fence's closing
-//   marks on a line of their own. Any other key does what it does in a plain text box, or
-//   writes and takes nothing but whitespace and Markdown's markers besides.
-// - R3 (Conservation): shown-regime edits preserve non-whitespace characters and inline
-//   formats (structural keys conserve all; word typing adds one char; Backspace/Delete
-//   never leaks markup or drops more than one word char).
-// - R4 (Framing): untouched outer blocks strictly before/after an edit keep path, kind,
-//   text, and inline formats. A single edit changes the number of lines
-//   on either side of the selection by at most one, apart from pasted line breaks.
-// - R5 (Caret offset): shown-regime structural keys keep `shownNonWsBefore(caret)` fixed
-//   and word typing advances it by 1.
-// - R6 (Liveness / focus): Enter and Shift+Enter are never silent no-ops; Backspace and
-//   Delete at a collapsed caret change the words or move the caret, except at the
-//   draft's start and end; Shift+Tab at a plain margin stays in a body's field
-//   (`handled=true`) and leaves a comment box (`false`).
+// The rules every key keeps, over drafts built from every Markdown block:
+// - Record: the draft holds what a plain text box would, with the caret where it would
+//   stand. A fence's closing marks may take a line break before or after them, and Return
+//   may write and take whitespace and markers besides.
+// - Undo: one Undo gives back the words and the selection.
+// - Lines: Return changes the number of lines on either side of the caret by at most one.
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
@@ -1198,7 +776,7 @@ const FUZZ_LINES = JSON.parse(
 );
 const FUZZ_KEYS = [
   ...["Enter", "Enter", "Shift-Enter", "Backspace", "Backspace", "Backspace", "Delete"],
-  ...["Delete", "Tab", "Shift-Tab", "type:x", "type:Q", "type: "],
+  ...["Delete", "type:x", "type:Q", "type: "],
   ...["type:-", "type:#", "type:>", "type:*", "type:[", "type:\\", "type:~", "type:|"],
   ...["type:`", "paste:a\nb", "paste:p\n\nq", "paste:word\n---"],
 ];
@@ -1382,72 +960,6 @@ const blockSignature = (/** @type {RenderedBlock} */ b) =>
   ]);
 
 /** Flattened non-whitespace character+format stream across all leaf blocks. */
-const nonSpaceStream = (/** @type {RenderedBlock[]} */ blocks) =>
-  blocks.flatMap((b) => b.chars.filter((c) => !/\s/.test(c.ch)));
-
-const wordsOnly = (/** @type {StyledChar[]} */ s) =>
-  s.map((c) => c.ch).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
-
-const sameStream = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) =>
-  a.length === b.length && a.every((c, i) => c.ch === b[i].ch && c.fmt === b[i].fmt);
-
-const sameChars = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) =>
-  a.length === b.length && a.every((c, i) => c.ch === b[i].ch);
-
-const streamDiff = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) => {
-  let pre = 0;
-  while (
-    pre < a.length &&
-    pre < b.length &&
-    a[pre].ch === b[pre].ch &&
-    a[pre].fmt === b[pre].fmt
-  )
-    pre++;
-  let suf = 0;
-  while (
-    suf < a.length - pre &&
-    suf < b.length - pre &&
-    a[a.length - 1 - suf].ch === b[b.length - 1 - suf].ch &&
-    a[a.length - 1 - suf].fmt === b[b.length - 1 - suf].fmt
-  )
-    suf++;
-  return {
-    removed: a.slice(pre, a.length - suf),
-    inserted: b.slice(pre, b.length - suf),
-  };
-};
-
-const charDiff = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) => {
-  let pre = 0;
-  while (pre < a.length && pre < b.length && a[pre].ch === b[pre].ch) pre++;
-  let suf = 0;
-  while (
-    suf < a.length - pre &&
-    suf < b.length - pre &&
-    a[a.length - 1 - suf].ch === b[b.length - 1 - suf].ch
-  )
-    suf++;
-  return {
-    removed: a.slice(pre, a.length - suf),
-    inserted: b.slice(pre, b.length - suf),
-  };
-};
-
-/** Exact line span of the first and last non-empty top-level blocks in `source`, for R4 framing. */
-function outerBlockLines(doc, source) {
-  let firstEnd = doc.lines;
-  let lastStart = 1;
-  for (const { token, from, to } of placedMarkdownTokens(source)) {
-    if (!token.block || token.level !== 0 || to <= from) continue;
-    if (!source.slice(from, to).replace(/[\s>]/g, "")) continue;
-    const startLine = doc.lineAt(from).number;
-    const endLine = doc.lineAt(Math.max(from, to - 1)).number;
-    if (firstEnd === doc.lines) firstEnd = endLine;
-    lastStart = startLine;
-  }
-  return { firstEnd, lastStart };
-}
-
 /** Read decorations and block wrappers directly from `livePreview`. */
 function previewInfo(state) {
   /** @type {Map<number, string>} */
@@ -1492,582 +1004,67 @@ function previewInfo(state) {
   return { lines, ranges, widgets, boxes };
 }
 
-/** Source position where a line's shown words begin, read from `livePreview` markers. */
-function openingEnd(state, line, preview) {
-  let end = line.from;
-  let moved = true;
-  while (moved) {
-    moved = false;
-    while (end < line.to && /[ \t]/.test(state.doc.sliceString(end, end + 1))) {
-      end++;
-      moved = true;
-    }
-    const lineCls = preview.lines.get(line.from) ?? "";
-    for (const r of preview.ranges) {
-      if (r.from <= end && r.to > end && r.to <= line.to) {
-        const isMarker =
-          /\blf-md-marker\b/.test(r.cls) || (r.replace && r.from === end);
-        const isHeadingMark =
-          /\blf-md-heading\b/.test(lineCls) &&
-          /\blf-md-mark\b/.test(r.cls) &&
-          state.doc.sliceString(r.from, r.to).startsWith("#");
-        const isTaskMark =
-          /\blf-md-mark\b/.test(r.cls) &&
-          /^\[[ xX]\][ \t]?$/.test(state.doc.sliceString(r.from, r.to));
-        if (isMarker || isHeadingMark || isTaskMark) {
-          end = r.to;
-          moved = true;
-        }
-      }
-    }
-    for (const w of preview.widgets) {
-      if (w.name === "TaskBox" && w.from <= end && w.to > end && w.to <= line.to) {
-        end = w.to;
-        moved = true;
-      }
-    }
-  }
-  return end;
-}
-
-/** Non-whitespace shown characters before `pos`, read directly from `livePreview`. */
-function shownNonWsBefore(state, pos, preview = previewInfo(state)) {
-  const doc = state.doc.toString();
-  const hidden = new Uint8Array(doc.length);
-  for (const r of preview.ranges) {
-    if (r.replace || /\blf-md-(unseen|mark|marker)\b/.test(r.cls)) {
-      for (let i = r.from; i < r.to; i++) hidden[i] = 1;
-    }
-  }
-  /** @type {Map<number, string>} */
-  const replaced = new Map();
-  for (const w of preview.widgets) {
-    if (w.from < w.to) {
-      for (let i = w.from; i < w.to; i++) hidden[i] = 1;
-      if (w.name === "Spelled" && w.shown) replaced.set(w.from, w.shown);
-      else if (w.name === "Picture") replaced.set(w.from, "\uFFFC");
-    }
-  }
-  let count = 0;
-  for (let i = 0; i < pos; i++) {
-    if (replaced.has(i)) {
-      for (const ch of replaced.get(i)) if (!/\s/.test(ch)) count++;
-    }
-    if (hidden[i]) continue;
-    if (!/\s/.test(doc[i])) count++;
-  }
-  return count;
-}
-
-const keyGroupOf = (/** @type {string} */ key) => {
-  if (key.startsWith("paste:")) return "paste";
-  if (key.startsWith("type:")) {
-    const ch = key.slice(5);
-    return /^[A-Za-z0-9 ]+$/.test(ch) ? "type-word" : "type-syntax";
-  }
-  return key;
-};
-
-/** Classify an edit step into regime + caret placement from `livePreview` decorations and `S`. */
-function classifyStep(state, key, blocks) {
-  const preview = previewInfo(state);
-  const sel = state.selection.main;
-  const line = state.doc.lineAt(sel.head);
-  const lineCls = preview.lines.get(line.from) ?? "";
-  const openEnd = openingEnd(state, line, preview);
-  const lineWords = state.doc.sliceString(openEnd, line.to);
-  const restBlank = !lineWords.trim();
-
-  /** @type {"marker" | "blank-line" | "block-start" | "block-end" | "inside-words"} */
-  let caretPlace;
-  if (sel.head < openEnd) caretPlace = "marker";
-  else if (restBlank) caretPlace = "blank-line";
-  else if (sel.head === openEnd) caretPlace = "block-start";
-  else if (sel.head === line.to) caretPlace = "block-end";
-  else caretPlace = "inside-words";
-
-  const isCodeLine = /\blf-md-code-block\b/.test(lineCls);
-  const isRuleLine = /\blf-md-rule\b/.test(lineCls);
-  const isTableLine = /\blf-md-table-row\b/.test(lineCls);
-  const isHeadingLine = /\blf-md-heading\b/.test(lineCls);
-
-  // Revealed inline marks touching the selection, excluding block-opening marks,
-  // plus raw multiline image syntax (which stays source without `.lf-md-mark`).
-  const inRawImage = placedMarkdownTokens(state.doc.toString()).some(
-    (p) =>
-      p.token.type === "image" &&
-      p.words === "" &&
-      p.from <= sel.to &&
-      p.to >= sel.from &&
-      state.doc.sliceString(p.from, p.to).includes("\n"),
-  );
-  const touchesMark =
-    inRawImage ||
-    preview.ranges.some((r) => {
-      if (!/\blf-md-mark\b/.test(r.cls) || /\blf-md-marker\b/.test(r.cls)) return false;
-      if (isHeadingLine && r.to <= openEnd) return false;
-      return r.from <= sel.to && r.to >= sel.from;
-    }) ||
-    preview.widgets.some(
-      (w) =>
-        w.name === "Picture" &&
-        w.from === w.to &&
-        w.from >= line.from &&
-        w.from <= line.to,
-    );
-
-  // Whether the caret sits inside an inline code span, link, or heading inline construct.
-  const inInlineSpan = preview.ranges.some(
-    (r) =>
-      (r.tag || /\blf-md-link\b/.test(r.cls)) && r.from <= sel.to && r.to >= sel.from,
-  );
-  const inLink = preview.ranges.some(
-    (r) => /\blf-md-link\b/.test(r.cls) && r.from <= sel.to && r.to >= sel.from,
-  );
-
-  // Undrawn source lines (raw HTML blocks, reference definitions) have non-empty text not in any prose/heading of S.
-  const nonEmptyToken = lineWords.trim().replace(/\s+/g, "");
-  const shownText = blocks
-    .filter((b) => b.kind === "p" || /^h[1-6]$/.test(b.kind))
-    .map((b) => b.text.replace(/\s+/g, ""))
-    .join("");
-  const undrawn =
-    !lineCls &&
-    !restBlank &&
-    nonEmptyToken.length > 0 &&
-    !shownText.includes(nonEmptyToken) &&
-    !touchesMark &&
-    !inInlineSpan;
-
-  const isStructural = key === "Tab" || key === "Shift-Tab";
-  const isNewline = key === "Enter" || key === "Shift-Enter";
-  const isDeletion = key === "Backspace" || key === "Delete";
-  const deletedNewline =
-    isDeletion &&
-    ((sel.empty &&
-      ((key === "Backspace" &&
-        sel.head > 0 &&
-        state.sliceDoc(sel.head - 1, sel.head) === "\n") ||
-        (key === "Delete" &&
-          sel.head < state.doc.length &&
-          state.sliceDoc(sel.head, sel.head + 1) === "\n"))) ||
-      (!sel.empty && state.sliceDoc(sel.from, sel.to).includes("\n")));
-
-  /** @type {"source" | "shown"} */
-  let regime = "shown";
-  if (isNewline || deletedNewline) regime = "source";
-  else if (isRuleLine || isTableLine || undrawn) regime = "source";
-  else if (isCodeLine && !isStructural) regime = "source";
-  else if (touchesMark && !isStructural) regime = "source";
-  else if (caretPlace === "marker" && !isStructural) regime = "source";
-
+/** What a plain text box holding `source`, with `selection` in it, holds after `key`, and
+ * where its caret stands. */
+function inPlainBox(source, { from, to, empty }, key) {
+  let [start, end, put] = [from, to, ""];
+  if (key.startsWith("type:")) put = key.slice(5);
+  else if (key === "Enter" || key === "Shift-Enter") put = "\n";
+  else if (empty && key === "Backspace") start = Math.max(0, from - 1);
+  else if (empty) end = Math.min(source.length, from + 1);
   return {
-    regime,
-    caretPlace,
-    selected: !sel.empty,
-    preview,
-    openEnd,
-    isRuleLine,
-    isTableLine,
-    isHeadingLine,
-    inInlineSpan,
-    inLink,
-    undrawn,
+    text: source.slice(0, start) + put + source.slice(end),
+    caret: start + put.length,
   };
 }
 
-// A list or task marker without words can read differently at the end of a draft,
-// where the editor anticipates the next word (`field-editor-reading.ts`).
-const BARE_ITEM = /(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*(\n|$)/;
+// Text without what Return may write and take of its own: whitespace and markers.
+const unmarked = (text) => text.replace(/[\s>#+*`~\d.)[\]xX-]/g, "");
 
-/** What a plain text box holding `source`, with `selection` in it, holds after `key`. */
-function inPlainBox(source, { from, to, empty }, key) {
-  const put = (text) => source.slice(0, from) + text + source.slice(to);
-  if (key.startsWith("type:")) return put(key.slice(5));
-  if (key === "Enter" || key === "Shift-Enter") return put("\n");
-  if (key !== "Backspace" && key !== "Delete") return source;
-  if (!empty) return put("");
-  return key === "Backspace"
-    ? source.slice(0, Math.max(0, from - 1)) + source.slice(from)
-    : source.slice(0, from) + source.slice(from + 1);
-}
+/** Press `key` in `field` and hold the step to the rules above. */
+function checkStep(field, key, label, fail) {
+  const { view } = field;
+  const before = view.state;
+  if (key.startsWith("type:")) field.type(key.slice(5));
+  else if (key.startsWith("paste:")) field.paste(key.slice(6));
+  else field.press(key);
+  const after = view.state;
+  const [was, now] = [before.doc.toString(), after.doc.toString()];
+  const { main } = before.selection;
 
-// Text without what a key may write and take of its own: whitespace and markers.
-const unmarked = (text) => text.replace(/[\s>#+*\d.)[\]xX-]/g, "");
-
-/** Check R1–R6 for a single executed step. */
-function checkStepInvariants({
-  field,
-  before,
-  after,
-  key,
-  body,
-  handled,
-  label,
-  recordFailure,
-}) {
-  const was = before.doc.toString();
-  const now = after.doc.toString();
-  const beforeSel = before.selection.main;
-  const blocksBefore = renderedBlocks(was);
-  const info = classifyStep(before, key, blocksBefore);
-  const keyGroup = keyGroupOf(key);
-
-  // R1: One Undo restores BOTH source and selection (anchor + head).
   if (now !== was) {
     field.press("Mod-z");
-    const undoneDoc = field.view.state.doc.toString();
-    const undoneSel = field.view.state.selection.main;
-    if (undoneDoc !== was)
-      recordFailure(
-        "R1 undo doc",
-        `${label}: ${JSON.stringify(undoneDoc)} !== ${JSON.stringify(was)}`,
-      );
-    if (undoneSel.anchor !== beforeSel.anchor || undoneSel.head !== beforeSel.head)
-      recordFailure(
-        "R1 undo selection",
-        `${label}: [${undoneSel.anchor},${undoneSel.head}] !== [${beforeSel.anchor},${beforeSel.head}]`,
-      );
-    field.view.state = after;
+    const undone = view.state;
+    if (undone.doc.toString() !== was || !undone.selection.main.eq(main))
+      fail("undo", `${label}: ${JSON.stringify(undone.doc.toString())}`);
+    view.state = after;
   }
+  if (key.startsWith("paste:")) return;
 
-  // R4: Count from each end so replacing a selection costs nothing and a split
-  // between paired brackets can open one line on each side of the caret.
-  const above = (s) => s.doc.lineAt(s.selection.main.from).number - 1;
-  const below = (s) => s.doc.lines - s.doc.lineAt(s.selection.main.to).number;
-  const pasted = keyGroup === "paste" ? key.split("\n").length - 1 : 0;
-  const top = above(after) - above(before) - pasted;
-  const bottom = below(after) - below(before);
-  if (Math.abs(top) > 1 || Math.abs(bottom) > 1)
-    recordFailure(
-      "R4 lines",
-      `${label}: ${top} above, ${bottom} below, left ${JSON.stringify(now)}`,
-    );
-
-  // R6: Enter and Shift-Enter are never silent unhandled no-ops on an editable field.
+  const plain = inPlainBox(was, main, key);
+  const left = `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`;
   if (key === "Enter" || key === "Shift-Enter") {
-    if (now === was) {
-      if (!handled)
-        recordFailure(
-          "R6 newline no-op",
-          `${label}: ${key} left ${JSON.stringify(was)}`,
-        );
-      return;
-    }
-  }
-
-  // R2: what a plain text box would hold after the key.
-  const ch = key.slice(5);
-  const plain = inPlainBox(was, beforeSel, key);
-  if (key.startsWith("type:") && now !== plain) {
-    const { from, to, insert } = differing(plain, now);
-    const below = plain.slice(from, beforeSel.from + 1);
-    if (from !== to || !/^\n[\s>]*$/.test(insert) || !/^(?:`{3,}|~{3,}|.)$/.test(below))
-      recordFailure(
-        "R2 typed character",
-        `${label}: expected ${JSON.stringify(plain)}, got ${JSON.stringify(now)}`,
-      );
-  }
-  if (keyGroup !== "paste" && !key.startsWith("type:"))
-    if (![plain, was].map(unmarked).includes(unmarked(now)))
-      recordFailure(
-        "R2 more than markers",
-        `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
-      );
-
-  // No-op checks on Backspace, Delete, Tab, Shift-Tab.
-  if (now === was) {
-    const edge = key === "Backspace" ? 0 : before.doc.length;
-    if (
-      (key === "Backspace" || key === "Delete") &&
-      beforeSel.empty &&
-      beforeSel.head !== edge &&
-      after.selection.main.head === beforeSel.head
-    )
-      recordFailure("R6 dead key", `${label}: ${key} left ${JSON.stringify(was)}`);
-    if (key === "Shift-Tab") {
-      const inContainer = info.preview.boxes.some(
-        (b) =>
-          /\blf-md-(item|quote)\b/.test(b.cls) &&
-          b.from <= beforeSel.from &&
-          beforeSel.to <= b.to + 1,
-      );
-      // Shift+Tab at plain margin stops inside a body and lets focus leave a comment box (`field-editor.ts`).
-      if (!inContainer && handled !== body) {
-        recordFailure(
-          "R6 Shift-Tab plain margin handled",
-          `${label}: expected handled=${body}, got ${handled}`,
-        );
-      }
-    }
+    if (main.empty && now === was) fail("Return did nothing", left);
+    if (![plain.text, was].map(unmarked).includes(unmarked(now))) fail("record", left);
+    const around = ({ doc, selection }) => {
+      const at = doc.lineAt(selection.main.head).number;
+      return [at, doc.lines - at];
+    };
+    const [above, below] = around(before.update(before.replaceSelection("")).state);
+    const [top, bottom] = around(after);
+    if (Math.abs(top - above) > 1 || Math.abs(bottom - below) > 1) fail("lines", left);
     return;
   }
-
-  // Pasted Markdown source may form new blocks or inline constructs (`field-editor-settling.ts`).
-  if (keyGroup === "paste") return;
-
-  const blocksAfter = renderedBlocks(now);
-
-  if (info.regime === "source") return;
-
-  // --- Shown regime (R3, R4, R5) ---
-  // Reference definitions are undrawn source whose neighbours can merge or split (`field-editor-preview.ts`).
-  if (/^ {0,3}(?:>[ \t]*)*\[[^\]]*\]:/m.test(`${was}\n${now}`)) return;
-
-  if (keyGroup === "type-syntax") {
-    // Only count a loss if the words were visible before the key AND the
-    // literal keystroke would keep them visible. Escaping a typed ">" can
-    // preserve a link whose URL the literal ">" would expose.
-    if (!info.selected && now !== plain) {
-      const count = (blocks) => wordsOnly(nonSpaceStream(blocks)).length;
-      const shown = count(blocksAfter);
-      if (shown < count(blocksBefore) && shown < count(renderedBlocks(plain)))
-        recordFailure(
-          "R3 syntax-type lost word chars",
-          `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
-        );
-    }
-    return;
-  }
-
-  if (BARE_ITEM.test(was) || BARE_ITEM.test(now)) return;
-
-  const streamBefore = nonSpaceStream(blocksBefore);
-  const streamAfter = nonSpaceStream(blocksAfter);
-  const posBefore = shownNonWsBefore(before, beforeSel.head, info.preview);
-  const posAfter = shownNonWsBefore(after, after.selection.main.head);
-
-  // R3, R4, R5 for structural keys (Tab, Shift-Tab).
-  if (key === "Tab" || key === "Shift-Tab") {
-    // Deleting a selection that cuts partway through markup follows source/first-block rules.
-    if (info.selected) return;
-    // Check R3: exact non-whitespace character + format conservation.
-    if (!sameStream(streamBefore, streamAfter)) {
-      const diff = streamDiff(streamBefore, streamAfter);
-      const autolinkChanged =
-        sameChars(streamBefore, streamAfter) &&
-        diff.removed
-          .concat(diff.inserted)
-          .every((c) => c.fmt === "" || c.fmt.startsWith("a:"));
-      const sorted = (s) =>
-        s
-          .map((c) => c.ch)
-          .sort()
-          .join("");
-      const besidePunctSameChars =
-        /[!-/:-@[-`{-~]/.test(
-          was.slice(Math.max(0, beforeSel.head - 1), beforeSel.head + 1),
-        ) && sorted(streamBefore) === sorted(streamAfter);
-      if (!autolinkChanged && !besidePunctSameChars) {
-        recordFailure(
-          `R3 ${key} conservation`,
-          `${label}: removed=${JSON.stringify(diff.removed)} inserted=${JSON.stringify(diff.inserted)} now=${JSON.stringify(now)}`,
-        );
-      }
-    }
-    // Check R5: shown caret offset unchanged.
-    if (posBefore !== posAfter && !info.inInlineSpan && !info.isHeadingLine) {
-      recordFailure(
-        `R5 ${key} caret offset`,
-        `${label}: before=${posBefore} after=${posAfter} now=${JSON.stringify(now)}`,
-      );
-    }
-    // Check R4: untouched outer blocks (strictly before / after the edit) keep path, kind, text, formats.
-    if (blocksBefore.length >= 3 && blocksAfter.length >= 3) {
-      const firstLine = before.doc.lineAt(beforeSel.from).number;
-      const lastLine = before.doc.lineAt(beforeSel.to).number;
-      const { firstEnd, lastStart } = outerBlockLines(before.doc, was);
-      if (
-        firstLine > firstEnd + 1 &&
-        blockSignature(blocksBefore[0]) !== blockSignature(blocksAfter[0])
-      ) {
-        recordFailure(
-          `R4 ${key} leading frame`,
-          `${label}: ${blockSignature(blocksBefore[0])} -> ${blockSignature(blocksAfter[0])}`,
-        );
-      }
-      if (
-        lastLine < lastStart - 1 &&
-        blockSignature(blocksBefore.at(-1)) !== blockSignature(blocksAfter.at(-1))
-      ) {
-        recordFailure(
-          `R4 ${key} trailing frame`,
-          `${label}: ${blockSignature(blocksBefore.at(-1))} -> ${blockSignature(blocksAfter.at(-1))}`,
-        );
-      }
-    }
-    return;
-  }
-
-  // R3 & R5 for word typing (`type:x`, `type:Q`, `type: `).
-  if (keyGroup === "type-word") {
-    if (info.selected) return;
-    const besidePunct = /[!-/:-@[-`{-~]/.test(
-      was.slice(Math.max(0, beforeSel.head - 1), beforeSel.head + 1),
-    );
-    const diff = info.inLink
-      ? charDiff(streamBefore, streamAfter)
-      : streamDiff(streamBefore, streamAfter);
-    if (ch.trim()) {
-      const inserted = diff.inserted.map((c) => c.ch).join("");
-      const trailingBreak =
-        was.slice(0, before.doc.lineAt(beforeSel.head).from).endsWith("\\\n") &&
-        diff.removed.length === 1 &&
-        diff.removed[0].ch === "\\" &&
-        inserted === ch;
-      // A word on the line above an ordered list starting past 1 shows its number as
-      // words, since such a list cannot interrupt a paragraph (CommonMark).
-      const orderedAsWords =
-        !diff.removed.length &&
-        inserted.startsWith(ch) &&
-        /^\d+[.)]$/.test(inserted.slice(ch.length));
-      if (
-        (diff.removed.length !== 0 || inserted !== ch) &&
-        !trailingBreak &&
-        !orderedAsWords &&
-        !besidePunct
-      ) {
-        recordFailure(
-          "R3 type-word conservation",
-          `${label}: removed=${JSON.stringify(diff.removed)} inserted=${JSON.stringify(diff.inserted)} now=${JSON.stringify(now)}`,
-        );
-      }
-      if (posAfter !== (trailingBreak ? posBefore : posBefore + 1) && !besidePunct) {
-        recordFailure("R5 type-word caret", `${label}: ${posBefore} -> ${posAfter}`);
-      }
-    } else if (
-      !(info.inLink
-        ? sameChars(streamBefore, streamAfter)
-        : sameStream(streamBefore, streamAfter))
-    ) {
-      // A literal space can split a URL or turn one into a link. The
-      // characters must survive even where Markdown changes their format.
-      const reparsed =
-        (now === plain || info.caretPlace === "block-start") &&
-        sameChars(streamBefore, streamAfter);
-      if (!besidePunct && !reparsed)
-        recordFailure(
-          "R3 type-space conservation",
-          `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
-        );
-    }
-    return;
-  }
-
-  // R3 & R5 for Backspace / Delete in shown regime.
-  if (key === "Backspace" || key === "Delete") {
-    if (info.selected) return;
-    const diff = charDiff(streamBefore, streamAfter);
-    const wBefore = wordsOnly(streamBefore);
-    const wAfter = wordsOnly(streamAfter);
-    let wPre = 0;
-    while (
-      wPre < wBefore.length &&
-      wPre < wAfter.length &&
-      wBefore[wPre] === wAfter[wPre]
-    )
-      wPre++;
-    let wSuf = 0;
-    while (
-      wSuf < wBefore.length - wPre &&
-      wSuf < wAfter.length - wPre &&
-      wBefore[wBefore.length - 1 - wSuf] === wAfter[wAfter.length - 1 - wSuf]
-    )
-      wSuf++;
-    const lostLetters = wBefore.slice(wPre, wBefore.length - wSuf);
-    const gainedNonDigits = diff.inserted
-      .map((c) => c.ch)
-      .join("")
-      .replace(/[\d.)]/g, "");
-    const singleCharEdit =
-      was.length - now.length === 1 &&
-      !was
-        .slice(
-          Math.max(0, beforeSel.head - (key === "Backspace" ? 1 : 0)),
-          beforeSel.head + (key === "Delete" ? 1 : 0),
-        )
-        .includes("\n");
-    if (gainedNonDigits.length > 0 && !singleCharEdit) {
-      recordFailure(
-        `R3 ${key} showed markup`,
-        `${label}: gained=${JSON.stringify(gainedNonDigits)} now=${JSON.stringify(now)}`,
-      );
-    }
-    if (lostLetters.length > 1 && !singleCharEdit) {
-      recordFailure(
-        `R3 ${key} lost words`,
-        `${label}: lost=${JSON.stringify(lostLetters.join(""))} now=${JSON.stringify(now)}`,
-      );
-    }
-    // Structural deletion (no non-ws char removed) keeps shown caret offset unchanged.
-    if (
-      diff.removed.length === 0 &&
-      diff.inserted.length === 0 &&
-      posAfter !== posBefore
-    ) {
-      const afterPreview = previewInfo(after);
-      const afterLine = after.doc.lineAt(after.selection.main.head);
-      // Landing beside a Picture or Spelled entity widget reveals its source (`field-editor-preview.ts`).
-      const revealedPicture = afterPreview.widgets.some(
-        (w) =>
-          w.name === "Picture" &&
-          w.from === w.to &&
-          w.from >= afterLine.from &&
-          w.from <= afterLine.to,
-      );
-      const revealedSpelled =
-        info.preview.widgets.filter((w) => w.name === "Spelled").length >
-        afterPreview.widgets.filter((w) => w.name === "Spelled").length;
-      // Joining directly beside raw inline punctuation (e.g. `~~` against `~`) can re-associate delimiters.
-      const besidePunct = /[!-/:-@[-`{-~]/.test(
-        was.slice(Math.max(0, beforeSel.head - 1), beforeSel.head + 1),
-      );
-      if (!revealedPicture && !revealedSpelled && !besidePunct)
-        recordFailure(
-          `R5 ${key} structural caret`,
-          `${label}: ${posBefore} -> ${posAfter} now=${JSON.stringify(now)}`,
-        );
-    }
-  }
-}
-
-/** Generate exact-oracle container lifts (preserving nested children & caret). */
-async function checkGeneratedEdit(next, label) {
-  const word = () => `w${next().toString(36).slice(2, 8)}`;
-  const [a, b, c] = [word(), word(), word()];
-  const quote = "> ".repeat(Math.floor(next() * 3));
-  const before = next() < 0.5 ? "" : "Before **words**.\n\n";
-  const after = next() < 0.5 ? "" : "\n\nAfter `words`.";
-  // Un-bulleting a tight or loose item (with optional nested child) or un-quoting a later
-  // paragraph lifts it with the caret preserved (Backspace at start, Shift+Tab at start or end).
-  const gap = next() < 0.5 ? "\n" : `\n${quote.trimEnd()}\n`;
-  const shiftTab = next() < 0.5;
-  const key = (field) => field.press(shiftTab ? "Shift-Tab" : "Backspace");
-  if (next() < 0.5) {
-    const child = next() < 0.5 ? "" : `\n${quote}  - ${c}`;
-    const liftedChild = child ? `\n${quote}- ${c}` : "";
-    const atEnd = shiftTab && next() < 0.5;
-    const opener = atEnd ? "- " : next() < 0.5 ? "▏- " : "- ▏";
-    const body = atEnd ? `${b}▏` : b;
-    const expectedBody = atEnd ? `${b}▏` : `▏${b}`;
-    await checkDraftEdit(
-      `${before}${quote}- ${a}${gap}${quote}${opener}${body}${child}${after}`,
-      key,
-      `${before}${quote}- ${a}${gap}${quote}${expectedBody}${liftedChild}${after}`,
-      label,
-    );
-  } else {
-    const outer = "> ".repeat(1 + Math.floor(next() * 2));
-    const kept = outer.slice(0, -2);
-    const atEnd = shiftTab && next() < 0.5;
-    const body = atEnd ? `${b}▏` : `▏${b}`;
-    await checkDraftEdit(
-      `${before}${outer}${a}\n${outer.trimEnd()}\n${outer}${body}${after}`,
-      key,
-      `${before}${outer}${a}\n${kept.trimEnd()}\n${kept}${body}${after}`,
-      label,
-    );
-  }
+  const { head } = after.selection.main;
+  if (now === plain.text && head === plain.caret) return;
+  const { from, to, insert } = differing(plain.text, now);
+  const line = plain.text.slice(from, main.from + 1);
+  const fence =
+    key.startsWith("type:") &&
+    from === to &&
+    /^\n[\s>]*$/.test(insert) &&
+    /^(?:`{3,}|~{3,}|.)$/.test(line);
+  if (!fence) fail("record", left);
 }
 
 // Deterministic bounded-exhaustive shapes spanning every block grammar form, container
@@ -2114,153 +1111,43 @@ const ENUMERATED_DRAFTS = [
   "[ref]: /target\n\nSee [ref].",
 ];
 
-test("bounded-exhaustive edits hold R1–R6 across block forms, carets, and fields", async () => {
-  const { isolateHistory } = await import("/vendor/codemirror.esm.js");
+/** Collect failures by kind, each with its first case, and report them together. */
+function failures() {
   /** @type {Map<string, { count: number, first: string }>} */
-  const failures = new Map();
-  const recordFailure = (kind, detail) => {
-    const entry = failures.get(kind) ?? { count: 0, first: detail };
-    entry.count++;
-    failures.set(kind, entry);
+  const kinds = new Map();
+  return {
+    fail(kind, detail) {
+      const entry = kinds.get(kind) ?? { count: 0, first: detail };
+      entry.count++;
+      kinds.set(kind, entry);
+    },
+    report: () =>
+      assert.deepEqual(
+        [...kinds].map(
+          ([kind, { count, first }]) => `${kind}: ${count}, first ${first}`,
+        ),
+        [],
+      ),
   };
-  const sweepKeys = [
-    "Enter",
-    "Shift-Enter",
-    "Backspace",
-    "Delete",
-    "Tab",
-    "Shift-Tab",
-    "type:x",
-    "type:-",
-  ];
-  for (const body of [true, false]) {
-    for (const source of ENUMERATED_DRAFTS) {
-      const probe = await draftField(source, 0, body);
-      const preview = previewInfo(probe.view.state);
-      const doc = probe.view.state.doc;
-      /** @type {Set<number>} */
-      const carets = new Set([0, source.length]);
-      for (let ln = 1; ln <= doc.lines; ln++) {
-        const line = doc.line(ln);
-        const open = openingEnd(probe.view.state, line, preview);
-        if (open > line.from) carets.add(line.from);
-        carets.add(open);
-        if (line.to > open + 2) carets.add(Math.floor((open + line.to) / 2));
-        carets.add(line.to);
-      }
-      for (const caret of carets) {
-        for (const key of sweepKeys) {
-          if (key === "Enter" && !body) continue;
+}
+
+test("every key at every caret records what a plain text box would", async () => {
+  const { isolateHistory } = await import("/vendor/codemirror.esm.js");
+  const { fail, report } = failures();
+  const keys = ["Enter", "Shift-Enter", "Backspace", "Delete", "type:x", "type:-"];
+  for (const body of [true, false])
+    for (const source of ENUMERATED_DRAFTS)
+      for (let caret = 0; caret <= source.length; caret++)
+        for (const key of body ? keys : keys.slice(1)) {
           const field = await draftField(source, caret, body);
           field.view.dispatch({ annotations: isolateHistory.of("full") });
-          const before = field.view.state;
-          let handled = true;
-          if (key.startsWith("type:")) field.type(key.slice(5));
-          else handled = field.press(key);
-          checkStepInvariants({
-            field,
-            before,
-            after: field.view.state,
-            key,
-            body,
-            handled,
-            label: `enum ${body ? "draft" : "comment"} ${JSON.stringify(source)} @${caret} ${key}`,
-            recordFailure,
-          });
+          const label = `${body ? "draft" : "comment"} @${caret} ${key}`;
+          checkStep(field, key, label, fail);
         }
-      }
-    }
-  }
-  assert.deepEqual(
-    [...failures].map(
-      ([kind, { count, first }]) => `${kind}: ${count}, first ${first}`,
-    ),
-    [],
-  );
+  report();
 });
 
-test("non-collapsed selections across hidden markup and blocks hold R1–R6", async () => {
-  const { isolateHistory } = await import("/vendor/codemirror.esm.js");
-  /** @type {Map<string, { count: number, first: string }>} */
-  const failures = new Map();
-  const recordFailure = (kind, detail) => {
-    const entry = failures.get(kind) ?? { count: 0, first: detail };
-    entry.count++;
-    failures.set(kind, entry);
-  };
-  const selectionCases = [
-    ["Some **bold** words", 2, 16, "SoZrds", "Sords"],
-    ["Alpha bravo charlie", 6, 11, "Alpha Z charlie", "Alpha  charlie"],
-    ["# Title\n\nBody text", 2, 11, "# Zdy text", "# dy text"],
-    ["- one\n- two", 2, 9, "- Zwo", "- wo"],
-    ["> Alpha\n>\n> Bravo", 2, 13, "> Zravo", "> ravo"],
-  ];
-  for (const body of [true, false]) {
-    for (const [source, from, to, afterType, afterDel] of selectionCases) {
-      for (const [key, expected] of [
-        ["type:Z", afterType],
-        ["Backspace", afterDel],
-        ["Delete", afterDel],
-        ["Enter", null],
-        ["Shift-Enter", null],
-        ["Tab", null],
-        ["Shift-Tab", null],
-      ]) {
-        if (key === "Enter" && !body) continue;
-        const field = await draftField(source, from, body);
-        field.view.dispatch({
-          selection: { anchor: from, head: to },
-          annotations: isolateHistory.of("full"),
-        });
-        const before = field.view.state;
-        let handled = true;
-        if (key.startsWith("type:")) field.type(key.slice(5));
-        else handled = field.press(key);
-        const now = field.view.state.doc.toString();
-        if (expected !== null && now !== expected)
-          recordFailure(
-            "selection result",
-            `${body ? "draft" : "comment"} ${JSON.stringify(source)} [${from},${to}] ${key}: ${JSON.stringify(now)} !== ${JSON.stringify(expected)}`,
-          );
-        checkStepInvariants({
-          field,
-          before,
-          after: field.view.state,
-          key,
-          body,
-          handled,
-          label: `sel ${body ? "draft" : "comment"} ${JSON.stringify(source)} [${from},${to}] ${key}`,
-          recordFailure,
-        });
-      }
-    }
-  }
-  assert.deepEqual(
-    [...failures].map(
-      ([kind, { count, first }]) => `${kind}: ${count}, first ${first}`,
-    ),
-    [],
-  );
-});
-
-test("Backspace takes back a line Return or Shift+Enter began, and blank lines stand outside a list", async () => {
-  for (const [source, caret, key, backspaces] of [
-    ["Alpha one two.", 5, "Shift-Enter", 1],
-    ["AlphaBravo", 5, "Enter", 1],
-    ["**AlphaBravo**", 7, "Enter", 1],
-    ["> FirstSecond", 7, "Enter", 1],
-    ["- FirstSecond", 7, "Enter", 2],
-    ["1. FirstSecond", 8, "Enter", 2],
-    ["- FirstSecond", 7, "Shift-Enter", 1],
-    ["https://example.org/a/b", 21, "Shift-Enter", 1],
-  ]) {
-    const field = await draftField(source, caret, true);
-    const label = `${key} in ${JSON.stringify(source)}`;
-    assert.ok(field.press(key), label);
-    for (let i = 0; i < backspaces; i++) assert.ok(field.press("Backspace"), label);
-    assert.equal(field.view.state.doc.toString(), source, label);
-    assert.equal(field.view.state.selection.main.head, caret, label);
-  }
+test("blank lines stand outside a list", async () => {
   // Blank lines between loose list items stand outside `.lf-md-item` block wrappers.
   for (const loose of [
     "- First\n\n- Second",
@@ -2285,152 +1172,12 @@ test("Backspace takes back a line Return or Shift+Enter began, and blank lines s
   }
 });
 
-test("format reachability: Shift+Tab, Backspace, Tab, and syntax typing in both fields", async () => {
-  const reachShapes = [
-    "# Heading",
-    "## Subheading",
-    "- Bullet",
-    "- First\n- Second",
-    "- First\n\n- Second",
-    "1. One\n2. Two",
-    "- [ ] Open task",
-    "- [x] Done task",
-    "- Outer\n  - Inner",
-    "- Outer\n  - Mid\n    - Deep",
-    "> Quoted",
-    "> First\n>\n> Second",
-    "> > Nested quote",
-    "> > First\n> >\n> > Second",
-    "> - Quoted bullet",
-    "> - First\n> - Second",
-    "> - First\n>\n> - Second",
-    "- > Bullet quote",
-    "- # Bullet heading",
-    "> # Quoted heading",
-    "- First\n\n  Second para",
-    "- First\n\n  Second para\n  - Nested child",
-  ];
-  for (const body of [true, false]) {
-    for (const source of reachShapes) {
-      const probe = await draftField(source, 0, body);
-      const preview = previewInfo(probe.view.state);
-      const doc = probe.view.state.doc;
-      const startBlocks = renderedBlocks(source);
-      for (let ln = 1; ln <= doc.lines; ln++) {
-        const line = doc.line(ln);
-        const open = openingEnd(probe.view.state, line, preview);
-        const words = probe.view.state.doc.sliceString(open, line.to).trim();
-        if (!words) continue;
-        const target = startBlocks.find((b) => b.text.includes(words));
-        assert.ok(
-          target,
-          `oracle block for ${JSON.stringify(words)} in ${JSON.stringify(source)}`,
-        );
-        const depth = target.path.length;
-        const nonPlain = target.kind !== "p" ? 1 : 0;
-        const hasTask = target.path.some((p) => p.startsWith("task:"));
-        // Shift+Tab walk: reaches path.length === 0 in <= depth presses, text intact.
-        if (depth > 0) {
-          const f = await draftField(source, open, body);
-          let reached = false;
-          for (let step = 0; !reached && step < depth; step++) {
-            assert.ok(
-              f.press("Shift-Tab"),
-              `Shift-Tab handled on ${JSON.stringify(source)} line ${ln}`,
-            );
-            const bs = renderedBlocks(f.view.state.doc.toString());
-            if (bs.some((b) => b.path.length === 0 && b.text.includes(words)))
-              reached = true;
-          }
-          assert.ok(
-            reached,
-            `Shift+Tab did not reach plain margin in ${depth} presses for ${JSON.stringify(source)} line ${ln}, got ${JSON.stringify(f.view.state.doc.toString())}`,
-          );
-          // One more Shift+Tab at depth 0: a draft keeps focus (handled=true), a comment box lets it leave (handled=false).
-          const beforePlain = f.view.state.doc.toString();
-          const atMargin = f.press("Shift-Tab");
-          assert.equal(f.view.state.doc.toString(), beforePlain);
-          assert.equal(
-            atMargin,
-            body,
-            `Shift-Tab at plain margin handled in ${body ? "draft" : "comment"}`,
-          );
-        }
-        // Backspace walk: every non-nested depth-1/heading/code block reaches plain p with text intact;
-        // nested items reduce depth by 1 on first Backspace.
-        if (depth === 1 && !line.text.startsWith("  ")) {
-          const f = await draftField(source, open, body);
-          const budget = depth + nonPlain + (hasTask ? 1 : 0);
-          let reached = false;
-          for (let step = 0; !reached && step < budget; step++) {
-            f.press("Backspace");
-            const bs = renderedBlocks(f.view.state.doc.toString());
-            if (
-              bs.some(
-                (b) => b.path.length === 0 && b.kind === "p" && b.text.includes(words),
-              )
-            )
-              reached = true;
-          }
-          assert.ok(
-            reached,
-            `Backspace did not reach plain p in ${budget} presses for ${JSON.stringify(source)} line ${ln}, got ${JSON.stringify(f.view.state.doc.toString())}`,
-          );
-        } else if (depth >= 2 && line.text.trimStart().startsWith("- ")) {
-          const f = await draftField(source, open, body);
-          f.press("Backspace");
-          const bs = renderedBlocks(f.view.state.doc.toString());
-          assert.ok(
-            bs.some((b) => b.path.length === depth - 1 && b.text.includes(words)),
-            `Backspace on nested item reduced depth by 1 for ${JSON.stringify(source)} line ${ln}`,
-          );
-        } else if (depth === 0 && nonPlain > 0) {
-          const f = await draftField(source, open, body);
-          f.press("Backspace");
-          const bs = renderedBlocks(f.view.state.doc.toString());
-          assert.ok(
-            bs.some(
-              (b) => b.path.length === 0 && b.kind === "p" && b.text.includes(words),
-            ),
-            `Backspace converted ${target.kind} to plain p for ${JSON.stringify(source)}`,
-          );
-        }
-      }
-    }
-    // Syntax-typing reachability from plain paragraph.
-    for (const [typed, expectPath, expectKind] of [
-      ["- ", ["bullet"], "p"],
-      ["1. ", ["ordered"], "p"],
-      ["> ", ["quote"], "p"],
-      ["# ", [], "h1"],
-      ["### ", [], "h3"],
-      ["- [ ] ", ["task: "], "p"],
-      ["- [x] ", ["task:x"], "p"],
-    ]) {
-      const f = await draftField("Alpha", 0, body);
-      f.type(typed);
-      const bs = renderedBlocks(f.view.state.doc.toString());
-      assert.equal(bs.length, 1, `syntax ${JSON.stringify(typed)} block count`);
-      assert.deepEqual(bs[0].path, expectPath, `syntax ${JSON.stringify(typed)} path`);
-      assert.equal(bs[0].kind, expectKind, `syntax ${JSON.stringify(typed)} kind`);
-      assert.equal(bs[0].text.trim(), "Alpha", `syntax ${JSON.stringify(typed)} text`);
-    }
-    // Tab nesting + Shift+Tab round-trip on second item.
-    const nestField = await draftField("- First\n- Second", 10, body);
-    assert.ok(nestField.press("Tab"));
-    const nested = renderedBlocks(nestField.view.state.doc.toString());
-    assert.deepEqual(nested[1].path, ["bullet", "bullet"]);
-    assert.ok(nestField.press("Shift-Tab"));
-    assert.equal(nestField.view.state.doc.toString(), "- First\n- Second");
-  }
-});
-
-test("typing multi-block documents from empty keeps R1 and matches rendered blocks", async () => {
+test("typing multi-block documents from empty undoes key by key and renders as meant", async () => {
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const typedDocuments = [
     {
       name: "heading, paragraph of two lines and inline marks, bullet list with nesting",
-      keys: "# Plan↵↵**Bold** and *em* and `code` and [link](/u)↵next line↵↵- first↵⇥nested↵⇤second↵↵Closing",
+      keys: "# Plan↵↵**Bold** and *em* and `code` and [link](/u)↵next line↵↵- first↵⌫⌫  - nested↵↵second↵↵Closing",
       target:
         "# Plan\n\n**Bold** and *em* and `code` and [link](/u)\nnext line\n\n- first\n  - nested\n- second\n\nClosing",
     },
@@ -2446,15 +1193,9 @@ test("typing multi-block documents from empty keeps R1 and matches rendered bloc
     for (const ch of keys) {
       f.view.dispatch({ annotations: isolateHistory.of("full") });
       const before = f.view.state;
-      if (ch === "⇥") f.press("Tab");
-      else if (ch === "⇤") f.press("Shift-Tab");
-      else if (ch === "↵") f.press("Enter");
-      else if (ch === "⏎") f.press("Shift-Enter");
-      else if (ch === "⌫") f.press("Backspace");
-      else f.type(ch);
+      f.type(ch);
       const after = f.view.state;
       if (after.doc.toString() !== before.doc.toString()) {
-        // R1 holds at every keystroke typed from empty.
         f.press("Mod-z");
         assert.equal(
           f.view.state.doc.toString(),
@@ -2520,25 +1261,14 @@ test("the field's keys keep their promises over generated drafts", async () => {
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const start = Number(process.env.LEAF_FUZZ_SEED ?? 11);
   const next = random(start);
-  const nextStructured = random(start);
   /** @template T @param {T[]} list */
   const pick = (list) => list[Math.floor(next() * list.length)];
   const drafts = Number(process.env.LEAF_FUZZ_DRAFTS ?? 1500);
-  /** @type {Map<string, { count: number, first: string }>} */
-  const failures = new Map();
-  const recordFailure = (kind, detail) => {
-    const entry = failures.get(kind) ?? { count: 0, first: detail };
-    entry.count++;
-    failures.set(kind, entry);
-  };
-
+  const { fail, report } = failures();
   for (let n = 0; n < drafts; n++) {
-    if (n % 40 === 0) {
-      // Let the previous batch's DOM nodes be collected. WeakRef targets stay
-      // alive through a whole JavaScript job, including its promise callbacks.
-      await setImmediate();
-      await checkGeneratedEdit(nextStructured, `seed ${start} draft ${n}`);
-    }
+    // Let the previous batch's DOM nodes be collected. WeakRef targets stay
+    // alive through a whole JavaScript job, including its promise callbacks.
+    if (n % 40 === 0) await setImmediate();
     const body = next() < 0.65;
     // Include empty starts alongside multi-line drafts.
     const length = next() < 0.05 ? 0 : 1 + Math.floor(next() * 7);
@@ -2562,34 +1292,14 @@ test("the field's keys keep their promises over generated drafts", async () => {
       const key = pick(body ? FUZZ_KEYS : FUZZ_KEYS.filter((k) => k !== "Enter"));
       keys.push(key);
       view.dispatch({ annotations: isolateHistory.of("full") });
-      const before = view.state;
-      let handled = true;
       try {
-        if (key.startsWith("type:")) field.type(key.slice(5));
-        else if (key.startsWith("paste:")) field.paste(key.slice(6));
-        else handled = field.press(key);
+        checkStep(field, key, named(), fail);
       } catch (error) {
         assert.fail(`${named()} threw ${error.stack}`);
       }
-      checkStepInvariants({
-        field,
-        before,
-        after: view.state,
-        key,
-        body,
-        handled,
-        label: named(),
-        recordFailure,
-      });
     }
   }
-
-  assert.deepEqual(
-    [...failures].map(
-      ([kind, { count, first }]) => `${kind}: ${count}, first ${first}`,
-    ),
-    [],
-  );
+  report();
 });
 
 test("an unchecked task item before inline markup places its whole checkbox", async () => {

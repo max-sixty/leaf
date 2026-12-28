@@ -3936,27 +3936,28 @@ test(
 );
 
 test(
-  "Shift+Tab unformats depth one and stops at draft margin",
+  "in a list item Backspace takes a character, and Tab and Shift+Tab leave the field",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await serveDraft(
       serve,
       page,
-      "Draft Shift+Tab",
+      "Draft list keys",
       '<h1>Draft</h1><button id="before-draft" type="button">Before</button>' +
         '<lf-draft id="notes"><pre>- Bring a mug\n- Meet in the hall</pre></lf-draft>',
     );
     const editor = await openEdit(page, "notes");
-    await setCaret(editor, (await fieldValue(editor)).length);
-    await page.keyboard.press("Shift+Tab");
-    await expect(editor).toBeFocused();
-    await expectVal(editor, "- Bring a mug\nMeet in the hall");
-    await page.keyboard.press("Shift+Tab");
-    await expect(editor).toBeFocused();
-    await expect(page.locator("#before-draft")).not.toBeFocused();
-    await expectVal(editor, "- Bring a mug\nMeet in the hall");
+    await setCaret(editor, "- Bring a mug\n- ".length);
+    await page.keyboard.press("Backspace");
+    await expectVal(editor, "- Bring a mug\n-Meet in the hall");
+    await page.keyboard.type(" ");
     await page.keyboard.press("Tab");
     await expect(draftControl(page, "save", "notes")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.locator("#before-draft")).toBeFocused();
+    await expectVal(editor, "- Bring a mug\n- Meet in the hall");
   },
 );
 

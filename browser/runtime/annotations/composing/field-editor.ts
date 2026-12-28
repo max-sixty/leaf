@@ -52,7 +52,6 @@ type FieldWords = {
 export type FieldConfiguration = {
   typed: (insert: () => void) => void;
   returned: () => boolean;
-  body: () => boolean;
   revealed: (view: EditorView, pos: number) => void;
   focused: () => void;
   readOnly: boolean;
@@ -74,12 +73,14 @@ const attributes = new Compartment();
 const nothingSelected = (_event: Event, view: EditorView) =>
   view.state.selection.main.empty;
 
-// Cmd+Backspace takes a row's words and leaves the line's markers. With none before the
-// caret it takes the markers, as a text box would.
+// CodeMirror's Cmd+Backspace takes the words back to the row's edge (`rowEdge`), so it
+// leaves the line's markers. With no words before the caret it takes the markers here, as
+// a textarea's would.
 const takeMarkers = (view: EditorView) => {
   const { state } = view;
   const { empty, head } = state.selection.main;
-  const { line, words } = lineParts(state, state.doc.lineAt(head));
+  const line = state.doc.lineAt(head);
+  const { words } = lineParts(state, line);
   if (!empty || state.readOnly || head === line.from || head > words) return false;
   view.dispatch({
     changes: { from: line.from, to: head },
@@ -158,28 +159,25 @@ const fieldExtensions = (field: FieldConfiguration) => [
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
     // Return begins a line, and in a list the next item, where Shift+Enter begins a line
     // of the same item. Where the owner reserves Return, as a box that sends with it
-    // does, Shift+Enter begins both.
-    { key: "Enter", run: (view) => field.returned() && (leaveCode(view) || newLine(view)) },
+    // does, Shift+Enter begins both. Either leaves an open code block
+    // (`leaveCode`).
+    {
+      key: "Enter",
+      run: (view) => field.returned() && (leaveCode(view) || newLine(view)),
+    },
     {
       key: "Shift-Enter",
       run: (view) =>
-        leaveCode(view) || continueBlocks(view, field.returned() ? false : undefined),
+        leaveCode(view) ||
+        continueBlocks(view, field.returned() ? false : undefined) ||
+        plainLine(view),
     },
-    // Tab in a list item nests it (`nestItems`), and stays in the field where
-    // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
-    // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
-    // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin of
-    // a body and moves focus back in message boxes.
-    // Outside a list or quote, a plain new line.
-    { key: "Shift-Enter", run: plainLine },
-    // Elsewhere one press takes one character, a space of a line's indent included.
+    // One press takes one character, a space of a line's indent included.
     {
       key: "Backspace",
       run: deleteCharBackwardStrict,
       shift: deleteCharBackwardStrict,
     },
-    // Cmd+Backspace takes a row's words, and with none before the caret, what Backspace
-    // takes there: its marker whole.
     { mac: "Cmd-Backspace", run: takeMarkers },
     { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
     { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
@@ -206,7 +204,7 @@ const fieldExtensions = (field: FieldConfiguration) => [
  * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
  * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
  * from the DOM or an EditContext, `field.returned()` says
- * whether Return may insert a line, `field.body()` whether it edits a Markdown body in place,
+ * whether Return may insert a line,
  * `field.revealed(view, pos)` shows the row holding `pos` in the field's
  * host, and `field.focused()` hears the editor take or lose focus. */
 export function fieldState(words: FieldWords, field: FieldConfiguration) {

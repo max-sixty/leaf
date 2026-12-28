@@ -1298,3 +1298,73 @@ test("a page's reset leaves Leaf's controls their faces", async ({ page, serve }
     "a page's own layer lost to the theme",
   ).toBe("80px");
 });
+
+test("a forced palette keeps the marks widgets draw as fills", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Fills",
+      '<h1 id="t">Fills</h1>' +
+        '<button id="own" style="background: var(--lf-ink); color: var(--lf-paper)">Own</button>' +
+        '<form><fieldset class="lf-radio-group"><legend>Size</legend><label id="small"><input type="radio" name="s" checked>Small</label><label id="large"><input type="radio" name="s">Large</label></fieldset></form>' +
+        '<lf-dial id="dial"><h2 id="cause">Cause</h2><p class="gist">The key changed.</p><p>The hit rate fell.</p></lf-dial>' +
+        '<lf-group id="ask" label="Which go?"><h2 id="ask-h">Which go?</h2><lf-table id="rows" answers="Keep, Drop"><table><thead><tr><th>Branch</th></tr></thead><tbody><tr id="nav"><td>nav</td></tr></tbody></table></lf-table></lf-group>' +
+        '<lf-deck id="deck"><section id="one"><h2 id="one-h">One</h2></section><section id="two"><h2 id="two-h">Two</h2></section></lf-deck>' +
+        '<lf-timeline id="race" label="Race"><lf-lane id="job" label="Job"><lf-event id="read" at="0" label="Reads"></lf-event><lf-event id="write" at="900" label="Writes"></lf-event></lf-lane></lf-timeline>' +
+        '<lf-metric id="disk" source="ops" key="disk" view="bar" max="100"></lf-metric>',
+    ),
+    { packages: ["detail", "table", "deck", "timeline", "monitoring"] },
+  );
+  await served.setData("ops", {
+    at: "2026-12-11T09:15:35Z",
+    metrics: { disk: { value: 81, unit: "%" } },
+  });
+  await openPage(page, served.url);
+  await page.locator('#nav [data-lf-answer="Drop"] [role="radio"]').click();
+  await page.locator("#race").getByRole("button", { name: "Next" }).click();
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+
+  const fill = (selector: string, part?: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el, at) => getComputedStyle(el, at).backgroundColor, part);
+  const paper = await fill("body");
+  for (const [chosen, part, other] of [
+    ["#small", "::before", "#large"],
+    ['#dial [aria-checked="true"]', undefined, '#dial [aria-checked="false"]'],
+    [
+      '#nav [aria-checked="true"]',
+      "::before",
+      '#nav [role="radio"][aria-checked="false"]',
+    ],
+    [
+      "#deck .lf-deck-pip[aria-current] > .lf-deck-pip-mark",
+      "::after",
+      "#deck .lf-deck-pip:not([aria-current]) > .lf-deck-pip-mark",
+    ],
+    ["#deck .lf-deck-pip-mark", "::before", null],
+    ["#race .lf-timeline-playhead-line", undefined, null],
+    ["#disk .lf-metric-bar", "::before", null],
+  ] as const) {
+    const unlit = new Set([paper, "rgba(0, 0, 0, 0)"]);
+    if (other) unlit.add(await fill(other, part));
+    expect([...unlit], chosen).not.toContain(await fill(chosen, part));
+  }
+
+  // Chromium paints the canvas behind words on a fill, so words drawn in it would go.
+  const words = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const { color, forcedColorAdjust } = getComputedStyle(el);
+        return [color, forcedColorAdjust] as const;
+      });
+  const [ink] = await words("body");
+  expect((await words("#own"))[0], "a page's own button").toBe(ink);
+  for (const seat of ["#small", '#dial [aria-checked="true"]', ".lf-fp-badge"])
+    expect((await words(seat))[1], seat).toBe("none");
+});

@@ -693,7 +693,8 @@ export const Options = Html.component({
     numbered: identitiesFor($.props),
   }),
   // Each option keeps the number it was first drawn with, so one a revision brings takes
-  // the next number rather than another's.
+  // the next number rather than another's. Once none of the options stands, the numbers
+  // start again.
   onPropsChange: (props) => OptionsMessage.Numbered({ ids: identitiesFor(props) }),
   update: {
     ReachedField: ($) =>
@@ -727,10 +728,9 @@ export const Options = Html.component({
       ).run(ReachField.make().pipe(Command.asNoop));
     },
     Numbered: ($, { ids }) => {
-      const fresh = ids.filter((id) => !$.model.numbered.includes(id));
-      return fresh.length
-        ? $.evolve({ numbered: [...$.model.numbered, ...fresh] })
-        : $.model;
+      const { numbered } = $.model;
+      const stands = ids.some((id) => id.startsWith("choose:") && numbered.includes(id));
+      return $.evolve({ numbered: stands ? [...new Set([...numbered, ...ids])] : ids });
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);

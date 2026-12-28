@@ -9,20 +9,11 @@ from render_harness import (
     watched,
 )
 
-from leaf_dev.render_probes import collect_page_errors
 
-
-def _collect_errors(page):
-    failures = []
-    collect_page_errors(page, failures)
-    return failures
-
-
-@pytest.mark.parametrize("collector", [watched, _collect_errors])
-def test_uncaught_errors_keep_the_throw_site_in_each_document(browser, collector):
+def test_uncaught_errors_keep_the_throw_site_in_each_document(browser):
     """Identical messages in separate documents must keep their distinct call sites."""
     page = browser.unwatched.new_page()
-    stacks = collector(page)
+    watched(page)
     page.route(
         "https://diagnostics.test/**",
         lambda route: route.fulfill(
@@ -36,11 +27,9 @@ def test_uncaught_errors_keep_the_throw_site_in_each_document(browser, collector
             frame.evaluate(
                 f"setTimeout(function {function}() {{ throw Error('camera failed'); }}, 0)"
             )
-    if collector is watched:
-        errors = take_browser_errors(page)
-        assert [error.code for error in errors] == ["page-exception"] * 2, errors
-        stacks = [error.values["text"] for error in errors]
-    assert len(stacks) == 2, stacks
+    errors = take_browser_errors(page)
+    assert [error.code for error in errors] == ["page-exception"] * 2, errors
+    stacks = [error.values["text"] for error in errors]
     assert all("camera failed" in stack for stack in stacks)
     assert "readCamera" in stacks[0], stacks
     assert "readChildCamera" in stacks[1], stacks

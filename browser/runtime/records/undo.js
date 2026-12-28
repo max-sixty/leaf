@@ -519,7 +519,8 @@ function settleActionWords(
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over)) giveBackWords(ctx, text, { over });
+    else if (!moveEditOver(ctx, { id: text }, over))
+      giveBackWords(ctx, text, { over, undone: text });
     return;
   }
   // Words that stand again leave the box, where they went ahead of what is written there.

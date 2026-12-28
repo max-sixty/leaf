@@ -504,12 +504,13 @@ export const profileCommand = Command.make(
   }),
 ).pipe(
   Command.withShortDescription(
-    "Where the Python suite's time goes: recorded during a run, read back after it.",
+    "Where the test suites' time goes: recorded during a run, read back after it.",
   ),
   Command.withDescription(
     "Print where one suite run's CPU and worker time went, from the results in DIRECTORY: " +
-      "`results.xml` with `leaf_dev.suite_profile`'s `profile` properties, and, where present, " +
+      "any of `results.xml` with `leaf_dev.suite_profile`'s `profile` properties, " +
+      "`playwright-results.json` and `server-results.json`, and, where present, " +
       "py-spy's `stacks.txt` and `sa`'s `cpu-by-command.txt`. CI's `test` job uploads " +
-      "all three as its `pytest-results-*` artifact.",
+      "them all as its `pytest-results-*` artifact.",
   ),
 );

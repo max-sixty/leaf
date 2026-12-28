@@ -175,7 +175,7 @@ export function findings(idioms: readonly string[]): Finding[] {
     return { w, shows };
   };
   // A shadow that lifts the box or draws its hairline shows its whole edge; a ring's
-  // band (no blur, wider than a hairline) is the focus ring's, read in rings.py.
+  // band (no blur, wider than a hairline) is the focus ring's, read in focus_rings.ts.
   const shadowEdge = (s: CSSStyleDeclaration) =>
     s.boxShadow !== "none" &&
     s.boxShadow.split(/,(?![^(]*\))/).some((layer) => {

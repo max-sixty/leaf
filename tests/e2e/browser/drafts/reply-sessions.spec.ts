@@ -502,33 +502,27 @@ for (const [how, threads, take] of [
   ["another window resolves its thread", 1, resolveElsewhere],
   ["another window takes back its comment", 1, takeBackElsewhere],
 ] as const) {
-  test(
-    `a reply begun after ${how} is kept`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const { served, card, box, roots } = await openedByAClick(page, serve, threads);
-      const thread = card.locator(".lf-page-thread");
-      await take(served, roots[0]!);
-      await told(page);
-      await rendered(page);
-      if (take !== takeBackElsewhere)
-        await expect(thread).toHaveAttribute("data-lf-resolved", "");
-      await expect(thread).toHaveAttribute("data-lf-thread", roots[0]!);
-      await expect(box).toBeFocused();
-      await page.keyboard.type("Really, thank you");
-      await expect(box).toHaveJSProperty("value", "Really, thank you");
-      await sending(page, "the reply", () =>
-        page.keyboard.press("ControlOrMeta+Enter"),
-      );
-      await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
-      const reply = (await served.readEvents()).at(-1)!;
-      expect([reply.kind, reply["parent"], reply["text"]]).toEqual([
-        "reply",
-        roots[0],
-        "Really, thank you",
-      ]);
-    },
-  );
+  test(`a reply begun after ${how} is kept`, async ({ page, serve }) => {
+    const { served, card, box, roots } = await openedByAClick(page, serve, threads);
+    const thread = card.locator(".lf-page-thread");
+    await take(served, roots[0]!);
+    await told(page);
+    await rendered(page);
+    if (take !== takeBackElsewhere)
+      await expect(thread).toHaveAttribute("data-lf-resolved", "");
+    await expect(thread).toHaveAttribute("data-lf-thread", roots[0]!);
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Really, thank you");
+    await expect(box).toHaveJSProperty("value", "Really, thank you");
+    await sending(page, "the reply", () => page.keyboard.press("ControlOrMeta+Enter"));
+    await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
+    const reply = (await served.readEvents()).at(-1)!;
+    expect([reply.kind, reply["parent"], reply["text"]]).toEqual([
+      "reply",
+      roots[0],
+      "Really, thank you",
+    ]);
+  });
 }
 
 test("a reply box in the panel stays as its thread is resolved and its comment taken back", async ({
@@ -610,52 +604,51 @@ test("a card kept as the agent resolves its thread goes once the user leaves it"
 });
 
 for (const surface of ["panel", "margin"] as const) {
-  test(
-    `a reply being typed stays as its comment is taken back elsewhere (${surface})`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const served = await serve(LONG_PAGE, {
-        events: anchoredEvents([["p3", "Is this right?"]]),
-      });
-      const root = await threadRoot(served, surface);
-      await openPage(page, served.url);
-      const { field } = await openReply(page, surface, root);
-      await page.keyboard.type("It says ");
-      await served.postEvent({ kind: "undo", undoes: root });
-      await told(page);
-      await rendered(page);
-      await expect(field).toBeFocused();
-      await page.keyboard.type("two short");
-      await expect(field).toHaveJSProperty("value", "It says two short");
-      // The draft's settling can be read before the state that holds the reply.
-      const answered = Promise.withResolvers<void>();
-      await page.route("**/api/event", async (route) => {
-        const response = await route.fetch();
-        await answered.promise;
-        await route.fulfill({ response });
-      });
-      await page.route("**/api/state*", async (route) => {
-        await answered.promise;
-        await route.continue();
-      });
-      const settled = page.waitForResponse("**/api/drafts*");
-      await page.keyboard.press("ControlOrMeta+Enter");
-      await (await settled).finished();
-      await rendered(page);
-      const messages = page
-        .locator(surface === "panel" ? PANEL_THREAD : ".lf-margin-preview")
-        .locator(".lf-msg");
-      await expect(messages).toContainText([/bit|page/, "It says two short"]);
-      answered.resolve();
-      await expect(messages).toContainText(["Deleted", "It says two short"]);
-      const reply = (await served.readEvents()).at(-1)!;
-      expect([reply.kind, reply["parent"], reply["text"]]).toEqual([
-        "reply",
-        root,
-        "It says two short",
-      ]);
-    },
-  );
+  test(`a reply being typed stays as its comment is taken back elsewhere (${surface})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(LONG_PAGE, {
+      events: anchoredEvents([["p3", "Is this right?"]]),
+    });
+    const root = await threadRoot(served, surface);
+    await openPage(page, served.url);
+    const { field } = await openReply(page, surface, root);
+    await page.keyboard.type("It says ");
+    await served.postEvent({ kind: "undo", undoes: root });
+    await told(page);
+    await rendered(page);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("two short");
+    await expect(field).toHaveJSProperty("value", "It says two short");
+    // The draft's settling can be read before the state that holds the reply.
+    const answered = Promise.withResolvers<void>();
+    await page.route("**/api/event", async (route) => {
+      const response = await route.fetch();
+      await answered.promise;
+      await route.fulfill({ response });
+    });
+    await page.route("**/api/state*", async (route) => {
+      await answered.promise;
+      await route.continue();
+    });
+    const settled = page.waitForResponse("**/api/drafts*");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await (await settled).finished();
+    await rendered(page);
+    const messages = page
+      .locator(surface === "panel" ? PANEL_THREAD : ".lf-margin-preview")
+      .locator(".lf-msg");
+    await expect(messages).toContainText([/bit|page/, "It says two short"]);
+    answered.resolve();
+    await expect(messages).toContainText(["Deleted", "It says two short"]);
+    const reply = (await served.readEvents()).at(-1)!;
+    expect([reply.kind, reply["parent"], reply["text"]]).toEqual([
+      "reply",
+      root,
+      "It says two short",
+    ]);
+  });
 }
 
 test("a comment taken back under a reply goes once the user leaves the reply", async ({

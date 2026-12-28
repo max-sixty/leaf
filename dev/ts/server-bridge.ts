@@ -5,7 +5,6 @@
  * readings, anchor capture, missing candidate media discovery, and working data
  * readings) without duplicating server rules.
  */
-import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { DateTime, Effect, Layer, Option, Result, type Scope } from "effect";
 import type * as ClaimsMod from "../../server/agents/claims.ts";
@@ -25,7 +24,6 @@ import type * as PageDataMod from "../../server/records/page-data.ts";
 import type * as ReaderMod from "../../server/records/reader.ts";
 import type * as TransactionMod from "../../server/records/transaction.ts";
 import type * as EventEndpointMod from "../../server/serving/event-endpoint.ts";
-import type * as ServiceRecordMod from "../../server/serving/service-record.ts";
 import type * as ServicesMod from "../../server/serving/services.ts";
 import type * as AnchorCaptureMod from "../../server/source/anchor-capture.ts";
 import type * as DataMod from "../../server/source/data.ts";
@@ -33,15 +31,16 @@ import type * as HtmlMod from "../../server/source/html.ts";
 import type * as LayerMod from "../../server/source/layer.ts";
 import type * as RegistryMod from "../../server/source/registry.ts";
 import type * as RevisionsMod from "../../server/source/revisions.ts";
-import type * as UrlsMod from "../../server/source/urls.ts";
-import type * as FilesMod from "../../server/storage/files.ts";
 import type * as StateHomeMod from "../../server/storage/state-home.ts";
+import {
+  armMissingMedia,
+  armRecords,
+  conciseError,
+  loadArm,
+} from "./lib/arm-records.ts";
 
 const readStdinJson = async <T>(): Promise<T> =>
   JSON.parse(await Bun.stdin.text()) as T;
-
-const loadArm = <T>(arm: string, rel: string): Promise<T> =>
-  import(path.join(arm, "server", rel)) as Promise<T>;
 
 type AgentsContext =
   | Layer.Success<typeof LiveLayerMod.LiveAgentsLayer>
@@ -76,44 +75,13 @@ const dispatch = async (
     case "admit": {
       const [pageDir, stampedFlag, acknowledgeFlag] = rest;
       if (!pageDir) throw new Error("admit requires <pageDir>");
-      const stamped = stampedFlag === "1";
-      const acknowledge = acknowledgeFlag === "1";
-      const events = await readStdinJson<Array<Record<string, unknown>>>();
-      const [transactionMod, revisionsMod, deliveryMod] = await Promise.all([
-        loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
-        loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
-        loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
-      ]);
-      return runWithAgents(
-        arm,
-        Effect.gen(function* () {
-          const delivery = yield* deliveryMod.Delivery;
-          return yield* transactionMod.withPageTransaction(pageDir, {}, (txn) =>
-            Effect.gen(function* () {
-              const newest = revisionsMod.latestRevision(txn.events);
-              if (newest === null) {
-                throw new Error(`no revisions stamped in ${pageDir}`);
-              }
-              let count = 0;
-              for (const event of events) {
-                const rev =
-                  typeof event["revision"] === "number" ? event["revision"] : newest;
-                if (stamped && rev > newest) break;
-                const outcome = yield* txn.appendAdmitted(event).pipe(Effect.result);
-                if (Result.isFailure(outcome)) {
-                  const id = JSON.stringify(event["id"] ?? null);
-                  throw new Error(`event ${id} refused: ${outcome.failure.message}`);
-                }
-                count += 1;
-              }
-              if (acknowledge && txn.events.length > 0) {
-                yield* delivery.recordAck(txn, txn.events[txn.events.length - 1]!.seq);
-              }
-              return count;
-            }),
-          );
-        }),
-      );
+      return armRecords({
+        armDir: arm,
+        pageDir,
+        events: await readStdinJson<Array<Record<string, unknown>>>(),
+        stamped: stampedFlag === "1",
+        acknowledge: acknowledgeFlag === "1",
+      });
     }
 
     case "admit-event": {
@@ -321,60 +289,6 @@ const dispatch = async (
       );
     }
 
-    case "page-claim": {
-      const [pageDir] = rest;
-      if (!pageDir) throw new Error("page-claim requires <pageDir>");
-      const claimsMod = await loadArm<typeof ClaimsMod>(arm, "agents/claims.ts");
-      return runWithAgents(
-        arm,
-        Effect.gen(function* () {
-          const claims = yield* claimsMod.Claims;
-          const resolved = yield* claims.read(pageDir);
-          if (resolved === null) return null;
-          const { claim, session } = resolved;
-          return {
-            page: claim.page,
-            ts: DateTime.formatIso(claim.ts),
-            id: claim.id,
-            generation: claim.generation,
-            acquisition: claim.acquisition,
-            harness: claim.harness,
-            agent: claim.agent,
-            cwd: claim.cwd,
-            ended:
-              session === null || session.endedAt === null
-                ? null
-                : DateTime.formatIso(session.endedAt),
-            turn:
-              session === null || session.turn.kind === "unstarted"
-                ? null
-                : session.turn.id,
-            turn_closed:
-              session !== null && session.turn.kind === "closed"
-                ? DateTime.formatIso(session.turn.closedAt)
-                : null,
-          };
-        }),
-      );
-    }
-
-    case "running-server": {
-      const [pageDir] = rest;
-      if (!pageDir) throw new Error("running-server requires <pageDir>");
-      const [serviceRecordMod, filesMod] = await Promise.all([
-        loadArm<typeof ServiceRecordMod>(arm, "serving/service-record.ts"),
-        loadArm<typeof FilesMod>(arm, "storage/files.ts"),
-      ]);
-      return runWithAgents(
-        arm,
-        Effect.gen(function* () {
-          const services = yield* serviceRecordMod.PageServices;
-          const canonical = yield* filesMod.canonicalPath(pageDir);
-          return (yield* services.runningServer(canonical)) ?? null;
-        }),
-      );
-    }
-
     case "read-reader": {
       const [pageDir] = rest;
       if (!pageDir) throw new Error("read-reader requires <pageDir>");
@@ -469,47 +383,11 @@ const dispatch = async (
     case "media-refs": {
       const [pageDir] = rest;
       if (!pageDir) throw new Error("media-refs requires <pageDir>");
-      const documents = await readStdinJson<Array<string>>();
-      const [htmlMod, layerMod, revisionsMod, urlsMod, fileLockMod] = await Promise.all(
-        [
-          loadArm<typeof HtmlMod>(arm, "source/html.ts"),
-          loadArm<typeof LayerMod>(arm, "source/layer.ts"),
-          loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
-          loadArm<typeof UrlsMod>(arm, "source/urls.ts"),
-          loadArm<typeof FileLockMod>(arm, "platform/file-lock.ts"),
-        ],
-      );
-      const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
-      const mediaPrefix = `/${urlsMod.MEDIA_DIR}/`;
-      return Effect.runPromise(
-        Effect.gen(function* () {
-          const composed = yield* layerMod.readPageCandidate(pageDir);
-          if (composed === null) {
-            throw new Error(`page candidate layer missing in ${pageDir}`);
-          }
-          const missing = new Set<string>();
-          for (const html of documents) {
-            const outcome = yield* revisionsMod
-              .captureCandidateArtifact(
-                pageDir,
-                htmlMod.parseSourceDocument(html),
-                composed,
-              )
-              .pipe(Effect.result);
-            if (Result.isFailure(outcome) && outcome.failure._tag === "RefusedError") {
-              for (const finding of outcome.failure.findings ?? []) {
-                if (finding.code === "missing-media") {
-                  const ref = finding.values["ref"];
-                  if (typeof ref === "string" && ref.startsWith(mediaPrefix)) {
-                    missing.add(ref.slice(mediaPrefix.length));
-                  }
-                }
-              }
-            }
-          }
-          return [...missing].sort();
-        }).pipe(Effect.scoped, Effect.provide(layer)),
-      );
+      return armMissingMedia({
+        armDir: arm,
+        pageDir,
+        documents: await readStdinJson<Array<string>>(),
+      });
     }
 
     case "capture-anchor": {
@@ -538,17 +416,6 @@ const dispatch = async (
     default:
       throw new Error(`unknown server-bridge action: ${action}`);
   }
-};
-
-const conciseError = (error: unknown): string => {
-  if (error instanceof Error) {
-    const cause = (error as { cause?: unknown }).cause;
-    if (cause instanceof Error && cause.message && !error.message) {
-      return cause.message;
-    }
-    return error.message || error.name;
-  }
-  return String(error);
 };
 
 const [action, arm, ...rest] = process.argv.slice(2);

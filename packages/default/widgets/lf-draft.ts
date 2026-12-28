@@ -493,8 +493,7 @@ const HostDraft = Mount.makeStream(
             if (!editor || event.target !== editor) return;
             const text = editor.value;
             const kept = unsentEdit(args.id);
-            if (kept?.text !== text)
-              edit.save(text, { over: kept?.over ?? over, typed: true });
+            if (kept?.text !== text) edit.save(text, { over: kept?.over ?? over });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -654,19 +653,19 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
-// The unsent edit the draft store holds, with the words it began from (`over`), which an
-// undo names too. Words an undo took back aren't one until the user asks for them by
-// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
-// device typed, are they `typed`.
+// The unsent edit the draft store holds, with the words it began from (`over`). While its
+// words are only those an undo took back (`undone`), it isn't one until the user asks for
+// them by Resume writing (`takeUpEdit`).
 const unsentEdit = (id: string) => {
   const kept = draft(id, "edit").read();
-  const beside = kept?.payload as { over?: string; typed?: true } | undefined;
-  return kept && beside?.typed ? { text: kept.text, over: beside.over } : null;
+  const { over, undone } = (kept?.payload ?? {}) as { over?: string; undone?: string };
+  return kept && kept.text !== undone ? { text: kept.text, over } : null;
 };
 const takeUpEdit = (id: string) => {
   const edit = draft(id, "edit");
   const kept = edit.read();
-  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, typed: true });
+  if (kept && !unsentEdit(id))
+    edit.save(kept.text, { ...kept.payload, undone: undefined });
 };
 const clearEdit = (id: string) => {
   if (unsentEdit(id)) draft(id, "edit").clear();
@@ -693,15 +692,14 @@ export function joined(was: string, own: string, now: string) {
   // A change both made alike is a clash too: each may have moved its sentence to a
   // different paragraph, and the join would hold it twice.
   const parts = diff3Merge(mine, base, theirs, { excludeFalseConflicts: false });
-  const both = parts.flatMap(({ ok }) => ok ?? []);
   // So is a paragraph both added, or both took a copy of out, in two places.
-  const astray = (part: string) => {
+  const gained = (side: string[], part: string) => {
     const times = (text: string[]) => text.filter((other) => other === part).length;
-    const [typed, stands, held] = [times(mine), times(theirs), times(both)];
-    return held > Math.max(typed, stands) || held < Math.min(typed, stands);
+    return times(side) - times(base);
   };
+  const astray = (part: string) => gained(mine, part) * gained(theirs, part) > 0;
   if (parts.every(({ ok }) => ok) && !mine.some((part) => part.trim() && astray(part)))
-    return { text: both.join(""), unmerged: [] };
+    return { text: parts.flatMap(({ ok }) => ok ?? []).join(""), unmerged: [] };
   // One the user made as well is listed: they may have moved the words that the agent
   // took out.
   const unmerged = diffPatch(base, theirs).map(({ buffer1, buffer2 }) => ({

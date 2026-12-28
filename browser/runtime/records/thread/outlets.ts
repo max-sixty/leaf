@@ -32,7 +32,6 @@ import {
   Effect,
   Equal,
   Html,
-  Mount,
   Schema,
   Stream,
   Subscription,
@@ -44,8 +43,7 @@ import { followKeys, invalidateKeys, type AtomRead } from "../../base/state-atom
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { outletOf, threadOutlet } from "../../state/thread/model.js";
-import { draftAnchor } from "../drafts.js";
-import { putAwayDraftsAtom } from "../draft-editors.js";
+import { draftAnchor, draftsAtom } from "../drafts.js";
 import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
 import type { ResolvedTarget } from "../../readings/resolved-target.js";
@@ -71,8 +69,8 @@ const PartOffer = Schema.Struct({
 });
 export type PartOffer = typeof PartOffer.Type;
 /** What a widget's `<ThreadMark />` offers (threads.ts): the id its outlet wears.
- *  Widget-level threads and put-away drafts stand on the mark instead of the margin rail,
- *  opening Leaf's thread card from that button. */
+ *  Widget-level threads and drafts stand on the mark instead of the margin rail,
+ *  opening Leaf's thread card or comment box from that button. */
 const MarkOffer = Schema.Struct({
   kind: Schema.Literal("mark"),
   outlet: Schema.String,
@@ -284,6 +282,21 @@ export function anchoredCommentBoxOutlet(
     : null;
 }
 
+// The `<ThreadMark />` outlet owning a widget-level target when no inline `ThreadCards`
+// outlet claims it and placement finds that widget exactly.
+function markedOffer(
+  get: AtomRead,
+  anchor: Anchor | null | undefined,
+  placement: Partial<ResolvedTarget> | null | undefined,
+  seat: string | null,
+): MarkOffer | null {
+  const widget = anchor?.element;
+  if (!anchor || !widget || anchor.datum) return null;
+  if (outletsOf(get, widget).has(null)) return null;
+  const offer = markOf(get, widget);
+  return offer && seatable(anchor, placement, seat) ? offer : null;
+}
+
 /** DOM id of Leaf's floating thread card, shared by margin rows and `<ThreadMark />`
  *  so each disclosure opener names the same `aria-controls` target. */
 export const THREAD_CARD = "lf-margin-preview";
@@ -295,35 +308,31 @@ export const markedThreadsAtom = Atom.make((get) => {
   const seated = get(seatedThreadsAtom);
   for (const thread of get(threadCollectionAtom).threads) {
     if (seated.has(thread.id)) continue;
-    const anchor = thread.anchor;
-    const widget = anchor?.element;
-    if (!anchor || !widget || anchor.datum) continue;
-    const offer = markOf(get, widget);
-    if (offer && seatable(anchor, placedThread(get, thread.id), threadOutlet(thread)))
-      marked.set(thread.id, offer);
+    const offer = markedOffer(
+      get,
+      thread.anchor,
+      placedThread(get, thread.id),
+      threadOutlet(thread),
+    );
+    if (offer) marked.set(thread.id, offer);
   }
   return marked as ReadonlyMap<string, MarkOffer>;
 }).pipe(Atom.withEquality(Equal.equals));
 
-/** The `<ThreadMark />` outlet owning each put-away new-comment draft, by draft context. */
+/** The `<ThreadMark />` outlet owning each active new-comment draft (open or put away),
+ *  by draft context. */
 export const markedDraftsAtom = Atom.make((get) => {
   const marked = new Map<string, MarkOffer>();
   if (offlineInteractive) return marked as ReadonlyMap<string, MarkOffer>;
-  for (const draft of get(putAwayDraftsAtom)) {
+  for (const draft of get(draftsAtom)) {
     const anchor = draftAnchor(draft);
-    const widget = anchor?.element;
-    if (!anchor || !widget || anchor.datum) continue;
-    if (outletsOf(get, widget).has(null)) continue;
-    const offer = markOf(get, widget);
-    if (
-      offer &&
-      seatable(
-        anchor,
-        savedDraftPlace(get, draft.context),
-        outletOf({ anchor, about: null }),
-      )
-    )
-      marked.set(draft.context, offer);
+    const offer = markedOffer(
+      get,
+      anchor,
+      savedDraftPlace(get, draft.context),
+      outletOf({ anchor, about: null }),
+    );
+    if (offer) marked.set(draft.context, offer);
   }
   return marked as ReadonlyMap<string, MarkOffer>;
 }).pipe(Atom.withEquality(Equal.equals));
@@ -332,7 +341,12 @@ export const markedDraftsAtom = Atom.make((get) => {
 // and hands focus back to the widget's mark rather than a duplicate margin row.
 const markControls = new Map<string, HTMLElement>();
 const markControlKey = (outlet: string) => `thread-mark:${outlet}`;
-const registerMarkControl = (outlet: string, node: HTMLElement, mounted: boolean) => {
+/** Registers a `<ThreadMark />` button with the live mark directory while mounted. */
+export const registerMarkControl = (
+  outlet: string,
+  node: HTMLElement,
+  mounted: boolean,
+) => {
   if (mounted) markControls.set(outlet, node);
   else if (markControls.get(outlet) === node) markControls.delete(outlet);
   invalidateKeys([markControlKey(outlet)]);
@@ -345,14 +359,3 @@ export const markControl = (
   const node = markControls.get(outlet);
   return node?.isConnected ? node : null;
 };
-/** Registers a `<ThreadMark />` button with the live mark directory while mounted. */
-export const RegisterMark = Mount.make(
-  "ThreadMark.control",
-  { args: { outlet: Schema.String }, beforeCommit: true },
-  (node: HTMLButtonElement, { outlet }) => {
-    registerMarkControl(outlet, node, true);
-    return Effect.never.pipe(
-      Effect.ensuring(Effect.sync(() => registerMarkControl(outlet, node, false))),
-    );
-  },
-);

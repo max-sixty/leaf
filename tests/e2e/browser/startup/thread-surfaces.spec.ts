@@ -717,17 +717,52 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   const editor = page.locator(".lf-response-control");
   const preview = page.locator("#lf-margin-preview");
   const faint = await tokenColour(page, "--lf-faint");
+  const ink = await tokenColour(page, "--lf-ink");
+  const ink2 = await tokenColour(page, "--lf-ink-2");
+  const accent = await tokenColour(page, "--lf-accent");
 
   await expect(notesMark).toHaveCSS("color", faint);
   await expect(shotMark).toHaveCSS("color", faint);
   await expect(notesMark).toHaveAttribute("aria-label", "Comment");
+  await expect(notesMark).toHaveAttribute("aria-expanded", "false");
   await expect(notesMark).not.toHaveAttribute("data-lf-has-threads", "");
   await expect(page.locator('[data-lf-margin-for="notes-g"]')).toHaveCount(0);
   await expect(page.locator('[data-lf-margin-for="shot-compare"]')).toHaveCount(0);
   await expect(page.locator('[data-lf-margin-for="ship-q"]')).toHaveCount(1);
 
+  // Opening an empty comment box expands the mark (blue border) while keeping the
+  // start-a-thread bubble faint — even with the pointer still on the button — and
+  // clicking the mark again toggles the box shut.
   await notesMark.click();
   await expect(editor).toBeFocused();
+  await expect(notesMark).toHaveAttribute("aria-expanded", "true");
+  await expect(notesMark).toHaveCSS("border-top-color", accent);
+  await expect(notesMark).toHaveCSS("color", faint);
+  await expect(notesMark).not.toHaveAttribute("data-lf-kinds", /./);
+  await expect(notesMark.locator(".lf-badges")).toHaveCount(0);
+
+  await notesMark.click();
+  await expect(editor).not.toBeVisible();
+  await expect(notesMark).toHaveAttribute("aria-expanded", "false");
+
+  // Typing shifts the bubble into standing ink while keeping the put-away dot absent,
+  // and clearing back to empty returns it to faint.
+  await notesMark.click();
+  await expect(editor).toBeFocused();
+  await writeField(editor, "First note on release notes");
+  await expect(notesMark).toHaveAttribute("data-lf-kinds", "draft");
+  await expect(notesMark).toHaveAttribute("aria-expanded", "true");
+  await expect(notesMark).toHaveAttribute("aria-label", "Comment, Draft");
+  await expect(notesMark).toHaveCSS("color", ink);
+  await expect(notesMark).toHaveCSS("border-top-color", accent);
+  await expect(notesMark.locator(".lf-badges")).toHaveCount(0);
+  await expect(page.locator('[data-lf-margin-for="notes-g"]')).toHaveCount(0);
+
+  await writeField(editor, "");
+  await expect(notesMark).not.toHaveAttribute("data-lf-kinds", /./);
+  await expect(notesMark).toHaveCSS("color", faint);
+  await expect(notesMark).toHaveAttribute("aria-expanded", "true");
+
   await writeField(editor, "First note on release notes");
   await editor.press("ControlOrMeta+Enter");
   await roundTrip(page);
@@ -822,16 +857,25 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   await shotMark.click();
   await expect(editor).toBeFocused();
   await writeField(editor, "Draft about screenshot contrast");
-  await editor.press("Escape");
+  await expect(shotMark.locator(".lf-badges")).toHaveCount(0);
+
+  // Pressing the mark toggles the open draft box shut and adds the put-away dot.
+  await shotMark.click();
   await expect(editor).not.toBeVisible();
+  await expect(shotMark).toHaveAttribute("aria-expanded", "false");
+  await expect(shotMark).toHaveAttribute("data-lf-kinds", "draft");
   await expect(
     shotMark.locator(".lf-badges > .lf-unread-dot[data-lf-drafts]"),
   ).toBeVisible();
-  await expect(shotMark).not.toHaveCSS("color", faint);
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(shotMark).toHaveCSS("color", ink2);
   await expect(page.locator('[data-lf-margin-for="shot-compare"]')).toHaveCount(0);
 
   await shotMark.click();
   await expect(editor).toBeFocused();
+  await expect(shotMark).toHaveAttribute("aria-expanded", "true");
+  await expect(shotMark.locator(".lf-badges")).toHaveCount(0);
   expect(await storedDraftText(page, 'comment:[["element","shot-compare"]]')).toBe(
     "Draft about screenshot contrast",
   );

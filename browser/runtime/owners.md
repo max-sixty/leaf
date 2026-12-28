@@ -49,7 +49,8 @@ where a package answers with the browser's own call instead.
 | Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                    |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                            |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
-| Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelIcon`                     |
+| Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`                                       |
+| The button the panel's icon stands as, in its row or a page's seat                                         | `panel/panel-nodes.js` `drawnPanelIcon`                                                |
 | Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `threadPlaceAtom`                                              |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                           | `records/history.js` `readPlace`, `returnPlace`                                        |
@@ -82,6 +83,7 @@ where a package answers with the browser's own call instead.
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                    |
 | The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                        |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                     |
+| Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                               |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                  |
 | What the user reads where focus isn't where they are, in their column                                      | `readings/reading-place.js` `pageReadingBlock`                                         |
 | What stands at the reading line, and holding a node across a change anchoring can't keep still             | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                    |
@@ -196,7 +198,7 @@ where a package answers with the browser's own call instead.
 | A draft's editing session: its caret and history between fields, its upload, dictation and engagement      | `records/editor-sessions.js` `EditorSessions`, `engagedAtom`                           |
 | The editing session a box or its Send belongs to                                                           | `records/editor-sessions.js` `sessionAt`                                               |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                            | `records/thread/replies.js` `standsOnPage`                                             |
-| Which threads and put-away drafts a widget's `<ThreadMark />` owns instead of the margin rail              | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
+| Which threads and drafts a widget's `<ThreadMark />` owns instead of the margin rail                       | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
 | The draft a thread holds: its reply box or a rewrite                                                       | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                          | `state/registry-contract.js` `declaredWords`                                           |

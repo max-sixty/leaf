@@ -335,7 +335,7 @@ const waitOn = (
 ) =>
   page
     .locator(`${selector}[${attr}]`)
-    .waitFor({ state: present ? "attached" : "detached", timeout: 5000 });
+    .waitFor({ state: present ? "attached" : "detached" });
 
 const aimAt = async (page: Playwright.Page, sel: string) => {
   const where = await page.locator(sel).boundingBox();

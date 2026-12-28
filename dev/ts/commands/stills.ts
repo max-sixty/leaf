@@ -13,8 +13,8 @@ import browserRegistryJson from "../../../browser/registry.json";
 import {
   scopedRenderContext,
   scopedRenderPage,
-  tryPlaywright,
 } from "../../../server/render/probes.ts";
+import { readRings } from "../../../tests/e2e/harness/ring-reader.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { isElementName } from "../../../server/source/registry.ts";
 import {
@@ -27,6 +27,7 @@ import {
 import {
   inPage,
   launchHeadlessShell,
+  rendered,
   schemeFlag,
   touchFlag,
   type ViewportWindow,
@@ -37,7 +38,6 @@ import {
 import { runDirectory, tryAsync } from "../lib/cli.ts";
 import type * as FrameEdgesMod from "../../leaf_dev/in_page/frame_edges.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { ringsDrawn } from "../lib/rings.ts";
 import { resolveStates } from "../lib/states/index.ts";
 import {
   formatTraceback,
@@ -186,14 +186,15 @@ const readGeometry = (
     );
     const browser = tab.context().browser();
     if (upgraded && browser?.browserType().name() === "chromium") {
-      for (const seen of await ringsDrawn(tab)) {
+      await rendered(tab);
+      for (const seen of await readRings(tab)) {
         const faults = [...seen.cuts, ...seen.covers];
         if (faults.length > 0) {
           findings.push({
             kind: "ring",
             side: "",
             box: seen.who,
-            frame: seen.rule,
+            frame: "",
             said: faults.join("; "),
           });
         }
@@ -398,7 +399,7 @@ const scopedDifferences = (out: string) =>
     const runtime = (yield* ServingRuntime).source;
     const shell = yield* launchHeadlessShell();
     const context = yield* scopedRenderContext(shell);
-    yield* tryPlaywright(() =>
+    yield* tryAsync(() =>
       context.route(`${ORIGIN}/**`, async (route) => {
         const reqPath = route.request().url().slice(ORIGIN.length);
         const pkgFile = path.join(DEFAULT_PACKAGE, reqPath.replace(/^\/+/, ""));
@@ -415,7 +416,7 @@ const scopedDifferences = (out: string) =>
       }),
     );
     const page = yield* scopedRenderPage(context);
-    const compareHandle = yield* tryPlaywright(async () => {
+    const compareHandle = yield* tryAsync(async () => {
       await page.goto(`${ORIGIN}/`);
       return (await page.evaluateHandle(
         "(async () => (await import('/image-difference.js')).compareImages)()",
@@ -423,7 +424,7 @@ const scopedDifferences = (out: string) =>
     });
     return {
       compare: (name: string) =>
-        tryPlaywright(() =>
+        tryAsync(() =>
           compareHandle.evaluate(async (compareImages, stateName: string) => {
             const load = async (arm: string) => {
               const img = new Image();
@@ -440,7 +441,7 @@ const scopedDifferences = (out: string) =>
         regions: ReadonlyArray<RegionRect>,
         framing: ReadonlyArray<RegionRect> | null,
       ) =>
-        tryPlaywright(async () => {
+        tryAsync(async () => {
           const pngs = await page.evaluate(
             async ({ stateName, regs, frms, margin }) => {
               const load = async (arm: string) => {

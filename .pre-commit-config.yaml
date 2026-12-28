@@ -72,7 +72,7 @@ repos:
         name: leaf canonical CSS/JS linter
         language: system
         entry: dev/leaf-dev lint
-        files: '\.(js|mjs|ts|css|html)$'
+        files: '\.(js|mjs|ts|css|html)$|^dev/leaf_dev/.*\.py$'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
       # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census

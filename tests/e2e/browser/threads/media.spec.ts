@@ -1962,11 +1962,15 @@ test("a finger's drag captures on its lift, and a tap captures nothing", async (
     // The picture is drawn after a frame, which the paused clock holds too.
     await page.clock.runFor(50);
   });
+  // The upload's preview has the picture's size but no removal. The uploaded picture
+  // replaces it, and moves its removal as it loads.
+  const remove = btn(page, "Remove image", true);
+  await expect(remove).toBeVisible();
   const picture = items.locator("img");
   await expect(picture).toHaveJSProperty("naturalWidth", 360);
   await expect(picture).toHaveJSProperty("naturalHeight", 260);
-  await pressVisible(page, btn(page, "Remove image", true), { touch: true });
-  expect(await items.count()).toBe(0);
+  await pressVisible(page, remove, { touch: true });
+  await expect(items).toHaveCount(0);
   await page.clock.resume();
   await expect(items).toHaveCount(0);
   expect(await lastTouchTaken(1)).toBe(false);

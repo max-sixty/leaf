@@ -3,9 +3,7 @@
 import json
 import subprocess
 
-from conftest import LEAF_COMMAND
-
-from leaf_dev import ROOT, arms, widget_review_surface
+from leaf_dev import LEAF_COMMAND, ROOT, arms, widget_review_surface
 
 REGISTRY = {
     "lf-check-item": {

@@ -1,5 +1,5 @@
 /**
- * Prove the branch's tests catch the bug its change removes (`leaf-dev suite bugback`).
+ * Prove the branch's Python tests catch the bug its change removes (`leaf-dev suite bugback`).
  *
  * Runs the named pytest node ids on the working tree (uncommitted edits included) as a
  * control, then again with every non-test path since the merge base reverted, reporting
@@ -105,7 +105,7 @@ export const bugbackCommand = Command.make(
   }),
 ).pipe(
   Command.withShortDescription(
-    "Prove the branch's tests catch the bug its change removes.",
+    "Prove the branch's Python tests catch the bug its change removes.",
   ),
   Command.withDescription(
     "Prove tests go red with the branch's change reverted.\n\n" +

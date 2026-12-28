@@ -865,40 +865,39 @@ test("below workspace breakpoint, stepping keeps the deck bar below sticky heade
   expect(barBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
 });
 
-test(
-  "a pick is taken under the bar a screen reader scrolled it to",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Deck",
-        '<lf-deck id="deck">' +
-          card("store", "Keep Redis?") +
-          card("beta", "Ship the beta?") +
-          '</lf-deck><div style="height:2000px"></div>',
-      ),
+test("a pick is taken under the bar a screen reader scrolled it to", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck",
+      '<lf-deck id="deck">' +
+        card("store", "Keep Redis?") +
+        card("beta", "Ship the beta?") +
+        '</lf-deck><div style="height:2000px"></div>',
+    ),
+  );
+  await openPage(page, served.url);
+  await openCard(page, "store-ask");
+  const option = page.locator("#store-no [role=checkbox]");
+  await option.focus();
+  await rendered(page);
+  await option.evaluate((node) => {
+    scrollBy({ top: node.getBoundingClientRect().top, behavior: "instant" });
+  });
+  await scrollSettled(page);
+  const covered = await option.evaluate((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return !node.contains(
+      document.elementFromPoint(left + width / 2, top + height / 2),
     );
-    await openPage(page, served.url);
-    await openCard(page, "store-ask");
-    const option = page.locator("#store-no [role=checkbox]");
-    await option.focus();
-    await rendered(page);
-    await option.evaluate((node) => {
-      scrollBy({ top: node.getBoundingClientRect().top, behavior: "instant" });
-    });
-    await scrollSettled(page);
-    const covered = await option.evaluate((node) => {
-      const { left, top, width, height } = node.getBoundingClientRect();
-      return !node.contains(
-        document.elementFromPoint(left + width / 2, top + height / 2),
-      );
-    });
-    expect(covered, "nothing covers the option").toBe(true);
-    await page.keyboard.press("Space");
-    await expect(page.locator("#store-no")).toHaveAttribute("selected", "");
-    await roundTrip(page);
-  },
-);
+  });
+  expect(covered, "nothing covers the option").toBe(true);
+  await page.keyboard.press("Space");
+  await expect(page.locator("#store-no")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+});
 
 test("autofocus deck lands on first card with live shortcuts and badges", async ({
   browser,

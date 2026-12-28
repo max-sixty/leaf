@@ -12,6 +12,11 @@ export interface HostOutputReading {
   readonly document?: string;
 }
 
+export interface HostComposedDoc {
+  readonly html: string;
+  readonly media: Readonly<Record<string, string>>;
+}
+
 export interface HostReplyAddress {
   readonly parent?: string;
   readonly responds?: string;
@@ -73,6 +78,19 @@ export type HostOperation =
       readonly eventIds: readonly string[];
       readonly env: HostSessionEnv;
     }
+  | {
+      readonly op: "prepareAuthored";
+      readonly source: string;
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+    }
+  | { readonly op: "composeDoc"; readonly source: string; readonly env: HostSessionEnv }
+  | {
+      readonly op: "takeWaitLease";
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+    }
+  | { readonly op: "releaseWaitLease"; readonly pageDir: string }
   | {
       readonly op: "claimCodex";
       readonly url: string;

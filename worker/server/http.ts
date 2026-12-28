@@ -36,6 +36,7 @@ import { PUBLIC_IMMUTABLE_ASSET_HEADERS } from "../../server/serving/http-policy
 import {
   type PageHttpApp,
   type PageRouteServices,
+  type PageRouterEffect,
   isSamplePath,
   isSupportedPageMethod,
   makeFaultCauseHandler,
@@ -61,6 +62,7 @@ import {
   type AgentHarnessService,
   FAILURE_ANSWERS,
   type FailureCode,
+  type HostedAgentError,
   WebsiteCodexHarness,
 } from "./agent";
 import {
@@ -214,7 +216,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
     const agentHarness = Option.getOrNull(
       yield* Effect.serviceOption(WebsiteCodexHarness),
     );
-    const routerEffect = yield* exactRouter(
+    const routerEffect: PageRouterEffect<HostedAgentError> = yield* exactRouter(
       Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
     );
     const dispatch = makePageRouteDispatcher(

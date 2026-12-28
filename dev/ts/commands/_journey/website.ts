@@ -49,8 +49,8 @@ import {
 import {
   scopedRenderContext,
   scopedRenderPage,
-  SERVED_TIMEOUT_MS,
 } from "../../../../server/render/probes.ts";
+import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
 import { unfoldRow, waitUntilReady } from "../../lib/browser.ts";
 import { evidenceDirectory, tryAsync, userError } from "../../lib/cli.ts";

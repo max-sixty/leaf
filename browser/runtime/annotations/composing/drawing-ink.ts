@@ -6,7 +6,8 @@
  * again only as its drawing changes. One Mount stands each mark's box over its target's
  * frame (dom/element-frame.js), scaled and turned as the frame is, in the planes of what
  * carries the target (readings/target-paint-geometry.js, `paintHomes`), so a scroll
- * carries the ink and a pane cuts it at its edge. Ink still being drawn is cut by nothing.
+ * carries the ink and a pane cuts it along the axis it scrolls. Ink still being drawn is
+ * cut by nothing.
  * The scale goes to the box's size rather than its transform, since the path's stroke
  * keeps its width through a `viewBox`'s stretch (`vector-effect`) and not through a
  * transform's. Text that reflows moves under a mark and can leave its circle.

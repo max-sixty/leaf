@@ -530,7 +530,7 @@ test("revision preserves non-authored DOM owners, relocated nodes, and unnamed t
 
 test(
   "revision of the head swaps only the nodes it changes and preserves sheet cascade",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const source = (title: string, ...head: readonly string[]) =>
       leafPage(

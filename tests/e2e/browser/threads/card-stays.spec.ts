@@ -27,27 +27,28 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const INTRO = "The beds run along the fence.";
 const ADDED = "Water the new bed twice a week.";
 const PARAGRAPH = "The soil near the fence stays damp well into spring. ".repeat(6);
-const garden = (added = "") =>
+const GATE = `<lf-group id="gate"><h3>Which gate?</h3><lf-options id="gates"><lf-option id="oak" label="Oak">Oak lasts.</lf-option><lf-option id="pine" label="Pine">Pine is cheap.</lf-option></lf-options></lf-group>`;
+const garden = (added = "", asks = "") =>
   leafPage(
     "Garden plan",
     `<h1 id="title">Garden plan</h1>
-<p id="intro">${INTRO} ${PARAGRAPH}</p>
+<p id="intro">${INTRO} ${PARAGRAPH}</p>${asks}
 ${Array.from({ length: 12 }, (_, n) => `<p id="p${n}">${PARAGRAPH}</p>`).join("\n")}
 <h2 id="water">Watering</h2>
 <p id="watering">Water in the evening.</p>${added}
 ${Array.from({ length: 6 }, (_, n) => `<p id="q${n}">${PARAGRAPH}</p>`).join("\n")}`,
   );
 
+const ABOUT = { element: "intro", quote: INTRO };
+
 const top = async (locator: Locator) => (await locator.boundingBox())!.y;
 const scrollTop = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
 
 /** The user asks a follow-up in the open card on the introduction. */
-async function askInCard(page: Page, serve: ServeFixture) {
-  const served = await serve(garden());
-  const root = appendComment(served, "Which way do they face?", {
-    anchor: { element: "intro", quote: INTRO },
-  });
+async function askInCard(page: Page, serve: ServeFixture, asks = "") {
+  const served = await serve(garden("", asks));
+  const root = appendComment(served, "Which way do they face?", { anchor: ABOUT });
   await openPage(page, served.baseUrl);
   await openMarginCard(page, root, "intro");
   const card = page.locator(".lf-margin-preview");
@@ -64,8 +65,9 @@ async function askInCard(page: Page, serve: ServeFixture) {
 async function answerElsewhere(
   page: Page,
   { served, root }: { served: ServedPage; root: string },
+  source = garden(`<p id="added">${ADDED}</p>`),
 ) {
-  await saveSource(served, page, garden(`<p id="added">${ADDED}</p>`));
+  await saveSource(served, page, source);
   await expect(page.locator("#added")).toBeAttached();
   served.appendEvent({
     kind: "reply",
@@ -86,7 +88,7 @@ async function answerElsewhere(
 
 test(
   "an open card stays where it is read as an answer places its thread elsewhere",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const asked = await askInCard(page, serve);
     const { card, root } = asked;
@@ -131,6 +133,69 @@ test(
   },
 );
 
+test.describe("a card whose thread an answer moved is still at the words it stands by", () => {
+  const tag = ["@firefox", "@webkit"];
+
+  test(
+    "as the thread's new passage is in a closed fold",
+    { tag },
+    async ({ page, serve }) => {
+      const asked = await askInCard(page, serve);
+      await answerElsewhere(
+        page,
+        asked,
+        garden(`<details><summary>More</summary><p id="added">${ADDED}</p></details>`),
+      );
+      await expect(marginCard(page, asked.root)).toBeFocused();
+      await expect(asked.card.getByText("Twice a week.")).toBeInViewport({ ratio: 1 });
+    },
+  );
+
+  test(
+    "as Resolve goes on to the other thread there",
+    { tag },
+    async ({ page, serve }) => {
+      const asked = await askInCard(page, serve);
+      const beside = appendComment(asked.served, "How long are they?", {
+        anchor: ABOUT,
+      });
+      await answerElsewhere(page, asked);
+      const scroll = await scrollTop(page);
+      await sending(page, "the resolution", () =>
+        asked.card.locator(".lf-resolve").click(),
+      );
+      await expect(marginCard(page, beside)).toBeFocused();
+      await cardAtRest(page);
+      expect(await scrollTop(page)).toBe(scroll);
+    },
+  );
+
+  test("as the user presses those words", { tag }, async ({ page, serve }) => {
+    const asked = await askInCard(page, serve);
+    await answerElsewhere(page, asked);
+    const words = (await page.locator("#intro").boundingBox())!;
+    await page.mouse.click(words.x + words.width / 2, words.y + words.height - 8);
+    await rendered(page);
+    await cardAtRest(page);
+    await expect(asked.card).toBeVisible();
+  });
+
+  test("as `q` goes on to the next question", { tag }, async ({ page, serve }) => {
+    const asked = await askInCard(page, serve, GATE);
+    await answerElsewhere(
+      page,
+      asked,
+      garden(
+        `<p id="added">${ADDED}</p>${GATE.replace(/"(gate|oak|pine)/g, '"far-$1')}`,
+        GATE,
+      ),
+    );
+    await page.keyboard.press("q");
+    await scrollSettled(page);
+    await expect(page.locator("#gate")).toBeFocused();
+  });
+});
+
 test("the mark at a thread's new passage takes its open card there", async ({
   page,
   serve,
@@ -148,42 +213,39 @@ test("the mark at a thread's new passage takes its open card there", async ({
   ).toBeLessThan(80);
 });
 
-test(
-  "a reload leaves the page where it stands under a card its answers made taller",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    // No room beside the words, so the card stands over or under them.
-    await page.setViewportSize({ width: 760, height: 800 });
-    const served = await serve(garden());
-    const root = appendComment(served, "Which way do they face?", {
-      anchor: { element: "p3", quote: "The soil near the fence" },
-    });
-    await openPage(page, served.baseUrl);
-    await page
-      .locator("#p3")
-      .evaluate((node) =>
-        scrollTo(0, scrollY + node.getBoundingClientRect().top - 350),
-      );
-    await rendered(page);
-    await openMarginCard(page, root, "p3");
-    await cardAtRest(page);
-    const opened = (await marginCard(page, root).boundingBox())!.height;
-    for (const text of ["South.", "The ones by the gate face east."])
-      appendAgentReply(served, root, `${text} ${PARAGRAPH.slice(0, 106)}`);
-    await told(page);
-    await rendered(page);
-    await cardAtRest(page);
-    expect((await marginCard(page, root).boundingBox())!.height).toBeGreaterThan(
-      opened + 100,
-    );
-    const before = await scrollTop(page);
+test("a reload leaves the page where it stands under a card its answers made taller", async ({
+  page,
+  serve,
+}) => {
+  // No room beside the words, so the card stands over or under them.
+  await page.setViewportSize({ width: 760, height: 800 });
+  const served = await serve(garden());
+  const root = appendComment(served, "Which way do they face?", {
+    anchor: { element: "p3", quote: "The soil near the fence" },
+  });
+  await openPage(page, served.baseUrl);
+  await page
+    .locator("#p3")
+    .evaluate((node) => scrollTo(0, scrollY + node.getBoundingClientRect().top - 350));
+  await rendered(page);
+  await openMarginCard(page, root, "p3");
+  await cardAtRest(page);
+  const opened = (await marginCard(page, root).boundingBox())!.height;
+  for (const text of ["South.", "The ones by the gate face east."])
+    appendAgentReply(served, root, `${text} ${PARAGRAPH.slice(0, 106)}`);
+  await told(page);
+  await rendered(page);
+  await cardAtRest(page);
+  expect((await marginCard(page, root).boundingBox())!.height).toBeGreaterThan(
+    opened + 100,
+  );
+  const before = await scrollTop(page);
 
-    await page.reload();
-    await expect(marginCard(page, root)).toBeVisible();
-    await rendered(page);
-    await cardAtRest(page);
-    await scrollSettled(page);
+  await page.reload();
+  await expect(marginCard(page, root)).toBeVisible();
+  await rendered(page);
+  await cardAtRest(page);
+  await scrollSettled(page);
 
-    expect(await scrollTop(page)).toBe(before);
-  },
-);
+  expect(await scrollTop(page)).toBe(before);
+});

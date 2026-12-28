@@ -14,6 +14,7 @@ import {
   commentReference,
   commentSide,
 } from "/runtime/annotations/annotation-overlay/comment-placement.js";
+import { Effect, Scope } from "/vendor/effect-ui.js";
 import { floatingPlacement } from "/runtime/annotations/annotation-overlay/floating.js";
 
 // The card's widths, as tokens.css declares them, which the placement reads off the
@@ -340,24 +341,28 @@ test("zoom clearance reaches the solver through the floating driver", async () =
         width = Math.min(592, room.width);
       },
     });
-    const driver = floatingPlacement({ floating, update() {} });
-    driver.begin();
-    const answer = await driver.position(
-      ui.computePosition,
-      commentReference(
-        {
-          element: null,
-          contextNode: null,
-          extent: clear,
-          row: clear.top,
-        },
-        reference,
+    const driver = Effect.runSync(
+      floatingPlacement({ floating, update() {} }).pipe(
+        Scope.provide(Scope.makeUnsafe()),
       ),
-      { placement, middleware, platform },
-      plane,
-      null,
     );
-    assert.ok(answer);
+    const answer = await Effect.runPromise(
+      driver.position(
+        ui.computePosition,
+        commentReference(
+          {
+            element: null,
+            contextNode: null,
+            extent: clear,
+            row: clear.top,
+          },
+          reference,
+        ),
+        { placement, middleware, platform },
+        plane,
+        null,
+      ),
+    );
     assert.notEqual(referenceRights[0], expected - 16);
     assert.equal(referenceRights.at(-1), expected - 16);
     assert.ok(

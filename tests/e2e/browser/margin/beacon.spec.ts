@@ -69,45 +69,42 @@ test(
   },
 );
 
-test(
-  "the beacon stands once the comment box's field leaves the window",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(PAGE);
-    await openPage(page, served.url);
-    await resized(page, 1440, 800);
+test("the beacon stands once the comment box's field leaves the window", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.url);
+  await resized(page, 1440, 800);
 
-    await page
-      .locator("#early")
-      .click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
-    await expect(page.locator(".lf-response-control")).toBeFocused();
-    const beacon = page.locator(BEACON);
-    await expect(beacon).toBeHidden();
+  await page.locator("#early").click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
+  await expect(page.locator(".lf-response-control")).toBeFocused();
+  const beacon = page.locator(BEACON);
+  await expect(beacon).toBeHidden();
 
-    // The box waits at the window's top while its paragraph is in sight
-    // (annotations/annotation-overlay/floating.js), so a scroll first carries the paragraph out,
-    // then the field after it.
-    const field = page.locator(".lf-anchored-comment-box .lf-compose-field");
-    const early = page.locator("#early");
-    await page.mouse.move(700, 400);
-    const earlyBox = await early.boundingBox();
-    if (!earlyBox) throw new Error("missing #early bounding box");
-    await page.mouse.wheel(0, earlyBox.y + earlyBox.height + 1);
-    await expect(early).not.toBeInViewport();
-    await scrollSettled(page);
+  // The box waits at the window's top while its paragraph is in sight
+  // (annotations/annotation-overlay/floating.js), so a scroll first carries the paragraph out,
+  // then the field after it.
+  const field = page.locator(".lf-anchored-comment-box .lf-compose-field");
+  const early = page.locator("#early");
+  await page.mouse.move(700, 400);
+  const earlyBox = await early.boundingBox();
+  if (!earlyBox) throw new Error("missing #early bounding box");
+  await page.mouse.wheel(0, earlyBox.y + earlyBox.height + 1);
+  await expect(early).not.toBeInViewport();
+  await scrollSettled(page);
 
-    const fieldBox = await field.boundingBox();
-    if (!fieldBox) throw new Error("missing .lf-compose-field bounding box");
-    await page.mouse.wheel(0, fieldBox.y + fieldBox.height + 2);
-    await expect(field).not.toBeInViewport();
-    await scrollSettled(page);
+  const fieldBox = await field.boundingBox();
+  if (!fieldBox) throw new Error("missing .lf-compose-field bounding box");
+  await page.mouse.wheel(0, fieldBox.y + fieldBox.height + 2);
+  await expect(field).not.toBeInViewport();
+  await scrollSettled(page);
 
-    const bar = await page.locator(".lf-anchored-comment-box").boundingBox();
-    expect(bar).not.toBeNull();
-    if (bar) {
-      expect(bar.y + bar.height, JSON.stringify(bar)).toBeGreaterThan(0);
-    }
-    await expect(beacon).toBeVisible();
-    await expect(beacon).toHaveAttribute("data-lf-towards", "up");
-  },
-);
+  const bar = await page.locator(".lf-anchored-comment-box").boundingBox();
+  expect(bar).not.toBeNull();
+  if (bar) {
+    expect(bar.y + bar.height, JSON.stringify(bar)).toBeGreaterThan(0);
+  }
+  await expect(beacon).toBeVisible();
+  await expect(beacon).toHaveAttribute("data-lf-towards", "up");
+});

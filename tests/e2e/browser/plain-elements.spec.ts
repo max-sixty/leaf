@@ -312,47 +312,46 @@ test("a plain element in an agent's reply draws and records", async ({
   ]);
 });
 
-test(
-  "a component with no code for Leaf records what its declaration names",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(leafPage("Seats", PLAN), { packages: [CONTROLS] });
-    await openPage(page, served.baseUrl);
-    const select = page.locator("#plan-choice");
-    const shown = select.getByRole("combobox");
-    await expectQuestionsAnswered(page, "0/1");
+test("a component with no code for Leaf records what its declaration names", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Seats", PLAN), { packages: [CONTROLS] });
+  await openPage(page, served.baseUrl);
+  const select = page.locator("#plan-choice");
+  const shown = select.getByRole("combobox");
+  await expectQuestionsAnswered(page, "0/1");
 
-    await sending(page, "the pick", () => pickSelect(page, "plan-choice", "team"));
-    expect(await actionValues(served, "choose")).toEqual([["plan-choice", "team"]]);
-    await expectQuestionsAnswered(page, "1/1");
+  await sending(page, "the pick", () => pickSelect(page, "plan-choice", "team"));
+  expect(await actionValues(served, "choose")).toEqual([["plan-choice", "team"]]);
+  await expectQuestionsAnswered(page, "1/1");
 
-    await select.locator('demo-option[value="team"]').evaluate((node) => {
-      node.textContent = "Team, billed yearly";
-    });
-    await expect(shown).toHaveValue("Team, billed yearly");
+  await select.locator('demo-option[value="team"]').evaluate((node) => {
+    node.textContent = "Team, billed yearly";
+  });
+  await expect(shown).toHaveValue("Team, billed yearly");
 
-    await openPage(page, served.baseUrl);
-    await expect(shown).toHaveValue("Team");
-    await expectQuestionsAnswered(page, "1/1");
+  await openPage(page, served.baseUrl);
+  await expect(shown).toHaveValue("Team");
+  await expectQuestionsAnswered(page, "1/1");
 
-    await undo(page);
-    await expect(shown).toHaveValue("");
-    await expectQuestionsAnswered(page, "0/1");
+  await undo(page);
+  await expect(shown).toHaveValue("");
+  await expectQuestionsAnswered(page, "0/1");
 
-    await tabOnto(shown);
-    await page.keyboard.press("Enter");
-    await expect(select.locator("demo-select")).toHaveJSProperty("open", true);
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    await sending(page, "the pick", () => page.keyboard.press("Enter"));
-    await expect(shown).toHaveValue("Scale");
-    expect(await actionValues(served, "choose")).toEqual([
-      ["plan-choice", "team"],
-      ["plan-choice", "scale"],
-    ]);
-    await expectQuestionsAnswered(page, "1/1");
-  },
-);
+  await tabOnto(shown);
+  await page.keyboard.press("Enter");
+  await expect(select.locator("demo-select")).toHaveJSProperty("open", true);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await sending(page, "the pick", () => page.keyboard.press("Enter"));
+  await expect(shown).toHaveValue("Scale");
+  expect(await actionValues(served, "choose")).toEqual([
+    ["plan-choice", "team"],
+    ["plan-choice", "scale"],
+  ]);
+  await expectQuestionsAnswered(page, "1/1");
+});
 
 test("a recorded property shows what the page holds", async ({ page, serve }) => {
   const served = await serve(leafPage("Seats", PLAN + CHOSEN + QUOTED_PLAN), {

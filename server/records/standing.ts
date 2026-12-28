@@ -10,7 +10,7 @@ import type {
   ServedRecordState,
   ServedSubject,
   ServedWorkReason,
-} from "../../browser/types/contract";
+} from "./served-readings";
 
 /** `Omit` of each member of a union, rather than of what the members share. */
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown

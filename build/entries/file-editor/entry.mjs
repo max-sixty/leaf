@@ -23,7 +23,12 @@ export {
   StateField,
   Transaction,
 } from "@codemirror/state";
-export { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+export {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  isolateHistory,
+} from "@codemirror/commands";
 export {
   HighlightStyle,
   StreamLanguage,
@@ -34,6 +39,7 @@ export { Tag } from "@lezer/highlight";
 export {
   diff,
   unifiedMergeView,
+  getChunks,
   getOriginalDoc,
   originalDocChangeEffect,
 } from "@codemirror/merge";

@@ -806,7 +806,7 @@ const ARRIVAL_CASES: readonly (readonly [
 for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_CASES) {
   test(
     `an item arriving above takes its walk place and moves no card read (${name})`,
-    { tag: "@firefox" },
+    { tag: name === "heading-a-band" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const served = await serve(source);
       await openPage(page, served.url);

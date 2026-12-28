@@ -262,9 +262,27 @@ const codemirrorAdaptations = (fullViewport = false) => [
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
+  //
+  // Works around SnapDOM 3.11.1: a shadow root whose sheet has a `:focus-within` or
+  // `:active` rule drops out of a capture in Firefox. Its scan of a shadow root's sheet
+  // (`scanSheetProps`) starts from a state with no `holderSels`, so the rule throws a
+  // TypeError there and the shadow tree is drawn without its content. The edit gives
+  // that state the set the document's scan has. Remove it once a release fixes
+  // `scanSheetProps`.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
+    adapt: [
+      {
+        file: /@zumer\/snapdom\/dist\/snapdom\.mjs$/,
+        edits: [
+          [
+            "importantProps:new Set,pseudoProps:new Set}",
+            "importantProps:new Set,pseudoProps:new Set,holderSels:new Set}",
+          ],
+        ],
+      },
+    ],
   }),
 
   // Effect and Effect UI, the component model widgets and chrome draw with

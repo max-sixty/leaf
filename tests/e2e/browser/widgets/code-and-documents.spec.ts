@@ -1206,67 +1206,66 @@ test("searching a markdown document stays on its active reading", async ({
 });
 
 for (const fold of ["tab", "details"] as const) {
-  test(
-    `opening a ${fold} again draws only the lines in view`,
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(
-        leafPage(
-          "Documents",
-          DOCUMENT_IN[fold].replace(
-            "{document}",
-            '<lf-text-document id="log" source="log-text" class="language-python"></lf-text-document>',
-          ),
+  test(`opening a ${fold} again draws only the lines in view`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Documents",
+        DOCUMENT_IN[fold].replace(
+          "{document}",
+          '<lf-text-document id="log" source="log-text" class="language-python"></lf-text-document>',
         ),
-      );
-      await served.setData(
-        "log-text",
-        Array.from(
-          { length: 4000 },
-          (_, line) => `value_${line} = ${line}  # line ${line}\n`,
-        ).join(""),
-      );
-      await openPage(page, served.url);
+      ),
+    );
+    await served.setData(
+      "log-text",
+      Array.from(
+        { length: 4000 },
+        (_, line) => `value_${line} = ${line}  # line ${line}\n`,
+      ).join(""),
+    );
+    await openPage(page, served.url);
 
-      await expect(
-        page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)"),
-      ).toHaveCount(1);
-      const runs = page.locator("#log .lf-text-document-run");
-      expect(await runs.count()).toBeGreaterThan(20);
-      const longControl =
-        fold === "tab" ? docTab(page, "Long") : page.getByText("Long", { exact: true });
-      const shutControl = fold === "tab" ? docTab(page, "Other") : longControl;
-      await expect(runs.first().locator("> *").first()).toBeVisible();
-      await shutControl.click();
-      await expect(runs.first().locator("> *").first()).toBeHidden();
-      await rendered(page);
+    await expect(
+      page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)"),
+    ).toHaveCount(1);
+    const runs = page.locator("#log .lf-text-document-run");
+    expect(await runs.count()).toBeGreaterThan(20);
+    const longControl =
+      fold === "tab" ? docTab(page, "Long") : page.getByText("Long", { exact: true });
+    const shutControl = fold === "tab" ? docTab(page, "Other") : longControl;
+    await expect(runs.first().locator("> *").first()).toBeVisible();
+    await shutControl.click();
+    await expect(runs.first().locator("> *").first()).toBeHidden();
+    await rendered(page);
 
-      await page.evaluate(() => {
-        const win = window as DocsWindow;
-        const runEls = [...document.querySelectorAll("#log .lf-text-document-run")];
-        win.drawnRuns = [];
-        const frame = () => {
-          win.drawnRuns!.push(
-            runEls.filter((run) =>
-              run.firstElementChild!.checkVisibility({ contentVisibilityAuto: true }),
-            ).length,
-          );
-          if (win.drawnRuns!.length < 20) requestAnimationFrame(frame);
-        };
-        addEventListener("pointerdown", () => requestAnimationFrame(frame), {
-          capture: true,
-          once: true,
-        });
+    await page.evaluate(() => {
+      const win = window as DocsWindow;
+      const runEls = [...document.querySelectorAll("#log .lf-text-document-run")];
+      win.drawnRuns = [];
+      const frame = () => {
+        win.drawnRuns!.push(
+          runEls.filter((run) =>
+            run.firstElementChild!.checkVisibility({ contentVisibilityAuto: true }),
+          ).length,
+        );
+        if (win.drawnRuns!.length < 20) requestAnimationFrame(frame);
+      };
+      addEventListener("pointerdown", () => requestAnimationFrame(frame), {
+        capture: true,
+        once: true,
       });
-      await longControl.click();
-      await page.waitForFunction(
-        () => ((window as DocsWindow).drawnRuns?.length ?? 0) >= 20,
-      );
-      const drawn = await page.evaluate(() => (window as DocsWindow).drawnRuns!);
-      expect(drawn.at(-1)!).toBeGreaterThan(0);
-      expect(Math.max(...drawn)).toBe(drawn.at(-1));
-    },
-  );
+    });
+    await longControl.click();
+    await page.waitForFunction(
+      () => ((window as DocsWindow).drawnRuns?.length ?? 0) >= 20,
+    );
+    const drawn = await page.evaluate(() => (window as DocsWindow).drawnRuns!);
+    expect(drawn.at(-1)!).toBeGreaterThan(0);
+    expect(Math.max(...drawn)).toBe(drawn.at(-1));
+  });
 }
 
 test(
@@ -2055,94 +2054,93 @@ only
   }
 });
 
-test(
-  "a code note can start, end, or stand inside a comment quote",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const first = "def alpha(value):";
-    const second = "return value + 1";
-    const note = "The note says hello world.";
-    const third = "def beta(value):";
-    const served = await serve(
-      leafPage(
-        "Code note quotation",
-        `<h1>Code note quotation</h1><lf-code id="code"><pre><code class="language-python">${first}\n    ${second}\n${third}\n    return value + 2</code></pre><lf-note id="note" at="2">${note}</lf-note></lf-code>`,
-      ),
-    );
-    await openPage(page, served.url);
+test("a code note can start, end, or stand inside a comment quote", async ({
+  page,
+  serve,
+}) => {
+  const first = "def alpha(value):";
+  const second = "return value + 1";
+  const note = "The note says hello world.";
+  const third = "def beta(value):";
+  const served = await serve(
+    leafPage(
+      "Code note quotation",
+      `<h1>Code note quotation</h1><lf-code id="code"><pre><code class="language-python">${first}\n    ${second}\n${third}\n    return value + 2</code></pre><lf-note id="note" at="2">${note}</lf-note></lf-code>`,
+    ),
+  );
+  await openPage(page, served.url);
 
-    const point = (selector: string, words: string, end = false) =>
-      page.locator(selector).evaluate(
-        (root, [target, pickEnd]: readonly [string, boolean]) => {
-          const nodes: Text[] = [];
-          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-          for (
-            let n = walk.nextNode() as Text | null;
-            n;
-            n = walk.nextNode() as Text | null
-          )
-            nodes.push(n);
-          const start = nodes
-            .map((n) => n.data)
-            .join("")
-            .indexOf(target);
-          if (start < 0) throw new Error(`no ${JSON.stringify(target)}`);
-          const finish = start + target.length;
-          const range = document.createRange();
-          let at = 0;
-          for (const n of nodes) {
-            const after = at + n.data.length;
-            if (start >= at && start < after) range.setStart(n, start - at);
-            if (finish > at && finish <= after) {
-              range.setEnd(n, finish - at);
-              break;
-            }
-            at = after;
+  const point = (selector: string, words: string, end = false) =>
+    page.locator(selector).evaluate(
+      (root, [target, pickEnd]: readonly [string, boolean]) => {
+        const nodes: Text[] = [];
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (
+          let n = walk.nextNode() as Text | null;
+          n;
+          n = walk.nextNode() as Text | null
+        )
+          nodes.push(n);
+        const start = nodes
+          .map((n) => n.data)
+          .join("")
+          .indexOf(target);
+        if (start < 0) throw new Error(`no ${JSON.stringify(target)}`);
+        const finish = start + target.length;
+        const range = document.createRange();
+        let at = 0;
+        for (const n of nodes) {
+          const after = at + n.data.length;
+          if (start >= at && start < after) range.setStart(n, start - at);
+          if (finish > at && finish <= after) {
+            range.setEnd(n, finish - at);
+            break;
           }
-          const rects = nodes.flatMap((n) => {
-            if (!range.intersectsNode(n)) return [];
-            const part = document.createRange();
-            part.setStart(n, n === range.startContainer ? range.startOffset : 0);
-            part.setEnd(n, n === range.endContainer ? range.endOffset : n.length);
-            return [...part.getClientRects()].filter((r) => r.width);
-          });
-          const { left, right, top, height } = pickEnd ? rects.at(-1)! : rects[0]!;
-          return [pickEnd ? right - 1 : left + 1, top + height / 2] as const;
-        },
-        [words, end] as const,
-      );
+          at = after;
+        }
+        const rects = nodes.flatMap((n) => {
+          if (!range.intersectsNode(n)) return [];
+          const part = document.createRange();
+          part.setStart(n, n === range.startContainer ? range.startOffset : 0);
+          part.setEnd(n, n === range.endContainer ? range.endOffset : n.length);
+          return [...part.getClientRects()].filter((r) => r.width);
+        });
+        const { left, right, top, height } = pickEnd ? rects.at(-1)! : rects[0]!;
+        return [pickEnd ? right - 1 : left + 1, top + height / 2] as const;
+      },
+      [words, end] as const,
+    );
 
-    const start1 = await point('#code [data-lf-line="1"]', first);
-    const start2 = await point('#code [data-lf-line="2"]', second);
-    const end3 = await point('#code [data-lf-line="3"]', third, true);
-    const noteStart = await point("#note", note);
-    const noteEnd = await point("#note", note, true);
-    const whole = `${first}\n    ${second}\n${note}\n${third}`;
-    const quote = page.locator("#lf-anchored-comment-box-quote");
+  const start1 = await point('#code [data-lf-line="1"]', first);
+  const start2 = await point('#code [data-lf-line="2"]', second);
+  const end3 = await point('#code [data-lf-line="3"]', third, true);
+  const noteStart = await point("#note", note);
+  const noteEnd = await point("#note", note, true);
+  const whole = `${first}\n    ${second}\n${note}\n${third}`;
+  const quote = page.locator("#lf-anchored-comment-box-quote");
 
-    for (const [start, end, selected] of [
-      [start1, end3, whole],
-      [end3, start1, whole],
-      [start2, noteEnd, `${second}\n${note}`],
-      [noteStart, end3, `${note}\n${third}`],
-      [noteStart, noteEnd, note],
-    ] as const) {
-      await select(page, start, end);
-      expect(await page.evaluate(() => getSelection()?.toString())).toBe(selected);
-      await page.keyboard.press("c");
-      await expect(quote).toHaveText(`“${selected.split(/\s+/).join(" ")}”`);
-      await page.keyboard.press("Escape");
-      await expect(quote).toBeHidden();
-    }
+  for (const [start, end, selected] of [
+    [start1, end3, whole],
+    [end3, start1, whole],
+    [start2, noteEnd, `${second}\n${note}`],
+    [noteStart, end3, `${note}\n${third}`],
+    [noteStart, noteEnd, note],
+  ] as const) {
+    await select(page, start, end);
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(selected);
+    await page.keyboard.press("c");
+    await expect(quote).toHaveText(`“${selected.split(/\s+/).join(" ")}”`);
+    await page.keyboard.press("Escape");
+    await expect(quote).toBeHidden();
+  }
 
-    const lines = await widgetsCodeAndDocuments.call("passageLines", page, {
-      element: "code",
-      quote: first,
-    });
-    expect(lines?.length).toBeGreaterThan(0);
-    expect([...new Set(lines)]).toEqual(["1"]);
-  },
-);
+  const lines = await widgetsCodeAndDocuments.call("passageLines", page, {
+    element: "code",
+    quote: first,
+  });
+  expect(lines?.length).toBeGreaterThan(0);
+  expect([...new Set(lines)]).toEqual(["1"]);
+});
 
 test("a code line longer than its block wraps under its own indent", async ({
   page,

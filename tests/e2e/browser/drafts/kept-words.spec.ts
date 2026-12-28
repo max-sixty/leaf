@@ -11,6 +11,7 @@ import type {
 } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import {
+  expectOpenThreads,
   openPanelThread,
   PANEL_THREAD,
   postUserEvent,
@@ -1039,6 +1040,8 @@ test.describe("kept unsent words and acts across outages", () => {
           question: true,
         });
         const page = await openPage(await user.newPage(), served.baseUrl);
+        // Loads the reader `openPanelThread` calls while the server can still send it.
+        await expectOpenThreads(page, 2);
         await outage([page], async () => {
           await openPanelThread(page, settled);
           await page

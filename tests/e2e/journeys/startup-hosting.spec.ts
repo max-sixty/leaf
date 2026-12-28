@@ -1,20 +1,13 @@
 /** Off-screen chart samples wait for the reader until `startNearWork` shows them.
  *  Stays in `journeys/` because Chromium's off-screen sizing (`SIZING_MS = 20s`) and
  *  clipped-frame (`UNSHOWN_STALL_MS = 20s`) deadlines exceed the 8s browser-tier budget. */
-import { NodeServices } from "@effect/platform-node";
-import { Effect } from "effect";
 import type { Page } from "playwright/test";
+import { startNearWork } from "../browser/check/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { rendered, waitUntilReady } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-// The server compiles without DOM types, so load its canonical `startNearWork` dynamically.
-const SERVER_PROBES: string = "../../../server/render/probes.ts";
-interface ServerProbes {
-  startNearWork(page: Page): Effect.Effect<void, Error, NodeServices.NodeServices>;
-}
 
 const liveSample = (id: string, attrs = "", content = "<p>Practice</p>") =>
   `<lf-sample id="${id}"${attrs}><template id="${id}-source" data-sample>${content}</template></lf-sample>`;
@@ -64,8 +57,7 @@ test("a chart in a sample off screen waits for the reader and a check shows it",
   const clipped = page.locator("#clipped");
   const unshown = await clipped.getAttribute("data-lf-load-state");
 
-  const { startNearWork } = (await import(SERVER_PROBES)) as ServerProbes;
-  await Effect.runPromise(startNearWork(page).pipe(Effect.provide(NodeServices.layer)));
+  await startNearWork(page);
 
   expect([
     await drawn("boxed"),

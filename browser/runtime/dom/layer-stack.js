@@ -60,7 +60,7 @@
    past a layer (keyboard/key-reading.ts). */
 
 import { Effect, Stream, Subscription } from "/vendor/effect-ui.js";
-import { releaseFocus, handBack } from "./focus-layers.js";
+import { releaseFocus } from "./focus-layers.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { canPlaceFocus, deepFocus } from "./focus-targets.js";
 import {
@@ -68,7 +68,6 @@ import {
   isNativeLayer,
   nativeLayerKind,
   popoverOpener,
-  renderedParent,
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { authorWrote } from "../base/ui-marks.js";
@@ -98,7 +97,7 @@ import { onMenuPressAway } from "./press.js";
 // heard. A new list each time, so a reading through `get` reads them again: as an opening
 // is announced and as it completes, and as a closing is announced and completes.
 const reported = createStateAtom                     ([]);
-const settle = () => {
+export const settle = () => {
   const open             = [];
   for (const entry of reported.peek())
     if (isNativeLayer(entry.root))
@@ -120,7 +119,9 @@ const changed = () => {
   for (const listener of changeListeners) listener();
 };
 
-const isHint = (node         ) => node.getAttribute("popover") === "hint";
+export const isHint = (node         ) => node.getAttribute("popover") === "hint";
+export const isAuto = (node         ) =>
+  nativeLayerKind(node) === "popover" && (node               ).popover === "auto";
 const isLayer = (target                    )                        =>
   isElement(target) &&
   target instanceof HTMLElement &&
@@ -287,47 +288,6 @@ export function showNativeLayer(
   }
 }
 
-// Closing a native layer hands the user back as the platform does: its return to where
-// they stood as it opened, which every reader of where the user is hears as a return
-// (focus.js, `onCurrentLocation`). Inside a live sample that return may take focus to a
-// remembered opener, including one in another modal that escapes ancestor inertness,
-// from the page around the frame. There the close inerts the sample's document and its
-// open modals for as long as the native close runs, which withholds the platform's
-// return, and itself hands back a user who was in the layer, without native scrolling.
-// Generic disclosure closes have no native return to stop.
-export function closeNativeLayer(layer             ) {
-  // A dialog standing as a popover closes as one.
-  const dialog =
-    layer instanceof HTMLDialogElement && nativeLayerKind(layer) !== "popover";
-  if (dialog ? !layer.open : !isNativeLayer(layer)) return;
-  // A hint never held the user, so closing one hands nobody back.
-  if (isHint(layer)) return layer.hidePopover();
-  const currentLocation = deepFocus();
-  const returnTo = reported.peek().find((entry) => entry.root === layer)?.opener;
-  const returnLocally =
-    inSample && currentLocation && renderedUnder(currentLocation, layer);
-  const inhibited = inSample
-    ? [
-        document.documentElement,
-        ...nativeLayers()
-          .filter((entry) => entry.kind === "modal")
-          .map((entry) => entry.root),
-      ].filter((node) => !node.inert)
-    : [];
-  for (const node of inhibited) node.inert = true;
-  try {
-    if (dialog) layer.close();
-    else layer.hidePopover();
-  } finally {
-    for (const node of inhibited) node.inert = false;
-  }
-  if (returnLocally && canPlaceFocus()) {
-    if (returnTo) handBack(returnTo);
-    else releaseFocus();
-  }
-  settle();
-}
-
 /** The layers the browser is holding, bottom to top, as the roots Leaf hears report
  *  them. */
 export function nativeLayers(get           = readAtom)                {
@@ -362,21 +322,4 @@ export function nativeModalAdmits(node         ) {
   return [...owner.querySelectorAll("dialog")]
     .filter((dialog) => nativeLayerKind(dialog) === "modal")
     .every((modal) => renderedUnder(node, modal));
-}
-
-const isAuto = (node         ) =>
-  nativeLayerKind(node) === "popover" && (node               ).popover === "auto";
-/** Close the auto popovers standing, newest first, as the opening of a modal from `from`
- *  will, for an owner that reads where the user is before its modal opens, so the
- *  reading finds them handed back: those reported, and those holding `from` in a tree no
- *  one hears. A manual popover is its owner's to close. */
-export function dismissPopovers(from                ) {
-  const holding            = [];
-  for (let at = from; at; at = renderedParent(at)) if (isAuto(at)) holding.push(at);
-  const standing = nativeLayers()
-    .map(({ root }) => root)
-    .filter(isAuto)
-    .toReversed();
-  for (const popover of new Set([...holding, ...standing]))
-    closeNativeLayer(popover               );
 }

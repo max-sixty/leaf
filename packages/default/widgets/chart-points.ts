@@ -561,8 +561,8 @@ export function runOf({ rendered }: Reading, { order, i, drawn }: Point) {
 }
 
 // A point's two names: by where it stands, or null where both its axes measure, as in a
-// scatter, or neither places it; and by all its values.
-function namesOf({ i, order, drawn }: Point): [string | null, string] {
+// scatter, or neither places it; and by all its values. Then what its mark measures.
+function namesOf({ i, order, drawn }: Point): [string | null, string, string] {
   const { fx, fy, mark, scales, values } = drawn;
   const facets = Object.entries({ fx, fy })
     .filter(([, value]) => value != null)
@@ -583,20 +583,30 @@ function namesOf({ i, order, drawn }: Point): [string | null, string] {
       placed ||= axis;
     } else if (axis) measured.set(scale, label);
   }
-  for (const [axis, label] of measured)
-    if (label) stands.push(`${axis}=${written(label)}`);
-  return [placed && measured.size < 2 ? stands.join(";") : null, whole.join(";")];
+  const columns = [...measured].flatMap(([axis, label]) =>
+    label ? [`${axis}=${written(label)}`] : [],
+  );
+  return [
+    placed && measured.size < 2 ? [...stands, ...columns].join(";") : null,
+    whole.join(";"),
+    [written(mark), ...columns].join(";"),
+  ];
 }
 
 // The points of a drawing by name, read in one pass at the first ask. A point goes by
-// where it stands only where no other point does, and is found by all its values either
-// way, the first drawn of two that say the same.
+// where it stands only where no other point does and no other mark of its kind measures
+// its column, since nothing says which of two marks it was. It is found by all its values
+// either way, the first drawn of two that say the same.
 function names(reading: Reading) {
   if (reading.named) return reading.named;
   const named = (reading.named = new Map<string, Point | null>());
   const each = reading.points.map((point) => [point, ...namesOf(point)] as const);
-  for (const [point, stands] of each)
-    if (stands) named.set(stands, named.has(stands) ? null : point);
+  const marks = new Map<string, Set<number>>();
+  for (const [{ order }, , , measures] of each)
+    marks.set(measures, (marks.get(measures) ?? new Set()).add(order));
+  for (const [point, stands, , measures] of each)
+    if (stands && marks.get(measures)!.size === 1)
+      named.set(stands, named.has(stands) ? null : point);
   for (const [point, stands, whole] of each) {
     point.datum = stands && named.get(stands) ? stands : whole;
     if (!named.has(whole)) named.set(whole, point);

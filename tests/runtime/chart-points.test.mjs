@@ -766,6 +766,12 @@ test("a point goes by where it stands while its number changes, and by all its v
   // Of two on Wednesday, one that leaves never hands its comment to the other.
   assert.equal(moved([dots([more, wed], "day")], [dots([more], "day")]), null);
   assert.deepEqual(moved([dots([more, wed], "day")], [dots([wed], "day")]), ["dot", 0]);
+  // Nor does one mark's point to another mark's, where only their colors differ.
+  /** @param {any[]} rows @param {string} stroke */
+  const line = (rows, stroke) => Plot.lineY(rows, { x: "day", y: "n", stroke });
+  const [red, blue] = [line([mon], "red"), line([mon], "blue")];
+  assert.equal(moved([blue, line([mon, wed], "red")], [line([mon, wed], "blue"), red]), null);
+  assert.equal(moved([line([mon, wed], "red")], [red, line([mon, more], "blue")]), null);
 });
 
 test("a bar, a bin and a cell are the shape Plot drew for them, and a dot or vertex none", () => {

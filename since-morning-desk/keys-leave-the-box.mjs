@@ -1,0 +1,9 @@
+// A comment half written beside some words: Tab to the box's own button, scroll it out of sight, press an arrow.
+// node keys-leave-the-box.mjs VERSION [KEY] [WHEEL] [TABS]
+// OPENFIRST=ArrowDown opens the row of reactions before the scroll instead of after it; MORE is what is typed last.
+import { Side, sleep, drag } from "./lib.mjs"; const [v, key = "ArrowDown", wheel = 700, tabs = 1] = process.argv.slice(2); const s = new Side(v); await s.open("release-notes"); const k = s.page.keyboard; const L = [];
+const see = async (w) => { L.push(`${w}: ` + await s.page.evaluate(() => { let a = document.activeElement; while (a.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; const b = document.querySelector("#lf-comment-field"); const r = b?.checkVisibility() ? b.getBoundingClientRect() : null; return `focus ${a.localName}[${(a.getAttribute("aria-label") || "").slice(0, 24)}] box ${r ? `at ${Math.round(r.top)} “${b.value}”` : "closed"} scroll ${Math.round(scrollY)}`; })); if (process.env.SHOT) await s.page.screenshot({ path: `${process.env.SHOT}-${v}-${w.replace(/\W+/g, "-")}.png` }); };
+await drag("#rn-api-why", "stops working")(s); await k.press("c"); await k.type("not on Friday", { delay: 15 }); await sleep(600); await see("typed"); for (let i = 0; i < tabs; i++) await k.press("Tab"); await sleep(500); await see("Tab");
+if (process.env.OPENFIRST) { await k.press(process.env.OPENFIRST); await sleep(700); await see("menu open"); }
+if (+wheel) { await s.page.mouse.move(700, 500); await s.page.mouse.wheel(0, +wheel); await sleep(1100); await see("wheel"); } if (!process.env.OPENFIRST) { await k.press(key); await sleep(1200); await see(key); } await k.type(process.env.MORE || "!!"); await sleep(500); await see("typed on"); if (+wheel) { await s.page.mouse.wheel(0, -wheel); await sleep(1100); await see("scrolled back"); }
+console.log(`${v}\n  ${L.join("\n  ")}`); await s.close();

@@ -19,11 +19,13 @@ import * as codemirror from "/vendor/codemirror.esm.js";
 import {
   Compartment,
   deleteCharBackwardStrict,
+  deleteToLineStart,
   EditorSelection,
   EditorState,
   EditorView,
   history,
   historyKeymap,
+  insertNewline,
   invertedEffects,
   isolateHistory,
   keymap,
@@ -33,8 +35,8 @@ import {
   Transaction,
 } from "/vendor/codemirror.esm.js";
 import { differing } from "../../lib/text-alignment.js";
-import { continueBlocks, newLine, plainLine } from "./field-editor-blocks.js";
-import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
+import { continueBlocks, leaveCode, newLine } from "./field-editor-blocks.js";
+import { lineSteps, rowEdge } from "./field-editor-motion.js";
 import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
 import { lineParts, reading } from "./field-editor-reading.js";
@@ -73,21 +75,15 @@ const attributes = new Compartment();
 const nothingSelected = (_event       , view            ) =>
   view.state.selection.main.empty;
 
-// CodeMirror's Cmd+Backspace takes the words back to the row's edge (`rowEdge`), so it
-// leaves the line's markers. With no words before the caret it takes the markers here, as
-// a textarea's would.
+// CodeMirror's Cmd+Backspace takes the words back to where the row's words start, so it
+// leaves the line's markers. With none before the caret this takes the markers too, where
+// CodeMirror's would leave part of them, as `-one`.
 const takeMarkers = (view            ) => {
   const { state } = view;
-  const { empty, head } = state.selection.main;
-  const line = state.doc.lineAt(head);
-  const { words } = lineParts(state, line);
-  if (!empty || state.readOnly || head === line.from || head > words) return false;
-  view.dispatch({
-    changes: { from: line.from, to: head },
-    scrollIntoView: true,
-    userEvent: "delete.line",
-  });
-  return true;
+  const { head } = state.selection.main;
+  return (
+    head <= lineParts(state, state.doc.lineAt(head)).words && deleteToLineStart(view)
+  );
 };
 
 const fieldExtensions = (field                    ) => [
@@ -170,7 +166,7 @@ const fieldExtensions = (field                    ) => [
       run: (view) =>
         leaveCode(view) ||
         continueBlocks(view, field.returned() ? false : undefined) ||
-        plainLine(view),
+        insertNewline(view),
     },
     // One press takes one character, a space of a line's indent included.
     {

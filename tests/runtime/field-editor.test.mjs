@@ -1,7 +1,6 @@
 /* The field's own keys, in a comment box, whose owner reserves Return, and in a field that
-   edits a body in place: Return begins a line only where the field can be edited, keys at
-   the edge of a line's shown words act on the blocks the field shows, and a seeded fuzzer
-   holds every key to what the field promises over generated drafts. */
+   edits a body in place: what Return writes, and a seeded fuzzer that holds every other
+   key to what a plain text box would record. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -24,7 +23,6 @@ async function enterAfterCode(source, readOnly) {
     {
       typed: (insert) => insert(),
       returned: () => true,
-      body: () => true,
       revealed: () => {},
       focused: () => {},
       readOnly,
@@ -117,6 +115,10 @@ async function draftField(source, caret = source.length, body = false) {
       const line = view.state.doc.lineAt(at);
       return { from: line.from, to: line.to, top: line.number, height: 1 };
     },
+    moveToLineBoundary(range, forward) {
+      const line = view.state.doc.lineAt(range.head);
+      return EditorSelection.cursor(forward ? line.to : line.from);
+    },
     moveVertically(range, forward) {
       const { doc } = view.state;
       const line = doc.lineAt(range.head);
@@ -188,6 +190,7 @@ test("a fence is left by typing its marks, or by Return on its blank last line",
     ["marks in an item", "- ```⏎x```b", "- ```\n  x\n  ```\n  b"],
     ["Return in an item", "- ```⏎x⏎⏎b", "- ```\n  x\n  ```\n  b"],
     ["a shorter run stays code", "````⏎x```", "````\nx```"],
+    ["Down on the last line of open code", "```⏎a⏎↓b", "```\na\nb"],
     ["Return before any code", "```⏎⏎a", "```\n\na"],
     ["marks amid a closed fence stay code", "```⏎a⏎b⏎```↑↑```", "```\na```\nb\n```"],
     ["going back through the closing marks", "```⏎a```⌫", "```\na\n``"],
@@ -210,6 +213,8 @@ test("Shift+Enter begins each line in the containers the message reads it in", a
     ["leaving a list, then its quote", "> - a⏎⏎⏎x", "> - a\n\nx"],
     ["continuing a task", "- [ ] a⏎b", "- [ ] a\n- [ ] b"],
     ["brackets that are words", "> a⏎[ ]⏎b", "> a\n> [ ]\n> b"],
+    ["brackets on a task's later line", "- [ ] a\n  [ ]⏎b", "- [ ] a\n  [ ]\n  b"],
+    ["brackets above a new task", "[ ]\n- [ ] ⏎b", "[ ]\n\nb"],
     ["leaving a task list", "- [ ] a⏎⏎b", "- [ ] a\n\nb"],
   ]) {
     const field = await draftField("");
@@ -781,193 +786,12 @@ const FUZZ_KEYS = [
   ...["type:`", "paste:a\nb", "paste:p\n\nq", "paste:word\n---"],
 ];
 
-/** @typedef {{ ch: string, fmt: string }} StyledChar */
-/** @typedef {{ path: string[], kind: string, gap: string | null, chars: StyledChar[], text: string }} RenderedBlock */
-
-/** Build S(source): leaf blocks parsed from production `renderMarkdown` HTML. */
-function renderedBlocks(source) {
-  const root = document.createElement("div");
-  root.innerHTML = renderMarkdown(source, {});
-  /** @type {RenderedBlock[]} */
-  const blocks = [];
-
-  /** @param {Node} node @param {string} fmt @param {StyledChar[]} out */
-  function collectInline(node, fmt, out) {
-    if (node.nodeType === 3) {
-      for (const ch of node.data) out.push({ ch, fmt });
-      return;
-    }
-    if (node.nodeType !== 1) return;
-    const el = /** @type {HTMLElement} */ (node);
-    const tag = el.tagName;
-    if (tag === "BR") {
-      out.push({ ch: "\n", fmt });
-      return;
-    }
-    if (tag === "IMG") {
-      out.push({
-        ch: "\uFFFC",
-        fmt: `${fmt}|img:${el.getAttribute("src") ?? ""}|${el.getAttribute("alt") ?? ""}`,
-      });
-      return;
-    }
-    if (tag === "INPUT" && el.classList.contains("task-list-item-checkbox")) return;
-    /** @type {Record<string, string>} */
-    const inlineTags = {
-      STRONG: "strong",
-      EM: "em",
-      S: "s",
-      DEL: "s",
-      CODE: "code",
-    };
-    const tagFmt =
-      inlineTags[tag] ?? (tag === "A" ? `a:${el.getAttribute("href") ?? ""}` : null);
-    const nextFmt = tagFmt
-      ? fmt
-        ? [...fmt.split(","), tagFmt].sort().join(",")
-        : tagFmt
-      : fmt;
-    for (const child of el.childNodes) collectInline(child, nextFmt, out);
-  }
-
-  /** @param {string[]} path @param {string} kind @param {string | null} gap @param {Iterable<Node>} nodes */
-  function pushInline(path, kind, gap, nodes) {
-    /** @type {StyledChar[]} */
-    const chars = [];
-    for (const node of nodes) collectInline(node, "", chars);
-    while (kind === "li-inline" && chars.length && chars.at(-1).ch === "\n")
-      chars.pop();
-    const text = chars.map((c) => c.ch).join("");
-    if (kind === "li-inline" && !text.trim()) return;
-    blocks.push({
-      path: [...path],
-      kind: kind === "li-inline" ? "p" : kind,
-      gap,
-      chars,
-      text,
-    });
-  }
-
-  /** @param {HTMLElement} el @param {string[]} path */
-  function walk(el, path) {
-    /** @type {Node[]} */
-    let pending = [];
-    const flush = (/** @type {string | null} */ gap) => {
-      if (!pending.length) return;
-      pushInline(path, "li-inline", gap, pending);
-      pending = [];
-    };
-    for (const child of el.childNodes) {
-      if (child.nodeType === 3) {
-        if (child.data.trim() || pending.length) pending.push(child);
-        continue;
-      }
-      if (child.nodeType !== 1) continue;
-      const node = /** @type {HTMLElement} */ (child);
-      const tag = node.tagName;
-      const gap = node.getAttribute("data-lf-gap");
-      if (tag === "BLOCKQUOTE") {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        walk(node, [...path, "quote"]);
-      } else if (tag === "UL" || tag === "OL") {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        for (const li of node.children) {
-          if (li.tagName !== "LI") continue;
-          let step = tag === "UL" ? "bullet" : "ordered";
-          if (li.classList.contains("task-list-item")) {
-            const box = li.querySelector(
-              ":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox",
-            );
-            step = box?.hasAttribute("checked") ? "task:x" : "task: ";
-          }
-          const before = blocks.length;
-          walk(/** @type {HTMLElement} */ (li), [...path, step]);
-          if (blocks.length === before)
-            blocks.push({
-              path: [...path, step],
-              kind: "p",
-              gap: li.getAttribute("data-lf-gap"),
-              chars: [],
-              text: "",
-            });
-        }
-      } else if (tag === "P") {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        pushInline(path, "p", gap, node.childNodes);
-      } else if (/^H[1-6]$/.test(tag)) {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        pushInline(path, tag.toLowerCase(), gap, node.childNodes);
-      } else if (tag === "PRE") {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        const text = node.textContent.replace(/\n$/, "");
-        blocks.push({
-          path: [...path],
-          kind: "code",
-          gap,
-          chars: [...text].map((ch) => ({ ch, fmt: "pre" })),
-          text,
-        });
-      } else if (tag === "HR") {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        blocks.push({ path: [...path], kind: "hr", gap, chars: [], text: "" });
-      } else if (tag === "TABLE") {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        /** @type {StyledChar[]} */
-        const chars = [];
-        for (const row of node.querySelectorAll("tr")) {
-          if (chars.length) chars.push({ ch: "\n", fmt: "" });
-          let first = true;
-          for (const cell of row.querySelectorAll("th, td")) {
-            if (!first) chars.push({ ch: "\t", fmt: "" });
-            first = false;
-            collectInline(cell, "", chars);
-          }
-        }
-        blocks.push({
-          path: [...path],
-          kind: "table",
-          gap,
-          chars,
-          text: chars.map((c) => c.ch).join(""),
-        });
-      } else if (/^(SPAN|STRONG|EM|S|DEL|CODE|A|BR|IMG|INPUT)$/.test(tag)) {
-        pending.push(node);
-      } else {
-        flush(el.getAttribute?.("data-lf-gap") ?? null);
-        blocks.push({
-          path: [...path],
-          kind: "html",
-          gap,
-          chars: [],
-          text: node.outerHTML,
-        });
-      }
-    }
-    flush(el.getAttribute?.("data-lf-gap") ?? null);
-  }
-
-  walk(root, []);
-  return blocks;
-}
-
-/** Canonical comparison key for a rendered leaf block (ignoring gap and list numbers). */
-const blockSignature = (/** @type {RenderedBlock} */ b) =>
-  JSON.stringify([
-    b.path,
-    b.kind,
-    b.text.replace(/[ \t]+/g, " ").trim(),
-    b.chars.filter((c) => !/\s/.test(c.ch)),
-  ]);
-
-/** Flattened non-whitespace character+format stream across all leaf blocks. */
 /** Read decorations and block wrappers directly from `livePreview`. */
 function previewInfo(state) {
   /** @type {Map<number, string>} */
   const lines = new Map();
-  /** @type {{ from: number, to: number, cls: string, tag: string, replace: boolean }[]} */
+  /** @type {{ from: number, to: number, cls: string, replace: boolean }[]} */
   const ranges = [];
-  /** @type {{ from: number, to: number, name: string, shown?: string }[]} */
-  const widgets = [];
   for (const provider of state.facet(EditorView.decorations)) {
     const set = typeof provider === "function" ? provider({ state }) : provider;
     set.between(0, state.doc.length, (from, to, val) => {
@@ -975,22 +799,13 @@ function previewInfo(state) {
       if (from === to && !s.widget) {
         if (s.class)
           lines.set(from, (lines.get(from) ? `${lines.get(from)} ` : "") + s.class);
-      } else if (s.widget) {
-        widgets.push({
-          from,
-          to,
-          name: s.widget.constructor.name,
-          shown: s.widget.shown,
-        });
-      } else {
+      } else if (!s.widget)
         ranges.push({
           from,
           to,
           cls: s.class ?? "",
-          tag: s.tagName ?? "",
           replace: Boolean(val.isReplace),
         });
-      }
     });
   }
   /** @type {{ from: number, to: number, cls: string }[]} */
@@ -1001,7 +816,7 @@ function previewInfo(state) {
       boxes.push({ from, to, cls: val.attributes?.class ?? "" });
     });
   }
-  return { lines, ranges, widgets, boxes };
+  return { lines, ranges, boxes };
 }
 
 /** What a plain text box holding `source`, with `selection` in it, holds after `key`, and
@@ -1018,8 +833,8 @@ function inPlainBox(source, { from, to, empty }, key) {
   };
 }
 
-// Text without what Return may write and take of its own: whitespace and markers.
-const unmarked = (text) => text.replace(/[\s>#+*`~\d.)[\]xX-]/g, "");
+// What Return may write and take besides its line break: whitespace and whole markers.
+const MARKERS = /^(?:[\s>#*+-]|\d{1,9}[.)]|\[[ xX]\]|`{3,}|~{3,})*$/;
 
 /** Press `key` in `field` and hold the step to the rules above. */
 function checkStep(field, key, label, fail) {
@@ -1045,7 +860,9 @@ function checkStep(field, key, label, fail) {
   const left = `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`;
   if (key === "Enter" || key === "Shift-Enter") {
     if (main.empty && now === was) fail("Return did nothing", left);
-    if (![plain.text, was].map(unmarked).includes(unmarked(now))) fail("record", left);
+    const { from, to, insert } = differing(plain.text, now);
+    if (![plain.text.slice(from, to), insert].every((text) => MARKERS.test(text)))
+      fail("record", left);
     const around = ({ doc, selection }) => {
       const at = doc.lineAt(selection.main.head).number;
       return [at, doc.lines - at];
@@ -1057,13 +874,18 @@ function checkStep(field, key, label, fail) {
   }
   const { head } = after.selection.main;
   if (now === plain.text && head === plain.caret) return;
+  // The line break that keeps a fence's closing marks on a line of their own, before the
+  // mark that completes them or after them.
   const { from, to, insert } = differing(plain.text, now);
-  const line = plain.text.slice(from, main.from + 1);
+  const written = plain.text.slice(
+    was.lastIndexOf("\n", main.from - 1) + 1,
+    main.from + 1,
+  );
   const fence =
     key.startsWith("type:") &&
     from === to &&
     /^\n[\s>]*$/.test(insert) &&
-    /^(?:`{3,}|~{3,}|.)$/.test(line);
+    /(?:`{3}|~{3})$|^[\s>]*(?:`{3,}|~{3,}).$/.test(written);
   if (!fence) fail("record", left);
 }
 
@@ -1172,7 +994,7 @@ test("blank lines stand outside a list", async () => {
   }
 });
 
-test("typing multi-block documents from empty undoes key by key and renders as meant", async () => {
+test("a document typed from empty records as meant, and undoes key by key", async () => {
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const typedDocuments = [
     {
@@ -1185,7 +1007,7 @@ test("typing multi-block documents from empty undoes key by key and renders as m
       name: "ordered list, task list, blockquote, and fenced code",
       keys: "1. one↵two↵↵- [ ] todo↵done↵↵> quoted↵second quote↵↵```py⏎x = 1```after",
       target:
-        "1. one\n2. two\n\n- [ ] todo\n- [ ] done\n\n> quoted\n> second quote\n\n```py\nx = 1\n```\n\nafter",
+        "1. one\n2. two\n\n- [ ] todo\n- [ ] done\n\n> quoted\n> second quote\n\n```py\nx = 1\n```\nafter",
     },
   ];
   for (const { name, keys, target } of typedDocuments) {
@@ -1205,13 +1027,7 @@ test("typing multi-block documents from empty undoes key by key and renders as m
         f.view.state = after;
       }
     }
-    const gotBlocks = renderedBlocks(f.view.state.doc.toString()).map(blockSignature);
-    const wantBlocks = renderedBlocks(target).map(blockSignature);
-    assert.deepEqual(
-      gotBlocks,
-      wantBlocks,
-      `empty-start document ${name}:\ngot: ${JSON.stringify(f.view.state.doc.toString())}`,
-    );
+    assert.equal(f.view.state.doc.toString(), target, name);
   }
 });
 

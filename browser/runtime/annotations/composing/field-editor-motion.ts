@@ -1,15 +1,9 @@
 /* Caret motion commands over preview geometry: vertical line steps across short gap
- * lines (`lineSteps`), row edges stopping at shown words (`rowEdge`), and Return
- * leaving an open code block (`leaveCode`).
+ * lines (`lineSteps`), and row edges stopping at shown words (`rowEdge`).
  */
-import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
+import { Direction, EditorSelection } from "/vendor/codemirror.esm.js";
 import { openingBefore } from "./field-editor-preview.js";
-import {
-  codeAt,
-  lineParts,
-  reading,
-  type StateTarget,
-} from "./field-editor-reading.js";
+import { lineParts, reading } from "./field-editor-reading.js";
 import type { SelectionRange } from "@codemirror/state";
 import type { BlockInfo, EditorView } from "@codemirror/view";
 
@@ -153,27 +147,3 @@ export const rowEdge =
       view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
     return true;
   };
-
-// Return on a blank last line of an open code block closes the block in place of that
-// line and begins a line below it, as Return on an empty item ends a list. In a block that
-// holds no code yet it begins another line.
-export function leaveCode(view: StateTarget) {
-  const { state } = view;
-  const { main } = state.selection;
-  const at = main.empty ? codeAt(state, main.head) : null;
-  if (!at?.open || state.readOnly) return false;
-  const { line, fence, begin, words } = at;
-  if (words(line) || line.number <= state.doc.lineAt(fence.from).number + 1) return false;
-  const insert = begin + fence.token.markup + begin;
-  const from = line.from - 1;
-  view.dispatch(
-    state.update({
-      changes: { from, to: line.to, insert },
-      selection: { anchor: from + insert.length },
-      scrollIntoView: true,
-      userEvent: "input",
-      annotations: isolateHistory.of("full"),
-    }),
-  );
-  return true;
-}

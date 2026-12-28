@@ -1,5 +1,6 @@
 /* Block and list editing commands for a field's editor: Return (`newLine`), the quotes
- * and list items a new line continues (`continueBlocks`, for Return and Shift+Enter).
+ * and list items a new line continues (`continueBlocks`, for Return and Shift+Enter),
+ * and the code block a blank line leaves (`leaveCode`).
  *
  * Each command reads the draft through the same Markdown renderer that sends or paints
  * it (`field-editor-reading.js`), so a new line or a continued
@@ -9,9 +10,11 @@
  * renderer's — read the whole draft again on every key, ended a quote or item at a
  * fence inside it, and took three presses to leave a list.
  */
+import { insertNewline, isolateHistory } from "/vendor/codemirror.esm.js";
 import {
   carried,
   carriedLine,
+  codeAt,
   container,
   type ContainerPlacement,
   holding,
@@ -56,10 +59,12 @@ export function continueBlocks(view: StateTarget, next?: boolean) {
   const inner = containers.at(-1);
   if (!inner) return false;
   const code = placed.some((c) => c.token.type === "fence" && holds(c));
-  // A line holding nothing past its markers, or past a task's box, is bare.
+  // A line holding nothing past its markers, or past the box of a task it begins, is bare.
   const bare = (l: Line) => {
     const rest = state.sliceDoc(opened(l, all), l.to).trim();
-    return !rest || (`${rest} ` === CHECKBOX && task(inner));
+    return (
+      !rest || (`${rest} ` === CHECKBOX && all.some((c) => task(c) && markerOn(c, l)))
+    );
   };
   if (from < opened(line, containers)) return false;
   const outside = containers.slice(0, -1);
@@ -155,18 +160,29 @@ export function newLine(view: StateTarget) {
     );
     return true;
   }
-  return continueBlocks(view, true) || plainLine(view);
+  return continueBlocks(view, true) || insertNewline(view);
 }
 
-/** A line break in place of the selection. It asks to be seen as typing does, so a field
- *  at its height limit scrolls to it. CodeMirror's own command also copies the line's
- *  indent, which the user didn't type. */
-export function plainLine(view: StateTarget) {
+// Return on a blank last line of an open code block closes the block in place of that
+// line and begins a line below it, as Return on an empty item ends a list. In a block that
+// holds no code yet it begins another line.
+export function leaveCode(view: StateTarget) {
   const { state } = view;
+  const { main } = state.selection;
+  const at = main.empty ? codeAt(state, main.head) : null;
+  if (!at?.open || state.readOnly) return false;
+  const { line, fence, begin, words } = at;
+  if (words(line) || line.number <= state.doc.lineAt(fence.from).number + 1)
+    return false;
+  const insert = begin + fence.token.markup + begin;
+  const from = line.from - 1;
   view.dispatch(
-    state.update(state.replaceSelection("\n"), {
+    state.update({
+      changes: { from, to: line.to, insert },
+      selection: { anchor: from + insert.length },
       scrollIntoView: true,
       userEvent: "input",
+      annotations: isolateHistory.of("full"),
     }),
   );
   return true;

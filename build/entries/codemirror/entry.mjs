@@ -20,8 +20,10 @@ export {
 } from "@codemirror/state";
 export {
   deleteCharBackwardStrict,
+  deleteToLineStart,
   history,
   historyKeymap,
+  insertNewline,
   invertedEffects,
   isolateHistory,
   standardKeymap,

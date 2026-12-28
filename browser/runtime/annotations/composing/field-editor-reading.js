@@ -57,7 +57,7 @@ const read = (source        ) =>
 
 // Columns of leading whitespace, a tab reaching the next multiple of four, as the
 // renderer counts them.
-export const columns = (text        ) => {
+const columns = (text        ) => {
   let col = 0;
   for (const ch of text) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
   return col;

@@ -17,7 +17,7 @@ import type { BlockPlacement, PlacedToken } from "../../lib/markdown.js";
 export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
 export type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
 export type Placement = PlacedToken;
-export type ItemPlacement = Placement &
+type ItemPlacement = Placement &
   BlockPlacement["list_item_open"] & { token: Token & { type: "list_item_open" } };
 type QuotePlacement = Placement &
   BlockPlacement["blockquote_open"] & { token: Token & { type: "blockquote_open" } };
@@ -57,7 +57,7 @@ const read = (source: string) =>
 
 // Columns of leading whitespace, a tab reaching the next multiple of four, as the
 // renderer counts them.
-export const columns = (text: string) => {
+const columns = (text: string) => {
   let col = 0;
   for (const ch of text) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
   return col;

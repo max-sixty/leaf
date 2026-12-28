@@ -45,7 +45,7 @@ test("filter combines fields and search without closing rows", async ({
   const branches = page.getByRole("heading", { name: "Worktrunk branches" });
   await expect(branches).toBeVisible();
 
-  const search = page.getByRole("searchbox", { name: "Search" });
+  const search = page.getByRole("searchbox", { name: "Find", exact: true });
   await expect(search).toHaveAttribute("placeholder", "Find…");
   await search.fill("reviews");
   await expect(page.getByText("1 of 4")).toBeVisible();
@@ -66,7 +66,7 @@ test("filter combines fields and search without closing rows", async ({
   await expect(reply).toBeVisible();
 });
 
-test("a number typed in Search finds the numbers that start with it", async ({
+test("a number typed in Find finds the numbers that start with it", async ({
   page,
   serve,
 }) => {
@@ -83,7 +83,7 @@ test("a number typed in Search finds the numbers that start with it", async ({
     ),
   );
   await openPage(page, served.url);
-  const search = page.getByRole("searchbox", { name: "Search" });
+  const search = page.getByRole("searchbox", { name: "Find", exact: true });
   for (const [typed, found] of [
     ["6 march", ["Choir"]],
     ["6", ["Choir", "Yoga"]],
@@ -113,7 +113,7 @@ test("following a link reveals a row without losing the search", async ({
   );
   await openPage(page, served.url);
 
-  const search = page.getByRole("searchbox", { name: "Search" });
+  const search = page.getByRole("searchbox", { name: "Find", exact: true });
   await search.fill("flight");
   const notes = page.getByText("Field notes");
   await expect(notes).toBeHidden();
@@ -140,7 +140,7 @@ test("a search pressed as a link lands keeps the words typed next", async ({
     ),
   );
   await openPage(page, served.url);
-  const search = page.getByRole("searchbox", { name: "Search" });
+  const search = page.getByRole("searchbox", { name: "Find", exact: true });
   await search.fill("flight");
   const notes = page.getByText("Field notes");
   await expect(notes).toBeHidden();
@@ -203,7 +203,7 @@ test("filter renders every field as a multiselect menu in authored order", async
 
   const five = page.locator("#five");
   await expect(five.getByRole("radiogroup")).toHaveCount(0);
-  const search = five.getByRole("searchbox", { name: "Search" });
+  const search = five.getByRole("searchbox", { name: "Find", exact: true });
   const reasonBtn = five.getByRole("button", { name: "Filter by Reason" });
   const kindBtn = five.getByRole("button", { name: "Filter by Kind" });
   await expect(reasonBtn).toBeVisible();
@@ -359,7 +359,7 @@ test("filter over rows ignores nested lf-options inside rows", async ({
   await expect(fd.getByRole("status")).toHaveText("2 of 2");
   await expect(fd.getByRole("button", { name: "Filter by Status" })).toBeVisible();
   await expect(fd.getByRole("button", { name: "Selected" })).toHaveCount(0);
-  await fd.getByRole("searchbox", { name: "Search" }).fill("second");
+  await fd.getByRole("searchbox", { name: "Find", exact: true }).fill("second");
   await expect(fd.getByRole("status")).toHaveText("1 of 2");
   await expect(fd.locator("details").nth(0)).toBeHidden();
   await expect(fd.locator("details").nth(1)).toBeVisible();
@@ -854,7 +854,7 @@ test("Return in a phone's search puts the keyboard away", async ({
   });
   const page = await context.newPage();
   await openPage(page, served.url);
-  const search = page.getByRole("searchbox", { name: "Search" });
+  const search = page.getByRole("searchbox", { name: "Find", exact: true });
   await search.tap();
   await page.keyboard.type("7000");
   await expect(search).toBeFocused();

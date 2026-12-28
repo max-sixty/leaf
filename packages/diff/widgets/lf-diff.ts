@@ -1615,7 +1615,7 @@ const SearchRef = Html.ref("Diff.search", "input");
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
-  label: "Filter diff files",
+  label: "Find a file",
   placeholder: "Find…",
 });
 
@@ -2788,7 +2788,7 @@ function keysOf(
     at: "host",
     rows: [
       // The walk leads the scope, so the command reference lists it first: moving is
-      // what a user on a diff row does next, where "filter files" is the press for
+      // what a user on a diff row does next, where "find a file" is the press for
       // someone who has not started reading yet. `]` and `[` are the reviewer's own
       // step, and `}` and `{` the same step one unit out: bracket pairs, because that
       // is what an editor and a review tool already spell this walk with, and
@@ -2834,7 +2834,7 @@ function keysOf(
             {
               id: "diff.search",
               keys: ["/"],
-              title: "filter files",
+              title: "find a file",
               message: DiffMessage.PressedSearchKey(),
             },
             {

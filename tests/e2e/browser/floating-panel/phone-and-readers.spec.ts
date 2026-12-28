@@ -994,7 +994,7 @@ test("a sample shows the thread its host names, and a narrow Full view keeps its
   await expect(reader.locator(".lf-msg")).toContainText("Can we schedule lunch?");
 
   await resized(page, 390, 844);
-  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
   await child.getByRole("button", { name: "Back to Threads" }).click();
   await expect(threads).toBeVisible();
   const [bounds, button] = [

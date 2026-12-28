@@ -935,7 +935,7 @@ test("a file conversation ends the list past files the filter hides", async ({
   expectClose(guide1!.top, views1!.bottom - 1, 0.5);
   expect(guide1!.corner).toBe("0px");
 
-  await diff.getByLabel("Filter diff files").fill("d");
+  await diff.getByLabel("Find a file").fill("d");
   await rendered(page);
   const [models2, views2, guide2] = await read();
   expect([models2!.shown, views2!.shown, guide2!.shown]).toEqual([true, false, true]);
@@ -1133,7 +1133,7 @@ test("file tree search Enter opens matched file", async ({ page, serve }) => {
   await expect(lines.filter({ hasText: "docs/beta.py new" })).toBeVisible();
 
   const tree = page.locator("#files");
-  const search = tree.getByRole("textbox");
+  const search = tree.getByRole("textbox", { name: "Find a file", exact: true });
   await search.fill("alpha");
   await search.press("Enter");
   await expect(srcAlpha).toBeVisible();
@@ -1371,9 +1371,9 @@ test("a file tree offers search only where its list scrolls", async ({
   const short = page.locator("#short");
   const long = page.locator("#long");
   await expect(short.getByRole("treeitem", { name: "file_02.py" })).toBeVisible();
-  await expect(short.getByRole("textbox", { name: "Search Short" })).toBeHidden();
+  await expect(short.getByRole("textbox", { name: "Find in Short" })).toBeHidden();
   const near = page.locator("#near");
-  await expect(near.getByRole("textbox", { name: "Search Near" })).toBeHidden();
+  await expect(near.getByRole("textbox", { name: "Find in Near" })).toBeHidden();
   expect((await near.boundingBox())!.height).toBe((await short.boundingBox())!.height);
 
   const empty = page.locator("#empty");
@@ -1386,13 +1386,13 @@ test("a file tree offers search only where its list scrolls", async ({
   await page.locator("#go").click();
   await expect(short.getByRole("treeitem").first()).toBeFocused();
   await page.keyboard.press("2");
-  const field = short.getByRole("textbox", { name: "Search Short" });
+  const field = short.getByRole("textbox", { name: "Find in Short" });
   await expect(field).toBeFocused();
   await expect(short.getByRole("treeitem", { name: "file_01.py" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(field).toBeHidden();
 
-  const search = long.getByRole("textbox", { name: "Search Long" });
+  const search = long.getByRole("textbox", { name: "Find in Long" });
   await expect(search).toBeVisible();
   await search.fill("file_07");
   await expect(long.getByRole("treeitem", { name: "file_07.py" })).toBeVisible();
@@ -1680,7 +1680,7 @@ test("worktrees keep what the reader opened through revisions, a rebuild and a r
   const summary = row.locator(":scope > summary");
   const missing = page.locator("#missing .lf-worktree-summary");
   const diff = page.locator("#patch");
-  const search = diff.getByLabel("Filter diff files");
+  const search = diff.getByLabel("Find a file");
   await expect(search).toHaveAttribute("placeholder", "Find…");
   const file = diff.locator("details", {
     has: page.locator(":scope > summary", { hasText: "app.py" }),

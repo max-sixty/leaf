@@ -1,5 +1,5 @@
 /** A user practising in live samples: each sample's log, drafts and fixture history stay
- *  its own, host commands and Reset change only it, and Full view keeps what the user
+ *  its own, host commands and Reset change only it, and Expand keeps what the user
  *  did in it. */
 import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../in_page/render_controls.ts";
@@ -160,7 +160,7 @@ test("a sample's choices, resolves and drafts stay its own, and Reset restores i
   expect(await served.readEvents()).toEqual(parentLog);
 });
 
-test("Full view keeps the child's state, and Escape inside it closes the child's panel first", async ({
+test("Expand keeps the child's state, and Escape inside it closes the child's panel first", async ({
   page,
   serve,
 }) => {
@@ -174,8 +174,8 @@ test("Full view keeps the child's state, and Escape inside it closes the child's
   await ready(sample);
   const child = await childOf(sample);
   const childPath = new URL(child.url()).pathname;
-  const full = control(sample, "Full view");
-  const back = control(sample, "Return to page");
+  const full = control(sample, "Expand");
+  const back = control(sample, "Collapse");
   await control(sample, "Reset").focus();
   await page.keyboard.press("Tab");
   await expect(full).toBeFocused();

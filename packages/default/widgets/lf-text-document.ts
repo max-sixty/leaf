@@ -1311,9 +1311,7 @@ const PreviewEditMount = Mount.makeStream(
       Effect.gen(function* () {
         let shown: Shown = initial.value;
         let clickedControl = false;
-        const controller = new AbortController();
-        const { signal } = controller;
-        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        const signal = yield* Effect.abortSignal;
         const wordsAt = (event: MouseEvent) => {
           const { value } = shown;
           if (

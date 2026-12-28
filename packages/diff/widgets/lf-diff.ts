@@ -157,7 +157,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { contents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents, listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
@@ -1906,14 +1906,16 @@ const Connect = Mount.makeStream(
           event.preventDefault();
           control.click();
         };
-        body.addEventListener("beforematch", matched);
-        body.addEventListener("touchend", lifted, { passive: false });
-        body.addEventListener("click", meetRow);
-        body.addEventListener("focusin", answering);
-        body.addEventListener("pointerdown", answering);
+        const signal = yield* Effect.abortSignal;
+        body.addEventListener("beforematch", matched, { signal });
+        body.addEventListener("touchend", lifted, { passive: false, signal });
+        body.addEventListener("click", meetRow, { signal });
+        body.addEventListener("focusin", answering, { signal });
+        body.addEventListener("pointerdown", answering, { signal });
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
+          signal,
         });
         // The node the user stands on in a file, and the file's path. Leaf carries them
         // itself where they stand in a thread.
@@ -1953,12 +1955,6 @@ const Connect = Mount.makeStream(
           Effect.sync(() => {
             stopStanding();
             stopPresses();
-            body.removeEventListener("beforematch", matched);
-            body.removeEventListener("touchend", lifted);
-            body.removeEventListener("click", meetRow);
-            body.removeEventListener("focusin", answering);
-            body.removeEventListener("pointerdown", answering);
-            body.removeEventListener("pointerenter", entered, true);
           }),
         );
 
@@ -1980,27 +1976,22 @@ const Connect = Mount.makeStream(
 // from under the caret. Mounted on the field's container, which holds its Expand all
 // control too.
 const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
-  Stream.callback<DiffMessage>((queue) =>
-    Effect.gen(function* () {
-      const field = box.querySelector<HTMLInputElement>("input");
-      if (!field) return;
-      asSearchField(field);
-      const typed = () => {
-        const query = field.value ?? "";
-        const body = field.closest(".lf-diff-body");
-        let hold = "";
-        if (body && needleOf(query)) {
-          const { top, height } = body.getBoundingClientRect();
-          hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
-        }
-        Queue.offerUnsafe(queue, DiffMessage.Searched({ query, hold }));
-      };
-      field.addEventListener("input", typed);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => field.removeEventListener("input", typed)),
-      );
-    }),
-  ),
+  listenEvents<DiffMessage>((send, signal) => {
+    const field = box.querySelector<HTMLInputElement>("input");
+    if (!field) return;
+    asSearchField(field);
+    const typed = () => {
+      const query = field.value ?? "";
+      const body = field.closest(".lf-diff-body");
+      let hold = "";
+      if (body && needleOf(query)) {
+        const { top, height } = body.getBoundingClientRect();
+        hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
+      }
+      send(DiffMessage.Searched({ query, hold }));
+    };
+    field.addEventListener("input", typed, { signal });
+  }),
 );
 
 /** A failure the root reports, once each time it arrives. */

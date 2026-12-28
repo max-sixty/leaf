@@ -83,7 +83,6 @@ import {
   Mount,
   Option,
   Query,
-  Queue,
   Renderer,
   Schema,
   Semaphore,
@@ -407,18 +406,13 @@ const AnnounceLayout = Mount.makeStream(
 // Hears which of its two names shot.css shows a capture by, its frame's or the header's;
 // both captures' change together.
 export const WatchName = Mount.makeStream("WatchShotName", {}, (label: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.gen(function* () {
-      const size = sizeObserver(() =>
-        Queue.offerUnsafe(
-          queue,
-          Message.NamesMoved({ named: label.checkVisibility() }),
-        ),
-      );
-      size.observe(label);
-      yield* Effect.addFinalizer(() => Effect.sync(() => size.disconnect()));
-    }),
-  ),
+  listenEvents<Msg>((send) => {
+    const size = sizeObserver(() =>
+      send(Message.NamesMoved({ named: label.checkVisibility() })),
+    );
+    size.observe(label);
+    return () => size.disconnect();
+  }),
 );
 const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas: HTMLDivElement) =>
   listenEvents<never>((_send, signal) => {

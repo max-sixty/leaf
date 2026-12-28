@@ -21,7 +21,6 @@ import {
   Query,
   Renderer,
   Schema,
-  Stream,
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -42,6 +41,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import {
   onCurrentLocation,
   onUserInput,
@@ -77,23 +77,22 @@ let gestures = 0;
 const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
 
 const TrackPlayheadHands = Subscription.make("Code.trackPlayheadHands", [], () =>
-  Stream.callback<Msg>(() =>
-    Effect.acquireRelease(
-      Effect.sync(() => [
-        onUserInput((event: Event) => {
-          if (!HAND.has(event.type)) return;
-          gestures += 1;
-          for (const node of event.composedPath()) hands.set(node, gestures);
-        }),
-        onCurrentLocation((node) => {
-          gestures += 1;
-          let at = placeOf(readAtom, node);
-          for (; at; at = upFrom(at)) hands.set(at, gestures);
-        }),
-      ]),
-      (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
-    ),
-  ),
+  listenEvents<Msg>(() => {
+    const stopInput = onUserInput((event: Event) => {
+      if (!HAND.has(event.type)) return;
+      gestures += 1;
+      for (const node of event.composedPath()) hands.set(node, gestures);
+    });
+    const stopLocation = onCurrentLocation((node) => {
+      gestures += 1;
+      let at = placeOf(readAtom, node);
+      for (; at; at = upFrom(at)) hands.set(at, gestures);
+    });
+    return () => {
+      stopInput();
+      stopLocation();
+    };
+  }),
 );
 
 const notesOf = (children: readonly SourceNode[] | undefined) =>

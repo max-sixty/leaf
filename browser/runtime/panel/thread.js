@@ -29,7 +29,6 @@ import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
 import { landInThread, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
-
 import {
   setQuery,
   hasFieldDraft,
@@ -139,9 +138,7 @@ export function createPanelThread({
   threadOpening,
   showElement,
   moveThread,
-  firstUnread,
 }
-
 
 
 
@@ -564,7 +561,6 @@ export function createPanelThread({
     head,
     openRow,
     enterReply,
-    nextUnread: firstUnread,
     showNews,
     replySent,
     stepThread,

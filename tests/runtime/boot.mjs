@@ -2,7 +2,7 @@
    draws one or reads the page's words: it has provided `seatLayer`, `<lf-age>`
    (`AgeElement`), the core document service layers with the page's walk, the data
    projection's hearing of the walk and anchor placement over it, the mounted application
-   routes (`ThreadActions`), the page modes (`PageModes`), and the root's readers of the
+   routes (`ThreadActions`), read tracking that reads nothing, the page modes (`PageModes`), and the root's readers of the
    user's inputs (page-inputs.mjs). A test that first declares its document, such as the
    canonical link a page's server adds, imports them only after. */
 import { Layer } from "/vendor/effect-ui.js";
@@ -10,6 +10,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { AgeElement } from "/runtime/age.js";
 import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
+import { ReadTracking } from "/runtime/records/thread/read.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { refuseData } from "/runtime/host/widget-seat.js";
@@ -30,6 +31,7 @@ provideDocumentLayer(
     }),
     AgeElement,
     Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
+    Layer.succeed(ReadTracking, { observe: () => () => {}, afterPass: () => {} }),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
     Layer.succeed(PageNavigation, /** @type {any} */ ({})),
     PageModes.layer,

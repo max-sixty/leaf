@@ -14,7 +14,6 @@ import {
 } from "/runtime/records/thread/transcript.js";
 
 const commands = {
-  read: { observeMessage: () => () => {} },
   reply: { actions: { edit: () => {} } },
   reaction: { actions: { setReaction: () => {} } },
   edit: {

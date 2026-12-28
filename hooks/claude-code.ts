@@ -356,6 +356,8 @@ async function noticeLeaf($: EngineInterface) {
 // (which launch, and why) until that launch works, and how many times the launches have
 // started over, which dates each one's result.
 let paused = false;
+// Why Leaf can't run in this session at all, in the band's words.
+let unable = "";
 let reported: { by: string; why: string } | undefined;
 let generation = 0;
 
@@ -367,16 +369,27 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
-    // `bin/leaf` says this too, but native Windows can't start a shell script. A
-    // reload reads this again, and says it again.
-    if ((await $.env.get("OS")) === "Windows_NT") {
+    // A reload reads this again, and says it again.
+    const refuse = (brief: string, why: string) => {
       initialized = undefined;
-      pause(
-        $,
-        "Leaf",
+      unable = brief;
+      pause($, "Leaf", why);
+    };
+    // `bin/leaf` says this too, but native Windows can't start a shell script.
+    if ((await $.env.get("OS")) === "Windows_NT")
+      return refuse(
+        "Native Windows can't run it.",
         "runs on macOS and Linux, and native Windows can't run it. Run Claude Code and Leaf inside WSL 2: https://learn.microsoft.com/windows/wsl/install",
       );
-      return;
+    // An older Claude Code can't say which turn an event is in, so Leaf would count no
+    // answer. It refuses a module that looks for the call without making it.
+    try {
+      await $.session.info();
+    } catch {
+      return refuse(
+        "Needs Claude Code 2.1.326 or later.",
+        "needs Claude Code 2.1.326 or later. Update it, then start Claude again.",
+      );
     }
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
@@ -458,7 +471,7 @@ function worked(by: string) {
 }
 
 /** Whether the module makes no launch for `event`: a pause leaves the prompt's to try,
- * but on native Windows, where `claudePid` is never read, none can start. */
+ * but where Leaf can't run (`unable`), and `claudePid` is never read, none can start. */
 const stopped = (event: string) =>
   paused && (event !== "UserPromptSubmit" || !claudePid);
 
@@ -1043,6 +1056,7 @@ export const register: Register = (on, options) => {
       command: /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/,
     },
     async ($, e, next) => {
+      if (stopped("PreToolUse")) return next(e);
       const payload = await payloadOf($, "PreToolUse");
       await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
       return next(e);
@@ -1081,7 +1095,7 @@ export const register: Register = (on, options) => {
 
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
-    if (e.agentId !== undefined) return next(e);
+    if (e.agentId !== undefined || stopped("UserPromptSubmit")) return next(e);
     turning = $.session.info();
     void sessionOf($).then((session) => follow($, session));
     return next(e);
@@ -1147,7 +1161,7 @@ export const register: Register = (on, options) => {
           { color: "warning" },
           claudePid
             ? "Leaf paused · Tries again at your next message or /reload-plugins."
-            : "Leaf paused · Native Windows can't run it.",
+            : `Leaf paused · ${unable}`,
         ),
         beneath,
       ) as RenderElement;

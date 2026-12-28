@@ -1544,7 +1544,7 @@ cases:
           Shall I merge it once its checks pass?
 
           <lf-options id="merge-812">
-          <lf-option id="merge-812-yes" label="Merge #812 once its checks pass"><strong class="lf-recommended">Merge #812 once its checks pass</strong> It squash-merges into <code>main</code>.</lf-option>
+          <lf-option id="merge-812-yes" label="Merge #812 once its checks pass" recommended><strong>Merge #812 once its checks pass</strong> It squash-merges into <code>main</code>.</lf-option>
           <lf-option id="merge-812-hold" label="Hold it until you've read it"><strong>Hold it until you've read it</strong> The branch stays open.</lf-option>
           </lf-options>
       - kind: reply

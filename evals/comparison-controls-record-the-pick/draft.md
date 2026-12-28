@@ -71,8 +71,9 @@ The page's current source:
             <lf-option
               id="ux-draft-move-outside"
               label="Move lf-draft toolbar outside line 1"
+              recommended
             >
-              <strong class="lf-recommended"
+              <strong
                 >Move the toolbar outside line 1 and drop
                 <code>RestOnTools</code></strong
               >
@@ -118,10 +119,9 @@ The page's current source:
             <lf-option
               id="ux-diff-scroll-default"
               label="Scroll screen diffs sideways at every width"
+              recommended
             >
-              <strong class="lf-recommended"
-                >Scroll screen diffs sideways at every width</strong
-              >
+              <strong>Scroll screen diffs sideways at every width</strong>
               <p>Keeps code whole at every width; print still wraps.</p>
             </lf-option>
           </lf-options>
@@ -141,10 +141,9 @@ The page's current source:
             <lf-option
               id="ux-peek-on-leaf"
               label="Signal an empty Questions list on the icon"
+              recommended
             >
-              <strong class="lf-recommended"
-                >Signal on the icon and drop the pill</strong
-              >
+              <strong>Signal on the icon and drop the pill</strong>
               <p>Nothing covers the page after the last answer.</p>
             </lf-option>
             <lf-option

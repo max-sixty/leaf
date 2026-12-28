@@ -335,7 +335,7 @@ test(
   },
 );
 
-test("a turn that glides brings the question's mark along", async ({ page, serve }) => {
+test("a turn that glides brings the question's bar along", async ({ page, serve }) => {
   const served = await serve(INCIDENT_REPORT);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -348,7 +348,7 @@ test("a turn that glides brings the question's mark along", async ({ page, serve
     });
   });
   await rendered(page);
-  const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
+  const mark = '.lf-question-bar[data-lf-for="incident-fix-ask"]';
   const beside = async () => {
     const ask = await top(page, "#incident-fix-ask");
     await rendered(page);
@@ -403,17 +403,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
         expect(Math.abs(value - reading)).toBeLessThanOrEqual(1);
       }
 
-      const mark = page.locator(
-        '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker',
-      );
-      if (motion === "reduce") {
-        await mark.click();
-      } else {
-        await page.getByRole("button", { name: "Show the rest" }).last().focus();
-        await page.keyboard.press("Tab");
-        await expect(mark).toBeFocused();
-        await page.keyboard.press("Enter");
-      }
+      await page.keyboard.press("q");
       const question = page.getByRole("group", {
         name: "How should 4.3 change the cache key?",
         exact: true,

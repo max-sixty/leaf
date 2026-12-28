@@ -1,6 +1,14 @@
-/* Compiled from margin-bars.ts by build/typescript.mjs; edit that file. */ /* Bars in the margin beside a block: where the agent is at work, and what changed since
-   the version the page is compared with; and the comparison's other paint, the outline
-   round the change the user points at and the open change's card.
+/* Compiled from margin-bars.ts by build/typescript.mjs; edit that file. */ /* Bars in the margin beside a block: where a question waits on the user, where the agent
+   is at work, and what changed since the version the page is compared with; and the
+   comparison's other paint, the outline round the change the user points at and the open
+   change's card.
+
+   A widget's question waiting on the user (its entry's `question` item) wears a bar in
+   the user's green, the one mark Leaf puts beside it, the same in a column, a pane and a
+   phone. It leaves in the task that answers the question, and while the user is in the
+   question, whose ring and key badges say so. A question whose widget draws its own
+   margin entries (`represents`), as a suggestion's Accept and Reject, has those instead,
+   and a thread waiting on the user has its marker.
 
    The server says what the agent has in hand: each workflow running on an update the
    user handed over, and each task with a start running on it. The annotation inventory
@@ -18,11 +26,12 @@
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
-   in the change's muted ink beside the words it holds itself. Both kinds of bar stand in
+   in the change's muted ink beside the words it holds itself. Every kind of bar stands in
    one lane, clear of the ring and reference contours Leaf draws round the block and
    round the boxes about it (`barLane`), so none of the user's marks there touches a bar;
    where the agent works on a block that has already changed, its bar covers the change's
-   until the work ends, and the Change entry still names the change. The user chose the lane over bars nearer the block, which ran into the user's
+   until the work ends, and the Change entry still names the change. A change's bar covers
+   the part of a waiting question's beside it. The user chose the lane over bars nearer the block, which ran into the user's
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
@@ -111,6 +120,7 @@ import {
   removedAnchor,
 } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
+import { questionNodeHere } from "./question-view.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -118,7 +128,14 @@ import { pressAttributes } from "../lib/controls.js";
 import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followLayout, leafSurface } from "../readings/passages.js";
-import { inkedBox, landingBand, markedBox, scrollContainer } from "../dom/geometry.js";
+import {
+  inkedBox,
+  landingBand,
+  markedBox,
+  scrollContainer,
+  shownBand,
+} from "../dom/geometry.js";
+import { scrollerFor } from "../readings/reading-regions.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
@@ -137,7 +154,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { builtIn } from "../lib/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
-// target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
+// target, in CSS pixels: one lane for every kind, so no ring or bracket touches a bar.
 const BAR = 3;
 const CLEAR = 6;
 // A gap's bar is as tall as the gap it stands in, within these bounds, so it shows
@@ -186,20 +203,21 @@ function wordedLine(target         ) {
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a
 // target among words, so the bar stands in the margin rather than on the cell or word
-// before it. A target with no room before it, such as a
-// site header standing at the window's edge beside `main`, keeps its bar inside the
-// window, over its own edge.
+// before it. The bar stays inside the box that scrolls the target, the window or a pane
+// (`scrollerFor`), so it never stands on the pane beside, over the target's own edge
+// where there is no room before it, as at a site header beside `main`.
 export function barLane(target         , rect     ) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const around = target.closest("table") ?? wordedLine(target);
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
+  const pane = shownBand(scrollerFor(target)) ?? box;
   const left = target.matches(":dir(rtl)")
     ? Math.min(
         Math.max(box.right + room.right, edge.right) + CLEAR,
-        document.documentElement.clientWidth - BAR,
+        pane.right - BAR,
       )
-    : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, 0);
+    : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, pane.left);
   return { left, right: left + BAR };
 }
 // The gap a change that only took blocks out stands in: from the element it stands by to
@@ -336,20 +354,37 @@ const atWorkAtom = Atom.make((get)                     => {
   }
   return [...places];
 }).pipe(Atom.withEquality(sameFields));
+// Where a question waits on the user: each target a question's entry stands by, less the
+// question they are in, which its focus ring and key badges mark.
+const waitingAtom = Atom.make((get)                     => {
+  const { entries, targets } = get(annotationInventory.atom);
+  const here = questionNodeHere(get);
+  return entries.flatMap((entry) => {
+    const target = entry.items.some(({ kind }) => kind === "question")
+      ? targets.get(entry.key)
+      : null;
+    return target?.isConnected && target !== here ? [target] : [];
+  });
+}).pipe(Atom.withEquality(sameFields));
 // The open card says the change between the revisions the comparison stands on, so it
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
 
+const BAR_CLASS = {
+  change: "lf-change-bar",
+  question: "lf-question-bar",
+  work: "lf-at-work-bar",
+}         ;
 // A bar beside `target`, or beside `words`, the part of it that changed.
 const bar = (
-  kind                   ,
+  kind                                ,
   target         ,
   words               = null,
 )       => ({
   key: `${kind} ${elementKey(target)}`,
   face: {
     key: `${kind} ${elementKey(target)}`,
-    className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
+    className: BAR_CLASS[kind],
     for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
@@ -428,7 +463,8 @@ const round = (key                    , change        )       => ({
   watches: [change.at, ...change.blocks],
 });
 
-// What the view draws over the page, in paint order: the change's bars, the gaps' bars,
+// What the view draws over the page, in paint order: the waiting questions' bars, the
+// change's bars, the gaps' bars,
 // the work's bars over them in their shared lane, the outline, the ring round the gap
 // `ringed` names (which gives way to its change's card, as the outline does,
 // margin-projection.js), and the card over every bar.
@@ -443,6 +479,7 @@ const paintAtom = Atom.family((ringed               ) =>
     const gaps = changes.filter((change) => !change.blocks.length);
     const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
     const items         = [
+      ...get(waitingAtom).map((target) => bar("question", target)),
       ...changes.flatMap((change) =>
         change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
@@ -536,7 +573,13 @@ const barsPaint = Atom.family((ringed               ) =>
     const { items } = get(paintAtom(ringed));
     return {
       items: () =>
-        items.map(({ key, target, rect }) => ({ node: key, target, rect, cut: false })),
+        items.map(({ key, face, target, rect }) => ({
+          node: key,
+          target,
+          rect,
+          // The card reaches past its pane, as a thread's card does.
+          cut: face === null ? false : "block",
+        })),
       watches: items.flatMap(({ watches }) => watches),
     };
   }),

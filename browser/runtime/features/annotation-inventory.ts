@@ -760,6 +760,8 @@ export function createAnnotationInventory({
       add(collecting, target, {
         kind: "question",
         id: `question:${id}`,
+        // Its bar marks it on the page (margin-bars.js); Page Map lists it.
+        marker: false,
         // The group this row stands in already names the question; the row says why it is
         // there, since these are the questions the user owes.
         text: "Waiting on me",

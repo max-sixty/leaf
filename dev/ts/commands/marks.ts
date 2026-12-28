@@ -602,7 +602,7 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
   {
     id: "location",
     title: "Where am I?",
-    lede: "Only the question takes the keys. Its margin icon also turns green.",
+    lede: "Only the question takes the keys. Its ring takes the place of its margin bar.",
     items: [
       tile(
         "h-question",

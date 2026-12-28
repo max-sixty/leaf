@@ -705,7 +705,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
 
 test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {
   // Status-only rows stay rail-only (even alongside a widget-owned ThreadMark thread).
-  for (const kind of ["question", "sent", "pickup", "waiting", "activity"]) {
+  for (const kind of ["sent", "pickup", "waiting", "activity"]) {
     assert.equal(
       railOnlyRow(
         inventory({ items: [marker("s", kind, { act: { kind: "reveal" } })] }),
@@ -718,7 +718,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
     railOnlyRow(
       inventory({
         items: [
-          marker("question:q", "question", { act: { kind: "question", id: "q" } }),
+          marker("s", "sent", { act: { kind: "reveal" } }),
           marker("t1", "comment", {
             act: { kind: "thread" },
             markOutlet: "outlet-1",

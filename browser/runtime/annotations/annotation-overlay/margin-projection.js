@@ -163,7 +163,6 @@ import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { leaveMargin } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
-import { questionNodeHere } from "../../features/question-view.js";
 import {
   createStateAtom,
   followKeys,
@@ -213,8 +212,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 import { contributionItemKey } from "../../base/contribution-model.js";
 import { sameFields } from "../../base/snapshot.js";
-
-
 
 
 
@@ -329,20 +326,14 @@ export function createMarginProjection({
   const openKey = () => options().key;
   const openOwner = () => options().owner;
 
-  // Where the page's current location selects a margin entry: a question's at the question
-  // the user is in (features/question-view.js, `questionNodeHere`), and a comment's where
-  // the thread they are in stands, as drawn, which lags focus across a press
-  // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the
-  // reading, not to focus or a particular feature's control: the rail draws it on the
+  // Where the thread the user is in stands, as drawn, which lags focus across a press
+  // (records/thread/focus.js, `currentLocationThreadId`), and so which row's comment the
+  // page's current location selects. The selection belongs to the reading, not to focus or a particular feature's control: the rail draws it on the
   // control that shows the selected reading, the visible marker or an unfolded option
   // (margin-rail.js). An open disclosure uses aria-expanded instead.
-  const selections = Atom.make((get)                       => [
-    { kind: "question", target: questionNodeHere(get) },
-    {
-      kind: "comment",
-      target: placedThread(get, currentLocationThreadId(get))?.place ?? null,
-    },
-  ]).pipe(Atom.withEquality(Equal.equals));
+  const threadHere = Atom.make(
+    (get) => placedThread(get, currentLocationThreadId(get))?.place ?? null,
+  );
 
   // Where a gesture asks a row to put the user once the row's draw commits (margin-rail.js,
   // `landing`), with the intent of the gesture that asked, which the landing consumes.
@@ -577,9 +568,7 @@ export function createMarginProjection({
         forced: placed?.entryKey === key,
         folded: get(foldedAt(key)),
         agent: get(agentAtom),
-        selected: get(selections)
-          .filter((selection) => target !== null && selection.target === target)
-          .map((selection) => selection.kind),
+        commentSelected: target !== null && get(threadHere) === target,
         opener: null,
         place: get(markerPlace(key)),
         receipts: new Map(

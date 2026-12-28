@@ -307,11 +307,10 @@ export const readingChoices = <O extends Offer>(entry: MarginRow<O>) => entry.ch
  *  widget's `<ThreadMark />`, which stay in `entry.choices` for thread lookup and Page Map). */
 export const railChoices = <O extends Offer>(entry: MarginRow<O>) =>
   entry.choices.filter((choice) => markedOutletOf(choice) === null);
-// Status-only margin kinds (`Question`, `Queued`, `Delivered`, `Stale`, `Working`):
+// Status-only margin kinds (`Queued`, `Delivered`, `Stale`, `Working`):
 // drawn in the open desktop right rail and omitted when a row would fall back to
 // pinning over content off-rail (phone, narrow panes, workspaces, wide cards).
 const STATUS_KINDS = new Set<Kind>([
-  "question",
   "sent",
   "pickup",
   "waiting",

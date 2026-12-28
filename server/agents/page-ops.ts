@@ -418,6 +418,13 @@ export const agentFindings = {
       `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
       { url },
     ),
+  turnNotOpened: (): StructuredFinding =>
+    makeStructuredFinding(
+      "turn-not-opened",
+      "advice",
+      "nothing on this machine can start a turn in this Codex task, so the user's updates reach you only while you run `leaf wait`: send the user the page's URL, then run it in this same turn and poll it with `write_stdin`",
+      {},
+    ),
   pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "page-open-owes",

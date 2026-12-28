@@ -48,6 +48,25 @@ In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's
 Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
 then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
 
+### Codex Cloud
+
+In a Codex Cloud task, your commands run on a machine that can't start a turn for you, and
+the user opens a page there through one of the task's HTTP previews.
+
+- **Address:** the environment's status lists each preview with its port and `url`. If
+  none has a free port, ask the user to add port 3000 under **Edit Environment → HTTP
+  Previews** and choose **Apply to this chat**. Then run
+  `leaf server start <page> --port <port> --host <the preview's host name>`. The link for
+  the user is the `url` it prints, with `https://<the preview's host name>` in place of
+  its `http://…:<port>`.
+- **Input:** send the user the link in a message, then run `leaf wait` in that same turn,
+  as "Without the adapter" says. Keep waiting while you expect an answer from the page.
+  When you end the turn, say that what they do on the page reaches you with their next
+  message in the task, and begin that turn with `leaf wait`, which prints at once what
+  came in between.
+- **Sandbox:** the sandbox stops `leaf` from writing its state, and there is no `leaf` MCP
+  server, so ask to run `leaf` commands outside it.
+
 ## Antigravity
 
 At turn end, pending input or an update you owe an answer and haven't started continues

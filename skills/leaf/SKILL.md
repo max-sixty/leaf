@@ -250,8 +250,8 @@ files it: `needs input: <what you want back>`, naming what Questions holds, or
 `result: <what you delivered>` once nothing waits on the user and no work is running.
 
 Then end your turn. Your harness watches every page this session holds and delivers
-input mid-turn or by waking an idle session, so don't run `leaf wait` or `leaf server
-run`, which would hold the turn. Once the user is done with the page, run
+input mid-turn or by waking an idle session, so hold the turn with `leaf wait` or `leaf
+server run` only if Leaf says to. Once the user is done with it, run
 `leaf page close <page>` (`references/page-checkpoints.md`, "Ending").
 
 ## Respond to input
@@ -337,8 +337,8 @@ a compaction, doesn't carry its rules.
 - `references/conversation-loop.md`: when work that runs past the turn has several steps
   or waits on another session, before delegating work, asking permission or asking the
   user to do something no widget answers, or when showing several contributors' activity.
-- `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
-  message or page work to a subagent.
+- `references/harnesses.md`: on Codex Cloud, when a sandbox blocks `leaf`, or before a
+  subagent takes a message or page work.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
 - `references/page-checkpoints.md`: before a pre-handover review, stamping,
   or ending a page.

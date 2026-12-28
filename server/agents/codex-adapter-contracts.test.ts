@@ -1162,6 +1162,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "wait")),
           );
 
+          yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
           const claimFailLayer = makeCodexLayer(
             {
               XDG_STATE_HOME: t.stateHome,
@@ -2593,6 +2594,42 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
           assert.isAtLeast(Number(offer!["limitBytes"]), ctxBytes);
         }),
       ),
+  );
+
+  it.live(
+    "starts no adapter for a task whose transcript is on another machine, and hands its input to leaf wait",
+    () => {
+      const ran: Array<string> = [];
+      return withCodexTask(
+        {
+          claim: false,
+          onSpawn: (command) =>
+            Effect.sync(() => {
+              ran.push(command);
+              return { exitCode: 0 };
+            }),
+        },
+        (t) =>
+          Effect.gen(function* () {
+            const [claimed, notes] = yield* withCollectedFindings(cmdClaim(t.pageDir));
+            assert.strictEqual(claimed.session, SESSION_ID);
+            assert.deepStrictEqual(ran, []);
+            assert.deepStrictEqual(
+              notes.map((note) => note.code),
+              ["turn-not-opened"],
+            );
+
+            const asked = yield* t.comment();
+            const { delivery } = yield* cmdWait();
+            assert.deepStrictEqual(
+              delivery?.batches.flatMap((batch) =>
+                batchEvs(batch).map((ev) => ev["id"]),
+              ),
+              [asked.id],
+            );
+          }),
+      );
+    },
   );
 
   it.live("keeps a same-copy adapter in preparingAdapter", () =>

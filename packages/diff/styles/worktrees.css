@@ -309,8 +309,12 @@ lf-worktree dd {
 }
 
 @media print {
-  .lf-worktree-disclosure::details-content {
-    content-visibility: visible;
+  lf-worktree,
+  .lf-worktree-disclosure {
+    display: block;
+  }
+  .lf-worktree-summary {
+    grid-template-columns: auto minmax(0, 1fr) repeat(5, auto);
   }
 }
 

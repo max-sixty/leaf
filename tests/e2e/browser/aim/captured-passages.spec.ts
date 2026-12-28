@@ -22,7 +22,7 @@ import {
   waitForRevision,
   wordBox,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { boxOf, pageWidgets } from "../widgets/helpers.ts";
 import {
   anchorsInPage,

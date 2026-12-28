@@ -742,5 +742,11 @@ lf-shot {
   }
   .lf-shotframe {
     margin-block-end: var(--lf-sp-3);
+    break-inside: avoid;
+  }
+  .lf-shotplane > img {
+    inline-size: auto;
+    max-inline-size: 100%;
+    max-block-size: 85vh;
   }
 }

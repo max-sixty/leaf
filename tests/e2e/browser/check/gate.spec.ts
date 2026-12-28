@@ -11,12 +11,8 @@ import {
   runLeaf,
 } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
-import {
-  evaluateProbe,
-  REPLY_HOST_PAGE,
-  serveDrift,
-  widgetFixture,
-} from "../projection/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { evaluateProbe, REPLY_HOST_PAGE, serveDrift } from "../projection/helpers.ts";
 import {
   EXPECTED_STALL_MS,
   REPLAY_THROWS_PAGE,

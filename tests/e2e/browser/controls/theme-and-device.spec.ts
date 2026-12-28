@@ -20,11 +20,8 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
-import {
-  pageWidgets,
-  SHADOW_VISUAL_REGISTRY,
-  widgetFixture,
-} from "../widgets/helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -849,7 +846,7 @@ test("shadow tree elements keep widget faces while markdown bodies and slots tak
     ),
     {
       files: pageWidgets(SHADOW_VISUAL_REGISTRY, {
-        "lf-test-shadow-visual.js": widgetFixture("shadow-visual.js"),
+        "lf-test-shadow-visual.js": widgetFixture("shadow-visual"),
       }),
       reading: true,
     },

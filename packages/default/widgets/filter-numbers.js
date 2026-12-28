@@ -27,6 +27,7 @@ export const bare = (words        , unit        ) =>
   words
     .replace(unit, "")
     .replace(unit.replace(/s$/u, ""), "")
+    .replace(/[！-～]/gu, (wide) => wide.normalize("NFKC"))
     .replace(/[,~≈\s]/gu, "")
     .replace("−", "-");
 

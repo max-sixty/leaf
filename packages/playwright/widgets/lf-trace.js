@@ -26,6 +26,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Announce,
   asReadingRegion,
   Busy,
 
@@ -472,6 +473,18 @@ const onReading = (
     ? commit($, change(reading, standOf(reading, $.model)))
     : commit($, $.model);
 };
+function stepTo($        , pick                                            ) {
+  const reading = recordingOf($.props);
+  const stand = reading && standOf(reading, $.model);
+  const point = stand && pick(stand);
+  if (!point) return commit($, paused($.model));
+  const { points, positions } = stand.scope;
+  return commit($, goTo(reading, $.model, point)).run(
+    Announce.make({
+      words: `Step ${positions.get(point.id)  + 1} of ${points.length}. ${joined([reading.targets.get(point.id)?.label, point.call && clock(point.time)])}`,
+    }),
+  );
+}
 function visit($        , index        , travel         ) {
   const reading = recordingOf($.props);
   const moment = reading?.moments.find((one) => one.index === index);
@@ -1245,7 +1258,6 @@ export const Trace = Html.component({
       : [];
     return [
       pending &&
-        (model.playing || model.canvas) &&
         Subscription.make(
           `picture:${pending.id}`,
           Stream.fromEffect(
@@ -1302,17 +1314,9 @@ export const Trace = Html.component({
       }),
     PressedWhole: ($) => commit($, withPlace(paused($.model), { zoom: 1, start: 0 })),
     PressedEnd: ($, { end }) =>
-      onReading($, (reading, { scope }) =>
-        goTo(reading, $.model, scope.points.at(end === "first" ? 0 : -1)),
-      ),
-    Stepped: ($, { delta }) =>
-      onReading($, (reading, stand) =>
-        goTo(reading, $.model, pointBeside(stand, delta)),
-      ),
-    SteppedEvent: ($, { delta }) =>
-      onReading($, (reading, stand) =>
-        goTo(reading, $.model, stopBeside(stand, delta)),
-      ),
+      stepTo($, ({ scope }) => scope.points.at(end === "first" ? 0 : -1)),
+    Stepped: ($, { delta }) => stepTo($, (stand) => pointBeside(stand, delta)),
+    SteppedEvent: ($, { delta }) => stepTo($, (stand) => stopBeside(stand, delta)),
     PressedPlay: ($) =>
       onReading($, (_, stand) => {
         const { points } = stand.scope;

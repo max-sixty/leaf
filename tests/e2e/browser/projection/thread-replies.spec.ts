@@ -32,7 +32,8 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { expectQuestionsAnswered, REPLY_HOST_PAGE, widgetFixture } from "./helpers.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { expectQuestionsAnswered, REPLY_HOST_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

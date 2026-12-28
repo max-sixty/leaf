@@ -9,7 +9,6 @@ import {
   KERNEL_PROTOCOL,
   serveDataProjection,
   setVisibility,
-  widgetFixture,
 } from "../browser/startup/helpers.ts";
 import { pageComment, selectWords, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -27,6 +26,7 @@ import {
   waitUntilReady,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 
 const renderStartup = inPage<typeof RenderStartup>("tests/in_page/render_startup.js");
 
@@ -337,7 +337,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       {
         files: {
           "page/registry.json": JSON.stringify({ "lf-probe": entry }),
-          "page/widgets/lf-probe.js": widgetFixture("inner-shadow-stage.js"),
+          "page/widgets/lf-probe.js": widgetFixture("inner-shadow-stage"),
         },
       },
     );

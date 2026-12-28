@@ -100,8 +100,7 @@ const Criteria = Schema.Struct({
 
 const searchMarks = searchFieldMarks("lf-filter-search", {
   name: "search",
-  label: "Search",
-  placeholder: "Find…",
+  label: "Find",
 });
 
 const empty           = { query: "", fields: {}, ranges: {}, state: "all" };
@@ -162,7 +161,10 @@ const stated = (node               )                     =>
 /** Text as Search compares it: a number is marked where it starts, after any zeros, so
  * "6" finds 06 March and 64 but not 16 March. */
 const searchable = (text        ) =>
-  text.toLowerCase().replace(/(?<!\d)0*(?=\d)/gu, "$&\0");
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/(?<!\d)0*(?=\d)/gu, "$&\0");
 
 
 

@@ -763,16 +763,16 @@ describe("agents/claude-code-module", () => {
         where: "native Windows",
         options: { env: { OS: "Windows_NT" } },
         said: "native Windows can't run it",
-        band: "Leaf paused · Native Windows can't run it.",
+        band: "Leaf · Native Windows can't run it.",
       },
       {
         where: "an old Claude Code",
         options: { withoutInfo: true },
-        said: "Leaf needs Claude Code 2.1.326 or later. Update it, then start Claude again.",
-        band: "Leaf paused · Needs Claude Code 2.1.326 or later.",
+        said: "Leaf works only in part in this version of Claude Code",
+        band: "Leaf · Update Claude Code to 2.1.326 or later.",
       },
     ] as const,
-    "a session where Leaf can't run is told why once ($where)",
+    "a session where the module can't run is told why once ($where)",
     function* ({ options, said, band }) {
       const { dir, cc } = yield* withPlugin("cc-unable", recordLauncher, options, true);
       yield* cc.emit("session.start");

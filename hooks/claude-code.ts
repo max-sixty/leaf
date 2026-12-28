@@ -356,7 +356,7 @@ async function noticeLeaf($: EngineInterface) {
 // (which launch, and why) until that launch works, and how many times the launches have
 // started over, which dates each one's result.
 let paused = false;
-// Why Leaf can't run in this session at all, in the band's words.
+// Why the module can't run in this session at all, in the band's words.
 let unable = "";
 let reported: { by: string; why: string } | undefined;
 let generation = 0;
@@ -382,13 +382,15 @@ async function sessionOf($: EngineInterface) {
         "runs on macOS and Linux, and native Windows can't run it. Run Claude Code and Leaf inside WSL 2: https://learn.microsoft.com/windows/wsl/install",
       );
     // An older Claude Code can't say which turn an event is in, so Leaf would count no
-    // answer. It refuses a module that looks for the call without making it.
+    // answer the module's hooks brought. Without them `leaf wait` still brings Claude
+    // what the page's user sends. Claude Code refuses a module that looks for the call
+    // without making it.
     try {
       await $.session.info();
     } catch {
       return refuse(
-        "Needs Claude Code 2.1.326 or later.",
-        "needs Claude Code 2.1.326 or later. Update it, then start Claude again.",
+        "Update Claude Code to 2.1.326 or later.",
+        "works only in part in this version of Claude Code: a page can say Claude is away when it isn't. Update Claude Code to 2.1.326 or later, then start Claude again.",
       );
     }
     claudePid = (
@@ -471,7 +473,7 @@ function worked(by: string) {
 }
 
 /** Whether the module makes no launch for `event`: a pause leaves the prompt's to try,
- * but where Leaf can't run (`unable`), and `claudePid` is never read, none can start. */
+ * but where the module can't run (`unable`), and `claudePid` is never read, none can start. */
 const stopped = (event: string) =>
   paused && (event !== "UserPromptSubmit" || !claudePid);
 
@@ -1161,7 +1163,7 @@ export const register: Register = (on, options) => {
           { color: "warning" },
           claudePid
             ? "Leaf paused · Tries again at your next message or /reload-plugins."
-            : `Leaf paused · ${unable}`,
+            : `Leaf · ${unable}`,
         ),
         beneath,
       ) as RenderElement;

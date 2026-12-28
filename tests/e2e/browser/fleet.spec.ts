@@ -799,7 +799,7 @@ test.describe("as the rows move", () => {
     await expect(shownRow(page)).toHaveText(/^Survey notes/);
   });
 
-  test("the last page of a session still says it was asked to close", async ({
+  test("the last page of a session says it was asked to close, and can still end the session", async ({
     page,
     serve,
   }) => {
@@ -820,6 +820,13 @@ test.describe("as the rows move", () => {
     pages.shift();
     await expect(page.locator('lf-fleet [data-lf-row="session"]')).toHaveCount(0);
     await expect(row).toContainText("Close requested");
+
+    // Its menu now ends the session, which nobody has asked for yet.
+    const ending = await openRowMenu(page, row, "Mount the poles");
+    await sending(page, "the end request", () =>
+      ending.getByRole("button", { name: "End session" }).click(),
+    );
+    await expect(row).toContainText("End requested");
   });
 });
 

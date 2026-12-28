@@ -63,7 +63,9 @@
  * has nowhere else to show, so its request is a row, in a band that leads the rail. The
  * end of a session, the close of one of its pages or a page from one is about a row
  * already there (`about`), which says how the request stands, so the list stays where it
- * is as the user asks, as they leave the sidebar and as the agent answers. A request
+ * is as the user asks, as they leave the sidebar and as the agent answers (the
+ * maintainer's pick, 28 Dec 2026, over a row for every request; a page beneath its
+ * session's row says it after the title, on its one line). A request
  * that failed or waits on the user leads Needs attention with a row of its own
  * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
  * the sidebar, those there are the ones that stood there as they entered

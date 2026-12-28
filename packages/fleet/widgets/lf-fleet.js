@@ -1107,7 +1107,9 @@ const menuAct = (
     .children(words);
 
 /** The press of a menu that makes a request of Fleet's agent, and before it one that opens
- *  the agent's answer to the `request` the row speaks for. */
+ *  the agent's answer to the `request` the row speaks for. The press waits only on a
+ *  request of its own `verb`: the row of a page left alone in its session can speak for
+ *  the page's close, while its menu ends the session. */
 const requestActs = (
   h                      ,
   popId        ,
@@ -1115,8 +1117,13 @@ const requestActs = (
   message              ,
   {
     exhibit,
+    verb,
     request,
-  }                                                                           ,
+  }
+
+
+
+   ,
 ) => [
   request?.thread
     ? menuAct(
@@ -1127,7 +1134,10 @@ const requestActs = (
         { exhibit },
       )
     : null,
-  menuAct(h, popId, words, message, { exhibit, pending: request?.line === null }),
+  menuAct(h, popId, words, message, {
+    exhibit,
+    pending: request?.verb === verb && request.line === null,
+  }),
 ];
 
 /** The presses of a menu that park an entry and end its session. */
@@ -1136,7 +1146,7 @@ const entryActs = (
   popId        ,
   { key, session, pages }           ,
   { parked, exhibit }                                                         ,
-  ending                          ,
+  request                          ,
 ) => [
   menuAct(h, popId, parked ? "Unpark" : "Park", FleetMessage.TogglePark({ key }), {
     exhibit,
@@ -1148,7 +1158,7 @@ const entryActs = (
         popId,
         pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
         FleetMessage.EndSession({ key }),
-        { exhibit, request: ending },
+        { exhibit, verb: "end", request },
       )),
 ];
 
@@ -1390,7 +1400,7 @@ function renderPageRow(
               popId,
               "Close page",
               FleetMessage.ClosePage({ pageKey: page.page_key }),
-              { exhibit, request },
+              { exhibit, verb: "close", request },
             )),
         openTab(h, page),
       ],
@@ -1484,7 +1494,7 @@ function renderUnpaged(
             session: session.session,
             name,
           }),
-          { exhibit, request: asking },
+          { exhibit, verb: "ask", request: asking },
         ),
     },
     options,

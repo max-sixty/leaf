@@ -100,6 +100,10 @@ for (const [shows, filling] of [
     '<figure><svg width="600" height="2000"><rect width="600" height="2000"/></svg></figure>',
   ],
   ["blank space", '<div style="padding-top: 2000px"></div>'],
+  [
+    "a narrow card",
+    '<div style="width: 40px; margin: 700px 230px 1300px"><p>Alone</p></div>',
+  ],
 ] as const)
   test(`a reading in ${shows} measures no more on a longer page`, async ({
     page,
@@ -120,6 +124,85 @@ for (const [shows, filling] of [
     }
     expect(calls[1]).toEqual(calls[0]);
   });
+
+const LINE = "A paragraph as wide as its column, with words enough to reach across it.";
+for (const [shows, body, ids] of [
+  [
+    "a narrow card alone",
+    '<div style="width: 340px; margin: 120px auto"><h1 id="title">Sign in</h1>' +
+      '<p id="words">Use the address you gave us.</p></div>',
+    ["title", "words"],
+  ],
+  [
+    "a small table between paragraphs",
+    `<p id="before">${LINE}</p><table>` +
+      '<tr><th id="h1">Name</th><td id="d1">Small</td></tr>' +
+      '<tr><th id="h2">Width</th><td id="d2">40 px</td></tr></table>' +
+      `<p id="after">${LINE}</p>`,
+    ["before", "h1", "d1", "h2", "d2", "after"],
+  ],
+  [
+    "a wide table's narrow columns",
+    '<table style="width: 1400px; table-layout: fixed"><tr>' +
+      times(14, (n) => `<td id="c${n}">Col ${n}</td>`) +
+      "</tr></table>",
+    Array.from({ length: 14 }, (_, n) => `c${n}`),
+  ],
+  [
+    "an icon and a number",
+    '<svg id="icon" width="60" height="60" style="display: block; margin-left: 640px">' +
+      '<circle cx="30" cy="30" r="28"/></svg>' +
+      '<p id="number" style="width: 40px; margin: 90px 0 0 640px">4172</p>',
+    ["icon", "number"],
+  ],
+] as const)
+  test(
+    `a page comment says ${shows} was on screen`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = leafPage("Narrow things", body, {
+        head: "<style>body { margin: 0 }</style>",
+        layout: null,
+      });
+      const served = await serve(source);
+      await openPage(page, served.url);
+      await resized(page, 1500, 950);
+      expect(await reading.call("sectionsInViewRead", page)).toEqual([...ids]);
+    },
+  );
+
+test(
+  "Back returns to the line in a narrow column a new version pushed down",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const column = (added: string) =>
+      leafPage(
+        "A narrow column",
+        added +
+          times(60, (n) => `<p id="p${n}">Paragraph ${n} of the narrow column.</p>`),
+        {
+          head: "<style>body { margin: 0 } main { width: 260px; margin: 0 40px }</style>",
+          layout: null,
+        },
+      );
+    const served = await serve(column(""));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1500, 600);
+    await scrollBy(page, (await topOf(page, "p30")) - 100);
+    const before = await topOf(page, "p30");
+    await page.goto("about:blank");
+    await served.publish(
+      2,
+      column(times(9, (n) => `<p>Added ${n} above.</p>`)),
+      "Added words above.",
+    );
+    await page.goBack();
+    await waitUntilReady(page);
+    await expect
+      .poll(async () => Math.abs((await topOf(page, "p30")) - before))
+      .toBeLessThanOrEqual(2);
+  },
+);
 
 test("the edge holds the part of a tall picture it cuts", async ({ page, serve }) => {
   const picture = (id: string) =>

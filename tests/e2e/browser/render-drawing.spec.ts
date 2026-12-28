@@ -524,6 +524,35 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
   ).toBe("India juliet kilo.");
 });
 
+test(
+  "a loose ring round a short number says the number",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await openServed(
+      page,
+      serve,
+      leafPage(
+        "A number",
+        '<h1>Totals</h1><p id="number" style="width: 40px; margin: 120px 300px">4172</p>',
+      ),
+    );
+    const { x, y, width, height } = await boxOf(page.locator("#number"));
+    await page.keyboard.press("w");
+    await expectDrawMode(page);
+    await trace(page, [
+      [x - 80, y - 20],
+      [x + width + 80, y - 20],
+      [x + width + 80, y + height + 20],
+      [x - 80, y + height + 20],
+      [x - 80, y - 18],
+    ]);
+    const field = page.locator(FIELD);
+    await expect(field).toBeFocused();
+    await sending(page, "the ring", () => field.press("ControlOrMeta+Enter"));
+    expect(((await lastEvent(served))["drawing"] as DrawingPayload).says).toBe("4172");
+  },
+);
+
 test("an active stroke keeps its start when its pane scrolls", async ({
   page,
   serve,

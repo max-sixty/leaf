@@ -30,7 +30,6 @@ import {
   elementOver,
   leafSurface,
   blockAt,
-  pageBlocks,
   pageRuns,
   quoteFrom,
 } from "../../readings/passages.js";
@@ -118,23 +117,9 @@ function wordsUnder(ink: readonly (readonly [number, number])[]) {
   };
   const clips: ClipCache = new Map();
   const range = document.createRange();
-  // The blocks a few hit tests find under the ink, and those beside each that it reaches.
-  const shown = shownIn(extent);
-  const runs = pageRuns();
-  const { runsAt } = pageBlocks();
-  const holderOf = ({ block, segments }: (typeof runs)[number]) =>
-    block ?? elementOver(segments[0]!.node);
-  const under = new Set<number>();
-  for (const hit of shown)
-    for (const from of runsAt.get(blockAt(hit) ?? hit) ?? [])
-      for (const step of [-1, 1])
-        for (let at = from; runs[at]; at += step) {
-          if (at !== from && under.has(at)) break;
-          if (!overlaps(extent, holderOf(runs[at]!).getBoundingClientRect())) break;
-          under.add(at);
-        }
-  const segments = runs
-    .filter((run, at) => under.has(at) || (!run.block && shown.has(holderOf(run))))
+  const under = new Set([...shownIn(extent)].map((hit) => blockAt(hit) ?? hit));
+  const segments = pageRuns()
+    .filter(({ block, segments }) => under.has(block ?? elementOver(segments[0]!.node)))
     .flatMap((run) => run.segments);
   let span: {
     first: { at: number; start: number };

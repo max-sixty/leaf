@@ -5,7 +5,8 @@
  * measures only what the window shows, keeps nothing, and is right wherever a transform, a
  * sticky box or a fold puts the page's words. The column is where the pointer last named
  * the user's place, or failing that where focus stands. The middle of the page, then its
- * quarters, stand in for it where it is unknown or its words start further down.
+ * quarters, stand in for it where it is unknown or its words start further down, and where
+ * no words cross those, the first narrow words the window shows (`shownIn`).
  *
  * A place names what stands at the scroller's landing edge:
  *
@@ -69,11 +70,12 @@ import {
   drawsText,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { holds, intersect } from "../lib/rect.js";
+import { holds, intersect, overlaps } from "../lib/rect.js";
 import { userScrollsDown } from "../lib/scroll-range.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import {
   builtIn,
+  eachRenderedElement,
   renderedOrder,
   renderedParent,
   under,
@@ -81,7 +83,14 @@ import {
   closestAcross,
 } from "../lib/shadow-tree.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
-import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
+import {
+  blockAt,
+  layoutBox,
+  pageBlocks,
+  pageDocument,
+  pageRuns,
+  phrasing,
+} from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
@@ -237,16 +246,46 @@ const elementsAt = (x        , y        , root                       )          
     .flatMap((hit) =>
       hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
     );
-// The page's elements a box of the window shows, asked down a few columns of it, so words
-// in a narrow box between two of them can go unfound.
-export function shownIn({ left, right, top, bottom }     )               {
+// The page's elements a box of the window shows. Hit tests down a few columns find what is
+// wide. A narrow box can stand between two of them, so the elements beside each one found,
+// and those in one found blank, are asked down their own middles. They are taken outward
+// until one stands off the box, so a long page's others go unmeasured, and an element past
+// that one can go unfound.
+export function shownIn(box     )               {
   const shown = new Set         ();
-  for (const part of [1, 3, 5, 7])
+  // What was found or asked, and every element around it.
+  const known = new Set         ();
+  const askDown = ({ left, right, top, bottom }     , part        ) => {
     for (let y = top + 1; y < bottom; y += 2 * PROBE) {
-      const hits = elementsAt(left + ((right - left) * part) / 8, y, document);
+      const hits = elementsAt(left + (right - left) * part, y, document);
       const hit = hits.find((at) => !inChrome(at) && !inUi(at));
       if (hit) shown.add(hit);
+      let at = hit && (closestAcross(hit, DRAWING) ?? hit);
+      for (; at && !known.has(at); at = renderedParent(at) ) known.add(at);
     }
+  };
+  // Asks an element for what it shows, and says whether it stands on the box: null for one
+  // that draws no box, or runs in a line, which the block around it shows.
+  const meets = (node         ) => {
+    const inLine = phrasing(node) && !holdsWords(node) && !node.matches(DRAWING);
+    if (inLine && !node.querySelector(DRAWING)) return null;
+    const at = shownBox(node);
+    if (inChrome(node) || inUi(node) || !(at.width || at.height)) return null;
+    if (!overlaps(at, box)) return false;
+    known.add(node);
+    askDown(intersect(at, box), 1 / 2);
+    return true;
+  };
+  for (const part of [1, 3, 5, 7]) askDown(box, part / 8);
+  // This goes on to what it adds.
+  for (const at of known) {
+    const blank = shown.has(at) && !at.matches(DRAWING);
+    if (blank && !eachRenderedElement(at, (child) => known.has(child)))
+      eachRenderedElement(at, (child) => meets(child) === true);
+    for (const next of ["previousElementSibling", "nextElementSibling"]         )
+      for (let by = at[next]; by && !known.has(by) && meets(by) !== false;)
+        by = by[next];
+  }
   return shown;
 }
 // Where to look in `within` for what the reader reads there: down their own column
@@ -258,7 +297,16 @@ function columnIn(region                      , within         ) {
   const own = readerColumn(bounds, region?.body ?? pageDocument());
   const xs = [1 / 2, 1 / 4, 3 / 4].map((part) => left + (right - left) * part);
   if (own !== null && own >= left && own <= right) xs.unshift(own);
-  return { region, within, own, xs, top: bounds.top, bottom: bounds.bottom };
+  return {
+    region,
+    within,
+    own,
+    xs,
+    left,
+    right,
+    top: bounds.top,
+    bottom: bounds.bottom,
+  };
 }
 
 // Whether an element is the page's own in a column, so neither Leaf's nor another reading
@@ -297,9 +345,9 @@ function* shownDown(column        , x        , top        , stuck         ) {
 // middles stand at or below `edge`. Of a column's `xs`, the first is read, or a later one
 // whose words start more than a line above its own, and unless it is the reader's own, the
 // blocks on screen just before it in the document come ahead, as a row's first cells do.
-// Where a column's `xs` all miss, and behind a modal dialog, where the page answers no hit
-// test, there are none. A hit test can cost the browser a walk of the page, so a reader
-// takes only the lines it needs.
+// Where a column's `xs` all miss, the first words shown between them give the column.
+// Behind a modal dialog, where the page answers no hit test, there are none. A hit test can
+// cost the browser a walk of the page, so a reader takes only the lines it needs.
 function* linesDown(
   column        ,
   edge         = column.top,
@@ -353,7 +401,13 @@ function* linesDown(
     }
   }
   let nearest                                = null;
-  for (const x of column.xs) {
+  function* across() {
+    yield* column.xs;
+    if (nearest || stuck || column.xs.every((x) => x === column.own)) return;
+    for (const hit of shownIn({ ...column, top: edge }))
+      if (!nearest && runsAt.has(blockAt(hit) ) && stands(hit)) yield middleOf(hit);
+  }
+  for (const x of across()) {
     const [first]                 = down(x, nearest?.box.top ?? column.bottom);
     if (first && (!nearest || first.box.bottom + first.box.height <= nearest.box.top))
       nearest = { ...first, x };
@@ -508,9 +562,12 @@ function readerColumn(bounds     , body         ) {
   }
   const at = focusInSight();
   if (!at || !under(at, body)) return null;
-  const rect = shownBox(at);
-  return (rect.left + rect.right) / 2;
+  return middleOf(at);
 }
+const middleOf = (node         ) => {
+  const { left, right } = shownBox(node);
+  return (left + right) / 2;
+};
 const spans = (block         , column        ) => {
   const { left, right } = shownBox(block);
   return column >= left && column <= right;

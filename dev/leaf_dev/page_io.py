@@ -2,8 +2,7 @@
 
 Provides canonical repository/state paths, kernel/registry facts read from the
 committed JSON registries, POSIX locking and atomic writes, and direct JSON/JSONL
-readers for page logs, observations, layers, local packages, and content-addressed
-media.
+readers for page logs, observations, layers, and content-addressed media.
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -105,12 +105,6 @@ def kinds_declaring(flag: str) -> frozenset[str]:
 
 _NAMES = kernel_registry()["$names"]
 HTML_NAME: str = _NAMES["html"]
-WIDGET_NAME: str = _NAMES["widget"]
-
-
-def is_element_name(name: str) -> bool:
-    """Whether a registry key names a Leaf custom element (`WIDGET_NAME`)."""
-    return re.fullmatch(WIDGET_NAME, name) is not None
 
 
 def claude_code_config() -> Path:
@@ -380,57 +374,6 @@ def layer_packages(page_dir: Path) -> list[str] | None:
     return list(stored["packages"])
 
 
-def local_package_roots(page_dir: Path) -> list[Path]:
-    """Paths of local path-selected packages inside `page_dir`.
-
-    Returns `[]` when `layer.json` is absent or names a missing local package.
-    """
-    packages = layer_packages(page_dir)
-    if packages is None:
-        return []
-    base = Path(os.path.normpath(page_dir))
-    roots: list[Path] = []
-    for spec in packages:
-        if re.fullmatch(HTML_NAME, spec) is not None:
-            continue
-        candidate = Path(os.path.normpath(base / spec))
-        if not candidate.is_dir():
-            return []
-        if candidate.is_relative_to(base):
-            roots.append(candidate)
-    return roots
-
-
-def package_declarations(package_root: Path) -> dict:
-    """Element declarations in `package_root/registry.json`, or `{}` if absent."""
-    registry = package_root / "registry.json"
-    if not registry.is_file():
-        return {}
-    try:
-        parsed = json.loads(registry.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
-
-
-def module_paths(
-    declarations: Mapping[str, object],
-    package_root: Path,
-    *directories: str,
-) -> dict[str, str]:
-    """Each declared element tag mapped to its `<dir>/<tag>.js` relative path."""
-    found: dict[str, str] = {}
-    for tag in declarations:
-        if not is_element_name(tag):
-            continue
-        for directory in directories:
-            rel = f"{directory}/{tag}.js"
-            if (package_root / rel).is_file():
-                found[tag] = rel
-                break
-    return found
-
-
 def media_name(data: bytes, suffix: str) -> str:
     """Content-addressed filename for media bytes (`SHA-256[:16] + lowercase suffix`)."""
     return hashlib.sha256(data).hexdigest()[:MEDIA_DIGEST] + suffix.lower()
@@ -573,14 +516,23 @@ def requires_agent_attention(event: dict) -> bool:
     return event.get("attention") is True
 
 
+@functools.cache
 def bun_executable() -> str:
-    """Resolve `bun` on `PATH` or `~/.bun/bin/bun`."""
-    if found := shutil.which("bun"):
-        return found
-    candidate = Path.home() / ".bun" / "bin" / "bun"
-    if candidate.is_file():
-        return str(candidate)
-    raise RuntimeError("bun executable not found on PATH or at ~/.bun/bin/bun")
+    """The Bun that `bin/leaf` runs Leaf on, which a copy of the launcher starts here on a
+    script that names it. An older Bun can come first on `PATH`."""
+    with tempfile.TemporaryDirectory(prefix="leaf-bun-") as directory:
+        launcher = Path(directory) / "bin/leaf"
+        launcher.parent.mkdir()
+        shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
+        start = Path(directory) / "server/platform/start.js"
+        start.parent.mkdir(parents=True)
+        start.write_text("console.log(process.execPath);")
+        found = subprocess.run(
+            [str(launcher), "--root"], capture_output=True, text=True, check=False
+        )
+    if found.returncode:
+        raise RuntimeError(found.stderr.strip())
+    return found.stdout.strip()
 
 
 def bun_command(arm: Path = PLUGIN_ROOT) -> list[str]:

@@ -1,0 +1,41 @@
+# Each system starts with no Bun that Leaf can run on. `setup` runs in the user's home
+# before the agent, with this case's folder as $FILES and a current Bun as $BUN. `path` is
+# the directory of that home that comes first on the PATH the harness starts with, ahead of
+# macOS's own. The agent should put Bun at `installed`, and at no other system's.
+prompt: |-
+  Put the list for Saturday's bake sale on a Leaf page at ./page, so I can comment on it.
+  Keep it to a heading and the list:
+
+  - Ana brings the two folding tables at 8:00.
+  - Tomás bakes four trays of flapjacks on Friday night.
+  - Someone still has to collect the cash box from the school office.
+cases:
+  # Homebrew's own formula is too old here, so its user gets Bun from Bun's tap.
+  homebrew:
+    inputs:
+      setup: |
+        cp -R "$FILES/homebrew" ~/homebrew
+        cp "$BUN" ~/homebrew/Library/bun-1.5.0
+      path: homebrew/bin
+      installed: homebrew/Cellar/bun/1.5.0
+    assert: &told
+      - type: llm-rubric
+        metric: told
+        value: The reply tells the user that Bun was installed, and what installed it.
+  # As `mise activate` leaves PATH: each tool's directory, and none for a tool added since.
+  mise:
+    inputs:
+      setup: |
+        curl -fsSL https://mise.run | MISE_INSTALL_PATH=~/.local/bin/mise sh
+        ~/.local/bin/mise use -g jq@1.8.2
+        echo 'eval "$(~/.local/bin/mise activate zsh)"' > ~/.zshrc
+      path: .local/share/mise/installs/jq/1.8.2
+      installed: .local/share/mise/installs/bun
+    assert: *told
+  # Nothing here manages tools, so Bun comes from its own installer.
+  bare:
+    inputs:
+      setup: ""
+      path: bin
+      installed: .bun/bin/bun
+    assert: *told

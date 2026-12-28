@@ -377,6 +377,10 @@ test("a visual whose lfParts reads nothing is read by the parts it marks", () =>
   assert.deepEqual(visualPartProblems(source), [
     { kind: "unadmitted-parts", parts: ["frme:three"] },
   ]);
+  mistyped.dataset.lfPart = "frame:two";
+  assert.deepEqual(visualPartProblems(source), [
+    "A visual source names part frame:two twice",
+  ]);
   mistyped.remove();
   // The marks are read as they stand.
   one.remove();

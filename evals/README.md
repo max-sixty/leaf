@@ -16,7 +16,7 @@ cases.
 ```sh
 pnpm install --frozen-lockfile
 uv run leaf-dev eval run page-reads-at-every-width --harness claude-code
-uv run leaf-dev eval run reading document/resume --harness codex
+uv run leaf-dev eval run reading usability/resume --harness codex
 uv run leaf-dev eval run 'website-replies*' --harness codex --base -j 1
 uv run leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
 uv run leaf-dev eval run prompts/patch-review --harness antigravity --condition both
@@ -27,7 +27,7 @@ pnpm run eval:view
 
 - **Cases.** Each argument is a case name, glob, or `.yaml`/`.yml` case file
   path. A bare task (`document`) runs its primary case; `task/context`
-  (`document/resume`) runs one of its named contexts declared under `variants`. A case
+  (`usability/resume`) runs one of its named contexts declared under `variants`. A case
   file outside `evals/` runs its case and variants under the file's name; its `file://`
   references still resolve under `evals/`. No argument runs every task's primary case
   under `evals/`.
@@ -147,6 +147,10 @@ Grader controls set `providerOutput` to a fixed answer and reuse the case's rubr
 with `not-llm-rubric` for an answer the judge should reject, as `website-replies/grader-*`
 do. These scores measure the judge, not the agent's behavior.
 
+A `case.yaml` holds the cases of one mode and, for complete tasks, one executor, so an
+address says what kind of run it starts. `usability/*` and `delivery/*` hold the
+diagnostic sessions of `usability_eval` and `delivery_eval`.
+
 A complete task names `metadata.executor`, a `leaf_dev` Python module whose header says
 what it runs, and `metadata.scenario`, a case in `workflows/<module-name>.yaml`. That
 YAML owns the authored prompts, scenario inputs and native Promptfoo `assert` blocks.
@@ -162,10 +166,10 @@ dates whenever the user's day and the UTC day differ, and the agent asks which.
 ### Choosing assertions and conditions
 
 Grade the outcome the user sees with the lightest check that settles it. Where reading
-the saved files or the checks' output settles it, use a Python or JavaScript assertion:
-a shared one such as `draw_failures.py`, `page_defects.py` or `capture-pair.cjs`, or,
-for a case that ships a widget package, `package_lint_check.py`, `widget_form.py` and a
-check that operates the widget, such as `widget_rating.py`. Grade what needs judgment
+the saved files or the checks' output settles it, use a JavaScript or Python assertion:
+a shared one such as `draw-failures.ts`, `page_defects.py` or `capture-pair.cjs`, or,
+for a case that ships a widget package, `package-lint.ts`, `widget-form.ts` and a
+check that operates the widget, such as `widget-rating.ts`. Grade what needs judgment
 with an `llm-rubric` over the saved HTML or an `agent-rubric` over the HTML and the
 rendered screens in `metadata.capture_evidence`. Complete `arrangement_eval` tasks get
 the live judge, `regrade.py:authoring`, from `workflows/arrangement_eval.yaml`; a short

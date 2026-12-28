@@ -6,15 +6,15 @@
  * The letters are one hint session (readings/key-badges/hints.js), made here, which owns
  * the codes, the typed prefix, the spoken walk and the chips. This module says which
  * targets it holds and where each chip sits. While the letters stand the page is armed
- * (`choosingTarget`), so the pointer works as it does under Alt (aim.js). Page search can
- * stand over the letters and give them back (page-search.js), whose view reports both
- * modes' keys. */
+ * (`choosingTarget`), so a press works as it does under Alt, and the aim shows once the
+ * pointer moves (aim.js). Page search can stand over the letters and give them back
+ * (page-search.js), whose view reports both modes' keys. */
 import {
   anchoringIsReady,
   captured,
   type AimTarget,
 } from "../../readings/anchor-resolution.js";
-import { Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -26,6 +26,7 @@ import { under } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import type { Box } from "../../base/box.js";
+import { pointerAt } from "../../base/pointer.js";
 import { objectIds } from "../../base/ids.js";
 import { inChrome } from "../../base/ui-marks.js";
 import {
@@ -63,6 +64,13 @@ const letters = hintState<Candidate>({
 class PickerMeasure extends Context.Service<PickerMeasure, HintMeasure>()(
   "leaf/PickerMeasure",
 ) {}
+// Where the pointer stood as the mode opened.
+const openedAt = createStateAtom(pointerAt());
+/** Whether the pointer has moved since the mode opened, so the user may be choosing with
+ *  it. Until then they may be choosing by letter, with the pointer left over a gap in a
+ *  container as large as the window, all of which the aim would fill. */
+export const pointsAtTarget = (get: AtomRead) =>
+  choosingTarget(get) && !Equal.equals(pointerAt(), get(openedAt.atom));
 // Whether a finger opened the mode from the menu, which has no key to type a letter with.
 // A key that opened it types them, on a phone's own keyboard too.
 const openedByFinger = createStateAtom(false);
@@ -312,6 +320,7 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
         open: (byFinger) => {
           if (!anchoringIsReady(readAtom)) return;
           openedByFinger.set(byFinger);
+          openedAt.set(pointerAt());
           modes.enter(mode);
           void hints.arm((found) =>
             say.announce(

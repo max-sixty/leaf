@@ -242,6 +242,45 @@ test("current question marks its margin reading and chrome names it by its headi
   });
 });
 
+test("a question wears a green bar at every width, beside its ring, until it is answered", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const bars = page.locator(".lf-question-bar");
+  const waiting = () =>
+    bars.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset["lfFor"]));
+  const questions = ["jobs-decision", "bracket-decision", "tools-decision"];
+
+  for (const [width, height] of [
+    [390, 760],
+    [1440, 900],
+  ] as const) {
+    await resized(page, width, height);
+    await expect.poll(waiting).toEqual(questions);
+    const [bar, question] = await Promise.all([
+      readEdges(bars.first()),
+      readEdges(page.locator("#jobs-decision")),
+    ]);
+    expect(bar.left).toBeGreaterThanOrEqual(0);
+    expect(bar.right).toBeLessThan(question.left);
+    expect(bar.top).toBeCloseTo(question.top, 0);
+    expect(bar.bottom).toBeCloseTo(question.bottom, 0);
+  }
+
+  const green = await bars
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.keyboard.press("q");
+  await expect(page.locator("#jobs-decision")).toBeFocused();
+  await expect(page.locator("#jobs-decision")).toHaveCSS("outline-color", green);
+  expect(await waiting()).toEqual(questions);
+
+  await page.locator("#br-steel").click();
+  await expect.poll(waiting).toEqual(["jobs-decision", "tools-decision"]);
+});
+
 test("open Page Map uses the canonical margin entry record and live state", async ({
   page,
   serve,
@@ -1542,7 +1581,45 @@ test(
   },
 );
 
-test("a thread row in a map over options lands on its marker, then its thread", async ({
+test(
+  "Back from a thread the Page Map went to leaves `c` with the page",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A long plan",
+        Array.from(
+          { length: 60 },
+          (_, i) => `<p id="p${i}">Paragraph ${i} of a plan long enough to scroll.</p>`,
+        ).join(""),
+      ),
+    );
+    await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      anchor: { element: "p50" },
+      text: "Is this still right?",
+    });
+    await openPage(page, served.baseUrl);
+    const dialog = await openMapDialog(page);
+    await dialog.getByRole("button", { name: /Is this still right/ }).click();
+    await expect(page.locator(".lf-margin-preview")).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(".lf-margin-preview")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await rendered(page);
+    await page.keyboard.press("c");
+    await page.keyboard.type("Who brings the chairs?");
+    await sending(page, "the page's comment", () => page.keyboard.press("Enter"));
+    const sent = (await served.readEvents()).filter(({ author }) => author === "user");
+    expect(sent.at(-1)).toMatchObject({
+      kind: "comment",
+      text: "Who brings the chairs?",
+    });
+  },
+);
+
+test("a thread row in a map over options lands on its thread", async ({
   page,
   serve,
 }) => {
@@ -1557,7 +1634,7 @@ test("a thread row in a map over options lands on its marker, then its thread", 
   await expect(dialog).toBeHidden();
   await expect(page.locator(".lf-margin-preview :focus")).toHaveCount(1);
   expect(await heard(page)).toEqual([
-    ["marker", "return"],
+    [null, "move"],
     ["thread", "move"],
   ]);
 });

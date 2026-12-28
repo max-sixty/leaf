@@ -114,13 +114,14 @@ frame, at the page's address or by a link that carries the key.
 No other website can reach a local page's server. Two things keep it out
 (`makePageHttpApp` in `serving/page-server.ts`):
 
-- **The key's cookie** says whose browser asks. On framed loopback arrivals
-  (`Sec-Fetch-Dest` of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server
-  sets a `Partitioned` `SameSite=None; Secure` key cookie so embedded frames keep their
-  own partitioned cookie jar; all other arrivals receive a `SameSite=Lax` one, since iOS
-  WebKit sends the request that restores a tab after a relaunch as another site's and
-  would withhold a `Strict` one. Fetches, frames and form posts from another site carry
-  no `Lax` cookie.
+- **The key's cookie** says whose browser asks. A browser keeps no `Lax` or `Strict`
+  cookie for a frame inside another site's page, so in a frame that another site opened
+  (`Sec-Fetch-Site` of `cross-site`), and in every frame on `127.0.0.1` or `localhost`,
+  the server sets a `Partitioned` `SameSite=None; Secure` one (`keyCookieSpecs` in
+  `serving/security.ts`). The browser sends it back only inside that site's pages. All
+  other arrivals receive a `SameSite=Lax` one, since iOS WebKit sends the request that
+  restores a tab after a relaunch as another site's and would withhold a `Strict` one.
+  Fetches, frames and form posts from another site carry no `Lax` cookie.
 - **The page's address** says who sent the browser, which the `Lax` cookie can't: a
   browser sends it with a tab another site sends here, and what the user goes on typing
   or clicking there would land in the page as theirs. So each page is served under a

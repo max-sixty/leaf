@@ -86,6 +86,7 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import {
+  Announce,
   defineWidget,
   type DrawnKeys,
   drawRoot,
@@ -799,16 +800,10 @@ const FocusEditor = Command.make("FocusDraftEditor", {}, () =>
 );
 
 // A save in flight keeps the editor shut until Leaf answers.
-const SayWaitForSave = Command.make("SayWaitForDraftSave", {}, () =>
-  Effect.sync(() => {
-    window.dispatchEvent(
-      new CustomEvent("lf-error", {
-        detail: "Wait for the current edit to finish saving",
-      }),
-    );
-    return Component.noop;
-  }),
-);
+const sayWaitForSave = Announce.make({
+  words: "Wait for the current edit to finish saving",
+  shown: true,
+}).pipe(Command.asNoop);
 
 // Whether a key event's modifiers are the ones that edit a draft at a press.
 const editModifierHeld = (key: Html.KeyPayload) =>
@@ -1057,7 +1052,7 @@ export const Draft = Html.component({
     AskedToOpen: ($, asked) => {
       const { saved, available } = readingOf($.props.state);
       if ($.model.editing || !available) return $;
-      if ($.model.submitted !== null) return $.run(SayWaitForSave.make());
+      if ($.model.submitted !== null) return $.run(sayWaitForSave);
       return openEditor($, asked.text === saved ? asked : { ...asked, at: null });
     },
     ReturnedEdit: ($, words) =>

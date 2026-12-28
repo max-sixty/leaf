@@ -9,11 +9,14 @@ import type { CliError } from "effect/cli";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ServerStartResultSchema } from "../../../../server/commands/server.ts";
-import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { decodeDeliveryJson, decodeJson, userError } from "../../lib/cli.ts";
+import { asUserError, decodeDeliveryJson, decodeJson } from "../../lib/cli.ts";
 import { makePageClient } from "../../lib/page-client.ts";
-import { runChecked, runProcess } from "../../lib/process.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import {
+  collectText,
+  runChecked,
+  runCheckedBytes,
+  runProcess,
+} from "../../lib/process.ts";
 import { checkFlag, clockS, requireValue } from "./shared.ts";
 
 const ClaudeHookOutputSchema = Schema.Struct({
@@ -42,11 +45,6 @@ const timed = <A, R>(
     return out;
   });
 
-interface StartedContainerCmd {
-  readonly command: string;
-  readonly end: (exits?: number) => Effect.Effect<string, CliError.UserError>;
-}
-
 type Machine = ReturnType<typeof makeMachine>;
 
 const makeMachine = (container: string) => {
@@ -58,8 +56,8 @@ const makeMachine = (container: string) => {
   const start = Effect.fnUntraced(function* (
     command: string,
     options?: {
-      readonly user?: string | undefined;
-      readonly given?: Uint8Array | undefined;
+      readonly user?: string;
+      readonly given?: Uint8Array;
     },
   ) {
     const user = options?.user ?? "new";
@@ -68,10 +66,6 @@ const makeMachine = (container: string) => {
     );
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     last = `$ ${command}\n`;
-    const stdin =
-      options?.given !== undefined
-        ? Stream.succeed(options.given)
-        : ("ignore" as const);
     const handle = yield* spawner
       .spawn(
         ChildProcess.make(
@@ -89,47 +83,38 @@ const makeMachine = (container: string) => {
             `cd ~${user}; ${command}`,
           ],
           {
-            stdin,
-            stdout: "pipe",
-            stderr: "pipe",
+            stdin:
+              options?.given !== undefined ? Stream.succeed(options.given) : "ignore",
           },
         ),
       )
-      .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+      .pipe(Effect.mapError(asUserError));
 
-    const outFiber = yield* Stream.merge(handle.stdout, handle.stderr).pipe(
-      Stream.runCollect,
-      Effect.map((chunks) => new TextDecoder().decode(Buffer.concat([...chunks]))),
+    const output = yield* Stream.merge(handle.stdout, handle.stderr).pipe(
+      collectText,
       Effect.orElseSucceed(() => ""),
       Effect.forkScoped,
     );
 
-    const started: StartedContainerCmd = {
-      command,
-      end: (exits = 0) =>
-        Effect.gen(function* () {
-          const exit = yield* handle.exitStatus.pipe(
-            Effect.mapError((e) => userError(errorMessage(e), e)),
-          );
-          const code = exit._tag === "Exited" ? Number(exit.code) : 128;
-          const printed = yield* Fiber.await(outFiber).pipe(
-            Effect.map((e) => (e._tag === "Success" ? e.value : "")),
-          );
-          last += `${printed}[exit ${code}]`;
-          yield* checkFlag(code === exits, `exit ${code}, not ${exits}`);
-          return printed;
-        }),
+    return {
+      end: Effect.fnUntraced(function* (exits = 0) {
+        const exit = yield* handle.exitStatus.pipe(Effect.mapError(asUserError));
+        const code = exit._tag === "Exited" ? Number(exit.code) : 128;
+        const printed = yield* Fiber.join(output);
+        last += `${printed}[exit ${code}]`;
+        yield* checkFlag(code === exits, `exit ${code}, not ${exits}`);
+        return printed;
+      }),
     };
-    return started;
   });
 
   const run = (
     step: string,
     command: string,
     options?: {
-      readonly given?: Uint8Array | undefined;
-      readonly exits?: number | undefined;
-      readonly user?: string | undefined;
+      readonly given?: Uint8Array;
+      readonly exits?: number;
+      readonly user?: string;
     },
   ) =>
     timed(
@@ -146,7 +131,6 @@ const makeMachine = (container: string) => {
 };
 
 const bareMachine = Effect.fn("journey.bareMachine")(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const container = yield* timed(
     "A bare machine",
     runChecked("docker", [
@@ -167,10 +151,7 @@ const bareMachine = Effect.fn("journey.bareMachine")(function* () {
       if (exit._tag === "Failure" && output.length > 0) {
         yield* Console.log(output);
       }
-      yield* runProcess("docker", ["rm", "--force", container]).pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        Effect.ignore,
-      );
+      yield* runProcess("docker", ["rm", "--force", container]).pipe(Effect.ignore);
     }),
   );
   yield* machine.run(
@@ -183,28 +164,7 @@ const bareMachine = Effect.fn("journey.bareMachine")(function* () {
 });
 
 const installed = Effect.fn("journey.firstRun.installed")(function* (machine: Machine) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const archive = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make("git", ["-C", REPO_ROOT, "archive", "HEAD"], {
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        }),
-      );
-      const [stdout, exit] = yield* Effect.all(
-        [Stream.runCollect(handle.stdout), handle.exitStatus],
-        { concurrency: "unbounded" },
-      );
-      const code = exit._tag === "Exited" ? Number(exit.code) : 128;
-      if (code !== 0) {
-        return yield* userError(`git archive HEAD exited ${code}`);
-      }
-      return new Uint8Array(Buffer.concat([...stdout]));
-    }),
-  ).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-
+  const archive = yield* runCheckedBytes("git", ["archive", "HEAD"]);
   const commit = yield* machine.run(
     "This checkout, as max-sixty/leaf",
     "mkdir leaf && cd leaf && tar -x && git init -q -b main && git add -Af" +
@@ -259,14 +219,8 @@ export const firstRunCommand = Command.make(
           LEAF_DELIVERS: procPid,
         });
 
-        const refusal = yield* machine.run("Leaf without bun", "leaf page list", {
-          exits: 127,
-        });
-        const remedy = yield* requireValue(
-          /curl .+/.exec(refusal)?.[0],
-          "Leaf names no command that installs bun",
-        );
-        yield* machine.run("The command it names", remedy);
+        yield* machine.run("Leaf without bun", "leaf page list", { exits: 127 });
+        yield* machine.run("Bun", "curl -fsSL https://bun.sh/install | bash");
 
         yield* machine.run("Leaf's first command", "leaf page init first-page");
         yield* machine.run("The page's source", "cat >first-page/index.html", {

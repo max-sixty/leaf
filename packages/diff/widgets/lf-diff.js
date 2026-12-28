@@ -401,9 +401,13 @@ function fileRecord(file                  , section        )             {
   const renameFrom = /^rename from /m.test(section);
   const renameTo = /^rename to /m.test(section);
   if (copyFrom !== copyTo || renameFrom !== renameTo)
-    throw new Error("diff has incomplete copy or rename headers");
+    throw new Error(
+      `${file.name} has a copy or rename line that says only from or only to; keep both`,
+    );
   if (/^old mode /m.test(section) !== /^new mode /m.test(section))
-    throw new Error("diff has incomplete mode headers");
+    throw new Error(
+      `${file.name} has only one of its old mode and new mode lines; keep both`,
+    );
   if (copyFrom || renameFrom) {
     // Pierre resolves a path from the source headers too. Read its metadata alone
     // to catch a conflicting copy or rename source without decoding Git paths here.
@@ -415,7 +419,9 @@ function fileRecord(file                  , section        )             {
       (patch) => patch.files,
     )[0];
     if (metadata?.prevName !== file.prevName || metadata?.name !== file.name)
-      throw new Error("diff has conflicting copy or rename paths");
+      throw new Error(
+        `${file.name} is copied or renamed between other files than its --- and +++ lines name`,
+      );
   }
   const operation = copyFrom
     ? "copy"
@@ -429,7 +435,7 @@ function fileRecord(file                  , section        )             {
   const binary = /^(?:Binary files .+ differ|GIT binary patch)$/m.test(section);
   // A file header without hunks would silently omit its source evidence.
   if (!file.hunks.length && /^(?:---|\+\+\+) /m.test(section))
-    throw new Error("diff has source headers without textual hunks");
+    throw new Error(`${file.name} has --- or +++ lines but no @@ hunk under them`);
   const oldMode = operation === "add" ? undefined : (file.prevMode ?? file.mode);
   const newMode = operation === "delete" ? undefined : file.mode;
   const { additions, deletions } = hunkCounts(file.hunks);

@@ -338,8 +338,8 @@ async function set(page: string): Promise<void> {
  *
  *  A change on a page no session holds (`holder`) doesn't wake the agent. Fleet puts such
  *  pages below every session with something waiting or running (`urgencyRank` in
- *  `widgets/model.ts`), so a change there moves no row above them, and agents' previews
- *  and test copies come and go there with their questions. The change counts once a
+ *  `widgets/model.ts`), so a change there moves no row above them, and agents' test
+ *  copies come and go there with their questions. The change counts once a
  *  session holds the page again.
  *
  *  Nor does a page leaving the listing. The order names each session, so no other row

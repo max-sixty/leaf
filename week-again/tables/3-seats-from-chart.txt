@@ -1,0 +1,9 @@
+| route | base chromium | base webkit | merged chromium | merged webkit |
+|---|---|---|---|---|
+| chart point → link, c | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
+| route | base chromium | base webkit | merged chromium | merged webkit |
+|---|---|---|---|---|
+| chart point → words, c | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
+| route | base chromium | base webkit | merged chromium | merged webkit |
+|---|---|---|---|---|
+| chart point → next point, c | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |

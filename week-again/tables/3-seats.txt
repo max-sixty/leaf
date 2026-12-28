@@ -1,0 +1,57 @@
+  words → diff line, c | base chromium: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base chromium: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base chromium: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base chromium: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base webkit: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base webkit: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base webkit: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  words → diff line, c | base webkit: FAIL first Comment on “The kiln takes nine”; then Comment on design · a · more holds " straight after it"; focus in ["Comment on design · a · more"]; posted 0; placed []
+  chart point → link, c | merged chromium: NONE merged leaf server start /tmp/claude-0/s/132645148424/scratchpad/runs/merged-KBK91o/page: 
+  chart point → link, c | merged chromium: NONE merged leaf server start /tmp/claude-0/s/132645148424/scratchpad/runs/merged-hqkae4/page: 
+  chart point → link, c | base webkit: NONE keyboard.type: Protocol error (Input.dispatchKeyEvent): Page closed
+  chart point → link, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → link, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → link, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → link, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → link, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → link, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → words, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | base webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged chromium: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+  chart point → next point, c | merged webkit: NONE browser.newContext: Target page, context or browser has been closed
+| route | base chromium | base webkit | merged chromium | merged webkit |
+|---|---|---|---|---|
+| words → chart point, c | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
+| words → chart point, Alt-click | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
+| words → diff line, c | 4 of 4 | 4 of 4 | 0 of 4 | 0 of 4 |
+| chart point → link, c | 0 of 4 | 0 of 3 | 0 of 0 | 0 of 0 |
+| chart point → words, c | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 |
+| chart point → next point, c | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 |

@@ -109,9 +109,10 @@ the window and reserves no space.
 ## Markup
 
 Put filenames, paths, symbol or test names, commands and flags in `<code>`, so that they
-break cleanly inside narrow boxes. Source goes in `<pre><code class="language-…">`, a log
-in a plain `<pre>`, and a formula in `<code class="language-math">`, which
-stands on a line of its own inside `<pre id="…">`. A widget whose body is data or Markdown (such as `lf-code`)
+break cleanly inside narrow boxes. Source, or a command to run, goes in
+`<pre><code class="language-…">`, which Leaf gives a Copy button; a log or other output
+goes in a plain `<pre>`. A formula goes in `<code class="language-math">`, which stands
+on a line of its own inside `<pre id="…">`. A widget whose body is data or Markdown (such as `lf-code`)
 holds it in an inline `<script type="text/plain">`, unescaped, or in a `<pre>` with `&`,
 then `<` and `>`, escaped; use `<pre>` inside a thread reply or where the text contains
 `</script>`. Wrap a wide drawing, picture, video or timeline in `.lf-scroll`, and on a page

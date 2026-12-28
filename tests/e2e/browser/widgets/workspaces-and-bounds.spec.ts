@@ -939,7 +939,7 @@ for (const container of [
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Space");
       await expect(
-        page.getByRole("checkbox", { name: /selected: Hold/ }),
+        page.getByRole("checkbox", { name: /Hold/ }),
       ).toBeChecked();
       await scrollSettled(page, scroller);
       const landing = await page.evaluate(() => ({

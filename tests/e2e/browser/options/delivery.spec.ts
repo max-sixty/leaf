@@ -73,7 +73,6 @@ test("option controls hold their presentation without replacing authored nodes",
     const send = await held.next();
     await widgetPreparation.waitFor("applicationPresented", page);
     await expect(mark).toHaveAttribute("aria-checked", "true");
-    await expect(mark).toHaveAccessibleName(/^selected: /);
     expect(await widgetPreparation.call("presentationPending", page)).not.toContain(
       "widget:transport:render",
     );

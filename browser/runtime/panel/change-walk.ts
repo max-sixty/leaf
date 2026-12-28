@@ -43,16 +43,11 @@ const stopsAtom = Atom.make((get): readonly ChangeStop[] =>
 // The block a change starts with, or the stand-in of a gap, which opens what folds its
 // gap away and shows it as it takes focus. A new version can replace either meanwhile.
 const arrivalAt = (change: Change): Arrival | null => {
-  const { at, blocks } = change;
-  const place = blocks[0] ?? removalProxy(change);
-  if (!place?.isConnected) return null;
-  return {
-    where: blocks.length ? at : place,
-    focus: place,
-    scroll: blocks.length
-      ? [{ at, block: "start", when: () => !alreadyShown(at, { block: "start" }) }]
-      : [],
-  };
+  const [block] = change.blocks;
+  const at = block ?? removalProxy(change);
+  if (!at?.isConnected) return null;
+  const when = () => !alreadyShown(at, { block: "start" });
+  return { where: at, focus: at, scroll: block ? [{ at, block: "start", when }] : [] };
 };
 
 /** The walk, whose steps are navigations of `arrive` (features/anchor-travel.ts). */

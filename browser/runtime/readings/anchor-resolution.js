@@ -1449,22 +1449,18 @@ export const fragmentShown = (address                                    ) =>
     !address.place.matches("details:not([open])"),
   );
 
-/** Shows the place a fragment names, or answers null where the page shows it already: a
- *  key's part is asked of its widget, and what holds the place opens. Moves no
- *  scroller. */
+/** Shows the place a fragment names, asking its widget for a key's part, and answers what
+ *  to wait for, or null for nothing. Moves no scroller. */
 export function revealFragment(
   fragment        ,
   mayReveal               ,
 )                          {
   const named = fragmentAddress(fragment);
   if (!named || fragmentShown(named)) return null;
-  const widget = { id: named.id, scope: PAGE_OUTPUT_SCOPE };
-  const trip =
-    named.key === null
-      ? null
-      : revealAddressed(named.element, widget, named.key, mayReveal);
-  const open = () => reveal(fragmentTarget(fragment), mayReveal).ready;
-  return trip ? trip.then(open) : open();
+  const { id, element, key } = named;
+  return key === null
+    ? reveal(element, mayReveal).ready
+    : revealAddressed(element, { id, scope: PAGE_OUTPUT_SCOPE }, key, mayReveal);
 }
 
 // The page element a fragment names: for a widget's key, the part the widget has drawn

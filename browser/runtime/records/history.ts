@@ -131,10 +131,8 @@
  * `<details>` closed since, or a widget's part it draws in another state, the page shows
  * it again first (readings/anchor-resolution.js, `revealFragment`), all but a `<details>`
  * that stood closed as the user left (`folded`). The entry's record then returns the user
- * to where they were, or, for an entry without one, the browser's saved offset does. The
- * record places the page even where the page couldn't say whether it showed the place, as
- * once a reload or a revision has drawn a widget anew. Back and
- * Forward restore that place after the view is shown, so the next command reads the
+ * to where they were, or, for an entry without one, the browser's saved offset does. Back
+ * and Forward restore that place after the view is shown, so the next command reads the
  * returned place from the browser. A record is where the user was, never a reading of
  * where they are now; a newer gesture cancels a delayed return, and what it names that
  * the page no longer draws is not returned to.

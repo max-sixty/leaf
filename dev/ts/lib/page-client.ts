@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import type { CliError } from "effect/cli";
 import kernelRegistry from "../../../browser/runtime/kernel-registry.json";
 import { errorMessage } from "../../../server/platform/refusals.ts";
-import type { HeldServerState } from "../../../server/render/probes.ts";
+import type { HeldServerState } from "../../../server/render/readiness.ts";
 import { userError } from "./cli.ts";
 
 const KERNEL_KINDS = kernelRegistry.$events.kinds as Readonly<

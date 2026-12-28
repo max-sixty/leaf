@@ -16,7 +16,7 @@ import { HARNESS_IDENTITY_ENV_VARS } from "../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../server/platform/fs-ops.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
-import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { asUserError, decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
 import { refreshComposition, safeRealPath } from "./page-fixtures.ts";
 import { mergeBase, runChecked, runProcess } from "./process.ts";

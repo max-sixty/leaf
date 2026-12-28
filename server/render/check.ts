@@ -11,7 +11,8 @@ import { errorMessage } from "../platform/refusals";
 import { pageOrigin } from "../serving/service-record";
 import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
-import { PlaywrightOpError, SERVED_TIMEOUT_MS, type Viewport } from "./probes";
+import { PlaywrightOpError, type Viewport } from "./probes";
+import { SERVED_TIMEOUT_MS } from "./readiness";
 import {
   outOfReachOnAPhone,
   type SavedScreens,

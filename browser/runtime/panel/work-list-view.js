@@ -25,8 +25,9 @@
    - The question leads. A recorded answer stays in place with the delivery
      status of the update that exact answer created, while it is owed. On the row of a
      question on the page they stand at the end of its first line, where its place stood,
-     so a row grows only where the question reaches into their room. Rejected: keeping that
-     room before the answer, which wrapped many questions that would fit on one line.
+     and the question keeps to one line beside them, so an answer pushes no row down.
+     Rejected: keeping room for them before the answer, which wrapped many questions that
+     would fit on one line.
    - Running line on agent rows: an agent line shows its running step under its name (one
      line per step, wrapping with the text). Chosen over showing name and stage alone, which hid
      the work until opened and showed only the newest running item in page status.
@@ -251,7 +252,7 @@ const answersNodes =      (h                           , item              ) => 
             h.span
               .key("handoff")
               .class("lf-fp-handoff")
-              .children(" → ", voicedNodes(h, handoff)),
+              .children("→ ", voicedNodes(h, handoff)),
         ],
         undo:
           canUndo &&
@@ -389,24 +390,16 @@ const workListItemView =      (
         .key("title")
         .class("lf-fp-work-title")
         .children(
-          tooltip(
-            h,
-            h.button
-              .ref(PanelRowRef.at(`card:${key}`))
-              .attrs(pressAttributes("row", "lf-fp-work-go"))
-              .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
-              .attr("aria-disabled", item.canShow ? undefined : "true")
-              .on("click", PanelEvents.PressedShow({ key }))
-              .children(
-                h.span.children(words),
-                end && [" ", h.span.class("lf-fp-work-place").children(end)],
-              ),
-            {
-              key: `card:${key}`,
-              side: "inline-end",
-              ...(said.length && { name: h.span.children(words), detail: [said] }),
-            },
-          ),
+          h.button
+            .ref(PanelRowRef.at(`card:${key}`))
+            .attrs(pressAttributes("row", "lf-fp-work-go"))
+            .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
+            .attr("aria-disabled", item.canShow ? undefined : "true")
+            .on("click", PanelEvents.PressedShow({ key }))
+            .children(
+              h.span.children(words),
+              end && [" ", h.span.class("lf-fp-work-place").children(end)],
+            ),
         );
     const [first, rest] = press
       ? [press, body]

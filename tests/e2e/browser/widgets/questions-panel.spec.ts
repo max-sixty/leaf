@@ -537,11 +537,21 @@ for (const [window, width, height] of [
     await expectQuestionsAnswered(page, "8/8");
   });
 
-test("a short question's row keeps its height through its answer", async ({
+test("an answer makes no question's row taller, and says whole what became of it", async ({
   page,
   serve,
 }) => {
-  const served = await serve(WALKED_PAGE);
+  const asked = [
+    "Bring item 1?",
+    "Which of the two stores should the drafts move to on Monday?",
+    "How many times should a failed payment be retried before the customer hears about it?",
+  ];
+  const served = await serve(
+    asked.reduce(
+      (html, words, i) => html.replaceAll(`Bring item ${i + 1}?`, words),
+      WALKED_PAGE,
+    ),
+  );
   await openPage(page, served.url);
   await resized(page, 1280, 800);
   const view = await openQuestions(page);
@@ -550,22 +560,21 @@ test("a short question's row keeps its height through its answer", async ({
       .locator(".lf-fp-work-item")
       .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
   const before = await heights();
-  const row = onCard(page, "widget:pick-1");
-  await answerBehind(page, row);
-  await expect(row.locator(".lf-fp-work-go")).toContainText("Answered: Yes");
-  await expect(row.getByRole("button", { name: "Undo" })).toBeVisible();
-  expect(await heights()).toEqual(before);
-
-  served.appendEvent({
-    kind: "pickup",
-    author: "page",
-    events: [(await served.readEvents()).find(({ kind }) => kind === "action")!.id],
-    phase: "opened",
-    session: "s-1",
-    turn: "t-1",
-  });
-  await told(page);
-  expect(await heights()).toEqual(before);
+  for (const [i] of asked.entries()) {
+    const row = onCard(page, `widget:pick-${i + 1}`);
+    await answerBehind(page, row);
+    await expect(row.locator(".lf-fp-said")).toHaveText("Answered: Yes");
+    const status = row.locator(".lf-fp-handoff");
+    await expect(status).toBeVisible();
+    expect(
+      await status.evaluate((el) => {
+        const end = el.closest(".lf-fp-work-place")!.getBoundingClientRect();
+        return el.getBoundingClientRect().right - end.right;
+      }),
+    ).toBeLessThan(1);
+  }
+  const after = await heights();
+  after.forEach((height, i) => expect(height).toBeLessThanOrEqual(before[i]!));
 });
 
 test("Questions lists its cards in the order q walks them", async ({ page, serve }) => {

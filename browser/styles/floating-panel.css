@@ -2006,9 +2006,8 @@
     font: var(--lf-font-small);
   }
   /* The press of a question on the page: its words, and at their line's end its place or
-     its answer. An empty end takes no room from the words, so an answer rewraps only a
-     question that reaches into its room. The face reaches past the words on each side, and
-     their first edge stays the card's. */
+     its answer. The face reaches past the words on each side, and their first edge stays
+     the card's. */
   .lf-fp-work-go {
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(34%);
@@ -2022,6 +2021,22 @@
       margin: 0;
       color: var(--lf-muted);
       font: var(--lf-font-small);
+    }
+  }
+  /* What became of an answer keeps its words whole, and the answer gives way to them. */
+  .lf-fp-work-item[data-lf-answered] .lf-fp-work-place {
+    display: flex;
+  }
+  /* An answered question keeps to one line beside its answer, so the row is no taller than
+     before. Show leads to the whole of both. */
+  @media screen and (width > 30rem) {
+    .lf-fp-work-item[data-lf-answered] .lf-fp-work-go {
+      grid-template-columns: minmax(0, 1fr) fit-content(60%);
+      > :first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
   }
   /* On phone-width panels, drop the place label below the title so two 44px touch

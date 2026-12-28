@@ -1266,3 +1266,26 @@ test("each contents row marks where its section's threads, questions, and change
   await expect(changed).toHaveCount(0);
   expect(await places()).toEqual(stood);
 });
+
+test("the list in the text starts at the right on an Arabic page", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "خطة",
+      '<h1>خطة</h1><lf-toc id="contents"></lf-toc><section><h2>التحضير</h2><h3>فحص السعة</h3></section>',
+    ).replace('<html lang="en">', '<html lang="ar" dir="rtl">'),
+  );
+  await openPage(page, served.url);
+  await resized(page, 390, 844);
+  const toc = page.locator("#contents");
+  await toc.locator(".lf-toc-toggle").click();
+  const edge = (await boxOf(toc)).x + (await boxOf(toc)).width;
+  const ends = await toc
+    .locator(".lf-toc-link:visible")
+    .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().right));
+  expect(ends).toHaveLength(2);
+  expect(edge - ends[0]!).toBeLessThan(20);
+  expect(ends[1]!).toBeLessThan(ends[0]!);
+});

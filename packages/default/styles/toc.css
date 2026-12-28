@@ -58,6 +58,7 @@ lf-toc li {
   inset-inline-start: -4px;
   margin: 0;
   padding-inline-start: var(--lf-toc-indent);
+  unicode-bidi: normal;
 }
 lf-toc a {
   display: inline-block;

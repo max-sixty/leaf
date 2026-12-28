@@ -27,6 +27,7 @@ export const bare = (words        , unit        ) =>
   words
     .replace(unit, "")
     .replace(unit.replace(/s$/u, ""), "")
+    .replace(/[！-～]/gu, (wide) => wide.normalize("NFKC"))
     .replace(/[,~≈\s]/gu, "")
     .replace("−", "-");
 
@@ -254,8 +255,7 @@ const EndField = Html.ref("FilterNumbers.End", "input");
  *  one number in the field's unit change nothing. */
 const withTyped = (range       , { end, text }       , unit        )        => {
   const [, digits, scale = ""] =
-    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit).normalize("NFKC")) ??
-    [];
+    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit)) ?? [];
   if (!digits && text.trim()) return range;
   const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
   const typed = { [end]: digits ? Number(digits) * 1000 ** thousands : null };

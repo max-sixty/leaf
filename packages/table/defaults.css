@@ -8,7 +8,7 @@
  * marks"). The answer the agent recommends is a ring in the agent's blue, which the header
  * names once with the recommendation's own chip (controls.css, `data-lf-recommended`) and a
  * stacked row beside the answer. Only the user's answer fills a mark: a green disc with a
- * check. A changed row wears `--lf-ok-wash` and keeps the ring where the agent put it. */
+ * check, and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -172,9 +172,6 @@ th.lf-table-answer {
   inline-size: 14px;
   block-size: 14px;
   color: light-dark(var(--lf-card), var(--lf-ground));
-}
-tr[data-lf-row="changed"] > .lf-table-answer {
-  background: var(--lf-ok-wash);
 }
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {

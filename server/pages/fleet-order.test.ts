@@ -137,6 +137,14 @@ describe("packages/fleet/scripts/order.ts", () => {
       );
       assert.include(listing, "[3] (new) Arrived");
       assert.include(listing, '      unread threads: "t0"\n');
+
+      // Still keeps its last words. What waits in Asks changed, so its last ones go, and
+      // the page's own check of the data refuses the order until it has new ones.
+      const order = { order: [{ row: 3, why: "New" }, { row: 1 }, { row: 2 }] };
+      assert.strictEqual(
+        yield* runOrder(fleet, "set", [], JSON.stringify(order)),
+        "1. Arrived | New\n2. Asks | \n3. Still | Reason 2\n",
+      );
     },
   );
 

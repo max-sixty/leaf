@@ -917,16 +917,19 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
 
 /** What waits on the user from a page's row, per the header's mark rules. */
-export function priorityCounters(page: FleetPage): readonly PriorityCounter[] {
+export function priorityCounters(
+  ...pages: readonly FleetPage[]
+): readonly PriorityCounter[] {
   const counters: PriorityCounter[] = [];
-  if (isTerminalBlocked(page)) {
+  const blocked = pages.find(isTerminalBlocked);
+  if (blocked) {
     counters.push({
       kind: "terminal",
       text: ">_",
-      title: page.standing.text,
+      title: blocked.standing.text,
     });
   }
-  const count = page.questions.length;
+  const count = pages.reduce((sum, page) => sum + page.questions.length, 0);
   if (count > 0) {
     counters.push({
       kind: "questions",
@@ -947,52 +950,60 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
-/** A session as the summary shows it (`summary.ts`): the page its title opens, how it
- *  stands in a word or two, whether that is that it asks the user something, and what
- *  there is to say of it. */
+/** A session as the summary shows it (`summary.ts`): the page its title opens, the marks
+ *  its rows in the sidebar draw, over all its pages, and what there is to say of it. */
 export type SummaryEntry = Readonly<{
   key: string;
   pageKey: string;
   title: string;
-  state: string;
-  asks: boolean;
+  mark: StandingMark;
+  unread: number;
+  counters: readonly PriorityCounter[];
   says: string | null;
+}>;
+
+/** What the reader saw of the entries as they went into the sidebar or the summary:
+ *  what waited on them in each, and what the summary said of it. */
+export type HeldEntries = Readonly<{
+  waiting: Readonly<Record<string, Waiting>>;
+  says: Readonly<Record<string, string | null>>;
 }>;
 
 /** The summary's entries: each session that needs the user or is at work, as `sections`,
  *  the rail in Attention grouping, orders them. One with something waiting on the user
  *  says the agent's sentence. Until there is one, a session that asks says its questions,
  *  one at work its own status line, and any other the threads with messages the user
- *  hasn't read. */
+ *  hasn't read. An entry goes on saying what it said as the reader went in (`held`), so
+ *  its words move nothing under them. */
 export const summaryEntries = (
   sections: readonly RailSection[],
   order: AgentOrder,
+  held: HeldEntries | null = null,
 ): readonly SummaryEntry[] =>
   sections
     .filter(({ id }) => id === "needs_attention" || id === "working")
     .flatMap(({ entries }) => entries)
     .map(({ key, title, pages, lead, waiting }) => {
-      const questions = pages.flatMap((page) => page.questions);
-      const { mark, text } = lead.standing;
-      const asks = questions.length > 0;
-      const waits = asks ? questions : pages.flatMap(dedupedUnreadThreads);
-      const titles = waits.map((item) => item.title).filter((item) => item !== null);
-      const working = mark === "running" ? lead.activity.detail : "";
+      const titles = (waits: readonly { readonly title: string | null }[]) =>
+        waits
+          .flatMap((item) => item.title ?? [])
+          .slice(0, 3)
+          .join(" · ");
+      const { mark } = lead.standing;
+      const live = () =>
+        agentSays("summary", key, order, waiting) ??
+        (titles(pages.flatMap((page) => page.questions)) ||
+          (mark === "running" && lead.activity.detail) ||
+          titles(pages.flatMap(dedupedUnreadThreads)) ||
+          null);
       return {
         key,
         pageKey: pages[0].page_key,
         title,
-        state: asks
-          ? `asks ${questions.length}`
-          : mark === "running"
-            ? "working"
-            : mark === "idle"
-              ? "new messages"
-              : text,
-        asks,
-        says:
-          agentSays("summary", key, order, waiting) ??
-          ((asks ? "" : working) || titles.slice(0, 3).join(" · ") || null),
+        mark,
+        unread: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+        counters: priorityCounters(...pages),
+        says: held?.says[key] !== undefined ? held.says[key] : live(),
       };
     });
 

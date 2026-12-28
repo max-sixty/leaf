@@ -788,15 +788,19 @@ lf-fleet {
   }
 
   .lf-fleet-entry {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.25rem 1rem;
-    align-items: baseline;
     padding-block: 0.875rem;
     border-block-end: 1px solid var(--lf-rule);
   }
 
-  .lf-fleet-entry > h2 {
+  .lf-fleet-entry-head {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-fleet-entry-head > h2 {
+    flex: 1 1 0;
+    min-inline-size: 0;
     margin: 0;
     font: var(--lf-font-title);
   }
@@ -807,18 +811,9 @@ lf-fleet {
     text-align: start;
   }
 
-  .lf-fleet-entry-state {
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
-
-  .lf-fleet-entry-state[data-lf-asks] {
-    color: var(--lf-ok-ink);
-  }
-
   .lf-fleet-entry > p {
-    grid-column: 1 / -1;
-    margin: 0;
+    margin: 0.25rem 0 0;
+    padding-inline-start: 11px;
     overflow-wrap: anywhere;
   }
 
@@ -893,6 +888,10 @@ lf-fleet {
     inline-size: 100%;
     overflow: clip;
     mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  }
+
+  .lf-fleet-words:has(> [inert]) {
+    cursor: pointer;
   }
 
   .lf-fleet-answer > .lf-fleet-word,

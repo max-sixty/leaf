@@ -10,7 +10,8 @@
  *   last order, each with its pages, marking new and changed ones.
  * - `set PAGE` reads `{"order": [{"row": N, "why": "...", "summary": "..."}]}` from
  *   standard input and writes the order as the page's `fleet-order` data, which
- *   `<lf-fleet source="fleet-order">` draws. N is a session's number in the last listing
+ *   `<lf-fleet source="fleet-order">` draws. A session given no words keeps those of the
+ *   last order while what waits on the user there is what it was. N is a session's number in the last listing
  *   `rows` printed.
  * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
  *   agent's last `set` or last wake, prints what changed on every page since, under each
@@ -236,7 +237,9 @@ function orderRequest(
     lines.push(
       "Sessions are listed in your last order, each with the reason you gave. " +
         "Sessions marked (new) or (changed) are what changed since. Return the " +
-        "whole order as it should stand now, with a reason for every session.",
+        "whole order as it should stand now. Write words for the marked sessions, and " +
+        "for any other whose words no longer hold: a session you give no why or no " +
+        "summary keeps your last one, unless it is marked.",
     );
     const here = new Set(sessions.map(({ session }) => session));
     const gone = previous
@@ -319,18 +322,24 @@ async function set(page: string): Promise<void> {
   const answer = (await Bun.stdin.json()) as {
     order: readonly { row?: unknown; why?: unknown; summary?: unknown }[];
   };
+  const last = await pageData<DataFleetOrder>(
+    fleetListing(page).own.url,
+    "fleet-order",
+  );
   const placed = new Set<string>();
   const order = answer.order.flatMap(({ row, why, summary }) => {
     const session = sessions[Number(row) - 1];
     if (typeof row !== "number" || !session || placed.has(session.session)) return [];
     placed.add(session.session);
     const { session: id, title, waiting } = session;
-    const says = words(String(summary ?? ""));
+    const before = last?.order.find((entry) => entry.session === id);
+    const kept = before && !waitingChanged(before.waiting, waiting) ? before : null;
+    const says = words(String(summary ?? kept?.summary ?? ""));
     return [
       {
         session: id,
         title,
-        why: words(String(why ?? "")),
+        why: words(String(why ?? kept?.why ?? "")),
         ...(says && { summary: says }),
         waiting,
       },

@@ -40,7 +40,7 @@
  *   shows the page it names (`addressed`), else the rail's first. From then on
  *   `selectedKey` changes only as the user moves: a page leaves the list while its
  *   server restarts, and the user may be writing in it.
- * - Rows hold their places while the reader is in the sidebar (`inSidebar`), and move
+ * - Rows hold their places while the reader is in the sidebar or the summary (`inEntries`), and move
  *   once they are out of it, or once they leave the window, which glides the rows there
  *   (`GlideRows`), or hide the tab. A press on a row or an arrow moves focus into the
  *   framed page, and the rows go on holding while the pointer stays on the sidebar.
@@ -212,6 +212,7 @@ import type {
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
+import { standingMark, waitingMarks } from "./marks.js";
 import { Summary } from "./summary.js";
 
 const LivePages = UiAtom.share(
@@ -313,12 +314,16 @@ const FleetModel = Schema.Struct({
   railSeq: Schema.Number,
   pointerInRail: Schema.Boolean,
   focusInRail: Schema.Boolean,
-  // The agent's order, what waited on the user in each row, and the requests and which
-  // needed them, as they stood when the reader last entered the sidebar (`inSidebar`).
+  pointerInSummary: Schema.Boolean,
+  focusInSummary: Schema.Boolean,
+  // The agent's order, what waited on the user in each row, what the summary said of it,
+  // and the requests and which needed them, as they stood when the reader last entered
+  // the sidebar or the summary (`inEntries`).
   held: Schema.NullOr(
     Schema.Struct({
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
+      says: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
       requests: Schema.Record(Schema.String, Schema.Boolean),
     }),
   ),
@@ -378,6 +383,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   FocusChanged: { surface: FocusSurfaceSchema },
   PointerInRail: { inside: Schema.Boolean },
   FocusInRail: { inside: Schema.Boolean },
+  InSummary: { by: Schema.Literals(["pointer", "focus"]), inside: Schema.Boolean },
   ReturnedFromPage: {},
   AddressChanged: { id: Schema.String, fromPage: Schema.Boolean },
   DismissOverlayOrSearch: {},
@@ -802,28 +808,37 @@ function railOf(
     /** The rail's rows, Summary first where no filter narrows them to pages. */
     rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
-    summary: () => summaryEntries(sectionsBy("attention", ""), ranks),
+    summary: () => summaryEntries(sectionsBy("attention", ""), ranks, held),
   };
 }
 
 type RailPresence = Pick<
   FleetModel,
-  "pointerInRail" | "focusInRail" | "railOverlayOpen"
+  | "pointerInRail"
+  | "focusInRail"
+  | "railOverlayOpen"
+  | "pointerInSummary"
+  | "focusInSummary"
 >;
 
-/** Whether the reader is in the sidebar. An open drawer counts, since a finger rests
+/** Whether the reader is among the entries: in the sidebar, or in the summary, which
+ *  shows the same entries in the same order. An open drawer counts, since a finger rests
  *  nowhere between the look that finds a row and the tap on it. */
-const inSidebar = ({ pointerInRail, focusInRail, railOverlayOpen }: RailPresence) =>
-  pointerInRail || focusInRail || railOverlayOpen;
+const inEntries = (at: RailPresence) =>
+  at.pointerInRail ||
+  at.focusInRail ||
+  at.railOverlayOpen ||
+  at.pointerInSummary ||
+  at.focusInSummary;
 
-/** What the rows go on showing while the reader is in the sidebar. */
-const heldFor = (model: FleetModel) => (inSidebar(model) ? model.held : null);
+/** What the rows and the summary go on showing while the reader is among them. */
+const heldFor = (model: FleetModel) => (inEntries(model) ? model.held : null);
 
 /** The Model's fields that hold the rail as it now stands: every entry's slot, the
  *  agent's order, what waits on the user in each entry, and the requests and which need
  *  them. */
 function holding(reading: RailReading) {
-  const { order, seq, entries, requests } = railOf({
+  const { order, seq, entries, requests, summary } = railOf({
     ...reading,
     model: { ...reading.model, held: null },
   });
@@ -833,6 +848,7 @@ function holding(reading: RailReading) {
     held: () => ({
       order: agentOrder(reading.props.order?.value),
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
+      says: Object.fromEntries(summary().map(({ key, says }) => [key, says])),
       requests: Object.fromEntries(
         requests.map((request) => [request.id, requestNeedsUser(request)]),
       ),
@@ -840,12 +856,13 @@ function holding(reading: RailReading) {
   };
 }
 
-/** The Model's fields as the reader (`now`) enters or leaves the sidebar: entering holds
- *  the rail (`holding`), and leaving glides the rows that move as it lets go. */
+/** The Model's fields as the reader (`now`) comes among the entries or leaves them
+ *  (`inEntries`): entering holds the rail (`holding`), and leaving glides the rows that
+ *  move as it lets go. */
 function inRail(reading: RailReading, now: Partial<RailPresence>) {
   const { model } = reading;
-  const was = inSidebar(model);
-  if (inSidebar({ ...model, ...now }) === was) return now;
+  const was = inEntries(model);
+  if (inEntries({ ...model, ...now }) === was) return now;
   return was ? { ...now, glide: model.glide + 1 } : { ...now, ...holding(reading) };
 }
 
@@ -873,6 +890,8 @@ function showing(
     focusSeq: entering ? model.focusSeq + 1 : model.focusSeq,
     railOverlayOpen: false,
     popover: null,
+    // The summary goes with the reader in it, and is heard leaving neither.
+    ...(pageKey === SUMMARY ? {} : { pointerInSummary: false, focusInSummary: false }),
   };
 }
 
@@ -997,28 +1016,10 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
   return [
     h.div.class("lf-fleet-row-main").children(
-      mark === null
-        ? null
-        : h.span
-            .class("lf-fleet-mark")
-            .attr("data-lf-mark-kind", mark)
-            .attr("aria-hidden", "true"),
+      mark === null ? null : standingMark(h, mark),
       h.span.class("lf-fleet-row-title").children(title),
       beneath ? words : null,
-      unread > 0
-        ? h.span
-            .key("unread")
-            .class("lf-fleet-unread")
-            .attr("role", "img")
-            .attr("aria-label", `${unread} unread`)
-        : null,
-      counters.map((counter) =>
-        h.span
-          .class("lf-fleet-count")
-          .attr("data-lf-count-kind", counter.kind)
-          .attr("aria-label", counter.title)
-          .children(counter.text),
-      ),
+      waitingMarks(h, unread, counters),
     ),
     beneath
       ? null
@@ -1908,6 +1909,8 @@ const Fleet = Html.component({
     railSeq: 0,
     pointerInRail: false,
     focusInRail: false,
+    pointerInSummary: false,
+    focusInSummary: false,
     held: null,
     glide: 0,
     parkedKeys: [],
@@ -2141,6 +2144,13 @@ const Fleet = Html.component({
     },
     PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
+    InSummary: ($, { by, inside }) =>
+      $.evolve(
+        inRail(
+          $,
+          by === "pointer" ? { pointerInSummary: inside } : { focusInSummary: inside },
+        ),
+      ),
     AddressChanged: ($, { id, fromPage }) => {
       if (id === SUMMARY) return $.evolve(showing($.model, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
@@ -2746,24 +2756,46 @@ const Fleet = Html.component({
                             }),
                           ),
                       onSummary && !exhibit && h.props.id
-                        ? Summary(h, {
-                            key: "summary",
-                            props: {
-                              widget: h.props.id,
-                              entries: summary(),
-                              answers: Object.values(
-                                h.props.answers?.value?.answers ?? {},
-                              ).map(({ thread }) => thread),
-                            },
-                            onEmit: {
-                              Opened: ({ pageKey }) =>
-                                FleetMessage.SelectPage({
-                                  pageKey,
-                                  target: null,
-                                  thread: null,
-                                }),
-                            },
-                          })
+                        ? h.div
+                            .key("summary")
+                            .class("lf-fleet-stage")
+                            .on("pointerenter", ({ pointerType }) =>
+                              pointerType === "touch"
+                                ? undefined
+                                : FleetMessage.InSummary({ by: "pointer", inside: true }),
+                            )
+                            .on("pointerleave", ({ pointerType }) =>
+                              pointerType === "touch"
+                                ? undefined
+                                : FleetMessage.InSummary({
+                                    by: "pointer",
+                                    inside: false,
+                                  }),
+                            )
+                            .on("focusin", ({ within }) =>
+                              within
+                                ? undefined
+                                : FleetMessage.InSummary({ by: "focus", inside: true }),
+                            )
+                            .on("focusout", ({ within }) =>
+                              within
+                                ? undefined
+                                : FleetMessage.InSummary({ by: "focus", inside: false }),
+                            )
+                            .children(
+                              Summary(h, {
+                                key: "summary",
+                                props: { widget: h.props.id, entries: summary() },
+                                onEmit: {
+                                  Opened: ({ pageKey }) =>
+                                    FleetMessage.SelectPage({
+                                      pageKey,
+                                      target: null,
+                                      thread: null,
+                                    }),
+                                },
+                              }),
+                            )
                         : null,
                       selectedKey === null && !loading
                         ? h.div

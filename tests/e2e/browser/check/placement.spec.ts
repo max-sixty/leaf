@@ -382,7 +382,7 @@ test("a boxless wrapper's clip cuts nothing and hides no clip above it", async (
 
 // A closed disclosure draws only its summary. A control in its body, or one a slot
 // takes into a fold laid out unseen, is drawn nowhere.
-test("a clipped control in a closed disclosure's summary is reported", async ({
+test("a clipped control is reported where the user could be offered it", async ({
   page,
   serve,
 }) => {
@@ -393,6 +393,7 @@ test("a clipped control in a closed disclosure's summary is reported", async ({
       "Clipped in a summary",
       '<h1 id="t">Clipped in a summary</h1>' +
         `<details id="shut"><summary>${row("in-summary")}</summary>${row("in-body")}</details>` +
+        `<div inert>${row("in-inert")}</div>` +
         '<div id="slotted"></div>',
     ),
   );
@@ -406,7 +407,7 @@ test("a clipped control in a closed disclosure's summary is reported", async ({
       button.style.cssText = "display: block; width: 300px";
       return button;
     };
-    for (const id of ["in-summary", "in-body"])
+    for (const id of ["in-summary", "in-body", "in-inert"])
       document.getElementById(id)!.attachShadow({ mode: "open" }).append(control(id));
     const host = document.getElementById("slotted")!;
     host.attachShadow({ mode: "open" }).innerHTML =

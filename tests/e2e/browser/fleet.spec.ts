@@ -1942,7 +1942,7 @@ test.describe("the summary", () => {
 
     const { view, ask, entry, question } = summaryOf(page);
     await expect(view).toBeFocused();
-    await expect(entry("Fit the baffles")).toContainText("asks 1");
+    await expect(entry("Fit the baffles").getByLabel("1 question")).toBeVisible();
     await expect(entry("Fit the baffles")).toContainText(SAYS);
     await expect(entry("Winter visitors")).toContainText("counting the last 1,300");
 
@@ -2026,6 +2026,92 @@ test.describe("the summary", () => {
         expect(said?.["parent"]).toBe("asked-1");
       },
     );
+  });
+
+  test.describe("as sessions ask and go quiet", () => {
+    // The listing and the agent's own threads change with no input the shift watch hears.
+    test.use({ watchShifts: false });
+
+    test("a request that asks the user something opens there", async ({
+      isolatedSession,
+      page,
+      serve,
+    }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      await listPages(page, PAGES);
+      await openPage(page, withPage(served.url, "summary"));
+      await page.getByRole("button", { name: "New session" }).click();
+      const dialog = page.getByRole("dialog", { name: "New session" });
+      await writeField(textField(dialog, { name: "Prompt", exact: true }), PROMPT);
+      await sending(page, "the launch", () => page.keyboard.press("Enter"));
+      await answer(served, isolatedSession.env, "launch", {
+        line: "Couldn’t start: ~/work isn’t trusted",
+        failed: true,
+        title: "Bench flake",
+        text: "Is ~/work trusted?",
+      });
+      await page.getByRole("button", { name: new RegExp(PROMPT) }).click();
+      const asks = summaryOf(page).question("Is ~/work trusted?");
+      await expect(asks).toHaveAttribute("data-lf-open", "");
+      await expect(asks.getByRole("heading")).toHaveText("Bench flake");
+    });
+
+    test("the entries hold still under the reader, and a question keeps its session's name", async ({
+      page,
+      serve,
+    }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      const [poles, census] = PAGES as [
+        Record<string, unknown>,
+        Record<string, unknown>,
+      ];
+      const pages = [poles, census];
+      await listPages(page, pages);
+      await openPage(page, withPage(served.url, "summary"));
+      const { entry, question } = summaryOf(page);
+      const title = entry("Winter visitors").getByRole("button");
+      await entry("Fit the baffles").click();
+      await page.keyboard.press("c");
+      await page.keyboard.insertText("who fits it?");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+
+      await title.hover();
+      const stood = (await title.boundingBox())!.y;
+      const idle = { ...(poles["activity"] as object), state: "idle" };
+      pages[0] = { ...poles, questions: [], activity: idle };
+      pages[1] = listed(CENSUS, "Winter visitors", { questions: ["Which feeder?"] });
+      await expect(entry("Winter visitors").getByLabel("1 question")).toBeVisible();
+      await expect(entry("Fit the baffles")).toBeVisible();
+      expect((await title.boundingBox())!.y).toBe(stood);
+
+      // Once the reader looks away, the session that asks nothing now has no entry.
+      await page.evaluate(() => {
+        document.hasFocus = () => false;
+        window.dispatchEvent(new Event("blur"));
+      });
+      await expect(entry("Fit the baffles")).toHaveCount(0);
+      await expect(question("who fits it?")).toContainText("Fit the baffles");
+    });
+  });
+
+  test("a cut answer is a preview that a press opens", async ({ page, serve }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    askEarlier(served, ["when does the census run?"]);
+    appendAgentReply(
+      served,
+      "asked-0",
+      `${"Twice a night. ".repeat(60)}[The schedule](https://example.com/schedule)`,
+    );
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const row = summaryOf(page).question("when does the census run?");
+    await expect(row.getByRole("button", { name: "More" })).toBeVisible();
+    const preview = row.locator("[inert]");
+    await expect(preview).toHaveCount(1);
+
+    await row.locator(".lf-fleet-words").click();
+    await expect(preview).toHaveCount(0);
+    await expect(row.getByRole("link", { name: "The schedule" })).toBeVisible();
   });
 
   test("a step to a question shows it", async ({ page, serve }) => {

@@ -109,6 +109,6 @@ It exits when a page asks the user a question, and prints what changed in each s
   >
   > 1. Run `leaf package run fleet order.ts rows <page>`. It prints how to order the sessions, then the sessions in your last order, each with its pages, what its agent is doing on each, what waits on the user there and your last reason, and marks what changed.
   > 2. If a marked session's listing doesn't tell you enough to place it, you may look closer (`leaf page list` gives each page's directory, and `leaf page state <directory>` its open questions), but most changes need no look.
-  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<a few words to the user>", "summary": "<a sentence for the summary>"}]}` with every session once, ranked and worded as the printed instructions say, to `leaf package run fleet order.ts set <page>`, which writes the order to Fleet.
+  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<a few words to the user>", "summary": "<a sentence for the summary>"}]}` with every session once, ranked and worded as the printed instructions say, words on the marked sessions alone, to `leaf package run fleet order.ts set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which sessions moved and why.

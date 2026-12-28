@@ -315,16 +315,19 @@ test("the summary says the agent's sentence, else what waits or the work under w
     ],
   });
   assert.deepEqual(
-    summaryEntries(sections(pages, {}, order), order).map(({ title, state, says }) => [
-      title,
-      state,
-      says,
-    ]),
+    summaryEntries(sections(pages, {}, order), order).map(
+      ({ title, mark, counters, says }) => [title, mark, counters.length, says],
+    ),
     [
-      ["Told", "asks 1", "It needs a name."],
-      ["Asks", "asks 1", QUESTION.title],
-      ["Works", "working", "counting photos"],
+      ["Told", told.lead.standing.mark, 1, "It needs a name."],
+      ["Asks", told.lead.standing.mark, 1, QUESTION.title],
+      ["Works", "running", 0, "counting photos"],
     ],
+  );
+  const held = { waiting: {}, says: { works: "counting feeders" } };
+  assert.equal(
+    summaryEntries(sections(pages, {}, order), order, held).at(-1).says,
+    "counting feeders",
   );
 });
 

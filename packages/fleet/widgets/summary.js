@@ -11,12 +11,12 @@
  * message and the reply box, and the list chooses which of a thread's messages show. At
  * rest that is the question and the last thing the agent said to it, cut to a height
  * that stands from the moment it is asked, so an answer moves nothing as it arrives,
- * with More under it where the thread holds more than that. The question that is open
+ * with More under it where the thread holds more than that. An answer that is cut is a
+ * preview, inert until a press on it or on More opens it. The question that is open
  * shows them all, whole, and its reply box. A thread the agent opened stands under its
- * title, with what the agent said beside it, since the question is the agent's. A thread
- * that answers a request the user made in the sidebar (`answers`) shows there, and joins
- * the list only while it is open. Showing a page ends the view, and Leaf's own panel
- * has the threads again.
+ * title, with what the agent said beside it, since the question is the agent's, as where
+ * it asks the user about a request they made in the sidebar. Showing a page ends the
+ * view, and Leaf's own panel has the threads again.
  *
  * Leaf holds an answer back where its growth could move what the user is reading. At
  * rest nothing here grows, so the list shows each at once (`release`). It leaves the
@@ -47,18 +47,32 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
 import { draft, focusDestination, WidgetField } from "/runtime/widget-api.js";
+import { standingMark, waitingMarks } from "./marks.js";
 
 
 const Entry = Schema.Struct({
   key: Schema.String,
   pageKey: Schema.String,
   title: Schema.String,
-  state: Schema.String,
-  asks: Schema.Boolean,
+  mark: Schema.Literals([
+    "detached",
+    "terminal",
+    "stalled",
+    "running",
+    "waiting_me",
+    "idle",
+  ]),
+  unread: Schema.Number,
+  counters: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(["terminal", "questions"]),
+      text: Schema.String,
+      title: Schema.String,
+    }),
+  ),
   says: Schema.NullOr(Schema.String),
 });
 const Question = Schema.Struct({
-  id: Schema.String,
   key: Schema.String,
   resolved: Schema.Boolean,
   title: Schema.NullOr(Schema.String),
@@ -90,7 +104,8 @@ const Message = UiSchema.TaggedEnum({
 const Events = UiSchema.TaggedEnum({ Opened: { pageKey: Schema.String } });
 
 /** The page's threads as they stand, news the reader holds back included: the entry each
- *  is about and the words quoted there, and the versions of its messages. */
+ *  is about, its session's name as the comment was made and the words quoted there, and
+ *  the versions of its messages. */
 const Standing = UiAtom.share(
   Atom.make((get) =>
     Object.fromEntries(
@@ -98,6 +113,7 @@ const Standing = UiAtom.share(
         key,
         {
           entry: anchor?.datum ?? null,
+          name: anchor?.shown?.label ?? null,
           quote: anchor?.quote ?? null,
           messages: turns.map((turn) => [turn.key, turn.content_version]         ),
         },
@@ -156,8 +172,6 @@ export const Summary = Html.component({
   props: Schema.Struct({
     widget: Schema.String,
     entries: Schema.Array(Entry),
-    /** The threads that answer the user's requests, by id. */
-    answers: Schema.Array(Schema.String),
   }),
   model: Schema.Struct({
     questions: Schema.Array(Question),
@@ -218,7 +232,12 @@ export const Summary = Html.component({
       $.evolve({ questions: () => questions, ready: Math.max($.model.ready, token) }),
     Reached: ($, { token, key, whole }) =>
       $.evolve({
-        open: whole ? key : $.model.open,
+        // A thread the agent opened begins with what it said, which may be a preview.
+        open:
+          whole ||
+          $.model.questions.some((one) => one.key === key && one.asked === null)
+            ? key
+            : $.model.open,
         earlier:
           $.model.earlier ||
           $.model.questions.some((one) => one.key === key && one.resolved),
@@ -238,34 +257,40 @@ export const Summary = Html.component({
     Unfolded: ($) => $.evolve({ earlier: !$.model.earlier }),
   },
   view: (h, model) => {
-    const { widget, entries, answers } = h.props;
+    const { widget, entries } = h.props;
     const word = (name        , message         ) =>
       h.button.attrs(pressAttributes("word", name)).on("click", message);
 
-    const session = ({ key, pageKey, title, state, asks, says }              ) =>
-      h.article
+    const session = (entry              ) => {
+      const { key, pageKey, title, mark, unread, counters, says } = entry;
+      return h.article
         .key(key)
         .class("lf-fleet-entry")
         .attrs(datumMarks(key, null, { label: title, identity: key }))
         .attr("tabindex", "-1")
         .children(
-          h.h2.children(
-            h.button
-              .attrs(pressAttributes("inline", "lf-fleet-entry-open"))
-              .on("click", Message.OpenedSession({ pageKey }))
-              .children(title),
-          ),
-          h.span
-            .class("lf-fleet-entry-state")
-            .attr("data-lf-asks", asks ? "" : undefined)
-            .children(state),
+          h.div
+            .class("lf-fleet-entry-head")
+            .children(
+              standingMark(h, mark),
+              h.h2.children(
+                h.button
+                  .attrs(pressAttributes("inline", "lf-fleet-entry-open"))
+                  .on("click", Message.OpenedSession({ pageKey }))
+                  .children(title),
+              ),
+              waitingMarks(h, unread, counters),
+            ),
           says ? h.p.children(says) : null,
         );
+    };
 
     const question = (one          ) => {
       const open = one.key === model.open;
       const at = h.reads.standing[one.key];
-      const about = at?.entry && entries.find(({ key }) => key === at.entry);
+      // A session that has gone quiet or ended has no entry, and keeps its name here.
+      const about = entries.find(({ key }) => key === at?.entry);
+      const name = about?.title ?? at?.name;
       const part = (kind                     , name        , message         ) =>
         ThreadPart(h, {
           key: message ?? kind,
@@ -274,19 +299,22 @@ export const Summary = Html.component({
       const shown = open
         ? one.replies
         : one.replies.filter((key) => key === one.answer);
-      const more = one.replies.length > shown.length || model.cut[one.key];
+      // An answer the box cuts is a preview, which a press opens, so that no control in
+      // it takes the user's focus out of sight.
+      const preview = !open && Boolean(model.cut[one.key]);
+      const more = one.replies.length > shown.length || preview;
       return h.li
         .key(one.key)
         .class("lf-fleet-question")
         .attr("data-lf-question", one.key)
         .attr("data-lf-open", open ? "" : undefined)
         .children(
-          about
-            ? h.a
-                .key("about")
+          name
+            ? h
+                .a.key("about")
                 .class("lf-fleet-about")
-                .attr("href", `#${widget}:${about.key}`)
-                .children(at?.quote ? quotedInline(at.quote, 40) : about.title)
+                .attr("href", about ? `#${widget}:${about.key}` : undefined)
+                .children(at?.quote ? `${name}: ${quotedInline(at.quote, 40)}` : name)
             : null,
           one.asked
             ? part("message", "lf-fleet-asked", one.asked)
@@ -298,8 +326,12 @@ export const Summary = Html.component({
               h.div
                 .key("words")
                 .class("lf-fleet-words")
+                .on("click", () =>
+                  preview ? Message.Opened({ key: one.key }) : undefined,
+                )
                 .children(
                   h.div
+                    .attr("inert", preview ? "" : undefined)
                     .onMount(
                       Cut().pipe(
                         Mount.map((cut) => Message.Fitted({ key: one.key, cut })),
@@ -344,7 +376,6 @@ export const Summary = Html.component({
     };
 
     const listed = model.questions
-      .filter((one) => !answers.includes(one.id) || one.key === model.open)
       .toReversed();
     const standing = listed.filter((one) => !one.resolved);
     const earlier = listed.filter((one) => one.resolved);
@@ -358,7 +389,7 @@ export const Summary = Html.component({
             })
           : Message.Showed({
               token: event.token,
-              questions: event.threads.map(({ id, key, title, resolved, turns }) => {
+              questions: event.threads.map(({ key, title, resolved, turns }) => {
                 // What the agent said of its progress stays only while it is the last
                 // thing it said.
                 const said = turns.filter(
@@ -367,7 +398,6 @@ export const Summary = Html.component({
                 const heads = turns[0]?.author === "agent" && title !== null;
                 const replies = heads ? said : said.slice(1);
                 return {
-                  id,
                   key,
                   resolved: resolved !== null,
                   title: heads ? inlineText(title) : null,

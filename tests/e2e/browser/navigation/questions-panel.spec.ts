@@ -1537,3 +1537,37 @@ test("q lands what it reaches above the open Questions view", async ({
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(cardBox.y);
 });
+
+test(
+  "a digit answers the question an undo went back to under the list",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ask = (id: string, ...options: string[]) =>
+      `<lf-group id="${id}-ask"><h2>Which ${id}?</h2><lf-options id="${id}">` +
+      options.map((o) => `<lf-option id="${o}">${o}</lf-option>`).join("") +
+      "</lf-options></lf-group>";
+    const served = await serve(
+      leafPage(
+        "A weekend away",
+        FILLER.repeat(2) +
+          ask("travel", "train", "car", "bus") +
+          ask("cook", "me", "you"),
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+Q");
+    await panelSettled(page, true, "work-list");
+    await page.keyboard.press("ArrowDown");
+    await sending(page, "the answer", () => page.keyboard.press("1"));
+    await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
+    await expect(page.locator("#cook")).toBeFocused();
+    await scrollSettled(page);
+    await sending(page, "another answer", () => page.keyboard.press("2"));
+    const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");
+    expect(answers.map(({ detail }) => detail)).toEqual([
+      { value: ["me"] },
+      { value: ["you"] },
+    ]);
+  },
+);

@@ -580,7 +580,7 @@ function scrollIntoReadingBand(
               ?.local ?? null)
           : null;
       glideTo(box, box.scrollTop + local, aim);
-      startScroll(box, { glides });
+      startScroll(box);
     } else {
       const top = box.scrollTop + local;
       land(box, { top: local }, { kept, held });

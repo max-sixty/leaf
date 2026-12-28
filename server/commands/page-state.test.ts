@@ -231,7 +231,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           }).pipe(Effect.flip, Effect.provide(layer));
           expect(noTargetErr._tag).toBe("RefusedError");
           expect(noTargetErr.message).toBe(
-            "--after and --limit page a thread; name one as ID",
+            "--after and --limit choose among one thread's messages, so also give the id of a message in it",
           );
 
           const allWithTargetErr = yield* cmdPageState(pageDir, "c1", {
@@ -247,7 +247,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           }).pipe(Effect.flip, Effect.provide(layer));
           expect(pageWidgetErr._tag).toBe("RefusedError");
           expect(pageWidgetErr.message).toBe(
-            "'c1' is a widget; --after and --limit page a thread",
+            "'c1' is a widget; --after and --limit choose among a thread's messages",
           );
 
           const activationEventId = yield* withPageTransaction(pageDir, {}, (tx) =>

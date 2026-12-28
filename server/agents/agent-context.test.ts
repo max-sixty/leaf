@@ -740,6 +740,14 @@ describe("agents/agent-context", () => {
               "Rollout window",
               "message:m1",
               "thread t1 has an unanswered user message",
+              true,
+            ),
+            turn_end_check_owed_widget: owedLine(
+              pageDir,
+              "Rollout window",
+              "message:m1",
+              "thread t1 has an unanswered user message",
+              false,
             ),
             summary_fork_told: toldSummaryLine(pageDir, {
               thread: "t1",

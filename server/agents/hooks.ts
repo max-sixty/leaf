@@ -207,12 +207,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const held = yield* claims.held(sessionId);
           if (held.length === 0) return null;
           const pages = held.map((r) => r.claim.page).join(", ");
+          const these = held.length === 1 ? "page" : "pages";
           const skill = pathService.join(
             yield* provide(pluginRoot()),
             "skills/leaf/SKILL.md",
           );
           let notice =
-            `This session holds the Leaf page ${pages}. What the user sends from it ` +
+            `This session holds the Leaf ${these} ${pages}. What the user sends there ` +
             "reaches you by itself, and work on anything else needs nothing from this " +
             `note. Before your next \`leaf\` command, reread ${skill} if its full text ` +
             "isn't in context, and reread any of the skill's `references/` files or " +

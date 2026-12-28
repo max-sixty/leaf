@@ -187,6 +187,7 @@ class CodexChild:
         dirs=(),
         env=None,
         model=None,
+        hidden=(),
     ):
         self.cwd, self.prompt = cwd, prompt
         self.stderr, self.timed_out = stderr, timed_out
@@ -221,7 +222,7 @@ class CodexChild:
             **(env or {}),
         )
         self.executable = codex_program()
-        isolated = private_program(self.executable, home, cwd, *dirs)
+        isolated = private_program(self.executable, home, cwd, *dirs, hidden=hidden)
         self.instructions = "\n\n".join(
             part
             for part in (

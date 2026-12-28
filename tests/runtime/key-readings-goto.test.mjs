@@ -15,7 +15,6 @@ import {
 } from "/runtime/annotations/composing/page-search.js";
 import { SelectMode } from "/runtime/annotations/composing/select-mode.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
-import { AnchorTravel } from "/runtime/features/anchor-travel.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
@@ -24,6 +23,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { PageWalk } from "/runtime/readings/passages.js";
+import { AnchorTravel } from "/runtime/records/app-services.js";
 import "./first-answer.mjs";
 
 document.elementsFromPoint = () => [];

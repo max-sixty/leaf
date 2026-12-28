@@ -9,7 +9,7 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Kept, Navigate } from "/runtime/effect-widget.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
-import { PageNavigation } from "/runtime/host/app-services.js";
+import { PageNavigation } from "/runtime/records/app-services.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";

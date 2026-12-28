@@ -213,13 +213,13 @@ lf-card {
   }
   html[data-lf-interactive] lf-card:not(:where([data-lf-exhibit]) *)::before {
     content: "";
-    float: right;
+    float: inline-end;
     inline-size: var(--lf-grip-room);
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
   lf-card > :nth-child(n + 2 of :not([data-lf-gen], .lf-ui)) {
-    clear: right;
+    clear: inline-end;
   }
 }
 /* A card's title is the first <strong> its author writes in it; its `label` is its name,

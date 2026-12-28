@@ -61,7 +61,7 @@ lf-gloss .lf-gloss-mark {
   font: var(--lf-font-message);
   letter-spacing: normal;
   text-transform: none;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
   max-block-size: 75dvh;

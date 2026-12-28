@@ -381,3 +381,25 @@ test("a gloss opens at its phrase for pointer, keyboard, and touch", async ({
     await expect(touchBubble).toBeHidden();
   }
 });
+
+test("an Arabic explanation starts at the right on an Arabic page", async ({
+  page,
+  serve,
+}) => {
+  const words = "مسار رفيع من البداية إلى النهاية عبر النظام كله، قبل أن نوزع العمل.";
+  const served = await serve(
+    leafPage(
+      "خطة",
+      `<p>ننشر عبر <lf-gloss id="term">هيكل<span popover>${words}</span></lf-gloss>.</p>`,
+    ).replace('<html lang="en">', '<html lang="ar" dir="rtl">'),
+  );
+  await openPage(page, served.url);
+  await page.locator("#term").click();
+  const lines = await page.locator("#term [popover]").evaluate((card) => {
+    const range = document.createRange();
+    range.selectNodeContents(card);
+    return [...range.getClientRects()].map(({ right }) => Math.round(right));
+  });
+  expect(lines.length).toBeGreaterThan(1);
+  expect(new Set(lines).size).toBe(1);
+});

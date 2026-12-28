@@ -1778,3 +1778,33 @@ test("a column's dot leads its name on a right-to-left page", async ({
   const { pixels } = await samplePng(page, shot, points);
   expect(pixels.some(([r, g]) => g > r + 40)).toBe(true);
 });
+
+test("a card's title starts at its edge and its grip stands at its end, right to left", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Right to left",
+      `<div dir="rtl"><lf-board id="work"><lf-column id="next" label="التالي">
+<lf-card id="one"><strong>مجثم مدفأ</strong><p>وصّل المغذي.</p></lf-card></lf-column></lf-board></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const [card, grip, title, prose] = await page.locator("#one").evaluate((el) => {
+    const words = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect();
+    };
+    return [
+      el.getBoundingClientRect(),
+      el.querySelector(".lf-grip")!.getBoundingClientRect(),
+      words(el.querySelector("strong")!),
+      words(el.querySelector("p")!),
+    ].map(({ left, right }) => ({ left, right }));
+  });
+  expect(title!.right).toBeCloseTo(prose!.right, 0);
+  expect(grip!.right).toBeLessThan(title!.left);
+  expect(grip!.left - card!.left).toBeLessThan(card!.right - title!.right + 1);
+});

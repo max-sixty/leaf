@@ -10,13 +10,13 @@
 lf-card > .lf-grip {
   position: absolute;
   top: var(--lf-grip-inset);
-  right: var(--lf-grip-inset);
+  inset-inline-end: var(--lf-grip-inset);
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none; /* the handle owns the gesture; scroll stays on the card */
   /* The grip names its card, so the browser's own reveal of a focused grip reveals the
-     card: its scroll margin runs back to the card's left edge (the card is an inline-size
+     card: its scroll margin runs back to the card's start edge (the card is an inline-size
      container, so 100cqi is its content). Without it a board scrolling sideways showed only
      the 30px grip, leaving the card's words and column cut off at the board's edge. The
      reveal is the browser's, so a focus restored without scrolling leaves the board be. */

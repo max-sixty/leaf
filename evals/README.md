@@ -16,7 +16,7 @@ cases.
 ```sh
 pnpm install --frozen-lockfile
 uv run leaf-dev eval run page-reads-at-every-width --harness claude-code
-uv run leaf-dev eval run reading document/resume --harness codex
+uv run leaf-dev eval run reading usability/resume --harness codex
 uv run leaf-dev eval run 'website-replies*' --harness codex --base -j 1
 uv run leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
 uv run leaf-dev eval run prompts/patch-review --harness antigravity --condition both
@@ -27,7 +27,7 @@ pnpm run eval:view
 
 - **Cases.** Each argument is a case name, glob, or `.yaml`/`.yml` case file
   path. A bare task (`document`) runs its primary case; `task/context`
-  (`document/resume`) runs one of its named contexts declared under `variants`. A case
+  (`usability/resume`) runs one of its named contexts declared under `variants`. A case
   file outside `evals/` runs its case and variants under the file's name; its `file://`
   references still resolve under `evals/`. No argument runs every task's primary case
   under `evals/`.
@@ -146,6 +146,10 @@ from a data source, as `findings-show-their-cases` does.
 Grader controls set `providerOutput` to a fixed answer and reuse the case's rubric,
 with `not-llm-rubric` for an answer the judge should reject, as `website-replies/grader-*`
 do. These scores measure the judge, not the agent's behavior.
+
+A `case.yaml` holds the cases of one mode and, for complete tasks, one executor, so an
+address says what kind of run it starts. `usability/*` and `delivery/*` hold the
+diagnostic sessions of `usability_eval` and `delivery_eval`.
 
 A complete task names `metadata.executor`, a `leaf_dev` Python module whose header says
 what it runs, and `metadata.scenario`, a case in `workflows/<module-name>.yaml`. That

@@ -45,9 +45,6 @@ export function midComposition(
     capturing(get) ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
-    (active !== null &&
-      !intact(active) &&
-      typesText(active) &&
-      writingAt(get, active)),
+    (active !== null && !intact(active) && typesText(active) && writingAt(get, active)),
   );
 }

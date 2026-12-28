@@ -7,6 +7,7 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Path } from "effect";
 import type * as Playwright from "playwright-core";
+import { errorMessage } from "../../../../server/platform/refusals.ts";
 import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/data.ts";
 import { blurActive } from "../../../leaf_dev/in_page/browser_probes.ts";
 import type * as LayoutPassesMod from "../../../leaf_dev/in_page/layout_passes.ts";
@@ -16,6 +17,7 @@ import {
   goToThreads,
   inPage,
   openMenu,
+  PANEL,
   panelView,
   rendered,
   waitUntilReady,
@@ -24,7 +26,6 @@ import { decodeDeliveryJsonSync, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { ServedPage } from "../../lib/visits.ts";
 import { documentText, WORD } from "./pages.ts";
-import { epochMs } from "./traffic.ts";
 
 // How long any one wait may take: a superlinear path can hold the main thread for
 // seconds per input on a large page, which is what this measures rather than a
@@ -39,16 +40,6 @@ const LINE = 24;
 // A wheel or a hover takes RUN steps one way and then as many back, so it stays
 // among the same few rows or stops at every size, the smallest page's included.
 const RUN = 4;
-const ways = (run: number): ReadonlyArray<number> => [
-  ...Array<number>(run).fill(1),
-  ...Array<number>(run).fill(-1),
-];
-const WAYS = ways(RUN);
-// Tab takes three stops each way, from the first option through the own-words field to
-// its Dictate button. A fourth reaches Done, and Shift+Tab from Done skips Dictate,
-// which shows only while the field has focus, so each round would end a stop further
-// back and soon leave the question (`tab-across` reads that cost).
-const TAB_WAYS = ways(3);
 
 const THREAD_TEXT =
   "Bench thread.\n\n" +
@@ -75,15 +66,9 @@ const SECOND_PROSE = "section[id] > p + p";
 const SHOWN_RULER =
   "lf-trace[data-lf-rendered] .lf-trace-timeline:not([hidden]) .lf-trace-ruler";
 
-const MENU_ROWS = [
-  ".lf-fp-icon",
-  ".lf-fp-controls .lf-fp-filters > button:first-child",
-  '.lf-fp-item[data-lf-row="group:annotate"]',
-  '.lf-fp-item[data-lf-row="command:capture.area.open"]',
-] as const;
-
-const PANEL_THREAD = panelView("thread");
-const ERRORS = panelView("errors");
+const PAGE_MAP = ".lf-page-map-dialog[open]";
+const REFERENCE = ".lf-command-reference[open]";
+const FIRST_OPTION = ".lf-pick";
 
 const layoutPasses = inPage<typeof LayoutPassesMod>(
   "dev/leaf_dev/in_page/layout_passes.js",
@@ -93,9 +78,6 @@ const raisedErrors = inPage<typeof RaisedErrorsMod>(
 );
 
 const effectPath = Effect.runSync(Path.Path.pipe(Effect.provide(BunServices.layer)));
-
-const dataPublicationPath = (pageDir: string, source: string): string =>
-  DATA_SOURCE_RECORD.file(sourceFilePath(pageDir, source, effectPath), effectPath);
 
 /** Structural view of `window.__leafBench` injected by `dev/leaf_dev/in_page/painted.js`. */
 interface LeafBenchGlobal {
@@ -132,140 +114,103 @@ declare global {
   }
 }
 
-interface LeafEntryScript {
-  readonly lfReadiness?: (
-    held: { readonly reading: string; readonly taken: number } | null,
-    through?: string,
-  ) => string | null;
-}
-
 const tripsEndedFn = (): boolean => {
-  const entry = document.querySelector("script[data-lf-entry]") as
-    | (HTMLScriptElement & LeafEntryScript)
-    | null;
-  const ready =
-    entry?.lfReadiness != null && entry.lfReadiness(null, undefined) === null;
-  return ready && window.__leafBench.quiet();
+  const entry = document.querySelector<
+    HTMLElement & { readonly lfReadiness?: (held: null) => string | null }
+  >("script[data-lf-entry]");
+  return entry?.lfReadiness?.(null) === null && window.__leafBench.quiet();
 };
 
-const metFactFn = ([fact, arg]: readonly [string, unknown]): boolean => {
-  return window.__leafBench.met(fact, arg);
-};
-
-const referenceOpenFn = (): boolean =>
-  Boolean(document.querySelector(".lf-command-reference[open]"));
-
-export interface BenchPage {
-  readonly served: ServedPage;
-  readonly directory: string;
-  thread: string;
-  task: string;
-  serial(): string;
-  claim(): Promise<void>;
-  leaf(...args: ReadonlyArray<string>): Promise<string>;
-  delivery(): Promise<ReturnType<typeof decodeDeliveryJsonSync>>;
-  written(args: ReadonlyArray<string>, file?: string): Promise<number>;
+/** What an input's `ready` finds on the page for its `act` to use. */
+interface Target {
+  x: number;
+  y: number;
+  width: number;
+  centres: ReadonlyArray<readonly [x: number, y: number]>;
+  prefix: string;
+  ref: string;
+  id: string;
+  run: number;
+  source: string;
+  value: string;
 }
+
+export type Tab = ReturnType<typeof createTab>;
 
 /**
- * Create a bench page session handle: runs arm `leaf` commands as a live Claude Code
- * session tied to this process's PID so the page reads its agent as active.
+ * `page` showing `served`, with the arm's `leaf` commands run as a live Claude Code
+ * session tied to this process's PID, so the page reads its agent as active.
  */
-export const createBenchPage = (served: ServedPage): BenchPage => {
-  let serialCounter = 0;
-  const session = {
+export const createTab = (page: Playwright.Page, served: ServedPage) => {
+  let serial = 0;
+  const { directory } = served;
+  const env = armEnvironment({
+    XDG_STATE_HOME: served.state,
     CLAUDE_CODE_SESSION_ID: `leaf-bench-${crypto.randomUUID()}`,
     CLAUDE_PID: String(process.pid),
-  };
+  });
 
-  const start = (args: ReadonlyArray<string>) => {
+  /** Run `leaf` with `args` and return its output. */
+  const leaf = async (args: ReadonlyArray<string>): Promise<string> => {
     const proc = Bun.spawn([path.join(served.arm, "bin", "leaf"), ...args], {
       cwd: REPO_ROOT,
-      env: armEnvironment({ XDG_STATE_HOME: served.state, ...session }),
+      env,
       stdout: "pipe",
       stderr: "pipe",
     });
-    return Promise.all([
+    const [code, stdout, stderr] = await Promise.all([
       proc.exited,
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
     ]);
-  };
-
-  const leaf = async (...args: ReadonlyArray<string>): Promise<string> => {
-    const [code, stdout, stderr] = await start(args);
     if (code !== 0) {
       throw userError(`leaf ${args.join(" ")} exited ${code}:\n${stdout}${stderr}`);
     }
     return stdout;
   };
 
+  /** Run `leaf` with `args` and return when it wrote `file`, in epoch ms. */
   const written = async (
     args: ReadonlyArray<string>,
-    file?: string,
+    file = path.join(directory, "events.jsonl"),
   ): Promise<number> => {
-    const target = file ?? path.join(served.directory, "events.jsonl");
-    const before = fs.statSync(target, { bigint: true }).mtimeNs;
-    let exited = false;
-    const ran = start(args).finally(() => (exited = true));
+    const modified = () => fs.statSync(file, { bigint: true }).mtimeNs;
+    const before = modified();
+    const ran = leaf(args).then(() => true);
     let changed = before;
-    while (true) {
-      changed = fs.statSync(target, { bigint: true }).mtimeNs;
-      if (changed !== before || exited) break;
-      await Bun.sleep(0.5);
+    let exited = false;
+    while (changed === before && !exited) {
+      exited = await Promise.race([ran, Bun.sleep(0.5).then(() => false)]);
+      changed = modified();
     }
-    const [code, stdout, stderr] = await ran;
-    if (code !== 0 || changed === before) {
-      throw userError(
-        `leaf ${args.join(" ")} exited ${code}, ` +
-          `${changed === before ? "unchanged" : "changed"} ${path.basename(target)}:\n` +
-          `${stdout}${stderr}`,
-      );
+    await ran;
+    if (changed === before) {
+      throw userError(`leaf ${args.join(" ")} left ${path.basename(file)} unchanged`);
     }
     return Number(changed) / 1e6;
   };
 
   return {
-    served,
-    directory: served.directory,
+    page,
+    directory,
+    sample: 0,
+    words: "",
     thread: "",
     task: "",
-    serial: () => String(++serialCounter).padStart(3, "0"),
-    claim: async () => {
-      await leaf("page", "claim", served.directory);
-    },
+    target: {} as Target,
+    serial: () => String(++serial).padStart(3, "0"),
     leaf,
-    delivery: async () => decodeDeliveryJsonSync(await leaf("wait", served.directory)),
     written,
+    quiet: (ms: number) => page.waitForTimeout(ms),
   };
 };
-
-export interface Tab {
-  readonly page: Playwright.Page;
-  readonly bench: BenchPage;
-  sample: number;
-  words: string;
-  target: Record<string, unknown>;
-  quiet(ms: number): Promise<void>;
-}
-
-export const createTab = (page: Playwright.Page, bench: BenchPage): Tab => ({
-  page,
-  bench,
-  sample: 0,
-  words: "",
-  target: {},
-  quiet: async (ms: number) => {
-    if (ms > 0) await page.waitForTimeout(ms);
-  },
-});
 
 export type Goals = Record<string, readonly [fact: string, arg: unknown]>;
 
 /**
  * An input a user or agent makes on a page:
  * - `ready` brings the page to its starting state outside the measured window and
- *   returns painted goals; `act` performs the input and returns epoch ms for an agent
+ *   may return painted goals; `act` performs the input and returns epoch ms for an agent
  *   write (or void for a gesture timed from its input event).
  * - `each`: when true, `ready`/`leave` wrap every sample in its own window; when false,
  *   they run once around all `count` samples plus a 600 ms quiet tail.
@@ -277,7 +222,7 @@ export type Goals = Record<string, readonly [fact: string, arg: unknown]>;
 export interface Input {
   readonly act: (tab: Tab) => Promise<number | void>;
   readonly count: number;
-  readonly ready: (tab: Tab) => Promise<Goals>;
+  readonly ready: (tab: Tab) => Promise<Goals | void>;
   readonly leave: (tab: Tab) => Promise<void>;
   readonly each: boolean;
   readonly paints: boolean;
@@ -292,7 +237,7 @@ const makeInput = (
   options: Partial<Omit<Input, "act">> = {},
 ): Input => ({
   count: 1,
-  ready: async () => ({}),
+  ready: async () => undefined,
   leave: async () => undefined,
   each: true,
   paints: false,
@@ -311,46 +256,29 @@ const key =
 const escape = key("Escape");
 
 /** Poll a page reading until it is truthy, across a reload that may interrupt it. */
-export async function until<A>(
-  page: Playwright.Page,
-  fn: () => A | null | undefined | false,
-  what: string,
-): Promise<A>;
-export async function until<A, Arg>(
-  page: Playwright.Page,
-  fn: (arg: Arg) => A | null | undefined | false,
-  what: string,
-  arg: Arg,
-): Promise<A>;
-export async function until<A, Arg>(
+export const until = async <A, Arg = undefined>(
   page: Playwright.Page,
   fn: (arg: Arg) => A | null | undefined | false,
   what: string,
   arg?: Arg,
-): Promise<A> {
+): Promise<A> => {
   const deadline = performance.now() + DEADLINE_MS;
-  let failure: unknown = null;
-  while (true) {
+  let failure = "";
+  while (performance.now() < deadline) {
     try {
-      const value =
-        arg === undefined
-          ? await page.evaluate(fn as () => A | null | undefined | false)
-          : await page.evaluate(
-              fn as (a: unknown) => A | null | undefined | false,
-              arg,
-            );
+      const value = await page.evaluate(
+        fn as (arg: unknown) => A | null | undefined | false,
+        arg,
+      );
       if (value) return value;
     } catch (error) {
-      failure = error; // Usually the document was replaced mid-read.
-    }
-    if (performance.now() > deadline) {
-      const msg = failure instanceof Error ? failure.message : String(failure ?? "");
-      const last = failure !== null ? ` (last read failed: ${msg})` : "";
-      throw userError(`${page.url()}: ${what} within the deadline${last}`);
+      // Usually the document was replaced mid-read.
+      failure = ` (last read failed: ${errorMessage(error)})`;
     }
     await Bun.sleep(20);
   }
-}
+  throw userError(`${page.url()}: ${what} within the deadline${failure}`);
+};
 
 /**
  * Wait until the page is ready, then until every trip its ledger counts has ended
@@ -379,51 +307,94 @@ export const told = async (page: Playwright.Page): Promise<void> => {
   await ended(page);
 };
 
-const unfocusPage = async (page: Playwright.Page): Promise<void> => {
-  await page.evaluate(blurActive);
-};
+const unfocus = (tab: Tab): Promise<void> => tab.page.evaluate(blurActive);
 
-const aimAtPress =
+/** Whether the page holds an element `selector` names, asked directly of the document. */
+const present = (tab: Tab, selector: string): Promise<boolean> =>
+  tab.page.evaluate((sel) => document.querySelector(sel) !== null, selector);
+
+const putAway =
   (selector: string) =>
-  async (tab: Tab): Promise<Goals> => {
-    const target = tab.page.locator(selector).first();
-    await target.scrollIntoViewIfNeeded();
-    const box = await target.boundingBox();
-    if (box === null) throw userError(`missing bounding box for ${selector}`);
-    await tab.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await tab.quiet(600);
-    return {};
+  async (tab: Tab): Promise<void> => {
+    if (await present(tab, selector)) await escape(tab);
   };
 
-const aimAtOption = async (tab: Tab): Promise<Goals> => {
-  await aimAtPress("lf-option")(tab);
-  return { shown: ["delivered", { kind: "action" }] };
+const middle = async (locator: Playwright.Locator): Promise<Playwright.Locator> =>
+  locator.nth(Math.floor((await locator.count()) / 2));
+
+const boxOf = async (locator: Playwright.Locator) => {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  if (box === null) throw userError(`missing bounding box for ${locator}`);
+  return box;
 };
 
-const aimAtAccept = async (tab: Tab): Promise<Goals> => {
+const centreOf = async (locator: Playwright.Locator) => {
+  const { x, y, width, height } = await boxOf(locator);
+  return [x + width / 2, y + height / 2] as const;
+};
+
+const pointAt = async (tab: Tab, locator: Playwright.Locator): Promise<void> => {
+  await tab.page.mouse.move(...(await centreOf(locator)));
+  await tab.quiet(600);
+};
+
+const aimAt =
+  (selector: string, goals?: Goals) =>
+  async (tab: Tab): Promise<Goals | void> => {
+    await pointAt(tab, tab.page.locator(selector).first());
+    return goals;
+  };
+
+const focusOn =
+  (find: string | ((tab: Tab) => Promise<Playwright.Locator>)) =>
+  async (tab: Tab): Promise<void> => {
+    const target =
+      typeof find === "string" ? tab.page.locator(find).first() : await find(tab);
+    await target.focus();
+    await tab.quiet(600);
+  };
+
+/** Which way a walk's sample steps: `run` steps there and then as many back. */
+const onward = (tab: Tab, run = RUN): boolean => tab.sample % (2 * run) < run;
+
+/** How many steps out from its start a walk's sample ends. */
+const stepsOut = (tab: Tab): number => {
+  const at = tab.sample % (2 * RUN);
+  return onward(tab) ? at + 1 : 2 * RUN - 1 - at;
+};
+
+const step =
+  (there: string, back: string, run = RUN) =>
+  (tab: Tab): Promise<void> =>
+    tab.page.keyboard.press(onward(tab, run) ? there : back);
+const arrow = step("ArrowRight", "ArrowLeft");
+
+const marginEntry = async (tab: Tab): Promise<(key: string) => string> => {
   const owner = await tab.page
     .locator(ACCEPT)
     .first()
     .getAttribute("data-lf-margin-entry-owner");
-  await aimAtPress(ACCEPT)(tab);
-  const undo = `[data-lf-margin-entry-owner="${owner}"][data-lf-margin-entry-key=undo]`;
+  return (key) =>
+    `[data-lf-margin-entry-owner="${owner}"][data-lf-margin-entry-key=${key}]`;
+};
+
+const aimAtAccept = async (tab: Tab): Promise<Goals> => {
+  const entry = await marginEntry(tab);
+  await aimAt(ACCEPT)(tab);
   return {
-    painted: ["shows", [undo, ""]],
+    painted: ["shows", [entry("undo"), ""]],
     shown: ["delivered", { kind: "action" }],
   };
 };
 
 const aimAtUndo = async (tab: Tab): Promise<Goals> => {
-  const owner = await tab.page
-    .locator(ACCEPT)
-    .first()
-    .getAttribute("data-lf-margin-entry-owner");
+  const entry = await marginEntry(tab);
   await tab.page.locator(ACCEPT).first().click();
   await ended(tab.page);
-  const entry = `[data-lf-margin-entry-owner="${owner}"][data-lf-margin-entry-key=`;
-  await aimAtPress(`${entry}undo]`)(tab);
+  await aimAt(entry("undo"))(tab);
   return {
-    painted: ["shows", [`${entry}accept]`, ""]],
+    painted: ["shows", [entry("accept"), ""]],
     shown: ["delivered", { kind: "undo" }],
   };
 };
@@ -433,24 +404,20 @@ const press = async (tab: Tab): Promise<void> => {
   await tab.page.mouse.up();
 };
 
-const aimAtShot = async (tab: Tab): Promise<Goals> => {
+const aimAtShot = async (tab: Tab): Promise<void> => {
   const comparison = tab.page.locator("lf-shot .lf-shotcomparison").first();
-  await comparison.scrollIntoViewIfNeeded();
-  const box = await comparison.boundingBox();
-  if (box === null) throw userError("missing bounding box for lf-shot comparison");
-  await tab.page.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
+  const { x, y, width, height } = await boxOf(comparison);
+  await tab.page.mouse.move(x + width / 4, y + height / 2);
   await tab.quiet(600);
-  return {};
 };
 
-const enterField = async (tab: Tab): Promise<Goals> => {
+const enterField = async (tab: Tab): Promise<void> => {
   const field = tab.page.locator(".lf-fp-field").first();
   if (!(await field.isVisible())) {
     await tab.page.locator(".lf-fp-icon").first().click();
   }
   await field.click();
   await tab.quiet(600);
-  return {};
 };
 
 const typeLetter = async (tab: Tab): Promise<void> => {
@@ -458,40 +425,30 @@ const typeLetter = async (tab: Tab): Promise<void> => {
   await tab.page.keyboard.type(ch);
 };
 
-const openEditor = async (tab: Tab): Promise<Goals> => {
+const openEditor = async (tab: Tab): Promise<void> => {
   await tab.page
     .locator("lf-draft .lf-markdown-body p")
     .first()
     .click({ modifiers: ["ControlOrMeta"] });
   await tab.page.locator("lf-draft .lf-draft-edit").first().waitFor();
   await tab.quiet(600);
-  return {};
 };
 
-const openFileEditor = async (tab: Tab): Promise<Goals> => {
+const openFileEditor = async (tab: Tab): Promise<void> => {
   const editor = tab.page
     .locator("lf-file-editor .cm-content[aria-readonly=false]")
     .first();
   await editor.click();
   await tab.page.keyboard.press("ControlOrMeta+End");
   await tab.quiet(600);
-  return {};
 };
 
 const aimAtDepth = async (tab: Tab): Promise<Goals> => {
   const skim = tab.sample % 2 === 0;
   const depth = skim ? "skim" : "read";
-  await aimAtPress(`${BENCH_DIAL} .lf-dial-depth[value="${depth}"]`)(tab);
+  await aimAt(`${BENCH_DIAL} .lf-dial-depth[value="${depth}"]`)(tab);
   const shown = skim ? ".lf-dial-more" : ".detail";
   return { painted: ["shows", [`#dial-section-1 ${shown}`, ""]] };
-};
-
-const FIRST_OPTION = ".lf-pick";
-
-const focusOption = async (tab: Tab): Promise<Goals> => {
-  await tab.page.locator(FIRST_OPTION).first().focus();
-  await tab.quiet(600);
-  return {};
 };
 
 // A walk that ends anywhere but where it began has left the stops it was to measure.
@@ -504,24 +461,7 @@ const backAtOption = async (tab: Tab): Promise<void> => {
     throw userError(`${tab.page.url()}: the Tab walk ended off its first option`);
 };
 
-const tabStep = async (tab: Tab): Promise<void> => {
-  const way = TAB_WAYS[tab.sample % TAB_WAYS.length]!;
-  await tab.page.keyboard.press(way > 0 ? "Tab" : "Shift+Tab");
-};
-
-// The listing's own stop, from which one Tab crosses every row to the stop after it.
-const focusListing = async (tab: Tab): Promise<Goals> => {
-  await tab.page.locator("lf-text-document .lf-text-document-source").first().focus();
-  await tab.quiet(600);
-  return {};
-};
-
-const walkStep = async (tab: Tab): Promise<void> => {
-  const way = WAYS[tab.sample % WAYS.length]!;
-  await tab.page.keyboard.press(way > 0 ? "q" : "Shift+q");
-};
-
-const halfway = async (tab: Tab): Promise<Goals> => {
+const halfway = async (tab: Tab): Promise<void> => {
   const [x, y] = await tab.page.evaluate((band: number): readonly [number, number] => {
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
@@ -546,21 +486,20 @@ const halfway = async (tab: Tab): Promise<Goals> => {
     if (under !== null && under !== scrollerRoot) setHalfway(under);
     return [cx, cy];
   }, RUN * NOTCH);
-  tab.target = { x, y };
+  Object.assign(tab.target, { x, y });
   await tab.page.mouse.move(x, y);
   await tab.quiet(600);
-  return {};
 };
 
 const wheelStep = async (tab: Tab): Promise<void> => {
-  await tab.page.mouse.wheel(0, NOTCH * WAYS[tab.sample % WAYS.length]!);
+  await tab.page.mouse.wheel(0, onward(tab) ? NOTCH : -NOTCH);
 };
 
 const chipsHalfway =
   (key: string, layer: string) =>
-  async (tab: Tab): Promise<Goals> => {
+  async (tab: Tab): Promise<void> => {
     await halfway(tab);
-    await unfocusPage(tab.page);
+    await unfocus(tab);
     await tab.page.keyboard.press(key);
     await until(
       tab.page,
@@ -572,14 +511,12 @@ const chipsHalfway =
       layer,
     );
     await tab.quiet(600);
-    return {};
   };
 
-const announceLayout = async (tab: Tab): Promise<Goals> => {
+const announceLayout = async (tab: Tab): Promise<void> => {
   await halfway(tab);
   await layoutPasses.call("layOut", tab.page);
   await layoutPasses.waitFor("passesCounted", tab.page, { timeout: DEADLINE_MS });
-  return {};
 };
 
 const wheelIntoStaleBand = async (tab: Tab): Promise<void> => {
@@ -588,95 +525,36 @@ const wheelIntoStaleBand = async (tab: Tab): Promise<void> => {
   await tab.page.mouse.wheel(0, 2 * viewport.height);
 };
 
-const writeWords = async (tab: Tab): Promise<number> => {
-  const started = epochMs();
-  await tab.page.evaluate(
-    ([selector, sample]: readonly [string, number]) => {
+const writeWords = (tab: Tab): Promise<void> =>
+  tab.page.evaluate(
+    ([selector, sample]) => {
       const paragraphs = document.querySelectorAll(selector);
       const prose = paragraphs[paragraphs.length >> 1]!;
       (prose.firstChild as Text).data = `, ${sample} events, with a `;
     },
     [SECOND_PROSE, tab.sample] as const,
   );
-  return started;
-};
 
-const hoverStep = async (tab: Tab): Promise<void> => {
-  const lines = WAYS.slice(0, (tab.sample % WAYS.length) + 1).reduce(
-    (a, b) => a + b,
-    0,
-  );
-  await tab.page.mouse.move(
-    tab.target["x"] as number,
-    (tab.target["y"] as number) + LINE * lines,
-  );
-};
+const hoverStep = (tab: Tab): Promise<void> =>
+  tab.page.mouse.move(tab.target.x, tab.target.y + LINE * stepsOut(tab));
 
-const focusTreeRow = async (tab: Tab): Promise<Goals> => {
-  const trees = tab.page.locator("lf-file-tree");
-  const mid = Math.floor((await trees.count()) / 2);
-  await trees.nth(mid).locator('[role="treeitem"]').first().focus();
+const aimAtTrace = async (tab: Tab): Promise<void> => {
+  const ruler = await middle(tab.page.locator(`${SHOWN_RULER} >> visible=true`));
+  const { x, y, width, height } = await boxOf(ruler);
+  Object.assign(tab.target, { x, y: y + height / 2, width });
   await tab.quiet(600);
-  return {};
-};
-
-const focusChart = async (tab: Tab): Promise<Goals> => {
-  const charts = tab.page.locator("lf-chart[data-lf-rendered][tabindex]");
-  const mid = Math.floor((await charts.count()) / 2);
-  await charts.nth(mid).focus();
-  await tab.quiet(600);
-  return {};
-};
-
-const enterPlaygroundTitle = async (tab: Tab): Promise<Goals> => {
-  await tab.page.locator('lf-playground input[name="title"]').first().click();
-  await tab.quiet(600);
-  return {};
-};
-
-const focusPlaygroundRange = async (tab: Tab): Promise<Goals> => {
-  await tab.page.locator('lf-playground input[type="range"]').first().focus();
-  await tab.quiet(600);
-  return {};
-};
-
-const focusFilm = async (tab: Tab): Promise<Goals> => {
-  await tab.page.locator(FILM_PLAY).first().focus();
-  await tab.quiet(600);
-  return {};
-};
-
-const aimAtTrace = async (tab: Tab): Promise<Goals> => {
-  const timelines = tab.page.locator(`${SHOWN_RULER} >> visible=true`);
-  const ruler = timelines.nth(Math.floor((await timelines.count()) / 2));
-  await ruler.scrollIntoViewIfNeeded();
-  const box = await ruler.boundingBox();
-  if (box === null) throw userError("missing bounding box for trace ruler");
-  tab.target = { x: box.x, y: box.y + box.height / 2, width: box.width };
-  await tab.quiet(600);
-  return {};
 };
 
 const scrubStep = async (tab: Tab): Promise<void> => {
-  const stepsSum = WAYS.slice(0, (tab.sample % WAYS.length) + 1).reduce(
-    (a, b) => a + b,
-    0,
-  );
-  const at = 0.3 + 0.1 * stepsSum;
-  const x =
-    (tab.target["x"] as number) +
-    (tab.target["width"] as number) * Math.min(0.9, Math.max(0.1, at));
-  await tab.page.mouse.move(x, tab.target["y"] as number);
-  await tab.page.mouse.down();
-  await tab.page.mouse.up();
+  const { x, y, width } = tab.target;
+  await tab.page.mouse.move(x + width * (0.3 + 0.1 * stepsOut(tab)), y);
+  await press(tab);
 };
 
-const arrowStep =
-  (keys: readonly [string, string] = ["ArrowRight", "ArrowLeft"]) =>
-  async (tab: Tab): Promise<void> => {
-    const way = WAYS[tab.sample % WAYS.length]!;
-    await tab.page.keyboard.press(way > 0 ? keys[0] : keys[1]);
-  };
+const enterPlaygroundTitle = async (tab: Tab): Promise<void> => {
+  await tab.page.locator('lf-playground input[name="title"]').first().click();
+  await tab.quiet(600);
+};
 
 const holdAlt = async (tab: Tab): Promise<void> => {
   if (tab.sample % 2 !== 0) await tab.page.keyboard.up("Alt");
@@ -685,55 +563,37 @@ const holdAlt = async (tab: Tab): Promise<void> => {
 
 const designKey = key("l");
 
-const drawKey = key("w");
-
-const enterDesign = async (tab: Tab): Promise<Goals> => {
-  await unfocusPage(tab.page);
-  const centres = await tab.page.evaluate((): Array<readonly [number, number]> => {
-    const controls = [...document.querySelectorAll("[role=tab]")].slice(0, 2);
-    controls[0]!.scrollIntoView({ block: "nearest" });
-    return controls.map((control) => {
-      const box = control.getBoundingClientRect();
-      return [box.x + box.width / 2, box.y + box.height / 2] as const;
-    });
-  });
-  tab.target = { centres };
-  await tab.page.mouse.move(centres[0]![0], centres[0]![1]);
+const enterDesign = async (tab: Tab): Promise<void> => {
+  await unfocus(tab);
+  const controls = tab.page.locator("[role=tab]");
+  const centres = [await centreOf(controls.nth(0)), await centreOf(controls.nth(1))];
+  tab.target.centres = centres;
+  await tab.page.mouse.move(...centres[0]!);
   await designKey(tab);
   await tab.quiet(600);
-  return {};
 };
 
-const inspectStep = async (tab: Tab): Promise<void> => {
-  const centres = tab.target["centres"] as ReadonlyArray<readonly [number, number]>;
-  const [x, y] = centres[(tab.sample + 1) % 2]!;
-  await tab.page.mouse.move(x, y);
-};
+const inspectStep = (tab: Tab): Promise<void> =>
+  tab.page.mouse.move(...tab.target.centres[(tab.sample + 1) % 2]!);
 
-const openPicker = async (tab: Tab): Promise<Goals> => {
+const openPicker = async (tab: Tab): Promise<void> => {
   await enterDesign(tab);
   await tab.page.keyboard.press("s");
   await tab.page.keyboard.press("Shift+Tab");
   await tab.quiet(600);
-  return {};
-};
-
-const pickStep = async (tab: Tab): Promise<void> => {
-  const way = WAYS[tab.sample % WAYS.length]!;
-  await tab.page.keyboard.press(way > 0 ? "Shift+Tab" : "Tab");
 };
 
 const leavePicker = async (tab: Tab): Promise<void> => {
-  await tab.page.keyboard.press("Escape");
+  await escape(tab);
   await designKey(tab);
 };
 
-const openGoTo = async (tab: Tab): Promise<Goals> => {
-  await unfocusPage(tab.page);
+const openGoTo = async (tab: Tab): Promise<void> => {
+  await unfocus(tab);
   await tab.page.keyboard.press("g");
   const { prefix } = await until(
     tab.page,
-    (): { readonly prefix: string } | null => {
+    () => {
       const codes = [...document.querySelectorAll<HTMLElement>(".lf-go-to-hint")]
         .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
         .map((chip) => chip.dataset["lfHintCode"] ?? "");
@@ -749,69 +609,44 @@ const openGoTo = async (tab: Tab): Promise<Goals> => {
         "letter that narrows the map; measure it on a larger `contents` page",
     );
   }
-  tab.target = { prefix };
+  tab.target.prefix = prefix;
   await tab.quiet(600);
-  return {};
 };
 
-const hintLetter = async (tab: Tab): Promise<void> => {
-  await tab.page.keyboard.press(
-    tab.sample % 2 !== 0 ? "Escape" : (tab.target["prefix"] as string),
-  );
-};
-
-const unfocus = async (tab: Tab): Promise<Goals> => {
-  await unfocusPage(tab.page);
-  return {};
-};
-
-const armGoTo = key("g");
+const hintLetter = (tab: Tab): Promise<void> =>
+  tab.page.keyboard.press(tab.sample % 2 !== 0 ? "Escape" : tab.target.prefix);
 
 const leaveAnchoredCommentBox = async (tab: Tab): Promise<void> => {
-  await tab.page.keyboard.press("Escape");
-  await tab.page.keyboard.press("Escape");
+  await escape(tab);
+  await escape(tab);
 };
 
-const centreFn = (selector: string): readonly [number, number] | null => {
-  const node = document.querySelector(selector);
-  if (!node?.checkVisibility()) return null;
-  const box = node.getBoundingClientRect();
-  return [box.x + box.width / 2, box.y + box.height / 2];
-};
-
-const openAnnotations = async (tab: Tab): Promise<Goals> => {
+const openAnnotations = async (tab: Tab): Promise<void> => {
   await halfway(tab);
-  const doors = MENU_ROWS.slice(0, -1);
-  const row = MENU_ROWS.at(-1)!;
   if (!(await tab.page.locator(".lf-fp-field").first().isVisible())) {
     await tab.page.keyboard.press(".");
   }
-  for (const door of doors) {
-    const [x, y] = await until(tab.page, centreFn, `${door} never showed`, door);
-    await tab.page.mouse.click(x, y);
+  for (const door of [
+    ".lf-fp-icon",
+    ".lf-fp-controls .lf-fp-filters > button:first-child",
+    '.lf-fp-item[data-lf-row="group:annotate"]',
+  ]) {
+    await tab.page.locator(door).first().click();
   }
-  tab.target["row"] = await until(tab.page, centreFn, "Capture area never showed", row);
+  const row = '.lf-fp-item[data-lf-row="command:capture.area.open"]';
+  tab.target.centres = [await centreOf(tab.page.locator(row).first())];
   await tab.quiet(600);
-  return {};
 };
 
 const captureToggle = async (tab: Tab): Promise<void> => {
-  if (tab.sample % 2 !== 0) {
-    await tab.page.keyboard.press("Escape");
-  } else {
-    const [x, y] = tab.target["row"] as readonly [number, number];
-    await tab.page.mouse.click(x, y);
-  }
+  if (tab.sample % 2 !== 0) await escape(tab);
+  else await tab.page.mouse.click(...tab.target.centres[0]!);
 };
 
-const aimAtTitle = async (tab: Tab): Promise<Goals> => {
-  const title = tab.page.locator("h1").first();
-  await title.scrollIntoViewIfNeeded();
-  const box = await title.boundingBox();
-  if (box === null) throw userError("missing bounding box for h1");
-  await tab.page.mouse.move(box.x + 8, box.y + box.height / 2);
+const aimAtTitle = async (tab: Tab): Promise<void> => {
+  const { x, y, height } = await boxOf(tab.page.locator("h1").first());
+  await tab.page.mouse.move(x + 8, y + height / 2);
   await tab.quiet(600);
-  return {};
 };
 
 const tripleClick = async (tab: Tab): Promise<void> => {
@@ -823,7 +658,7 @@ const tripleClick = async (tab: Tab): Promise<void> => {
 };
 
 const writeComment = async (tab: Tab, nth = 0): Promise<Goals> => {
-  tab.words = `Bench comment ${tab.bench.serial()}.`;
+  tab.words = `Bench comment ${tab.serial()}.`;
   await tab.page.evaluate(() => getSelection()?.removeAllRanges());
   await until(
     tab.page,
@@ -863,52 +698,44 @@ const writeComment = async (tab: Tab, nth = 0): Promise<Goals> => {
   };
 };
 
-const openDraft = async (tab: Tab): Promise<Goals> => {
+const openDraft = async (tab: Tab): Promise<void> => {
   await writeComment(tab, 2);
   await tab.page.keyboard.insertText(" Its words fill the least width ");
   await tab.quiet(600);
-  return {};
 };
 
-const emptyDraft = async (tab: Tab): Promise<Goals> => {
-  const editor = tab.page.locator(".lf-anchored-comment-box-draft leaf-text");
-  if (!(await editor.first().isVisible())) {
-    await writeComment(tab, 2);
-  }
-  await editor.first().focus();
+const clearField = async (tab: Tab): Promise<void> => {
   await tab.page.keyboard.press("ControlOrMeta+a");
   await tab.page.keyboard.press("Backspace");
+};
+
+const emptyDraft = async (tab: Tab): Promise<void> => {
+  const editor = tab.page.locator(".lf-anchored-comment-box-draft leaf-text").first();
+  if (!(await editor.isVisible())) await writeComment(tab, 2);
+  await editor.focus();
+  await clearField(tab);
   await until(
     tab.page,
     () => document.activeElement?.closest(".lf-anchored-comment-box-draft") != null,
     "the empty comment box never took the caret",
   );
   await tab.quiet(600);
-  return {};
 };
 
 const dropDraft = async (tab: Tab): Promise<void> => {
-  await tab.page.keyboard.press("ControlOrMeta+a");
-  await tab.page.keyboard.press("Backspace");
-  await tab.page.keyboard.press("Escape");
+  await clearField(tab);
+  await escape(tab);
 };
 
 const aimAtLine = async (tab: Tab): Promise<Goals> => {
   await tab.page.mouse.move(4, 4);
-  const control = tab.page
-    .locator("#patch .lf-diff-line-comment")
-    .nth(2 + 3 * tab.sample);
-  await control.scrollIntoViewIfNeeded();
-  const box = await control.boundingBox();
-  if (box === null)
-    throw userError("missing bounding box for diff line comment control");
-  await tab.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await tab.quiet(600);
+  const controls = tab.page.locator("#patch .lf-diff-line-comment");
+  await pointAt(tab, controls.nth(2 + 3 * tab.sample));
   return { painted: ["anchoredCommentBox", "patch"] };
 };
 
 const putAwayLineBox = async (tab: Tab): Promise<void> => {
-  await tab.page.keyboard.press("Escape");
+  await escape(tab);
   await until(
     tab.page,
     () => !document.getElementById("patch")?.querySelector(".lf-anchored-comment-box"),
@@ -919,7 +746,7 @@ const putAwayLineBox = async (tab: Tab): Promise<void> => {
 const send = key("ControlOrMeta+Enter");
 
 const aimAtResolve = async (tab: Tab): Promise<Goals> => {
-  for (let i = 0; i < 2; i++) await tab.page.keyboard.press("Escape");
+  await leaveAnchoredCommentBox(tab);
   await tab.page.mouse.move(4, 4);
   await ended(tab.page);
   await writeComment(tab, 1);
@@ -927,9 +754,8 @@ const aimAtResolve = async (tab: Tab): Promise<Goals> => {
   const resolve = tab.page.locator(".lf-margin-preview .lf-resolve");
   await resolve.waitFor({ state: "visible" });
   await ended(tab.page);
-  const box = await resolve.boundingBox();
-  if (box === null) throw userError("missing bounding box for resolve control");
-  await tab.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await tab.page.mouse.move(...(await centreOf(resolve)));
+  // After `pointAt`'s longer rest the page does more work for the press.
   await tab.quiet(400);
   return {
     painted: ["messageLeft", tab.words],
@@ -958,42 +784,37 @@ const liftCard = async (tab: Tab): Promise<Goals> => {
   };
 };
 
-const dropCard = key("Enter");
-
-const isSelectorVisibleFn = (selector: string): boolean =>
-  Boolean(document.querySelector(selector)?.checkVisibility());
+/** Run a `leaf` command that creates something and return its id. */
+const created = async (tab: Tab, ...args: ReadonlyArray<string>): Promise<string> => {
+  const { id } = JSON.parse(await tab.leaf(args)) as { readonly id: string };
+  await told(tab.page);
+  return id;
+};
 
 const askAgent = async (tab: Tab): Promise<Goals> => {
-  if (!tab.bench.thread) {
-    const created = await tab.bench.leaf(
-      "thread",
-      "create",
-      "--title",
-      "Bench thread",
-      tab.bench.directory,
-      "--text",
-      THREAD_TEXT,
-    );
-    tab.bench.thread = (JSON.parse(created) as { readonly id: string }).id;
-    await told(tab.page);
-  }
-  const serial = tab.bench.serial();
+  tab.thread ||= await created(
+    tab,
+    "thread",
+    "create",
+    "--title",
+    "Bench thread",
+    tab.directory,
+    "--text",
+    THREAD_TEXT,
+  );
+  const serial = tab.serial();
   const question = `Bench question ${serial}.`;
   tab.words = `Bench reply ${serial}.`;
-  const message = `${PANEL_THREAD}[data-lf-thread="${tab.bench.thread}"] .lf-msg`;
-  if (!(await tab.page.evaluate(isSelectorVisibleFn, message))) {
+  const message = `${panelView("thread")}[data-lf-thread="${tab.thread}"] .lf-msg`;
+  const latest = tab.page.locator(message).first();
+  if (!(await latest.isVisible())) {
     await goToThreads(tab.page);
-    await tab.page.locator(`.lf-fp-thread[data-lf-key="${tab.bench.thread}"]`).click();
-    await until(
-      tab.page,
-      isSelectorVisibleFn,
-      "the agent thread never opened",
-      message,
-    );
+    await tab.page.locator(`.lf-fp-thread[data-lf-key="${tab.thread}"]`).click();
+    await latest.waitFor();
   }
   await tab.page.locator(".lf-fp-field leaf-text").focus();
   await tab.page.keyboard.insertText(question);
-  await tab.page.keyboard.press("ControlOrMeta+Enter");
+  await send(tab);
   await until(
     tab.page,
     ([selector, words]: readonly [string, string]) =>
@@ -1003,27 +824,20 @@ const askAgent = async (tab: Tab): Promise<Goals> => {
     "the user's turn never showed",
     [message, question] as const,
   );
-  const delivery = await tab.bench.delivery();
+  const delivery = decodeDeliveryJsonSync(await tab.leaf(["wait", tab.directory]));
   const matched = delivery.batches
     .flatMap((batch) => batch.events)
     .find((event) => event.text === question);
   if (!matched?.answer?.ref) {
     throw userError(`delivery lacked question ${JSON.stringify(question)}`);
   }
-  tab.target = { ref: matched.answer.ref };
+  tab.target.ref = matched.answer.ref;
   await ended(tab.page);
   return { painted: ["message", tab.words] };
 };
 
 const agentReply = (tab: Tab): Promise<number> =>
-  tab.bench.written([
-    "thread",
-    "reply",
-    tab.target["ref"] as string,
-    "--done",
-    "--text",
-    tab.words,
-  ]);
+  tab.written(["thread", "reply", tab.target.ref, "--done", "--text", tab.words]);
 
 const nameSeatedReply = async (tab: Tab): Promise<Goals> => {
   const reply = tab.page.locator(
@@ -1032,52 +846,43 @@ const nameSeatedReply = async (tab: Tab): Promise<Goals> => {
   if (!(await reply.evaluate((box) => box.matches(":focus-within")))) {
     await reply.click();
   }
-  tab.words = `Bench seated reply ${tab.bench.serial()}.`;
+  tab.words = `Bench seated reply ${tab.serial()}.`;
   return { painted: ["seated", tab.words] };
 };
 
 const agentSeatedReply = (tab: Tab): Promise<number> =>
-  tab.bench.written([
-    "thread",
-    "reply",
-    tab.bench.directory,
-    "c0",
-    "--text",
-    tab.words,
-  ]);
+  tab.written(["thread", "reply", tab.directory, "c0", "--text", tab.words]);
 
 const nameStatus = async (tab: Tab): Promise<Goals> => {
-  if (!tab.bench.task) {
-    const created = await tab.bench.leaf(
-      "task",
-      "create",
-      tab.bench.directory,
-      "page",
-      "--title",
-      "Bench task",
-    );
-    tab.bench.task = (JSON.parse(created) as { readonly id: string }).id;
-    await told(tab.page);
-  }
-  tab.words = `Bench status ${tab.bench.serial()}`;
+  tab.task ||= await created(
+    tab,
+    "task",
+    "create",
+    tab.directory,
+    "page",
+    "--title",
+    "Bench task",
+  );
+  tab.words = `Bench status ${tab.serial()}`;
   return { painted: ["status", tab.words] };
 };
 
 const agentStatus = (tab: Tab): Promise<number> =>
-  tab.bench.written([
+  tab.written([
     "task",
     "status",
-    tab.bench.directory,
-    tab.bench.task,
+    tab.directory,
+    tab.task,
     "running",
     "--text",
     tab.words,
   ]);
 
 const nameRevision = async (tab: Tab): Promise<Goals> => {
-  tab.words = `Bench revision ${tab.bench.serial()}.`;
-  const id = `bench-revision-${tab.words.split(" ").at(-1)!.replace(/\.$/, "")}`;
-  tab.target = { id };
+  const serial = tab.serial();
+  const id = `bench-revision-${serial}`;
+  tab.words = `Bench revision ${serial}.`;
+  tab.target.id = id;
   const revision = (await tab.page.evaluate(() => window.__leafBench.revision())) + 1;
   return {
     painted: ["revision", { revision, id, words: tab.words }],
@@ -1085,83 +890,66 @@ const nameRevision = async (tab: Tab): Promise<Goals> => {
 };
 
 const agentRevision = async (tab: Tab): Promise<number> => {
-  const source = path.join(tab.bench.directory, "index.html");
+  const source = path.join(tab.directory, "index.html");
   const markup = fs.readFileSync(source, "utf8");
-  const paragraph = `<p id="${tab.target["id"] as string}">${tab.words}</p>`;
+  const paragraph = `<p id="${tab.target.id}">${tab.words}</p>`;
   fs.writeFileSync(source, markup.replace("</h1>", `</h1>${paragraph}`), "utf8");
   return Number(fs.statSync(source, { bigint: true }).mtimeNs) / 1e6;
 };
 
 const agentStamp = async (tab: Tab): Promise<number> => {
   const saved = await agentRevision(tab);
-  await tab.bench.leaf("page", "stamp", tab.bench.directory, "--text", tab.words);
+  await tab.leaf(["page", "stamp", tab.directory, "--text", tab.words]);
   return saved;
 };
 
 const firstLine = (d: number): string => `#d${d} .lf-text-document-run > div`;
 
-const tabControlCentreFn = (panel: string): readonly [number, number] => {
-  const control = document.querySelector(`[role=tab][aria-controls="${panel}"]`)!;
-  control.scrollIntoView({ block: "nearest" });
-  const box = control.getBoundingClientRect();
-  return [box.x + box.width / 2, box.y + box.height / 2];
-};
+const documentTab = (tab: Tab, d: number): Playwright.Locator =>
+  tab.page.locator(`[role=tab][aria-controls="t${d}"]`);
 
 const aimAtTab = async (tab: Tab): Promise<Goals> => {
   const d = tab.sample + 1;
-  const [x, y] = await tab.page.evaluate(tabControlCentreFn, `t${d}`);
-  await tab.page.mouse.move(x, y);
-  await tab.quiet(600);
+  await pointAt(tab, documentTab(tab, d));
   return { painted: ["shows", [firstLine(d), ""]] };
 };
 
-const openTabs = async (tab: Tab): Promise<Goals> => {
-  if (await tab.page.evaluate(metFactFn, ["searching", undefined] as const)) {
-    await tab.page.keyboard.press("Escape");
-  }
-  const count = await tab.page.evaluate(
-    () => document.querySelectorAll("#docs [role=tab]").length,
-  );
+const openTabs = async (tab: Tab): Promise<void> => {
+  if (await tab.page.evaluate(searchingFn)) await escape(tab);
+  const count = await tab.page.locator("#docs [role=tab]").count();
   for (let d = 1; d < count; d++) {
-    const [x, y] = await tab.page.evaluate(tabControlCentreFn, `t${d}`);
-    await tab.page.mouse.click(x, y);
+    await documentTab(tab, d).click();
     await until(
       tab.page,
-      (docIdx: number): boolean => {
-        const row = document.querySelector(`#d${docIdx} .lf-text-document-run > div`);
-        if (!row?.checkVisibility()) return false;
-        for (const [name, highlight] of CSS.highlights) {
-          if (name.startsWith("lf-token-")) {
-            for (const range of highlight) {
-              if (range.startContainer === row.firstChild) return true;
-            }
-          }
-        }
-        return false;
+      (line) => {
+        const row = document.querySelector(line);
+        return (
+          row?.checkVisibility() &&
+          [...CSS.highlights].some(
+            ([name, highlight]) =>
+              name.startsWith("lf-token-") &&
+              [...highlight].some((range) => range.startContainer === row.firstChild),
+          )
+        );
       },
       "an opened tab's lines were never coloured",
-      d,
+      firstLine(d),
     );
   }
   await ended(tab.page);
   await halfway(tab);
-  tab.target["run"] = await tab.page.evaluate(
-    ([x, y]: readonly [number, number]) =>
+  tab.target.run = await tab.page.evaluate(
+    ({ x, y }) =>
       document
         .elementFromPoint(x, y)!
         .closest(".lf-text-document-run")!
         .getBoundingClientRect().height,
-    [tab.target["x"] as number, tab.target["y"] as number] as const,
+    tab.target,
   );
-  return {};
 };
 
-const runStep = async (tab: Tab): Promise<void> => {
-  await tab.page.mouse.wheel(
-    0,
-    (tab.target["run"] as number) * WAYS[tab.sample % WAYS.length]!,
-  );
-};
+const runStep = (tab: Tab): Promise<void> =>
+  tab.page.mouse.wheel(0, onward(tab) ? tab.target.run : -tab.target.run);
 
 const nameChange = async (tab: Tab): Promise<Goals> => {
   const d = await tab.page.evaluate(() =>
@@ -1172,30 +960,26 @@ const nameChange = async (tab: Tab): Promise<Goals> => {
         .slice(1),
     ),
   );
-  tab.words = `# Bench change ${tab.bench.serial()}`;
-  const valuePath = path.join(path.dirname(tab.bench.directory), `s${d}.json`);
+  tab.words = `# Bench change ${tab.serial()}`;
+  const valuePath = path.join(path.dirname(tab.directory), `s${d}.json`);
   fs.writeFileSync(valuePath, JSON.stringify(documentText(d, tab.words)), "utf8");
-  tab.target = { source: `s${d}`, value: valuePath };
+  Object.assign(tab.target, { source: `s${d}`, value: valuePath });
   return { painted: ["shows", [firstLine(d), tab.words]] };
 };
 
-const agentData = (tab: Tab): Promise<number> => {
-  const source = tab.target["source"] as string;
-  return tab.bench.written(
-    [
-      "data",
-      "set",
-      tab.bench.directory,
-      source,
-      "--file",
-      tab.target["value"] as string,
-    ],
-    dataPublicationPath(tab.bench.directory, source),
+const agentData = ({ directory, target, written }: Tab): Promise<number> =>
+  written(
+    ["data", "set", directory, target.source, "--file", target.value],
+    DATA_SOURCE_RECORD.file(
+      sourceFilePath(directory, target.source, effectPath),
+      effectPath,
+    ),
   );
-};
+
+const searchingFn = (): boolean => window.__leafBench.met("searching");
 
 const aimAtSearch = async (tab: Tab): Promise<Goals> => {
-  await unfocusPage(tab.page);
+  await unfocus(tab);
   await tab.quiet(400);
   return { painted: ["searching", null] };
 };
@@ -1203,40 +987,25 @@ const aimAtSearch = async (tab: Tab): Promise<Goals> => {
 const openSearch = key("/");
 
 const emptySearch = async (tab: Tab): Promise<Goals> => {
-  if (!(await tab.page.evaluate(metFactFn, ["searching", undefined] as const))) {
+  if (!(await tab.page.evaluate(searchingFn))) {
     await aimAtSearch(tab);
     await openSearch(tab);
-    await until(tab.page, metFactFn, "search never opened", [
-      "searching",
-      undefined,
-    ] as const);
+    await until(tab.page, searchingFn, "search never opened");
   }
-  await tab.page.keyboard.press("ControlOrMeta+a");
-  await tab.page.keyboard.press("Backspace");
+  await clearField(tab);
   await tab.quiet(600);
   return { painted: ["searched", WORD] };
 };
 
-const searchWord = async (tab: Tab): Promise<void> => {
-  await tab.page.keyboard.insertText(WORD);
-};
-
-const putAwayMap = async (tab: Tab): Promise<void> => {
-  if (
-    await tab.page.evaluate(() =>
-      Boolean(document.querySelector(".lf-page-map-dialog[open]")),
-    )
-  ) {
-    await tab.page.keyboard.press("Escape");
-  }
-};
-
-const aimAtMap = async (tab: Tab): Promise<Goals> => {
-  await putAwayMap(tab);
-  await unfocusPage(tab.page);
-  await tab.quiet(400);
-  return {};
-};
+/** Bring the page to rest with `selector`'s dialog closed and nothing focused. */
+const aimAtDialog =
+  (selector: string, goals?: Goals) =>
+  async (tab: Tab): Promise<Goals | void> => {
+    await putAway(selector)(tab);
+    await unfocus(tab);
+    await tab.quiet(400);
+    return goals;
+  };
 
 const openMap = async (tab: Tab): Promise<void> => {
   await tab.page.keyboard.press("g");
@@ -1244,43 +1013,28 @@ const openMap = async (tab: Tab): Promise<void> => {
   await tab.page.keyboard.press("Shift+P");
 };
 
-const putAwayReference = async (tab: Tab): Promise<void> => {
-  if (await tab.page.evaluate(referenceOpenFn)) {
-    await tab.page.keyboard.press("Escape");
-  }
-};
-
-const aimAtReference = async (tab: Tab): Promise<Goals> => {
-  await putAwayReference(tab);
-  await unfocusPage(tab.page);
-  await tab.quiet(400);
-  return { painted: ["shows", [".lf-command-reference", "Threads"]] };
-};
-
 const openReference = key("?");
 
-const enterReference = async (tab: Tab): Promise<Goals> => {
-  if (!(await tab.page.evaluate(referenceOpenFn))) {
-    await unfocusPage(tab.page);
+const enterReference = async (tab: Tab): Promise<void> => {
+  if (!(await present(tab, REFERENCE))) {
+    await unfocus(tab);
     await openReference(tab);
-    await until(tab.page, referenceOpenFn, "the command reference never opened");
+    await tab.page.locator(REFERENCE).waitFor();
   }
   await tab.page.locator(".lf-command-reference-search input").focus();
-  await tab.page.keyboard.press("ControlOrMeta+a");
-  await tab.page.keyboard.press("Backspace");
+  await clearField(tab);
   await tab.quiet(600);
-  return {};
 };
 
 const putAwayPanel = async (tab: Tab): Promise<void> => {
-  for (let i = 0; i < 3; i++) {
-    const open = await tab.page.evaluate(() =>
-      Boolean(
-        document.querySelector("leaf-floating-panel")?.hasAttribute("data-lf-open"),
-      ),
-    );
-    if (open) await tab.page.keyboard.press("Escape");
-  }
+  for (let i = 0; i < 3; i++) await putAway(`${PANEL}[data-lf-open]`)(tab);
+};
+
+/** Aim at the menu's `row`, whose view then shows `words`. */
+const aimAtMenuRow = async (tab: Tab, row: string, words: string): Promise<Goals> => {
+  await openMenu(tab.page);
+  await aimAt(`.lf-fp-item[data-lf-row="${row}"]`)(tab);
+  return { painted: ["shows", [panelView(row), words]] };
 };
 
 const aimAtErrors = async (tab: Tab): Promise<Goals> => {
@@ -1290,21 +1044,20 @@ const aimAtErrors = async (tab: Tab): Promise<Goals> => {
     "Bench error 2",
     "Bench error 3",
   ]);
-  await openMenu(tab.page);
-  await aimAtPress('.lf-fp-item[data-lf-row="errors"]')(tab);
-  return { painted: ["shows", [ERRORS, "Bench error 3"]] };
+  return aimAtMenuRow(tab, "errors", "Bench error 3");
 };
 
 const dismissErrors = async (tab: Tab): Promise<void> => {
-  await tab.page.locator(ERRORS).getByRole("button", { name: "Dismiss all" }).click();
+  await tab.page
+    .locator(panelView("errors"))
+    .getByRole("button", { name: "Dismiss all" })
+    .click();
   await putAwayPanel(tab);
 };
 
 const aimAtVersions = async (tab: Tab): Promise<Goals> => {
   await putAwayPanel(tab);
-  await openMenu(tab.page);
-  await aimAtPress('.lf-fp-item[data-lf-row="versions"]')(tab);
-  return { painted: ["shows", [panelView("versions"), "Showing"]] };
+  return aimAtMenuRow(tab, "versions", "Showing");
 };
 
 // Every input, in the order a pass takes them. Those that open the panel's views or
@@ -1317,7 +1070,7 @@ const aimAtVersions = async (tab: Tab): Promise<Goals> => {
 export const INPUTS: Readonly<Record<string, Input>> = {
   click: makeInput(press, {
     count: 4,
-    ready: aimAtOption,
+    ready: aimAt("lf-option", { shown: ["delivered", { kind: "action" }] }),
     each: false,
     paints: true,
     after: 400,
@@ -1358,9 +1111,9 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 60,
     needs: "lf-file-editor",
   }),
-  tab: makeInput(tabStep, {
+  tab: makeInput(step("Tab", "Shift+Tab", 3), {
     count: 18,
-    ready: focusOption,
+    ready: focusOn(FIRST_OPTION),
     leave: backAtOption,
     each: false,
     after: 100,
@@ -1371,13 +1124,13 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   // so this grows with the listing. It runs before any input that scrolls the listing
   // into view, since a run drawn once is cheap to cross again.
   "tab-across": makeInput(key("Tab"), {
-    ready: focusListing,
-    leave: (tab) => unfocusPage(tab.page),
+    ready: focusOn("lf-text-document .lf-text-document-source"),
+    leave: unfocus,
     after: 100,
     needs: "lf-text-document",
     whole: true,
   }),
-  walk: makeInput(walkStep, {
+  walk: makeInput(step("q", "Shift+q"), {
     count: 8,
     ready: halfway,
     each: false,
@@ -1410,37 +1163,43 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 120,
     needs: ".lf-margin-cluster",
   }),
-  "chart-step": makeInput(arrowStep(), {
+  "chart-step": makeInput(arrow, {
     count: 16,
-    ready: focusChart,
+    ready: focusOn((tab) =>
+      middle(tab.page.locator("lf-chart[data-lf-rendered][tabindex]")),
+    ),
     each: false,
     after: 80,
     needs: "lf-chart",
   }),
-  "tree-step": makeInput(arrowStep(["ArrowDown", "ArrowUp"]), {
+  "tree-step": makeInput(step("ArrowDown", "ArrowUp"), {
     count: 16,
-    ready: focusTreeRow,
+    ready: focusOn(async (tab) =>
+      (await middle(tab.page.locator("lf-file-tree")))
+        .locator('[role="treeitem"]')
+        .first(),
+    ),
     each: false,
     after: 80,
     needs: "lf-file-tree",
   }),
   "tree-fold": makeInput(press, {
     count: 4,
-    ready: aimAtPress('lf-file-tree [role="treeitem"][aria-expanded]'),
+    ready: aimAt('lf-file-tree [role="treeitem"][aria-expanded]'),
     each: false,
     after: 100,
     needs: "lf-file-tree",
   }),
   "prose-fold": makeInput(press, {
     count: 4,
-    ready: aimAtPress("lf-prose-diff .lf-prose-diff-fold > summary"),
+    ready: aimAt("lf-prose-diff .lf-prose-diff-fold > summary"),
     each: false,
     after: 100,
     needs: "lf-prose-diff",
   }),
-  "film-step": makeInput(arrowStep(), {
+  "film-step": makeInput(arrow, {
     count: 16,
-    ready: focusFilm,
+    ready: focusOn(FILM_PLAY),
     each: false,
     after: 80,
     needs: FILM_PLAY,
@@ -1459,9 +1218,9 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 60,
     needs: "lf-playground",
   }),
-  "playground-step": makeInput(arrowStep(), {
+  "playground-step": makeInput(arrow, {
     count: 16,
-    ready: focusPlaygroundRange,
+    ready: focusOn('lf-playground input[type="range"]'),
     each: false,
     after: 60,
     needs: "lf-playground",
@@ -1498,7 +1257,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 50,
     needs: "[role=tab]",
   }),
-  pick: makeInput(pickStep, {
+  pick: makeInput(step("Shift+Tab", "Tab"), {
     count: 16,
     ready: openPicker,
     leave: leavePicker,
@@ -1521,14 +1280,14 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 100,
     needs: "lf-toc#contents",
   }),
-  arm: makeInput(armGoTo, {
+  arm: makeInput(key("g"), {
     count: 8,
     ready: unfocus,
     leave: escape,
     after: 400,
     needs: "lf-toc",
   }),
-  draw: makeInput(drawKey, {
+  draw: makeInput(key("w"), {
     count: 2,
     ready: halfway,
     each: false,
@@ -1574,23 +1333,25 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   }),
   map: makeInput(openMap, {
     count: 4,
-    ready: aimAtMap,
-    leave: putAwayMap,
+    ready: aimAtDialog(PAGE_MAP),
+    leave: putAway(PAGE_MAP),
     after: 400,
     needs: MARGIN_ROW,
     whole: true,
   }),
   reference: makeInput(openReference, {
     count: 4,
-    ready: aimAtReference,
-    leave: putAwayReference,
+    ready: aimAtDialog(REFERENCE, {
+      painted: ["shows", [".lf-command-reference", "Threads"]],
+    }),
+    leave: putAway(REFERENCE),
     after: 400,
     whole: true,
   }),
   "reference-key": makeInput(typeLetter, {
     count: 16,
     ready: enterReference,
-    leave: putAwayReference,
+    leave: putAway(REFERENCE),
     after: 60,
   }),
   errors: makeInput(press, {
@@ -1632,21 +1393,21 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   }),
   fold: makeInput(press, {
     count: 4,
-    ready: aimAtPress("lf-call-diff .lf-call-group-summary"),
+    ready: aimAt("lf-call-diff .lf-call-group-summary"),
     each: false,
     after: 100,
     needs: "lf-call-diff",
   }),
   "atlas-worker": makeInput(press, {
     count: 4,
-    ready: aimAtPress("lf-atlas-worker .atlas-worker-state"),
+    ready: aimAt("lf-atlas-worker .atlas-worker-state"),
     each: false,
     after: 100,
     needs: "lf-atlas-worker",
   }),
   gloss: makeInput(press, {
     count: 4,
-    ready: aimAtPress(BENCH_GLOSS),
+    ready: aimAt(BENCH_GLOSS),
     each: false,
     after: 100,
     needs: BENCH_GLOSS,
@@ -1685,7 +1446,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 400,
     needs: "h1",
   }),
-  move: makeInput(dropCard, {
+  move: makeInput(key("Enter"), {
     ready: liftCard,
     paints: true,
     after: 400,
@@ -1722,7 +1483,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     after: 400,
     needs: "lf-text-document",
   }),
-  matches: makeInput(searchWord, {
+  matches: makeInput((tab) => tab.page.keyboard.insertText(WORD), {
     ready: emptySearch,
     after: 400,
     needs: "lf-text-document, lf-toc",
@@ -1737,12 +1498,6 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   }),
 };
 
-/** Whether the page holds what input `name` needs, asked directly of the document. */
-export const holds = async (tab: Tab, name: string): Promise<boolean> => {
-  const needs = INPUTS[name]!.needs;
-  if (!needs) return true;
-  return tab.page.evaluate(
-    (sel: string) => Boolean(document.querySelector(sel)),
-    needs,
-  );
-};
+/** Whether the page holds what input `name` needs. */
+export const holds = async (tab: Tab, name: string): Promise<boolean> =>
+  INPUTS[name]!.needs === "" || present(tab, INPUTS[name]!.needs);

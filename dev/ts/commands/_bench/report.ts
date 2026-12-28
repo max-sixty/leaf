@@ -2,7 +2,8 @@
  * Growth-exponent fitting, round interleaving, lowest-value aggregation, and table
  * formatting shared by browser and server reads, plus browser page reporting (`formatReport`).
  */
-import type { ArmName, Arms } from "../../lib/arms.ts";
+import { mean, sum } from "d3";
+import type { ArmName } from "../../lib/arms.ts";
 import { INPUTS } from "./inputs.ts";
 import {
   type AttributedProfile,
@@ -32,7 +33,7 @@ export const COUNT_FLOORS: Readonly<Record<string, number>> = {
   passes: 1,
   boxes: 16,
 };
-// The floor of a step's growth in a function's hottest block (`functionFits`).
+// The floor of a step's growth in a function's hottest block (`steepFunctions`).
 export const FUNCTION_FLOOR = 24;
 // How many of a span's functions over its limit the report names, steepest first.
 const NAMED = 8;
@@ -43,8 +44,6 @@ export const BUDGET_MS = 100;
 export interface PaintWindow extends TrafficWindow {
   readonly input: string;
   readonly start: number;
-  readonly opened: number;
-  readonly closed: number;
   readonly painted?: number;
   readonly answered?: number;
   readonly shown?: number;
@@ -62,12 +61,11 @@ export interface BenchRecord {
   readonly arm: ArmName;
   readonly round: number;
   readonly engine: string;
-  elements: number;
   readings: Record<string, number>;
   functions: Record<string, Record<string, number>>;
   missing: Array<string>;
   windows: Array<PaintWindow>;
-  alone: LeftAloneSummary | Record<string, never>;
+  alone?: LeftAloneSummary;
 }
 
 export const createRecord = (
@@ -82,32 +80,22 @@ export const createRecord = (
   arm,
   round,
   engine,
-  elements: 0,
   readings: {},
   functions: {},
   missing: [],
   windows: [],
-  alone: {},
 });
 
-export const median = (values: ReadonlyArray<number>): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-};
-
-/** Whether a run of `sizes` has enough sizes to fit an exponent (`exponent`). */
-export const fitsGrowth = (sizes: ReadonlyArray<unknown>): boolean =>
-  sizes.length >= FIT_SIZES;
+const spanOf = (reading: string): string => reading.split(" ")[0]!;
+const measureOf = (reading: string): string => reading.split(" ").at(-1)!;
 
 /**
  * Whether `reading` is a count held to what its input changes and what the window
  * shows, so it shouldn't grow with page size.
  */
 export const held = (reading: string, readings: ReadonlySet<string>): boolean => {
-  const words = reading.trim().split(/\s+/);
-  const name = words[0]!;
-  const measure = words.at(-1)!;
+  const name = spanOf(reading);
+  const measure = measureOf(reading);
   if (measure === "passes") return true;
   const each = INPUTS[name];
   if (each === undefined || each.whole || !(measure in COUNT_FLOORS)) return false;
@@ -119,142 +107,86 @@ export const held = (reading: string, readings: ReadonlySet<string>): boolean =>
 export const limit = (reading: string, readings: ReadonlySet<string>): number =>
   held(reading, readings) ? GROWING : SUPERLINEAR;
 
-const linearRegressionSlope = (
-  xs: ReadonlyArray<number>,
-  ys: ReadonlyArray<number>,
-): number => {
-  const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
-  const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
-  let num = 0;
-  let den = 0;
-  for (let i = 0; i < xs.length; i++) {
-    const dx = xs[i]! - meanX;
-    num += dx * (ys[i]! - meanY);
-    den += dx * dx;
-  }
-  return num / den;
-};
-
 /**
- * The exponent `k` of a count's growth over the `fitted` largest `sizes`, as
- * `a + b n^k` grows, or `null` where it doesn't grow over all of them.
+ * The exponent `k` of a count's growth over the largest `sizes`, as `a + b n^k` grows,
+ * or `null` where it doesn't grow over all of them. A `script` count can take an extra
+ * pass at any size, so its exponent is at most its overall growth's.
  */
 export const exponent = (
   sizes: ReadonlyArray<number>,
   counts: ReadonlyArray<number>,
   floor: number,
-  options?: { readonly fitted?: number; readonly script?: boolean },
+  script = false,
 ): number | null => {
-  const fitted = options?.fitted ?? FITTED;
-  const script = options?.script ?? false;
-  const tailSizes = sizes.slice(-fitted);
-  const tailCounts = counts.slice(-fitted);
-  if (!fitsGrowth(tailSizes)) return null;
-  const xs: Array<number> = [];
-  const ys: Array<number> = [];
-  for (let i = 0; i < tailSizes.length - 1; i++) {
-    const n = tailSizes[i]!;
-    const after = tailSizes[i + 1]!;
-    const count = tailCounts[i]!;
-    const grown = tailCounts[i + 1]!;
-    if (grown - count < floor) return null;
-    xs.push(Math.log((n + after) / 2));
-    ys.push(Math.log((grown - count) / (after - n)));
-  }
-  const k = 1 + linearRegressionSlope(xs, ys);
-  const smallest = tailSizes[0]!;
-  const first = tailCounts[0]!;
-  const largest = tailSizes.at(-1)!;
-  const last = tailCounts.at(-1)!;
-  if (script && first > 0) {
-    return Math.min(k, Math.log(last / first) / Math.log(largest / smallest));
-  }
-  return k;
+  const ns = sizes.slice(-FITTED);
+  const ys = counts.slice(-FITTED);
+  if (ns.length < FIT_SIZES) return null;
+  const steps = ns.slice(1).map((after, i) => ({
+    grown: ys[i + 1]! - ys[i]!,
+    x: Math.log((ns[i]! + after) / 2),
+    y: Math.log((ys[i + 1]! - ys[i]!) / (after - ns[i]!)),
+  }));
+  if (steps.some(({ grown }) => grown < floor)) return null;
+  const meanX = mean(steps, ({ x }) => x)!;
+  // The slope of the least-squares line through the steps.
+  const k =
+    1 +
+    sum(steps, ({ x, y }) => (x - meanX) * y) / sum(steps, ({ x }) => (x - meanX) ** 2);
+  return script && ys[0]! > 0
+    ? Math.min(k, Math.log(ys.at(-1)! / ys[0]!) / Math.log(ns.at(-1)! / ns[0]!))
+    : k;
 };
 
 /** Each round's number and each key once per round, reversing on odd rounds. */
 export const interleaved = <K>(
   rounds: number,
   keys: ReadonlyArray<K>,
-): Array<readonly [number, K]> => {
-  const order: Array<readonly [number, K]> = [];
-  for (let round = 0; round < rounds; round++) {
-    const step = round % 2 === 0 ? keys : [...keys].reverse();
-    for (const key of step) order.push([round, key]);
-  }
-  return order;
-};
+): Array<readonly [number, K]> =>
+  Array.from({ length: rounds }, (_, round) =>
+    (round % 2 === 0 ? keys : keys.toReversed()).map((key) => [round, key] as const),
+  ).flat();
 
-export const sizeArmKey = (size: number | null, arm: ArmName): string =>
-  `${size === null ? "null" : String(size)}\x00${arm}`;
+/** Each size and arm's lowest reading of each cost across rounds, in first-seen order. */
+export const lowestBySizeArm = (records: ReadonlyArray<BenchRecord>) =>
+  [...Map.groupBy(records, ({ size, arm }) => `${size} ${arm}`).values()].map(
+    (rounds) => {
+      const readings: Record<string, number> = {};
+      for (const [cost, value] of rounds.flatMap((r) => Object.entries(r.readings))) {
+        readings[cost] = Math.min(readings[cost] ?? Infinity, value);
+      }
+      return { size: rounds[0]!.size, arm: rounds[0]!.arm, readings };
+    },
+  );
 
-export interface LowestGroup {
-  readonly size: number | null;
-  readonly arm: ArmName;
-  readonly readings: Record<string, number>;
-}
-
-/** Each `(size, arm)` key's lowest reading of each cost across rounds, preserving first-seen key order. */
-export const lowestBySizeArm = (
-  entries: ReadonlyArray<{
-    readonly size: number | null;
-    readonly arm: ArmName;
-    readonly readings: Readonly<Record<string, number>>;
-  }>,
-): Map<string, LowestGroup> => {
-  const least = new Map<string, LowestGroup>();
-  for (const { size, arm, readings } of entries) {
-    const k = sizeArmKey(size, arm);
-    let group = least.get(k);
-    if (group === undefined) {
-      group = { size, arm, readings: {} };
-      least.set(k, group);
-    }
-    for (const [cost, value] of Object.entries(readings)) {
-      const prior = group.readings[cost];
-      group.readings[cost] = prior === undefined ? value : Math.min(prior, value);
-    }
-  }
-  return least;
-};
+/** Each span's functions, each by the runs of its hottest block. */
+export type SpanFunctions = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 /** Each span's functions by the lowest runs of their hottest block across rounds. */
 export const lowestRuns = (
-  records: ReadonlyArray<BenchRecord>,
-): Record<string, Record<string, number>> => {
+  records: ReadonlyArray<Pick<BenchRecord, "functions">>,
+): SpanFunctions => {
   const rounds = records
     .map((r) => r.functions)
-    .filter((fns) => Object.keys(fns).length > 0);
-  if (rounds.length === 0) return {};
-  const spans = Object.keys(rounds[0]!).filter((span) =>
+    .filter((functions) => Object.keys(functions).length > 0);
+  const spans = Object.keys(rounds[0] ?? {}).filter((span) =>
     rounds.every((round) => Object.hasOwn(round, span)),
   );
-  const out: Record<string, Record<string, number>> = {};
-  for (const span of spans) {
-    const names = new Set<string>();
-    for (const round of rounds) {
-      for (const fn of Object.keys(round[span]!)) names.add(fn);
-    }
-    const perFn: Record<string, number> = {};
-    for (const fn of names) {
-      perFn[fn] = Math.min(...rounds.map((round) => round[span]![fn] ?? 0));
-    }
-    out[span] = perFn;
-  }
-  return out;
+  return Object.fromEntries(
+    spans.map((span) => [
+      span,
+      Object.fromEntries(
+        rounds
+          .flatMap((round) => Object.keys(round[span]!))
+          .map((fn) => [fn, Math.min(...rounds.map((round) => round[span]![fn] ?? 0))]),
+      ),
+    ]),
+  );
 };
 
-const measureOf = (reading: string): string => {
-  const idx = reading.lastIndexOf(" ");
-  return idx === -1 ? reading : reading.slice(idx + 1);
-};
-
-const label = (reading: string): string => {
-  const measure = measureOf(reading);
-  return measure in COUNT_FLOORS || measure === "elements" || measure === "events"
+const label = (reading: string): string =>
+  [...Object.keys(COUNT_FLOORS), "elements", "events"].includes(measureOf(reading))
     ? reading
     : `${reading} ms`;
-};
 
 /** Format a reading's fitted growth, its steeper function's when present, and `bound` when exceeded. */
 const growth = (
@@ -264,300 +196,193 @@ const growth = (
 ): string => {
   let shown = slope === null ? "-" : `n^${slope.toFixed(2)}`;
   if (fnSlope !== null) shown += `, n^${fnSlope.toFixed(2)}`;
-  const grows = fnSlope === null ? slope : fnSlope;
+  const grows = fnSlope ?? slope;
   if (grows !== null && grows > bound) shown += ` (> n^${bound})`;
   return shown;
 };
 
-export interface FitColumn {
-  readonly head: string;
-  readonly slopes: Readonly<Record<string, number | null>>;
-  readonly steeper: Readonly<Record<string, number>>;
-  readonly read: ReadonlySet<string>;
+/** One arm's lowest readings at each of a table's sizes, and its functions' runs there. */
+export interface TableArm {
+  readonly name: string;
+  readonly readings: ReadonlyArray<Readonly<Record<string, number>>>;
+  readonly functions: ReadonlyArray<SpanFunctions>;
 }
 
-/** Format readings as a fixed-width table with value columns and fitted growth columns. */
-export const table = (
+/** Each span's functions that grow over the largest `sizes`, steepest first. */
+const steepFunctions = (
+  sizes: ReadonlyArray<number>,
+  counted: ReadonlyArray<SpanFunctions>,
+) =>
+  Object.entries(counted.at(-1)!).map(([span, functions]) => ({
+    span,
+    steepest: Object.keys(functions)
+      .flatMap((fn) => {
+        const runs = counted.map((spans) => spans[span]?.[fn] ?? 0);
+        const slope = exponent(sizes, runs, FUNCTION_FLOOR, true);
+        return slope === null ? [] : [{ fn, runs, slope }];
+      })
+      .sort((a, b) => b.slope - a.slope || (a.fn < b.fn ? -1 : 1)),
+  }));
+
+/**
+ * Format `arms`' `readings` at each of `sizes`, side by side with each count's fitted
+ * growth, then the functions whose hottest block grows faster than their span may.
+ */
+export const formatTable = (
   title: string,
-  columns: ReadonlyArray<readonly [string, Readonly<Record<string, number>>]>,
+  sizes: ReadonlyArray<number | null>,
   readings: ReadonlyArray<string>,
-  fits: ReadonlyArray<FitColumn>,
-): string => {
-  const width = Math.max(0, ...readings.map((r) => label(r).length)) + 1;
-  const fitColumns = fits.map((fit) => {
-    const cells = readings.map((reading) =>
-      growth(
-        fit.slopes[reading] ?? null,
-        fit.steeper[reading] ?? null,
-        limit(reading, fit.read),
-      ),
-    );
-    const colWidth = Math.max(fit.head.length, ...cells.map((c) => c.length));
-    return { head: fit.head, cells, colWidth };
-  });
-  const header = (
+  arms: ReadonlyArray<TableArm>,
+): Array<string> => {
+  const counts = readings.filter((r) => measureOf(r) in COUNT_FLOORS);
+  // Only an authored page has no size, and it is measured once, so nothing is fitted.
+  const ns = sizes.map((n) => n ?? 0);
+  const fits =
+    ns.length < FIT_SIZES || counts.length === 0
+      ? []
+      : arms.map((arm) => {
+          const read = new Set(arm.readings.flatMap((r) => Object.keys(r)));
+          const spans = steepFunctions(ns, arm.functions);
+          const cells = readings.map((reading) => {
+            const measure = measureOf(reading);
+            const values = arm.readings.map((r) => r[reading]);
+            if (!(measure in COUNT_FLOORS) || values.includes(undefined)) {
+              return { steeper: null, shown: "-" };
+            }
+            const script = measure === "blocks";
+            const slope = exponent(
+              ns,
+              values as Array<number>,
+              COUNT_FLOORS[measure]!,
+              script,
+            );
+            const steepest = script
+              ? spans.find(({ span }) => span === spanOf(reading))?.steepest[0]?.slope
+              : undefined;
+            const steeper =
+              steepest !== undefined && steepest > (slope ?? -Infinity)
+                ? steepest
+                : null;
+            return {
+              steeper,
+              shown: growth(slope, steeper, limit(reading, read)),
+            };
+          });
+          const head = arms.length > 1 ? `${arm.name} growth` : "growth";
+          const width = Math.max(head.length, ...cells.map((c) => c.shown.length));
+          return { arm, read, spans, cells, head, width };
+        });
+  const columns = sizes.flatMap((size, i) =>
+    arms.map((arm) => ({
+      head:
+        [size, arms.length > 1 ? arm.name : null]
+          .filter((part) => part !== null)
+          .join(" ") || arm.name,
+      values: arm.readings[i]!,
+    })),
+  );
+  const width = Math.max(...readings.map((r) => label(r).length)) + 1;
+  const lines = [
+    title,
     " ".repeat(width) +
-    columns.map(([head]) => head.padStart(12)).join("") +
-    fitColumns.map((fc) => `  ${fc.head.padEnd(fc.colWidth)}`).join("")
-  ).trimEnd();
-  const lines = [title, header];
-  readings.forEach((reading, idx) => {
-    const valCells = columns.map(([, values]) =>
-      Object.hasOwn(values, reading)
-        ? values[reading]!.toFixed(1).padStart(12)
-        : "-".padStart(12),
-    );
-    const growthCells = fitColumns.map(
-      (fc) => `  ${fc.cells[idx]!.padEnd(fc.colWidth)}`,
-    );
-    lines.push(
-      (
+      columns.map(({ head }) => head.padStart(12)).join("") +
+      fits.map((fit) => `  ${fit.head.padEnd(fit.width)}`).join(""),
+    ...readings.map(
+      (reading, i) =>
         label(reading).padEnd(width) +
-        valCells.join("") +
-        growthCells.join("")
-      ).trimEnd(),
-    );
-  });
-  if (fits.some((fit) => Object.keys(fit.steeper).length > 0)) {
+        columns
+          .map(({ values }) => (values[reading]?.toFixed(1) ?? "-").padStart(12))
+          .join("") +
+        fits.map((fit) => `  ${fit.cells[i]!.shown.padEnd(fit.width)}`).join(""),
+    ),
+  ].map((line) => line.trimEnd());
+  if (fits.some(({ cells }) => cells.some(({ steeper }) => steeper !== null))) {
     lines.push(
       "  a cell with two values holds the reading's own growth, then its " +
         "steepest function's",
     );
   }
-  return lines.join("\n");
-};
-
-export const formatUnfitted = (sizes: ReadonlyArray<unknown>): string | null =>
-  fitsGrowth(sizes)
-    ? null
-    : `  no growth column: growth is fitted over ${FIT_SIZES} sizes or more`;
-
-export type FunctionFitRow = readonly [
-  slope: number,
-  runs: ReadonlyArray<number>,
-  fnName: string,
-];
-
-/**
- * Each span's functions that have an exponent over the `fitted` largest sizes,
- * steepest first.
- */
-export const functionFits = (
-  counted: ReadonlyMap<
-    number | null,
-    Readonly<Record<string, Readonly<Record<string, number>>>>
-  >,
-  sizes: ReadonlyArray<number | null>,
-  options?: { readonly fitted?: number; readonly script?: boolean },
-): Record<string, Array<FunctionFitRow>> => {
-  if (!fitsGrowth(sizes)) return {};
-  for (const n of sizes) {
-    const perSize = counted.get(n);
-    if (perSize === undefined || Object.keys(perSize).length === 0) return {};
+  if (counts.length > 0 && fits.length === 0) {
+    lines.push(`  no growth column: growth is fitted over ${FIT_SIZES} sizes or more`);
   }
-  const largest = counted.get(sizes.at(-1)!)!;
-  const numericSizes = sizes.map((n) => n ?? 0);
-  const fits: Record<string, Array<FunctionFitRow>> = {};
-  for (const [span, functions] of Object.entries(largest)) {
-    const rows: Array<FunctionFitRow> = [];
-    for (const fn of Object.keys(functions)) {
-      const runs = sizes.map((n) => counted.get(n)?.[span]?.[fn] ?? 0);
-      const slope = exponent(numericSizes, runs, FUNCTION_FLOOR, options);
-      if (slope !== null) rows.push([slope, runs, fn]);
-    }
-    rows.sort((a, b) => {
-      if (b[0] !== a[0]) return b[0] - a[0];
-      for (let i = 0; i < Math.min(a[1].length, b[1].length); i++) {
-        if (b[1][i]! !== a[1][i]!) return b[1][i]! - a[1][i]!;
-      }
-      return b[2] < a[2] ? -1 : b[2] > a[2] ? 1 : 0;
-    });
-    fits[span] = rows;
-  }
-  return fits;
-};
-
-/**
- * The span's `measure` readings in `slopes` whose steepest function in `fits` grows
- * faster than the reading's own count.
- */
-export const steepest = (
-  slopes: Readonly<Record<string, number | null>>,
-  fits: Readonly<Record<string, ReadonlyArray<FunctionFitRow>>>,
-  measure: string,
-): Record<string, number> => {
-  const out: Record<string, number> = {};
-  for (const [span, rows] of Object.entries(fits)) {
-    const top = rows[0];
-    if (top === undefined) continue;
-    const reading = `${span} ${measure}`;
-    if (!Object.hasOwn(slopes, reading)) continue;
-    const own = slopes[reading] ?? null;
-    if (own === null || top[0] > own) {
-      out[reading] = top[0];
-    }
-  }
-  return out;
-};
-
-/** Format functions whose hottest block grows faster than their span's limit. */
-export const formatFunctions = (
-  title: string,
-  fits: Readonly<Record<string, ReadonlyArray<FunctionFitRow>>>,
-  measure: string,
-  read: ReadonlySet<string>,
-): Array<string> => {
-  const lines: Array<string> = [];
-  for (const [span, rows] of Object.entries(fits)) {
-    const bound = limit(`${span} ${measure}`, read);
-    const over = rows.filter(([slope]) => slope > bound).slice(0, NAMED);
-    if (over.length === 0) continue;
-    lines.push(
-      `  ${title}${span}: functions whose hottest block grows faster than n^${bound}, runs by size`,
-    );
-    for (const [slope, runs, fn] of over) {
-      const counts = runs.map((n) => n.toFixed(0).padStart(9)).join("");
-      lines.push(`  ${counts}  ${growth(slope, null, bound)}  ${fn}`);
+  for (const { arm, read, spans } of fits) {
+    for (const { span, steepest } of spans) {
+      const bound = limit(`${span} blocks`, read);
+      const over = steepest.filter(({ slope }) => slope > bound).slice(0, NAMED);
+      if (over.length === 0) continue;
+      lines.push(
+        `  ${`${arm.name} ${span}`.trim()}: functions whose hottest block grows ` +
+          `faster than n^${bound}, runs by size`,
+        ...over.map(
+          ({ fn, runs, slope }) =>
+            `  ${runs.map((n) => n.toFixed(0).padStart(9)).join("")}` +
+            `  ${growth(slope, null, bound)}  ${fn}`,
+        ),
+      );
     }
   }
   return lines;
 };
 
 /** Format one page's complete benchmark report as lines. */
-export const formatReport = (
-  records: ReadonlyArray<BenchRecord>,
-  arms: Arms,
-  profile: boolean,
-): Array<string> => {
-  const lines: Array<string> = [];
-  const name = records[0]!.page;
-  const engine = records[0]!.engine;
-  const armNames: Array<ArmName> = arms.base ? ["base", "head"] : ["head"];
-  const sizes = [...new Set(records.map((r) => r.size))].sort(
-    (a, b) => (a ?? 0) - (b ?? 0),
-  );
-  const least = lowestBySizeArm(records);
-  for (const r of records) {
-    const kept = least.get(sizeArmKey(r.size, r.arm))!.readings;
-    kept["elements"] = Math.max(kept["elements"] ?? 0, r.elements);
-  }
+export const formatReport = (records: ReadonlyArray<BenchRecord>): Array<string> => {
+  const { page, engine } = records[0]!;
+  const least = lowestBySizeArm(records).sort((a, b) => (a.size ?? 0) - (b.size ?? 0));
+  const sizes = [...new Set(least.map(({ size }) => size))];
+  const largest = sizes.at(-1)!;
+  const arms = [...Map.groupBy(least, ({ arm }) => arm)].map(([name, lowest]) => ({
+    name,
+    readings: lowest.map(({ readings }) => readings),
+    functions: lowest.map(({ size }) =>
+      lowestRuns(records.filter((r) => r.size === size && r.arm === name)),
+    ),
+  }));
   const spans = ["elements", "load", ...Object.keys(INPUTS)];
-  const readingOrder = new Set<string>();
-  for (const group of least.values()) {
-    for (const r of Object.keys(group.readings)) readingOrder.add(r);
-  }
-  const hasElements = records.some((r) => r.elements > 0);
-  const readings = [...readingOrder]
-    .filter((r) => r !== "elements" || hasElements)
-    .sort((a, b) => spans.indexOf(a.split(" ")[0]!) - spans.indexOf(b.split(" ")[0]!));
-
-  const columns: Array<readonly [string, Readonly<Record<string, number>>]> = [];
-  for (const n of sizes) {
-    for (const arm of armNames) {
-      const parts = [
-        n !== null ? String(n) : "",
-        armNames.length > 1 ? arm : "",
-      ].filter(Boolean);
-      const head = parts.join(" ") || arm;
-      columns.push([head, least.get(sizeArmKey(n, arm))!.readings]);
-    }
-  }
-
-  const seen = new Map<ArmName, Set<string>>();
-  for (const arm of armNames) {
-    const set = new Set<string>();
-    for (const n of sizes) {
-      for (const r of Object.keys(least.get(sizeArmKey(n, arm))!.readings)) {
-        set.add(r);
-      }
-    }
-    seen.set(arm, set);
-  }
-
-  const functions = new Map<ArmName, Record<string, Array<FunctionFitRow>>>();
-  for (const arm of armNames) {
-    const counted = new Map<number | null, Record<string, Record<string, number>>>();
-    for (const n of sizes) {
-      counted.set(n, lowestRuns(records.filter((r) => r.size === n && r.arm === arm)));
-    }
-    functions.set(arm, functionFits(counted, sizes, { script: true }));
-  }
-
-  const countedReadings = readings.filter((r) => measureOf(r) in COUNT_FLOORS);
-  const fits: Array<FitColumn> = [];
-  if (fitsGrowth(sizes) && countedReadings.length > 0) {
-    const numericSizes = sizes.map((n) => n ?? 0);
-    for (const arm of armNames) {
-      const slopes: Record<string, number | null> = {};
-      for (const reading of countedReadings) {
-        if (
-          sizes.every((n) =>
-            Object.hasOwn(least.get(sizeArmKey(n, arm))!.readings, reading),
-          )
-        ) {
-          slopes[reading] = exponent(
-            numericSizes,
-            sizes.map((n) => least.get(sizeArmKey(n, arm))!.readings[reading]!),
-            COUNT_FLOORS[measureOf(reading)]!,
-            { script: reading.endsWith(" blocks") },
-          );
-        }
-      }
-      const head = armNames.length === 1 ? "growth" : `${arm} growth`;
-      fits.push({
-        head,
-        slopes,
-        steeper: steepest(slopes, functions.get(arm)!, "blocks"),
-        read: seen.get(arm)!,
-      });
-    }
-  }
+  const readings = [
+    ...new Set(least.flatMap((group) => Object.keys(group.readings))),
+  ].sort((a, b) => spans.indexOf(spanOf(a)) - spans.indexOf(spanOf(b)));
 
   const rounds = 1 + Math.max(...records.map((r) => r.round));
-  const title = `${name} (${engine}), lowest of ${rounds} rounds`;
-  lines.push(table(title, columns, readings, fits));
-  if (countedReadings.length > 0) {
-    const unfitted = formatUnfitted(sizes);
-    if (unfitted !== null) lines.push(unfitted);
-  }
-  for (const arm of armNames) {
-    lines.push(
-      ...formatFunctions(`${arm} `, functions.get(arm)!, "blocks", seen.get(arm)!),
-    );
-  }
+  const lines = formatTable(
+    `${page} (${engine}), lowest of ${rounds} rounds`,
+    sizes,
+    readings,
+    arms,
+  );
   const missing = [...new Set(records.flatMap((r) => r.missing))].sort();
   if (missing.length > 0) {
     lines.push(`  missing, with nothing on the page they need: ${missing.join(", ")}`);
   }
-  const largest = sizes.at(-1)!;
-  for (const arm of armNames) {
-    const over = Object.entries(least.get(sizeArmKey(largest, arm))!.readings)
+  for (const arm of arms) {
+    const over = Object.entries(arm.readings.at(-1)!)
       .filter(([reading, value]) => reading.endsWith(" shown") && value > BUDGET_MS)
-      .map(([reading, value]) => `${reading.split(" ")[0]} ${value.toFixed(0)}`);
+      .map(([reading, value]) => `${spanOf(reading)} ${value.toFixed(0)}`);
     if (over.length > 0) {
       lines.push(
-        `  ${arm} shows the server's reading in over ${BUDGET_MS} ms at ` +
-          `${largest ?? name}: ${over.join(", ")}`,
+        `  ${arm.name} shows the server's reading in over ${BUDGET_MS} ms at ` +
+          `${largest ?? page}: ${over.join(", ")}`,
       );
     }
   }
-  const painted = [...new Set(records.flatMap((r) => r.windows.map((w) => w.input)))];
-  for (const each of painted) {
-    const taken = records.flatMap((r) => r.windows.filter((w) => w.input === each));
+  const windows = records.flatMap(({ size, arm, windows: taken }) =>
+    taken.map((window) => ({ ...window, size, arm })),
+  );
+  const painted = Map.groupBy(windows, ({ input }) => input);
+  for (const [input, taken] of painted) {
     const reloads = taken.filter((w) => w.install === "reload").length;
     if (reloads > 0) {
       lines.push(
-        `  ${each} reloaded the page in ${reloads} of ${taken.length} windows`,
+        `  ${input} reloaded the page in ${reloads} of ${taken.length} windows`,
       );
     }
   }
-  if (painted.length > 0) {
+  if (painted.size > 0) {
     lines.push("  requests the page started on its own, per second left alone:");
-    for (const r of records) {
-      if (r.round === 0 && "requests" in r.alone) {
+    for (const { round, size, arm, alone } of records) {
+      if (round === 0 && alone !== undefined) {
         lines.push(
-          `    ${r.size ?? name} ${r.arm}: ${r.alone.requests.toFixed(1)} ` +
-            `requests, ${(r.alone.bytes / 1000).toFixed(1)} KB`,
+          `    ${size ?? page} ${arm}: ${alone.requests.toFixed(1)} ` +
+            `requests, ${(alone.bytes / 1000).toFixed(1)} KB`,
         );
       }
     }
@@ -566,35 +391,29 @@ export const formatReport = (
         "size, mean ms per window:\n    script forced  owner",
     );
   }
-  for (const each of painted) {
-    for (const arm of armNames) {
-      const taken = records
-        .filter((r) => r.size === largest && r.arm === arm)
-        .flatMap((r) => r.windows.filter((w) => w.input === each));
+  for (const [input, all] of painted) {
+    for (const { name } of arms) {
+      const taken = all.filter((w) => w.size === largest && w.arm === name);
       if (taken.some((w) => Object.keys(w.owners).length > 0 || w.render > 0)) {
-        lines.push(`  ${each} ${arm}\n${owners(taken).join("\n")}`);
+        lines.push(`  ${input} ${name}`, ...owners(taken));
       }
     }
   }
   lines.push("");
 
-  if (profile) {
-    for (const each of painted) {
-      const byArm: Record<string, Array<AttributedProfile>> = {};
-      for (const arm of armNames) {
-        const runs = records
-          .filter((r) => r.arm === arm)
-          .flatMap((r) =>
-            r.windows
-              .filter((w) => w.input === each && w.profiled !== undefined)
-              .map((w) => w.profiled!),
-          );
-        byArm[arm] = runs;
-        lines.push(`\n=== ${name} ${each} ${arm} ===`);
-        lines.push(...formatProfile(runs));
-      }
-      lines.push(...formatMarks(byArm));
+  for (const [input, taken] of painted) {
+    const profiled = taken.filter((w) => w.profiled !== undefined);
+    if (profiled.length === 0) continue;
+    const byArm = Object.fromEntries(
+      arms.map(({ name }) => [
+        name,
+        profiled.filter((w) => w.arm === name).map((w) => w.profiled!),
+      ]),
+    );
+    for (const [arm, runs] of Object.entries(byArm)) {
+      lines.push(`\n=== ${page} ${input} ${arm} ===`, ...formatProfile(runs));
     }
+    lines.push(...formatMarks(byArm));
   }
   return lines;
 };

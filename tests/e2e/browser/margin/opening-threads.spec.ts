@@ -645,6 +645,11 @@ test(
     await served.publish(2, changed, "Winter leaves at noon");
     await waitForRevision(page, 2);
     await compareWith(page, 1);
+    // `h` does nothing while the comparison it walks is still loading.
+    await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+      "aria-label",
+      "1 change since v1",
+    );
     await watchPanelThreads(page);
     const card = page.locator(".lf-margin-preview");
     await page.locator('[data-lf-margin-for="summer-words"] .lf-margin-marker').click();

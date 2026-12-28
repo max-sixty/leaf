@@ -502,3 +502,25 @@ test(
     await expect(field).toHaveCSS("direction", "rtl");
   },
 );
+
+test("a fold's words stand beside its arrow", ALL_ENGINES, async ({ page, serve }) => {
+  const fold = (dir: string, label: string) =>
+    `<section dir="${dir}" id="${dir}"><lf-worktree-diffs id="${dir}-trees"><lf-worktree id="${dir}-tree" label="${label}" path="/w" branch="b" status="clean"></lf-worktree></lf-worktree-diffs></section>`;
+  const served = await serve(
+    leafPage("Trees", fold("rtl", GERMAN) + fold("ltr", "حفظ المسودات")),
+    { packages: ["diff"] },
+  );
+  await openPage(page, served.url);
+  for (const dir of ["rtl", "ltr"]) {
+    const gap = await page.locator(`#${dir} .lf-worktree-label`).evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const words = range.getBoundingClientRect();
+      const box = label.closest("summary")!.getBoundingClientRect();
+      return label.matches(":dir(rtl)")
+        ? box.right - words.right
+        : words.left - box.left;
+    });
+    expect(gap, dir).toBeLessThan(60);
+  }
+});

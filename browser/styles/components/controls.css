@@ -688,6 +688,8 @@ input[data-lf-voice="leaf"]::placeholder {
    after it. */
 .lf-disclosure-marker {
   list-style: none;
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
 }
 .lf-disclosure-marker::before {
   content: "";

@@ -570,6 +570,7 @@ const Inbox = Html.component({
                               .children(
                                 h.span
                                   .class("lf-inbox-group-caret")
+                                  .attr("aria-hidden", "true")
                                   .children(model.snoozedOpen ? "▾" : "▸"),
                                 h.span
                                   .class("lf-inbox-group-label")
@@ -600,7 +601,7 @@ const Inbox = Html.component({
                             h.button
                               .attrs(pressAttributes("word", "lf-inbox-back-btn"))
                               .on("click", InboxMessage.BackToQueue())
-                              .children("← Queue"),
+                              .children(h.span.attr("aria-hidden", "true").children("← "), "Queue"),
                             h.div
                               .class("lf-inbox-prov-meta")
                               .children(
@@ -616,7 +617,7 @@ const Inbox = Html.component({
                                 ? h.button
                                     .attrs(pressAttributes("commit"))
                                     .on("click", InboxMessage.OpenNext())
-                                    .children("Next →")
+                                    .children("Next", h.span.attr("aria-hidden", "true").children(" →"))
                                 : null,
                               h.button
                                 .attrs(pressAttributes("word"))

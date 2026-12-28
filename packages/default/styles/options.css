@@ -393,12 +393,6 @@ lf-option[selected] > [part~="mark"]:where(:not([part~="kept"]))::before {
       center / 74% no-repeat,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  /* A forced palette drops the fill, which would leave the check cut out of nothing. */
-  @media (forced-colors: active) {
-    forced-color-adjust: none;
-    border-color: CanvasText;
-    background: CanvasText;
-  }
 }
 /* A pick the question still asks for, as when a version asks it again, wears a dashed
  * ring on its mark or the digit in the mark's place, with no answer's green until a
@@ -420,12 +414,7 @@ lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
   border-color: var(--lf-ok);
   background: var(--lf-ok);
   color: var(--lf-card);
-  @media (forced-colors: active) {
-    forced-color-adjust: none;
-    border-color: CanvasText;
-    background: CanvasText;
-    color: Canvas;
-  }
+  forced-color-adjust: none;
 }
 /* Paper has no mark, and the pick is part of the document, so a check leads the name. A
  * case with no `strong` to name it takes the check after its words, since its first line

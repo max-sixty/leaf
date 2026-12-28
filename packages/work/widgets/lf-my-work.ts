@@ -151,13 +151,11 @@ const MyWork = Html.component({
                     .class("lf-my-work-record")
                     .children(
                       h.span.children(drawInline(h, name)),
-                      h.span
-                        .class("lf-my-work-context")
-                        .children(
-                          tasks
-                            ? drawInline(h, joinInline(tasks, " · "))
-                            : "Awaiting a reply",
-                        ),
+                      tasks
+                        ? h.span
+                            .class("lf-my-work-context")
+                            .children(drawInline(h, joinInline(tasks, " · ")))
+                        : null,
                     ),
                 ),
               )

@@ -1450,6 +1450,17 @@ test("work views follow the same answer and its delivery", async ({
   await card.getByRole("button", { name: "Undo" }).click();
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
   await expect(shared.locator(".lf-plan-transfer")).toHaveCount(0);
+
+  served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Why staff?",
+    anchor: { element: "pilot" },
+  });
+  await told(page);
+  await mine.getByText("Questions waiting on Claude · 1").click();
+  await expect(mine.locator(".lf-my-work-record")).toHaveText("Who goes first?");
   await expect(agent).not.toContainText("Staff only");
   await expect(agent).toContainText("Checking access");
 });

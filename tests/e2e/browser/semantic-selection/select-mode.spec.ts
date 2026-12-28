@@ -125,6 +125,33 @@ test("a one- or two-character code term offers a comment", async ({ page, serve 
   });
 });
 
+test("a group widened to a block in it takes the pointer across its whole box", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Widened group",
+      '<lf-group id="group"><h2>Plan</h2><p id="words">Words.</p>' +
+        '<div data-width="available">Wide</div></lf-group>',
+    ),
+  );
+  await resized(page, 1400, 900);
+  await openPage(page, served.url);
+  const group = (await page.locator("#group").boundingBox())!;
+  const words = (await page.locator("#words").boundingBox())!;
+  expect(group.x).toBeLessThan(words.x - 40);
+
+  await page.keyboard.press("s");
+  await expect(hintsOf(page).first()).toBeVisible();
+  for (const x of [group.x + 10, group.x + group.width - 10]) {
+    await page.mouse.move(700, 5);
+    await expect(page.locator(AIMED)).toHaveCount(0);
+    await page.mouse.move(x, words.y + words.height / 2);
+    await expect(page.locator(AIMED)).toHaveId("group");
+  }
+});
+
 test("Select mode arms the page for the mouse as Alt does", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

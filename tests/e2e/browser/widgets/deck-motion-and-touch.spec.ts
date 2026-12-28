@@ -772,3 +772,29 @@ test("chrome reseats cleanly after a deck card slides", async ({ page, serve }) 
     );
   }, boxX);
 });
+
+test("a swipe toward the end of the line moves a waiting card on, right to left", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    DECK_PAGE.replace('<html lang="en">', '<html lang="ar" dir="rtl">'),
+  );
+  const page = await openPage(await browser.newPage(TOUCH), served.url);
+  await openCard(page, "store-ask");
+  const cdp = await openDevtools(page);
+  const { x, y, width, height } = await boxOf(page.locator("#store-ask"));
+  const at = (dx: number): [number, number][] => [[x + width / 2 + dx, y + height / 4]];
+  for (const [way, shown] of [
+    [-1, "store-ask"],
+    [1, "beta-ask"],
+  ] as const) {
+    await dispatchTouch(cdp, "touchStart", at(0));
+    await dispatchTouch(cdp, "touchMove", at(way * 60));
+    await dispatchTouch(cdp, "touchMove", at(way * 200));
+    await gesturesInPage.waitFor("dragIsHeld", page);
+    await dispatchTouch(cdp, "touchEnd", []);
+    await gesturesInPage.waitFor("dragIsReleased", page);
+    await expect(page.locator(SHOWN)).toHaveAttribute("id", shown);
+  }
+});

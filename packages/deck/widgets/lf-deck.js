@@ -379,6 +379,7 @@ const FocusCard = Command.make(
 
 
 
+
 const WatchDeck = Mount.makeStream(
   "WatchDeck",
   {
@@ -587,6 +588,7 @@ const WatchDeck = Mount.makeStream(
                       card,
                       id: event.pointerId,
                       x: event.clientX,
+                      ahead: host.matches(":dir(rtl)") ? 1 : -1,
                       y: event.clientY,
                       t: event.timeStamp,
                       dx: 0,
@@ -620,7 +622,10 @@ const WatchDeck = Mount.makeStream(
                       if (drag.card.isConnected) drag.card.setPointerCapture(drag.id);
                       drag.release = hold(host);
                     }
-                    const shown = dx > 0 && drag.stays ? 24 * Math.log1p(dx / 24) : dx;
+                    const shown =
+                      dx * drag.ahead < 0 && drag.stays
+                        ? Math.sign(dx) * 24 * Math.log1p(Math.abs(dx) / 24)
+                        : dx;
                     drag.vx = (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t);
                     drag.dx = dx;
                     drag.t = event.timeStamp;
@@ -658,7 +663,7 @@ const WatchDeck = Mount.makeStream(
                       (reach >= SWIPE / 4 &&
                         Math.sign(speed) === Math.sign(drag.dx) &&
                         Math.abs(speed) > FLICK);
-                    if (sent && (drag.dx < 0 || !current.waiting)) {
+                    if (sent && (drag.dx * drag.ahead > 0 || !current.waiting)) {
                       clearDrag();
                       send(Msg.Swiped());
                       return;

@@ -39,7 +39,7 @@ export function holdsWhenRemoved(scope         )          {
 
 
 
-/** Close a layer the user stands in and hand them back (dom/focus-layers.ts,
+/** Close a layer the user stands in and hand them back (readings/let-go.ts,
  *  `handBack`) as `step` says, then answer where they stand two frames later, by id
  *  or else tag. The layer holds the button they stand on, and hiding it drops their
  *  focus; `#shut` is a hidden button and `#open` a shown one, both at the start of

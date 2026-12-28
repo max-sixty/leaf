@@ -138,7 +138,8 @@ where a package answers with the browser's own call instead.
 | Move a box to its end, take a reading step or apply a relative move                                        | `dom/scrolling.js` `scrollToEnd`, `stepTo`, `moveScrollerBy` (_lint_)                  |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`                   | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there              | `dom/scrolling.js` `followEnd`                                                         |
-| Open or close a native modal or popover                                                                    | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
+| Open a native modal or popover                                                                             | `dom/layer-stack.js` `showNativeLayer` (_lint_)                                        |
+| Close one, handing back a user it held                                                                     | `readings/let-go.js` `closeNativeLayer` (_lint_)                                       |
 | A popover control's `aria-expanded`                                                                        | `dom/layer-stack.js` `hearLayers`                                                      |
 | Whether a node is, or is inside, an open native layer, and of which kind                                   | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws      | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |

@@ -1535,11 +1535,11 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await openPage(page, served.url);
 
   await page.getByRole("tab", { name: "By goal" }).click();
-  const plan = page.locator("lf-work-plan");
+  const plan = page.getByRole("region", { name: "Plan", exact: true });
   await expect(plan.locator(".lf-plan-heading")).toHaveText([
     /^Launch the pilot.*1 of 6 done$/,
     /^Draft the release note.*0 of 1 done.*Later$/,
-    "Outside the plan",
+    "Not in the plan",
   ]);
   const [checks, note, outside] = await plan.locator(".lf-plan-section").all();
   await expect(checks!.locator(".lf-plan-title")).toHaveText([

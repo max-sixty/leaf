@@ -155,7 +155,7 @@ const WorkPlanReading = UiAtom.share(
     ].filter((item) => !goals.has(item.id));
     if (other.length)
       groups.push({
-        title: groups.length ? "Outside the plan" : null,
+        title: groups.length ? "Not in the plan" : null,
         lines: other.map((item) => ({ row: describe(item), children: [] })),
       });
     return { phase, groups, agent };
@@ -178,12 +178,12 @@ const WorkPlan = Html.component({
   view: (h) =>
     drawRoot(h, (root) => {
       const { phase, groups, agent } = h.reads.work;
-      const body = root.attr("role", "region").attr("aria-label", "Work by goal");
+      const body = root.attr("role", "region").attr("aria-label", "Plan");
       if (!groups.length)
         return body
           .class("lf-work-empty")
           .children(
-            phase === "offline" ? "Work couldn't be loaded" : "No work on this page",
+            phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
           );
       const heading = (title        , step       , note                ) =>
         h.div.class("lf-plan-heading").children(

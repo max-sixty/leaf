@@ -438,6 +438,50 @@ test(
   },
 );
 
+test("a phrase in rendered Markdown stands where the same phrase stands on a page", async ({
+  page,
+  serve,
+}) => {
+  const [open, phrase, close] = ["The name שלום ", "עולם (2)", " is here."];
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<p id="plain">${open}<strong>${phrase}</strong>${close}</p>
+<lf-text-document id="file" label="a.md" preview="markdown"><pre>${open}**${phrase}**${close}</pre></lf-text-document>
+<lf-prose-diff id="diff" before="before" after="after"></lf-prose-diff>`,
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData("before", `${open.trim()}${close}\n`);
+  await served.setData("after", `${open}${phrase}${close}\n`);
+  await openPage(page, served.url);
+  // Whether the phrase stands left of the word written before it.
+  const follows = (node: Element) => {
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const at = (word: string) => {
+      walk.currentNode = node;
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const from = n.textContent!.indexOf(word);
+        if (from < 0) continue;
+        const range = document.createRange();
+        range.setStart(n, from);
+        range.setEnd(n, from + word.length);
+        return range.getBoundingClientRect().left;
+      }
+      throw new Error(`no ${word}`);
+    };
+    return at("עולם") < at("שלום");
+  };
+  for (const drawn of ["#plain", "#file .lf-markdown-body p", "#diff ins"]) {
+    const line = page.locator(drawn).first();
+    await expect(line).toBeVisible();
+    expect(
+      await (drawn.endsWith("ins") ? line.locator("..") : line).evaluate(follows),
+      drawn,
+    ).toBe(true);
+  }
+});
+
 test(
   "a search's prompt shows on an Arabic page, in its own order",
   { tag: "@firefox" },

@@ -65,6 +65,7 @@ lf-deck {
   padding-block: 0;
 }
 .lf-deck-pip-mark {
+  forced-color-adjust: none;
   display: grid;
   grid-template-rows: 10px 2px;
   align-items: center;

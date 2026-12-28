@@ -42,6 +42,7 @@ lf-metric[view="spark"] {
   block-size: 100%;
   border-radius: var(--lf-r-s);
   background: var(--lf-rule);
+  forced-color-adjust: none;
   overflow: clip;
 }
 .lf-metric-bar::before {

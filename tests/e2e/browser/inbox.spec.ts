@@ -162,7 +162,8 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   // 1. Default Queue layout: the first open lands keyboard focus on the question so `1`
   //    answers natively and Mod+Z undoes in place.
   await openPage(page, queue.baseUrl);
-  await expect(page.getByRole("searchbox")).toHaveAttribute("placeholder", "Find…");
+  const find = page.getByRole("searchbox");
+  await expect(find).toHaveAttribute("placeholder", "Find…");
   await expect(rows).toHaveCount(3);
   await rows.filter({ hasText: "Promote roaring bitmaps to default?" }).click();
   await expect(frameLoc.locator("#roaring-fig")).toBeVisible();
@@ -259,6 +260,24 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
     "Indexer Benchmark",
   );
   await expect(provenance).toContainText("Left queue");
+});
+
+test("an inbox with nothing to show says so once", async ({ browser, serve }) => {
+  const split = await serve(INBOX_SPLIT_HTML, {
+    packages: ["ui", "inbox"],
+    reading: false,
+    lifetime: "persistent",
+  });
+  // A phone shows one pane at a time, and the one that says so is the queue.
+  for (const width of [1280, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 760 } });
+    await openPage(page, split.baseUrl);
+    const body = page.locator("lf-inbox .lf-inbox-body");
+    await expect(body).toHaveText("No questions", { useInnerText: true });
+    await page.getByRole("searchbox").fill("retry");
+    await expect(body).toHaveText("Nothing matches.", { useInnerText: true });
+    await page.close();
+  }
 });
 
 test("a double tap that opens a question answers nothing in it", async ({

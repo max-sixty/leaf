@@ -459,7 +459,7 @@ const Inbox = Html.component({
             .class("lf-inbox-shell")
             .attr("data-lf-gen", "1")
             .attr("data-lf-layout", model.layout)
-            .attr("data-lf-view", model.view)
+            .attr("data-lf-view", active ? model.view : "queue")
             .attr("data-lf-seated", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")
             .attr("autofocus", exhibit ? undefined : "")
@@ -517,40 +517,17 @@ const Inbox = Html.component({
                         onClear: InboxMessage.ClearSearch(),
                       }),
 
-                      loading
-                        ? h.div
-                            .class("lf-inbox-empty")
+                      loading || (openCount === 0 && snoozedItems.length === 0)
+                        ? h.p
+                            .class("lf-rows-empty")
                             .children(
-                              h.p
-                                .class("lf-inbox-empty-sub")
-                                .children("Loading open decisions…"),
+                              loading
+                                ? "Loading…"
+                                : model.search
+                                  ? "Nothing matches."
+                                  : "No questions",
                             )
-                        : openCount === 0 && snoozedItems.length === 0
-                          ? h.div
-                              .class("lf-inbox-empty")
-                              .children(
-                                h.p
-                                  .class("lf-inbox-empty-title")
-                                  .children(
-                                    model.search
-                                      ? "No matching decisions"
-                                      : "Inbox zero",
-                                  ),
-                                h.p
-                                  .class("lf-inbox-empty-sub")
-                                  .children(
-                                    model.search
-                                      ? "Try another filter or clear the search box."
-                                      : "Nothing waits on you across live Leaf pages.",
-                                  ),
-                                model.search
-                                  ? h.button
-                                      .attrs(pressAttributes("word"))
-                                      .on("click", InboxMessage.ClearSearch())
-                                      .children("Clear filter")
-                                  : null,
-                              )
-                          : null,
+                        : null,
 
                       openCount > 0
                         ? h.div
@@ -668,16 +645,7 @@ const Inbox = Html.component({
                                 ),
                           ),
                         ]
-                      : h.div
-                          .class("lf-inbox-empty")
-                          .children(
-                            h.p.class("lf-inbox-empty-title").children("All clear"),
-                            h.p
-                              .class("lf-inbox-empty-sub")
-                              .children(
-                                "Select a decision from the queue, or wait for an agent to ask for one.",
-                              ),
-                          ),
+                      : null,
                   ),
               ),
             ),

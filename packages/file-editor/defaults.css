@@ -171,6 +171,7 @@ lf-file-editor {
     min-block-size: 0;
   }
   :scope .cm-editor {
+    direction: ltr;
     height: 100%;
     font-size: var(--lf-code-size);
   }

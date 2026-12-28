@@ -208,6 +208,7 @@ const loadLanguage = (name        ) => {
 // editor's tab stops.
 const lineHangs = (view            ) => {
   const marks = [];
+  const dir = view.state.facet(EditorView.perLineTextDirection) ? "auto" : "ltr";
   for (const { from, to } of view.visibleRanges)
     for (let at = from; at <= to;) {
       const { text, from: start, to: end } = view.state.doc.lineAt(at);
@@ -215,6 +216,7 @@ const lineHangs = (view            ) => {
         Decoration.line({
           attributes: {
             "data-lf-pre-line": "",
+            dir,
             style: `--lf-code-hang: ${hangColumns(text, view.state.tabSize)}`,
           },
         }).range(start),
@@ -230,7 +232,11 @@ const hangs = ViewPlugin.fromClass(
       this.decorations = lineHangs(view);
     }
     update(update            ) {
-      if (update.docChanged || update.viewportChanged)
+      const { startState, state, docChanged, viewportChanged } = update;
+      const turned =
+        startState.facet(EditorView.perLineTextDirection) !==
+        state.facet(EditorView.perLineTextDirection);
+      if (docChanged || viewportChanged || turned)
         this.decorations = lineHangs(update.view);
     }
   },
@@ -452,6 +458,7 @@ export function createEditor(
 ) {
   const editable = new Compartment(),
     language = new Compartment(),
+    lineDirection = new Compartment(),
     hint = new Compartment(),
     keyed = new Compartment();
   let shownKeys = keys;
@@ -498,6 +505,7 @@ export function createEditor(
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         language.of([]),
+        lineDirection.of(EditorView.perLineTextDirection.of(true)),
         hint.of(beside()),
         theme,
         dropCursor(),
@@ -561,12 +569,16 @@ export function createEditor(
   const languageEffect = (name                           ) => {
     shownLanguage = name;
     const ready = name && loaded.get(name);
+    const prose = !name || name === "markdown";
     if (name && !ready)
       void loadLanguage(name).then((extension) => {
         if (!destroyed && shownLanguage === name)
           view.dispatch({ effects: language.reconfigure(extension) });
       });
-    return language.reconfigure(ready || []);
+    return [
+      language.reconfigure(ready || []),
+      lineDirection.reconfigure(EditorView.perLineTextDirection.of(prose)),
+    ];
   };
   // One transaction, since CodeMirror holds the view's top line in place through one and
   // loses it through two in a frame. While the user types, the line they are in is held,
@@ -686,7 +698,7 @@ export function createEditor(
           editable.reconfigure(readonlyExtension()),
           hint.reconfigure(beside()),
           keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
-          languageEffect(langForPath(name)),
+          ...languageEffect(langForPath(name)),
         ],
       }).state;
       view.setState(settings);

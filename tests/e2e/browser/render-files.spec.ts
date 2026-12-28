@@ -1845,6 +1845,40 @@ test("an editor resized in a sample with classic scrollbars leaves the page arou
   );
 });
 
+test("a file's lines on an Arabic page: code left to right, a note its own way", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const body = '<lf-file-editor id="notes" source="notes"></lf-file-editor>';
+  const { widget } = await openNotes(page, serve, ses, "عنوان (1).\nrun(1);\n", {
+    body: `<div dir="rtl">${body}</div>`,
+  });
+  const starts = (line: string) =>
+    widget.locator(".cm-line", { hasText: line }).evaluate((node) => {
+      const range = document.createRange();
+      const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const first = words.nextNode()!;
+      range.setStart(first, 0);
+      range.setEnd(first, 1);
+      const last = document.createRange();
+      let end = first;
+      for (let n = words.nextNode(); n; n = words.nextNode()) end = n;
+      last.setStart(end, end.textContent!.length - 1);
+      last.setEnd(end, end.textContent!.length);
+      const [a, z] = [range, last].map((r) => r.getBoundingClientRect().left);
+      return a! < z! ? "left" : "right";
+    });
+  await expect(widget.locator(".cm-line").nth(1)).toHaveText("run(1);");
+  expect(await starts("run")).toBe("left");
+  expect(await starts("عنوان")).toBe("right");
+  const [gutter, content] = await Promise.all([
+    boxOf(widget.locator(".cm-gutters")),
+    boxOf(widget.locator(".cm-content")),
+  ]);
+  expect(gutter.x).toBeLessThan(content.x);
+});
+
 test("a file tree reads left to right on an Arabic page", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

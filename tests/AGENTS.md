@@ -69,11 +69,11 @@ reproduces a concrete Worker or container failure.
 
 Run the tests that hold the behavior you changed, in any tier, including consumers of a
 changed API, selector or shared primitive in files the change leaves untouched, since
-the pull request's gate runs later-tier tests only from the test files it edits. An edit
-to a module specs share, such as one in `tests/e2e/harness/` or `tests/in_page/`, brings
-in none of them, so run a few that use what it changed; the rest run on `main` within
-hours. Keep to the plausible failures the change introduces, and update the tests whose
-expectation an intended change replaces, keeping the guarantees they still protect.
+the pull request's gate runs later-tier tests only from the test files it edits, and so
+none for an edit to a module they share, such as one in `tests/e2e/harness/` or
+`tests/in_page/`. Keep to the plausible failures the change introduces, and update the
+tests whose expectation an intended change replaces, keeping the guarantees they still
+protect.
 
 On a host other sessions share, each browser test you run by hand takes time from their
 work. While iterating, run the browser tests you name in Chromium alone, unless the

@@ -174,8 +174,7 @@ A revision is live from the moment the log holds the event that names it in its
 The event is the `version` or reply that brought the revision, or else an `activation`,
 which Leaf writes when it finds that the saved source changed, as when someone opens or
 reads the page. Its `revision` is the revision's number, one more than the last, and its
-`ts` the date the revision went live. The revision's files are on disk before the event
-is (`../storage/page-storage.md`). Only `activation.ts` writes the field.
+`ts` the date the revision went live.
 
 The same event carries what the revision changes, so no reader sees the revision without
 it:
@@ -460,10 +459,6 @@ A `resolve` by either side ends every question asked in the thread before it, an
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the
 resolve, brings them back, except that the agent's `reopen` doesn't bring back a
 question that the user's `resolve` ended.
-
-`questions.ts` owns when a question is open and who moves next, and `tasks.ts`,
-`goals.ts`, and `workflows.ts` own work the agent owes. `workflows.ts`'s `WorkReading`
-folds them once for every surface.
 
 ### Reactions
 

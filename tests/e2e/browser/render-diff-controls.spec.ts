@@ -778,7 +778,7 @@ test("closed manifest rows judge their evidence before showing metadata", async 
 
   for (const name of Object.keys(corruptions)) {
     const host = page.locator(`#${name}`);
-    await expect(host.locator(".lf-error")).toContainText("cannot be shown");
+    await expect(host.locator(".lf-error")).toContainText("Couldn't be shown");
     await expect(
       host.locator(".lf-diff-stat, .lf-diff-evidence, .lf-diff-source-path"),
     ).toHaveCount(0);

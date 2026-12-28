@@ -1135,7 +1135,7 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
       assert.equal(stored[id]?.files.length, 1, id);
       assert.equal(
         stored[id]?.error,
-        `That file's diff cannot be shown: ${widget}`,
+        `Couldn't be shown: ${widget}`,
         id,
       );
     }

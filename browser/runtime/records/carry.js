@@ -434,7 +434,8 @@ const actionsOn = ({ authoritative }              , record            )         
 };
 /** Whether the agent has the record's words, as `root` reads the page: the last act that
  *  sent its field says them, and the user hasn't written them again since a revision asked
- *  that question again. */
+ *  that question again. Where the page has dropped the widget nothing says which came
+ *  first, so words written again are kept for the user. */
 export const agentHas = (root              , record            ) => {
   const question = registry[record.tag ?? ""]?.question;
   const verbs = verbsOf(record.tag);
@@ -442,10 +443,8 @@ export const agentHas = (root              , record            ) => {
   const sent = actions.findLast(({ verb }) => verb === question || verbs[verb]?.task);
   if (!sent || !holds(sent, record)) return false;
   if (sent === actions.findLast((action) => holds(action, record))) return true;
-  // A widget the page has dropped sent what it sent.
   const entries = root.effective.widgets.get(sent.widget)?.entries;
-  if (!entries) return true;
-  const standing = entries.find(({ e }) => e.id === sent.id);
+  const standing = entries?.find(({ e }) => e.id === sent.id);
   return Boolean(standing && (sent.verb !== question || answers(standing)));
 };
 // Whether the record's widget has let go of its words, as one the page asks again does:

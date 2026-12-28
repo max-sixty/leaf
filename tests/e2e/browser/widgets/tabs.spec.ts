@@ -1791,6 +1791,7 @@ test("an anchored question thread marks its side tab waiting", async ({
     widget: "keep-opt",
     verb: "choose",
     detail: { value: ["keep-yes"] },
+    says: "Keep",
   });
   await openPage(page, served.baseUrl);
   const tabs = page.locator("#queue").getByRole("tab");

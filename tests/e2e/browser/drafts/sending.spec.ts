@@ -77,10 +77,11 @@ test.use({ watchShifts: false });
 const posts = inPage<typeof Posts>("tests/in_page/posts.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
-const FENCED_PAGE = leafPage(
-  "fenced",
-  '<h1 id="t">Fenced</h1><p id="p">The wall is painted <lf-suggestion id="swap">' +
-    "<lf-old>red</lf-old><lf-new>blue</lf-new></lf-suggestion> before the opening.</p>",
+// Nothing tells the two copies apart, so a comment on either stands detached.
+const REPEATED_PAGE = leafPage(
+  "repeated",
+  '<h1 id="t">Repeated</h1><lf-sample id="walls"><p>The wall is painted.</p>' +
+    "<p>The wall is painted.</p></lf-sample>",
 );
 
 const WIDGET_WORDS_PAGE = leafPage(
@@ -446,10 +447,10 @@ test("a refused selection comment reopens its words while the send owns intent",
 });
 
 test("a refused detached comment reopens beside its words", async ({ page, serve }) => {
-  const served = await serve(FENCED_PAGE);
+  const served = await serve(REPEATED_PAGE);
   const held = await openWithHeldEvents(page, served.url);
   const words = "Why this colour?";
-  await composeWith(page, "#p", words);
+  await composeWith(page, "#walls p:nth-of-type(2)", words);
   const box = page.locator(BOX);
   const before = (await box.boundingBox())!;
   await page.keyboard.press("Enter");

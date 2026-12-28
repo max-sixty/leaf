@@ -144,7 +144,8 @@ describe("records/activation", () => {
         expect(r1Again.eventCount).toBe(1);
         expect(r1Again.revision).toBe(1);
 
-        // 3. Add a comment anchored to the intro phrase and a user pick on #pick.
+        // 3. Add a comment on the intro phrase, one from the question's heading into its
+        // options, and a user pick on #pick.
         yield* withPageTransaction(pageDir, {}, (tx) =>
           Effect.gen(function* () {
             yield* tx.appendAdmitted({
@@ -153,6 +154,13 @@ describe("records/activation", () => {
               revision: 1,
               text: "Reword this",
               anchor: { element: "intro", quote: "Original intro words" },
+            });
+            yield* tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Say why",
+              anchor: { element: "qsec", quote: "Pick one A" },
             });
             yield* tx.appendAdmitted({
               kind: "action",
@@ -166,14 +174,14 @@ describe("records/activation", () => {
           }),
         );
 
-        // 4. Edit index.html: rewrite intro, mark #a restated, drop #b.
+        // 4. Edit index.html: rewrite intro and the heading, mark #a restated, drop #b.
         const htmlV2 = [
           "<!doctype html>",
           "<html>",
           "<head><title>Plan v2</title></head>",
           "<body>",
           '  <section id="intro"><p>Freshly revised opening statement.</p></section>',
-          '  <lf-group id="qsec"><h2>Pick one</h2><lf-options id="pick"><lf-option id="a" label="A" restated>A</lf-option></lf-options></lf-group>',
+          '  <lf-group id="qsec"><h2>Choose one</h2><lf-options id="pick"><lf-option id="a" label="A" restated>A</lf-option></lf-options></lf-group>',
           "</body>",
           "</html>",
         ].join("\n");
@@ -203,7 +211,10 @@ describe("records/activation", () => {
         expect(r2.lastEvent.revision).toBe(2);
         expect(r2.lastEvent.restated).toEqual(["a"]);
         expect(r2.lastEvent.replaced?.ids).toEqual(["b"]);
-        expect(Object.values(r2.lastEvent.moved ?? {})).toEqual([{ element: "intro" }]);
+        expect(Object.values(r2.lastEvent.moved ?? {})).toEqual([
+          { element: "intro" },
+          { element: "qsec" },
+        ]);
 
         // 5. Invalid edit keeps r2 live and populates activation.error.
         yield* fs.writeFileString(

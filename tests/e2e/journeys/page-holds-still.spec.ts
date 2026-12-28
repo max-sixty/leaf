@@ -243,10 +243,14 @@ test("a field a reload returned the user to stands still as the window narrows",
   await expect(field).toBeFocused();
   await settle(page);
   const holds = await holding(field);
-  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
-  const wide = await height();
+  const offset = () =>
+    field.evaluate((field) => field.getBoundingClientRect().top + scrollY);
+  const wide = await offset();
   await resized(page, 600, 900);
-  expect(await height(), "the page takes another height").not.toBe(wide);
+  expect(
+    Math.abs((await offset()) - wide),
+    "the words above the field take another height",
+  ).toBeGreaterThan(TOLERANCE);
   await holds();
 });
 

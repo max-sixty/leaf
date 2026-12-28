@@ -76,7 +76,14 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
-import { isRunningLeaf, payloadProvenance, userInstructions } from "../source/layer";
+import {
+  isRunningLeaf,
+  orLayerUnavailable,
+  payloadProvenance,
+  readLayerPackages,
+  userInstructions,
+} from "../source/layer";
+import { checkLayer } from "../source/layer-sheets";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -1079,7 +1086,8 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
 /**
  * Have this copy of Leaf replace `pageDir`'s running server at its recorded
  * address without blocking on startup completion. A page this copy can't serve is
- * refused, and stays with the server it has.
+ * refused, and stays with the server it has. This process has no `ServingRuntime`, so it
+ * makes `judgePage`'s check itself.
  */
 export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   pageDir: string,
@@ -1096,7 +1104,10 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   const running = yield* pageServices.runningServer(canonicalDir);
   if (running === undefined) return;
-  yield* judgePage(canonicalDir);
+  const record = yield* requireLayerRecord(canonicalDir);
+  const packages = yield* readLayerPackages(record, canonicalDir);
+  yield* checkLayer(packages, []).pipe(orLayerUnavailable);
+  yield* readEvents(canonicalDir);
   yield* restartServer(canonicalDir, running, lock, Duration.zero);
 });
 

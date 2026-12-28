@@ -2,13 +2,13 @@
 
    `passages.ts` walks the composed DOM into ordered `{node, start, end}` segments and
    indexes them into a `PageReading` string with `EDGE` markers between abutting runs and
-   sorted `fences` at cell boundaries. This module owns the pure operations over those
-   segments and coordinates, with no DOM mutation state:
+   sorted `fences` at cell boundaries, the `walls` among them. This module owns the pure
+   operations over those segments and coordinates, with no DOM mutation state:
 
    - Turning segments into normalized prose (`readSegments`), copyable lines
      (`linesFrom`), and UTF-8-safe code-point slices (`cut`).
    - Mapping between positions in `raw`, segments, DOM points, and cell fences
-     (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `withinCell`).
+     (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `unparted`).
    - Reading bounded neighbourhoods (`neighbourhood`) so quote verification and display
      excerpts never re-read the whole document. */
 
@@ -30,7 +30,10 @@ export type IndexedRawSegment<S extends RawSegment = RawSegment> = S & {
 export type SearchableReading<S extends RawSegment = RawSegment> = {
   raw: string;
   positions: WeakMap<Text, number>;
+  /** Where the words read beside a passage stop. */
   fences: number[];
+  /** The fences no quote crosses. */
+  walls: number[];
   segments: IndexedRawSegment<S>[];
 };
 type Point<S extends RawSegment = RawSegment> = {
@@ -265,12 +268,12 @@ function fenceEdge(
   return fences[low] === at ? at : (fences[low - 1] ?? 0);
 }
 
-// Whether no fence stands strictly inside raw[from..to).
-export const withinCell = (
-  text: Pick<SearchableReading, "fences" | "raw">,
+// Whether no wall stands strictly inside raw[from..to).
+export const unparted = (
+  { walls }: Pick<SearchableReading, "walls">,
   from: number,
   to: number,
-) => fenceEdge(text, from + 1, false) >= to;
+) => (walls[firstPassing(walls, (wall) => wall > from)] ?? to) >= to;
 
 // As much collapsed text as the caller asked for, however much raw text that takes.
 // A fixed raw budget reads less than the capture wrote wherever whitespace runs dense — an

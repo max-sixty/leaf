@@ -15,10 +15,11 @@
    the reactions, are the kit's `Popover` (effect/ui/kit) at the field's end, over it, or
    under it where the box floats under what it is about; opened from the ⋯ in the field's
    corner, Tab in it outside a list item, or `e`; opening them never changes the field's
-   size or place. The ⋯ names the options it controls, so the
-   kit takes a press on it as its trigger's, and the field is where the kit hands focus
-   back as they close. They stay open while the user goes back to the field, and close on
-   a press outside them, on Escape from anywhere in the box, and as focus leaves the box.
+   size or place. The ⋯ names the options it controls, so the kit takes a press on it as
+   its trigger's. They stay open while the user goes back to the field. A choice, and
+   Escape from anywhere in the box, close them and put the user in the field (box.js,
+   `closeOptions`). A press outside them, and focus leaving the box, close them as the
+   kit asks, and leave the user where it took them.
 
    The ⋯ stands beside Dictate only while the field is empty, and the draft's first word
    takes its place, so the field spans the box in every state and nothing moves as the
@@ -195,7 +196,7 @@ const BoxMessage = UiSchema.TaggedEnum({
   RemovedDrawing: {},
   PressedTrigger: { method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]) },
   ClosedOptions: {},
-  LeftOptions: {},
+  LeftOptions: { byFocus: Schema.Boolean },
   PressedSuggest: {},
   PressedReaction: { emoji: Schema.String },
   SteppedOption: { binding: Schema.String },
@@ -238,7 +239,7 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
           case "ClosedOptions":
             return comment.closeOptions();
           case "LeftOptions":
-            return comment.leaveOptions();
+            return comment.leaveOptions(message.byFocus);
           case "PressedSuggest":
             return comment.toggleSuggest();
           case "PressedReaction":
@@ -457,8 +458,8 @@ const CHOICES = "response-choices";
 
 // The comment's field (records/comment-field.js), keyed by the passage's draft: what
 // the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
-// beside its words, which follows whether they stand and stand open. It is the field they
-// hand focus back to (Dialog's `finalFocus`), described by the quote it is about.
+// beside its words, which follows whether they stand and stand open. It is described by
+// the quote it is about.
 const field = (
   h: H,
   open: OpenBox,
@@ -650,12 +651,8 @@ export const AnchoredCommentBox = Html.component({
         },
         onEmit: {
           RequestedOpen: () => undefined,
-          // The options stay open while the user goes back to the box's field, and go as
-          // focus leaves the box (box.js, `leaveOptions`).
           RequestedClose: ({ reason }) =>
-            reason === "focus-out"
-              ? BoxMessage.LeftOptions()
-              : BoxMessage.ClosedOptions(),
+            BoxMessage.LeftOptions({ byFocus: reason === "focus-out" }),
           Settled: () => undefined,
         },
         view: (popover) =>

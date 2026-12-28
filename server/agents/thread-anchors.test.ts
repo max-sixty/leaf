@@ -606,6 +606,15 @@ describe("agents/thread: capture & quoting", () => {
         (yield* pTitled.comment("x", { quote: "risk: low Backfill first" }))[0].anchor
           ?.element,
       ).toBe("backfill-first");
+      const [acrossOptions] = yield* pTitled.comment("x", {
+        quote: "Ship dark. effort: med",
+      });
+      expect(acrossOptions.anchor).toEqual({
+        element: "plan-choice",
+        quote: "Ship dark. effort: med",
+        prefix: "low risk: med Flag first",
+        suffix: "risk: low Backfill first",
+      });
       expect(yield* pTitled.unplaced("Backfill cutover plan")).toBe(0);
 
       const pPopover = yield* makeTestPage({
@@ -988,8 +997,11 @@ describe("agents/thread: visual parts", () => {
           " thread stands on the whole visual until the visual draws that part; it" +
           " drew node:A",
       ]);
-      yield* p.leaveDrawing({ flow: { parts: [], whole: true } });
-      expect(yield* saidOfC).toEqual([]);
+      const edge = { id: "edge:A-B", label: "" };
+      for (const parts of [[], [edge]]) {
+        yield* p.leaveDrawing({ flow: { parts, whole: true } });
+        expect(yield* saidOfC).toEqual([]);
+      }
       yield* p.leaveDrawing({ flow: { parts: [], whole: false } });
       expect(failureText(yield* Effect.flip(onC))).toContain(
         "it drew no part at all. Leave out --part to put the thread on the whole visual",

@@ -184,11 +184,9 @@ const wordOf = (step          , agent        ) => {
     : STATES[face                       ];
 };
 
-// A goal without the questions it waits on, which stands where the agent's own work on it
-// does.
+// A goal without the questions in it, which stands where the agent's own work on it does.
 const ownWork = (goal          )           => {
-  if (!goal.steps.length || !goal.open) return goal;
-  const steps = goal.steps.filter((step) => !isAsked(step)).map(ownWork);
+  const steps = goal.steps.filter(({ record }) => isTask(record)).map(ownWork);
   const speaks = steps
     .flatMap(withSteps)
     .filter(({ record, open }) => open && record.next_actor === "agent")
@@ -553,7 +551,7 @@ export const createWorkLists = Effect.gen(function* () {
       waits: asked ? { key: asked.id, title: workListTitleWith(get, asked) } : null,
       steps: opened
         ? step.steps
-            .filter((under) => !isAsked(under))
+            .filter(({ record: under }) => isTask(under))
             .map((under) => lineOf(get, under, drawing))
         : [],
       prompt,
@@ -676,7 +674,7 @@ export const createWorkLists = Effect.gen(function* () {
       get(planAtom)
         .filter((goal) => goal.open)
         .flatMap(withSteps)
-        .map(({ record }) => record.id),
+        .flatMap(({ record }) => (isTask(record) ? [record.id] : [])),
     );
     const finished = done.filter(
       ({ id }) => !held.has(id) && !told.has(id) && !deliveryFor(get, id),

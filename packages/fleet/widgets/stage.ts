@@ -13,6 +13,9 @@
  * A shown page that leaves the list, as while its server restarts, comes with no title
  * or URL, and its frame stands as it is.
  *
+ * The summary (summary.ts) shows over the frames with none of them active, and stands in
+ * the address and in Back and Forward as a page does (`SUMMARY`).
+ *
  * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`). The
  * first page names the entry the user arrived on (`replaceEntry`), and each page they
  * move to adds one, which Back and Forward return to (`onAddress`). The browser keeps
@@ -25,7 +28,7 @@ import {
   onCurrentLocation,
   replaceEntry,
 } from "/runtime/widget-api.js";
-import { buildPageTargetUrl, PAGE_PARAM, pageId } from "./model.js";
+import { buildPageTargetUrl, PAGE_PARAM, pageId, SUMMARY } from "./model.js";
 
 export type FocusSurface = "hub" | "page";
 
@@ -92,6 +95,12 @@ export function makeStageMount<Msg>(callbacks: {
 
           const sync = (args: StageArgsValue) => {
             const key = args.pageKey;
+            if (key === SUMMARY) {
+              if (key !== shownKey) nameShownPage(key, shownKey === null);
+              shownKey = key;
+              pool.activate(null);
+              return;
+            }
             const existing = key === null ? undefined : pool.get(key);
             const url = args.url || existing?.url;
             if (key === null || !url) {
@@ -141,7 +150,14 @@ export function makeStageMount<Msg>(callbacks: {
           // don't answer, so they return to Fleet as from a page.
           const stopLocation = onCurrentLocation((node, cause) => {
             if (node === null && cause !== "drop") send(callbacks.onReturn());
-            else send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
+            else
+              send(
+                callbacks.onFocus(
+                  container.contains(node) || node?.closest(".lf-fleet-summary")
+                    ? "page"
+                    : "hub",
+                ),
+              );
           });
 
           // Back and Forward keep a user who is on a page on the page they show, once

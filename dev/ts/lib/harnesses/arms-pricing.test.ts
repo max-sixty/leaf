@@ -9,6 +9,7 @@ import {
   chooseArms,
   HARNESSES,
   JUDGE_MODELS,
+  MODEL_PRICES,
   MODELS,
   PAYLOAD,
   priceUsage,
@@ -24,6 +25,7 @@ describe("model pins and prices", () => {
   it("reads the pins of dev/arms.json, and prices every one of them", () => {
     expect(MODELS).toEqual(pins.models);
     expect(JUDGE_MODELS).toEqual(pins.judge_models);
+    expect(MODEL_PRICES).toEqual(pins.model_prices);
     expect(HARNESSES).toEqual(["claude-code", "codex", "antigravity"]);
     const usage = { input_tokens: 1, output_tokens: 1 };
     for (const model of Object.values({ ...MODELS, ...JUDGE_MODELS })) {

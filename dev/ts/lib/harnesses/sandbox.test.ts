@@ -100,7 +100,9 @@ describe("Seatbelt", () => {
 
   it("runs a program as it is where the host has no Seatbelt", async () => {
     const PATH = tempDir();
-    expect(await run(privateProgram("/bin/echo", PATH, []), { PATH })).toBe("/bin/echo");
+    expect(await run(privateProgram("/bin/echo", PATH, []), { PATH })).toBe(
+      "/bin/echo",
+    );
     expect(await run(sandboxedBrowser("/bin/echo", PATH), { PATH })).toBe("/bin/echo");
   });
 });

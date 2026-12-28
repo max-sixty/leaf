@@ -67,7 +67,9 @@ it("counts an author complete only by a successful closing result", () => {
   expect(authorFailure([result({ is_error: true, error: "quota" })])).toBe(
     'Author did not complete: "quota"',
   );
-  expect(authorFailure([{ type: "assistant" }])).toMatch(/no successful closing result/);
+  expect(authorFailure([{ type: "assistant" }])).toMatch(
+    /no successful closing result/,
+  );
 });
 
 it("leaves a sum unknown where any part of it is", () => {

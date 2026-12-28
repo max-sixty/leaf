@@ -115,8 +115,6 @@ export const hearWith = <E, R>(
     }
   });
 
-export type JsonLinesChild = Effect.Success<ReturnType<typeof spawnJsonLinesChild>>;
-
 /** Start a process that writes JSON lines, and stop it when the scope closes. A line that
  *  isn't JSON is kept only in the file at `rawPath`, where the caller names one. */
 export const spawnJsonLinesChild = Effect.fn("harness.spawnJsonLinesChild")(function* (

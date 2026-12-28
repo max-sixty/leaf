@@ -113,7 +113,7 @@ export interface TokenCounts {
 }
 
 /** What the trace's completed turns used, each counter known or not on its own. */
-export const tokenCounts = (trace: Trace): TokenCounts => {
+const tokenCounts = (trace: Trace): TokenCounts => {
   const usage = results(trace).map((record) => record.usage ?? {});
   return {
     input_tokens: observedSum(

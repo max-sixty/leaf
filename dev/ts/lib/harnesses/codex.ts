@@ -418,7 +418,10 @@ export const makeCodexTrace = (model: string, schema?: JsonRecord) => {
 
   /** App Server counts the whole thread's tokens, so a turn's are what it adds to the
    *  total that stood before its first response. */
-  const count = ({ last = {}, total = {} }: NonNullable<NotificationParams["tokenUsage"]>) => {
+  const count = ({
+    last = {},
+    total = {},
+  }: NonNullable<NotificationParams["tokenUsage"]>) => {
     baseline ??= Object.fromEntries(
       USAGE_KEYS.map((key) => [key, (total[key] ?? 0) - (last[key] ?? 0)]),
     );
@@ -443,7 +446,10 @@ export const makeCodexTrace = (model: string, schema?: JsonRecord) => {
     };
   };
 
-  return ({ method, params }: CodexMessage, session: string): TraceRecord | undefined => {
+  return (
+    { method, params }: CodexMessage,
+    session: string,
+  ): TraceRecord | undefined => {
     const { turn, item } = params;
     switch (method) {
       case "turn/started":

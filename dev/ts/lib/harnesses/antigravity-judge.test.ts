@@ -142,10 +142,17 @@ it("reads agy's stream into the trace's form", () => {
 
 it("reads ACP updates, and a woken turn's usage from agy's transcript", () => {
   expect(acpUpdate({ id: 3, result: {} })).toBeNull();
-  const update = { sessionUpdate: "tool_call_update", toolCallId: "t", status: "failed" };
-  expect(
-    acpUpdate({ method: "session/update", params: { update } }),
-  ).toMatchObject({ kind: "tool_call_update", callId: "t", ended: true, failed: true });
+  const update = {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "t",
+    status: "failed",
+  };
+  expect(acpUpdate({ method: "session/update", params: { update } })).toMatchObject({
+    kind: "tool_call_update",
+    callId: "t",
+    ended: true,
+    failed: true,
+  });
 
   const response = (input_tokens: number) =>
     JSON.stringify({ type: "PLANNER_RESPONSE", input_tokens, output_tokens: 1 });

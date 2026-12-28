@@ -30,5 +30,8 @@ try {
   reason = String(error);
 }
 console.log(
-  JSON.stringify({ decision: reason === null ? "allow" : "deny", reason: reason ?? "ok" }),
+  JSON.stringify({
+    decision: reason === null ? "allow" : "deny",
+    reason: reason ?? "ok",
+  }),
 );

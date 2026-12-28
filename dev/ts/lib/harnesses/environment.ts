@@ -20,7 +20,7 @@ import { REPO_ROOT } from "../repo.ts";
 
 /** Provider keys that would bill a child's work to an API account instead of the
  *  signed-in login's usage. */
-export const API_KEY_VARIABLES = [
+const API_KEY_VARIABLES = [
   "OPENAI_API_KEY",
   "CODEX_API_KEY",
   "ANTHROPIC_API_KEY",

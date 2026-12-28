@@ -41,7 +41,7 @@ import { readTrace, type TraceRecord } from "./traces.ts";
 export type AgentHarness = EvalHarness | "pi";
 
 // How long a turn takes is evidence to read, not a mark against it, so allow it hours.
-export const TURN_LIMIT: Duration.Duration = Duration.hours(6);
+const TURN_LIMIT: Duration.Duration = Duration.hours(6);
 
 // ============================================================================
 // Claude Code

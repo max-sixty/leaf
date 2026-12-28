@@ -43,7 +43,7 @@ const readVariable = (variable: string): Effect.Effect<string> =>
   );
 
 /** The program `name` names on `PATH`, links resolved. Node has no `Bun.which`. */
-export const which = (name: string): Effect.Effect<string | undefined> =>
+const which = (name: string): Effect.Effect<string | undefined> =>
   readVariable("PATH").pipe(
     Effect.map((found) => {
       const program = found
@@ -469,9 +469,7 @@ export const bubblewrap = (
 ];
 
 /** `bubblewrap` over the host's installed plugins, or nothing where it isn't installed. */
-export const linuxSandbox = Effect.fnUntraced(function* (
-  owned: ReadonlyArray<string>,
-) {
+export const linuxSandbox = Effect.fnUntraced(function* (owned: ReadonlyArray<string>) {
   if ((yield* which("bwrap")) === undefined) return [];
   const plugins = yield* hostPlugins;
   return bubblewrap(

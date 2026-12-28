@@ -107,8 +107,8 @@
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a
    comment's words, and its drawing, go back to its passage's draft or the page's, a
    reply's to its thread's reply box, a rewrite's to the message's rewrite, and a
-   widget's action's to the widget's draft for its verb, or to wait beside it where
-   Resume writing opens its box (`undoneDraft`), wherever the verb declares the words it
+   widget's action's to the widget's draft for its verb, or, for a body record, to wait
+   beside it for Resume writing (`undoneDraft`), wherever the verb declares the words it
    records (a body record or `words`), so any package's widget gets them back with no
    code of its own. Where the verb declares none, as one with a `detail` of its
    own, the log can't say which field holds words, so the tab gives back the draft it
@@ -232,11 +232,7 @@ import {
   undoneFrom,
   widgetDraft,
 } from "./drafts.js";
-import {
-  firstEditorForContext,
-  readEditorsForContext,
-  shownIn,
-} from "./draft-editors.js";
+import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { stateCoordinate } from "../state/projection/model.js";
 import { widgetStateWith } from "../state/widget-reading.js";
@@ -528,10 +524,7 @@ function settleActionWords(
     );
     const kept = activeDraftRecord(ctx)?.text;
     if (waiting.length || `\n\n${kept}\n\n`.includes(`\n\n${text}\n\n`)) return;
-    // A box that Resume writing opens stays as it is until the user asks for them.
-    const box = firstEditorForContext(ctx);
-    const to = box && !box.resume ? ctx : undoneDraft(ctx, event);
-    return giveBackWords(to, text, { ...beside, over });
+    return giveBackWords(undoneDraft(ctx, event), text, { ...beside, over });
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
   const back = held.filter((said) => !wrote.includes(said)).join("\n\n");

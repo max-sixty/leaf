@@ -242,8 +242,8 @@ where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
-only where the verb declares `record: { kind: "body" }`, or `words: true` for words
-beside what it records.
+only where the verb declares `words: true` for words beside what it records. A verb with
+`record: { kind: "body" }` keeps the undone words for Resume writing (`g i`) instead.
 
 In a field of your own, call `save(value)` on input and pass the field to
 `watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from

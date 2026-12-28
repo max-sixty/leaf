@@ -787,6 +787,7 @@ test("an export without scripts holds every file its navigator opened", async ({
       .join(""),
   );
   const { page } = await openStatic(browser, session, served.pageDir, "files.html");
+  await expect(page.getByRole("treeitem", { name: "file69.py" })).toHaveCount(1);
   for (const name of [names[0]!, names[1]!, names[59]!])
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
 });

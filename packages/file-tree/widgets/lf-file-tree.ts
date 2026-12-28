@@ -222,6 +222,7 @@ const DrawTrees = Mount.makeStream(
                 return file ? changeOf(file) : null;
               },
               itemHeight: ROW,
+              overscan: 200,
             });
             unfolded = made.getVisibleCount();
             for (const folder of args.closed) directory(made, folder)?.collapse();

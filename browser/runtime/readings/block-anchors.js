@@ -6,7 +6,7 @@
    itself, the block's control names it (records/block-controls.js, `nameBlock`). */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inSample } from "../base/sample-port.js";
-import { HEADING_TAGS } from "./addressable-names.js";
+import { HEADING_TAGS } from "../lib/element-title.js";
 
 
 

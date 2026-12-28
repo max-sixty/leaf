@@ -20,7 +20,12 @@ import {
   canonicalPath,
 } from "../storage/files";
 import { shapedPath } from "../storage/records";
-import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import {
+  relPkg,
+  runMainCli,
+  runMainCliWithStdin,
+  runMainProcess,
+} from "./cli-test-helpers";
 
 const leafPage = (title: string, body: string) =>
   `<!doctype html><html lang="en"><head><title>${title}</title></head>` +
@@ -178,7 +183,7 @@ describe("commands/page-export (page init, media and export)", () => {
         widget,
         `import "${far}";\n${yield* fs.readFileString(widget)}`,
       );
-      yield* leaf("page", "init", at("p"), "--package", "~/kit");
+      yield* leaf("page", "init", at("p"), "--package", relPkg(yield* Path.Path, kit));
       yield* fs.writeFileString(
         at("p/index.html"),
         '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-far id="far"></lf-far></main></body></html>',
@@ -645,7 +650,7 @@ describe("commands/page-export (page init, media and export)", () => {
           CLAUDE_CODE_SESSION_ID: "export-privacy-session",
           CLAUDE_PID: String(process.pid),
         };
-        const claimed = yield* runMainCli(["page", "claim", canonDir], {
+        const claimed = yield* runMainProcess(["page", "claim", canonDir], {
           cwd: root,
           env: claimEnv,
         });

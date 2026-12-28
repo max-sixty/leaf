@@ -235,7 +235,7 @@ describe("Revendoring & vocabulary journeys", () => {
         const r = { $reactions: { emoji: ["👍", "❌", "🤔", "🔎", "🎯"] } };
         yield* J.writeFiles(c.dir, { ".leaf/registry.json": JSON.stringify(r) });
         const flags = J.pkgFlags([...J.pagePackages(c.dir), "./.leaf"]);
-        yield* c.ok(["page", "init", ...flags, c.pageDir]);
+        yield* c.ok(["page", "init", ...flags, c.pageDir], { cwd: c.dir });
         expect((yield* c.events()).length).toBeGreaterThan(0);
       }),
     ));
@@ -252,7 +252,7 @@ describe("Revendoring & vocabulary journeys", () => {
           Effect.gen(function* () {
             const pkgH = "Keep the package's authored comment instructions.";
             const init = (ps: string[]) =>
-              c.ok(["page", "init", ...J.pkgFlags(ps), c.pageDir]);
+              c.ok(["page", "init", ...J.pkgFlags(ps), c.pageDir], { cwd: c.dir });
             const r1 = { $events: { handling: { comment: [{ text: pkgH }] } } };
             yield* J.writeFiles(c.dir, { ".leaf/registry.json": JSON.stringify(r1) });
             yield* init([...J.pagePackages(c.dir), "./.leaf"]);
@@ -470,7 +470,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         yield* cmdInit(c.pageDir, { selected: sel });
         expect((yield* activateSource(c.pageDir)).error).toBeNull();
         yield* cmdDataSet(c.pageDir, "builds", []);
-        yield* c.ok(["page", "init", ...J.pkgFlags(J.pagePackages(c.dir)), c.pageDir]);
+        yield* c.ok(["page", "init", ...J.pkgFlags(J.pagePackages()), c.pageDir]);
 
         const hist = (yield* loadRevision(c.pageDir, 1, yield* c.events())).reading
           .registry;

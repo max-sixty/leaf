@@ -27,7 +27,8 @@ import {
 
 
 } from "../state/page-source.js";
-import { declarationFor, holdsForAttrs, registry } from "../state/registry.js";
+import { matchesWhen } from "../lib/declared-fact.js";
+import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
@@ -98,8 +99,8 @@ export function planRevision(
       const src = drawnFrom(at);
       const when = src && registry[src.tag]?.awaits?.when;
       const next = when && drawnByKey.get(src.key);
-      if (!next || !holdsForAttrs(src.attrs, { when })) continue;
-      if (!holdsForAttrs(next.attrs, { when })) return true;
+      if (!next || !matchesWhen(src.attrs, when)) continue;
+      if (!matchesWhen(next.attrs, when)) return true;
     }
     return false;
   };

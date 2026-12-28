@@ -28,6 +28,7 @@ import type {
   ServedState,
   ServedViewResponse,
 } from "../../browser/types/contract";
+import { threadCounts } from "../../browser/runtime/lib/thread-readings";
 import {
   FileLock,
   type FileLockError,
@@ -60,7 +61,6 @@ import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
-import { threadCounts } from "../records/activity";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {

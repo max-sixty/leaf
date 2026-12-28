@@ -9,6 +9,7 @@ import type {
   ServedWorkflow,
   ServedWorkflowLine,
 } from "../../browser/types/contract";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
 import { type ComposedRegistry, type VerbSpec, verbWriters } from "../source/registry";
@@ -52,7 +53,6 @@ import {
   settle,
   threadMemberships,
   threadStructure,
-  turnMessage,
   unsent,
 } from "./threads";
 

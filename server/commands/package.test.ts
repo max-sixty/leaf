@@ -9,7 +9,7 @@ import {
 } from "../pages/packages";
 import { homeDir } from "../platform/fs-ops";
 import { launcher, pluginRoot } from "../storage/files";
-import { getMainTs, runMainCli, runProcess } from "./cli-test-helpers";
+import { getMainTs, runMainCli, runMainProcess, runProcess } from "./cli-test-helpers";
 
 const runBunWithStdin = (
   args: ReadonlyArray<string>,
@@ -201,7 +201,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.strictEqual(echoed.leaf_bin, yield* launcher());
 
         // 5. `package run` routes refusals (missing script & unknown package) to stderr (`printsItself`).
-        const missingScript = yield* runMainCli(
+        const missingScript = yield* runMainProcess(
           ["package", "run", "team-kit", "nope.py"],
           { env },
         );
@@ -212,7 +212,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           "no script 'nope.py'",
         );
 
-        const unknownPkg = yield* runMainCli(
+        const unknownPkg = yield* runMainProcess(
           ["package", "run", "team-kits", "echo.py"],
           {
             env,
@@ -232,9 +232,12 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         );
         const reinstall = yield* runMainCli(["package", "install", kit], { env });
         assert.strictEqual(reinstall.exitCode, 0, reinstall.stdout + reinstall.stderr);
-        const failRun = yield* runMainCli(["package", "run", "team-kit", "fail.py"], {
-          env,
-        });
+        const failRun = yield* runMainProcess(
+          ["package", "run", "team-kit", "fail.py"],
+          {
+            env,
+          },
+        );
         assert.strictEqual(failRun.exitCode, 7);
         assert.strictEqual(failRun.stdout.trim(), "out-before-exit");
 
@@ -325,9 +328,12 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
             dotenv: null,
           });
         }
-        const python = yield* runMainCli(["package", "run", "team-kit", "echo.py"], {
-          env: withoutUv,
-        });
+        const python = yield* runMainProcess(
+          ["package", "run", "team-kit", "echo.py"],
+          {
+            env: withoutUv,
+          },
+        );
         assert.strictEqual(python.exitCode, 1);
         assert.strictEqual(python.stdout, "");
         const { error } = JSON.parse(python.stderr);

@@ -56,18 +56,14 @@ import {
   userError,
 } from "../../lib/errors.ts";
 import { recordRunContext } from "../../lib/fixtures.ts";
-import {
-  asRecord,
-  clockS,
-  holdsWithin,
-  type JsonRecord,
-} from "../../lib/harnesses/child.ts";
+import { clockS, holdsWithin, type JsonRecord } from "../../lib/harnesses/child.ts";
 import { codexHome, installCodexPlugin } from "../../lib/harnesses/sandbox.ts";
 import {
   answered,
   makePageClient,
   type PageStateSnapshot,
   readState,
+  sentGesture,
 } from "../../lib/page-client.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
@@ -114,8 +110,6 @@ export const WRANGLER_SERVER = path.join(
   "leaf_dev",
   "wrangler_server.mjs",
 );
-
-const ADMISSION_LIMIT_S = 120;
 
 // ============================================================================
 // Playwright browser & startup helpers
@@ -312,51 +306,23 @@ const sendWritten = Effect.fn("journey.sendWritten")(function* (
 ) {
   const { page, stateUrl, headers } = session;
   profile.started = yield* clockS;
-  let refusal: Playwright.Response | null = null;
-  const attempt = yield* tryAsync(async () => {
-    await box.focus();
-    profile.visibleReplyStartedMs = await page.evaluate<number>(clockExpr);
-    const [request] = await Promise.all([
-      page.waitForRequest(
-        (req) =>
-          req.method() === "POST" &&
-          new URL(req.url()).pathname.endsWith("/api/event") &&
-          asRecord(req.postDataJSON())["attempt"] !== undefined,
-      ),
-      box.press("ControlOrMeta+Enter"),
-    ]);
-    // The page may cancel its POST once the state shows the event.
-    void request.response().then(
-      (response) => {
-        if (response?.ok() === false) refusal = response;
+  const found = yield* tryAsync(() =>
+    sentGesture(
+      page,
+      stateUrl,
+      async () => {
+        await box.focus();
+        profile.visibleReplyStartedMs = await page.evaluate<number>(clockExpr);
+        await box.press("ControlOrMeta+Enter");
       },
-      () => undefined,
-    );
-    return asRecord(request.postDataJSON())["attempt"];
-  });
-  const lookForComment = tryAsync(async () => {
-    const read = await readState(page.context().request, stateUrl, headers);
-    const state = (await read.json()) as PageStateSnapshot;
-    const comment = state.events.find((event) => event.attempt === attempt);
-    if (comment !== undefined) return { comment, state, headers: read.headers() };
-    if (refusal !== null) await answered(refusal, stateUrl);
-    return undefined;
-  });
-  let admitted: Effect.Success<typeof lookForComment>;
-  yield* holdsWithin(
-    lookForComment.pipe(Effect.map((found) => (admitted = found) !== undefined)),
-    ADMISSION_LIMIT_S,
-    Effect.sleep("250 millis"),
-  );
-  const found = yield* requireValue(
-    admitted,
-    `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
+      headers,
+    ),
   );
   const now = yield* clockS;
   profile.reference = found.headers["leaf-session-reference"] ?? null;
   profile.acknowledged.push(now - profile.started);
   profile.observe(found.state, now);
-  profile.eventId = found.comment.id;
+  profile.eventId = found.event.id;
   if (session.afterPost !== null) yield* session.afterPost(profile.eventId);
   return profile.eventId;
 });

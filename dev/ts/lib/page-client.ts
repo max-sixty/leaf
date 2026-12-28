@@ -5,7 +5,7 @@
  */
 import { Effect } from "effect";
 import type { CliError } from "effect/cli";
-import type { APIRequestContext, APIResponse } from "playwright-core";
+import type { APIRequestContext, APIResponse, Page, Response } from "playwright-core";
 import kernelRegistry from "../../../browser/runtime/kernel-registry.json";
 import type { ServedEvent, ServedState } from "../../../browser/types/contract.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
@@ -123,4 +123,67 @@ export async function readState(
     maxRetries: STATE_RESET_RETRIES,
   });
   return answered(res, url);
+}
+
+// How long a gesture the page sent may take to reach the log.
+const ADMISSION_LIMIT_S = 120;
+
+const attemptOf = (body: unknown): unknown =>
+  body !== null && typeof body === "object" && !Array.isArray(body)
+    ? (body as Record<string, unknown>)["attempt"]
+    : undefined;
+
+/** The admitted event and the `/api/state` reading that observed it. */
+export interface AdmittedGesture {
+  readonly event: ServedEvent;
+  readonly state: PageStateSnapshot;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+/**
+ * Run `send`, which makes the page post one gesture, and return the admitted event
+ * along with the state snapshot and headers from the read that observed it.
+ *
+ * The gesture's request names its attempt, and state is read until an event carries it.
+ * The request's own answer may never arrive: the runtime cancels the request once a state
+ * read of its own shows the gesture admitted. A bookkeeping send (`seen`, `read`) can go
+ * out beside the gesture; only a gesture carries an attempt.
+ */
+export async function sentGesture(
+  page: Page,
+  stateUrl: string,
+  send: () => Promise<unknown>,
+  headers?: Readonly<Record<string, string>>,
+): Promise<AdmittedGesture> {
+  const [request] = await Promise.all([
+    page.waitForRequest(
+      (sent) =>
+        sent.method() === "POST" &&
+        new URL(sent.url()).pathname.endsWith("/api/event") &&
+        attemptOf(sent.postDataJSON()) !== undefined,
+    ),
+    send(),
+  ]);
+  const attempt = attemptOf(request.postDataJSON());
+  const refused: Array<Response> = [];
+  void request.response().then(
+    (response) => {
+      if (response?.ok() === false) refused.push(response);
+    },
+    () => undefined,
+  );
+  const deadline = performance.now() + ADMISSION_LIMIT_S * 1000;
+  while (true) {
+    const read = await readState(page.context().request, stateUrl, headers);
+    const state = (await read.json()) as PageStateSnapshot;
+    const event = state.events.find((candidate) => candidate.attempt === attempt);
+    if (event !== undefined) return { event, state, headers: read.headers() };
+    for (const response of refused) await answered(response, response.url());
+    if (performance.now() >= deadline) {
+      throw userError(
+        `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
+      );
+    }
+    await page.waitForTimeout(250);
+  }
 }

@@ -47,11 +47,10 @@ import type { EvalHarness } from "../../lib/harnesses/models.ts";
 import { scratch } from "../../lib/harnesses/sandbox.ts";
 import { runAgent } from "../../lib/harnesses/sessions.ts";
 import { traceResult, traceSummary } from "../../lib/harnesses/traces.ts";
-import { makePageClient } from "../../lib/page-client.ts";
+import { makePageClient, sentGesture } from "../../lib/page-client.ts";
 import { freePort, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { definition, fill } from "./eval-cases.ts";
-import { sentGesture } from "./live-copies.ts";
 
 const drawnQuotes = inPage<typeof DrawnQuotesMod>(
   "dev/leaf_dev/in_page/drawn_quotes.js",
@@ -188,7 +187,9 @@ const commentIn = async (
   }
   await box.focus();
   await view.keyboard.insertText(quote === null ? fallback : text);
-  const { attempt } = await sentGesture(view, makePageClient(url).stateUrl, () =>
+  const {
+    event: { attempt },
+  } = await sentGesture(view, makePageClient(url).stateUrl, () =>
     touch
       ? press(view.locator(".lf-compose-submit:visible").first())
       : box.press("ControlOrMeta+Enter"),

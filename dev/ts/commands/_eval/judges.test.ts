@@ -1004,7 +1004,10 @@ describe("page-defects", () => {
       metadata: { page_defects: { status: "pass", defects: [] } },
     });
     verdict({ output: { status: "insufficient_evidence", reason: "Blank." } });
-    const own = { widths: { short: [900, 600], odd: [500, 500] }, condition: "leaf" };
+    const own = {
+      comparison: { ...COMPARISON, widths: { short: [900, 600], odd: [500, 500] } },
+      condition: "leaf",
+    };
     expect(
       await grade(sampleOf({ condition: "html", diagnostics: own })),
     ).toMatchObject({

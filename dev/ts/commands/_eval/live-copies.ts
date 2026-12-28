@@ -7,15 +7,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Effect, FileSystem } from "effect";
-import type { APIRequestContext, Page, Response } from "playwright-core";
-import type { ServedEvent, ServedState } from "../../../../browser/types/contract.ts";
 import type { WholePageState } from "../../../../server/commands/page-state.ts";
 import { EVENTS_FILE } from "../../../../server/storage/files.ts";
 import { runArmLeaf, spawnTempServer } from "../../lib/arms.ts";
-import { asUserError, tryUser, userError } from "../../lib/cli.ts";
+import { asUserError, tryUser } from "../../lib/cli.ts";
 import { recordRunContext, walkFiles } from "../../lib/fixtures.ts";
-import { asRecord, nowMs } from "../../lib/harnesses/child.ts";
-import { answered, readState } from "../../lib/page-client.ts";
 import { prepareArmSource } from "../../lib/visits.ts";
 import { servePlainHtml } from "./plain-html.ts";
 
@@ -97,60 +93,3 @@ export const readPageState = (arm: string, state: string | null, page: string) =
   runArmLeaf(arm, state, ["page", "state", page]).pipe(
     Effect.flatMap((said) => tryUser(() => JSON.parse(said) as WholePageState)),
   );
-
-// How long a gesture the page sent may take to reach the log.
-const ADMISSION_LIMIT_S = 120;
-
-const eventOf = async (
-  request: APIRequestContext,
-  stateUrl: string,
-  attempt: unknown,
-): Promise<ServedEvent | undefined> => {
-  const state = (await (await readState(request, stateUrl)).json()) as ServedState;
-  return state.events.find((event) => event.attempt === attempt);
-};
-
-/**
- * Run `send`, which makes the page post one gesture, and return the event the log holds
- * for it.
- *
- * The gesture's request names its attempt, and state is read until an event carries it.
- * The request's own answer may never arrive: the runtime cancels the request once a state
- * read of its own shows the gesture admitted. A bookkeeping send (`seen`, `read`) can go
- * out beside the gesture; only a gesture carries an attempt.
- */
-export const sentGesture = async (
-  page: Page,
-  stateUrl: string,
-  send: () => Promise<unknown>,
-): Promise<ServedEvent> => {
-  const [request] = await Promise.all([
-    page.waitForRequest(
-      (sent) =>
-        sent.method() === "POST" &&
-        new URL(sent.url()).pathname.endsWith("/api/event") &&
-        asRecord(sent.postDataJSON())["attempt"] !== undefined,
-    ),
-    send(),
-  ]);
-  const { attempt } = asRecord(request.postDataJSON());
-  const refused: Array<Response> = [];
-  void request.response().then(
-    (response) => {
-      if (response?.ok() === false) refused.push(response);
-    },
-    () => undefined,
-  );
-  const deadline = nowMs() + ADMISSION_LIMIT_S * 1000;
-  while (true) {
-    const event = await eventOf(page.context().request, stateUrl, attempt);
-    if (event !== undefined) return event;
-    for (const response of refused) await answered(response, response.url());
-    if (nowMs() >= deadline) {
-      throw userError(
-        `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
-      );
-    }
-    await page.waitForTimeout(250);
-  }
-};

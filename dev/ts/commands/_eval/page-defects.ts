@@ -157,7 +157,7 @@ export default async (
     return pageDefects(false, "unscored", `No authored page to inspect at ${index}`);
   }
   const workflow = definition<Definition>("page_defects");
-  const widths = judgedWidths(diagnostics?.widths);
+  const widths = judgedWidths(diagnostics?.widths ?? diagnostics?.comparison?.widths);
   const { items } = workflow.schemas.defects.properties.defects;
   items.properties.viewports.items.enum = Object.keys(widths);
   const { harness = "codex", model = JUDGE_MODELS[harness] } = config;

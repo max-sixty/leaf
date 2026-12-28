@@ -52,7 +52,7 @@ import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
 import { readNavigationKind } from "./records/document-arrival.js";
-import { arrive, beginArrival, mountHistory } from "./records/history.js";
+import { beginArrival, mountHistory } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
@@ -244,7 +244,6 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             threadId: urlThreadId(arrivalUrl),
             landAutofocus,
             releaseInitialFocus: () => bootIntent.handoff(releaseFocus),
-            get: read,
           });
         threadAddress.followOpenThread();
         const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
@@ -308,7 +307,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           // snapshot.
           if (!restoration) {
             landFragment();
-            void landArrival(async () => {});
+            void arriving(landArrival);
             return;
           }
           // The reader's snapshot takes no geometry on the path that gives the reader
@@ -320,9 +319,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           );
           margin.flushLayout();
           landFragment();
-          yield* Effect.promise(() =>
-            deferredArrival(arrive(restoration, landArrival)),
-          );
+          yield* Effect.promise(() => deferredArrival(arriving(landArrival)));
           if (arrival.showsUpdatedNotice(runtime.currentRevision))
             notifications.notice("Page updated", {
               background: true,

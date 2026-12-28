@@ -157,7 +157,10 @@ import {
   paintedSource,
 } from "./version-comparison.js";
 import type { BaseRevision, Change, ComparisonBase } from "./version-comparison.js";
-import { createVersionContinuity } from "./version-continuity.js";
+import {
+  createVersionContinuity,
+  type VersionContinuity,
+} from "./version-continuity.js";
 import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
@@ -820,13 +823,11 @@ export type VersionsService = Readonly<{
   /** Each time the page should read its state again for a revision waiting to install:
    *  its hold has ended, or the user asked for the latest over it. */
   rereads: Stream.Stream<void>;
-  installArrival: ReturnType<typeof createVersionContinuity>["installArrival"];
+  installArrival: VersionContinuity["installArrival"];
   /** Where the user stands, as a departure records it (records/history.js). */
-  captureView: ReturnType<typeof createVersionContinuity>["captureView"];
+  captureView: VersionContinuity["captureView"];
   /** What a departure carries of the page's controls (records/history.js). */
-  captureControls: () => ReturnType<
-    ReturnType<typeof createVersionContinuity>["departing"]
-  >;
+  captureControls: () => ReturnType<VersionContinuity["departing"]>;
 }>;
 
 /** Version travel and live revisions for as long as the document's root stands: each
@@ -847,9 +848,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;
-        const continuity = createVersionContinuity({
+        const continuity = yield* createVersionContinuity({
           serverClient,
           edited,
+          get: (atom) => registry.get(atom),
           signal: yield* Effect.abortSignal,
         });
         yield* tellComparison({

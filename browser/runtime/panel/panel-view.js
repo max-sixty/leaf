@@ -56,6 +56,7 @@ import {
   Queue,
   Renderer,
   Schema,
+
   Stream,
   Subscription,
   UiSchema,
@@ -95,6 +96,7 @@ import {
   PANEL_THREAD_SCOPES,
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
+import { OpenFirstUnread,                   } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
 import { isHTML } from "../lib/shadow-tree.js";
@@ -235,6 +237,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   SteppedSearch: { direction: Schema.Literals([-1, 1]) },
   // A command of the open thread, by its key, its button or a pick from `?`.
   AskedOfThread: { command: Schema.String },
+  PressedNextUnread: { thread: Schema.String },
   // The press at the reply field's end, where it is the thread's Reopen.
   PressedReopen: {},
   // A press on the notice of the threads Threads holds back.
@@ -1510,7 +1513,7 @@ export function panelIconView     (
     key: "icon-keys",
     props: { scope: "page" },
     view: (keys                ) =>
-      actionPress(
+      actionPress                                 (
         h,
         "symbol",
         "lf-fp-icon",
@@ -1873,6 +1876,7 @@ export const FloatingPanelView = (
           }
         }
       },
+      PressedNextUnread: ($, { thread }) => $.run(OpenFirstUnread.make({ thread })),
       PressedReopen: ($) => {
         const press = resolutionPress($.reads.panel.thread, true);
         return press ? $.run(press) : $.model;

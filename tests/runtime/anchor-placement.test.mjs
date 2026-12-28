@@ -982,15 +982,15 @@ for (const [what, markup, anchoring, change] of [
   [
     "a generated box's own words coming, past the box's far edge",
     '<div id="a"><div data-lf-gen="1"><i id="gap"></i><div data-lf-authored="">start ' +
-      "alpha</div></div><p>beta end</p></div>",
-    { element: "a", quote: "alpha beta" },
+      "alpha</div></div><p>beta alpha end</p></div>",
+    { element: "a", quote: "alpha", prefix: "start", suffix: "" },
     () => document.getElementById("gap")?.append("label"),
   ],
   [
     "a generated box's own words going, past the box's far edge",
     '<div id="a"><div data-lf-gen="1"><i id="gap">label</i><div data-lf-authored="">' +
-      "start alpha</div></div><p>beta end</p></div>",
-    { element: "a", quote: "alpha beta" },
+      "start alpha</div></div><p>beta alpha end</p></div>",
+    { element: "a", quote: "alpha", prefix: "start", suffix: "" },
     () => document.getElementById("gap")?.replaceChildren(),
   ],
   [

@@ -188,9 +188,6 @@ test("timeline steps by every route and keeps the step", async ({ page, serve })
   expect(
     await page.evaluate(() => (window as Window & { pressed?: number }).pressed),
   ).toBe(1);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Space");
-  await expect(position).toHaveText("Step 3 of 6 · 1 s");
 
   await rows.nth(3).click();
   await expect(position).toHaveText("Step 4 of 6 · 1.2 s");
@@ -232,6 +229,29 @@ test("the arrows carry focus down a step list longer than the window", async ({
   }
   await page.keyboard.press("Home");
   await expect(rows.first()).toBeFocused();
+});
+
+test("the step list is one Tab stop, on the step the reader stands at", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Race", RACE), { packages: ["timeline"] });
+  await openPage(page, served.url);
+
+  const rows = page.locator("#race .lf-timeline-step");
+  const next = page.getByRole("button", { name: "Next" });
+  await tabOnto(next);
+  await page.keyboard.press("Tab");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#race :focus")).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(next).toBeFocused();
 });
 
 test("leaving a comment on an event keeps the timeline at its step", async ({

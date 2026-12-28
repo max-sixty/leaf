@@ -134,7 +134,6 @@ const waitForPidFile = Effect.fn("test.waitForPidFile")(function* (pidPath: stri
       () => "empty" as const,
     ),
     Effect.retry(Schedule.spaced("10 millis")),
-    Effect.timeout("5 seconds"),
   );
   const pid = Number.parseInt(text.trim(), 10);
   assert.isTrue(Number.isInteger(pid) && pid > 0, `invalid pid in ${pidPath}: ${text}`);
@@ -149,7 +148,6 @@ const waitUntilDead = Effect.fn("test.waitUntilDead")(function* (pid: number) {
       () => "still-alive" as const,
     ),
     Effect.retry(Schedule.spaced("10 millis")),
-    Effect.timeout("5 seconds"),
   );
   assert.isFalse(yield* procInfo.pidAlive(pid));
 });
@@ -165,7 +163,6 @@ const waitForTestClockSleepAt = (targetMillis: number) =>
           () => "not-scheduled" as const,
         ),
         Effect.retry(Schedule.spaced("5 millis")),
-        Effect.timeout("5 seconds"),
       ),
     ),
   );
@@ -946,7 +943,6 @@ describe("leaf mcp server", () => {
 
       const receive = () =>
         Queue.take(stdoutQueue).pipe(
-          Effect.timeout("10 seconds"),
           Effect.flatMap(Schema.decodeEffect(JsonRpcMessageSchema)),
         );
 

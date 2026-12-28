@@ -214,7 +214,10 @@ const entryFor = (
 export interface Passages {
   readonly text: string;
   readonly owner: ReadonlyArray<ReadonlyArray<string>>;
+  /** Where the words kept beside a quote stop. */
   readonly fences: ReadonlySet<number>;
+  /** The fences no quote crosses. */
+  readonly walls: ReadonlySet<number>;
   readonly retired: ReadonlyMap<string, string>;
   readonly gone: ReadonlyMap<string, string>;
   readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -261,6 +264,7 @@ export const pagePassages = (
   const owner: Array<ReadonlyArray<string>> = [];
   const spans = new Map<string, [number, number]>();
   const fences = new Set<number>();
+  const walls = new Set<number>();
   const breaks = new Set<number>();
   const retired = new Map<string, string>();
   const gone = new Map<string, string>();
@@ -346,9 +350,12 @@ export const pagePassages = (
       if (val === "" || val === "true" || val === "plaintext-only") editable = true;
       else if (val === "false") editable = false;
     }
-    const fenced =
-      opaque || Boolean(parent?.opaque) || editable !== Boolean(parent?.editable);
+    // Words on either side of a data body have what its module draws between them.
+    const data = opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">);
+    const walled = data || editable !== Boolean(parent?.editable);
+    const fenced = walled || opaque || Boolean(parent?.opaque);
     if (fenced) fences.add(owner.length);
+    if (walled) walls.add(owner.length);
 
     const parentId = parent?.wid;
     let retiredBy = parent?.retiredBy;
@@ -377,9 +384,7 @@ export const pagePassages = (
       Array.isArray(entry.owners) &&
       entry.owners.includes(parent.node.tagName) &&
       entry.content === "markup";
-    const withheld =
-      (Boolean(parent?.withheld) && !member) ||
-      (opaque && bodyIsData(entry as Pick<ElementDeclaration, "content">));
+    const withheld = data || (Boolean(parent?.withheld) && !member);
     const sub =
       !silenced && !popover && wid !== undefined ? rewrites.get(wid) : undefined;
 
@@ -415,6 +420,7 @@ export const pagePassages = (
     for (const child of children) visit(child, context);
 
     if (fenced) fences.add(owner.length);
+    if (walled) walls.add(owner.length);
     if (
       wid !== undefined &&
       decided.has(wid) &&
@@ -435,6 +441,7 @@ export const pagePassages = (
     text,
     owner,
     fences,
+    walls,
     retired,
     gone,
     enclosing,

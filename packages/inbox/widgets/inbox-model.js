@@ -52,7 +52,7 @@ export function flattenLiveDecisions(
         sessionName: page.session_name,
         id: item.id,
         kind: item.kind,
-        title: item.title?.trim() || page.title || "Untitled decision",
+        title: item.title?.trim() || page.title || "Untitled question",
         target: item.target,
         thread: item.thread,
       });

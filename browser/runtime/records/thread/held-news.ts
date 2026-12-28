@@ -125,16 +125,17 @@
    Rejected: a `showHeld` call in each route that
    takes the user to a thread, which every new route had to remember and a route putting
    them back had to opt out of. The margin's floating card holds news that would move
-   the reply the user writes (the user's decision), and its width never
-   follows its words (comment-placement.js, `size-width`). Rejected: taking every change
-   at once, which can widen it, carrying Resolve, Close and Send sideways, and raise it
-   under a draft; keeping only its width, which can double the rise; keeping its
-   box and scrolling the transcript, which scrolls Resolve away; and holding all news while it is open, which stops
-   progress showing live where the user watches it. A presentation that makes room for
-   an answer the agent owes the user, to an update of theirs or to work it promised in
-   the thread, itself shows that answer at once, as the floating panel's thread view
-   does (the user's decision, panel/panel.js): held, the reply the user waits for stands
-   unseen behind a small notice in their own message's head row.
+   what the user has in hand, as the reply they write (the user's decision), and its
+   width never follows its words (comment-placement.js, `size-width`). Rejected: taking
+   every change at once, which can widen it, carrying Resolve, Close and Send sideways,
+   and raise it under a draft; keeping only its width, which can double the rise;
+   keeping its box and scrolling the transcript, which scrolls Resolve away; and holding
+   all news while it is open, which stops progress showing live where the user watches
+   it. A presentation that makes room for an answer the agent owes the user, to an
+   update of theirs or to work it promised in the thread, itself shows that answer at
+   once, as the floating panel's thread view does (the user's decision, panel/panel.js):
+   held, the reply the user waits for stands unseen behind a small notice in their own
+   message's head row.
 
    `HoldReading` (effect-widget.ts) is the same rule for a widget's region whose rows
    only the log or the clock decides, such as the page's activity feed. The first ready

@@ -40,21 +40,19 @@ export function controlName(
   control: Element,
   inside: (owner: Element) => boolean = inPage,
 ): ControlName | null {
+  if (control.matches(ADDRESSABLE) && inside(control))
+    return { id: builtIn(control, "id"), name: control.localName };
   const part =
     control.getAttribute("data-lf-carry") ?? control.getAttribute("data-lf-command");
   const owner = part === null ? null : partOwner(control);
-  if (part !== null && owner && inside(owner)) {
-    const name = {
-      id: builtIn(owner, "id"),
-      name: owner.localName,
-      part,
-      partName: control.localName,
-    };
-    if (namedUnder(owner, name) === control) return name;
-  }
-  return control.matches(ADDRESSABLE) && inside(control)
-    ? { id: builtIn(control, "id"), name: control.localName }
-    : null;
+  if (part === null || !owner || !inside(owner)) return null;
+  const name = {
+    id: builtIn(owner, "id"),
+    name: owner.localName,
+    part,
+    partName: control.localName,
+  };
+  return namedUnder(owner, name) === control ? name : null;
 }
 
 /** `control` as the page has it whenever it is asked: itself while the page holds it, or

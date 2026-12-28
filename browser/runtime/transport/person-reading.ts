@@ -1,6 +1,6 @@
 /* Whether a person is reading this page: what everything the page sends as evidence of
    the user's attention asks before it sends. That is the messages marked `read`
-   (records/thread/read.js), the revision `seen` (host/since-seen.js) and the reader
+   (host/read-tracking.js), the revision `seen` (host/since-seen.js) and the reader
    snapshot (panel/reader.js).
 
    A browser that a script drives (`navigator.webdriver`), such as the one an agent

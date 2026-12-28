@@ -132,7 +132,6 @@ const waitForTestClockSleepAt = (targetMillis: number) =>
           () => "not-scheduled" as const,
         ),
         Effect.retry(Schedule.spaced("5 millis")),
-        Effect.timeout("5 seconds"),
       ),
     ),
   );

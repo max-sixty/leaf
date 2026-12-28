@@ -1482,33 +1482,10 @@ for (const gesture of ["comment", "rewrite"] as const) {
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
     await expect(page.getByText("changed since this edit began")).toHaveCount(0);
+    await page.keyboard.type(" And more.");
+    await expect(box).toHaveJSProperty("value", `${words} And more.`);
   });
 }
-
-test(
-  "words typed after an undo replace the ones taken back",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    await openPage(page, served.url);
-    for (const words of ["Drop this.", "Make it shorter."] as const) {
-      await selectWords(page, "#p3");
-      await page.keyboard.press("c");
-      await expect(page.locator(".lf-anchored-comment-box leaf-text")).toBeFocused();
-      await page.keyboard.type(words);
-      await sending(page, "the comment", () => page.keyboard.press("Enter"));
-      await page.keyboard.press("Escape");
-      if (words === "Drop this.") {
-        await undo(page);
-        await roundTrip(page);
-      }
-    }
-    const sent = (await served.readEvents())
-      .filter((event) => event.kind === "comment")
-      .map((event) => event["text"]);
-    expect(sent).toEqual(["Drop this.", "Make it shorter."]);
-  },
-);
 
 for (const widget of ["lf-draft", "lf-options"] as const) {
   test(`taking back a widget's words puts them back in its box (${widget})`, async ({

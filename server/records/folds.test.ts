@@ -1004,7 +1004,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(stampedVersion(revLog, 1)).toBe(1);
     expect(stampedVersion(revLog, 2)).toBeNull();
     expect(versionDescriptors(revLog)).toEqual([
-      { version: 1, revision: 1, url: "/versions/v1.html", seq: 2 },
+      { version: 1, revision: 1, url: "/versions/v1.html" },
     ]);
     expect(revisionLabels(revLog, [1, 2])).toEqual({
       1: "v1",

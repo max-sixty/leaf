@@ -57,7 +57,7 @@ import { buildPageSource } from "../records/leaf-root.js";
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
-import { pageUrl, runtime } from "../state/context.js";
+import { pageUrl } from "../state/context.js";
 import { foldWidgetStates, questionValue } from "../state/projection/model.js";
 import {
   bodyIsData,
@@ -80,12 +80,10 @@ import { ServerClient, LayerRefused } from "../transport/server-client.js";
 
 
 
-
-
 /** A comparison's base: the revision the page is compared with, its document's address,
  *  and its name in what the comparison says. */
-export const revisionBase = ({ revision, version, url, visit, seq }              ) =>
-  Object.freeze({ revision, url, visit, seq, name: visit ?? `v${version}` });
+export const revisionBase = ({ revision, version, url, visit }              ) =>
+  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
 
 
 
@@ -286,11 +284,10 @@ export class VersionLoadError extends Schema.TaggedError
   cause: Schema.optional(Schema.Unknown),
 }) {}
 
-/** What a comparison folds of one revision at a log boundary, as `/api/view` answers it:
- * its document projection. */
+/** What a comparison folds of one revision, as `/api/view` answers it: its document
+ * projection. */
 function baseReading(
   baseRevision        ,
-  throughSeq        ,
 )                                                                                   {
   const failed = (cause          ) =>
     new VersionLoadError({
@@ -298,12 +295,9 @@ function baseReading(
       cause,
     });
   return Effect.gen(function* () {
-    const params = new URLSearchParams({
-      revision: String(baseRevision),
-      through_seq: String(throughSeq),
-    });
     const res = yield* Effect.tryPromise({
-      try: (signal) => pageFetch(pageUrl(`api/view?${params}`), { signal }),
+      try: (signal) =>
+        pageFetch(pageUrl(`api/view?revision=${baseRevision}`), { signal }),
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
@@ -926,10 +920,7 @@ export function loadBase(
 ) {
   return Effect.gen(function* () {
     const [doc, { document }] = yield* Effect.all(
-      [
-        fetchDocument(base.url),
-        baseReading(base.revision, base.seq ?? runtime.lastEventSeq ?? 0),
-      ],
+      [fetchDocument(base.url), baseReading(base.revision)],
       { concurrency: 2 },
     );
     return { doc, baseDocument: document, baseAuthored: stageAuthoredStates(doc) };

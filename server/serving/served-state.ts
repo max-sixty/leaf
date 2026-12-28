@@ -913,7 +913,7 @@ const ServedViewDocument = named(
 export const ServedViewResponse = named(
   "ViewResponse",
   Schema.Struct({ document: ServedViewDocument }),
-  "The response `GET /api/view` gives (`page-source.ts`): what a comparison folds of one revision at an exact log boundary.",
+  "The response `GET /api/view` gives (`page-source.ts`): what a comparison folds of one revision, a stamped one as it stood at its stamp.",
 );
 
 const ServedView = named(
@@ -1028,10 +1028,6 @@ const ServedReading = named(
           url: doc(
             Schema.String,
             "The version's address below the page's root, as `/versions/v2.html`.",
-          ),
-          seq: doc(
-            Schema.Int,
-            "The log's sequence as it was stamped, through which a comparison with it reads the log.",
           ),
         }),
       ),

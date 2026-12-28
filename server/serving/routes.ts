@@ -48,7 +48,6 @@ import {
   jsonError,
   jsonOk,
   notFound,
-  parseQueryInt,
   readJsonBody,
   requestedViewRevision,
   requireLivePage,
@@ -348,10 +347,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const rev = yield* requireViewRevision;
-        const rawSeq = ctx.requestUrl.searchParams.getAll("through_seq").at(-1) ?? "";
-        if (!rawSeq) return yield* httpError("view sequence is required", 400);
-        const seq = yield* fromValidation(parseQueryInt(rawSeq, "view sequence", 0));
-        return jsonOk(yield* ctx.source.viewComparison(rev, seq));
+        return jsonOk(yield* ctx.source.viewComparison(rev));
       }).pipe(catchRefused(400)),
     );
 

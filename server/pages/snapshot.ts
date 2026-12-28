@@ -340,13 +340,13 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     stateFor,
     formatStateDelivery: (state, held) =>
       Effect.succeed(withoutHeldData(state, held?.heldDataVersion)),
-    viewComparison: (rev, throughSeq) =>
+    viewComparison: (rev) =>
       Effect.gen(function* () {
         if (!allEventRevisions.has(rev)) {
           return yield* new RefusedError({ reason: `unknown view revision r${rev}` });
         }
         const loaded = yield* loadRev(rev);
-        return yield* servedView(loaded.reading, events, rev, throughSeq);
+        return servedView(loaded.reading, events, rev);
       }),
     pageListing: Effect.fail(
       new RefusedError({ reason: "snapshots do not publish page listings" }),

@@ -6,7 +6,7 @@ as of 28 December 2026. It covers `packages/default` (all but `lf-draft`, `lf-co
 `inbox`, `motion`, `monitoring`, `table` and `work`. A change that finds a widget doing
 one of these jobs for itself can look here for another that does the same.
 
-Each cell says who does the job, then the line. **R** is the runtime or its library,
+Each cell says who does the job, then the line as of commit `33c5ec8b5f`. **R** is the runtime or its library,
 **B** the browser, **K** Effect UI or its kit, and "own" the widget. An empty cell means
 that the widget has no such job.
 

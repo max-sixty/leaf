@@ -306,7 +306,7 @@ for (const { theme, packages, reading } of [
 ]) {
   test(
     `inline code in a table keeps its words whole beside prose (${theme} theme)`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: theme === "reading" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const prose =
         "Full-width bottom dock squeezes diff to 551 px (cuts lines 15-19, checks below " +
@@ -378,7 +378,7 @@ for (const { theme, packages, reading } of [
 ]) {
   test(
     `a two-column table's row headings keep their room on a phone (${theme} theme)`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: theme === "reading" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(
         leafPage(

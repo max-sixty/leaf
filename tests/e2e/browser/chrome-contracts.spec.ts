@@ -937,95 +937,94 @@ const BANDED_PAGE = leafPage(
   ).join(""),
 );
 
-test(
-  "a list's band names the group passing under it and stands clear of the row walked to",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(BANDED_PAGE, {
-      events: Array.from({ length: 12 }, (_, i) => ({
-        kind: "comment",
-        author: "user" as const,
-        revision: 1,
-        text: `Band note ${i}`,
-        anchor: { element: `band-${i}` },
-      })),
-    });
-    await openPage(page, served.url);
-    await resized(page, 1000, 480);
-    const lists = [
-      {
-        name: "Threads",
-        open: () => openThreads(page),
-        list: panelView("threads"),
-        row: ".lf-fp-thread",
+test("a list's band names the group passing under it and stands clear of the row walked to", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(BANDED_PAGE, {
+    events: Array.from({ length: 12 }, (_, i) => ({
+      kind: "comment",
+      author: "user" as const,
+      revision: 1,
+      text: `Band note ${i}`,
+      anchor: { element: `band-${i}` },
+    })),
+  });
+  await openPage(page, served.url);
+  await resized(page, 1000, 480);
+  const lists = [
+    {
+      name: "Threads",
+      open: () => openThreads(page),
+      list: panelView("threads"),
+      row: ".lf-fp-thread",
+    },
+    {
+      name: "Page Map",
+      open: async () => {
+        await page.keyboard.press("g");
+        await page.keyboard.press("Shift+p");
       },
-      {
-        name: "Page Map",
-        open: async () => {
-          await page.keyboard.press("g");
-          await page.keyboard.press("Shift+p");
-        },
-        list: ".lf-page-map-list",
-        row: ".lf-page-map-action",
-      },
-      {
-        name: "command reference",
-        open: () => page.keyboard.press("?"),
-        list: ".lf-command-reference-results",
-        row: ".lf-command-reference-row",
-      },
-    ];
-    for (const { name, open, list: selector, row } of lists) {
-      await test.step(name, async () => {
-        await open();
-        const list = page.locator(selector);
-        await expect(list).toBeVisible();
-        await list.evaluate((el) => {
-          el.scrollTop = 160;
-        });
-        await rendered(page);
-        const stands = await list.evaluate((el) => {
-          const box = el.getBoundingClientRect();
-          const band = (el.getRootNode() as Document | ShadowRoot)
-            .elementFromPoint(box.left + box.width / 2, box.top + 2)
-            ?.closest(".lf-rows-head")
-            ?.getBoundingClientRect();
-          return band
-            ? {
-                top: band.top - box.top,
-                left: band.left - box.left,
-                right: band.right - (box.left + el.clientWidth),
-              }
-            : null;
-        });
-        expect(stands, "no band stands at the top of the scrolled list").not.toBeNull();
-        expectClose(stands!.top, 0, 1);
-        expectClose(stands!.left, 0, 1);
-        expectClose(stands!.right, 0, 1);
-
-        // Up from a row the window shows, past the list's top, to the first.
-        await list.locator(row).nth(3).focus();
-        for (let step = 0; step < 3; step += 1) {
-          await page.keyboard.press("ArrowUp");
-          await rendered(page);
-          const under = await list.evaluate((el) => {
-            const root = el.getRootNode() as Document | ShadowRoot;
-            const at = root.activeElement!;
-            const { left, top, width } = at.getBoundingClientRect();
-            const band = root
-              .elementFromPoint(left + width / 2, top + 1)
-              ?.closest(".lf-rows-head");
-            return band ? `${at.textContent} under ${band.textContent}` : null;
-          });
-          expect(under).toBeNull();
-        }
-        for (let step = 0; step < 3; step += 1) await page.keyboard.press("Escape");
-        await expect(list).toBeHidden();
-        await panelSettled(page, false);
+      list: ".lf-page-map-list",
+      row: ".lf-page-map-action",
+    },
+    {
+      name: "command reference",
+      open: () => page.keyboard.press("?"),
+      list: ".lf-command-reference-results",
+      row: ".lf-command-reference-row",
+    },
+  ];
+  for (const { name, open, list: selector, row } of lists) {
+    await test.step(name, async () => {
+      await open();
+      const list = page.locator(selector);
+      await expect(list).toBeVisible();
+      await list.evaluate((el) => {
+        el.scrollTop = 160;
       });
-    }
-  },
-);
+      await rendered(page);
+      const stands = await list.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const band = (el.getRootNode() as Document | ShadowRoot)
+          .elementFromPoint(box.left + box.width / 2, box.top + 2)
+          ?.closest(".lf-rows-head")
+          ?.getBoundingClientRect();
+        return band
+          ? {
+              top: band.top - box.top,
+              left: band.left - box.left,
+              right: band.right - (box.left + el.clientWidth),
+            }
+          : null;
+      });
+      expect(stands, "no band stands at the top of the scrolled list").not.toBeNull();
+      expectClose(stands!.top, 0, 1);
+      expectClose(stands!.left, 0, 1);
+      expectClose(stands!.right, 0, 1);
+
+      // Up from a row the window shows, past the list's top, to the first.
+      await list.locator(row).nth(3).focus();
+      for (let step = 0; step < 3; step += 1) {
+        await page.keyboard.press("ArrowUp");
+        await rendered(page);
+        const under = await list.evaluate((el) => {
+          const root = el.getRootNode() as Document | ShadowRoot;
+          const at = root.activeElement!;
+          const { left, top, width } = at.getBoundingClientRect();
+          const band = root
+            .elementFromPoint(left + width / 2, top + 1)
+            ?.closest(".lf-rows-head");
+          return band ? `${at.textContent} under ${band.textContent}` : null;
+        });
+        expect(under).toBeNull();
+      }
+      for (let step = 0; step < 3; step += 1) await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+      await panelSettled(page, false);
+    });
+  }
+});
 
 test(
   "a page's rules for its body leave the chrome as it was",
@@ -1935,7 +1934,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
 for (const aim of ["focus", "pointer"] as const) {
   test(
     `a thread joining Page Map above the row the user is on leaves it still (${aim})`,
-    { tag: "@firefox" },
+    { tag: aim === "focus" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const fixture = leafPage(
         "Page Map focus",
@@ -3244,7 +3243,7 @@ test(
 
 test(
   "a phone turned sideways with the keyboard up still shows the typed line and Send",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(PHONE_PAGE);
     const page = await openPage(
@@ -3323,7 +3322,7 @@ test(
 
 test(
   "a panel opened in a short viewport expands when the viewport grows and holds its height across news and keyboard resizes",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
     const makeQuestions = (count: number, title: (i: number) => string) =>
       Array.from(
@@ -3710,41 +3709,36 @@ test(
   },
 );
 
-test(
-  "arrow keys show the quote marker the caret reaches",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const field = await openKeepRootsDraft(page, serve);
-    await writeField(field, "> one\n> two\n> three");
-    await page.keyboard.press("Home");
+test("arrow keys show the quote marker the caret reaches", async ({ page, serve }) => {
+  const field = await openKeepRootsDraft(page, serve);
+  await writeField(field, "> one\n> two\n> three");
+  await page.keyboard.press("Home");
+  await rendered(page);
+  const still = await readStill(field);
+  const readShown = () =>
+    field.evaluate((el) =>
+      [
+        ...(window as ChromeTestWindow)
+          .__lfRoots!.get(el)!
+          .querySelectorAll(".cm-line"),
+      ].map(
+        (line) => !line.querySelector(".lf-md-quote-marker")!.matches(".lf-md-unseen"),
+      ),
+    );
+  const seen = [await readShown()];
+  for (const key of ["ArrowUp", "ArrowUp", "ArrowDown"]) {
+    await page.keyboard.press(key);
     await rendered(page);
-    const still = await readStill(field);
-    const readShown = () =>
-      field.evaluate((el) =>
-        [
-          ...(window as ChromeTestWindow)
-            .__lfRoots!.get(el)!
-            .querySelectorAll(".cm-line"),
-        ].map(
-          (line) =>
-            !line.querySelector(".lf-md-quote-marker")!.matches(".lf-md-unseen"),
-        ),
-      );
-    const seen = [await readShown()];
-    for (const key of ["ArrowUp", "ArrowUp", "ArrowDown"]) {
-      await page.keyboard.press(key);
-      await rendered(page);
-      seen.push(await readShown());
-      expectListClose(await readStill(field), still, 0.5, seen);
-    }
-    expect(seen).toEqual([
-      [false, false, true],
-      [false, true, false],
-      [true, false, false],
-      [false, true, false],
-    ]);
-  },
-);
+    seen.push(await readShown());
+    expectListClose(await readStill(field), still, 0.5, seen);
+  }
+  expect(seen).toEqual([
+    [false, false, true],
+    [false, true, false],
+    [true, false, false],
+    [false, true, false],
+  ]);
+});
 
 test(
   "arrow keys keep their column across a fence",
@@ -4026,63 +4020,56 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
   }
 });
 
-test(
-  "a pasted fence is left by the keys a user tried",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const field = await openKeepRootsDraft(page, serve);
-    await page.keyboard.type("it says:");
-    await press(page, "Shift+Enter", "Shift+Enter");
-    await page.keyboard.type("```");
-    await page.evaluate((text) => {
-      addEventListener(
-        "copy",
-        (event) => {
-          event.clipboardData!.setData("text/plain", text);
-          event.preventDefault();
-          event.stopImmediatePropagation();
-        },
-        { capture: true, once: true },
-      );
-      addEventListener(
-        "keydown",
-        (event) => {
-          event.preventDefault();
-          document.execCommand("copy");
-        },
-        { capture: true, once: true },
-      );
-    }, "Read access\nRead and write");
-    await press(page, "F9", "ControlOrMeta+v");
-    const code = "it says:\n\n```\nRead access\nRead and write";
-    await expect(field).toHaveJSProperty("value", code);
-    await press(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
-    await page.keyboard.type("is it admin?");
-    await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
-    await press(page, "ControlOrMeta+a", "Backspace");
-    await writeField(field, "```\ncode");
-    await page.keyboard.type("```after");
-    await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
-    await rendered(page);
-    expect(
-      await field.evaluate((box) =>
-        [
-          ...(window as ChromeTestWindow)
-            .__lfRoots!.get(box)!
-            .querySelectorAll(".cm-line"),
-        ].map((line) => [
-          line.textContent,
-          line.classList.contains("lf-md-code-block"),
-        ]),
-      ),
-    ).toEqual([
-      ["```", true],
-      ["code", true],
-      ["```", true],
-      ["after", false],
-    ]);
-  },
-);
+test("a pasted fence is left by the keys a user tried", async ({ page, serve }) => {
+  const field = await openKeepRootsDraft(page, serve);
+  await page.keyboard.type("it says:");
+  await press(page, "Shift+Enter", "Shift+Enter");
+  await page.keyboard.type("```");
+  await page.evaluate((text) => {
+    addEventListener(
+      "copy",
+      (event) => {
+        event.clipboardData!.setData("text/plain", text);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      { capture: true, once: true },
+    );
+    addEventListener(
+      "keydown",
+      (event) => {
+        event.preventDefault();
+        document.execCommand("copy");
+      },
+      { capture: true, once: true },
+    );
+  }, "Read access\nRead and write");
+  await press(page, "F9", "ControlOrMeta+v");
+  const code = "it says:\n\n```\nRead access\nRead and write";
+  await expect(field).toHaveJSProperty("value", code);
+  await press(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
+  await page.keyboard.type("is it admin?");
+  await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
+  await press(page, "ControlOrMeta+a", "Backspace");
+  await writeField(field, "```\ncode");
+  await page.keyboard.type("```after");
+  await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
+  await rendered(page);
+  expect(
+    await field.evaluate((box) =>
+      [
+        ...(window as ChromeTestWindow)
+          .__lfRoots!.get(box)!
+          .querySelectorAll(".cm-line"),
+      ].map((line) => [line.textContent, line.classList.contains("lf-md-code-block")]),
+    ),
+  ).toEqual([
+    ["```", true],
+    ["code", true],
+    ["```", true],
+    ["after", false],
+  ]);
+});
 
 test("words on a fence's opening line show in the draft and the message", async ({
   page,

@@ -119,13 +119,19 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      # A pull request's census of the runtime's old architecture can't grow past its
-      # base's, the merge commit's first parent, which the checkout's depth of 2 fetched.
+      # The hooks run in a worktree of their own, since a pull request's bundle above
+      # rewrites the tracked `server/platform/start.js` in this checkout. A pull
+      # request's census of the runtime's old architecture can't grow past its base's,
+      # the merge commit's first parent, which the checkout's depth of 2 fetched.
       - name: 🔍 Pre-commit hooks
         if: *goes-on
         env:
           EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
-        run: uv run pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/lint"
+          cd "$RUNNER_TEMP/lint"
+          ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
+          uv run --project "$GITHUB_WORKSPACE" pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
 
       # The daily run checks `hooks/` again against each harness's newest release, once
       # the steps reading `node_modules` are done. The pins move with Dependabot's

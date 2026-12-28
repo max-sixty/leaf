@@ -397,7 +397,12 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
 test("c comments on words selected while the page was busy", async ({
   page,
   serve,
+  browserName,
 }) => {
+  test.skip(
+    browserName === "firefox",
+    "Playwright's Firefox fires a busy page's selectionchange before a key pressed meanwhile",
+  );
   const served = await serve(PAGE);
   await openPage(page, served.baseUrl);
   await served.publish(2, revised(PAGE, BETA), "rewrote Beta");

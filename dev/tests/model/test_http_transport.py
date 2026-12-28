@@ -4,7 +4,6 @@ import json
 import socket
 import struct
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -83,11 +82,9 @@ def test_state_transport_retries_resets_and_records_them_without_secrets(
             context.dispose()
 
     # NODE_OPTIONS reaches only a driver started after it is set, so the test starts
-    # its own. Playwright allows one sync driver per thread, and this worker's thread
-    # may already run the shared one (`_playwright`), so this one gets a thread too.
+    # its own.
     try:
-        with ThreadPoolExecutor(1) as pool:
-            pool.submit(exercise).result()
+        exercise()
     finally:
         server.shutdown()
         server.server_close()

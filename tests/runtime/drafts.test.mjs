@@ -270,18 +270,21 @@ test("a widget's draft joined from two copies keeps what either says beside its 
   // The other copy already holds these words, but not what stands beside them.
   writtenElsewhere(`${ctx} held`, "Fit the bracket. Then the cable.", { over: "a" });
   const held = told(`${ctx} held`);
-  saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", typed: true });
+  saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", undone: "b" });
   const kept = {
     value: "Fit the bracket. Then the cable.",
-    payload: { over: "a", typed: true },
+    payload: { over: "a", undone: "b" },
   };
   assert.deepEqual(await held, kept);
   assert.deepEqual(server.get(`${ctx} held`)?.payload, kept.payload);
 
   // Words given back to a box the user has begun.
   saveDraft(`${ctx} back`, "Begun since.", { over: "b" });
-  giveBackWords(`${ctx} back`, "Refused.", { over: "a", typed: true });
-  assert.deepEqual(loadDraft(`${ctx} back`)?.payload, { over: "b", typed: true });
+  giveBackWords(`${ctx} back`, "Refused.", { over: "a", undone: "Refused." });
+  assert.deepEqual(loadDraft(`${ctx} back`)?.payload, {
+    over: "b",
+    undone: "Refused.",
+  });
   await writesSettled();
 });
 

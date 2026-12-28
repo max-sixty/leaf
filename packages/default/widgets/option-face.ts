@@ -196,7 +196,7 @@ const OptionMark = Html.component({
     Toggled: ($) => $.emit(OptionEvents.Picked({ id: $.props.option })),
   },
   view: (h) => {
-    const { offered, face, picks } = h.props;
+    const { option, offered, face, picks } = h.props;
     const replies = !offered && h.reads.thread !== null;
     const drawn = markKeys(face, replies);
     return withKeys(h, drawn, (keys) => {
@@ -219,6 +219,7 @@ const OptionMark = Html.component({
               : "mark press",
         )
         .attr("data-lf-gen", "1")
+        .attr("data-lf-carry", option)
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")

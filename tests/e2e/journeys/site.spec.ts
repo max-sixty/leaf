@@ -650,7 +650,7 @@ test("an example paints while its patch module loads and presentation keeps the 
   }
 });
 
-test("a website example keeps its version identity, diff comparison, and history", async ({
+test("a website example keeps its version identity, comparison, history and draft", async ({
   browser,
   servedExample,
 }) => {
@@ -700,22 +700,18 @@ test("a website example keeps its version identity, diff comparison, and history
   );
   const pinned = await sitePage.call("servedVersions", page, "../api/state");
   expect(pinned.versions).toEqual(versions);
-});
 
-test("a nested page keeps one draft across its version addresses", async ({
-  browser,
-  servedExample,
-}) => {
-  const { url } = servedExample("live-progress");
-  const page = await openPage(await browser.newPage(), url);
-  await writeField(await pageComment(page), "Kept across addresses");
+  await test.step("one draft stands at every version's address", async () => {
+    await navigateReady(page, url);
+    await writeField(await pageComment(page), "Kept across addresses");
 
-  await navigateReady(page, `${url}versions/v1.html`);
-  await expectShowing(page, 1);
-  await expect(await pageComment(page)).toHaveJSProperty(
-    "value",
-    "Kept across addresses",
-  );
+    await navigateReady(page, `${url}versions/v1.html`);
+    await expectShowing(page, 1);
+    await expect(await pageComment(page)).toHaveJSProperty(
+      "value",
+      "Kept across addresses",
+    );
+  });
 });
 
 test("published examples run their page script and page widget", async ({
@@ -783,31 +779,6 @@ test("published typed media loads from its page", async ({ browser, hostedSite }
   ).toBe(true);
 });
 
-test("a published example has no agent claim and answers /api/view", async ({
-  browser,
-  servedExample,
-}) => {
-  const { pageDir, url } = servedExample("triage-board");
-  const page = await openPage(await browser.newPage(), url);
-  await expect(page.locator(".sitenote")).toHaveCount(0);
-  expect(await page.locator(".lf-fp-icon").getAttribute("data-lf-tone")).toBe("ready");
-  expect(await sitePage.call("servedClaim", page)).toEqual({
-    publication: { agent: "Agent" },
-    ownTask: false,
-    sessionAlive: null,
-    listening: false,
-  });
-  expect(
-    fs
-      .readdirSync(pageDir)
-      .filter((name) => name.startsWith("service") && name.endsWith(".json")),
-  ).toEqual([]);
-  expect(await sitePage.call("viewAnswer", page)).toEqual({
-    status: 200,
-    revision: 1,
-  });
-});
-
 test("a shipped log opens its example on its anchored thread with live widget", async ({
   browser,
   isolatedSession,
@@ -872,119 +843,143 @@ test("shipped data opens in its package projection", async ({
   await expect(page.locator(".lf-fp-icon")).toBeVisible();
 });
 
-test("a comment persists across reload without inventing an agent reply", async ({
+test("a published example has no agent, and keeps a comment without inventing a reply", async ({
   browser,
   servedExample,
 }) => {
-  const { url } = servedExample("triage-board");
+  const { pageDir, url } = servedExample("triage-board");
   const page = await openPage(await browser.newPage(), url);
-  const openedWith = await readOpenThreadCount(page);
-  const box = await page.locator("#triage-lede").boundingBox();
-  expect(box).not.toBeNull();
-  await select(
-    page,
-    [box!.x + 4, box!.y + 8],
-    [box!.x + box!.width - 40, box!.y + box!.height - 8],
-  );
-  const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
-  expect(selected.trim()).toBeTruthy();
-
-  await expect(page.locator(".lf-response-control")).toBeVisible();
-  await writeField(
-    page.locator(".lf-anchored-comment-box-draft leaf-text"),
-    "Can the migration fix ship first?",
-  );
-  await sending(page, "the anchored comment", () =>
-    page.keyboard.press("ControlOrMeta+Enter"),
-  );
-
-  const openWritten = async () => {
-    await threadsInPanel.call("choose", page);
-    await openThreads(page);
-    await page
-      .locator(".lf-fp-thread")
-      .filter({ hasText: "Can the migration fix ship first?" })
-      .click();
-    return page.locator(PANEL_THREAD);
-  };
-
-  await expectOpenThreads(page, openedWith + 1);
-  let thread = await openWritten();
-  await expect(thread).toContainText("Can the migration fix ship first?");
-  await expect(thread.locator(".lf-thread-quote")).toContainText(
-    selected.trim().slice(0, 40),
-  );
-  await expect(thread.locator(".lf-msg[data-lf-author=agent]")).toHaveCount(0);
-
-  await page.reload({ waitUntil: "load" });
-  await waitUntilReady(page);
-  thread = await openWritten();
-  await expect(thread).toContainText("Can the migration fix ship first?");
-  await expect(thread.locator(".lf-thread-quote")).toContainText(
-    selected.trim().slice(0, 40),
-  );
-  await expect(thread.locator(".lf-msg[data-lf-author=agent]")).toHaveCount(0);
-});
-
-test("a published decision survives reload", async ({ browser, servedExample }) => {
-  const { url } = servedExample("heat-loss");
-  const page = await openPage(await browser.newPage(), url);
-  await expectQuestionsAnswered(page, "0/1");
-  await expect(page.locator(".lf-fp-icon")).toBeVisible();
-  const readChosen = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll("lf-option[selected]")].map((o) => o.id),
+  await test.step("no agent claims the page, and /api/view answers", async () => {
+    await expect(page.locator(".sitenote")).toHaveCount(0);
+    expect(await page.locator(".lf-fp-icon").getAttribute("data-lf-tone")).toBe(
+      "ready",
     );
-
-  await sending(page, "the published option pick", () =>
-    page.locator("#heat-opt-floor .lf-pick").click(),
-  );
-  await expect(page.locator("#heat-first")).toHaveAttribute(
-    "data-lf-user-override",
-    "1",
-  );
-  expect(await readChosen()).toContain("heat-opt-floor");
-  await expectQuestionsAnswered(page, "1/1");
-
-  await page.reload({ waitUntil: "load" });
-  await waitUntilReady(page);
-  await expectQuestionsAnswered(page, "1/1");
-  expect(await readChosen()).toContain("heat-opt-floor");
-});
-
-test("what a user leaves on one page stays on it", async ({
-  browser,
-  servedExample,
-}) => {
-  const { url } = servedExample("heat-loss");
-  const page = await openPage(await browser.newPage(), url);
-  await writeField(await pageComment(page), "Where does this go?");
-  await page.locator(".lf-fp-field .lf-compose-submit").click();
-  await expectOpenThreads(page, 1);
-
-  await page.evaluate(() =>
-    document.scrollingElement!.scrollTo({ top: 1500, behavior: "instant" }),
-  );
-  expect(
-    await page.evaluate(() => document.scrollingElement!.scrollTop),
-    "the document did not scroll, so the landmark under test was never written",
-  ).toBeGreaterThan(0);
-
-  const plainSource = authoredExamples().find((source) => {
-    const stem = path.basename(source, ".html");
-    return (
-      stem !== "heat-loss" &&
-      !fs.existsSync(path.join(path.dirname(source), `${stem}.jsonl`))
-    );
+    expect(await sitePage.call("servedClaim", page)).toEqual({
+      publication: { agent: "Agent" },
+      ownTask: false,
+      sessionAlive: null,
+      listening: false,
+    });
+    expect(
+      fs
+        .readdirSync(pageDir)
+        .filter((name) => name.startsWith("service") && name.endsWith(".json")),
+    ).toEqual([]);
+    expect(await sitePage.call("viewAnswer", page)).toEqual({
+      status: 200,
+      revision: 1,
+    });
   });
-  expect(plainSource, "no logless sibling example found").toBeDefined();
-  const { url: plainUrl } = servedExample(path.basename(plainSource!, ".html"));
-  await navigateReady(page, plainUrl);
-  await expectOpenThreads(page, 0);
-  expect(
-    await page.evaluate(() => document.scrollingElement!.scrollTop),
-    "the second example opened at the offset left on the first",
-  ).toBe(0);
+
+  await test.step("a comment persists across reload with no agent reply", async () => {
+    const openedWith = await readOpenThreadCount(page);
+    const box = await page.locator("#triage-lede").boundingBox();
+    expect(box).not.toBeNull();
+    await select(
+      page,
+      [box!.x + 4, box!.y + 8],
+      [box!.x + box!.width - 40, box!.y + box!.height - 8],
+    );
+    const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
+    expect(selected.trim()).toBeTruthy();
+
+    await expect(page.locator(".lf-response-control")).toBeVisible();
+    await writeField(
+      page.locator(".lf-anchored-comment-box-draft leaf-text"),
+      "Can the migration fix ship first?",
+    );
+    await sending(page, "the anchored comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+
+    const openWritten = async () => {
+      await threadsInPanel.call("choose", page);
+      await openThreads(page);
+      await page
+        .locator(".lf-fp-thread")
+        .filter({ hasText: "Can the migration fix ship first?" })
+        .click();
+      return page.locator(PANEL_THREAD);
+    };
+
+    await expectOpenThreads(page, openedWith + 1);
+    let thread = await openWritten();
+    await expect(thread).toContainText("Can the migration fix ship first?");
+    await expect(thread.locator(".lf-thread-quote")).toContainText(
+      selected.trim().slice(0, 40),
+    );
+    await expect(thread.locator(".lf-msg[data-lf-author=agent]")).toHaveCount(0);
+
+    await page.reload({ waitUntil: "load" });
+    await waitUntilReady(page);
+    thread = await openWritten();
+    await expect(thread).toContainText("Can the migration fix ship first?");
+    await expect(thread.locator(".lf-thread-quote")).toContainText(
+      selected.trim().slice(0, 40),
+    );
+    await expect(thread.locator(".lf-msg[data-lf-author=agent]")).toHaveCount(0);
+  });
+});
+
+test("a published page keeps a decision across a reload, and what a user leaves there to itself", async ({
+  browser,
+  servedExample,
+}) => {
+  const { url } = servedExample("heat-loss");
+  const page = await openPage(await browser.newPage(), url);
+  await test.step("a decision survives reload", async () => {
+    await expectQuestionsAnswered(page, "0/1");
+    await expect(page.locator(".lf-fp-icon")).toBeVisible();
+    const readChosen = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("lf-option[selected]")].map((o) => o.id),
+      );
+
+    await sending(page, "the published option pick", () =>
+      page.locator("#heat-opt-floor .lf-pick").click(),
+    );
+    await expect(page.locator("#heat-first")).toHaveAttribute(
+      "data-lf-user-override",
+      "1",
+    );
+    expect(await readChosen()).toContain("heat-opt-floor");
+    await expectQuestionsAnswered(page, "1/1");
+
+    await page.reload({ waitUntil: "load" });
+    await waitUntilReady(page);
+    await expectQuestionsAnswered(page, "1/1");
+    expect(await readChosen()).toContain("heat-opt-floor");
+  });
+
+  await test.step("a comment and a scroll stay on their page", async () => {
+    await writeField(await pageComment(page), "Where does this go?");
+    await page.locator(".lf-fp-field .lf-compose-submit").click();
+    await expectOpenThreads(page, 1);
+
+    await page.evaluate(() =>
+      document.scrollingElement!.scrollTo({ top: 1500, behavior: "instant" }),
+    );
+    expect(
+      await page.evaluate(() => document.scrollingElement!.scrollTop),
+      "the document did not scroll, so the landmark under test was never written",
+    ).toBeGreaterThan(0);
+
+    const plainSource = authoredExamples().find((source) => {
+      const stem = path.basename(source, ".html");
+      return (
+        stem !== "heat-loss" &&
+        !fs.existsSync(path.join(path.dirname(source), `${stem}.jsonl`))
+      );
+    });
+    expect(plainSource, "no logless sibling example found").toBeDefined();
+    const { url: plainUrl } = servedExample(path.basename(plainSource!, ".html"));
+    await navigateReady(page, plainUrl);
+    await expectOpenThreads(page, 0);
+    expect(
+      await page.evaluate(() => document.scrollingElement!.scrollTop),
+      "the second example opened at the offset left on the first",
+    ).toBe(0);
+  });
 });
 
 // --- Website runtime recovery, cross-tab activation, and sample isolation ---

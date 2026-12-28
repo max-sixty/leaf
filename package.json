@@ -34,7 +34,7 @@
     "test:worker-server": "bun --bun node_modules/vitest/vitest.mjs run --config .config/vitest.server.config.ts worker/server",
     "test:dev": "bun --bun node_modules/vitest/vitest.mjs run --config .config/vitest.dev.config.ts",
     "test:dev-node": "node --test dev/tests/node/*.cjs",
-    "eval:legibility": "uv run python evals/control-legibility/views.py && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
+    "eval:legibility": "bun evals/control-legibility/views.ts && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
     "eval:root-guidance": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/root-guidance/promptfooconfig.mjs",
     "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo view -y",
     "site:dev": "uv run leaf-dev site build && wrangler dev --config worker/wrangler.toml",

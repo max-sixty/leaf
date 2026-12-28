@@ -17,17 +17,18 @@ from types import SimpleNamespace
 import psutil
 import pytest
 from click.testing import CliRunner
-from interact_support import append_event
-from leaf_support import run_leaf
 
 from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
+from leaf_dev.page_fixtures import leaf_subprocess
 from leaf_dev.sandbox import (
     linux_sandbox,
     private_program,
     sandboxed_browser,
 )
 from leaf_dev.sessions import LiveSession
+
+from ._support import append_event, leaf_page
 
 
 def test_live_session_drains_output_while_observing_the_page(tmp_path, monkeypatch):
@@ -929,35 +930,6 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
 
 
-def test_control_legibility_captures_real_views_from_live_dom(tmp_path):
-    """Control-legibility captures real rendered Leaf views and live accessibility-tree
-    names."""
-    experiment = Path(__file__).resolve().parents[2] / "evals" / "control-legibility"
-    subprocess.run(
-        [sys.executable, str(experiment / "views.py"), "--out", str(tmp_path)],
-        check=True,
-    )
-    tests = json.loads((tmp_path / "tests.json").read_text())
-    reading = [t for t in tests if t["metadata"]["mode"] == "reading"]
-    discovery = [t for t in tests if t["metadata"]["mode"] == "discovery"]
-    assert reading
-    assert [t["metadata"]["view"] for t in reading] == [
-        t["metadata"]["view"] for t in discovery
-    ]
-
-    png_magic = b"\x89PNG\r\n\x1a\n"
-    for read_test, disc_test in zip(reading, discovery, strict=True):
-        numbered = Path(read_test["vars"]["image"])
-        clean = Path(disc_test["vars"]["image"])
-        assert clean != numbered
-        assert Path(disc_test["metadata"]["numbered_image"]) == numbered
-        for image in (clean, numbered):
-            assert image.is_file() and image.stat().st_size > 1024
-            assert image.read_bytes().startswith(png_magic)
-        assert read_test["metadata"]["controls"]
-        assert disc_test["metadata"]["tasks"]
-
-
 def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
     """`website_eval` shares `arms.scrub_api_keys` (including `GEMINI_API_KEY`) and
     returns graded turn metadata."""
@@ -1031,13 +1003,21 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
         )
 
 
+@pytest.fixture
+def page_dir(tmp_path):
+    """A stamped page no server holds."""
+    page = tmp_path / "page"
+    leaf_subprocess("page", "init", "--no-packages", str(page))
+    (page / "index.html").write_text(leaf_page("Plan", '<h1 id="plan">Plan</h1>'))
+    leaf_subprocess("page", "stamp", str(page), "--text", "stamped")
+    return page
+
+
 def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     page_dir, tmp_path, monkeypatch
 ):
     """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
     from leaf_dev import ROOT, arrangement_eval
-
-    run_leaf("page", "stamp", page_dir, "--text", "stamped")
 
     def fake_author(run, _cwd):
         (run.directory / "stream.jsonl").write_text(
@@ -1123,7 +1103,6 @@ def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
 
     from leaf_dev import ROOT, delivery_eval
 
-    run_leaf("page", "stamp", page_dir, "--text", "stamped")
     work = tmp_path / "work"
     work.mkdir()
     scratch_dir = tmp_path / "scratch"

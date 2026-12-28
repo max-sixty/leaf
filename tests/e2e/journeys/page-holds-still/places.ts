@@ -844,7 +844,8 @@ const inFloatingBoxes = (
       "typing",
       { words: true },
       reply,
-      { ...above, "page above": null },
+      // A revision of the page moves both threads' boxes by one rule, so one thread reads it.
+      thread === "asked" ? { ...above, "page above": null } : above,
       thread === "asked" ? BOTH : CHROMIUM,
     ),
     place("send", { words: true, on: send, tabbed: true }, send, above),

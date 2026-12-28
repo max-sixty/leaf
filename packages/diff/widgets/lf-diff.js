@@ -142,7 +142,6 @@ import {
 
   SourceElementRef,
 
-  SourceNodes,
   WalkStop,
 
   WidgetOutput,
@@ -1241,9 +1240,8 @@ async function renderFile(
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
 const RenderingSchema = strictRef((value)                     => isObject(value));
-// An authored note's address, its `SourceElement`, and its index in `props.children`.
+// An authored note's `SourceElement` and its address.
 const Note = Schema.Struct({
-  place: Schema.Number,
   node: SourceElementRef,
   file: Schema.NullOr(Schema.String),
   side: Schema.NullOr(Schema.String),
@@ -1623,9 +1621,7 @@ function keptWalk(props           , model           )            {
 }
 
 // Where a note stands: after its line, at its file's foot, or at the diff's foot, and
-// the address it lost where its line or file is absent. `place` is its index in
-// `props.children`, and `node` is its authored `SourceElement`.
-
+// the address it lost where its line or file is absent.
 
 
 
@@ -1634,7 +1630,7 @@ function keptWalk(props           , model           )            {
 
 function placeNotes(notes                 , entries                  )              {
   return notes.map((note) => {
-    const { place, node, file, side, at } = note;
+    const { node, file, side, at } = note;
     const coordinate = noteCoordinate(note);
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
@@ -1654,7 +1650,6 @@ function placeNotes(notes                 , entries                  )          
       : null;
     const unmatched = !entry || (loaded && !line);
     return {
-      place,
       node,
       path: entry?.textual ? entry.path : null,
       after: line?.key ?? null,
@@ -2284,20 +2279,8 @@ const drawNote = (h   , node               , unmatched                = null) =>
       unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
     )
     .children(drawSource(h, node));
-const noteNodeAt = (
-  children                                   ,
-  place        ,
-)                       => {
-  const node = children?.[place];
-  return node && typeof node !== "string" ? node : null;
-};
 const cssString = (text        ) =>
   `"${text.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
-
-// Lists `h.lazy` compares as one value each: lines joined, and a pair's halves by a tab,
-// which a datum key, being JSON, never holds unescaped.
-const joined = (items                   ) => items.join("\n");
-const listed = (text        ) => (text ? text.split("\n") : []);
 
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
@@ -2375,17 +2358,15 @@ function separatorRow(h   , row              , path        ) {
     );
 }
 
-// A file's rows: each line, the notes under it (`notes`, each a note's index in
-// `children` and the line it follows) and its threads' outlet (`ThreadCards`).
+// A file's rows: each line, the notes under it and its threads' outlet (`ThreadCards`).
 function fileRows(
   h   ,
   rendering           ,
   path        ,
   opener         ,
   origins         ,
-  seats        ,
-  notes        ,
-  children                                   ,
+  seats                   ,
+  notes                        ,
   walk                 ,
 ) {
   const { digits, columns } = rendering;
@@ -2397,11 +2378,8 @@ function fileRows(
       : key === walk?.heads?.[1]
         ? walk.list[1]
         : undefined;
-  const seated = new Set(listed(seats));
-  const under = Map.groupBy(
-    listed(notes).map((note) => note.split("\t")),
-    ([, after]) => after,
-  );
+  const seated = new Set(seats);
+  const under = Map.groupBy(notes, ({ after }) => after);
   let chrome = 0;
 
 
@@ -2414,10 +2392,7 @@ function fileRows(
         h.div.key(`chrome:${chrome++}`).attrs(row.attrs).prop("innerHTML", row.html),
       ];
     const seat = seated.has(row.key);
-    const docked = (under.get(row.key) ?? []).flatMap(([place = ""]) => {
-      const node = noteNodeAt(children, Number(place));
-      return node ? [node] : [];
-    });
+    const docked = (under.get(row.key) ?? []).map(({ node }) => node);
     const noteIds =
       docked
         .map((node) => node.attrs.id)
@@ -2514,7 +2489,6 @@ function fileEntry(h   , props           ) {
     seats,
     lineNotes,
     footNotes,
-    children,
   } = props;
   const { path } = source;
   const summary              = "file" in source ? source.file.record : { path };
@@ -2522,9 +2496,8 @@ function fileEntry(h   , props           ) {
     label: fileLabel({ path }),
   });
   const fileSeat = fileKey(path);
-  const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const words = error === null ? evidenceWords(summary) : "";
-  const noted = listed(lineNotes).length + listed(footNotes).length;
+  const noted = lineNotes.length + footNotes.length;
   const textual = error !== null || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
@@ -2569,17 +2542,12 @@ function fileEntry(h   , props           ) {
                   path,
                   opener,
                   { before, after },
-                  lineSeats,
+                  seats,
                   lineNotes,
-                  children,
                   walk,
                 )
               : null,
-          listed(footNotes).map((note) => {
-            const [place, unmatched] = JSON.parse(note)                           ;
-            const node = noteNodeAt(children, place);
-            return node ? drawNote(h, node, unmatched) : null;
-          }),
+          footNotes.map(({ node, unmatched }) => drawNote(h, node, unmatched)),
         )
     : h.div
         .key("metadata")
@@ -2626,7 +2594,7 @@ function fileEntry(h   , props           ) {
               : null,
           ),
         body,
-        listed(seats).includes(fileSeat)
+        seats.includes(fileSeat)
           ? threadOutlet(h, fileSeat, { path, file: true })
           : null,
       )
@@ -2796,20 +2764,13 @@ function files(
         opener: props.commentable,
         runStart: at === 0 || talks(shown[at - 1]),
         runEnd: at === shown.length - 1 || talks(entry),
-        seats: joined(seatsFor(entry)),
-        lineNotes: joined(
-          notes.flatMap(({ place, after }) =>
-            after === null ? [] : [`${place}\t${after}`],
-          ),
+        seats: seatsFor(entry),
+        lineNotes: notes.flatMap(({ node, after }) =>
+          after === null ? [] : [{ node, after }],
         ),
-        footNotes: joined(
-          notes.flatMap(({ place, after, unmatched }) =>
-            after === null ? [JSON.stringify([place, unmatched])] : [],
-          ),
+        footNotes: notes.flatMap(({ node, after, unmatched }) =>
+          after === null ? [{ node, unmatched }] : [],
         ),
-        // The authored `SourceNode[]`, passed only to files with notes so unchanged files
-        // keep identical props across draws.
-        ...(notes.length > 0 && props.children && { children: props.children }),
       },
       onEmit: (message) => message,
     });
@@ -2830,9 +2791,8 @@ const FileWalk = Schema.Struct({
 });
 
 
-// What a file's entry draws from (`fileEntry`). Each is a value the props compare as
-// itself or by its words, so a draw of the diff that leaves a file as it was leaves
-// its component alone.
+// What a file's entry draws from (`fileEntry`). Component props compare by value, so a
+// draw of the diff that leaves a file as it was leaves its component alone.
 const FileProps = Schema.Struct({
   // The file's id, while it bounds the files a walk stop's place names.
   id: Schema.NullOr(Schema.String),
@@ -2848,10 +2808,14 @@ const FileProps = Schema.Struct({
   opener: Schema.Boolean,
   runStart: Schema.Boolean,
   runEnd: Schema.Boolean,
-  seats: Schema.String,
-  lineNotes: Schema.String,
-  footNotes: Schema.String,
-  children: Schema.optional(SourceNodes),
+  // The datums of the file, itself included, that a thread stands on.
+  seats: Schema.Array(Schema.String),
+  lineNotes: Schema.Array(
+    Schema.Struct({ node: SourceElementRef, after: Schema.String }),
+  ),
+  footNotes: Schema.Array(
+    Schema.Struct({ node: SourceElementRef, unmatched: Schema.NullOr(Schema.String) }),
+  ),
 });
 
 
@@ -3685,10 +3649,9 @@ const authoredNotesOf = (
   let cached = notesCache.get(children);
   if (!cached) {
     const notes         = [];
-    for (const [place, child] of children.entries()) {
+    for (const child of children) {
       if (typeof child === "string" || child.tag !== "lf-diff-note") continue;
       notes.push({
-        place,
         node: child,
         file: child.attrs.file ?? null,
         side: child.attrs.side ?? null,

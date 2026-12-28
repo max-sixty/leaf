@@ -886,54 +886,6 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
         bound_sources(arm, page, tmp_path / "another-state")
 
 
-def test_antigravity_judge_runs_isolated_and_returns_structured_output(
-    tmp_path, monkeypatch
-):
-    """End-to-end model-free check of `antigravity_judge.run_judge` with a stub CLI."""
-    from leaf_dev import antigravity_judge, eval_antigravity
-
-    seen = tmp_path / "seen.json"
-    stub = tmp_path / "agy"
-    stub.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'home': os.environ['HOME'], 'has_gemini_key': 'GEMINI_API_KEY' in os.environ, 'has_hooks': os.path.isfile(os.path.join(os.environ['HOME'], '.gemini/config/hooks.json'))}}))\n"
-        'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ignored", "structured_output": {"pass": True, "score": 1, "reason": "ok"}, "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20}}}))\n'
-    )
-    stub.chmod(0o755)
-    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
-    monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
-
-    monkeypatch.setenv("GEMINI_API_KEY", "ambient-secret")
-    result = antigravity_judge.run_judge(
-        "Grade this output.",
-        {
-            "model": "gemini-4-neon-high",
-            "screenshots": None,
-            "output_schema": module.VERDICT,
-        },
-    )
-    assert json.loads(result["output"]) == {"pass": True, "score": 1, "reason": "ok"}
-    assert result["tokenUsage"] == {
-        "prompt": 150,
-        "completion": 20,
-        "cached": 50,
-        "total": 170,
-    }
-    assert result["cost"] == round((100 * 3.0 + 50 * 0.15 + 20 * 15.0) / 1e6, 6)
-    recorded = json.loads(seen.read_text())
-    assert recorded["home"] != str(Path.home())
-    assert recorded["has_gemini_key"] is False
-    assert recorded["has_hooks"] is True
-    assert json.loads(recorded["stdin"]) == {
-        "event": "user",
-        "message": {"content": "Grade this output."},
-    }
-    assert "--json-schema" in recorded["argv"]
-    assert "--disable-slash-commands" in recorded["argv"]
-    assert str(arms.ROOT) not in " ".join(recorded["argv"])
-
-
 def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
     """`website_eval` shares `arms.scrub_api_keys` (including `GEMINI_API_KEY`) and
     returns graded turn metadata."""

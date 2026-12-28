@@ -15,7 +15,7 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import process from "node:process";
 import { Config, Effect, FileSystem } from "effect";
-import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
+import { accountHomeDir, isExecutable } from "../../../../server/platform/fs-ops.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
 import { asUserError, checkFlag, requireValue, tryUser, userError } from "../errors.ts";
 import { runProcess } from "../process.ts";
@@ -26,15 +26,6 @@ import { armEnvironment } from "./environment.ts";
 // Programs & paths
 // ============================================================================
 
-const isProgram = (file: string): boolean => {
-  try {
-    fsSync.accessSync(file, fsSync.constants.X_OK);
-    return fsSync.statSync(file).isFile();
-  } catch {
-    return false;
-  }
-};
-
 /** `variable`'s value, or "" where it isn't set. */
 const readVariable = (variable: string): Effect.Effect<string> =>
   Config.String(variable).pipe(
@@ -44,16 +35,14 @@ const readVariable = (variable: string): Effect.Effect<string> =>
 
 /** The program `name` names on `PATH`, links resolved. Node has no `Bun.which`. */
 const which = (name: string): Effect.Effect<string | undefined> =>
-  readVariable("PATH").pipe(
-    Effect.map((found) => {
-      const program = found
-        .split(path.delimiter)
-        .filter(Boolean)
-        .map((directory) => path.join(directory, name))
-        .find(isProgram);
-      return program === undefined ? undefined : fsSync.realpathSync(program);
-    }),
-  );
+  Effect.gen(function* () {
+    const found = yield* readVariable("PATH");
+    for (const directory of found.split(path.delimiter).filter(Boolean)) {
+      const candidate = path.join(directory, name);
+      if (yield* isExecutable(candidate)) return fsSync.realpathSync(candidate);
+    }
+    return undefined;
+  });
 
 const requireProgram = (name: string, harness: string) =>
   which(name).pipe(

@@ -486,21 +486,31 @@ export const makeCodexTrace = (model: string, schema?: JsonRecord) => {
           output: hookOutput(params.run),
         };
       case "turn/completed": {
-        const is_error = turn!.status !== "completed";
+        let is_error = turn!.status !== "completed";
+        let error: unknown = turn!.error ?? null;
+        let structured:
+          | { readonly structured_output: unknown }
+          | Record<string, never> = {};
+        if (schema !== undefined && !is_error) {
+          try {
+            structured = { structured_output: JSON.parse(final) as unknown };
+          } catch (cause) {
+            is_error = true;
+            error = `invalid structured output: ${cause instanceof Error ? cause.message : String(cause)}`;
+          }
+        }
         return {
           type: "result",
           session_id: session,
           turn_id: turn!.id,
           is_error,
           result: final,
-          error: turn!.error ?? null,
+          error,
           model,
           num_turns: 1,
           duration_ms: nowMs() - started,
           ...turnUsage(),
-          ...(schema !== undefined && !is_error
-            ? { structured_output: JSON.parse(final) as unknown }
-            : {}),
+          ...structured,
         };
       }
     }

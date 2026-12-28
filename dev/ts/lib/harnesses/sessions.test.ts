@@ -472,6 +472,48 @@ it("gives each Codex turn what it adds to its thread's tokens", () => {
   });
 });
 
+it("records a failed Codex result when a schema turn finishes without valid JSON", () => {
+  const turn = { id: "t1", status: "completed" };
+
+  const missingFinal = makeCodexTrace("gpt-x", { type: "object" });
+  missingFinal({ method: "turn/started", params: { turn: { id: "t1" } } }, "thread");
+  const emptyResult = missingFinal(
+    { method: "turn/completed", params: { turn } },
+    "thread",
+  );
+  expect(emptyResult).toMatchObject({
+    type: "result",
+    is_error: true,
+    result: "",
+  });
+  expect(emptyResult?.structured_output).toBeUndefined();
+  expect(String(emptyResult?.error)).toMatch(/invalid structured output/i);
+
+  const nonJson = makeCodexTrace("gpt-x", { type: "object" });
+  nonJson({ method: "turn/started", params: { turn: { id: "t1" } } }, "thread");
+  nonJson(
+    {
+      method: "item/completed",
+      params: {
+        item: {
+          id: "m",
+          type: "agentMessage",
+          phase: "final_answer",
+          text: "not json",
+        },
+      },
+    },
+    "thread",
+  );
+  const badResult = nonJson({ method: "turn/completed", params: { turn } }, "thread");
+  expect(badResult).toMatchObject({
+    type: "result",
+    is_error: true,
+    result: "not json",
+  });
+  expect(badResult?.structured_output).toBeUndefined();
+});
+
 it("reads a Pi run into one turn with its responses' usage together", () => {
   const read = makePiTrace("gpt-x");
   const message = (text: string, fields: object = {}) => ({

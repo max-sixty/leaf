@@ -163,7 +163,7 @@ const boxAtom = Atom.make((get) => {
     // The plane the box paints in, its target's.
     plane: at && (target && inChrome(target) ? "chrome" : "page"),
     // Whether the floating box stands under what it is about.
-    under: Boolean(on && placed && get(placed.atom)?.startsWith("bottom")),
+    under: Boolean(on && placed && get(placed.atom)?.at.startsWith("bottom")),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 type OpenBox = NonNullable<ReturnType<typeof openBox>>;

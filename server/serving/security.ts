@@ -155,11 +155,11 @@ export const keyCookieSpecs = (
   scheme: string,
 ): ReadonlyArray<KeyCookieSpec> => {
   const name = keyCookieName(token);
-  // A browser sends Sec-Fetch-Dest only to an https or loopback address, where it keeps a
-  // Secure cookie. A frame inside another site's page keeps only a partitioned cookie,
-  // which the browser sends back only inside that site's pages.
+  const host = (headers["host"] ?? "").split(":", 1)[0]!.toLowerCase();
   const dest = headers["sec-fetch-dest"] ?? "";
-  if (dest === "iframe" || dest === "frame") {
+  const framed = dest === "iframe" || dest === "frame";
+  const loopback = host === "127.0.0.1" || host === "localhost";
+  if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
     return [
       {
         name,

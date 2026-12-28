@@ -872,129 +872,137 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
     ),
   );
 
-  it.live("framed cookies, provenanceLabel, and Desktop App sidecar_url gating", () =>
-    withDir("leaf-agy-misc-", (dir, fs, p) =>
-      Effect.gen(function* () {
-        const framed = [["none", true, true]];
-        const plain = [
-          ["lax", false, false],
-          ["strict", false, false],
-        ];
-        for (const [host, dest, want] of [
-          ["127.0.0.1:41234", "iframe", framed],
-          ["localhost:41234", "frame", framed],
-          ["127.0.0.1:41234", "document", plain],
-          ["example.tail.ts.net:41234", "iframe", framed],
-        ] as const) {
-          assert.deepStrictEqual(
-            keyCookieSpecs(
-              "secret",
-              Headers.fromInput({ host, "sec-fetch-dest": dest }),
-              "http",
-            ).map((c) => [c.sameSite, c.secure, c.partitioned]),
-            want,
-          );
-        }
+  it.live(
+    "framed loopback cookies, provenanceLabel, and Desktop App sidecar_url gating",
+    () =>
+      withDir("leaf-agy-misc-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const framed = [["none", true, true]];
+          const plain = [
+            ["lax", false, false],
+            ["strict", false, false],
+          ];
+          for (const [host, dest, site, want] of [
+            ["127.0.0.1:41234", "iframe", "same-site", framed],
+            ["localhost:41234", "frame", "cross-site", framed],
+            ["127.0.0.1:41234", "document", "none", plain],
+            ["example.tail.ts.net:41234", "iframe", "same-site", plain],
+            ["preview.example", "iframe", "cross-site", framed],
+            ["preview.example", "document", "cross-site", plain],
+          ] as const) {
+            assert.deepStrictEqual(
+              keyCookieSpecs(
+                "secret",
+                Headers.fromInput({
+                  host,
+                  "sec-fetch-dest": dest,
+                  "sec-fetch-site": site,
+                }),
+                "http",
+              ).map((c) => [c.sameSite, c.secure, c.partitioned]),
+              want,
+            );
+          }
 
-        const plugin = p.join(dir, ".gemini", "config", "plugins", "leaf");
-        yield* fs.makeDirectory(p.join(plugin, "server", "source"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          p.join(plugin, "server", "source", "layer.ts"),
-          "//\n",
-        );
-        yield* fs.writeFileString(
-          p.join(plugin, "server", "source", "archived.txt"),
-          "$Format:%H %cI$\n",
-        );
-        const prov = yield* payloadProvenance({ includePath: true, root: plugin });
-        assert.isUndefined(prov.commit);
-        assert.strictEqual(provenanceLabel(prov), `installed ${prov.installed}`);
-        // An update in place keeps the path, so only `installed` tells the copies apart.
-        assert.isTrue(yield* isRunningLeaf(prov, plugin));
-        const older = { ...prov, installed: "2026-11-28T10:00:00-08:00" };
-        assert.isFalse(yield* isRunningLeaf(older, plugin));
-
-        const [stateHome, pageDir] = [p.join(dir, "state"), p.join(dir, "page")];
-        yield* cmdInit(pageDir, { selected: [] }).pipe(
-          Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome } })),
-        );
-        yield* fs.writeFileString(p.join(pageDir, "index.html"), HTML);
-        const canonPage = yield* canonicalPath(pageDir);
-        const StartOut = Schema.Struct({
-          url: Schema.String,
-          sidecar_url: Schema.optionalKey(Schema.String),
-        });
-        const runStart = (pid: number, harness: Harness | null) => {
-          const out: Array<string> = [];
-          const layer = makeLayer({
-            env: { XDG_STATE_HOME: stateHome },
-            proc: fixedProc(pid),
+          const plugin = p.join(dir, ".gemini", "config", "plugins", "leaf");
+          yield* fs.makeDirectory(p.join(plugin, "server", "source"), {
+            recursive: true,
           });
-          const cmd = resultCommand("start-probe", {}, StartOut, () =>
-            Effect.gen(function* () {
-              const svc = yield* PageServices;
-              yield* ANTIGRAVITY_APP.write((yield* StateHome).antigravityAppPath, {
-                pid: process.pid,
-              });
-              const res = yield* startPage(canonPage, {
-                harness,
-                serve: (d, o) =>
-                  svc
-                    .writeService(d, {
-                      host: o.host,
-                      bind: o.bind,
-                      port: 4321,
-                      enabled: true,
-                      lifetime: o.lifetime,
-                      runtime: {},
-                      serverId: "srv",
-                    })
-                    .pipe(Effect.as("http://127.0.0.1:4321/?t=k")),
-              });
-              return {
-                url: res.url,
-                ...(res.sidecar_url !== undefined
-                  ? { sidecar_url: res.sidecar_url }
-                  : {}),
-              };
-            }).pipe(Effect.provide(layer)),
+          yield* fs.writeFileString(
+            p.join(plugin, "server", "source", "layer.ts"),
+            "//\n",
           );
-          return runLeafCommand(cmd, [], {
-            stderrApart: true,
-            writeStdout: (l) => Effect.sync(() => void out.push(l)),
-            writeStderr: () => Effect.void,
-          }).pipe(
-            Effect.map((r) => {
-              assert.strictEqual(r.exitCode, 0);
-              return JSON.parse(out[0]!) as {
-                sidecar_url?: string;
-                findings?: Array<{ code: string }>;
-              };
-            }),
+          yield* fs.writeFileString(
+            p.join(plugin, "server", "source", "archived.txt"),
+            "$Format:%H %cI$\n",
           );
-        };
+          const prov = yield* payloadProvenance({ includePath: true, root: plugin });
+          assert.isUndefined(prov.commit);
+          assert.strictEqual(provenanceLabel(prov), `installed ${prov.installed}`);
+          // An update in place keeps the path, so only `installed` tells the copies apart.
+          assert.isTrue(yield* isRunningLeaf(prov, plugin));
+          const older = { ...prov, installed: "2026-11-28T10:00:00-08:00" };
+          assert.isFalse(yield* isRunningLeaf(older, plugin));
 
-        const desktop = yield* runStart(process.pid, AGY("agy-desktop"));
-        assert.strictEqual(desktop.sidecar_url, "sidecar://leaf/leaf/");
-        assert.deepStrictEqual(
-          (desktop.findings ?? []).map((f) => f.code),
-          ["sidecar-handoff"],
-        );
-        for (const [pid, h] of [
-          [process.pid + 1, AGY("agy-desktop")],
-          [
-            process.pid,
-            { name: "claude-code" as const, session: "cc", agent: "Claude" },
-          ],
-          [process.pid, null],
-        ] as const) {
-          const out = yield* runStart(pid, h);
-          assert.isUndefined(out.sidecar_url);
-          assert.deepStrictEqual(out.findings ?? [], []);
-        }
-      }),
-    ),
+          const [stateHome, pageDir] = [p.join(dir, "state"), p.join(dir, "page")];
+          yield* cmdInit(pageDir, { selected: [] }).pipe(
+            Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome } })),
+          );
+          yield* fs.writeFileString(p.join(pageDir, "index.html"), HTML);
+          const canonPage = yield* canonicalPath(pageDir);
+          const StartOut = Schema.Struct({
+            url: Schema.String,
+            sidecar_url: Schema.optionalKey(Schema.String),
+          });
+          const runStart = (pid: number, harness: Harness | null) => {
+            const out: Array<string> = [];
+            const layer = makeLayer({
+              env: { XDG_STATE_HOME: stateHome },
+              proc: fixedProc(pid),
+            });
+            const cmd = resultCommand("start-probe", {}, StartOut, () =>
+              Effect.gen(function* () {
+                const svc = yield* PageServices;
+                yield* ANTIGRAVITY_APP.write((yield* StateHome).antigravityAppPath, {
+                  pid: process.pid,
+                });
+                const res = yield* startPage(canonPage, {
+                  harness,
+                  serve: (d, o) =>
+                    svc
+                      .writeService(d, {
+                        host: o.host,
+                        bind: o.bind,
+                        port: 4321,
+                        enabled: true,
+                        lifetime: o.lifetime,
+                        runtime: {},
+                        serverId: "srv",
+                      })
+                      .pipe(Effect.as("http://127.0.0.1:4321/?t=k")),
+                });
+                return {
+                  url: res.url,
+                  ...(res.sidecar_url !== undefined
+                    ? { sidecar_url: res.sidecar_url }
+                    : {}),
+                };
+              }).pipe(Effect.provide(layer)),
+            );
+            return runLeafCommand(cmd, [], {
+              stderrApart: true,
+              writeStdout: (l) => Effect.sync(() => void out.push(l)),
+              writeStderr: () => Effect.void,
+            }).pipe(
+              Effect.map((r) => {
+                assert.strictEqual(r.exitCode, 0);
+                return JSON.parse(out[0]!) as {
+                  sidecar_url?: string;
+                  findings?: Array<{ code: string }>;
+                };
+              }),
+            );
+          };
+
+          const desktop = yield* runStart(process.pid, AGY("agy-desktop"));
+          assert.strictEqual(desktop.sidecar_url, "sidecar://leaf/leaf/");
+          assert.deepStrictEqual(
+            (desktop.findings ?? []).map((f) => f.code),
+            ["sidecar-handoff"],
+          );
+          for (const [pid, h] of [
+            [process.pid + 1, AGY("agy-desktop")],
+            [
+              process.pid,
+              { name: "claude-code" as const, session: "cc", agent: "Claude" },
+            ],
+            [process.pid, null],
+          ] as const) {
+            const out = yield* runStart(pid, h);
+            assert.isUndefined(out.sidecar_url);
+            assert.deepStrictEqual(out.findings ?? [], []);
+          }
+        }),
+      ),
   );
 });

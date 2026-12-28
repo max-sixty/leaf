@@ -533,6 +533,7 @@ export const SampleComponent = Html.component({
                     failure
                       ? h.details
                           .class("lf-sample-failure")
+                          .attr("data-lf-said", "")
                           .children(
                             h.summary.class("lf-disclosure-marker").children(failure),
                           )

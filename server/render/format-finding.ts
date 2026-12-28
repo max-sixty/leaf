@@ -115,7 +115,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const parts = problems.map((p) =>
       Predicate.isObject(p) && Array.isArray(p["parts"])
         ? `named parts its prefixes do not admit ${p["parts"].map(String).join(", ")}`
-        : String(p),
+        : `gave parts Leaf can't read: ${String(p)}`,
     );
     return `${at} declares addressable visual parts but its module ${parts.join("; ")}`;
   }),

@@ -227,7 +227,7 @@ function takesItsWords(el) {
     : box.left + parseFloat(style.paddingLeft);
   return [...builtIn(el, "children")].some((child) => {
     if (
-      child.matches("figcaption") ||
+      child.matches(`figcaption, ${DRAWING}`) ||
       (child.localName.includes("-") && child.hasAttribute("data-lf-space")) ||
       !child.checkVisibility() ||
       getComputedStyle(child).maxInlineSize === "none"

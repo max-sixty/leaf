@@ -745,11 +745,9 @@ def is_rubric_assertion(result: dict) -> bool:
 
 
 def author_label(execution: dict) -> str:
-    """Describe who generated a sample: author model, fixed control, or judge calibration."""
+    """Describe who generated a sample: author model or fixed control."""
     if execution["kind"] == "control":
         return "Fixed-answer control"
-    if execution["kind"] == "judge":
-        return "Judge calibration"
     return execution["author"]["model"]
 
 

@@ -232,6 +232,36 @@ export async function holdFetches(
   }
 }
 
+/** Take the signal from `page`, now and in each document it loads: a fetch of an address
+ *  holding `under` fails as it does with no network. The returned function brings the
+ *  signal back. The page's own `fetch` fails, since a route can't keep an event from the
+ *  server as its page closes: the browser then lets go of what the route was still to
+ *  refuse, and a `keepalive` request, as Leaf's events are, outlives the page. */
+export async function loseSignal(
+  page: Page,
+  under: string = "/api/",
+): Promise<() => Promise<void>> {
+  const lose = (under: string) => {
+    const win = window as SignalWindow;
+    const fetch = window.fetch;
+    win.lfSignalBack = () => (window.fetch = fetch);
+    window.fetch = (input, init) =>
+      new Request(input, init).url.includes(under)
+        ? Promise.reject(new TypeError("no signal"))
+        : fetch.call(window, input, init);
+  };
+  const later = await page.addInitScript(lose, under);
+  await page.evaluate(lose, under);
+  return async () => {
+    await later.dispose();
+    await page.evaluate(() => (window as SignalWindow).lfSignalBack?.());
+  };
+}
+
+interface SignalWindow extends Window {
+  lfSignalBack?: () => void;
+}
+
 /** Fetch a held state read, or a held event with the state its answer carries, as a
  *  whole reading, where the page's own request asks for a patch against the reading it
  *  holds (`leaf-held-basis`). `postData` replaces the request's body. */

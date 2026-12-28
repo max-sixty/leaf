@@ -29,7 +29,6 @@ import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { catalogSources, walkHtmlElements } from "../../lib/docs.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { sourcePackages } from "../../lib/page-fixtures.ts";
-import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { buildSite, publishPages } from "./build.ts";
 import {
@@ -40,6 +39,7 @@ import {
   SiteServingLayer,
 } from "./common.ts";
 import { captureDemo } from "./demo.ts";
+import { resizeToJpeg } from "./images.ts";
 
 const WINDOW: ViewportWindow = { size: [1120, 700] };
 // A page that draws the whole window lays itself out for a laptop's.
@@ -160,25 +160,6 @@ export const bootstrapAssets = Effect.fn("site.previews.bootstrapAssets")(functi
   return target;
 });
 
-const resizeToJpeg = Effect.fn("site.previews.resizeToJpeg")(function* (
-  png: Uint8Array,
-  scratch: string,
-  stem: string,
-) {
-  const inPath = path.join(scratch, `${stem}.png`);
-  const outPath = path.join(scratch, `${stem}.jpg`);
-  fs.writeFileSync(inPath, png);
-  const script = [
-    "import sys",
-    "from PIL import Image",
-    "img = Image.open(sys.argv[1]).convert('RGB')",
-    `img = img.resize((${OUTPUT_SIZE[0]}, ${OUTPUT_SIZE[1]}), Image.Resampling.LANCZOS)`,
-    "img.save(sys.argv[2], 'JPEG', quality=82, optimize=True, progressive=True)",
-  ].join("\n");
-  yield* runChecked("uv", ["run", "--frozen", "python", "-c", script, inPath, outPath]);
-  return new Uint8Array(fs.readFileSync(outPath));
-});
-
 export const previewsCommand = Command.make(
   "previews",
   {},
@@ -206,6 +187,8 @@ export const previewsCommand = Command.make(
         });
         const origin = yield* serveExamples(site);
         const page = yield* openTab(browser, WINDOW);
+        // The capture page's own content policy would apply to work done in it.
+        const blank = yield* openTab(browser, WINDOW);
         const errors: Array<RenderFinding> = [];
         collectPageExceptions(page, errors);
         for (const source of sources) {
@@ -227,7 +210,9 @@ export const previewsCommand = Command.make(
               .join("; ");
             return yield* userError(`${path.basename(source)}: ${detail}`);
           }
-          captures[`example-${stem}.jpg`] = yield* resizeToJpeg(png, staging, stem);
+          captures[`example-${stem}.jpg`] = yield* tryAsync(() =>
+            resizeToJpeg(blank, png, OUTPUT_SIZE),
+          );
         }
       }),
     ).pipe(Effect.provide(SiteServingLayer));

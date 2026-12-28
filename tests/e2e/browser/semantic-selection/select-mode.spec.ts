@@ -137,9 +137,11 @@ test("Select mode arms the page for the mouse as Alt does", async ({ page, serve
   const link = page.getByRole("link", { name: "Follow this link" });
   await link.hover();
   await expect(page.locator(AIMED)).toHaveCount(0);
-  // Opened under a still mouse, the promise paints without waiting for a move.
+  // A mouse the user left where it was marks nothing, since they may choose by letter.
   await page.keyboard.press("s");
   await expect(hints).not.toHaveCount(0);
+  expect(await page.locator(AIMED).count()).toBe(0);
+  await link.hover({ position: { x: 5, y: 5 } });
   await expect(page.locator(AIMED)).toHaveId("link");
   // A middle press is armed too: it opens no tab and chooses nothing, so the picker stands.
   await link.click({ button: "middle" });
@@ -221,8 +223,8 @@ test("Select mode over a suggestion's Accept comments on the change", async ({
     .locator(".lf-margin-cluster [data-lf-margin-entry-key=accept]")
     .first();
   await accept.scrollIntoViewIfNeeded();
-  await accept.hover();
   await page.keyboard.press("s");
+  await accept.hover();
   await expect(page.locator(AIMED)).not.toHaveCount(0);
   const promised = await markedId(page, AIMED);
   expect(promised, "the picker painted no target over the margin row").toBeTruthy();

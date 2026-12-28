@@ -46,17 +46,13 @@ def call_api(prompt: str, options: dict, context: dict) -> dict:
         return response
     executor = import_module(metadata["executor"])
     parameters = signature(executor.execute_scenario).parameters
-    inputs: dict = (
-        {"shots": Path(config["screenshots"]) / work.name}
-        if "shots" in parameters
-        else {}
-    )
+    inputs: dict = {"harness": config["harness"]}
+    if "shots" in parameters:
+        inputs["shots"] = Path(config["screenshots"]) / work.name
     if "viewports" in parameters:
         inputs["viewports"] = tuple(config["viewports"])
     if "user_harness" in parameters:
         inputs["user_harness"] = config["user_harness"]
-    if not getattr(executor, "AUTHORLESS", False):
-        inputs["harness"] = config["harness"]
     response = executor.execute_scenario(
         metadata["scenario"],
         Path(config["payload"]),

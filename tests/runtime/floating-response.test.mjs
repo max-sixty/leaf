@@ -74,8 +74,8 @@ test("the box shows by the time anything hears that it stands", async () => {
   stand("comment");
   await settled();
   assert.equal(heard.length, 1);
-  assert.ok(heard[0][0]);
-  assert.equal(heard[0][1], heard[0][0]);
+  assert.ok(heard[0][0].at);
+  assert.equal(heard[0][1], heard[0][0].at);
   stop();
   go();
   getService(CommentBox).putAway();

@@ -106,7 +106,12 @@ import {
 import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
-import type { AnnotationItem, MarginRow, MarginGroup } from "./margin-model.js";
+import type {
+  AnnotationItem,
+  ItemAct,
+  MarginRow,
+  MarginGroup,
+} from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
@@ -1118,6 +1123,10 @@ export function createAnnotationInventory({
 
 /** The page's annotation inventory (`createAnnotationInventory`). */
 export const annotationInventory = createAnnotationInventory();
+
+/** Whether an act goes somewhere and lands the user there itself (`makeItemActs`). */
+export const actGoes = ({ kind }: ItemAct) =>
+  kind === "thread" || kind === "draft" || kind === "question";
 
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
  *  open its thread, resume its draft, walk to its question, run its package's reading,

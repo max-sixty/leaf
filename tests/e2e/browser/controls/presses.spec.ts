@@ -740,7 +740,7 @@ test(
         "Rows",
         '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
           '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>' +
-          '<tr id="old" data-answer="Delete"><td>old</td></tr></tbody></table></lf-table></lf-group>',
+          '<tr id="old" data-recommended="Delete"><td>old</td></tr></tbody></table></lf-table></lf-group>',
       ),
       { packages: ["default", "table"] },
     );

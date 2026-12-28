@@ -852,7 +852,7 @@ const IN_FORCE_PAGE = leafPage(
 <lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
 <lf-table id="ab-callers" answers="Delete, Keep"><table>
   <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
-  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
+  <tbody><tr id="ab-feeder" data-recommended="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
 </table></lf-table></lf-group>
 <lf-fleet id="ab-fleet"></lf-fleet>
 <lf-inbox id="ab-inbox"></lf-inbox>

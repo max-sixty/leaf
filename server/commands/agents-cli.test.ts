@@ -2571,10 +2571,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const pathService = yield* Path.Path;
         const root = pathService.resolve(yield* getMainTs, "../..");
         const document = new new Window().DOMParser().parseFromString(
-          yield* fs.readFileString(pathService.join(root, "docs", "how-it-works.html")),
+          yield* fs.readFileString(pathService.join(root, "docs", "using.html")),
           "text/html",
         );
-        const shown = document.querySelector("#machine-see pre code");
+        const shown = document.querySelector("#processes pre code");
         assert.isNotNull(shown);
         const listing = shown!.textContent!.split("\n")[0]!;
 

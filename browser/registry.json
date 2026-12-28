@@ -196,6 +196,10 @@
     "description": "An inline chip label. Add `ok`, `warn` or `danger` to draw it in that status tone.",
     "example": "<span class=\"lf-tag\">experimental</span>"
   },
+  ".lf-recommended": {
+    "description": "The answer you recommend, on the element that holds its name: draws the chip “recommended” after it, as `recommended` on an `lf-option` does. For answers you draw yourself, such as a playground's.",
+    "example": "<label><input type=\"radio\" name=\"pace\" value=\"260\" /> <span class=\"lf-recommended\">Balanced</span></label>"
+  },
   ".lf-callout": {
     "description": "An aside set off from the prose by a tint, for something the user must not miss.",
     "instructions": "Add `ok`, `warn` or `danger` when it reports a status, as `class=\"lf-callout warn\"` for a paused release; the tint takes the tone and the prose keeps the body's ink. In a flow wider than the column, such as a pane, it keeps the prose width; one holding a wide chart or table takes `data-width`.",
@@ -244,8 +248,8 @@
     "example": "<details>\n  <summary>Full diagnostic output</summary>\n  <pre>\u2026</pre>\n</details>"
   },
   "pre > code[class*=\"language-\"]": {
-    "description": "A literal the user can select and quote, such as a command, a config file or a snippet of output.",
-    "instructions": "To color it on a themed page, add `class=\"language-NAME\"` with a name from `$languages`; leave it off a body in no language, such as a log. A walkthrough with numbered lines, highlighted ranges or remarks at a line belongs in a code widget that draws them instead; quoted Markdown belongs in a text document that previews it, unless Markdown syntax or literal tags are the subject.",
+    "description": "A literal the user can select and quote, such as a command or a config file.",
+    "instructions": "To color it on a themed page, add `class=\"language-NAME\"` with a name from `$languages`; leave it off a body in no language. A walkthrough with numbered lines, highlighted ranges or remarks at a line belongs in a code widget that draws them instead; quoted Markdown belongs in a text document that previews it, unless Markdown syntax or literal tags are the subject.",
     "example": "<pre><code class=\"language-bash\">leaf page check ~/.local/state/leaf/pages/auth-diagnosis --render</code></pre>"
   }
 }

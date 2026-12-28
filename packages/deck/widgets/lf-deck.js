@@ -1063,7 +1063,7 @@ export const Deck = Html.component({
       .attr("aria-hidden", exhibit ? "true" : undefined);
     const canBack = !exhibit && (open ?? cards) > 0;
     const canForward = !exhibit && open !== null;
-    // Back and Next each wear the key that presses them, on their corner (defaults.css).
+    // Back and Next each stand in a key's box while their key works (defaults.css).
     const deckKeys                             = {
       title: "In a deck",
       at: "host",

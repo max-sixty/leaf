@@ -167,7 +167,9 @@ test("atlas send-and-pause is one thread fold across reply, resolution, and undo
   await sending(page, "the held send", () =>
     seat.getByRole("button", { name: "Send & pause", exact: true }).click(),
   );
-  await expect(page.locator(".lf-live")).toHaveText("Held until resolved");
+  await expect(page.locator(".lf-live")).toHaveText(
+    "On hold until the thread is resolved",
+  );
   await page.locator("#atlas-record .lf-activity-news").click();
   const paused = page.locator("#atlas-record .lf-activity-row").first();
   await expect(paused).toContainText("Me paused");

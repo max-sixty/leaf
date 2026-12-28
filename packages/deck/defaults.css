@@ -15,16 +15,19 @@ lf-deck {
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
-/* Back and Next each wear the key that presses them, while it does, on their upper-left
-   corner, as a label for the control it touches. */
+/* Back and Next each stand in a key's box while the key that presses them works. Their
+   chevron shows which key that is, so the badge draws its box alone. */
 .lf-deck-back,
 .lf-deck-forward {
-  position: relative;
-}
-:is(.lf-deck-back, .lf-deck-forward) > .lf-key-badge {
-  top: 0;
-  left: 0;
-  translate: -50% -50%;
+  isolation: isolate;
+  & > .lf-key-badge {
+    inset: 2px;
+    z-index: -1;
+    height: auto;
+    &::before {
+      content: none;
+    }
+  }
 }
 /* The count follows the marks where both fit and wraps below them on a phone.
    Give it room for a position and two tallies, so the words changing as a card is
@@ -202,8 +205,8 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       padding-block-end: calc(2 * var(--lf-deck-edge));
     }
 
-    /* Clip sliding cards only while a move is in flight so Back's outset key badge,
-       focus rings, and wide card children stand whole at rest across all engines.
+    /* Clip sliding cards only while a move is in flight so focus rings and wide card
+       children stand whole at rest across all engines.
        Plain `12px` (`2 * --lf-deck-edge`): Chromium drops `calc()` in
        `overflow-clip-margin` to `0px` (browser/browser-support.md). */
     :scope:is(lf-deck)[data-lf-deck-moving] {

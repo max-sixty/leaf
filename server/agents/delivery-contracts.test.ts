@@ -1595,8 +1595,8 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
           "</section>",
           SUGGESTION("gate") +
             '<lf-group id="g-branches" label="Delete which?"><lf-table id="branches" answers="Delete, Keep"><table>' +
-            '<thead><tr><th>Branch</th></tr></thead><tbody><tr id="csv" data-answer="Delete"><td>csv-import</td></tr>' +
-            '<tr id="nav" data-answer="Keep"><td>new-nav</td></tr></tbody></table></lf-table></lf-group>' +
+            '<thead><tr><th>Branch</th></tr></thead><tbody><tr id="csv" data-recommended="Delete"><td>csv-import</td></tr>' +
+            '<tr id="nav" data-recommended="Keep"><td>new-nav</td></tr></tbody></table></lf-table></lf-group>' +
             '<lf-playground id="look" label="Which tone?"><form><label id="tone">Tone <input name="tone" value="calm" /></label><button>Use it</button></form></lf-playground>' +
             '<lf-group id="g-fence" label="Which fence?"><lf-options id="fence"><lf-option id="wire" label="Wire mesh"><p>Wire mesh</p></lf-option>' +
             '<lf-option id="none" label="No fence"><p>No fence</p></lf-option></lf-options></lf-group>' +
@@ -2346,7 +2346,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
         // 1. Table unsent answers across Done / change / undo Done.
         const tablePage =
           '<lf-group id="q" label="Delete?"><lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
-          '<tbody><tr id="csv" data-answer="Delete"><td>csv-import</td></tr><tr id="pdf"><td>pdf-footer</td></tr></tbody></table></lf-table></lf-group>';
+          '<tbody><tr id="csv" data-recommended="Delete"><td>csv-import</td></tr><tr id="pdf"><td>pdf-footer</td></tr></tbody></table></lf-table></lf-group>';
         const row = (r: string, a: string) => ({
           kind: "action",
           widget: "branches",

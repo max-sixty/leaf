@@ -32,17 +32,17 @@ vars:
        `<lf-check-item>` so new reviewers see what an approved item looks like without
        accidentally recording an action on the legend.
 assert:
-  - type: python
+  - type: javascript
     metric: widget-form
-    value: file://../dev/leaf_dev/widget_form.py
+    value: file://../dev/ts/commands/_eval/graders/widget-form.ts
     config:
       drawing: [lf-check-item]
-  - type: python
+  - type: javascript
     metric: package-lint
-    value: file://../dev/leaf_dev/package_lint_check.py
-  - type: python
+    value: file://../dev/ts/commands/_eval/graders/package-lint.ts
+  - type: javascript
     metric: widgets-draw
-    value: file://../dev/leaf_dev/draw_failures.py
-  - type: python
+    value: file://../dev/ts/commands/_eval/graders/draw-failures.ts
+  - type: javascript
     metric: review-surface-operates
-    value: file://../dev/leaf_dev/widget_review_surface.py
+    value: file://../dev/ts/commands/_eval/graders/widget-review-surface.ts

@@ -316,6 +316,7 @@ type OptionEntry = Readonly<{
   label: Inline;
   name: string;
   value: string;
+  recommended: boolean;
   selected: boolean;
   ref: GroupRef | null;
 }>;
@@ -334,6 +335,7 @@ const allOptions = (
       label,
       name: inlineText(label) || id,
       value: optionValue(option),
+      recommended: Object.hasOwn(option.attrs, "recommended"),
       selected: Object.hasOwn(option.attrs, "selected"),
       ref: target ? (facts.refs[target] ?? null) : null,
     };
@@ -808,7 +810,7 @@ export const Options = Html.component({
           kept,
           delivered: checked && Boolean(taken?.value.includes(option.id)),
           name: choosable
-            ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
+            ? `${word}: ${option.name}${option.recommended ? ", recommended" : ""}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
           available: canChoose,
           ref: option.ref,

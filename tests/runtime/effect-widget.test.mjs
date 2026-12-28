@@ -99,8 +99,7 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
-import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
-import { servedState } from "../served.mjs";
+import { servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
 import "./first-answer.mjs";
 
@@ -163,8 +162,8 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
 }
 
 /** Update `WidgetState` (`props.state.decide.value`, and the outcome of a decision) for
- *  one or more widget ids synchronously. */
-function pushWidgetState(updates) {
+ *  one or more widget ids synchronously, on a page that asks `questions`. */
+function pushWidgetState(updates, questions = []) {
   for (const [id, value] of Object.entries(updates)) {
     if (!authoredWidgets.has(id)) {
       authoredWidgets.set(id, {
@@ -201,6 +200,7 @@ function pushWidgetState(updates) {
           1: {
             basis: { through_seq: events.length },
             undo: [],
+            questions,
             document: {
               projection: {
                 entries: stateEntries.map(({ event, widget, value }) => ({
@@ -2627,8 +2627,8 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
 });
 
 const Answering = UiSchema.TaggedEnum({ Picked: { id: Schema.String } });
-// A widget asking a question: two answers, the first the page advises and the second the
-// user gave, and a commit, which waits on a pick.
+// A widget asking a question: two answers, the second given, and a Done, which waits on
+// the first.
 const Asking = Html.component({
   name: "Asking",
   props: Schema.Struct({ ...widgetProps }),
@@ -2649,15 +2649,12 @@ const Asking = Html.component({
                 id: `ask.${id}`,
                 title: id,
                 answer: true,
-                recommended: id === "yes",
-                chosen: picked.includes(id),
                 message: Answering.Picked({ id }),
               })),
               {
                 id: "ask.done",
                 title: "Done",
                 answer: true,
-                commits: true,
                 when: picked.includes("yes"),
                 message: Answering.Picked({ id: "done" }),
               },
@@ -2669,66 +2666,60 @@ const Asking = Html.component({
     ),
 });
 
-test("a widget offers its question's answers wherever the user is, and their digits to a user in the question", async () => {
+/** The page asks the question of the widget `id`, whose context is `target`. */
+function askQuestion(id, target) {
+  const { questions } = servedReading("work lists on both sides").browser.views["1"];
+  const asked = questions.find(({ source }) => source.kind === "widget");
+  pushWidgetState({}, [
+    {
+      ...asked,
+      id: `widget:${id}`,
+      source: { ...asked.source, id },
+      prompt: { text: null, target },
+    },
+  ]);
+}
+
+const press = async (/** @type {Element} */ on, /** @type {string} */ key) => {
+  on.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+  );
+  await settled();
+};
+
+test("a digit answers a widget's question while the user is on the group round it, and nowhere outside", async () => {
   const tag = registerWidget(`lf-asking-${++tags}`, Asking);
   const id = `asking-${tags}`;
-  const item = /** @type {any} */ ({ id: `widget:${id}` });
-  const offered = () =>
-    choicesOf(readAtom, item)?.map(({ id, recommended, chosen, commits }) => ({
-      id,
-      recommended,
-      chosen,
-      commits,
-    }));
-  const question = `question:widget:${id}`;
-  // The keys the question offers, as the keyboard beside the tree reads them.
-  const keyed = () =>
-    keyReading(readAtom)
-      ?.input.scopes.find(({ scope }) => scope === question)
-      ?.rows.map(({ command, keys }) => [command, keys]);
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
+  const mountedTree = mountMarkup(
+    `<p id="${id}-aside" tabindex="-1">Aside</p>` +
+      `<section id="${id}-group" data-lf-reading-role="group" tabindex="-1">` +
+      `<p>What the answer rests on.</p><${tag} id="${id}"></${tag}></section>`,
+    { keys: true },
+  );
   try {
+    askQuestion(id, `${id}-group`);
     await whenApplicationPresented();
     await settled();
-    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
-    assert.deepEqual(el.getAttribute("data-lf-key-scope")?.split(" "), [question]);
-    // Offered though the user is nowhere in the question, less the Done that can't be
-    // given yet, and its digits answer nothing from there.
-    assert.deepEqual(offered(), [
-      { id: "ask.yes", recommended: true, chosen: false, commits: false },
-      { id: "ask.no", recommended: false, chosen: true, commits: false },
-    ]);
-    assert.equal(keyed(), undefined);
-    // An answer pressed from away is the widget's own, says it ran as a key's answer
-    // does, and what it changed is offered.
-    const ran = /** @type {string[]} */ ([]);
-    const said = (/** @type {any} */ event) => ran.push(event.detail.id);
-    document.addEventListener("lf-command-invoked", said);
-    const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
-    pressAnswer(/** @type {any} */ (yes).to);
+    const said = () => mountedTree.host.querySelector("output")?.textContent;
+    const at = (/** @type {string} */ name) =>
+      /** @type {HTMLElement} */ (mountedTree.host.querySelector(`#${name}`));
+    at(`${id}-aside`).focus();
     await settled();
-    document.removeEventListener("lf-command-invoked", said);
-    assert.equal(el.querySelector("output")?.textContent, "no yes");
-    assert.deepEqual(ran, ["ask.yes"]);
-    assert.deepEqual(offered(), [
-      { id: "ask.yes", recommended: true, chosen: true, commits: false },
-      { id: "ask.no", recommended: false, chosen: true, commits: false },
-      { id: "ask.done", recommended: false, chosen: false, commits: true },
-    ]);
-    // In the question, its digits answer it.
-    el.tabIndex = -1;
-    el.focus();
+    await press(at(`${id}-aside`), "1");
+    assert.equal(said(), "no");
+    at(`${id}-group`).focus();
     await settled();
-    assert.deepEqual(keyed(), [
-      ["ask.yes", ["1"]],
-      ["ask.no", ["2"]],
-      ["ask.done", ["3"]],
-    ]);
+    // Done has its digit, and answers nothing until there is an answer to give.
+    await press(at(`${id}-group`), "3");
+    assert.equal(said(), "no");
+    await press(at(`${id}-group`), "1");
+    assert.equal(said(), "no yes");
+    await press(at(`${id}-group`), "3");
+    assert.equal(said(), "no yes done");
   } finally {
     mountedTree.close();
+    pushWidgetState({});
   }
-  await settled();
-  assert.equal(choicesOf(readAtom, item), null);
 });
 
 const listed = Atom.make(/** @type {readonly string[]} */ ([]));
@@ -2808,137 +2799,6 @@ test("an answer keeps its digit as others come and go, and one that arrives take
   } finally {
     mountedTree.close();
   }
-});
-
-test("a question drawn twice is answered away from its widget through the drawing that offered first", async () => {
-  const tag = registerWidget(`lf-asking-${++tags}`, Asking);
-  const id = `asking-${tags}`;
-  const item = /** @type {any} */ ({ id: `widget:${id}` });
-  const first = () => choicesOf(readAtom, item)?.[0]?.to.of;
-  const page = mountMarkup(`<${tag} id="${id}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const offering = first();
-    const copy = mountMarkup(`<${tag} id="${id}"></${tag}>`);
-    try {
-      await settled();
-      assert.equal(first(), offering);
-      // The first drawing's answer changes what it offers, and it stays first.
-      const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
-      pressAnswer(/** @type {any} */ (yes).to);
-      await settled();
-      assert.equal(
-        choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes")?.chosen,
-        true,
-      );
-      assert.equal(first(), offering);
-    } finally {
-      copy.close();
-    }
-  } finally {
-    page.close();
-  }
-});
-
-// `Asking` with the answer the page advises given by its view, as a widget's state gives
-// it.
-const Advised = Html.component({
-  name: "Advised",
-  props: Schema.Struct({ ...widgetProps, advised: Schema.String }),
-  model: Schema.Array(Schema.String),
-  message: Answering,
-}).make({
-  init: () => [],
-  update: { Picked: ($, { id }) => [...$.model, id] },
-  view: (h, picked) =>
-    drawRoot(h, (root) =>
-      root.children(
-        withKeys(
-          h,
-          {
-            title: "In the question",
-            rows: ["yes", "no"].map((id) => ({
-              id: `ask.${id}`,
-              title: id,
-              answer: true,
-              recommended: id === h.props.advised,
-              message: Answering.Picked({ id }),
-            })),
-          },
-          () => h.output.children(picked.join(" ")),
-        ),
-      ),
-    ),
-});
-
-test("a question's drawing that goes in the task that drew it offers nothing, and the one that stands offers its answers as they stand", async (t) => {
-  // As a widget's loading view gives way to the widget's own drawing when its code
-  // arrives: the question's first drawing goes before its task ends, and the drawing that
-  // stands changes what it offers in that task too.
-  const id = `asking-${++tags}`;
-  const item = /** @type {any} */ ({ id: `widget:${id}` });
-  const place = Atom.make(/** @type {string | null} */ (null));
-  const advice = Atom.make("yes");
-  const Place = UiAtom.share(place, { name: "Place" });
-  const Advice = UiAtom.share(advice, { name: "Advice" });
-  const Page = Html.component({
-    name: "Page",
-    model: Schema.Null,
-    message: Schema.Never,
-    reads: { place: Place, advice: Advice },
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) =>
-      contents(h, [
-        h.reads.place
-          ? Advised(h, { key: h.reads.place, props: { id, advised: h.reads.advice } })
-          : null,
-      ]),
-  });
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  t.after(async () => {
-    await Effect.runPromise(Fiber.interrupt(root));
-    at.remove();
-  });
-  // The question's next drawing, heard as it commits, in the task that drew it.
-  const nextDrawing = (/** @type {Element | null} */ was) =>
-    new Promise((resolve) => {
-      const watch = new MutationObserver(() => {
-        const output = at.querySelector("output");
-        if (!output || output === was) return;
-        watch.disconnect();
-        resolve(output);
-      });
-      watch.observe(at, { childList: true, subtree: true });
-    });
-  await settled();
-  documentRuntime.registry.set(place, "loading");
-  const loading = await nextDrawing(null);
-  documentRuntime.registry.set(place, "drawn");
-  await nextDrawing(/** @type {Element} */ (loading));
-  documentRuntime.registry.set(advice, "no");
-  await settled();
-  const offered = choicesOf(readAtom, item);
-  assert.ok(offered);
-  assert.deepEqual(
-    offered.map(({ id, recommended }) => [id, recommended]),
-    [
-      ["ask.yes", false],
-      ["ask.no", true],
-    ],
-  );
-  // An answer given away from the widget reaches the drawing that stands.
-  pressAnswer(/** @type {any} */ (offered[0]).to);
-  await settled();
-  assert.equal(at.querySelector("output")?.textContent, "yes");
 });
 
 test("a key pressed away from a page's questions and with no tooltip standing reaches none of them", async (t) => {

@@ -28,7 +28,7 @@ test("every comment surface shares the empty microphone and typed send", async (
       '<h1 id="title">Weekend service</h1>' +
         '<p id="passage">The shuttle runs every hour on Sunday.</p>' +
         '<lf-group id="proposal-q" label="Should the shuttle run earlier?">' +
-        '<lf-verdict id="proposal" asks>Should the shuttle run earlier?' +
+        '<lf-verdict id="proposal">Should the shuttle run earlier?' +
         "</lf-verdict></lf-group>",
     ),
     { files: VERDICT_FILES },

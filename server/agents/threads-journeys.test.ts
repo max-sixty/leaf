@@ -59,7 +59,6 @@ describe("agents/threads-journeys", () => {
           kind: "undo",
           author: "user",
           undoes: rejected.id,
-          answered: true,
         });
         const w2 = yield* waitEmitted(page);
         assert.strictEqual(w2.exitCode, 0);

@@ -376,8 +376,8 @@ export const quotedInput = (
     const msgKey = turnMessage(event);
     if (withdrawn.has(event.id) || withdrawn.has(msgKey)) continue;
     const key =
-      event.answered !== undefined && typeof event["widget"] === "string"
-        ? `widget:${event["widget"]}`
+      event.kind === "action"
+        ? `action:${coordinateKey(eventCoordinate(event))}`
         : `msg:${msgKey}`;
     standingMap.set(key, event.id);
   }
@@ -425,7 +425,6 @@ export const quotedInput = (
             detail: acted.detail,
           };
           if (acted.facts?.says !== undefined) act["says"] = acted.facts.says;
-          if (acted.facts?.picked !== undefined) act["picked"] = acted.facts.picked;
           parts.push(["sent", JSON.stringify(act)]);
         }
       }
@@ -487,16 +486,9 @@ const asTheyStand = (
     return set;
   };
 
-  const { actions, unsent } = actionsInForce(
-    events,
-    work.durable.within,
-    work.durable.registry,
-  );
   const standing = new Map<string, EventRecord>();
-  for (const [coord, action] of actions) {
-    if (!unsent.has(action.id) || ids.has(action.id)) {
-      standing.set(`action:${coord}`, action);
-    }
+  for (const [coord, action] of actionsInForce(events, work.durable.within)) {
+    standing.set(`action:${coord}`, action);
   }
   for (const event of events) {
     if (event.kind === "action") continue;

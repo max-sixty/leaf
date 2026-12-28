@@ -111,14 +111,10 @@ import {
 } from "./copy-mark.js";
 import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
-import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
+import { inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import {
-  markdownBodyFragment,
-  markdownSourceOffset,
-  renderMarkdown,
-} from "/runtime/lib/markdown.js";
+import { markdownBodyFragment, markdownSourceOffset } from "/runtime/lib/markdown.js";
 
 
 // An editor's words, caret and undo history as data another editor takes up (`held`,
@@ -919,8 +915,7 @@ const draftSubscriptions = (
     ),
 ];
 
-// The draft's answers, as its marks: each works while the view draws its mark live. The
-// keys stand on the draft and its open editor, where they come before the keys the
+// The draft's keys stand on it and its open editor, where they come before the keys the
 // editor's text claims, so they act from inside it rather than reaching the editor or
 // the browser.
 const live = (
@@ -945,16 +940,8 @@ const draftKeys = (
   at: "host",
   rows: [
     {
-      id: "draft.edit",
-      answer: true,
-      title: "Edit",
-      when: live("edit", model, available),
-      message: DraftMessage.PressedTool({ tool: "edit" }),
-    },
-    {
       id: "draft.save",
       keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
-      answer: true,
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
@@ -970,13 +957,6 @@ const draftKeys = (
             message: DraftMessage.PressedEscape(),
           },
         ]),
-    {
-      id: "draft.cancel",
-      answer: true,
-      title: "Discard",
-      when: live("cancel", model, available),
-      message: DraftMessage.PressedTool({ tool: "cancel" }),
-    },
   ],
 });
 // Enter on the draft itself, where Leaf returns the user after a save, copies its
@@ -998,13 +978,6 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
     return Component.noop;
   }),
 );
-
-// What the question was answered with: the current words, read as the body draws them.
-function answerWords(value         ) {
-  if (typeof value !== "string")
-    throw new Error("A draft answer must be Markdown text");
-  return inlineFromHtml(renderMarkdown(value, {})) || "Empty";
-}
 
 
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
@@ -1276,7 +1249,6 @@ export const Draft = Html.component({
                       (press) =>
                         keys
                           .control(press, `draft.${key}`)
-                          .children(keys.badge(h.span, `draft.${key}`))
                           .attr("data-lf-draft-action", key)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>
@@ -1323,4 +1295,4 @@ export const Draft = Html.component({
   },
 });
 
-export default defineWidget("lf-draft", Draft, { answerWords });
+export default defineWidget("lf-draft", Draft);

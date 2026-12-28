@@ -529,7 +529,6 @@ const saveLetter = Effect.fnUntraced(function* (pageDir: string, words: string) 
         widget: "letter",
         verb: "edit",
         detail: { value: words },
-        answered: true,
       })
       .pipe(Effect.map((r) => r.record)),
   );
@@ -1465,19 +1464,10 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("with-comment"));
             const boundary = () => cc("PostToolBatch").pipe(Effect.map(inlinedIds));
-            const mark = Effect.fnUntraced(function* () {
-              const work = yield* workOf(page);
-              const letter = work.workflows.find(
-                (w) => w.subject.kind === "widget" && w.subject.id === "letter",
-              )!;
-              return [letter.input, letter.state, letter.taken_in] as const;
-            });
             const first = yield* saveLetter(page, "Pay by 13 January.");
             const asked = yield* say(page, "Thanks, please send it.");
             const second = yield* saveLetter(page, "Pay by 15 January.");
-            assert.deepStrictEqual(yield* mark(), [second.id, "waiting", false]);
             assert.deepStrictEqual(yield* boundary(), [asked.id, second.id]);
-            assert.deepStrictEqual(yield* mark(), [second.id, "waiting", true]);
             const again = yield* say(page, "Is it sent?");
             assert.deepStrictEqual(yield* boundary(), [again.id]);
             assert.strictEqual(yield* ackThrough(page), second.seq);
@@ -1485,12 +1475,15 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               kind: "undo",
               author: "user",
               undoes: second.id,
-              answered: true,
             });
             const last = yield* say(page, "I put the date back.");
-            assert.deepStrictEqual(yield* mark(), [first.id, "waiting", false]);
             assert.deepStrictEqual(yield* boundary(), [first.id, undo.id, last.id]);
-            assert.deepStrictEqual(yield* mark(), [first.id, "waiting", true]);
+            // A saved draft is no work, so it shows no Queued or Delivered mark.
+            assert.isFalse(
+              (yield* workOf(page)).workflows.some(
+                (w) => w.subject.kind === "widget" && w.subject.id === "letter",
+              ),
+            );
           }).pipe(inSession(stateHome));
 
           const nudged: Array<string> = [];
@@ -3335,7 +3328,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             string,
             Record<string, unknown>
           >;
-          declared["lf-verdict"]!["question"] = { answer: "nope" };
+          declared["lf-verdict"]!["question"] = "nope";
           yield* fs.writeFileString(regPath, JSON.stringify(declared));
         }),
     },

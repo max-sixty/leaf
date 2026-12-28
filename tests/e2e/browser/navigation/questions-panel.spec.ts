@@ -94,11 +94,6 @@ const BOUNDED_FOOT_PAGE = leafPage(
     '<lf-options id="bound"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group></section><p id="end">The end.</p>',
 );
 
-const FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
-  "</main>",
-  '<lf-group id="mail-ask" label="Right words?"><h2 id="mail-ask-h">Right words?</h2><lf-draft id="mail" required><pre>The build is out.</pre></lf-draft></lf-group></main>',
-);
-
 const NO_FOOT_PAGE = UNDER_PANEL_PAGE.replace(
   /<p id="tail">.*?<\/p>/,
   "<style>body, main { padding-bottom: 0; margin-bottom: 0 }</style>",
@@ -753,10 +748,9 @@ test("Questions stays over only the items it lists", async ({ page, serve }) => 
   await expectWhole(page.locator("#tail"));
 });
 
-for (const [label, html, offer, field, walked, phone] of [
-  ["computer", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", false, false],
-  ["phone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", true, true],
-  ["draft", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", true, false],
+for (const [label, html, walked, phone] of [
+  ["computer", UNDER_PANEL_PAGE, false, false],
+  ["phone", NO_FOOT_PAGE, true, true],
 ] as const) {
   test(
     `words typed from Questions are never under its list (${label})`,
@@ -786,17 +780,18 @@ for (const [label, html, offer, field, walked, phone] of [
         await scrollSettled(page);
         await panelSettled(page, true, "work-list");
       }
-      const button = items.last().getByRole("button", { name: offer, exact: true });
-      if (phone) await button.tap();
-      else await button.click();
-      await expect(page.locator(field)).toBeFocused();
+      // The last question's third answer is its field for other words.
+      await items.last().focus();
+      await page.keyboard.press("3");
+      const field = page.locator("#notes leaf-text");
+      await expect(field).toBeFocused();
       await page.keyboard.type("Ask again");
       await panelSettled(page, false);
       await scrollSettled(page);
       if (html === NO_FOOT_PAGE) {
         await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
       } else {
-        await expectWhole(page.locator(field));
+        await expectWhole(field);
       }
     },
   );

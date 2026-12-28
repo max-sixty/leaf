@@ -842,7 +842,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
   });
 });
 
-test("Questions answers in place with Undo and Comment button opens the anchored comment box", async ({
+test("Questions answers by digit at its card, with Undo, and Comment opens the anchored comment box", async ({
   page,
   serve,
 }) => {
@@ -857,35 +857,24 @@ test("Questions answers in place with Undo and Comment button opens the anchored
   await expect(cards.first()).toContainText("How should the schema migrate?");
   await settled(page);
 
-  await test.step("answering keeps card seat and Undo restores choice", async () => {
+  await test.step("answering keeps Show where it stood and Undo asks again", async () => {
     const show = cards.first().locator(".lf-fp-show");
-    const [first, second, shown] = [
-      await boxOf(cards.first()),
-      await boxOf(cards.nth(1)),
-      await boxOf(show),
-    ];
-    await sending(page, "the answer", () =>
-      cards.first().locator(".lf-fp-answer", { hasText: "Shim" }).click(),
-    );
+    const shown = await boxOf(show);
+    await cards.first().focus();
+    await sending(page, "the answer", () => page.keyboard.press("1"));
     const answer = (await served.readEvents()).at(-1)!;
     expect([answer.kind, answer["widget"]]).toEqual(["action", "schema"]);
     await expect(cards.first().locator(".lf-fp-said")).toHaveText(
       /^Answered: Shim the old schema/,
     );
     await expect(owed).toHaveText("1");
-    expect([
-      await boxOf(cards.first()),
-      await boxOf(cards.nth(1)),
-      await boxOf(show),
-    ]).toEqual([first, second, shown]);
+    expect(await boxOf(show)).toEqual(shown);
 
     await sending(page, "the undo", () =>
       cards.first().getByRole("button", { name: "Undo" }).click(),
     );
     expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
-    await expect(
-      cards.first().locator(".lf-fp-answer", { hasText: "Shim" }),
-    ).toBeVisible();
+    await expect(cards.first().locator(".lf-fp-said")).toHaveCount(0);
     await expect(owed).toHaveText("2");
     expect(await boxOf(show)).toEqual(shown);
     await press(page, "Escape");

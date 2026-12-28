@@ -187,11 +187,11 @@
         "widget": "pick",
         "verb": "choose",
         "detail": { "value": ["one"] },
-        "answered": true
+        "says": "One"
       },
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null.",
           "paths": ["work.widget:pick.answer.event"]
         },
         {
@@ -219,7 +219,7 @@
         "widget": "pick",
         "verb": "choose",
         "detail": { "value": ["one"] },
-        "answered": true
+        "says": "One"
       },
       "fails": [
         {
@@ -229,7 +229,7 @@
       ],
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null.",
           "paths": ["work.widget:pick.answer.event"]
         },
         {
@@ -245,14 +245,69 @@
           "kind": "action",
           "widget": "pick",
           "verb": "choose",
-          "detail": { "value": ["one"] },
-          "answered": true
+          "detail": { "value": ["one"] }
         }
       ],
-      "gesture": { "kind": "undo", "undoes": "e1", "answered": false },
+      "gesture": { "kind": "undo", "undoes": "e1" },
       "differs": [
         {
           "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays in Tasks until the log reads the undo.",
+          "paths": ["work.e1", "work_lists.tasks.e1"]
+        }
+      ]
+    },
+    {
+      "id": "clearing the pick asks again",
+      "log": [
+        {
+          "kind": "action",
+          "widget": "pick",
+          "verb": "choose",
+          "detail": { "value": ["one"] },
+          "says": "One"
+        }
+      ],
+      "gesture": {
+        "kind": "action",
+        "revision": 1,
+        "widget": "pick",
+        "verb": "choose",
+        "detail": { "value": null },
+        "says": "Cleared"
+      },
+      "differs": [
+        {
+          "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the cleared pick was owed stays in Tasks until the log reads the clearing.",
+          "paths": ["work.e1", "work_lists.tasks.e1"]
+        }
+      ]
+    },
+    {
+      "id": "taking back the clearing answers again",
+      "log": [
+        {
+          "kind": "action",
+          "widget": "pick",
+          "verb": "choose",
+          "detail": { "value": ["one"] },
+          "says": "One"
+        },
+        {
+          "kind": "action",
+          "widget": "pick",
+          "verb": "choose",
+          "detail": { "value": null },
+          "says": "Cleared"
+        }
+      ],
+      "gesture": { "kind": "undo", "undoes": "e2" },
+      "differs": [
+        {
+          "reason": "An answer the browser draws ahead of the reading names no logged event.",
+          "paths": ["work.widget:pick.answer.event"]
+        },
+        {
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`server/records/workflows.ts`), so the browser publishes none for the pick it brings back.",
           "paths": ["work.e1", "work_lists.tasks.e1"]
         }
       ]
@@ -276,11 +331,11 @@
         "widget": "way",
         "verb": "choose",
         "detail": { "value": ["east"] },
-        "answered": true
+        "says": "East"
       },
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null.",
           "paths": ["work.widget:way.answer.event"]
         },
         {

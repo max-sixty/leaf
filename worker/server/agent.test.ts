@@ -1255,7 +1255,6 @@ describe("worker/server/agent", () => {
           widget: "choice",
           verb: "choose",
           detail: { value: ["one"] },
-          answered: true,
         });
 
         const pick = yield* pickOne;

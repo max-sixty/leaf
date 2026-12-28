@@ -26,7 +26,6 @@ const SEATING = pageWidgets(
       content: "empty",
       verbs: {
         seat: {
-          unsent: true,
           detail: {
             properties: { far: { type: "array", items: { type: "string" } } },
             required: ["far"],

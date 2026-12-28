@@ -107,6 +107,7 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
     }
     await expect(textField(draft)).toHaveJSProperty("value", provided);
     await pressDraftControl(page, "save", "ledger-cargo");
+    await page.locator("#ledger-pasted").click();
     await roundTrip(page);
     await expectQuestionsAnswered(page, "1/5");
     await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
@@ -115,7 +116,7 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
     );
 
     const honoring = COMMAND_HUB_HTML.replace(
-      /<lf-draft id="ledger-cargo" required>[\s\S]*?<\/lf-draft>/,
+      /<lf-draft id="ledger-cargo">[\s\S]*?<\/lf-draft>/,
       `<lf-draft id="ledger-cargo"><pre>\n${provided}</pre></lf-draft>`,
     )
       .replace(
@@ -123,8 +124,8 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
         '<div id="decision-ledger-fixture-region">',
       )
       .replace(
-        "</lf-draft>\n              </section>",
-        "</lf-draft>\n              </div>",
+        '<lf-options id="ledger-ready">',
+        '<lf-options id="ledger-ready" settled>',
       );
     expect(honoring).not.toContain('<section id="decision-ledger-fixture-region"');
 
@@ -136,7 +137,6 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
       "aria-label",
       /^Threads · [1-9]\d* questions?/,
     );
-    await expect(page.locator("#ledger-cargo")).not.toHaveAttribute("required");
     await expect(page.locator("#ledger-cargo")).not.toHaveAttribute(
       "data-lf-user-override",
     );
@@ -277,9 +277,9 @@ test("render allows authored state the log replays over", async ({
   serve,
 }) => {
   const served = await serve(REPLAYED_PAGE);
-  for (const [widget, verb, detail, word] of [
-    ["approach", "choose", { value: ["opt-shim"] }, { answered: true }],
-    ["work", "move", { unit: "card-importer", value: "col-done", rank: "0i" }, {}],
+  for (const [widget, verb, detail] of [
+    ["approach", "choose", { value: ["opt-shim"] }],
+    ["work", "move", { unit: "card-importer", value: "col-done", rank: "0i" }],
   ] as const) {
     await served.postEvent({
       kind: "action",
@@ -288,7 +288,6 @@ test("render allows authored state the log replays over", async ({
       widget,
       verb,
       detail,
-      ...word,
     });
   }
 
@@ -356,11 +355,13 @@ test("a moved card identifies its user origin across tabs", async ({
     second.getByRole("button", { name: "Move: Wire the importer — Done", exact: true }),
   ).toBeVisible();
 
-  // While the agent owes an answer, Page Map names the move once under Queued.
+  // A move gives the agent no work, so Page Map names it as the user's change alone.
   await second.keyboard.press("g");
   await second.keyboard.press("Shift+p");
-  await expect(second.getByRole("button", { name: /^Show Queued for / })).toBeVisible();
-  await expect(second.getByRole("button", { name: /^Show My change/ })).toHaveCount(0);
+  await expect(second.getByRole("button", { name: /^Show My change/ })).toBeVisible();
+  await expect(second.getByRole("button", { name: /^Show Queued for / })).toHaveCount(
+    0,
+  );
   await second.keyboard.press("Escape");
   expect(
     await second

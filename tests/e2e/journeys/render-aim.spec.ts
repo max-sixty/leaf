@@ -149,7 +149,6 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
         widget: "off-workaround-review",
         verb: "choose",
         detail: { value: ["off-workaround-approve"] },
-        answered: true,
       });
     }
     await openPage(page, served.url);

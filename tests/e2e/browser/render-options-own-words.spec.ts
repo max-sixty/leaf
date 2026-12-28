@@ -98,7 +98,10 @@ async function submitWords(
 const answers = async (served: ServedPage, widget: string) =>
   (await served.readEvents())
     .filter(
-      (e) => e.kind === "action" && e["widget"] === widget && e["verb"] === "choose",
+      (e) =>
+        e.kind === "action" &&
+        e["widget"] === widget &&
+        ["choose", "mark"].includes(String(e["verb"])),
     )
     .map((e) => e["detail"]);
 
@@ -496,11 +499,9 @@ test("Done takes along the words left in the field", async ({ page, serve }) => 
   await expectQuestionsAnswered(page, "1/3");
   const done = (await served.readEvents()).filter((e) => e.kind === "action").at(-1);
   expect(done).toBeDefined();
-  const facts = done!["facts"] as { picked?: unknown; words?: unknown };
-  expect([done!["verb"], facts.picked, facts.words]).toEqual([
-    "answer",
-    ["job-heater"],
-    ["Oil the gate"],
+  expect([done!["verb"], done!["detail"]]).toEqual([
+    "choose",
+    { value: ["job-heater"], words: ["Oil the gate"] },
   ]);
 });
 
@@ -737,7 +738,7 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
     await expect(own).toHaveCount(1);
     await expect(own).toContainText(words);
     await expect(field).toHaveJSProperty("value", "");
-    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
+    expect(await storedDraftText(page, "widget:mark:jobs")).toBe(words);
 
     const { attempt } = first.request().postDataJSON() as { attempt?: unknown };
     const refused = page.waitForResponse((res) => res.url().includes("/api/event"));
@@ -749,7 +750,7 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
 
     await expect(own).toHaveCount(0);
     await expect(field).toHaveJSProperty("value", words);
-    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
+    expect(await storedDraftText(page, "widget:mark:jobs")).toBe(words);
     const jobEvents = (await served.readEvents()).filter(
       (e) => e.kind === "action" && e["widget"] === "jobs",
     );
@@ -774,7 +775,7 @@ test("a pick made while words are in flight stands beside them", async ({
     await held.release();
     await roundTrip(page);
     await expect(field).toHaveJSProperty("value", "");
-    expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
+    expect(await storedDraftText(page, "widget:mark:jobs")).toBeNull();
     await expect(own).toHaveCount(1);
     expect((await answers(served, "jobs")).at(-1)).toEqual({
       value: ["job-heater"],

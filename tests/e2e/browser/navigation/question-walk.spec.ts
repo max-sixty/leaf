@@ -2232,7 +2232,6 @@ test("q goes on past a question whose answer the agent dropped", async ({
     widget: "ship",
     verb: "choose",
     detail: { value: ["ship-yes"] },
-    answered: true,
   });
   served.appendEvent({
     kind: "pickup",
@@ -2268,7 +2267,7 @@ test("travel to an answered question clears the Questions view that would cover 
   const served = await serve(
     leafPage(
       "Links to an ask",
-      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${ask("one")}${ask("two")}${ask("three")}${"<p>Words to scroll by.</p>".repeat(30)}`,
+      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${["one", "two", "three", "four", "five", "six"].map(ask).join("")}${"<p>Words to scroll by.</p>".repeat(30)}`,
     ),
   );
   await page.setViewportSize({ width: 700, height: 500 });

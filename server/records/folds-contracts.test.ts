@@ -520,7 +520,7 @@ describe("ephemeral progress completions and unread tracking", () => {
 
     const pick = [
       c(ROUTES_MSG, CLAUDE),
-      act("routes", "choose", { value: ["route-a"] }, { answered: true }),
+      act("routes", "choose", { value: ["route-a"] }),
       cl("e1", "Recording.", {
         ephemeral: true,
         start: { item: "e2" },
@@ -622,7 +622,6 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     ]);
     expect(moved.workflows.map((w) => [w.id, w.thread, w.task])).toEqual([
       ["e4", "e4", "e4"],
-      ["e3", "e1", null],
     ]);
     expect(threadsOf(moved)["e1"]!.leading).toBe("message:e2");
     expect(threadsOf(moved)["e4"]!.leading).toBe("e4");
@@ -637,9 +636,8 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
       ),
       3: leafPage("G", '<lf-draft id="draft-ops"><pre>Rewritten.</pre></lf-draft>'),
     };
-    const de = (value: string) =>
-      act("draft-ops", "edit", { value }, { answered: true });
-    const undoE3 = un("e3", { answered: true });
+    const de = (value: string) => act("draft-ops", "edit", { value });
+    const undoE3 = un("e3");
     const cmds: ReadonlyArray<Cmd> = [
       de("First."),
       de("Second."),
@@ -783,7 +781,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
 
     const picked = fold(HUB, [
       ...wLog,
-      act("routes", "choose", { value: ["route-a"] }, { answered: true }),
+      act("routes", "choose", { value: ["route-a"] }),
     ]);
     expect(ownTasks(picked)).toEqual([]);
     expect(answered(viewOf(picked).questions[0]!)).toBe(true);
@@ -815,7 +813,7 @@ describe("served-state tail patches and per-page memory isolation", () => {
           "pick",
           "choose",
           { value: ["one"] },
-          { answered: true, attempt: "tail-pick-attempt-01" },
+          { attempt: "tail-pick-attempt-01" },
         );
         const pickTail = (n: number) => {
           const log = Array.from({ length: n }, (_, i) => [

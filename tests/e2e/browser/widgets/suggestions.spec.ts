@@ -986,7 +986,6 @@ test(
       await served.postEvent({
         kind: "undo",
         undoes: decision["id"],
-        answered: false,
       });
       await served.postEvent({
         kind: "action",
@@ -994,7 +993,6 @@ test(
         widget: "sug",
         verb: "decide",
         detail: { outcome: "reject" },
-        answered: true,
       });
     });
     await told(page);

@@ -107,7 +107,7 @@ const usersActions = (
 
 export const requests = (work: WorkReading): ReadonlyArray<EventMap["action"]> =>
   usersActions(work)
-    .filter(([, spec]) => spec.attention === true)
+    .filter(([, spec]) => spec.task === true)
     .map(([source]) => source);
 
 export const attentionReading = (work: WorkReading): AttentionReading => {

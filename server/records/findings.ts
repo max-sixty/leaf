@@ -215,16 +215,6 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside an exhibit (\`exhibit\`)`,
   },
-  "answered-missing": {
-    keeps: GUARANTEES.decides,
-    say: (_at, v) =>
-      `<${String(v["tag"])}> declares \`question\`, so each act and undo of it says whether its question is answered; send \`answered\``,
-  },
-  "answered-unasked": {
-    keeps: GUARANTEES.admits,
-    say: (_at, v) =>
-      `<${String(v["tag"])}> declares no \`question\`, so its actions say nothing of an answer; send no \`answered\``,
-  },
   "foreign-destination": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>

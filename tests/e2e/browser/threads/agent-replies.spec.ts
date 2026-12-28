@@ -812,7 +812,7 @@ test.describe("agent replies", () => {
     await expect(word.and(page.getByRole("button"))).toHaveCount(1);
   });
 
-  test("a card moved on a board in a reply reports delivery on that reply", async ({
+  test("a card moved on a board in a reply stays moved and queues nothing for the agent", async ({
     isolatedSession,
     page,
     serve,
@@ -840,7 +840,7 @@ test.describe("agent replies", () => {
     await page.keyboard.press("ArrowRight");
     await sending(page, "the card move", () => page.keyboard.press("Enter"));
     await expect(page.locator("#fb-done > #fb-cache")).toBeVisible();
-    await expect(receipt).toHaveText(/^Queued for /);
+    await expect(receipt).toHaveCount(0);
     await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText("");
     const card = await openPanelThread(page, root);
 
@@ -850,7 +850,6 @@ test.describe("agent replies", () => {
 
     appendAgentReply(served, root, "Cache is done, then.");
     await told(page);
-    await expect(receipt).toHaveCount(0);
     const news = page.locator(PANEL_NEWS).filter({ hasText: "1 new" });
     if ((await news.count()) > 0) await news.click();
     await expect(card.locator(".lf-msg", { hasText: "Cache is done" })).toBeVisible();

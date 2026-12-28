@@ -109,7 +109,6 @@ const SEATED_VERBS = {
     unit: "widget",
   },
 };
-const SEATED_QUESTION = { answer: "settle", when: { asks: [true] } };
 
 const strictlyIncreasing = (nums: readonly number[]) =>
   nums.every((n, i) => i === 0 || n > nums[i - 1]!);
@@ -900,17 +899,17 @@ test("a widget digit shadows only the matching question alias", async ({
     leafPage(
       "a local digit",
       '<h1>Digits</h1><lf-group id="question" label="Which answer?">' +
-        '<h2 id="question-h">Which answer?</h2><lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+        '<h2 id="question-h">Which answer?</h2><lf-keyboard-probe id="probe"></lf-keyboard-probe></lf-group>',
     ),
     {
       files: pageWidgets(
         {
           "lf-keyboard-probe": {
             description: "Exercises declared keyboard commands and their controls.",
-            attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+            attributes: { properties: {}, required: ["id"] },
             content: "empty",
             verbs: SEATED_VERBS,
-            question: SEATED_QUESTION,
+            question: "settle",
           },
         },
         { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe") },
@@ -1291,7 +1290,7 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
     leafPage(
       "seated eligibility",
       '<h1 id="heading">Choose</h1><lf-group id="pick-decision" label="Cap the retries?">' +
-        '<h2 id="pick-decision-h">Cap the retries?</h2><lf-verdict id="pick" asks>Three attempts, then stop.</lf-verdict></lf-group>',
+        '<h2 id="pick-decision-h">Cap the retries?</h2><lf-verdict id="pick">Three attempts, then stop.</lf-verdict></lf-group>',
     ),
     {
       files: pageWidgets(
@@ -1299,11 +1298,11 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
           "lf-verdict": {
             description:
               "A proposal the user settles with one press and may talk over first.",
-            attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+            attributes: { properties: {}, required: ["id"] },
             content: "markup",
             verbs: SEATED_VERBS,
-            question: SEATED_QUESTION,
-            example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
+            question: "settle",
+            example: '<lf-verdict id="verdict-example">Ship it?</lf-verdict>',
           },
         },
         { "lf-verdict.js": widgetFixture("seated-ask") },
@@ -1385,7 +1384,6 @@ test("a pick made before the page read another device's leaves that standing, an
     widget: "roof",
     verb: "choose",
     detail: { value: ["tin"] },
-    answered: true,
     attempt: "a".repeat(64),
   });
   await mark("felt").click();
@@ -1394,7 +1392,7 @@ test("a pick made before the page read another device's leaves that standing, an
   await expect(mark("felt")).toHaveAttribute("aria-checked", "false");
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",
-    "Not saved: Chose “Felt” in “Which roof?” — Changed elsewhere",
+    "Not saved: Felt in “Which roof?” — Changed elsewhere",
   );
   await mark("felt").click();
   await roundTrip(page);
@@ -1446,8 +1444,8 @@ test("Done takes words that were typed on another device", async ({
   await expect(field(page)).toHaveJSProperty("value", "");
   const gutter = { value: [], words: ["A gutter"] };
   expect(await recorded()).toEqual([
+    ["mark", gutter],
     ["choose", gutter],
-    ["answer", gutter],
   ]);
 });
 
@@ -1468,7 +1466,7 @@ test("words sent late from another device leave a newer answer standing", async 
   );
   await expect(field(phone)).toHaveJSProperty("value", "A gutter");
   await expect(page.locator("#tin")).toHaveAttribute("selected", "");
-  expect(await recorded()).toEqual([["choose", { value: ["tin"] }]]);
+  expect(await recorded()).toEqual([["mark", { value: ["tin"] }]]);
   await consumeBrowserErrors(phone, httpErrorConsole(400), {
     chromiumOnly: true,
     text: "net::ERR_INTERNET_DISCONNECTED",

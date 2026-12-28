@@ -2473,7 +2473,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
 <lf-group id="invitation" label="The invitation">
 <h2 id="context">The invitation</h2>
 ${context}
-<lf-draft id="note" required><pre>The sample workshop is in the blue room.</pre></lf-draft>
+<lf-draft id="note"><pre>The sample workshop is in the blue room.</pre></lf-draft>
+<lf-options id="note-ok"><lf-option id="note-yes">Send it</lf-option></lf-options>
 </lf-group>
 <section id="below">${filler}</section>
 `,

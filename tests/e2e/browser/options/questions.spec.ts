@@ -1,7 +1,7 @@
 /** What answers a question: its digits, its Done, the set a pick states, and a question
  *  inside another's option. */
 import type { Page } from "playwright/test";
-import { textField, writeField } from "../../harness/actions.ts";
+import { openQuestions, textField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -164,7 +164,6 @@ test("a nested question's pick is not part of its outer's record", async ({
     widget: "outer",
     verb: "choose",
     detail: { value: ["out-drill"] },
-    answered: false,
   });
   await openPage(page, served.url);
   for (const group of ["#outer", "#inner"]) {
@@ -215,7 +214,7 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("Done after a changed pick sends it, and one more press takes it back", async ({
+test("a pick changed after Done keeps the question answered until Done sends it", async ({
   page,
   serve,
 }) => {
@@ -230,7 +229,8 @@ test("Done after a changed pick sends it, and one more press takes it back", asy
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await sending(page, "a second pick", () => camera.click());
   await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestionsAnswered(page, "0/3");
+  await expect(done).toBeEnabled();
+  await expectQuestionsAnswered(page, "1/3");
   await sending(page, "Done again", () => done.click());
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
@@ -238,8 +238,8 @@ test("Done after a changed pick sends it, and one more press takes it back", asy
   expect(events.filter((event) => event.kind === "undo")).toEqual([]);
   expect(
     (await loggedActions(served))
-      .filter((action) => action.verb === "answer")
-      .map((action) => [...action.detail.value].sort()),
+      .filter((action) => action.verb === "choose")
+      .map((action) => [...(action.detail.value ?? [])].sort()),
   ).toEqual([["job-mounts"], ["job-camera", "job-mounts"]]);
 
   // Going back to the picks Done sent leaves nothing for it to send.
@@ -249,9 +249,10 @@ test("Done after a changed pick sends it, and one more press takes it back", asy
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
 
+  // Taking back the second answer leaves the first, which the picks have moved on from.
   await sending(page, "the answer taken back", () => done.click());
   await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestionsAnswered(page, "0/3");
+  await expectQuestionsAnswered(page, "1/3");
 });
 
 test("Done can be taken back after an empty answer", async ({ page, serve }) => {
@@ -270,8 +271,8 @@ test("Done can be taken back after an empty answer", async ({ page, serve }) => 
     await expectQuestionsAnswered(page, answered);
   }
   const events = await served.readEvents();
-  const answers = events.filter((event) => event["verb"] === "answer");
-  expect(answers.map((event) => event["detail"])).toEqual([{ value: [], words: [] }]);
+  const answers = events.filter((event) => event["verb"] === "choose");
+  expect(answers.map((event) => event["detail"])).toEqual([{ value: [] }]);
   expect(
     events.filter((event) => event.kind === "undo").map((event) => event["undoes"]),
   ).toEqual([answers[0]!["id"]]);
@@ -306,7 +307,7 @@ test("a pick states the whole set", async ({ page, serve }) => {
   await roundTrip(page);
   const actions = await loggedActions(served);
   expect(actions.map(({ verb, widget }) => [verb, widget])).toEqual([
-    ...Array.from({ length: 3 }, () => ["choose", "jobs"]),
+    ...Array.from({ length: 3 }, () => ["mark", "jobs"]),
     ...Array.from({ length: 3 }, () => ["choose", "bracket"]),
   ]);
   expect(await loggedValues(served)).toEqual([
@@ -315,11 +316,58 @@ test("a pick states the whole set", async ({ page, serve }) => {
     ["job-camera"],
     ["br-steel"],
     ["br-cedar"],
-    [],
+    null,
   ]);
   await expect(
     page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker'),
   ).toHaveAttribute("data-lf-kinds", "question");
+});
+
+test("clearing an answer asks again, and undoing the clear answers it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const cedar = page.locator("#br-cedar");
+  await sending(page, "a first answer", () => page.locator("#br-steel").click());
+  await sending(page, "another answer", () => cedar.click());
+  await expectQuestionsAnswered(page, "1/3");
+
+  await sending(page, "the answer cleared", () => cedar.click());
+  await expect(page.locator("#bracket lf-option[selected]")).toHaveCount(0);
+  await expectQuestionsAnswered(page, "0/3");
+  const asked = async () =>
+    (await openQuestions(page)).locator(
+      '.lf-fp-work-item[data-lf-key="widget:bracket"][data-lf-list="user"]',
+    );
+  await expect(await asked()).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  await undo(page);
+  await expect(cedar).toHaveAttribute("selected", "");
+  await expect(page.locator("#br-steel")).not.toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "1/3");
+  await expect(await asked()).toHaveCount(0);
+});
+
+test("a digit answers a question from the group round it", async ({ page, serve }) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const group = page.locator("#bracket-decision");
+  // Question by question, the walk arrives at the group.
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press("q");
+    if (await group.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(group).toBeFocused();
+  const badges = page.locator("#bracket lf-option > .lf-key-badge");
+  const second = page.locator("#bracket lf-option").nth(1);
+  await expect(badges.nth(1)).toHaveAttribute("data-lf-key-face", "2");
+  await sending(page, "the second answer", () => page.keyboard.press("2"));
+  await expect(second).toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "1/3");
+  expect(await loggedValues(served)).toEqual([[await second.getAttribute("id")]]);
 });
 
 const WITHOUT_MOUNTS = QUESTION_PAGE.replace(/ *<lf-option id="job-mounts".*\n/, "");
@@ -357,8 +405,8 @@ test("a question goes on taking answers once a version removes a picked option",
   expect(
     (await loggedActions(served)).slice(-2).map(({ verb, detail }) => [verb, detail]),
   ).toEqual([
+    ["mark", sent],
     ["choose", sent],
-    ["answer", sent],
   ]);
 });
 

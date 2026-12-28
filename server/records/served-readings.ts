@@ -456,11 +456,6 @@ export const ServedActionWords = named(
     }),
     Schema.Struct({
       ...ActionWordsOptional,
-      form: Schema.Literal("answer"),
-      chosen: Strings,
-    }),
-    Schema.Struct({
-      ...ActionWordsOptional,
       form: Schema.Literal("verb"),
       verb: Schema.String,
     }),
@@ -599,6 +594,12 @@ const ServedAnswer = named(
       doc(
         Strings,
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+      ),
+    ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "The answer in the words the user saw as they gave it: a widget's own for its press (`says` on the action), or the words or emoji of a message.",
       ),
     ),
     event: Schema.NullOr(ServedEventReference),

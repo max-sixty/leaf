@@ -5,7 +5,9 @@
  */
 import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
+import { isQuiet } from "../../browser/runtime/lib/question";
 import { sortJsonValue } from "../platform/util";
+import type { ElementDeclaration } from "../source/registry";
 import { unreadyFinding, withHoldingPresses } from "./console";
 import {
   dedupeFindings,
@@ -426,10 +428,14 @@ export const previewShiftAdvice = (
   Effect.gen(function* () {
     const tuningTags = Object.entries(elementDeclarations(registry))
       .filter(([, decl]) => {
-        const verbs = decl["verbs"];
-        if (!Predicate.isObject(verbs)) return false;
-        return Object.values(verbs).some(
-          (spec) => Predicate.isObject(spec) && Boolean(spec["unsent"]),
+        const { question, verbs } = decl as Partial<ElementDeclaration>;
+        // The settings a widget keeps of the fields its page's author wrote in it.
+        return Object.entries(verbs ?? {}).some(
+          ([verb, { detail }]) =>
+            isQuiet({ question, verbs }, verb) &&
+            Object.values(Object(detail?.properties)).some(
+              (field) => Predicate.isObject(field) && "propertyNames" in field,
+            ),
         );
       })
       .map(([tag]) => tag)

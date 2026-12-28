@@ -9,7 +9,8 @@ Write what the reader is deciding in a form with a submit button: those are the 
 and a press sends them to you. Write how the preview is seen, such as its width, its
 theme or which case it shows, in a second form with no submit button: that is the scene.
 It is recorded, so `leaf page state` has it, and it is never part of the answer. A
-playground that only explores has no submit button at all, and asks nothing.
+playground that only explores has no submit button at all: mark it `settled`, so that it
+asks nothing.
 
 A preset is a whole proposal, set by one button with `command="--set"`. In Leaf's
 layout, give each setting a `<fieldset>` of its own with radio buttons, all in view,

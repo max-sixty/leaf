@@ -365,7 +365,7 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
 
 // ---------- WorkListView ----------
 
-test("WorkListView draws Questions cards with choices, answered undo/reply, outlets, and folded Done", () => {
+test("WorkListView draws Questions cards with Show, answered undo/reply, outlets, and folded Done", () => {
   const choiceCard = workListItem("ob-1", {
     list: "user",
     card: true,
@@ -377,27 +377,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
     commentTarget: "cache-q",
-    answers: {
-      kind: "choices",
-      choices: [
-        {
-          key: "answer:1",
-          label: "edge",
-          chosen: false,
-          commits: false,
-          recommended: true,
-          description: "Fastest reads",
-        },
-        {
-          key: "commit:2",
-          label: "done",
-          chosen: false,
-          commits: true,
-          recommended: false,
-          description: "Record picks",
-        },
-      ],
-    },
+    answers: { kind: "none" },
     discussThread: "t-1",
   });
   const answeredCard = workListItem("ob-2", {
@@ -446,18 +426,6 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       assert.equal(card1.attrs["data-lf-walked"], "");
       s.expect(Locator.attr("data-lf-message", "m-1")).toExist();
 
-      s.click(Locator.attr("data-lf-told", ""));
-      s.emitted({
-        _tag: "PressedChoice",
-        key: "ob-1",
-        choiceKey: "answer:1",
-      });
-      s.click(HtmlLocator.role("button", { name: "Done" }));
-      s.emitted({
-        _tag: "PressedChoice",
-        key: "ob-1",
-        choiceKey: "commit:2",
-      });
       s.click(HtmlLocator.role("button", { name: "Discuss" }));
       s.emitted({ _tag: "PressedThread", key: "t-1" });
       s.click(HtmlLocator.role("button", { name: "Comment" }));
@@ -632,7 +600,7 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
   );
 });
 
-test("WorkListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
+test("WorkListView keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
 
@@ -681,15 +649,6 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
 
-  const makeCard = (choices) =>
-    workListItem("ob-1", {
-      list: "user",
-      card: true,
-      questionId: "ob-1",
-      name: "Pick options",
-      answers: { kind: "choices", choices },
-    });
-
   props.set({
     kind: "list",
     empty: null,
@@ -701,32 +660,12 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
         folds: false,
         open: true,
         items: [
-          makeCard([
-            {
-              key: "answer:1",
-              label: "A",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "answer:2",
-              label: "B",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "commit:3",
-              label: "Done",
-              chosen: false,
-              commits: true,
-              recommended: false,
-              description: null,
-            },
-          ]),
+          workListItem("ob-1", {
+            list: "user",
+            card: true,
+            questionId: "ob-1",
+            name: "Pick options",
+          }),
         ],
       },
       doneGroup,
@@ -734,51 +673,4 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   });
   await root.committed();
   assert.equal(host.querySelector(".lf-fp-settled"), doneRestored);
-
-  const bButton = [...host.querySelectorAll(".lf-fp-answer")].find(
-    (node) => node.textContent === "B",
-  );
-  const doneButtonBefore = host.querySelector(".lf-fp-commit");
-  assert.ok(bButton);
-  assert.ok(doneButtonBefore);
-
-  // Removing option B must not reuse B's DOM button for Done.
-  props.set({
-    kind: "list",
-    empty: null,
-    groups: [
-      {
-        key: "el:1",
-        title: "Design",
-        count: 1,
-        folds: false,
-        open: true,
-        items: [
-          makeCard([
-            {
-              key: "answer:1",
-              label: "A",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "commit:3",
-              label: "Done",
-              chosen: false,
-              commits: true,
-              recommended: false,
-              description: null,
-            },
-          ]),
-        ],
-      },
-      doneGroup,
-    ],
-  });
-  await root.committed();
-  const doneButtonAfter = host.querySelector(".lf-fp-commit");
-  assert.equal(doneButtonAfter, doneButtonBefore);
-  assert.notEqual(doneButtonAfter, bButton);
 });

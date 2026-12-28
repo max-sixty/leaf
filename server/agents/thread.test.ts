@@ -490,10 +490,7 @@ describe("agents/thread", () => {
         const edit = (id: string, text: string) =>
           leaf("thread", "edit", pageDir, id, `--text=${text}`);
         const choose = (widget: string, detail: Record<string, unknown>) =>
-          append({
-            ...{ kind: "action", revision: 1, widget, verb: "choose", detail },
-            answered: true,
-          });
+          append({ kind: "action", revision: 1, widget, verb: "choose", detail });
         const advice = (widget: string, kept: boolean) => [
           ["edit-answered-widget", `<lf-options id=${widget}>`, kept],
         ];

@@ -435,7 +435,6 @@ const choice = await write("choice", {
   widget: "heat-first",
   verb: "choose",
   detail: { value: ["heat-opt-window"] },
-  answered: true,
 });
 const comment = await write("comment", {
   kind: "comment",

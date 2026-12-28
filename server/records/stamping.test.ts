@@ -418,7 +418,6 @@ describe("records/stamping", () => {
             widget: "choice",
             verb: "choose",
             detail: { value: ["flag-first"] },
-            answered: true,
           });
           const tabAct = yield* activateSource(p1.pageDir);
           assert.deepStrictEqual([tabAct.created, tabAct.revision], [true, 2]);
@@ -523,7 +522,6 @@ describe("records/stamping", () => {
                             widget: "choice",
                             verb: "choose",
                             detail: { value: ["flag-first"] },
-                            answered: true,
                           });
                           movedSeqs.push(record.seq);
                         }

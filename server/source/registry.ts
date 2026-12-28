@@ -299,8 +299,7 @@ export const VerbSpecSchema = Schema.Struct({
   detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
-  attention: OptTrue,
-  unsent: OptTrue,
+  task: OptTrue,
   contract: Schema.optionalKey(
     Schema.Struct({ field: Schema.NonEmptyString, attribute: HtmlName }),
   ),
@@ -313,9 +312,6 @@ export const VerbSpecSchema = Schema.Struct({
   }),
   Schema.check(
     Schema.makeFilter((v) => {
-      if (v.attention && v.unsent) {
-        return "verb cannot declare both `attention` and `unsent`";
-      }
       if (v.words && v.record === undefined) return "`words` requires `record`";
       if (v.record !== undefined) {
         if (v.detail !== undefined || v.contract !== undefined) {
@@ -331,7 +327,7 @@ export const VerbSpecSchema = Schema.Struct({
         ) {
           return "agent verb requires an `attribute` or `value` record";
         }
-        if (v.words) return "agent verb cannot declare `words`";
+        if (v.words || v.task) return "agent verb cannot declare `words` or `task`";
       } else if (v.text) {
         return "user verb cannot declare `text`";
       }
@@ -382,14 +378,7 @@ export const ElementDeclarationSchema = Schema.Struct({
     Schema.Literals(["markup", "members", "data", "markdown", "empty"]),
   ),
   verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
-  question: Schema.optionalKey(
-    Schema.Struct({
-      when: Schema.optionalKey(AwaitingConditionSchema),
-      submits: OptTrue,
-      answer: HtmlName,
-      receipt: OptTrue,
-    }),
-  ),
+  question: Schema.optionalKey(HtmlName),
   exhibit: Schema.optionalKey(ConditionalTrue),
   owners: Schema.optionalKey(nonEmptyArray(WidgetName)),
   refers: Schema.optionalKey(nonEmptyRecord(HtmlName, EmptyObject)),
@@ -728,7 +717,8 @@ const FINDING_TEMPLATES = {
       `\`inputs\` binds by ${JSON.stringify(v.attrs)}, which the author writes, and a verb's \`record\` writes the same attribute; record the value in another`,
   ),
   "question-answer": declared(
-    () => "`question.answer` must name a user-written verb (`verbs`)",
+    () =>
+      "`question` must name a verb (`verbs`) that the user writes and that keeps one state for the widget",
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -1126,7 +1116,7 @@ export const asksAgent = (
   const state = Predicate.isObject(meaning) ? meaning["state"] : undefined;
   const origin = Predicate.isObject(state) ? state["origin"] : undefined;
   if (registry === null || !Predicate.isString(origin)) return false;
-  return eventSpec(elementDeclaration(registry, origin), event)?.attention === true;
+  return eventSpec(elementDeclaration(registry, origin), event)?.task === true;
 };
 
 /** Same fold destination and construction, independent of `detail` payload domain. */
@@ -1146,6 +1136,8 @@ export const sameStateOperation = (
 };
 
 interface DetailEntry {
+  readonly question?: string | undefined;
+  readonly verbs?: Readonly<Record<string, DetailSpec>> | undefined;
   readonly attributes?: AttributesSchema | undefined;
 }
 
@@ -1228,7 +1220,12 @@ export const detailSchema = (
       break;
   }
 
-  const properties: RegistryObject = { value: valueSchema };
+  // `null` clears an answer (`givesAnswer` in `browser/runtime/lib/question.ts`).
+  const answers =
+    entry.question !== undefined && entry.verbs?.[entry.question] === spec;
+  const properties: RegistryObject = {
+    value: answers ? { anyOf: [valueSchema, { type: "null" }] } : valueSchema,
+  };
   if (record.kind === "position") {
     properties["unit"] = IDENTITY_SCHEMA;
     properties["rank"] = { type: "string", pattern: `^(?:${RANK})$` };
@@ -1407,6 +1404,7 @@ const stampDerivedStates = (
     }
     if (decl.question !== undefined && rawProps !== undefined) {
       rawProps[GOAL_ATTRIBUTE] = { type: "string" };
+      rawProps["settled"] = { type: "boolean" };
     }
   }
   registry["$states"] = states;
@@ -1596,8 +1594,6 @@ const validateWidgetRelationsEntry = (
 
   // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
   const conditions: Array<readonly [string, AwaitingCondition]> = [];
-  if (decl.question?.when !== undefined)
-    conditions.push(["question", decl.question.when]);
   for (const markKey of ["exhibit", "flow"] as const) {
     const value = decl[markKey];
     if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
@@ -1656,7 +1652,10 @@ const validateWidgetRelationsEntry = (
 
   // Interactions & module presence
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
-  if (decl.question !== undefined && !userVerbs.has(decl.question.answer)) {
+  if (
+    decl.question !== undefined &&
+    (!userVerbs.has(decl.question) || decl.verbs![decl.question]!.unit !== "widget")
+  ) {
     return fail("question-answer", {});
   }
   const needsModule: Array<string> = [];
@@ -1687,7 +1686,9 @@ const validateWidgetRelationsEntry = (
         : null;
     const slotKey = `${spec.unit}\0${spec.record.kind}\0${attr ?? ""}`;
     const prev = physicalSlots.get(slotKey);
-    if (prev !== undefined) {
+    // A widget can keep the user's marks where their answer will stand, and answers with
+    // them once the user sends it.
+    if (prev !== undefined && ![verb, prev].includes(decl.question ?? "")) {
       return fail("shared-slot", {
         verbs: [verb, prev],
         unit: spec.unit,

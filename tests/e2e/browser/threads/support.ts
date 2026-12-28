@@ -98,7 +98,7 @@ export const VERDICT_FILES = widgetFiles(
   "lf-verdict",
   {
     description: "A proposal settled with one press and talked over in a seat.",
-    attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+    attributes: { properties: {}, required: ["id"] },
     content: "markup",
     verbs: {
       settle: {
@@ -109,8 +109,8 @@ export const VERDICT_FILES = widgetFiles(
         unit: "widget",
       },
     },
-    question: { answer: "settle", when: { asks: [true] } },
-    example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
+    question: "settle",
+    example: '<lf-verdict id="verdict-example">Ship it?</lf-verdict>',
   },
   "seated-ask.js",
 );

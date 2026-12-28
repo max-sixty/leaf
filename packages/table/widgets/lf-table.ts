@@ -5,8 +5,8 @@
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
  * whatever rows they leave, since a page may ask only about the rows they care about, and
- * the line under the table still counts those. Answering another opens it until the next
- * Done. No control answers several rows at once.
+ * the line under the table still counts those. After Done, answering another leaves it
+ * answered and Done live again, with a change to send. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
  * row is still the user's, so Done sends it. The line under the table counts the hidden
@@ -51,7 +51,6 @@ import {
   TakeBack,
   type WidgetKeys,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.js";
@@ -334,7 +333,7 @@ const Table = Html.component({
                   left.map(({ id, proposal }) => [id, proposal || null]),
                 ),
               },
-              says: `Done: ${tally}`,
+              says: tally,
             }).pipe(Command.asNoop),
       );
     },
@@ -548,11 +547,4 @@ const Table = Html.component({
   },
 });
 
-const readSource = (source: unknown, state: WidgetState) =>
-  read({ ...(source as SourceElement), state });
-
-export default defineWidget("lf-table", Table, {
-  answerWords: (_value: unknown, source: unknown, state: WidgetState) =>
-    readSource(source, state).tally,
-  answered: (state: WidgetState, source: unknown) => readSource(source, state).done,
-});
+export default defineWidget("lf-table", Table);

@@ -171,7 +171,6 @@ export const act = (
     widget,
     verb,
     detail,
-    answered: true,
   });
 
 export const cli = (

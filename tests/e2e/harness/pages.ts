@@ -323,7 +323,6 @@ export async function serveQuestions(
     widget: "honored",
     verb: "choose",
     detail: { value: ["hon-tiers"] },
-    answered: true,
   });
   return served;
 }

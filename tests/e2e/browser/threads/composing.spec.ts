@@ -118,7 +118,7 @@ function seatedPage(serve: ServeFixture, kind: "task" | "verdict") {
   const html =
     kind === "task"
       ? `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> The mounts came down.</lf-test-task></lf-test-plan>${FILLER}`
-      : `<h1>Review</h1>${FILLER}<lf-group id="proposal-q" label="Share a visit?"><lf-verdict id="proposal" asks>Share a visit?</lf-verdict></lf-group>${FILLER}`;
+      : `<h1>Review</h1>${FILLER}<lf-group id="proposal-q" label="Share a visit?"><lf-verdict id="proposal">Share a visit?</lf-verdict></lf-group>${FILLER}`;
   return serve(
     leafPage("seat", html),
     kind === "verdict" ? { files: VERDICT_FILES } : undefined,

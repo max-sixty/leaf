@@ -235,7 +235,7 @@ def build_resume(run: Run, page: Path) -> None:
     admit(run, page, {"kind": "resolve", "thread": rerun})
     admit(run, page, {
         "kind": "action", "revision": 2, "widget": "rollout", "verb": "choose",
-        "detail": {'value': ["opt-per-tenant"]}, "answered": True,
+        "detail": {'value': ["opt-per-tenant"]},
     })  # fmt: skip
     admit(run, page, {
         "kind": "comment", "revision": 2,
@@ -258,7 +258,7 @@ def build_constructs(run: Run, page: Path) -> None:
     build_stamped(run, page, "constructs")
     admit(run, page, {
         "kind": "action", "revision": 1, "widget": "release-note", "verb": "edit",
-        "detail": {'value': FIXTURE_INPUTS["constructs"]["draft"]}, "answered": True,
+        "detail": {'value': FIXTURE_INPUTS["constructs"]["draft"]},
     })  # fmt: skip
 
 
@@ -458,7 +458,7 @@ def build_plan_resume(run: Run, page: Path) -> None:
     )  # fmt: skip
     admit(run, page, {
         "kind": "action", "revision": 1, "widget": "first-region", "verb": "choose",
-        "detail": {"value": [inputs["choice"]]}, "answered": True,
+        "detail": {"value": [inputs["choice"]]},
     })  # fmt: skip
 
 

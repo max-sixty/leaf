@@ -250,7 +250,6 @@ for (const asynchronous of [false, true]) {
       verb: "edit",
       detail: { value: "User's exact words.\n" },
       revision: 1,
-      ...(asynchronous ? {} : { answered: true }),
     });
     await told(page);
     expect(await body.textContent()).toBe("User's exact words.\n");
@@ -401,7 +400,6 @@ test("reply widgets count in their own tally, replay across revisions, and withd
     widget: "rp-live",
     verb: "choose",
     detail: { value: ["rp-shim"] },
-    answered: true,
   });
 
   await openPage(page, served.baseUrl);
@@ -473,7 +471,6 @@ test("thread Done press is not repainted after its undo arrives with the state r
   await postUserEvent(served.baseUrl, {
     kind: "undo",
     undoes: accepted!.id,
-    answered: false,
   });
   await told(page);
 
@@ -483,7 +480,7 @@ test("thread Done press is not repainted after its undo arrives with the state r
   const loggedActions = (await served.readEvents())
     .filter((e) => e.kind === "action")
     .map((e) => [e["widget"], e["verb"]]);
-  expect(loggedActions).toEqual([["tq-set", "answer"]]);
+  expect(loggedActions).toEqual([["tq-set", "choose"]]);
 
   await route.fulfill({ response: acceptedAnswer });
 });
@@ -552,7 +549,8 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
     await refuseAttempt(first);
     await nextRequest;
     const second = await gestures.next();
-    await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
+    // Done records the whole answer, the pick refused before it included.
+    await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
     await expect(done).toHaveAttribute("aria-pressed", "true");
     await expectQuestionsAnswered(page, "1/1");
 
@@ -561,6 +559,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
     await doneResponse;
     await expect(done).not.toHaveAttribute("aria-busy", "true");
     await expect(done).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
     await expectQuestionsAnswered(page, "0/1");
     expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
     await consumeBrowserErrors(page, httpErrorConsole(400));
@@ -596,8 +595,8 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       .filter((e) => e.kind === "action")
       .map((e) => [e["verb"], e["detail"]]);
     expect(logged).toEqual([
+      ["mark", { value: ["tq-logs"] }],
       ["choose", { value: ["tq-logs"] }],
-      ["answer", { value: ["tq-logs"], words: [] }],
     ]);
     await consumeBrowserErrors(page, httpErrorConsole(400));
   });
@@ -660,7 +659,7 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
       (e) => e.kind === "action" && e["widget"] === "tq-set" && !withdrawn.has(e["id"]),
     )
     .map((e) => e["verb"]);
-  expect(standing).toEqual(["answer"]);
+  expect(standing).toEqual(["choose"]);
 });
 
 test("closing a thread withdraws the question inside it", async ({
@@ -724,11 +723,11 @@ test("a thread question waits until answered", async ({ browser, page, serve }) 
     "aria-pressed",
     "true",
   );
-  await expect(page.locator(".lf-live")).toHaveText("Marked answered");
+  await expect(page.locator(".lf-live")).toHaveText("Logs");
   const actions = (await served.readEvents()).filter((e) => e.kind === "action");
   expect(actions.at(-1)?.["widget"]).toBe("tq-set");
-  expect(actions.at(-1)?.["verb"]).toBe("answer");
-  expect(actions.at(-1)?.["detail"]).toEqual({ value: ["tq-logs"], words: [] });
+  expect(actions.at(-1)?.["verb"]).toBe("choose");
+  expect(actions.at(-1)?.["detail"]).toEqual({ value: ["tq-logs"] });
 
   // A second tab reads the recordless answer from log replay alone.
   const other = await browser.newPage();
@@ -778,5 +777,5 @@ test("a thread question waits until answered", async ({ browser, page, serve }) 
   await expect(panelField(page)).toBeFocused();
   await expect(panelField(page)).toHaveAttribute("name", "reply");
   const sent = (await served.readEvents()).filter((e) => e.kind === "action");
-  expect(sent.at(-1)?.["verb"]).toBe("answer");
+  expect(sent.at(-1)?.["verb"]).toBe("choose");
 });

@@ -299,7 +299,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       props["restated"] = false;
       named["refers"] = { about: {} };
       named["inputs"] = { feed: { contract: "text-document", source: "source" } };
-      named["question"] = { answer: "submit" };
+      named["question"] = "submit";
       named["verbs"] = {
         submit: {
           unit: "widget",
@@ -342,6 +342,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["overruled"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });
+      assert.deepStrictEqual(stampedProps["settled"], { type: "boolean" });
 
       const boardProps = (
         (composed["lf-board"] as RegistryObject)["attributes"] as RegistryObject
@@ -926,7 +927,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         severity: "error",
         at: "<lf-x>",
       });
-      assert.include(bareFinding.text, "`question.answer`");
+      assert.include(bareFinding.text, "`question`");
     });
 
     it("refuses non-empty or non-object refers entries, invalid record keys, and routes bad detail keywords to verb-detail-schema", () => {
@@ -1422,7 +1423,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             if (!wholeDoc) recordDoc(doc);
           }
 
-          const exempt = new Set(["id", "restated", "overruled", "resolves", "goal"]);
+          const exempt = new Set([
+            "id",
+            "restated",
+            "overruled",
+            "resolves",
+            "goal",
+            "settled",
+          ]);
           const declaredWords = new Set(["tone"]);
           const missing: Array<string> = [];
           for (const tag of Object.keys(registry).sort()) {

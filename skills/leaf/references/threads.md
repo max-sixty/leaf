@@ -104,7 +104,7 @@ I'd keep the account store, which already expires them.
 EOF
 ```
 
-Other asking widgets, such as `<lf-draft required>`, work the same way. Ask on the page
+Other asking widgets work the same way. Ask on the page
 instead, and link the question from the message, when the page should record the
 decision or its evidence needs the column's width (`authoring-questions.md`).
 

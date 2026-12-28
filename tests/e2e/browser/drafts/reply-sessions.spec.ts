@@ -218,7 +218,6 @@ async function cardReply(page: Page, serve: ServeFixture, initScript?: string) {
     widget: "bracket",
     verb: "choose",
     detail: { value: ["br-steel"] },
-    answered: true,
   });
   await served.postEvent({
     kind: "comment",

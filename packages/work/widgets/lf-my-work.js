@@ -16,7 +16,7 @@ import {
 
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
-import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
+import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
 import { gatingTasks, goalNames } from "./plan.js";
 
 // What waits on the user: a question, or a task handed back to send again.
@@ -63,7 +63,7 @@ const MyWorkReading = UiAtom.share(
     const finished = work.answered.map((question) => ({
       id: question.id,
       name: nameOf(get, question),
-      answer: answerWords(get, question),
+      answer: question.answer?.says ?? "",
       dropped: question.outcome === "dropped",
     }));
     return {

@@ -707,7 +707,7 @@ const VAN =
   '<input type="checkbox" name="lift"> Tail lift</label>' +
   "<button>Book it</button></form></lf-playground>";
 for (const [act, control, lands, named] of [
-  ["pick", "#pick-b", "the act", "Not undone: Chose “Hold it”"],
+  ["pick", "#pick-b", "the act", "Not undone: Hold it"],
   ["pick", "#pick-b", "the act and its undo", null],
   ["pick", "#pick-b", "neither", null],
   ["setting", "#van input", "the act", "Not undone: Changed “Which van?”"],
@@ -721,7 +721,7 @@ for (const [act, control, lands, named] of [
       const { id } = (await served.readEvents()).findLast(
         ({ kind }) => kind === "action",
       )!;
-      await served.postEvent({ kind: "undo", undoes: id, answered: false });
+      await served.postEvent({ kind: "undo", undoes: id });
     };
     await openPage(page, served.baseUrl);
     const held = await holdSends(page);

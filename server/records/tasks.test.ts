@@ -102,10 +102,15 @@ const OPTIONS_MARKUP =
 const leafPage = (title: string, body: string): string =>
   `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
 
+/** A board each of whose moves gives work, and which asks until its order is sent. */
 const QUEUE_BOARD_DECL: RegistryObject = {
   "lf-board": {
-    ...(defaultRegistryJson["lf-board"] as RegistryObject),
-    question: { answer: "move" },
+    ...defaultRegistryJson["lf-board"],
+    question: "send",
+    verbs: {
+      move: { ...defaultRegistryJson["lf-board"].verbs.move, task: true },
+      send: { unit: "widget", detail: { type: "object", additionalProperties: false } },
+    },
   },
 };
 
@@ -311,7 +316,6 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       widget,
       verb: "choose",
       detail: { value },
-      answered: true,
     });
   const handover = () => append({ kind: "handover", author: "agent" });
   const ackThrough = (through: number) =>
@@ -725,7 +729,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
   );
 
   it.live(
-    "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/non-asking moves",
+    "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/quiet acts",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage({
@@ -771,16 +775,14 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           widget: "triage",
           verb: "move",
           detail: { unit: "card-a", value: "keep", rank: "i" },
-          answered: false,
         });
-        const moveB = yield* p.append({
+        const sent = yield* p.append({
           kind: "action",
           author: "user",
           revision: 1,
           widget: "triage",
-          verb: "move",
-          detail: { unit: "card-b", value: "keep", rank: "r" },
-          answered: true,
+          verb: "send",
+          detail: {},
         });
         yield* p.append({
           kind: "action",
@@ -789,7 +791,6 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           widget: "note",
           verb: "edit",
           detail: { value: "Green room." },
-          answered: true,
         });
         const picked = yield* p.choose("choice", ["backfill-first"]);
 
@@ -797,7 +798,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         const { work } = yield* p.readWorkNow();
         const expected: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
           [second.id, { kind: "reply", parent: second.id, responds: second.id }],
-          [moveB.id, { kind: "reply", parent: board.id, responds: moveB.id }],
+          [sent.id, { kind: "reply", parent: board.id, responds: sent.id }],
           [picked.id, { kind: "status", action: picked.id }],
         ];
         assert.deepStrictEqual(stripRef(blockingAnswers(work)), expected);
@@ -1448,7 +1449,6 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               widget: "q",
               verb: "move",
               detail: { unit: "c-a", value: "done", rank: "i" },
-              answered: true,
             },
             {
               kind: "action",
@@ -1456,9 +1456,8 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               author: "user",
               revision: 1,
               widget: "q",
-              verb: "move",
-              detail: { unit: "c-b", value: "done", rank: "q" },
-              answered: true,
+              verb: "send",
+              detail: {},
             },
           ],
           QUEUE_BOARD_REG,
@@ -1710,10 +1709,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           widget: "draft",
           verb: "edit",
           detail: { value: "Green room." },
-          answered: true,
         });
         assert.strictEqual(edit1.attention, false);
-        yield* wPage.taskStatus(edit1.id, "running", ["--text", "Reading draft"]);
+        const draftTask = (yield* wPage.taskCreate("draft", "Read the draft")).id;
+        yield* wPage.taskStatus(draftTask, "running", ["--text", "Reading draft"]);
         yield* wPage.handover();
         const edit2 = yield* wPage.append({
           kind: "action",
@@ -1722,7 +1721,6 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           widget: "draft",
           verb: "edit",
           detail: { value: "Red room." },
-          answered: true,
         });
         assert.strictEqual(edit2.attention, false);
 
@@ -1741,9 +1739,8 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           author: "user",
           revision: 1,
           widget: "plan-choice",
-          verb: "answer",
-          detail: {},
-          answered: true,
+          verb: "choose",
+          detail: { value: [] },
         });
         const beforeClaim = yield* mPage.served();
         assert.strictEqual(beforeClaim.activity.presence, "gone");
@@ -2477,6 +2474,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
           assert.isTrue(endedItem.answered);
           assert.deepStrictEqual(endedItem.answer, {
             value: { text: "Staging." },
+            says: "Staging.",
             event: {
               id: ans.id,
               kind: ans.kind,

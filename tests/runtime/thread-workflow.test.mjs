@@ -841,10 +841,22 @@ test("pending thread gestures fold in the order the user made them, as the log w
   assert.equal(takingBack("root").leading, asks);
 });
 
-test("a thread widget keeps its exact workflow in the message and thread", () => {
-  // The server's reading of a card the user moved on a board the agent sent.
+test("an act on a thread's widget keeps its workflow in the widget's message and the thread", () => {
+  // The user moved a card on a board the agent sent, which gives the agent no work, so
+  // the server serves no workflow for it.
   const { threads, workflows } = servedReading("thread move owes nothing");
-  const [record] = readThreadRecords(threads, THREAD_BOARD, new Map(), workflows);
+  assert.deepEqual(workflows, []);
+  // A workflow as the server serves an answer given there: it names the widget alone.
+  const answered = servedWorkflow({
+    id: "e3",
+    input: "e3",
+    message: null,
+    coordinate: ["feeder-board", "feeder-board", "choose"],
+    subject: { kind: "widget", id: "feeder-board" },
+    thread: "e1",
+    task: "e3",
+  });
+  const [record] = readThreadRecords(threads, THREAD_BOARD, new Map(), [answered]);
   assert.deepEqual(
     record.msgs.map((message) => message.workflows.map(({ id }) => id)),
     [[], ["e3"]],

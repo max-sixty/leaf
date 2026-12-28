@@ -227,8 +227,7 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
     ),
   ).toHaveCount(2);
 
-  // 4. Questions prompt & choice buttons: valid formula typesets, malformed stays raw
-  // code without firing another error.
+  // 4. The Questions prompt, whose card then names the answer in plain words.
   await page.locator(".lf-fp-exit").click();
   const questionsTab = await panelTab(page, "Questions");
   await questionsTab.click();
@@ -238,16 +237,9 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
       '.lf-fp-prompt .lf-phrasing code.language-math[data-lf-formula="inline"]',
     ),
   ).toHaveCount(1);
-  await expect(
-    card.locator(
-      '.lf-fp-answer .lf-phrasing code.language-math[data-lf-formula="inline"]',
-    ),
-  ).toHaveCount(1);
-  const malformed = await mathInfo(
-    '.lf-fp-work-item[data-lf-key="widget:opt-math"] .lf-fp-answer .lf-phrasing code.language-math',
-  );
-  expect(malformed.map((m) => m.hasMath)).toEqual([true, false]);
-  expect(malformed[1]?.text).toBe("\\frac{a}{");
+  await card.focus();
+  await page.keyboard.press("1");
+  await expect(card.locator(".lf-fp-said")).toHaveText("Answered: Use x^2");
   await page.locator(".lf-fp-exit").click();
 
   // 5. Live revisions on a trailing heading (`x^2` → `\frac{a}{b}` → plain

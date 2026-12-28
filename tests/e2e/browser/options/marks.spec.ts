@@ -980,7 +980,6 @@ test.describe("check pop", () => {
       widget: "replayed",
       verb: "choose",
       detail: { value: ["rep-a"] },
-      answered: true,
     });
     await page.addInitScript(HOLD_MOTION);
     await openPage(page, served.url);

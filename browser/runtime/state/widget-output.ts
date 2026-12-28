@@ -1,5 +1,5 @@
 /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`answerWords`, `answered`, `kept`, `word`, `says`, `datumLabel`), and canonical
+   (`kept`, `word`, `says`, `datumLabel`), and canonical
    `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
@@ -10,7 +10,6 @@
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { AtomRead } from "../base/state-atom.js";
-import type { Inline } from "../lib/inline.js";
 import {
   indexSource,
   PAGE_OUTPUT_SCOPE,
@@ -23,7 +22,6 @@ import {
 } from "./page-source.js";
 import { emptied, registry } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
-import type { WidgetState } from "../../types/domain.js";
 
 /** Scoped identity of a widget instance: its authored id, declared tag, output scope
  *  (distinguishing page, message, and per-drawing copies of the same id), and optional
@@ -160,10 +158,8 @@ export type StandIn = (
   data: Readonly<Record<string, unknown>>,
 ) => readonly string[];
 
-/** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
- *  question wording (`answerWords(value, source, state, get)`, read through the
- *  caller's `get`) and completion checks (`answered(state, source)`), where `source` is
- *  the element as its author wrote it (`SourceElement`: `source.attrs`), kept names, the
+/** Metadata registered by `defineWidget(tag, Component, options)` for Leaf:
+ *  kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
@@ -174,13 +170,6 @@ export type StandIn = (
  *  calls the item (`datumLabel`), or null, and what its data holds for it
  *  (`standIn`). */
 export type WidgetMeta = Readonly<{
-  answerWords?: (
-    value: unknown,
-    source: unknown,
-    state: WidgetState,
-    get: AtomRead,
-  ) => Inline;
-  answered?: (state: WidgetState, source: unknown) => boolean;
   kept?: readonly string[];
   word?: (source: SourceElement) => string;
   says?: (source: SourceElement, get: AtomRead) => string;

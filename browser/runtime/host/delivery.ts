@@ -50,7 +50,6 @@ import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import type { Answer, Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
-import { widgetAnswered } from "../records/questions/answer.js";
 import { messageText } from "../records/thread/messages.js";
 import type { Command, Event, PendingCommand } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
@@ -165,7 +164,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 ? messageText(event)
                 : undefined,
             launching: serverClient.writeLaunchesAgent(),
-            answered: widgetAnswered,
           });
           const sent = { event: taken?.event ?? event, answer, resolve };
           waiting.set(attempt, sent);

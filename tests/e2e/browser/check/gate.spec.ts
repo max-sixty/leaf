@@ -345,7 +345,7 @@ const PREVIEW_SHIFTS_PAGE = leafPage(
   <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
 </section>
 <section id="tuning-edge-section">
-  <lf-playground id="wrapped-pg"><form>
+  <lf-playground id="wrapped-pg" settled><form>
     <div id="wrapped-shell">
       <fieldset id="wrapped-fs">
         <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
@@ -354,7 +354,7 @@ const PREVIEW_SHIFTS_PAGE = leafPage(
       <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
     </div>
   </form></lf-playground>
-  <lf-playground id="rebuild-pg"><form>
+  <lf-playground id="rebuild-pg" settled><form>
     <div id="rebuild-bar">
       <label><input type="checkbox" name="rebuild-first" id="rebuild-first"> First</label>
       <label><input type="checkbox" name="rebuild-second" id="rebuild-second"> Second</label>
@@ -362,7 +362,7 @@ const PREVIEW_SHIFTS_PAGE = leafPage(
     <div id="rebuild-spacer" style="block-size: 20px"></div>
     <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
   </form></lf-playground>
-  <lf-playground id="split-cards-pg"><form>
+  <lf-playground id="split-cards-pg" settled><form>
     <div id="split-cards">
       <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
       <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
@@ -370,7 +370,7 @@ const PREVIEW_SHIFTS_PAGE = leafPage(
     <div id="split-spacer" style="block-size: 20px"></div>
     <div id="split-card-stage" style="block-size: 30px">Split stage</div>
   </form></lf-playground>
-  <lf-playground id="collision-pg"><form>
+  <lf-playground id="collision-pg" settled><form>
     <div id="idless-btn-group" role="group">
       <button type="button" aria-pressed="true">One</button>
       <button type="button" aria-pressed="false">Two</button>
@@ -865,32 +865,16 @@ const IN_FORCE_PAGE = leafPage(
 `,
 );
 
-const ACTIONS_IN_FORCE: readonly [
-  string,
-  string,
-  Record<string, unknown>,
-  Record<string, unknown>,
-][] = [
-  [
-    "ab-pick",
-    "choose",
-    { value: ["ab-stage"], words: ["Rewrite the callers first"] },
-    { answered: true },
-  ],
-  ["ab-pick", "answer", {}, { answered: true }],
-  ["ab-work", "move", { unit: "ab-importer", value: "ab-done", rank: "0i" }, {}],
-  ["ab-work", "move", { unit: "ab-notes", value: "ab-done", rank: "09" }, {}],
-  [
-    "ab-email",
-    "edit",
-    { value: "The words as the user rewrote them." },
-    { answered: true },
-  ],
-  ["ab-sug-410", "decide", { outcome: "accept" }, { answered: true }],
-  ["ab-sug-logs", "decide", { outcome: "reject" }, { answered: true }],
-  ["ab-triage", "choose", { value: ["ab-capacity"] }, { answered: false }],
-  ["ab-triage", "answer", {}, { answered: true }],
-  ["ab-card", "tune", { values: { radius: 20, tone: "bold" } }, { answered: false }],
+const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
+  ["ab-pick", "choose", { value: ["ab-stage"], words: ["Rewrite the callers first"] }],
+  ["ab-work", "move", { unit: "ab-importer", value: "ab-done", rank: "0i" }],
+  ["ab-work", "move", { unit: "ab-notes", value: "ab-done", rank: "09" }],
+  ["ab-email", "edit", { value: "The words as the user rewrote them." }],
+  ["ab-sug-410", "decide", { outcome: "accept" }],
+  ["ab-sug-logs", "decide", { outcome: "reject" }],
+  ["ab-triage", "mark", { value: ["ab-capacity"] }],
+  ["ab-triage", "choose", { value: ["ab-capacity"] }],
+  ["ab-card", "tune", { values: { radius: 20, tone: "bold" } }],
   [
     "ab-card",
     "choose",
@@ -899,17 +883,15 @@ const ACTIONS_IN_FORCE: readonly [
       changed: ["radius", "tone"],
       says: { summary: "Use a 20px corner radius and a bold tone." },
     },
-    { answered: true },
   ],
-  ["ab-callers", "answer", { row: "ab-feeder", answer: "Keep" }, { answered: false }],
+  ["ab-callers", "answer", { row: "ab-feeder", answer: "Keep" }],
   [
     "ab-callers",
     "done",
     { answered: { "ab-feeder": "Keep" }, changed: ["ab-feeder"], left: {} },
-    { answered: true },
   ],
-  ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }, {}],
-  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }, {}],
+  ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }],
+  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }],
   [
     "ab-fleet",
     "launch",
@@ -919,7 +901,6 @@ const ACTIONS_IN_FORCE: readonly [
       prompt: "Fit the baffles",
       repo: "~/aviary",
     },
-    {},
   ],
   [
     "ab-fleet",
@@ -930,7 +911,6 @@ const ACTIONS_IN_FORCE: readonly [
       page_key: "aviary-baffles",
       title: "Fit the baffles",
     },
-    {},
   ],
   [
     "ab-fleet",
@@ -941,7 +921,6 @@ const ACTIONS_IN_FORCE: readonly [
       page_key: "aviary-poles",
       title: "Mount the poles",
     },
-    {},
   ],
   [
     "ab-fleet",
@@ -953,10 +932,9 @@ const ACTIONS_IN_FORCE: readonly [
       session: "ab-session",
       name: "Fit the baffles",
     },
-    {},
   ],
-  ["tally-fitted", "step", { value: "3" }, {}],
-  ["tally-fitted", "caption", { value: "Two greys at the north feeder." }, {}],
+  ["tally-fitted", "step", { value: "3" }],
+  ["tally-fitted", "caption", { value: "Two greys at the north feeder." }],
 ];
 
 test("the render check applies every action in force a second time", async ({
@@ -989,7 +967,7 @@ test("the render check applies every action in force a second time", async ({
     },
   });
 
-  for (const [widget, verb, detail, word] of ACTIONS_IN_FORCE) {
+  for (const [widget, verb, detail] of ACTIONS_IN_FORCE) {
     await served.postEvent({
       kind: "action",
       author: "user",
@@ -997,7 +975,6 @@ test("the render check applies every action in force a second time", async ({
       widget,
       verb,
       detail,
-      ...word,
     });
   }
   for (const [widget, verb, fields] of [

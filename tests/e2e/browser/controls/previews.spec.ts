@@ -1040,7 +1040,7 @@ test("a link into the page previews where it points", async ({ page, serve }) =>
     widget: "decision-options",
     verb: "choose",
     detail: { value: ["decision-ship"] },
-    answered: true,
+    says: "Ship with the resend.",
   });
   appendComment(served, "Should this wait for the vendor's release?", {
     author: "agent",
@@ -1561,14 +1561,15 @@ for (const theme of ["reading", "ui"] as const) {
       (await openPanelThread(page, passageThreadId)).locator(".lf-thread-quote"),
     );
 
-    // A question's prompt, an answer it offers, and the answer given.
+    // A question's prompt; the answer given is the plain words its press logged.
     await page.locator(".lf-fp-exit").click();
     const card = (await openQuestions(page)).locator('[data-lf-key="widget:opt-open"]');
     await echoes(card.locator(".lf-fp-prompt"));
-    const answer = card.locator(".lf-fp-answer");
-    await echoes(answer);
-    await answer.locator(".lf-phrasing code").click();
-    await echoes(card.locator(".lf-fp-said"));
+    await card.focus();
+    await page.keyboard.press("1");
+    await expect(card.locator(".lf-fp-said")).toHaveText(
+      "Answered: Run page check --render",
+    );
     await page.locator(".lf-fp-exit").click();
 
     // The activity feed.

@@ -1118,7 +1118,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
     `
 <h1 id="t">Mid-sentence</h1>
 <lf-group id="shape-decision" label="Galvanised steel for the frame?"><h2 id="shape-decision-h">Galvanised steel for the frame?</h2>
-<lf-verdict id="shape" asks>Drop-in, and it needs no sealing.</lf-verdict></lf-group>
+<lf-verdict id="shape">Drop-in, and it needs no sealing.</lf-verdict></lf-group>
 <lf-group id="picked-decision" label="Should we keep it?"><h2 id="picked-decision-h">Should we keep it?</h2>
 <lf-options id="picked">
   <lf-option id="pk-keep" label="Keep it"><strong>Keep it</strong> Settled by a pick.</lf-option>
@@ -1139,7 +1139,6 @@ test("the ring holds on a seat the agent has still to answer", async ({
     widget: "picked",
     verb: "choose",
     detail: { value: ["pk-keep"] },
-    answered: true,
   });
   const root = appendComment(served, "Steel, unless the sealing is quick?", {
     anchor: { element: "shape" },

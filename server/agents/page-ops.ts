@@ -56,7 +56,6 @@ import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
-  asksAgent,
   elementDeclaration,
   visualParts,
 } from "../source/registry";
@@ -1177,57 +1176,24 @@ export const threadMessage = (
 // Standing actions & user changes
 // ============================================================================
 
-/**
- * The action in force at each coordinate key, plus the ids of those the user hasn't
- * sent: at the verb that answers a widget's question (`question.answer`), while the
- * widget last said its question was open. A verb that declares `attention` is sent as
- * input of its own, so its acts aren't among them.
- */
+/** The action in force at each coordinate key. */
 export const actionsInForce = (
   events: ReadonlyArray<EventRecord>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
-  registry: ComposedRegistry,
-): {
-  readonly actions: ReadonlyMap<string, EventMap["action"]>;
-  readonly unsent: ReadonlySet<string>;
-} => {
-  const byId = new Map<string, EventRecord>();
-  for (const e of events) byId.set(e.id, e);
+): ReadonlyMap<string, EventMap["action"]> => {
   const walk = new InForce(within);
-  const answered = new Map<string, boolean>();
-  for (const event of events) {
-    walk.step(event);
-    if (event.answered !== undefined) {
-      const targetId = event.kind === "undo" ? event.undoes : event.id;
-      const acted = byId.get(targetId);
-      if (acted !== undefined && (acted.kind === "action" || acted.kind === "report")) {
-        answered.set(acted.widget, event.answered);
-      }
-    }
-  }
-  const unsent = new Set<string>();
+  for (const event of events) walk.step(event);
   const actions = new Map<string, EventMap["action"]>();
-  for (const [key, { event }] of walk.winners()) {
-    actions.set(key, event);
-    const origin = event.meaning.state?.origin;
-    const asks =
-      origin !== undefined ? elementDeclaration(registry, origin)?.question : undefined;
-    if (
-      !asksAgent(registry, event) &&
-      answered.get(event.widget) === false &&
-      asks?.answer === event.verb
-    ) {
-      unsent.add(event.id);
-    }
-  }
-  return { actions, unsent };
+  for (const [key, { event }] of walk.winners()) actions.set(key, event);
+  return actions;
 };
 
 /**
  * What the user changed through widgets on the page or in threads since `toldSeq`: each
- * standing non-unsent non-exhibit action that differs from `toldSeq`, plus the `undo` of
- * each action standing at `toldSeq` that was undone. An action with `attention` is none
- * once `toldSeq` passes it, since it went as input of its own.
+ * standing non-exhibit action that differs from `toldSeq`, plus the `undo` of each action
+ * standing at `toldSeq` that was undone. A quiet act is one of them at its last state,
+ * unless an answer its widget gave since has sent what it held. A `task` is none once
+ * `toldSeq` passes it, since it went as input of its own.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1241,15 +1207,11 @@ export const changesSince = (
     if (event.kind === "undo") undos.set(event.undoes, event);
   }
 
-  const standingThrough = (through: number): Map<string, EventMap["action"]> => {
-    const slice = events.filter((e) => e.seq <= through);
-    const { actions, unsent } = actionsInForce(slice, durable.within, durable.registry);
-    const out = new Map<string, EventMap["action"]>();
-    for (const [coord, action] of actions) {
-      if (!unsent.has(action.id)) out.set(coord, action);
-    }
-    return out;
-  };
+  const standingThrough = (through: number) =>
+    actionsInForce(
+      events.filter((e) => e.seq <= through),
+      durable.within,
+    );
 
   const tells = new Set<string>();
   const sources: Array<
@@ -1261,7 +1223,6 @@ export const changesSince = (
   for (const [projection, elements] of sources) {
     for (const [identity, entry] of projection.classified) {
       if (entry.event.kind !== "action") continue;
-      if (entry.spec.unsent === true) continue;
       const element = elements.get(entry.event.widget);
       if (element !== undefined && shownIn(element, durable.registry)) continue;
       tells.add(identity);
@@ -1270,8 +1231,13 @@ export const changesSince = (
 
   const then = standingThrough(toldSeq);
   const now = standingThrough(events[events.length - 1]!.seq);
+  const answeredAt = new Map<string, number>();
+  for (const { widget, meaning, seq } of now.values()) {
+    if (meaning.answer !== undefined) answeredAt.set(widget, seq);
+  }
   const out: Array<EventRecord> = [];
   for (const [coord, action] of now) {
+    if (unsent(action) && action.seq < (answeredAt.get(action.widget) ?? 0)) continue;
     if (
       action.id !== then.get(coord)?.id &&
       tells.has(action.id) &&

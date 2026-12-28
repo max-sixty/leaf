@@ -1044,7 +1044,6 @@ test("a thread on words a decision retired stands on them again once undone", as
     widget: "sug-refill",
     verb: "decide",
     detail: { outcome: "accept" },
-    answered: true,
   };
   const readMarks = () =>
     page.evaluate(() =>
@@ -1092,7 +1091,6 @@ test("a thread on words a decision retired stands on them again once undone", as
         await served.postEvent({
           kind: "undo",
           undoes: acceptedId,
-          answered: false,
         });
         await told(page);
       }

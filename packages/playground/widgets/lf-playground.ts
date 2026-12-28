@@ -2,9 +2,8 @@
  *
  * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
  * HTML says what each part is:
- * - The form with a submit button holds the choices. It is sent, and asked for in Questions,
- *   where the server reads the same fact off the markup (`question.submits`,
- *   `../registry.json`). Any other form sets the scene: what is set there is recorded
+ * - The form with a submit button holds the choices. It is sent, and answers the
+ *   playground's question. A playground with none is marked `settled`, which asks nothing. Any other form sets the scene: what is set there is recorded
  *   (`tune`), which wakes nobody, and never sent.
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
  *   its value is form data, as a URL's query holds it.
@@ -1012,8 +1011,7 @@ type Parts = Readonly<{
 const attrOf = (node: SourceElement, name: string) =>
   (node.attrs[name] ?? "").toLowerCase();
 
-// A button that sends its form, as HTML decides it and as the server reads it
-// (`sendsForm` in server/source/html.ts).
+// A button that sends its form, as HTML decides it.
 const sends = (node: SourceElement, form: SourceElement): boolean => {
   const type = attrOf(node, "type");
   const invokes = "commandfor" in node.attrs || "command" in node.attrs;
@@ -1032,7 +1030,7 @@ const isPreset = (node: SourceElement, id: string | undefined) =>
 const isControl = ({ tag }: SourceElement) =>
   ["input", "select", "textarea"].includes(tag);
 
-function partsOf({ children = [] }: Props): Parts {
+function partsOf({ children = [], attrs = {}, exhibit }: Props): Parts {
   const all: { node: SourceElement; around: readonly SourceElement[] }[] = [];
   const visit = (nodes: readonly SourceNode[], around: readonly SourceElement[]) => {
     for (const node of nodes) {
@@ -1064,6 +1062,10 @@ function partsOf({ children = [] }: Props): Parts {
   if (new Set(submits.map(({ form }) => form)).size > 1)
     throw new Error(
       "playground sends one form, and two have a submit button; give each its own lf-playground",
+    );
+  if (!submits.length && !exhibit && !Object.hasOwn(attrs, "settled"))
+    throw new Error(
+      "playground asks a question that no button sends; give its <form> a submit button, or mark one that only explores `settled`",
     );
   const resets = owned.filter(
     ({ node }) =>
@@ -1707,7 +1709,7 @@ export const Playground = Html.component({
             ),
             ...(Object.keys(says).length && { says }),
           },
-          says: `${name ? "Chose" : "Pressed"} “${said}”`,
+          says: answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
         }).pipe(Command.asNoop),
       );
     },
@@ -1993,8 +1995,8 @@ export const Playground = Html.component({
     const { attributes, properties } = appearanceOf(model.fields);
 
     // Each submit button answers the playground's question by its digit in the form's
-    // order. Questions offers them too where the user would send nothing there that they
-    // haven't seen: answers whose form starts empty, and actions with no fields. It offers
+    // order. The digit works round the playground too where the user would send nothing
+    // from there that they haven't seen: answers whose form starts empty, and actions with no fields. It offers
     // all of them or none, so their digits stay in one order.
     const own = model.fields.filter((field) => field.sent);
     const empty =
@@ -2009,10 +2011,9 @@ export const Playground = Html.component({
       return {
         id: button ? `playground.choose-${button + 1}` : "playground.choose",
         ...(offered
-          ? { answer: true, commits: !node.attrs.name }
+          ? { answer: true }
           : { keys: button < 9 ? [String(button + 1)] : [] }),
         title: says,
-        chosen,
         when: ready && !shut,
         message: chosen ? Message.TookBack() : Message.PressedKey({ button }),
       };
@@ -2077,6 +2078,16 @@ export const Playground = Html.component({
   },
 });
 
+// What is sent, in the words the page showed where it had some.
+const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
+  const rest = Object.entries(values)
+    .filter(([name, item]) => !(name in says) && words(item))
+    .map(([name, item]) => `${name}: ${words(item, ", ")}`);
+  return [...Object.values(says).map((said) => words(said)), rest.join(", ")]
+    .filter(Boolean)
+    .join(" · ");
+};
+
 const leaving = Subscription.make(
   "PlaygroundLeave",
   Stream.suspend(() =>
@@ -2091,16 +2102,4 @@ const leaving = Subscription.make(
 
 export default defineWidget("lf-playground", Playground, {
   kept: [...HELD],
-  answered: (state: WidgetState) => sentIn(state) !== null,
-  // What was sent, in the words the page showed where it had some.
-  answerWords(value: unknown) {
-    if (!isRecord(value) || !isRecord(value.values)) return "";
-    const says = isRecord(value.says) ? value.says : {};
-    const rest = Object.entries(value.values)
-      .filter(([name, item]) => !(name in says) && words(item))
-      .map(([name, item]) => `${name}: ${words(item, ", ")}`);
-    return [...Object.values(says).map((said) => words(said)), rest.join(", ")]
-      .filter(Boolean)
-      .join(" · ");
-  },
 });

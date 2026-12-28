@@ -437,7 +437,6 @@ test("replay signatures exclude settlement and runtime paint while detecting rea
     widget: "sug-refill",
     verb: "decide",
     detail: { outcome: "accept" },
-    answered: true,
   });
   await openPage(page, served.url);
   await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-state", "accept");
@@ -611,7 +610,6 @@ test("pre-logged decisions retire both prose slots and nested settled labels at 
       widget,
       verb: "decide",
       detail: { outcome: "accept" },
-      answered: true,
     });
   }
 

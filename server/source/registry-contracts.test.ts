@@ -61,16 +61,16 @@ const decl = (tag: string, verbatim = false): Obj => ({
 
 describe("source/registry contracts", () => {
   it("closes verb details, accepts empty closed objects, and completes omitted defaults", () => {
-    const ans = "lf-options.verbs.answer.detail";
+    const ans = "lf-suggestion.verbs.decide.detail";
     const cases: ReadonlyArray<
       readonly [string, string, Record<string, unknown>, (Obj | undefined)?, string?]
     > = [
       [
         "invalid-declaration",
-        "lf-options",
+        "lf-suggestion",
         { [`${ans}.patternProperties`]: { "^resolv": STR } },
       ],
-      ["invalid-declaration", "lf-options", { [`${ans}.allOf`]: [{}] }],
+      ["invalid-declaration", "lf-suggestion", { [`${ans}.allOf`]: [{}] }],
       [
         "invalid-declaration",
         "lf-suggestion",
@@ -78,16 +78,16 @@ describe("source/registry contracts", () => {
       ],
       [
         "verb-detail-schema",
-        "lf-options",
+        "lf-suggestion",
         { [`${ans}.properties`]: { host: { type: "string", format: "hostname" } } },
         { keyword: "format" },
       ],
       [
         "invalid-declaration",
-        "lf-options",
+        "lf-suggestion",
         { [`${ans}.additionalProperties`]: DEL },
         undefined,
-        "at `verbs.answer.detail",
+        "at `verbs.decide.detail",
       ],
     ];
     for (const [code, tag, ops, values, said] of cases) {
@@ -258,11 +258,7 @@ describe("source/registry contracts", () => {
 
     const autoId: ReadonlyArray<readonly [string, Obj, boolean]> = [
       ["verbs", { verbs: { act: { detail: {} } } }, true],
-      [
-        "question",
-        { question: { answer: "act" }, verbs: { act: { detail: {} } } },
-        true,
-      ],
+      ["question", { question: "act", verbs: { act: { detail: {} } } }, true],
       ["views", { views: { members: "section" } }, false],
       [
         "reading-role",
@@ -306,6 +302,8 @@ describe("source/registry contracts", () => {
           "lf-options.verbs.choose.writer": "agent",
         },
       ],
+      ["question-answer", { "lf-options.question": "missing" }],
+      ["question-answer", { "lf-board.question": "move" }],
       ["body-content", { "lf-draft.content": "markup" }],
       ["attribute-content", { "lf-options.content": "empty" }, { content: "empty" }],
       ["attribute-content", { "lf-options.content": "data" }, { content: "data" }],
@@ -338,26 +336,26 @@ describe("source/registry contracts", () => {
     const preds: ReadonlyArray<readonly [string, Obj, string | null, Obj?]> = [
       [
         "lf-options",
-        { answer: "choose", when: { pick: [true] } },
+        { when: { pick: [true] } },
         "undeclared-attributes",
-        { key: "question", names: ["pick"] },
+        { key: "exhibit", names: ["pick"] },
       ],
       [
         "lf-options",
-        { answer: "choose", when: { settled: ["yes"] } },
+        { when: { settled: ["yes"] } },
         "predicate-schema",
-        { key: "question", attr: "settled", value: "yes" },
+        { key: "exhibit", attr: "settled", value: "yes" },
       ],
-      ["lf-options", { answer: "choose", when: { id: [true] } }, null],
+      ["lf-options", { when: { id: [true] } }, null],
       [
         "lf-test-task",
-        { answer: "status", when: { status: ["reviewing"] } },
+        { when: { status: ["reviewing"] } },
         "predicate-schema",
-        { key: "question", attr: "status", value: "reviewing" },
+        { key: "exhibit", attr: "status", value: "reviewing" },
       ],
     ];
-    for (const [tag, question, code, values] of preds) {
-      const res = mutate({ [`${tag}.question`]: question });
+    for (const [tag, exhibit, code, values] of preds) {
+      const res = mutate({ [`${tag}.exhibit`]: exhibit });
       if (code === null) ok(res);
       else assert.isDefined(find(refused(res), code, tag, values), tag);
     }

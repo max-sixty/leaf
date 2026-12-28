@@ -226,6 +226,9 @@ export const pageCommand = <R = never>(
 // the place opens (`filing`), or after it closes, leaves nothing behind.
 type Places = ReadonlyMap<number, KeyScope | null>;
 const placesUnder = Atom.family((_name: string) => Atom.make<Places>(new Map()));
+/** The scopes the page holds under `name`, whether or not the user is there. */
+export const filedUnder = (get: AtomRead, name: string): readonly KeyScope[] =>
+  [...get(placesUnder(name)).values()].flatMap((scope) => scope ?? []);
 const filed = Atom.family((name: string) => {
   const places = placesUnder(name);
   return Atom.writable(
@@ -274,9 +277,7 @@ export const ScopesHere = UiAtom.share(
       ...on,
       ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
     ]);
-    return [...names].flatMap((name) =>
-      [...get(placesUnder(name)).values()].flatMap((scope) => scope ?? []),
-    );
+    return [...names].flatMap((name) => filedUnder(get, name));
   }).pipe(Atom.withEquality(Equal.equals)),
   { name: "ScopesHere", schema: Schema.Array(KeyScope) },
 );

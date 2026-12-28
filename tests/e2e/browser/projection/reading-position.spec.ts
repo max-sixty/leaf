@@ -8,7 +8,6 @@ import type * as ProjectionReadingPosition from "../../../in_page/projection_rea
 import {
   dispatchTouch,
   openDevtools,
-  openQuestions,
   panelField,
   postUserEvent,
   writeField,
@@ -1552,34 +1551,28 @@ test(
   },
 );
 
-for (const place of ["page", "Questions"] as const) {
-  test(
-    `an answer stays under a resting pointer as a version adds one above it (${place})`,
-    { tag: place === "page" ? ["@firefox", "@webkit"] : [] },
-    async ({ page, serve }) => {
-      const first = twoQuestions();
-      const served = await serve(first);
-      await openPage(page, served.baseUrl);
-      const answer =
-        place === "page"
-          ? page.locator("#berth-3")
-          : (await openQuestions(page)).getByRole("button", { name: "berth 3" });
-      await answer.hover({ position: { x: 90, y: 20 } });
-      await served.publish(
-        2,
-        first.replace(
-          '<lf-options id="berth">',
-          '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
-        ),
-        "add a berth above",
-      );
-      await waitForRevision(page, 2);
-      await page.mouse.down();
-      await sending(page, "the pick", () => page.mouse.up());
-      await expectPicked(served, "berth-3");
-    },
-  );
-}
+test(
+  "an answer stays under a resting pointer as a version adds one above it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const first = twoQuestions();
+    const served = await serve(first);
+    await openPage(page, served.baseUrl);
+    await page.locator("#berth-3").hover({ position: { x: 90, y: 20 } });
+    await served.publish(
+      2,
+      first.replace(
+        '<lf-options id="berth">',
+        '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
+      ),
+      "add a berth above",
+    );
+    await waitForRevision(page, 2);
+    await page.mouse.down();
+    await sending(page, "the pick", () => page.mouse.up());
+    await expectPicked(served, "berth-3");
+  },
+);
 
 test("a press as a version swaps the answer under the pointer picks neither", async ({
   page,

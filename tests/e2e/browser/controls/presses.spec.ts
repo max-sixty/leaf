@@ -672,9 +672,9 @@ test("a double click on a widget's toggle is one press", async ({ page, serve })
   );
   expect(acts).toEqual([
     ["branches", "answer"],
-    ["roof", "choose"],
+    ["roof", "mark"],
     ["branches", "done"],
-    ["roof", "answer"],
+    ["roof", "choose"],
   ]);
 });
 

@@ -47,6 +47,7 @@ import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { LAYER_FILE } from "../source/layer";
 import { createSourceReading } from "../source/reading";
+import { type ComposedRegistry, elementDeclaration } from "../source/registry";
 import { RevisionCache, latestRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -82,6 +83,12 @@ const NOW = "2026-10-30T12:00:00+00:00";
 
 const defaultLayer = await loadComposedRegistry([]);
 const playgroundLayer = await loadComposedRegistry(["playground"]);
+
+/** A board on which each move gives the agent work. */
+const BOARD = elementDeclaration(defaultLayer, "lf-board")!;
+const TASK_BOARD = {
+  "lf-board": { ...BOARD, verbs: { move: { ...BOARD.verbs!["move"], task: true } } },
+};
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
 const BASE_PAGE =
@@ -147,6 +154,7 @@ const makeServingLayer = () =>
 const makePageDir = Effect.fnUntraced(function* (
   html: string = BASE_PAGE,
   packages: ReadonlyArray<string> = ["default"],
+  declarations?: Command,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -158,6 +166,13 @@ const makePageDir = Effect.fnUntraced(function* (
     pathService.join(pageDir, LAYER_FILE),
     `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages })}\n`,
   );
+  if (declarations !== undefined) {
+    yield* fs.makeDirectory(pathService.join(pageDir, "page"));
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "page", "registry.json"),
+      JSON.stringify(declarations),
+    );
+  }
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
   const activated = yield* activateSource(pageDir);
   assert.isNull(activated.error);
@@ -370,7 +385,7 @@ const offerChoice = (pageDir: string) =>
   );
 
 const chooseOption = (pageDir: string, option: string) =>
-  act(pageDir, "file-issue", "choose", { value: [option] }, { answered: true });
+  act(pageDir, "file-issue", "choose", { value: [option] });
 
 const stopHook = Effect.fnUntraced(function* (sessionId: string) {
   const hooks = yield* Hooks;
@@ -589,7 +604,6 @@ describe("records/workflows — pure folds & ordering", () => {
       ...base,
       verb: "tune",
       detail: { values: { tone: "urgent" } },
-      answered: false,
     };
     assert.isFalse(admit(tune).attention);
 
@@ -601,7 +615,6 @@ describe("records/workflows — pure folds & ordering", () => {
         changed: ["tone"],
         says: { summary: "Build it." },
       },
-      answered: true,
     });
     assert.isTrue(chosen.attention);
 
@@ -619,10 +632,7 @@ describe("records/workflows — pure folds & ordering", () => {
     assert.deepStrictEqual(working.work, [{ id: chosen.id, inputs: [chosen.id] }]);
 
     // Tuning after submission leaves the playground answered and attention unchanged.
-    assert.isFalse(
-      admit({ ...tune, detail: { values: { tone: "calm" } }, answered: true })
-        .attention,
-    );
+    assert.isFalse(admit({ ...tune, detail: { values: { tone: "calm" } } }).attention);
     assert.deepStrictEqual(
       attentionReading(new AdmissionReadings(view, log, playgroundLayer).work),
       working,
@@ -724,9 +734,10 @@ describe("records/workflows — pure folds & ordering", () => {
     );
 
     // Case 3: newer waiting + unrelated thread card-move running (task=null) -> newer waiting stays untouched.
+    const boardLayer: ComposedRegistry = { ...defaultLayer, ...TASK_BOARD };
     const view = createMemoryPageView({
       document: parseSourceDocument(BASE_PAGE),
-      registry: defaultLayer,
+      registry: boardLayer,
     });
     const cardLog: Array<EventRecord> = [];
     for (const cmd of [
@@ -772,7 +783,11 @@ describe("records/workflows — pure folds & ordering", () => {
     const cardAct = canonicalActivity(
       "page",
       heldPresence,
-      pageWork(cardLog, reading, 1),
+      pageWork(
+        cardLog,
+        createSourceReading(parseSourceDocument(BASE_PAGE), boardLayer),
+        1,
+      ),
       now,
       claimantTurn(heldPresence, cardLog, now),
       new Map(),
@@ -1047,20 +1062,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           id: "widget-thread",
           author: "agent",
         });
-        yield* act(
-          pageDir,
-          "thread-region",
-          "choose",
-          { value: ["thread-east"] },
-          { answered: true },
-        );
-        const answered = yield* act(
-          pageDir,
-          "thread-region",
-          "answer",
-          {},
-          { answered: true },
-        );
+        const answered = yield* act(pageDir, "thread-region", "choose", {
+          value: ["thread-east"],
+        });
 
         const beforeStart = yield* readServedState(pageDir);
         assert.strictEqual(beforeStart.work.answers.length, 1);
@@ -1121,13 +1125,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         // 2. Owed pick in a thread outlives user resolve; agent resolve clears it.
         const pickDir = yield* makePageDir();
         const pickAsked = yield* comment(pickDir, REGION, { author: "agent" });
-        const pickChosen = yield* act(
-          pickDir,
-          "thread-region",
-          "choose",
-          { value: ["thread-east"] },
-          { answered: true },
-        );
+        const pickChosen = yield* act(pickDir, "thread-region", "choose", {
+          value: ["thread-east"],
+        });
         yield* appendEvent(pickDir, {
           kind: "resolve",
           author: "user",
@@ -1194,11 +1194,11 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
   );
 
   it.live(
-    "a thread move that answers no question keeps a receipt, owes nothing, and clears on agent turn",
+    "a thread move that gives work and answers no question keeps a receipt, owes nothing, and clears on agent turn",
     () =>
       Effect.gen(function* () {
         const threadSvc = yield* Thread;
-        const pageDir = yield* makePageDir();
+        const pageDir = yield* makePageDir(BASE_PAGE, ["default"], TASK_BOARD);
         yield* claimForCurrentHarness(pageDir);
         const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
           .example;
@@ -1387,13 +1387,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             '<lf-option id="west" label="West"><strong>West</strong></lf-option></lf-options>',
           { author: "agent" },
         );
-        const chose = yield* act(
-          superDir,
-          "region",
-          "choose",
-          { value: ["east"] },
-          { answered: true },
-        );
+        const chose = yield* act(superDir, "region", "choose", { value: ["east"] });
         const newer = yield* sayInThread(
           superDir,
           regionAsked.id,
@@ -1481,7 +1475,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             kind: "undo",
             author: "user",
             undoes: changed.id,
-            answered: true,
           });
           const [ans] = yield* owedOn(dir);
           assert.strictEqual(ans!.input, first.id);
@@ -1514,7 +1507,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           kind: "undo",
           author: "user",
           undoes: p2.id,
-          answered: true,
         });
         const [revived] = yield* owedOn(undoAnsDir);
         assert.strictEqual(revived!.input, p1.id);
@@ -1532,7 +1524,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             kind: "undo",
             author: "user",
             undoes: taken.id,
-            answered: changed,
           });
           assertRefusedCode(
             yield* threadSvc
@@ -1635,13 +1626,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             '<lf-option id="west" label="West"><strong>West</strong></lf-option></lf-options>',
           { author: "agent" },
         );
-        yield* act(
-          pageDir,
-          "regions",
-          "choose",
-          { value: ["east"] },
-          { answered: false },
-        );
+        yield* act(pageDir, "regions", "mark", { value: ["east"] });
 
         const selecting = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(selecting), ["regions"]);
@@ -1650,7 +1635,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.deepStrictEqual(unacknowledged(yield* readEvents(pageDir), 0), []);
         assert.deepStrictEqual(yield* stopHook(sessionId), []);
 
-        let answered = yield* act(pageDir, "regions", "answer", {}, { answered: true });
+        let answered = yield* act(pageDir, "regions", "choose", {
+          value: ["east"],
+        });
         const completed = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(completed), []);
         assert.deepStrictEqual(
@@ -1682,13 +1669,14 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           kind: "undo",
           author: "user",
           undoes: answered.id,
-          answered: false,
         });
         const resumed = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(resumed), ["regions"]);
         assert.deepStrictEqual(owedFromState(resumed), []);
 
-        answered = yield* act(pageDir, "regions", "answer", {}, { answered: true });
+        answered = yield* act(pageDir, "regions", "choose", {
+          value: ["east"],
+        });
         assert.deepStrictEqual(
           (yield* owedOn(pageDir)).map((i) => i.input),
           [answered.id],
@@ -1878,13 +1866,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           '<lf-option id="ship-no" label="No"><strong>No</strong></lf-option></lf-options>',
         { author: "agent" },
       );
-      yield* act(
-        pageDir,
-        "ship-choice",
-        "choose",
-        { value: ["ship-yes"] },
-        { answered: true },
-      );
+      yield* act(pageDir, "ship-choice", "choose", { value: ["ship-yes"] });
       const chip4 = yield* thumbsUp(pageDir, t4.id);
       assert.strictEqual(yield* leadingOf(t4.id), chip4.id);
     }).pipe(
@@ -1924,7 +1906,6 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
                 widget: "choice",
                 verb: "choose",
                 detail: { value: [option] },
-                answered: true,
                 attempt: `pick-attempt-${String(idx).padStart(10, "0")}`,
               });
               assert.strictEqual(status, 200);

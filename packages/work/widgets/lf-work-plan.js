@@ -17,7 +17,7 @@ import {
   quotedInline,
 
 } from "/runtime/lib/inline.js";
-import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
+import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
 import { gatingTasks, goalNames,           } from "./plan.js";
 
 // A question or a task in the plan or the lists.
@@ -94,7 +94,7 @@ const WorkPlanReading = UiAtom.share(
       } else {
         status =
           outcome === "dropped" ? "Dropped" : item.answered ? "Answered" : "Done";
-        if (item.answered) detail = answerWords(get, item);
+        if (item.answered) detail = item.answer?.says ?? "";
       }
       return {
         id,

@@ -240,7 +240,7 @@ export async function optionPicked(
   const option = page.locator("#plan-hand-over");
   await option.scrollIntoViewIfNeeded();
   await option.click();
-  await ctx.expect(page.locator(".lf-live")).toContainText("Chose “");
+  await ctx.expect(option).toHaveAttribute("selected", "");
 }
 
 export async function optionAnswered(

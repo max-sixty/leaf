@@ -2034,43 +2034,10 @@
       calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
     );
   }
-  /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
-     stands as tall as the answers beside it, inside its one-pixel contour. */
-  .lf-fp-answers > .lf-fp-commit {
-    padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
-  }
   /* Discuss and Reply are words in the qualifying size, as Compare is,
      which stands them the line's height exactly (`--lf-line`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
-  }
-  /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words
-     (panel/work-list-view.js, `data-lf-told`). */
-  .lf-fp-answer[data-lf-told] {
-    flex: 1 0 100%;
-    padding-block: 7px;
-  }
-  .lf-fp-choice-name {
-    font-weight: 600;
-  }
-  /* The page's recommendation keeps the agent's ink even on a picked answer. */
-  .lf-fp-choice-tag {
-    display: inline-block;
-    padding: var(--lf-chip-pad);
-    border-radius: var(--lf-r-s);
-    background: var(--lf-accent-tint);
-    color: var(--lf-accent);
-    font: var(--lf-font-chip);
-    white-space: nowrap;
-  }
-  .lf-fp-choice-says {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
   }
   /* What an answer said keeps to one line, ending in an ellipsis, so the line stays a
      button's height (`.lf-fp-answers`, above); Show leads to the whole answer. Its

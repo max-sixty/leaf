@@ -22,8 +22,7 @@
           },
           "required": ["decision", "as"]
         },
-        "unit": "decision",
-        "unsent": true
+        "unit": "decision"
       }
     },
     "example": "<lf-inbox id=\"inbox\" layout=\"queue\"></lf-inbox>",

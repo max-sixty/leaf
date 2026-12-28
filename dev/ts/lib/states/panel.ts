@@ -801,7 +801,8 @@ export async function questionsChoiceAnswered(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
-  await card.locator(".lf-fp-answer").first().click();
+  await card.focus();
+  await page.keyboard.press("1");
   await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
   // Who the answer goes to, and Undo, follow from the server.
   await ctx.expect(card.locator(".lf-fp-handoff")).toBeVisible();
@@ -816,7 +817,8 @@ export async function questionsLongAnswerHeld(
     '.lf-fp-work-item[data-lf-question-id="widget:cu-nextest-choice"]',
   );
   await card.scrollIntoViewIfNeeded();
-  await card.locator(".lf-fp-answer", { hasText: "Ask Tomasz" }).click();
+  await card.focus();
+  await page.keyboard.press("1"); // Ask Tomasz
   await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
 }
 

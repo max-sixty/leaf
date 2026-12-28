@@ -7,6 +7,28 @@
         },
         {
           "when": {
+            "required": ["sent"]
+          },
+          "text": "The user hasn't sent this (`sent` is false), so it asks nothing of you: it is how they left the widget, for you to read beside what else they say."
+        },
+        {
+          "when": {
+            "required": ["detail"],
+            "properties": {
+              "detail": {
+                "required": ["value"],
+                "properties": {
+                  "value": {
+                    "const": null
+                  }
+                }
+              }
+            }
+          },
+          "text": "The user cleared their answer, so the question asks again. If you acted on the answer, undo or redo what depended on it."
+        },
+        {
+          "when": {
             "required": ["detail"],
             "properties": {
               "detail": {
@@ -14,7 +36,7 @@
               }
             }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated` without `required`, which would ask them again. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -47,7 +69,11 @@
               {
                 "not": {
                   "required": ["detail"],
-                  "properties": { "detail": { "required": ["unmerged"] } }
+                  "properties": {
+                    "detail": {
+                      "required": ["unmerged"]
+                    }
+                  }
                 }
               }
             ]

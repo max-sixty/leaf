@@ -128,12 +128,6 @@ function actionPhrase(action                   )
         ? { what: "set", after: `to ${quoted(value)}` }
         : { what: "cleared" };
     }
-    case "answer": {
-      const chosen = action.chosen.map(named).join(", ");
-      return chosen
-        ? { what: "answered", after: `with ${chosen}` }
-        : { what: "answered" };
-    }
     default:
       return { what: `recorded ${quoted(action.verb)} on` };
   }

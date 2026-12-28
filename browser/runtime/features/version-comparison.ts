@@ -58,7 +58,7 @@ import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
 import { pageUrl } from "../state/context.js";
-import { foldWidgetStates, questionValue } from "../state/projection/model.js";
+import { foldWidgetStates } from "../state/projection/model.js";
 import {
   bodyIsData,
   elementDeclarations,
@@ -145,6 +145,10 @@ const diffOpaqueSel = () =>
     // A drawing that holds only definitions, as a sprite of icons does, draws nothing.
     `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
   ].join(",");
+
+// A recorded value as one string, in no order where it lists what the user picked.
+const setOf = (value: unknown) =>
+  JSON.stringify(Array.isArray(value) ? value.toSorted() : value);
 
 const REVISION_ADDRESS = /\/revisions\/\w+(?=\/)/g;
 
@@ -843,19 +847,14 @@ export function diffWith(
         }
         continue;
       }
-      const { value } = questionValue(now, verb, true);
-      if (
-        JSON.stringify(value) ===
-        JSON.stringify(questionValue(before, verb, true).value)
-      )
-        continue;
+      const value = now.state[verb]?.value;
+      if (setOf(value) === setOf(before.state[verb]?.value)) continue;
       // The option now picked is where a pick reads; anything else reads on its
       // widget.
       // An attribute record's value is the ids it picks.
-      const ids = value as string[];
       const picked =
-        spec.record.kind === "attribute" && ids.length === 1
-          ? elementById(ids[0])
+        spec.record.kind === "attribute" && Array.isArray(value) && value.length === 1
+          ? elementById(value[0])
           : null;
       mark(picked ?? widget);
     }
@@ -866,7 +865,7 @@ export function diffWith(
   // the two sources are in hand, and holding them open for a press that may never come
   // would keep two more documents alive for the life of the comparison.
   const opaque = diffOpaqueSel();
-  const own = [SUGGESTION].join(",") || ":not(*)";
+  const own = SUGGESTION;
   const paired = new Map<Element, number | null>();
   const words: Map<Element, ComparisonWords> = new Map();
   for (const block of marked) {

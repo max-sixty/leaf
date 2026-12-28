@@ -158,7 +158,7 @@ async function seatedPage(
     served: await serve(
       leafPage(
         "seat",
-        `<h1>Review the plan</h1>${SEAT_FILLER}<lf-group id="proposal-q" label="Should these jobs share a visit?"><lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict></lf-group>${SEAT_FILLER}`,
+        `<h1>Review the plan</h1>${SEAT_FILLER}<lf-group id="proposal-q" label="Should these jobs share a visit?"><lf-verdict id="proposal">Should these jobs share a visit?</lf-verdict></lf-group>${SEAT_FILLER}`,
       ),
       { files: VERDICT_FILES },
     ),

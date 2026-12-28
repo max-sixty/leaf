@@ -85,7 +85,6 @@ test("a quoted widget exhibits without taking input", async ({
         widget: "quoted-suggestion",
         verb: "decide",
         detail: { outcome: "accept" },
-        answered: true,
       }),
     ).rejects.toThrow(/quoted-widget/);
   });

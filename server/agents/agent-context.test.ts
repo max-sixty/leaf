@@ -593,7 +593,6 @@ describe("agents/agent-context", () => {
               widget: "plan-choice",
               verb: "choose",
               detail: { value: ["flag-first"] },
-              answered: true,
             }),
           );
           const actionBudget = yield* measureEnvelope([action], "1111111100000003");

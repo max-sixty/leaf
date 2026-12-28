@@ -546,16 +546,6 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
-// What the question was answered with: the decision.
-function answerWords(value         ) {
-  return value !== null &&
-    typeof value === "object" &&
-    "outcome" in value &&
-    value.outcome === "accept"
-    ? "Accepted"
-    : "Rejected";
-}
-
 const SuggestionProps = Schema.Struct(widgetProps);
 
 export const Suggestion = Html.component({
@@ -647,7 +637,6 @@ export const Suggestion = Html.component({
 });
 
 export default defineWidget("lf-suggestion", Suggestion, {
-  answerWords,
   word: (source) => changeWord(source.children),
   says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
 });

@@ -206,7 +206,6 @@ describe("agents/acks-delivery-journeys", () => {
             kind: "undo",
             author: "user",
             undoes: acc.id,
-            answered: false,
           });
           const w2 = yield* waitEmitted(p2);
           assert.strictEqual(w2.exitCode, 0);

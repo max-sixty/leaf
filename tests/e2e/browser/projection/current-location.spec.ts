@@ -241,7 +241,7 @@ test("mid-press go-to sequence and focused pick marks survive draft and stamped 
 
   await page.keyboard.press("2");
   await expect(page.locator("#lk-two")).toHaveAttribute("selected", "");
-  await expect(page.locator(".lf-live")).toHaveText("Chose “Two”");
+  await expect(page.locator(".lf-live")).toHaveText("Two");
   await roundTrip(page);
 });
 
@@ -632,8 +632,9 @@ test("single focus band inside a decision across shared groups, links, drafts, a
 <lf-group id="opening" label="Edit the opening paragraph">
 <h2 id="opening-h">Edit the opening paragraph</h2>
 <p id="opening-note">As <a id="opening-link" href="#h">the issue</a> has it.</p>
-<lf-draft id="opening-draft" required><pre>
+<lf-draft id="opening-draft"><pre>
 Once the session has built up some context, the model decides.</pre></lf-draft>
+<lf-options id="opening-ok"><lf-option id="opening-done">My edits are in</lf-option></lf-options>
 </lf-group>`,
     ),
   );

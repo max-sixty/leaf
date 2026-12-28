@@ -1,16 +1,14 @@
 /* A widget's reading as Leaf hands it to the widget: the immutable `state` Leaf sets on
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
-   that `state` as the application's current reading holds it (`widgetStateWith`), or a
-   root not yet published (`widgetStateIn`), which the class's statics read beside the
-   answer they word or judge; and what its decision in force takes off the page
+   that `state` as the application's current reading holds it (`widgetStateWith`); and what its decision in force takes off the page
    (`settlementOf`). */
 import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
+import { applicationState, selectPart } from "./semantic-state.js";
 import { settlementIn, type Settlement } from "./registry.js";
 import { SUGGESTION } from "../lib/suggestion.js";
 import type { SourceElement } from "./page-source.js";
-import type { SemanticRoot, WidgetDescriptor } from "./semantic-application.js";
+import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
 
 export type WidgetReading = Atom.Type<
@@ -43,7 +41,9 @@ export const undoCandidates = (
 // A widget's reading as the immutable `state` prop Leaf hands a widget through its
 // seat (host/widget-seat.js): each declared verb's folded state,
 // whether the user may act on it now (`available`), and whether the action in force can be
-// withdrawn (`undoable`), which a verb holding a state for each unit says on each unit. A
+// withdrawn (`undoable`), which a verb holding a state for each unit says on each unit; and
+// on the verb that answers the widget's question, whether the agent has the answer
+// (`delivered`). A
 // verb the agent writes reads as one the user may neither act on nor take back.
 const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
   immutable(
@@ -66,7 +66,12 @@ const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
                 ),
                 ...offered,
               }
-            : { ...held, undoable: undoable.size > 0, ...offered },
+            : {
+                ...held,
+                undoable: undoable.size > 0,
+                delivered: actions[verb]?.delivered ?? false,
+                ...offered,
+              },
         ];
       }),
     ),
@@ -108,11 +113,3 @@ export const settlementOf = (
   tag === SUGGESTION && attrs.id
     ? settlementIn(tag, widgetStateWith(get, attrs.id))
     : null;
-
-// The same `state` as `root` holds it, read once: a root a gesture's transition is
-// still computing, which nothing can read through `get` yet (`WidgetWord`).
-export const widgetStateIn = (root: SemanticRoot, id: string): WidgetState => {
-  const descriptor = root.document.descriptors.get(id);
-  if (!descriptor) return (root.effective.widgets.get(id)?.state ?? {}) as WidgetState;
-  return widgetState(widgetReadingIn(root, descriptor));
-};

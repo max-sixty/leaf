@@ -713,7 +713,6 @@ describe("commands/page-export (page init, media and export)", () => {
           author: "user",
           revision: 1,
           verb: "choose",
-          answered: true,
         };
         const chosen = yield* post({
           ...choice,
@@ -729,7 +728,6 @@ describe("commands/page-export (page init, media and export)", () => {
           kind: "undo",
           author: "user",
           undoes: withdrawal.id,
-          answered: false,
         });
         const comment = yield* post({
           kind: "comment",

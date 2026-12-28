@@ -1,6 +1,5 @@
 /** What the margin says about agent work and receipts: tone, claims, acknowledgments,
  *  whose turn a thread is, and where a status traces. */
-import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -11,7 +10,6 @@ import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE, PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import { addTestWidgetPackage, leafPage, runLeaf } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   marginsLaidOut,
   openPage,
@@ -25,6 +23,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { goToAddress } from "../navigation/helpers.ts";
+import { appendComment } from "../threads/support.ts";
 import {
   claimPage,
   commentOn,
@@ -551,25 +550,21 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   page,
   serve,
 }) => {
-  // One choice answers the question, and its widget leaves the answer's receipt to the
-  // margin.
+  // An answer in the user's own words picks no option that could show its receipt, so
+  // the margin draws it.
   const single = QUESTION_PAGE.replace(
     '<lf-options id="jobs" multiple>',
     '<lf-options id="jobs">',
   );
-  const { "lf-options": options } = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, "packages/default/registry.json"), "utf8"),
-  ) as { "lf-options": { question: Record<string, unknown> } };
-  delete options.question["receipt"];
-  const served = await serve(single, {
-    files: { "page/registry.json": JSON.stringify({ "lf-options": options }) },
-  });
+  const served = await serve(single);
   await claimPage(served.pageDir, isolatedSession.env);
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
   const cluster = rowFor(page, "jobs-decision");
   const marker = cluster.locator(":scope > .lf-margin-marker");
-  await sending(page, "the mounts choice", () => page.locator("#job-mounts").click());
+  await page.locator("#jobs .lf-options-write leaf-text").click();
+  await page.keyboard.type("Refit the mounts");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
   const choice = String(
     (await served.readEvents()).findLast((event) => event["widget"] === "jobs")!["id"],
   );
@@ -630,7 +625,7 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   const { revision } = await served.publish(
     2,
     single.replace('<lf-option id="job-mounts"', '<lf-option id="job-mounts" selected'),
-    "Honor the mounts choice",
+    "Take up the answer",
   );
   await waitForRevision(page, revision);
   await expect(cluster).toHaveCount(1);
@@ -886,40 +881,14 @@ test("unit claim arrivals share one window with the open Page Map", async ({
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
 
-  await page.locator("#card-heater .lf-grip").focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowDown");
-  await sending(page, "reorder before claiming the board", () =>
-    page.keyboard.press("Enter"),
-  );
-  await claimPage(served.pageDir, isolatedSession.env);
-  await runLeaf(
-    ["task", "create", served.pageDir, "sprint", "--title", "Check the board"],
-    isolatedSession.env,
+  const asked = ["card-heater", "card-baffle"].map((card) =>
+    appendComment(served, `Check ${card}.`, { anchor: { element: card } }),
   );
   await told(page);
 
-  const initialSeq = (await served.readEvents()).at(-1)!.seq;
-  for (const card of ["card-heater", "card-baffle"] as const) {
-    await page.locator(`#${card} .lf-grip`).focus();
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("ArrowRight");
-    await sending(page, `move ${card}`, () => page.keyboard.press("Enter"));
-    await expect(page.locator(`#col-done > #${card}`)).toBeVisible();
-  }
-  const moves = (await served.readEvents()).filter(
-    (e) => e.kind === "action" && e.seq > initialSeq,
-  );
-  expect(moves).toHaveLength(2);
-  expect(moves.every((e) => Boolean(e["attention"]))).toBe(true);
-
   served.appendEvent({ kind: "handover", author: "agent" });
   await claimPage(served.pageDir, isolatedSession.env);
-  await recordPickup(
-    page,
-    served,
-    moves.map((m) => String(m["id"])),
-  );
+  await recordPickup(page, served, asked);
   await told(page);
 
   await page.keyboard.press("Escape");
@@ -928,16 +897,16 @@ test("unit claim arrivals share one window with the open Page Map", async ({
   await expect(dialog.locator('[data-lf-agent-workflow="delivered"]')).toHaveCount(2);
 
   await watchArrivals(page);
-  for (const move of moves) {
+  for (const message of asked) {
     await runLeaf(
       [
         "task",
         "status",
         served.pageDir,
-        String(move["id"]),
+        message,
         "running",
         "--text",
-        "Checking both moved cards",
+        "Checking both cards",
       ],
       isolatedSession.env,
     );

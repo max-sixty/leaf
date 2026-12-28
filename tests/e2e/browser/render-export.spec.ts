@@ -540,7 +540,6 @@ test("a control that only a script answers is shut and says why in a copy", asyn
     widget: "venue",
     verb: "choose",
     detail: { value: ["barn"] },
-    answered: true,
   });
   const { page } = await openStatic(browser, session, served.pageDir, "copy.html");
 
@@ -639,7 +638,6 @@ test("a recorded pick cannot be changed in a copy", async ({
     widget: "design",
     verb: "tune",
     detail: { values: { surface: "plain" } },
-    answered: true,
   });
   const { page } = await openStatic(browser, session, served.pageDir, "pick-copy.html");
   await expect(page.locator("#plain")).toBeChecked();

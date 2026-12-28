@@ -843,7 +843,7 @@ describe("server/pages/hosting", () => {
         );
 
         // 4. Hooks & `page state` tolerate broken stylesheets/non-widget entries without
-        //    blocking sibling deliveries, broken `question.answer` relations fail cleanly to
+        //    blocking sibling deliveries, broken `question` relations fail cleanly to
         //    a repair notice instead of crashing hooks, and `page check`/`judgePage` refuse.
         const notes = pathService.join(temp, "notes");
         yield* writeFiles(notes, {
@@ -905,10 +905,10 @@ describe("server/pages/hosting", () => {
                 description: "Broken question.",
                 attributes: { properties: {} },
                 content: "empty",
-                question: { answer: "missing" },
+                question: "missing",
               },
             }),
-            named: "must name a user-written verb",
+            named: "`question` must name a verb",
             readable: false,
           },
         ] as const) {

@@ -28,11 +28,10 @@ import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
-import { answerWordsWith, questionEndingWith } from "../records/questions/answer.js";
+import { questionEnding } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { choicesOf } from "../records/questions/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -221,12 +220,8 @@ const workOn = (item                     , agent        ) => ({
 
 // What a work-list card offers for an answer: for work that ended, how and when; once
 // answered, the answer, whom it went to, Undo while it can be taken back, and the thread
-// that waits on the user since; for an open question, its choices; else a reply to the
-// thread that asks it in words; or nothing.
-
-
-
-
+// that waits on the user since; a reply to the thread that asks an open question in
+// words; or nothing, as for a widget's question, which the card's Show takes the user to.
 
 
 
@@ -355,7 +350,7 @@ export const createWorkLists = Effect.gen(function* () {
   // where that is its `place`; `leads` whether it is the first item of the walk's stop it
   // stands at, which alone wears the walk's ring. `drawing` collects the ids of the
   // messages this paint's cards have drawn so far, so a later card offers a widget's
-  // choices of its own in place of one already drawn (work-list-view.js, `askedMessage`).
+  // words of its own in place of one already drawn (work-list-view.js, `askedMessage`).
   function itemOf(
     get          ,
     item                     ,
@@ -386,8 +381,7 @@ export const createWorkLists = Effect.gen(function* () {
     // A question asked in words reads as its whole thread message (work-list-view.js,
     // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
     // its plain text stands under the thread's name. A widget asked in a thread draws its message's
-    // live widgets directly in the card (once per message across the view via `drawing`),
-    // so only a second card sharing that message falls back to `choicesOf`.
+    // live widgets directly in the card, once per message across the view (`drawing`).
     const message =
       asking && thread && reader
         ? { thread, reading: asking }
@@ -430,10 +424,6 @@ export const createWorkLists = Effect.gen(function* () {
         ? threadNamed(thread)
         : words(title);
     const answered = Boolean(record && record.state === "ended");
-    const choices =
-      record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? choicesOf(get, record)
-        : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = arrivesAtWith(get, item);
     const commentPlace =
@@ -462,18 +452,16 @@ export const createWorkLists = Effect.gen(function* () {
       : answered && record
         ? {
             kind: "answered",
-            ending: runOf(questionEndingWith(get, record)),
+            ending: runOf(questionEnding(record)),
             handoff: (next && workStatus(next, get(agentAtom))) ?? null,
             canUndo: Boolean(gesture),
             waitingThread: waiting?.thread.key ?? null,
           }
         : list !== "user"
           ? NO_ANSWERS
-          : choices?.length
-            ? { kind: "choices", choices }
-            : inWords && thread
-              ? { kind: "reply", thread: thread.key }
-              : NO_ANSWERS;
+          : inWords && thread
+            ? { kind: "reply", thread: thread.key }
+            : NO_ANSWERS;
     const stop = questionStop(item.record);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : placeWith(get, item);
@@ -508,8 +496,7 @@ export const createWorkLists = Effect.gen(function* () {
       end = { words: [{ inline: where }], age: null };
     }
     const question = list === "agent" ? questionFor(get, item.id) : null;
-    const answer =
-      question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
+    const answer = question?.source.kind === "widget" ? question.answer?.says : null;
     const name = inlineText(title)
       ? heading
       : thread

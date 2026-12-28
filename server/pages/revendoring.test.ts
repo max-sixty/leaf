@@ -527,7 +527,6 @@ describe("server/pages/revendoring", () => {
             widget: "thread-choice",
             verb: "choose",
             detail: { value: [], words: ["**My** answer"] },
-            answered: true,
           }),
         );
 

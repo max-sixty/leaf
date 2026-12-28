@@ -24,10 +24,9 @@ import {
   readEvents,
   unacknowledged,
 } from "../records/events";
-import { actionSummary, eventFacts } from "../records/facts";
+import { actionSummary } from "../records/facts";
 import { cmdStamp } from "../records/stamping";
-import { answered } from "../records/standing";
-import { buildThreads, isAnswer } from "../records/threads";
+import { buildThreads, isAnswer, unsent } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -38,7 +37,7 @@ import { Claims } from "./claims";
 import { Delivery, quotedInput, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { makeAgentTestLayer } from "./test-helpers";
-import { eventClauses } from "./page-ops";
+import { changesSince, eventClauses } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -156,10 +155,7 @@ interface PageFixture {
     detail?: Rec,
     extra?: Rec,
   ) => Effect.Effect<EventRecord, unknown>;
-  readonly undo: (
-    undoes: string,
-    answeredFlag?: boolean,
-  ) => Effect.Effect<EventRecord, unknown>;
+  readonly undo: (undoes: string) => Effect.Effect<EventRecord, unknown>;
   readonly ackThrough: (seq: number) => Effect.Effect<void, unknown>;
   readonly deliverable: Effect.Effect<ReadonlyArray<EventRecord>, unknown>;
   readonly freeze: (events: ReadonlyArray<EventRecord>) => Effect.Effect<
@@ -272,12 +268,7 @@ const withPage = <A, E, R>(
         user({ kind: "edit", message, base: message, text, ...extra });
       const act = (widget: string, verb: string, detail: Rec = {}, extra: Rec = {}) =>
         user({ kind: "action", revision: 1, widget, verb, detail, ...extra });
-      const undo = (undoes: string, answeredFlag?: boolean) =>
-        user({
-          kind: "undo",
-          undoes,
-          ...(answeredFlag !== undefined ? { answered: answeredFlag } : {}),
-        });
+      const undo = (undoes: string) => user({ kind: "undo", undoes });
       const ackThrough = (seq: number) =>
         provide(
           withPageTransaction(pageDir, {}, (txn) => delivery.recordAck(txn, seq)),
@@ -369,7 +360,12 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             widget: "w",
             verb: "choose",
             detail: { value: ["a"] },
-            meaning: { scope: "page", unit: "w", depends: ["a", "w"], answer: null },
+            meaning: {
+              scope: "page",
+              unit: "w",
+              depends: ["a", "w"],
+              answer: null,
+            },
           };
           const drawing = {
             strokes: [
@@ -574,7 +570,10 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
         const pkgDir = pathService.join(dir, "told");
         yield* fs.makeDirectory(pkgDir, { recursive: true });
         const clause = {
-          when: { required: ["answer"], properties: { answer: { required: ["ref"] } } },
+          when: {
+            required: ["answer"],
+            properties: { answer: { required: ["ref"] } },
+          },
           text: "Keep the reference.",
         };
         yield* fs.writeFileString(
@@ -608,7 +607,9 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
           assert.include(clausesFor(batch, batch.events[0]!), clause.text);
         }).pipe(
           Effect.provide(
-            makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
+            makeAgentTestLayer({
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            }),
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -691,7 +692,10 @@ describe("delivery contracts — attention & eligibility rules", () => {
               .answers,
             [],
           );
-          const retired = yield* write({ kind: "resolve", thread: question.id });
+          const retired = yield* write({
+            kind: "resolve",
+            thread: question.id,
+          });
           assert.isTrue(retired.attention);
           assert.isTrue(
             (yield* write({ kind: "reopen", thread: question.id })).attention,
@@ -724,7 +728,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
   );
 
   it.live(
-    "distinguishes composing a question from changing input already in hand",
+    "tells what the user is still setting from what they changed of input already in hand",
     () =>
       withPage(
         {
@@ -735,16 +739,15 @@ describe("delivery contracts — attention & eligibility rules", () => {
         },
         (p) =>
           Effect.gen(function* () {
-            const composing = yield* p.act(
-              "choice",
-              "choose",
-              { value: ["flag-first"] },
-              { answered: false },
-            );
+            const composing = yield* p.act("choice", "mark", {
+              value: ["flag-first"],
+            });
             assert.isFalse(composing.attention);
             assert.deepStrictEqual(unacknowledged(yield* readEvents(p.pageDir), 0), []);
 
-            const completed = yield* p.act("choice", "answer", {}, { answered: true });
+            const completed = yield* p.act("choice", "choose", {
+              value: ["flag-first"],
+            });
             assert.isTrue(completed.attention);
             yield* p.ackThrough(completed.seq);
 
@@ -754,45 +757,35 @@ describe("delivery contracts — attention & eligibility rules", () => {
               subject: { kind: "widget", id: "choice" },
               title: "Build",
             });
-            const undone = yield* p.undo(completed.id, false);
-            const changed = yield* p.act(
-              "choice",
-              "choose",
-              { value: ["backfill-first"] },
-              { answered: false },
-            );
-            const undoChanged = yield* p.undo(changed.id, false);
+            const undone = yield* p.undo(completed.id);
+            const changed = yield* p.act("choice", "choose", {
+              value: ["backfill-first"],
+            });
+            const undoChanged = yield* p.undo(changed.id);
             assert.isTrue(
               undone.attention && changed.attention && undoChanged.attention,
             );
 
-            const quiet1 = yield* p.act(
-              "draft",
-              "edit",
-              { value: "Green room." },
-              { answered: true },
-            );
+            const quiet1 = yield* p.act("draft", "edit", {
+              value: "Green room.",
+            });
             assert.isFalse(quiet1.attention);
-            assert.isFalse((yield* p.undo(quiet1.id, false)).attention);
-            const quiet2 = yield* p.act(
-              "draft",
-              "edit",
-              { value: "Red room." },
-              { answered: true },
-            );
+            assert.isFalse((yield* p.undo(quiet1.id)).attention);
+            const quiet2 = yield* p.act("draft", "edit", {
+              value: "Red room.",
+            });
             yield* p.post({
               kind: "task",
               author: "agent",
               subject: { kind: "widget", id: "draft" },
               title: "Edit",
             });
-            const edited = yield* p.act(
-              "draft",
-              "edit",
-              { value: "Orange room." },
-              { answered: true },
-            );
-            assert.isTrue(edited.attention);
+            const edited = yield* p.act("draft", "edit", {
+              value: "Orange room.",
+            });
+            assert.isFalse(edited.attention);
+            const ticked = yield* p.act("choice", "mark", { value: [] });
+            assert.isFalse(ticked.attention);
 
             const { batch } = yield* p.freeze([changed, edited]);
             assert.isFalse(
@@ -803,7 +796,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
             const ids = unacknowledged(yield* readEvents(p.pageDir), completed.seq).map(
               (e) => e.id,
             );
-            assert.notInclude(ids, quiet2.id);
+            for (const { id } of [quiet2, edited, ticked]) assert.notInclude(ids, id);
             assert.include(ids, undone.id);
             assert.notInclude(ids, changed.id); // #11749: taken back unread by undoChanged
             assert.include(ids, undoChanged.id);
@@ -812,7 +805,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
   );
 
   it.live(
-    "wakes on recordless attention verbs without creating questions or owed answers",
+    "wakes on a verb that gives the agent work without creating questions or owed answers",
     () =>
       withPage({ stamp: false }, (p) =>
         Effect.gen(function* () {
@@ -834,7 +827,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
                 description: "Archive button.",
                 attributes: { required: ["id"] },
                 verbs: {
-                  archive: { unit: "widget", detail: {}, attention: true },
+                  archive: { unit: "widget", detail: {}, task: true },
                   edit: { unit: "widget", detail: {} },
                 },
                 example: '<lf-archive id="row">Archive this</lf-archive>',
@@ -932,7 +925,10 @@ describe("delivery contracts — attention & eligibility rules", () => {
             "lf-test-task": {
               description: "Task widget.",
               attributes: {
-                properties: { id: { type: "string" }, status: { type: "string" } },
+                properties: {
+                  id: { type: "string" },
+                  status: { type: "string" },
+                },
                 required: ["id"],
               },
               verbs: {
@@ -940,7 +936,6 @@ describe("delivery contracts — attention & eligibility rules", () => {
                   unit: "widget",
                   writer: "agent",
                   record: { kind: "value", attr: "status" },
-                  attention: true,
                 },
               },
               example: '<lf-test-task id="task">Check</lf-test-task>',
@@ -955,13 +950,8 @@ describe("delivery contracts — attention & eligibility rules", () => {
           ),
         );
         yield* p.stamp("rev1");
-        const done = yield* p.act(
-          "permit",
-          "choose",
-          { value: ["publish"] },
-          { answered: true },
-        );
-        const undone = yield* p.undo(done.id, false);
+        const done = yield* p.act("permit", "choose", { value: ["publish"] });
+        const undone = yield* p.undo(done.id);
         const report = yield* p.post({
           kind: "report",
           author: "agent",
@@ -1104,12 +1094,7 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
               '<lf-option id="m-cap" label="Cap retries" recommended><strong>Cap retries</strong> Bound retry load.</lf-option>' +
               '<lf-option id="m-alert" label="Alert"><strong>Alert</strong></lf-option></lf-options>',
           );
-          const chose = yield* p.act(
-            "gm",
-            "choose",
-            { value: ["m-cap"] },
-            { answered: true },
-          );
+          const chose = yield* p.act("gm", "choose", { value: ["m-cap"] });
           const { batch: pickBatch } = yield* p.freeze([chose]);
           assert.strictEqual(pickBatch.threads[0]!["id"], asked.id);
           assert.include(
@@ -1141,17 +1126,12 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             [["user", "gm", "choose", { value: ["m-cap"] }]],
           );
 
-          const undone = yield* p.undo(chose.id, false);
+          const undone = yield* p.undo(chose.id);
           assert.deepStrictEqual(
             (yield* p.freeze([undone])).batch.threads[0]!["actions"],
             [],
           );
-          const rechose = yield* p.act(
-            "gm",
-            "choose",
-            { value: ["m-cap"] },
-            { answered: true },
-          );
+          const rechose = yield* p.act("gm", "choose", { value: ["m-cap"] });
           const w = "“Cap retries Bound retry load.”";
           assert.strictEqual(
             quotedInput(yield* readEvents(p.pageDir), [chose, undone, rechose]),
@@ -1164,12 +1144,9 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             `Proposed:\n\n<lf-suggestion id="thread-answer" resolves="${target.id}"><lf-old><p>Old.</p></lf-old><lf-new><p>New.</p></lf-new></lf-suggestion>`,
           );
           yield* p.ackThrough(origin.seq);
-          const accepted = yield* p.act(
-            "thread-answer",
-            "decide",
-            { outcome: "accept" },
-            { answered: true },
-          );
+          const accepted = yield* p.act("thread-answer", "decide", {
+            outcome: "accept",
+          });
           const { batch: dualBatch } = yield* p.freeze([accepted]);
           assert.deepStrictEqual(idsOf(dualBatch.events), [accepted.id]);
           assert.deepStrictEqual(dualBatch.events[0]!["threads"], [
@@ -1209,12 +1186,9 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             parent = msg.id;
             if (i === 2) askId = msg.id;
           }
-          const longPick = yield* p.act(
-            "long-opts",
-            "choose",
-            { value: ["restart"] },
-            { answered: false },
-          );
+          const longPick = yield* p.act("long-opts", "mark", {
+            value: ["restart"],
+          });
           assert.isTrue(
             threadMsgs((yield* p.freeze([longPick])).batch.threads[0]!).some(
               (m) => m["id"] === askId,
@@ -1268,12 +1242,9 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             id: "which",
             anchor: { element: "plan-choice" },
           });
-          const pick = yield* p.act(
-            "plan-choice",
-            "choose",
-            { value: ["flag-first"] },
-            { answered: true },
-          );
+          const pick = yield* p.act("plan-choice", "choose", {
+            value: ["flag-first"],
+          });
           yield* p.writeHtml(
             PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" resolves="which">')
               .replace(
@@ -1376,7 +1347,10 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
           const edThread = (yield* p.freeze([yield* p.resolve(edRoot.id)])).batch
             .threads[0]!;
           assert.deepStrictEqual(idsOf(threadMsgs(edThread)), [edRoot.id]);
-          assert.deepStrictEqual(edThread["elided"], { messages: 1, actions: 0 });
+          assert.deepStrictEqual(edThread["elided"], {
+            messages: 1,
+            actions: 0,
+          });
 
           // 4. Unanswered sent-widget pick resolved alone carries pick + pins asking message.
           const pickRoot = yield* p.comment("Which mode?", {
@@ -1386,12 +1360,9 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             pickRoot.id,
             'Pick one:\n\n<lf-options id="mode-pick"><lf-option id="mode-a" label="Mode A">Mode A</lf-option></lf-options>',
           );
-          const pickAct = yield* p.act(
-            "mode-pick",
-            "choose",
-            { value: ["mode-a"] },
-            { answered: true },
-          );
+          const pickAct = yield* p.act("mode-pick", "choose", {
+            value: ["mode-a"],
+          });
           const pickThread = (yield* p.freeze([yield* p.resolve(pickRoot.id)])).batch
             .threads[0]!;
           assert.deepStrictEqual(idsOf(threadActs(pickThread)), [pickAct.id]);
@@ -1419,34 +1390,25 @@ const DECIDED = (id: string, outcome: string) =>
 const TABLE_ANSWERED =
   '{"widget":"branches","verb":"done","detail":{"answered":{"csv":"Delete","nav":"Keep"},"changed":[],"left":{}},"says":{"branches":"Branch csv-import new-nav"}}';
 
-type WakeAct = "undo" | readonly [string, string, Rec, boolean];
+type WakeAct = "undo" | readonly [string, string, Rec];
 const TABLE_ACTS: ReadonlyArray<WakeAct> = [
-  ["branches", "answer", { row: "csv", answer: "Delete" }, false],
-  ["branches", "answer", { row: "nav", answer: "Keep" }, false],
+  ["branches", "answer", { row: "csv", answer: "Delete" }],
+  ["branches", "answer", { row: "nav", answer: "Keep" }],
   [
     "branches",
     "done",
     { answered: { csv: "Delete", nav: "Keep" }, changed: [], left: {} },
-    true,
   ],
 ];
 
 const WAKE_LINE_CASES: ReadonlyArray<
   readonly [string, ReadonlyArray<WakeAct>, string]
 > = [
-  [
-    "reject",
-    [["gate", "decide", { outcome: "reject" }, true]],
-    DECIDED("gate", "reject"),
-  ],
-  [
-    "accept",
-    [["gate", "decide", { outcome: "accept" }, true]],
-    DECIDED("gate", "accept"),
-  ],
+  ["reject", [["gate", "decide", { outcome: "reject" }]], DECIDED("gate", "reject")],
+  ["accept", [["gate", "decide", { outcome: "accept" }]], DECIDED("gate", "accept")],
   [
     "thread-suggestion-rejected",
-    [["sent", "decide", { outcome: "reject" }, true]],
+    [["sent", "decide", { outcome: "reject" }]],
     DECIDED("sent", "reject"),
   ],
   ["table-all", TABLE_ACTS, ` The user sent ${TABLE_ANSWERED}`],
@@ -1462,37 +1424,36 @@ const WAKE_LINE_CASES: ReadonlyArray<
           changed: [],
           left: { nav: "Keep" },
         },
-        true,
       ],
     ],
     ` The user sent ${TABLE_ANSWERED.replace('"left":{}', '"left":{"nav":"Keep"}')}`,
   ],
   [
     "form-send",
-    [["look", "choose", { values: { tone: "loud" }, changed: ["tone"] }, true]],
+    [["look", "choose", { values: { tone: "loud" }, changed: ["tone"] }]],
     ' The user sent {"widget":"look","verb":"choose","detail":{"values":{"tone":"loud"},"changed":["tone"]},"says":{"look":"Tone Use it"}}',
   ],
   [
     "second-pick-before-heard",
     [
-      ["fence", "choose", { value: ["wire"] }, true],
-      ["fence", "choose", { value: ["none"] }, true],
+      ["fence", "choose", { value: ["wire"] }],
+      ["fence", "choose", { value: ["none"] }],
     ],
     " The user chose “No fence”",
   ],
   [
     "unticked-after-done",
     [
-      ["crops", "choose", { value: ["bean", "leek"] }, false],
-      ["crops", "answer", {}, true],
-      ["crops", "choose", { value: ["bean"] }, true],
+      ["crops", "mark", { value: ["bean", "leek"] }],
+      ["crops", "choose", { value: ["bean", "leek"] }],
+      ["crops", "mark", { value: ["bean"] }],
     ],
-    " The user chose “Beans”",
+    " The user chose “Beans” and “Leeks”",
   ],
   [
     "done-with-nothing-ticked",
-    [["crops", "answer", {}, true]],
-    ' The user sent {"widget":"crops","verb":"answer","detail":{},"says":{},"picked":[]}',
+    [["crops", "choose", { value: [] }]],
+    ' The user sent {"widget":"crops","verb":"choose","detail":{"value":[]},"says":{}}',
   ],
 ];
 
@@ -1505,7 +1466,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
           packages: ["default", "fleet"],
           html: PAGE.replace(
             "</section>",
-            '<lf-draft id="letter" required><pre>Dear Mrs Okonjo,\n\nCould we start from May?\n\nWith thanks</pre></lf-draft>' +
+            '<lf-draft id="letter"><pre>Dear Mrs Okonjo,\n\nCould we start from May?\n\nWith thanks</pre></lf-draft>' +
               '<lf-fleet id="fleet"></lf-fleet>' +
               boardHtml([["a", "", "Merge the pull request"]], [["b", "", "B"]]) +
               '<lf-options id="fence"><lf-option id="wire" label="Wire mesh"><p>Wire mesh</p></lf-option>' +
@@ -1514,7 +1475,6 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
         },
         (p) =>
           Effect.gen(function* () {
-            const presence = yield* Presence;
             const repeated = "Merge the pull request once the checks pass. ".repeat(10);
             const longComment = yield* p.comment(
               `${repeated}\n\nActually, don't merge it: I want to read the diff first.`,
@@ -1524,30 +1484,22 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               `The user wrote “${repeated}Actually, don't merge it: I want to read the diff first.”`,
             );
 
-            // Removal-only draft save answers and wakes, omits `words`, quotes nothing; undo quotes nothing.
+            // Removal-only draft save wakes nobody, omits `words`, quotes nothing; undo quotes nothing.
             const trimmed = "Dear Mrs Okonjo,\n\nWith thanks";
-            const removedSave = yield* p.act(
-              "letter",
-              "edit",
-              { value: trimmed },
-              { answered: true },
-            );
+            const removedSave = yield* p.act("letter", "edit", {
+              value: trimmed,
+            });
             const events1 = yield* readEvents(p.pageDir);
-            const work1 = (yield* presence.readWork(p.pageDir, events1)).work;
-            const letterQ = work1.durable.questions.all.find(
-              (q) => q.id === "widget:letter",
-            )!;
-            assert.isTrue(
-              answered(letterQ) && letterQ.answer?.event?.id === removedSave.id,
-            );
-            assert.deepStrictEqual(wakeInputs([removedSave], work1), [removedSave]);
+            assert.isFalse(removedSave.attention);
             const { batch: remBatch } = yield* p.freeze([removedSave]);
-            assert.deepStrictEqual(remBatch.events[0]!["detail"], { value: trimmed });
+            assert.deepStrictEqual(remBatch.events[0]!["detail"], {
+              value: trimmed,
+            });
             assert.isUndefined(remBatch.events[0]!["words"]);
             assert.strictEqual(quotedInput(events1, [removedSave]), "");
             assert.strictEqual(
               quotedInput(yield* readEvents(p.pageDir), [
-                yield* p.undo(removedSave.id, false),
+                yield* p.undo(removedSave.id),
               ]),
               "",
             );
@@ -1558,7 +1510,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             yield* p.writeHtml(
               PAGE.replace(
                 "</section>",
-                `<lf-draft id="letter" required><pre>${rev2Letter}</pre></lf-draft><lf-fleet id="fleet"></lf-fleet>` +
+                `<lf-draft id="letter"><pre>${rev2Letter}</pre></lf-draft><lf-fleet id="fleet"></lf-fleet>` +
                   boardHtml([["a", "", "Merge the pull request"]], [["b", "", "B"]]) +
                   '<h3>The fence</h3><lf-options id="fence"><lf-option id="wire" label="Wire mesh"><p>Wire mesh</p></lf-option>' +
                   '<lf-option id="none" label="No fence"><p>No fence</p></lf-option></lf-options></section>',
@@ -1569,15 +1521,11 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               "letter",
               "edit",
               { value: `${rev2Letter}\n\nP.S. The family sends its love.` },
-              { revision: 2, answered: true },
+              { revision: 2 },
             );
             assert.deepStrictEqual(
               (yield* p.freeze([addedSave])).batch.events[0]!["words"],
               ["P.S. The family sends its love."],
-            );
-            assert.strictEqual(
-              quotedInput(yield* readEvents(p.pageDir), [addedSave]),
-              "The user wrote “P.S. The family sends its love.”",
             );
             const moved = yield* p.act(
               "b1",
@@ -1600,23 +1548,12 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               { parent: longComment.id, responds: longComment.id },
               { text: "Noted." },
             );
-            yield* p.post({
-              kind: "task_status",
-              author: "agent",
-              item: addedSave.id,
-              state: "done",
-            });
-            yield* p.act(
-              "fence",
-              "choose",
-              { value: ["wire"] },
-              { revision: 2, answered: true },
-            );
+            yield* p.act("fence", "choose", { value: ["wire"] }, { revision: 2 });
             const secondFence = yield* p.act(
               "fence",
               "choose",
               { value: ["none"] },
-              { revision: 1, answered: true },
+              { revision: 1 },
             );
             assert.strictEqual(yield* p.wakingSuffix, " The user chose “No fence”");
 
@@ -1672,8 +1609,8 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
           yield* p.agentComment(`Shall I change it?\n\n${SUGGESTION("sent")}`);
           for (const act of acts) {
             if (act === "undo")
-              yield* p.undo((yield* readEvents(p.pageDir)).at(-1)!.id, false);
-            else yield* p.act(act[0], act[1], act[2], { answered: act[3] });
+              yield* p.undo((yield* readEvents(p.pageDir)).at(-1)!.id);
+            else yield* p.act(act[0], act[1], act[2]);
           }
           assert.strictEqual(yield* p.wakingSuffix, expected);
         }),
@@ -1709,19 +1646,9 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             const beforeFix = yield* p.comment("Shorter.", {
               anchor: { element: "fix" },
             });
-            yield* p.act(
-              "letter",
-              "edit",
-              { value: "Pay by 15 January." },
-              { answered: true },
-            );
-            yield* p.act(
-              "inner",
-              "edit",
-              { value: "Pay by 15 January." },
-              { answered: true },
-            );
-            yield* p.act("sug", "decide", { outcome: "accept" }, { answered: true });
+            yield* p.act("letter", "edit", { value: "Pay by 15 January." });
+            yield* p.act("inner", "edit", { value: "Pay by 15 January." });
+            yield* p.act("sug", "decide", { outcome: "accept" });
 
             const afterComments = [
               yield* p.comment("Check.", { anchor: { element: "letter" } }),
@@ -1751,12 +1678,9 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             ]);
             assert.deepStrictEqual(
               (
-                (yield* p.act(
-                  "sug",
-                  "decide",
-                  { outcome: "reject" },
-                  { answered: true },
-                )) as EventMap["action"]
+                (yield* p.act("sug", "decide", {
+                  outcome: "reject",
+                })) as EventMap["action"]
               ).facts?.says,
               { sug: "Old rate New rate" },
             );
@@ -1778,22 +1702,14 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             );
 
             // Playground excerpt stays bounded (< 1500 chars) and `tune` omits `says`.
-            yield* p.act(
-              "kitchen",
-              "choose",
-              {
-                values: { worktop: "quartz" },
-                changed: ["worktop"],
-                says: { summary: "Build it." },
-              },
-              { answered: true },
-            );
-            yield* p.act(
-              "kitchen",
-              "tune",
-              { values: { worktop: "laminate" } },
-              { answered: true },
-            );
+            yield* p.act("kitchen", "choose", {
+              values: { worktop: "quartz" },
+              changed: ["worktop"],
+              says: { summary: "Build it." },
+            });
+            yield* p.act("kitchen", "tune", {
+              values: { worktop: "laminate" },
+            });
             const wholeState = (yield* cmdPageState(p.pageDir)) as WholePageState;
             const sentK = wholeState.state.find(
               (e) => e["widget"] === "kitchen" && e["verb"] === "choose",
@@ -1810,15 +1726,15 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             assert.isBelow(JSON.stringify(sentK).length, 1500);
             assert.isBelow(JSON.stringify(tunedK).length, 1500);
 
-            // Empty-pick Done says `picked: []` without `says`/`names`.
+            // A Done with nothing picked names nothing.
             const emptyEv = (yield* p.freeze([
-              yield* p.act("empty-opts", "answer", {}, { answered: true }),
+              yield* p.act("empty-opts", "choose", { value: [] }),
             ])).batch.events[0]!;
             assert.deepStrictEqual(emptyEv["subject"], {
               kind: "widget",
               id: "empty-opts",
             });
-            assert.deepStrictEqual(emptyEv["picked"], []);
+            assert.deepStrictEqual(emptyEv["detail"], { value: [] });
             assert.isUndefined(emptyEv["says"]);
             assert.isUndefined(emptyEv["names"]);
 
@@ -1826,7 +1742,9 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             const ref = String(
               recAt(
                 (yield* p.freeze([
-                  yield* p.comment("Formal.", { anchor: { element: "letter" } }),
+                  yield* p.comment("Formal.", {
+                    anchor: { element: "letter" },
+                  }),
                 ])).batch.events[0]!,
                 "answer",
               )["ref"],
@@ -1862,15 +1780,15 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
 
             const choseV1 = yield* p.act(
               "plan-choice",
-              "choose",
+              "mark",
               { value: ["flag-first"] },
-              { revision: 1, answered: false },
+              { revision: 1 },
             );
             const doneV2 = yield* p.act(
               "plan-choice",
-              "answer",
-              {},
-              { revision: 2, answered: true },
+              "choose",
+              { value: ["flag-first"] },
+              { revision: 2 },
             );
             const { batch: vBatch } = yield* p.freeze([choseV1, doneV2]);
             const expSays = {
@@ -1878,15 +1796,17 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             };
             const expNames = { "flag-first": "Flag first" };
             assert.deepStrictEqual(vBatch.events[0]!["names"], expNames);
-            assert.deepStrictEqual(vBatch.events[1]!["says"], expSays);
+            assert.deepStrictEqual(vBatch.events[1]!["says"], {
+              "flag-first":
+                "effort: low risk: med Reworded choice Ship behind the flag, reworded.",
+            });
             assert.deepStrictEqual(vBatch.events[1]!["names"], expNames);
             const inForce = (
               (yield* cmdPageState(p.pageDir)) as WholePageState
             ).state.find((e) => e["seq"] === choseV1.seq)!;
             for (const key of ["subject", "threads", "says", "names"] as const)
               assert.deepStrictEqual(inForce[key], vBatch.events[0]![key]);
-            const uEv = (yield* p.freeze([yield* p.undo(choseV1.id, false)])).batch
-              .events[0]!;
+            const uEv = (yield* p.freeze([yield* p.undo(choseV1.id)])).batch.events[0]!;
             assert.deepStrictEqual(uEv["says"], expSays);
             assert.deepStrictEqual(uEv["names"], expNames);
           }),
@@ -1902,8 +1822,16 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
           const q = yield* threadSvc.cmdComment(p.pageDir, "Forty?", {
             question: true,
           });
-          const cut = yield* p.user({ kind: "comment", revision: 1, emoji: "✂️" });
-          const nod = yield* p.user({ kind: "reply", parent: q.id, emoji: "👍" });
+          const cut = yield* p.user({
+            kind: "comment",
+            revision: 1,
+            emoji: "✂️",
+          });
+          const nod = yield* p.user({
+            kind: "reply",
+            parent: q.id,
+            emoji: "👍",
+          });
           assert.isTrue(cut.attention && nod.attention);
           const work = (yield* (yield* Presence).readWork(
             p.pageDir,
@@ -2032,10 +1960,10 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
 });
 
 // ============================================================================
-// 5. Decisions (`waiting`/`discussed`), playground `unsent`, `meaning.state`, `about`
+// 5. Decisions (`waiting`/`discussed`), playground settings, `meaning.state`, `about`
 // ============================================================================
 
-describe("delivery contracts — decisions, playground unsent, meaning.state & section about", () => {
+describe("delivery contracts — decisions, playground settings, meaning.state & section about", () => {
   it.live(
     "carries `waiting` on picks, `discussed` on decision comments/replies/edits/picks, and strips `meaning.state`",
     () =>
@@ -2063,12 +1991,9 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
               );
             const aboutQ = yield* askAbout("ship-ask");
             yield* askAbout("aside");
-            const pick = yield* p.act(
-              "permit",
-              "choose",
-              { value: ["publish"] },
-              { answered: true },
-            );
+            const pick = yield* p.act("permit", "choose", {
+              value: ["publish"],
+            });
             assert.isDefined((pick as EventMap["action"]).meaning.state);
             const { batch: pickBatch } = yield* p.freeze([pick]);
             const delivered = pickBatch.events[0]!;
@@ -2084,7 +2009,7 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
               clausesFor(pickBatch, delivered).some((t) => t.includes("`waiting`")),
             );
 
-            yield* p.undo(pick.id, false);
+            yield* p.undo(pick.id);
             const commentOn = (element: string) =>
               p
                 .comment("Previews first.", { anchor: { element } })
@@ -2110,7 +2035,9 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
             );
             assert.isUndefined((yield* commentOn("aside"))[1]["discussed"]);
 
-            const tc = yield* p.comment("To whom?", { anchor: { element: "permit" } });
+            const tc = yield* p.comment("To whom?", {
+              anchor: { element: "permit" },
+            });
             const ref = String(
               recAt((yield* p.freeze([tc])).batch.events[0]!, "answer")["ref"],
             );
@@ -2141,9 +2068,7 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
               ["widget:permit", "widget:store", "widget:queue"],
             );
             assert.deepStrictEqual(
-              yield* discussedIds(
-                yield* p.act("store", "choose", { value: ["own"] }, { answered: true }),
-              ),
+              yield* discussedIds(yield* p.act("store", "choose", { value: ["own"] })),
               ["widget:permit", "widget:queue"],
             );
           }),
@@ -2151,156 +2076,76 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
   );
 
   it.live(
-    "carries playground `unsent` settings across edits, thread moves, sent playgrounds, page state, and rev 2 redeclaration",
+    "tells of a playground's last settings with a comment made elsewhere, once, until it is sent",
     () => {
-      const pg = (id: string, card: string) =>
+      const pg = (id: string) =>
         `<lf-group id="${id}-q" label="Which radius?"><lf-playground id="${id}" controls="top">` +
         `<form><label id="${id}-radius">Radius <input type="range" name="radius" value="8" max="20" /></label><button>Use these settings</button></form>` +
-        `<p id="${card}">Deployed.</p><output name='summary'>Build it.</output></lf-playground></lf-group>`;
+        `<output name="summary">Build it.</output></lf-playground></lf-group>`;
       return withPage(
         {
           packages: ["playground"],
-          html: `<!doctype html><html lang="en"><head><title>t</title></head><body><main>${pg("notify", "card")}${pg("other", "other-card")}<p id="aside">Aside.</p></main></body></html>`,
+          html: `<!doctype html><html lang="en"><head><title>t</title></head><body><main>${pg("notify")}<p id="aside">Aside.</p></main></body></html>`,
         },
         (p) =>
           Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const pathService = yield* Path.Path;
-            const submitted: Record<string, boolean> = {};
+            const delivery = yield* Delivery;
             const tune = (w: string, radius: number) =>
-              p.act(
-                w,
-                "tune",
-                { values: { radius } },
-                { answered: submitted[w] ?? false },
-              );
+              p.act(w, "tune", { values: { radius } });
+            const aside = p.comment("Too long.", { anchor: { element: "aside" } });
+            const told = Effect.gen(function* () {
+              const { id, batch } = yield* p.freeze(yield* p.deliverable);
+              yield* delivery.cmdDeliveryAck(id);
+              return batch;
+            });
 
-            yield* tune("notify", 12);
-            yield* p.undo((yield* tune("notify", 4)).id, false);
+            // The moves alone wake nobody.
+            for (const radius of [12, 4]) yield* tune("notify", radius);
+            const last = yield* tune("notify", 6);
+            yield* p.undo((yield* tune("notify", 9)).id);
+            assert.deepStrictEqual(yield* p.deliverable, []);
+
+            const first = yield* aside;
+            const batch = yield* told;
+            assert.deepStrictEqual(
+              batch.events.map((ev) => [ev["id"], ev["detail"], ev["sent"]]),
+              [
+                [last.id, { values: { radius: 6 } }, false],
+                [first.id, undefined, undefined],
+              ],
+            );
+            assert.deepStrictEqual(
+              batch.events.map((ev) =>
+                clausesFor(batch, ev).some((t) => t.includes("hasn't sent this")),
+              ),
+              [true, false],
+            );
+
+            // The same settings aren't told again.
+            const again = yield* aside;
+            assert.deepStrictEqual(yield* p.heard, [again.id]);
+
+            // Once the playground is sent, the settings before it don't ride along.
+            yield* tune("notify", 3);
             const submit = {
-              values: { radius: 12 },
+              values: { radius: 3 },
               changed: ["radius"],
               says: { summary: "Build it." },
             };
-            const sent = yield* p.act("notify", "choose", submit, { answered: true });
-            submitted["notify"] = true;
-            assert.deepStrictEqual(
-              (yield* p.freeze([sent])).batch.events[0]!["detail"],
-              submit,
-            );
+            const sent = yield* p.act("notify", "choose", submit);
+            const [sentEvent, ...rest] = (yield* told).events;
+            assert.deepStrictEqual(rest, []);
+            assert.strictEqual(sentEvent!["id"], sent.id);
+            assert.deepStrictEqual(sentEvent!["detail"], submit);
+            const second = yield* aside;
+            assert.deepStrictEqual(yield* p.heard, [second.id]);
 
-            const opened = yield* p.comment("Too round.", {
-              anchor: { element: "card" },
-            });
-            const sharper = yield* tune("notify", 6);
-            const reply = yield* p.userReply(opened.id, "Now too sharp.");
-            yield* p.undo(sharper.id, true);
-            const moved = yield* tune("other", 3);
-            yield* p.post({
-              kind: "reply",
-              author: "agent",
-              agent: "Claude",
-              revision: 1,
-              parent: reply.id,
-              text: "Compare.",
-              anchor: { element: "other-card" },
-            });
-            const edit = yield* p.edit(reply.id, "Still too sharp.");
-            const aside = yield* p.comment("Too round.", {
-              anchor: { element: "aside" },
-            });
-            const asked = yield* p.agentComment(
-              `Try this one.\n\n${pg("sent", "sent-card")}`,
-              { agent: "Claude" },
-            );
-            const sentTune = yield* tune("sent", 2);
-            const answeredThread = yield* p.userReply(asked.id, "Too sharp.");
-
-            const pickFields = (ev: EventRecord) =>
-              Object.fromEntries(
-                (["id", "seq", "author", "widget", "verb", "detail"] as const).map(
-                  (k) => [k, (ev as Rec)[k]],
-                ),
-              );
-            const shown = (inputs: ReadonlyArray<EventRecord>) =>
-              p
-                .freeze(inputs)
-                .pipe(
-                  Effect.map(({ batch }) =>
-                    Object.fromEntries(
-                      batch.events.map((ev) => [
-                        String(ev["id"]),
-                        ev["unsent"] ?? null,
-                      ]),
-                    ),
-                  ),
-                );
-
-            const onPage = {
-              [opened.id]: null,
-              [reply.id]: [pickFields(sharper)],
-              [edit.id]: [pickFields(moved)],
-              [aside.id]: null,
-            };
-            assert.deepStrictEqual(
-              yield* shown([opened, reply, edit, aside, answeredThread]),
-              { ...onPage, [answeredThread.id]: [pickFields(sentTune)] },
-            );
-
-            const { batch } = yield* p.freeze([opened, reply, edit, aside]);
-            assert.deepStrictEqual(
-              batch.events
-                .filter((ev) =>
-                  clausesFor(batch, ev).some((t) => t.includes("`unsent`")),
-                )
-                .map((ev) => String(ev["id"])),
-              [reply.id, edit.id],
-            );
-
-            const threadUnsent = (tid: string) =>
-              cmdPageState(p.pageDir, tid).pipe(
-                Effect.map((st) =>
-                  Object.fromEntries(
-                    (st as ThreadPageState).content
-                      .filter((m) => m["author"] === "user")
-                      .map((m) => [String(m["message"]), m["unsent"] ?? null]),
-                  ),
-                ),
-              );
-            assert.deepStrictEqual(yield* threadUnsent(opened.id), {
-              [opened.id]: null,
-              [reply.id]: [pickFields(moved)],
-            });
-            assert.deepStrictEqual(yield* threadUnsent(asked.id), {
-              [answeredThread.id]: [pickFields(sentTune)],
-            });
-
-            // Redeclaring `tune` without `unsent` in rev 2 preserves recorded facts.
-            const playDecl = structuredClone(
-              (yield* (yield* Presence).readWork(
-                p.pageDir,
-                yield* readEvents(p.pageDir),
-              )).registry["lf-playground"]!,
-            ) as Record<string, unknown>;
-            delete (playDecl["verbs"] as Record<string, Record<string, unknown>>)[
-              "tune"
-            ]!["unsent"];
-            yield* fs.makeDirectory(pathService.join(p.pageDir, "page"), {
-              recursive: true,
-            });
-            yield* fs.writeFileString(
-              pathService.join(p.pageDir, "page", "registry.json"),
-              JSON.stringify({ "lf-playground": playDecl }),
-            );
-            yield* p.stamp("rev2");
-            assert.deepStrictEqual(yield* shown([opened, reply, edit, aside]), onPage);
-            const later = yield* p.comment("Too round.", {
-              revision: 2,
-              anchor: { element: "other-card" },
-            });
-            assert.deepStrictEqual(yield* shown([later]), {
-              [later.id]: [pickFields(moved)],
-            });
+            // What the user sets after sending it does, and so does one in a thread.
+            const after = yield* tune("notify", 5);
+            const asked = yield* p.agentComment(`Try this one.\n\n${pg("sent")}`);
+            const inThread = yield* tune("sent", 2);
+            const reply = yield* p.userReply(asked.id, "Too sharp.");
+            assert.deepStrictEqual(yield* p.heard, [after.id, inThread.id, reply.id]);
           }),
       );
     },
@@ -2387,15 +2232,17 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
 });
 
 // ============================================================================
-// 6. Pure-fold unsent narrowing, untitled lists & restated answer-in-words
+// 6. Pure-fold quiet acts, untitled lists & restated answer-in-words
 // ============================================================================
 
-describe("delivery contracts — pure-fold unsent narrowing, untitled lists & restated words", () => {
+describe("delivery contracts — pure-fold quiet acts, untitled lists & restated words", () => {
   const loadRegistry = (...packages: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-fold-reg-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-fold-reg-",
+      });
       const pageDir = pathService.join(dir, "p");
       return yield* Effect.gen(function* () {
         yield* cmdInit(pageDir, {
@@ -2404,7 +2251,9 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
         return (yield* (yield* Presence).readWork(pageDir, [])).registry;
       }).pipe(
         Effect.provide(
-          makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
+          makeAgentTestLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+          }),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
@@ -2489,7 +2338,7 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
   };
 
   it.live(
-    "narrows unsent table answers, preserves parked fleet words, narrows restated picks, keeps playground unsent across moves, names untitled columns, and keeps typed words across restate",
+    "tells table answers until their Done, parked fleet words and picks less a restated one, names untitled columns, and keeps typed words across restate",
     () =>
       Effect.gen(function* () {
         const fullReg = yield* loadRegistry("default", "table", "fleet", "playground");
@@ -2503,129 +2352,93 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
           widget: "branches",
           verb: "answer",
           detail: { row: r, answer: a },
-          answered: false,
         });
         const done = (m: Record<string, string>) => ({
           kind: "action",
           widget: "branches",
           verb: "done",
           detail: { answered: m, changed: [], left: {} },
-          answered: true,
         });
-        const cmt = { kind: "comment", text: "Why?", anchor: { element: "csv" } };
-        const tf = fold(
-          tablePage,
-          [
-            row("csv", "Keep"),
-            row("pdf", "Keep"),
-            cmt,
-            done({ csv: "Keep", pdf: "Keep" }),
-            cmt,
-            row("csv", "Delete"),
-            cmt,
-            done({ csv: "Delete", pdf: "Keep" }),
-            cmt,
-            { kind: "undo", undoes: "e8", answered: false },
-            cmt,
-          ],
-          fullReg,
-        );
+        /** What the user set that the next delivery tells an agent told of nothing yet. */
+        const quietAfter = (...given: Parameters<typeof fold>) => {
+          const { events, work } = fold(...given);
+          return changesSince(events, work, 0)
+            .filter(unsent)
+            .map((e) => [e.id, (e as EventMap["action"]).detail]);
+        };
+        const tableActs = [
+          row("csv", "Keep"),
+          row("pdf", "Keep"),
+          done({ csv: "Keep", pdf: "Keep" }),
+          row("csv", "Delete"),
+          done({ csv: "Delete", pdf: "Keep" }),
+          { kind: "undo", undoes: "e5" },
+        ];
         assert.deepStrictEqual(
-          tf.events
-            .filter((e) => e.kind === "comment")
-            .map((e) => (e.facts?.unsent ?? []).map((u) => u.id)),
-          [["e1", "e2"], [], ["e6"], [], ["e6"]],
+          [2, 3, 4, 5, 6].map((n) =>
+            quietAfter(tablePage, tableActs.slice(0, n), fullReg).map(([id]) => id),
+          ),
+          [["e1", "e2"], [], ["e4"], [], ["e4"]],
         );
 
-        // 2. Fleet launch leaves parked words unsent.
-        const ff = fold(
-          '<lf-fleet id="fleet" source="order" answers="answers" sessions="live"></lf-fleet>',
-          [
-            {
-              kind: "action",
-              widget: "fleet",
-              verb: "park",
-              detail: { entry: "start", as: "Water the beans" },
-            },
-            {
-              kind: "action",
-              widget: "fleet",
-              verb: "launch",
-              detail: { request: "r1", asked: "2026-01-01T00:00:00Z", prompt: "Prune" },
-            },
-            { kind: "comment", text: "Why?", anchor: { element: "fleet" } },
-          ],
-          fullReg,
-        );
+        // 2. A fleet launch leaves parked words to tell.
+        const parked = { entry: "start", as: "Water the beans" };
         assert.deepStrictEqual(
-          (ff.events.at(-1)!.facts?.unsent ?? []).map((u) => u.id),
-          ["e1"],
+          quietAfter(
+            '<lf-fleet id="fleet" source="order" answers="answers" sessions="live"></lf-fleet>',
+            [
+              { kind: "action", widget: "fleet", verb: "park", detail: parked },
+              {
+                kind: "action",
+                widget: "fleet",
+                verb: "launch",
+                detail: {
+                  request: "r1",
+                  asked: "2026-01-01T00:00:00Z",
+                  prompt: "Prune",
+                },
+              },
+            ],
+            fullReg,
+          ),
+          [["e1", parked]],
         );
 
-        // 3. Revision restating one option narrows unsent pick to remaining option.
-        const unsentOptReg = structuredClone(fullReg);
-        (
-          (unsentOptReg["lf-options"] as Record<string, unknown>)["verbs"] as Record<
-            string,
-            Record<string, unknown>
-          >
-        )["choose"]!["unsent"] = true;
+        // 3. A revision restating one option leaves the other of an unsent pick.
         const optPage = (r: string) =>
           `<lf-group id="q" label="Which?"><lf-options id="picks" multiple><lf-option id="a"${r}>One</lf-option><lf-option id="b">Two</lf-option></lf-options></lf-group>`;
-        const nf = fold(
-          { 1: optPage(""), 2: optPage(" restated") },
-          [
-            {
-              kind: "action",
-              widget: "picks",
-              verb: "choose",
-              detail: { value: ["a", "b"] },
-              answered: false,
-            },
-            {
-              kind: "activation",
-              author: "page",
-              revision: 2,
-              activation: `r2-${"0".repeat(16)}`,
-              restated: ["a"],
-            },
-            {
-              kind: "comment",
-              revision: 2,
-              text: "Why?",
-              anchor: { element: "picks" },
-            },
-          ],
-          unsentOptReg,
-        );
+        const activation = {
+          kind: "activation",
+          author: "page",
+          revision: 2,
+          activation: `r2-${"0".repeat(16)}`,
+        };
         assert.deepStrictEqual(
-          {
-            id: nf.events.at(-1)!.facts?.unsent?.[0]?.id,
-            detail: nf.events.at(-1)!.facts?.unsent?.[0]?.detail,
-          },
-          { id: "e1", detail: { value: ["b"] } },
+          quietAfter(
+            { 1: optPage(""), 2: optPage(" restated") },
+            [
+              {
+                kind: "action",
+                widget: "picks",
+                verb: "mark",
+                detail: { value: ["a", "b"] },
+              },
+              { ...activation, restated: ["a"] },
+            ],
+            fullReg,
+          ),
+          [["e1", { value: ["b"] }]],
         );
 
-        // 4. Playground tune keeps empty says/names and message retains unsent after preview moves out.
-        const preview = '<p id="preview">Sample text</p>';
-        const playPage = (a: string, b: string) =>
-          `<lf-group id="q" label="Which?"><lf-playground id="play"><aside><label id="size">Size <input type="range" name="size"></label></aside>${a}<output name='summary'>Use it</output></lf-playground></lf-group>${b}`;
+        // 4. A playground's settings carry no copy of its words.
         const pf = fold(
-          { 1: playPage(preview, ""), 2: playPage("", preview) },
+          '<lf-group id="q" label="Which?"><lf-playground id="play"><form><label id="size">Size <input type="range" name="size"></label><button>Use it</button></form></lf-playground></lf-group>',
           [
             {
               kind: "action",
               widget: "play",
               verb: "tune",
               detail: { values: { size: 3 } },
-              answered: false,
-            },
-            { kind: "comment", text: "Too big", anchor: { element: "preview" } },
-            {
-              kind: "activation",
-              author: "page",
-              revision: 2,
-              activation: `r2-${"0".repeat(16)}`,
             },
           ],
           fullReg,
@@ -2635,14 +2448,6 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
           names: {},
           sent: false,
         });
-        assert.deepStrictEqual(
-          (
-            eventFacts(pf.work.durable, [pf.events[1]!]).get(pf.events[1]!.id)![
-              "unsent"
-            ] as ReadonlyArray<{ readonly id: string }>
-          ).map((u) => u.id),
-          [pf.events[0]!.id],
-        );
 
         // 5. Move into untitled column names non-empty column by its words and empty one by id.
         const unlabelledColReg = structuredClone(fullReg);
@@ -2687,29 +2492,19 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
                 widget: "choice",
                 verb: "choose",
                 detail: { value: ["a", "b"], words: ["Neither"] },
-                answered: false,
               },
-              {
-                kind: "action",
-                widget: "choice",
-                verb: "answer",
-                detail: {},
-                answered: true,
-              },
-              {
-                kind: "activation",
-                author: "page",
-                revision: 2,
-                activation: `r2-${"0".repeat(16)}`,
-                restated: [restated],
-              },
+              { ...activation, restated: [restated] },
             ],
             fullReg,
           );
           const [q] = res.work.durable.questions.all;
           assert.strictEqual(q!.state, "waiting");
-          assert.deepStrictEqual(q!.answer?.value, kept);
-          assert.deepStrictEqual(q!.answer?.words, ["Neither"]);
+          assert.isNull(q!.answer);
+          const [stands] = changesSince(res.events, res.work, 0);
+          assert.deepStrictEqual((stands as EventMap["action"]).detail, {
+            value: kept,
+            words: ["Neither"],
+          });
         }
       }),
   );
@@ -2741,7 +2536,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
       use({
         ...base,
         save: (words, draft = "letter", extra = {}) =>
-          base.act(draft, "edit", { value: words }, { answered: true, ...extra }),
+          base.act(draft, "edit", { value: words }, extra),
         move: (card, column, rank = "q") =>
           base.act("moves", "move", { unit: card, value: column, rank }),
         ask: base.comment("Thanks, please send it."),
@@ -2774,7 +2569,9 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           );
           const { batch } = yield* p.freeze(batchItems);
           const edit = batch.events[batch.events.length - 2]!;
-          assert.deepStrictEqual(edit["detail"], { value: "Pay by 15 January." });
+          assert.deepStrictEqual(edit["detail"], {
+            value: "Pay by 15 January.",
+          });
           assert.isUndefined(edit["says"]);
           assert.isUndefined(edit["names"]);
           assert.isUndefined(edit["answer"]);
@@ -2814,7 +2611,10 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           const [items, words1] = yield* told();
           assert.deepStrictEqual(words1, ["Pay by 13 January.", "Thanks"]);
           yield* withPageTransaction(p.pageDir, {}, (txn) =>
-            delivery.recordPickup(txn, items, { session: "s1", turn: "dropped" }),
+            delivery.recordPickup(txn, items, {
+              session: "s1",
+              turn: "dropped",
+            }),
           );
           yield* p.save("Pay by 13 January.\n\nWith thanks");
           assert.deepStrictEqual((yield* told())[1], [
@@ -2823,7 +2623,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           ]);
           yield* p.heard;
 
-          yield* p.undo((yield* p.save("Pay soon.\n\nWith thanks")).id, true);
+          yield* p.undo((yield* p.save("Pay soon.\n\nWith thanks")).id);
           yield* p.save("Pay by 13 January.\n\nWith many thanks");
           assert.deepStrictEqual((yield* told())[1], ["With many thanks"]);
           yield* p.heard;
@@ -2831,7 +2631,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           const love = yield* p.save("Pay by 13 January.\n\nWith love");
           yield* p.ask;
           yield* p.heard;
-          yield* p.undo(love.id, true);
+          yield* p.undo(love.id);
           yield* p.save("Pay by 14 January.\n\nWith many thanks");
           assert.deepStrictEqual((yield* told())[1], ["Pay by 14 January."]);
         }),
@@ -2839,19 +2639,16 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
   );
 
   it.live(
-    "reports undos of heard changes, populates `withdrawn`, respects `unsent: true`, and handles restated revisions",
+    "reports undos of heard changes, populates `withdrawn`, and handles restated revisions",
     () =>
       onChanged((p) =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-
           const first = yield* p.save("Pay by 13 January.");
           const second = yield* p.save("Pay by 15 January.");
           const asked1 = yield* p.ask;
           assert.deepStrictEqual(yield* p.heard, [second.id, asked1.id]);
 
-          const back = yield* p.undo(second.id, true);
+          const back = yield* p.undo(second.id);
           yield* p.undo((yield* p.move("card-0", "doing")).id);
           const asked2 = yield* p.ask;
           assert.notInclude(
@@ -2864,14 +2661,13 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           const c = yield* p.ask;
           const acts = [
             yield* p.save("Pay by 16 January."),
-            yield* p.act("one", "choose", { value: ["ship"] }, { answered: true }),
+            yield* p.act("one", "choose", { value: ["ship"] }),
             yield* p.edit(c.id, "Hold it."),
             yield* p.user({ kind: "comment", revision: 1, emoji: "👍" }),
             yield* p.comment("Halve this."),
           ];
           yield* p.heard;
-          for (const ev of [...acts].reverse())
-            yield* p.undo(ev.id, ev.answered !== undefined ? false : undefined);
+          for (const ev of [...acts].reverse()) yield* p.undo(ev.id);
           const keep = ["kind", "text", "emoji", "verb", "detail"] as const;
           assert.deepStrictEqual(
             (yield* p.freeze(yield* p.deliverable)).batch.events
@@ -2888,7 +2684,11 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
               { kind: "comment", emoji: "👍" },
               { kind: "edit", text: "Hold it." },
               { kind: "action", verb: "choose", detail: { value: ["ship"] } },
-              { kind: "action", verb: "edit", detail: { value: "Pay by 16 January." } },
+              {
+                kind: "action",
+                verb: "edit",
+                detail: { value: "Pay by 16 January." },
+              },
             ],
           );
           yield* p.heard;
@@ -2907,38 +2707,15 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           yield* p.stamp("rev2");
           const asked3 = yield* p.ask;
           assert.deepStrictEqual(yield* p.heard, [keptMove.id, asked3.id]);
-          yield* p.save("Pay by 13 January.\n\nMany thanks", "letter", { revision: 2 });
+          yield* p.save("Pay by 13 January.\n\nMany thanks", "letter", {
+            revision: 2,
+          });
           yield* p.ask;
           assert.deepStrictEqual(
             (yield* p.freeze(yield* p.deliverable)).batch.events[0]!["words"],
             ["Many thanks"],
           );
           yield* p.heard;
-
-          // Verb declaring `unsent: true` keeps moves out of comment deliveries.
-          const boardDecl = structuredClone(
-            (yield* (yield* Presence).readWork(p.pageDir, yield* readEvents(p.pageDir)))
-              .registry["lf-board"]!,
-          ) as Record<string, unknown>;
-          (boardDecl["verbs"] as Record<string, Record<string, unknown>>)["move"]![
-            "unsent"
-          ] = true;
-          yield* fs.makeDirectory(pathService.join(p.pageDir, "page"), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            pathService.join(p.pageDir, "page", "registry.json"),
-            JSON.stringify({ "lf-board": boardDecl }),
-          );
-          yield* p.stamp("rev3");
-          yield* p.act(
-            "moves",
-            "move",
-            { unit: "card-1", value: "doing", rank: "z" },
-            { revision: 3 },
-          );
-          const asked4 = yield* p.comment("Check.", { revision: 3 });
-          assert.deepStrictEqual(yield* p.heard, [asked4.id]);
         }),
       ),
   );
@@ -3028,8 +2805,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.isUndefined(bSettledEvs[0]!["answer"]);
 
           // 2. Pick replaced -> undone -> undone.
-          const pick = (v: string) =>
-            p.act("one", "choose", { value: [v] }, { answered: true });
+          const pick = (v: string) => p.act("one", "choose", { value: [v] });
           const first = yield* pick("ship");
           const { id: d2 } = yield* p.freeze(yield* p.deliverable);
           const second = yield* pick("hold");
@@ -3038,12 +2814,12 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.strictEqual(batchEvs(b2a)[0]!["id"], second.id);
           assert.strictEqual(recAt(batchEvs(b2a)[0]!, "answer")["action"], second.id);
 
-          const back = yield* p.undo(second.id, true);
+          const back = yield* p.undo(second.id);
           const b2b = yield* p.readBatchLate(d2);
           assert.deepStrictEqual(idsOf(batchEvs(b2b)), [first.id, back.id]);
           assert.isUndefined(b2b["replaced"]);
 
-          const gone = yield* p.undo(first.id, false);
+          const gone = yield* p.undo(first.id);
           const b2c = yield* p.readBatchLate(d2);
           assert.deepStrictEqual(idsOf(batchEvs(b2c)), [gone.id]);
           assert.deepStrictEqual(b2c["replaced"], [first.id]);
@@ -3078,25 +2854,20 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           ]);
           assert.deepStrictEqual(yield* p.deliverable, []);
 
-          // 4. Unsent choose after Done replaces ticked and leaves Done unanswered.
-          const ticked = yield* p.act(
-            "choice",
-            "choose",
-            { value: ["flag-first"] },
-            { answered: false },
-          );
-          const done = yield* p.act("choice", "answer", {}, { answered: true });
+          // 4. A tick after Done replaces the one before it and leaves Done to answer.
+          const ticked = yield* p.act("choice", "mark", { value: ["flag-first"] });
+          const done = yield* p.act("choice", "choose", { value: ["flag-first"] });
           const { id: d5 } = yield* p.freeze([ticked, done]);
-          yield* p.act(
-            "choice",
-            "choose",
-            { value: ["backfill-first"] },
-            { answered: false },
-          );
+          const later = yield* p.act("choice", "mark", { value: ["backfill-first"] });
           const b5 = yield* p.readBatchLate(d5);
           assert.deepStrictEqual(b5["replaced"], [ticked.id]);
-          assert.deepStrictEqual(idsOf(batchEvs(b5)), [done.id]);
-          assert.isUndefined(batchEvs(b5)[0]!["answer"]);
+          assert.deepStrictEqual(
+            batchEvs(b5).map((e) => [e["id"], e["sent"], "answer" in e]),
+            [
+              [done.id, undefined, true],
+              [later.id, false, false],
+            ],
+          );
 
           // 5. Restated sole option (no words) stops applying (#11775); a draft's save
           // stands until the agent has it.

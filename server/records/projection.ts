@@ -62,7 +62,6 @@ export class StateProjection {
   readonly classified: ReadonlyMap<string, ProjectedEntry>;
   readonly inForce: ReadonlyMap<string, EventMap["action"]>;
   readonly ranks: ReadonlyMap<string, string>;
-  readonly unsent: ReadonlyArray<EventMap["action"]>;
   /** The user's latest actions that this layer's declarations no longer take. */
   readonly stopped: ReadonlyArray<EventMap["action"]>;
 
@@ -78,7 +77,6 @@ export class StateProjection {
     readonly classified: ReadonlyMap<string, ProjectedEntry>;
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
-    readonly unsent?: ReadonlyArray<EventMap["action"]>;
     readonly stopped?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
@@ -88,7 +86,6 @@ export class StateProjection {
     this.classified = params.classified;
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
-    this.unsent = params.unsent ?? [];
     this.stopped = params.stopped ?? [];
   }
 
@@ -321,7 +318,6 @@ export const stateProjection = (
     classified,
     inForce: standing,
     ranks,
-    unsent: inForce.unsent().filter((action) => classified.has(action.id)),
     stopped,
   });
 };
@@ -688,62 +684,6 @@ export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown => {
     return [...(value as ReadonlyArray<string>)].sort();
   }
   return value;
-};
-
-const isEmptyValue = (value: unknown): boolean => {
-  if (value === "") return true;
-  if (Array.isArray(value)) return value.length === 0;
-  if (Predicate.isObject(value)) return Object.keys(value).length === 0;
-  return false;
-};
-
-export const questionValue = (
-  owner: string,
-  verb: string,
-  spec: VerbSpec,
-  byId: ReadonlyMap<string, LfElementRecord>,
-  marks: ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<string>>>,
-  orders: AuthoredOrders,
-  projection: StateProjection,
-  answered = false,
-): readonly [unknown, boolean] => {
-  const record = spec.record;
-  const actions = (projection.actionsByOwner.get(owner) ?? []).filter(
-    (entry) => entry.coordinate[2] === verb,
-  );
-
-  let value: unknown;
-  if (spec.unit === "widget") {
-    const held = projection.actions.get(coordinateKey([owner, owner, verb]));
-    value =
-      held !== undefined
-        ? record !== undefined
-          ? foldedValue(held.event, held.spec)
-          : held.event.detail
-        : markupValue(owner, spec, byId, marks);
-  } else if (record?.kind === "position") {
-    value = Object.fromEntries(
-      foldedPositions(owner, verb, record, orders, projection),
-    );
-  } else {
-    const sorted = [...actions].sort((a, b) => {
-      const ua = a.coordinate[1];
-      const ub = b.coordinate[1];
-      return ua < ub ? -1 : ua > ub ? 1 : 0;
-    });
-    value = Object.fromEntries(
-      sorted.map((held) => [
-        held.coordinate[1],
-        record !== undefined ? foldedValue(held.event, held.spec) : held.event.detail,
-      ]),
-    );
-  }
-
-  const present =
-    value !== NO_RECORD &&
-    value !== null &&
-    (!isEmptyValue(value) || answered || actions.length > 0);
-  return [value !== NO_RECORD ? value : null, present];
 };
 
 export const rewrittenBodies = (

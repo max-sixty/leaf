@@ -3,8 +3,8 @@
 
    The application publisher owns the complete question inventory, typed answers,
    completion and attention. This view selects widget sources and resolves their
-   current nodes for focus, geometry and blanket actions; Questions answers a widget's
-   question from what the widget offers (records/questions/offered.js). Questions
+   current nodes for focus, geometry and blanket actions; a widget's question is
+   answered at the widget. Questions
    answered in words navigate through their thread owner instead.
 
    A question keeps its source identity. Its prompt.target names where the user arrives:

@@ -52,7 +52,7 @@ const CHOICE_REGISTRY: ComposedRegistry = {
         picked: { type: "string", enum: ["a", "b"] },
       },
     },
-    question: { answer: "pick" },
+    question: "pick",
     verbs: {
       pick: {
         unit: "widget",
@@ -67,7 +67,7 @@ const OPTIONS_REGISTRY: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    question: { answer: "choose" },
+    question: "choose",
     verbs: {
       choose: {
         unit: "widget",
@@ -285,7 +285,6 @@ describe("server/serving/served-page", () => {
           widget: "q1",
           verb: "pick",
           detail: { value: "a" },
-          answered: true,
           attempt: "attempt-000000000001",
           says: "Picked “a”",
         },
@@ -416,12 +415,9 @@ describe("server/serving/served-page", () => {
       });
       const log: Array<EventRecord> = [activation(1, 1)];
       const user = (event: Readonly<Record<string, unknown>>) => {
-        const admitted = admitEvents(
-          view,
-          log,
-          [{ author: "user", answered: true, ...event }],
-          { now: NOW },
-        );
+        const admitted = admitEvents(view, log, [{ author: "user", ...event }], {
+          now: NOW,
+        });
         if (Result.isFailure(admitted)) throw admitted.failure;
         log.push(...admitted.success);
       };
@@ -447,13 +443,13 @@ describe("server/serving/served-page", () => {
         return {
           standing: document.projection.desired,
           undo: undo.map(({ event }) => event.id),
-          answer: questions[0]?.answer?.value,
+          answer: questions[0]?.answer?.value ?? null,
         };
       };
 
       for (const value of picks) pick(value, 1);
       log.push(activation(2, log.length + 1));
-      const markup = { standing: [], undo: [], answer: ["steel"] };
+      const markup = { standing: [], undo: [], answer: null };
       expect(reads()).toEqual(markup);
       // An undo sent from a tab that hadn't seen the revision.
       user({ kind: "undo", id: "crossing", undoes: "felt" });
@@ -618,7 +614,6 @@ describe("server/serving/served-page", () => {
           widget: "kept",
           verb: "choose",
           detail: { value: ["kept-one"] },
-          answered: true,
         },
         {
           kind: "action",
@@ -628,7 +623,6 @@ describe("server/serving/served-page", () => {
           widget: "gone",
           verb: "choose",
           detail: { value: ["gone-one"] },
-          answered: true,
         },
         {
           kind: "action",
@@ -638,7 +632,6 @@ describe("server/serving/served-page", () => {
           widget: "picks",
           verb: "choose",
           detail: { value: ["flag-first"] },
-          answered: true,
         },
       ],
       { now: NOW },
@@ -789,9 +782,12 @@ describe("a thread on an element its version no longer holds", () => {
             widget: "plan-choice",
             verb: "choose",
             detail: { value: ["backfill-first"] },
-            answered: false,
           },
-          { widget: "plan-choice", verb: "answer", detail: {}, answered: true },
+          {
+            widget: "plan-choice",
+            verb: "mark",
+            detail: { value: ["backfill-first"] },
+          },
           {
             widget: "b1",
             verb: "move",

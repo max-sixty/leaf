@@ -20,7 +20,7 @@ const KEYBOARD_HINT_REGISTRY = {
   "lf-keyboard-probe": {
     description: "Exercises declared keyboard commands and their controls.",
     attributes: {
-      properties: { asks: { type: "boolean" } },
+      properties: {},
       required: ["id"],
     },
     content: "empty",
@@ -33,7 +33,7 @@ const KEYBOARD_HINT_REGISTRY = {
         unit: "widget",
       },
     },
-    question: { answer: "settle", when: { asks: [true] } },
+    question: "settle",
   },
 };
 
@@ -46,7 +46,7 @@ const probe = (module: string) => ({
 const ACTION_QUESTION =
   '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?">' +
   '<h2 id="question-h">Which action?</h2>' +
-  '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>';
+  '<lf-keyboard-probe id="probe"></lf-keyboard-probe></lf-group>';
 
 for (const touch of [false, true]) {
   test(`native disclosure inherits the offered control target (${touch ? "touch" : "mouse"})`, async ({
@@ -171,7 +171,7 @@ for (const annotationMode of ["overlay", "page"] as const) {
     let source = leafPage(
       "standalone widget commands",
       '<h1>Standalone command</h1><button id="outside">Outside</button>' +
-        '<lf-keyboard-probe id="probe"></lf-keyboard-probe>',
+        '<lf-keyboard-probe id="probe" settled></lf-keyboard-probe>',
     );
     if (annotationMode === "page") {
       source = source.replace("<body>", '<body data-annotations="page">');
@@ -235,7 +235,7 @@ test("a question's answer works by its digit while its command runs", async ({
       "command hints",
       '<h1>Command hints</h1><button id="outside">Outside the widget</button>' +
         '<lf-group id="question" label="Apply the operation?"><h2 id="question-h">Apply the operation?</h2>' +
-        '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+        '<lf-keyboard-probe id="probe"></lf-keyboard-probe></lf-group>',
     ),
     probe("apply"),
   );
@@ -335,7 +335,7 @@ test("an unavailable command keeps its key beside an enabled sibling", async ({
     leafPage(
       "disabled command routes",
       "<h1>Command routes</h1><section><h2>Apply an action</h2>" +
-        '<lf-keyboard-probe id="probe"></lf-keyboard-probe></section>',
+        '<lf-keyboard-probe id="probe" settled></lf-keyboard-probe></section>',
     ),
     probe("sibling"),
   );

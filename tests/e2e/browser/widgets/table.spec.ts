@@ -107,35 +107,28 @@ test("Done sends the rows answered and closes the question", async ({
   const readLastDone = async () => {
     const event = (await served.readEvents()).at(-1);
     expect([event?.["verb"], event?.["attention"]]).toEqual(["done", true]);
-    return {
-      detail: event?.["detail"] as Record<string, unknown>,
-      answered: event?.["answered"],
-    };
+    return event?.["detail"] as Record<string, unknown>;
   };
 
   await sending(page, "a Done partway", () => done.click());
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expect(foot).toContainText("Done: 1 Delete, 1 Keep");
   expect(await readLastDone()).toEqual({
-    detail: {
-      answered: { csv: "Delete", nav: "Keep" },
-      changed: ["nav"],
-      left: { tax: null, pdf: "Keep" },
-    },
-    answered: true,
+    answered: { csv: "Delete", nav: "Keep" },
+    changed: ["nav"],
+    left: { tax: null, pdf: "Keep" },
   });
   await expectQuestions(page, 0);
   await expect(foot.getByRole("link", { name: "2 left" })).toBeVisible();
 
-  // Answering after Done reopens the question until Done is sent again.
+  // Answering after Done leaves the question answered, with Done live to send it again.
   await sending(page, "a later answer", () => answer(page, "tax", "Keep").click());
   await stands(page, { tax: ["answered", "Keep"] });
   await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestions(page, 1);
+  await expectQuestions(page, 0);
   await sending(page, "the last answer", () => answer(page, "pdf", "Keep").click());
   await sending(page, "Done with every row answered", () => done.click());
-  const finalDone = await readLastDone();
-  expect([finalDone.detail["left"], finalDone.answered]).toEqual([{}, true]);
+  expect((await readLastDone())["left"]).toEqual({});
 
   await undo(page);
   await expect(done).toHaveAttribute("aria-pressed", "false");

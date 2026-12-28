@@ -19,13 +19,8 @@
      below the scroll fade. On a line opened into its card, Show stands at the end of its
      answers. Chosen over the end of a card's answers, where under a long message both
      stood far from the question.
-   - Told choice layout: a choice with a description or recommendation stands on its own
-     line with those words under its name (two lines at most, shown whole on hover by the
-     description's `title`, on the span rather than the button so assistive tech does not
-     read it twice). A commit action wears its widget's commit face and carries its
-     description as a tooltip so it never reads as one more choice. Rejected: rendering
-     the option's whole card (tags and picture let one choice fill a phone screen) and
-     showing the name alone (left the user picking blind on a phone).
+   - A widget's question is answered at the widget, which Show goes to. A card with
+     answer buttons of its own would need the widget to describe each answer to Leaf.
    - The question leads. A recorded answer stays in place with the delivery
      status of the update that exact answer created, while it is owed.
    - Running line on agent rows: an agent line shows its running step under its name (one
@@ -66,12 +61,7 @@ import {
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import {
-  capitalizeInline,
-  drawInline,
-
-  inlineText,
-} from "../lib/inline.js";
+import { drawInline,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { capitalized } from "../lib/words.js";
@@ -249,49 +239,6 @@ const itemPress =      (
     words ? press.on("click", event).children(words) : press.on("click", event),
   );
 
-// A choice of the question the card asks, by its name, or, where it says more of
-// itself, by its name over what it says. One that commits the answer stands apart, and
-// says the rest on hover.
-const choiceView =      (
-  h                           ,
-  question        ,
-  choice                                                                          ,
-) => {
-  const { key, description, recommended } = choice;
-  const name = drawInline(h, capitalizeInline(choice.label));
-  const told = !choice.commits && Boolean(description || recommended);
-  return actionPress(
-    h,
-    choice.commits ? "commit" : "answer",
-    choice.commits ? "lf-fp-commit" : "lf-fp-answer",
-    undefined,
-    {
-      key: `choice:${question}:${key}`,
-      detail: choice.commits && description ? [drawInline(h, description)] : [],
-    },
-    (press) =>
-      press
-        .attr("data-lf-told", told ? "" : undefined)
-        .attr("aria-pressed", choice.chosen ? "true" : "false")
-        .on("click", PanelEvents.PressedChoice({ key: question, choiceKey: key }))
-        .children(
-          told
-            ? [
-                h.span.class("lf-fp-choice-name").children(name),
-                ...(recommended
-                  ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
-                  : []),
-                description &&
-                  h.span
-                    .class("lf-fp-choice-says")
-                    .attr("title", inlineText(description))
-                    .children(drawInline(h, description)),
-              ]
-            : name,
-        ),
-  );
-};
-
 // What answers the item, or says how it was answered or ended, with the presses that
 // follow from that (work-lists.js, `CardAnswers`).
 const answersNodes =      (h                           , item              ) => {
@@ -310,10 +257,6 @@ const answersNodes =      (h                           , item              ) => 
       return [];
     case "ending":
       return [said(answers.outcome, answers.ended)];
-    case "choices":
-      return answers.choices.map((choice) =>
-        choiceView(h, item.questionId ?? key, choice),
-      );
     case "answered": {
       const { ending, handoff, canUndo, waitingThread } = answers;
       return [
@@ -343,8 +286,8 @@ const answersNodes =      (h                           , item              ) => 
   }
 };
 
-/** Holds each open card at the height it first stood at, so answering an option keeps
- *  everything below it still. `open` names the cards drawn, so a card drawn anew is
+/** Holds each open card at the height it first stood at, so what an answer takes
+ *  away, as a reply box, moves nothing below it. `open` names the cards drawn, so a card drawn anew is
  *  measured. Every new card is read before any is written, in the frame that first draws
  *  them. */
 export const HoldCardSeats = Mount.make(

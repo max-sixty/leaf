@@ -196,7 +196,6 @@ test("a pick made while a comparison loads is a change since its version", async
       widget: "route",
       verb: "choose",
       detail: { value: ["route-a"] },
-      answered: true,
     });
     await told(page);
     await expect(page.locator("#route-a")).toHaveAttribute("selected", "");

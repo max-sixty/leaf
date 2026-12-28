@@ -7,7 +7,6 @@ import { BunServices } from "@effect/platform-bun";
 import { Deferred, Effect, FileSystem, Layer, Path, Ref, Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
-import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import type { PagePresence } from "../agents/presence";
 import { Thread } from "../agents/thread";
 import { cmdInit } from "../pages/vendoring";
@@ -295,20 +294,19 @@ describe("Event admission contracts", () => {
     const commands: Array<Record<string, unknown>> = [
       { kind: "comment", text: "Review it." },
     ];
-    for (const [outcome, answers] of [
-      ["accept", false],
-      ["reject", true],
+    for (const [verb, outcome, closes] of [
+      ["review", "accept", undefined],
+      ["decide", "reject", null],
+      ["decide", "accept", "e1"],
     ] as const) {
       commands.push({
         kind: "action",
         widget: "proposal",
-        verb: "review",
+        verb,
         detail: { outcome },
-        answered: answers,
       });
       const last = servedReading(source, commands, reviewRegistry).events.at(-1)!;
-      expect(last.kind === "action" && "answer" in last.meaning).toBe(answers);
-      if (answers && last.kind === "action") expect(last.meaning.answer).toBe("e1");
+      expect(last.kind === "action" && last.meaning.answer).toBe(closes);
     }
   });
 
@@ -449,7 +447,7 @@ describe("Event admission contracts", () => {
     ).toThrow(/invalid-detail/);
   });
 
-  it("enforces options words/members, answered flags on actions and undos, queue-emptying moves, and captured ownership independence", () => {
+  it("enforces options words/members, move units, and captured ownership independence", () => {
     const withoutOwnership: ComposedRegistry = {
       ...BASE_REGISTRY,
       $events: { ...BASE_REGISTRY.$events },
@@ -461,17 +459,13 @@ describe("Event admission contracts", () => {
       document: parseSourceDocument(STATED_KIT),
       registry: withoutOwnership,
     });
-    const pick = (
-      detail: Record<string, unknown>,
-      extra: Record<string, unknown> = { answered: true },
-    ) =>
+    const pick = (detail: Record<string, unknown>) =>
       admit(kitView, STATED_LOG, {
         kind: "action",
         revision: 1,
         widget: "live-pick",
         verb: "choose",
         detail,
-        ...extra,
       });
 
     const strangers = refused(pick({ value: ["live-mine"], words: ["My own way"] }));
@@ -489,75 +483,21 @@ describe("Event admission contracts", () => {
       expect(Result.isFailure(pick({ value: [], words: badWords }))).toBe(true);
     }
 
-    // `answered` required on asking widget's action & undo.
-    expect(refused(pick({ value: ["live-gps"] }, {})).code).toBe("answered-missing");
-    const pickLog = [
-      ...STATED_LOG,
-      toEventRecord({ ...ok(pick({ value: ["live-gps"] })), id: "p1", seq: 2 }, 2),
-    ];
-    expect(refused(admit(kitView, pickLog, { kind: "undo", undoes: "p1" })).code).toBe(
-      "answered-missing",
-    );
-    ok(admit(kitView, pickLog, { kind: "undo", undoes: "p1", answered: false }));
-
-    // `answered` refused on non-asking board's action & undo.
-    const queueView = createMemoryPageView({
-      document: parseSourceDocument(STATED_QUEUE),
-      registry: BASE_REGISTRY,
-    });
-    const baseMove = {
-      kind: "action",
-      revision: 1,
-      widget: "triage",
-      verb: "move",
-      detail: { unit: "card-a", value: "keep", rank: "0i" },
-    };
-    expect(refused(admit(queueView, [], { ...baseMove, answered: true })).code).toBe(
-      "answered-unasked",
-    );
-    const moveLog = [
-      toEventRecord({ ...ok(admit(queueView, [], baseMove)), id: "s1", seq: 1 }, 1),
-    ];
-    expect(
-      refused(
-        admit(queueView, moveLog, { kind: "undo", undoes: "s1", answered: false }),
-      ).code,
-    ).toBe("answered-unasked");
-
-    // Queue-emptying board answers on last card and refuses unknown unit.
-    const queueRegistry = composeDefaultLayer([
-      {
-        "lf-board": {
-          ...((defaultPackageRegistryJson as RegistryObject)[
-            "lf-board"
-          ] as RegistryObject),
-          question: { answer: "move" },
-        },
-      },
-    ]);
-    const askingQueueView = createMemoryPageView({
-      document: parseSourceDocument(STATED_QUEUE),
-      registry: queueRegistry,
-    });
-    const first = ok(admit(askingQueueView, [], { ...baseMove, answered: false }));
-    expect(
-      first.kind === "action" && [first.meaning.unit, "answer" in first.meaning],
-    ).toEqual(["card-a", false]);
-    const qLog = [toEventRecord({ ...first, id: "q1", seq: 1 }, 1)];
-    const last = ok(
-      admit(askingQueueView, qLog, {
-        ...baseMove,
-        detail: { unit: "card-b", value: "keep", rank: "0r" },
-        answered: true,
-      }),
-    );
-    expect(last.kind === "action" && last.meaning.answer).toBeNull();
     const foreign = refused(
-      admit(askingQueueView, qLog, {
-        ...baseMove,
-        detail: { unit: "not-a-card", value: "keep", rank: "0r" },
-        answered: true,
-      }),
+      admit(
+        createMemoryPageView({
+          document: parseSourceDocument(STATED_QUEUE),
+          registry: BASE_REGISTRY,
+        }),
+        [],
+        {
+          kind: "action",
+          revision: 1,
+          widget: "triage",
+          verb: "move",
+          detail: { unit: "not-a-card", value: "keep", rank: "0r" },
+        },
+      ),
     );
     expect([foreign.code, foreign.values["unit"]]).toEqual([
       "foreign-unit",
@@ -565,7 +505,7 @@ describe("Event admission contracts", () => {
     ]);
   });
 
-  it("words served history rows accurately across removed questions, own words, value records, and Done", () => {
+  it("words served history rows accurately across removed questions, own words, and value records", () => {
     const checkHistory = (rows: ReadonlyArray<unknown>) =>
       rows.forEach((row) => decodeHistoryRow(row));
 
@@ -589,16 +529,14 @@ describe("Event admission contracts", () => {
           widget: "route",
           verb: "choose",
           detail: { value: ["fast"] },
-          answered: true,
         },
         {
           kind: "action",
           widget: "route",
           verb: "choose",
           detail: { value: ["slow"] },
-          answered: true,
         },
-        { kind: "undo", undoes: "e2", answered: true },
+        { kind: "undo", undoes: "e2" },
       ],
     ).browser;
     checkHistory(retired.history);
@@ -613,23 +551,26 @@ describe("Event admission contracts", () => {
       {
         kind: "action",
         widget: "route",
-        verb: "choose",
+        verb: "mark",
         detail: { value: ["fast"], words },
-        answered: false,
       },
-      { kind: "action", widget: "route", verb: "answer", detail: {}, answered: true },
       {
         kind: "action",
         widget: "route",
         verb: "choose",
+        detail: { value: ["fast"], words },
+      },
+      {
+        kind: "action",
+        widget: "route",
+        verb: "mark",
         detail: { value: ["fast"] },
-        answered: true,
       },
     ]).browser;
     checkHistory(wordsBrowser.history);
     expect(wordsBrowser.history.map((r) => r.action)).toEqual([
       { form: "choice", chosen: ["Fast path"] },
-      { form: "answer", chosen: ["Fast path", ...words] },
+      { form: "choice", chosen: ["Fast path", ...words] },
       { form: "choice", chosen: ["Fast path", ...words] },
     ]);
 
@@ -664,21 +605,6 @@ describe("Event admission contracts", () => {
       ["e2", { form: "set", value: "7" }],
       ["e1", { form: "set", value: "team" }],
     ]);
-
-    // 4. Done (`answer`) names options from the pick it confirmed in history.
-    const doneBrowser = servedReading(optsHtml(" multiple"), [
-      {
-        kind: "action",
-        widget: "route",
-        verb: "choose",
-        detail: { value: ["fast", "slow"] },
-        answered: false,
-      },
-      { kind: "action", widget: "route", verb: "answer", detail: {}, answered: true },
-    ]).browser;
-    checkHistory(doneBrowser.history);
-    const answered = { form: "answer", chosen: ["Fast path", "Slow path"] };
-    expect(doneBrowser.history[0]?.action).toEqual(answered);
   });
 
   it("enforces HTTP undo ownership/schema, serializes concurrent double-undos, validates full reaction matrix, and preserves named dependencies", async () => {
@@ -969,7 +895,6 @@ describe("Event admission contracts", () => {
               widget: "picks",
               verb: "choose",
               detail: { value: ["flag-first"] },
-              answered: true,
               attempt: "named-dependencies-01",
               attention: false,
             };

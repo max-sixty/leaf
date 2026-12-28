@@ -928,7 +928,6 @@ test("the map opens on the page as the record leaves it", async ({ page, serve }
     detail: {
       value: Array.from({ length: 16 }, (_, n) => `Checkpoint ${n}.`).join("\n"),
     },
-    answered: true,
   });
 
   await page.setViewportSize({ width: 1400, height: 900 });

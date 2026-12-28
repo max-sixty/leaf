@@ -143,7 +143,7 @@
       },
       "criteria": {
         "unit": "version",
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "version": {
@@ -191,7 +191,7 @@
       },
       "hand": {
         "unit": "what",
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "what": {

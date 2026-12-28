@@ -1439,7 +1439,6 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
             verb: "choose",
             detail: { value: ["fast"] },
             revision: 27,
-            answered: true,
           },
         ];
         const childContent =
@@ -2107,7 +2106,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             widget: "decision",
             verb: "edit",
             detail: { value: "Backfill first." },
-            answered: true,
           }),
         );
         yield* fs.writeFileString(
@@ -2268,7 +2266,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           widget: "delivery",
           verb: "choose",
           detail: { value: [], words: ["After health check"] },
-          answered: true,
           attempt: "attempt_in_own_words",
         };
         const [owSt, owBody] = yield* postEv(ownWordsCmd);
@@ -2301,7 +2298,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             widget: "delivery",
             verb: "choose",
             detail: { value: ["delivery-now"] },
-            answered: true,
             attempt: "attempt_pick_winner_1",
           },
           { "Leaf-Held-Basis": heldBasis },
@@ -2323,7 +2319,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           widget: "delivery",
           verb: "choose",
           detail: { value: ["delivery-later"] },
-          answered: true,
           attempt: "attempt_pick_winner_2",
         });
         const [latestUndo, priorUndo] = (
@@ -2397,7 +2392,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
               widget: "text-pick",
               verb: "choose",
               detail: { value: ["delivery-now"] },
-              answered: true,
             }))[1],
           ),
         ).toBe("unknown-sender");
@@ -2543,7 +2537,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             widget: "delivery",
             verb: "choose",
             detail: { value: ["delivery-now"] },
-            answered: true,
             attempt: "pick_from_before_0001",
           },
           { "Leaf-View-Revision": "7" },
@@ -2925,7 +2918,6 @@ describe("frozen page snapshots and non-blocking render check", () => {
             widget: "plan-choice",
             verb: "choose",
             detail: { value: ["flag-first"] },
-            answered: true,
           }),
         )).record;
 

@@ -96,8 +96,9 @@ A page script can't reach into the frame. It works a sample from outside:
 - **`thread-target`** on `<lf-sample>` takes the same values and opens that thread each
   time the sample loads.
 - **`lf-sample-ready`** bubbles from the sample after each load, Reset included, and
-  **`lf-sample-failed`** where one fails. Both carry `detail.sample`, and a failure its
-  reason in `detail.failure`.
+  **`lf-sample-failed`** where one fails. A sample in view as the page opens sends its
+  first before page scripts run. Both carry `detail.sample`, and a failure its reason in
+  `detail.failure`.
 
 ## In a thread message
 

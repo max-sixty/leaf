@@ -600,9 +600,7 @@ const Inbox = Html.component({
                                 .attrs(pressAttributes("word"))
                                 .on("click", InboxMessage.ToggleExpanded())
                                 .children(
-                                  model.expanded
-                                    ? "Show focused slice"
-                                    : "Show full page",
+                                  model.expanded ? "Show question" : "Show full page",
                                 ),
                               openPageUrl
                                 ? h.a

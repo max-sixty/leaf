@@ -229,7 +229,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   await page.getByRole("button", { name: "Show full page" }).click();
   await expect(frameLoc.locator("#page-banner")).toBeVisible();
   await expect(frameLoc.locator("#dec-timeout")).toBeVisible();
-  await page.getByRole("button", { name: "Show focused slice" }).click();
+  await page.getByRole("button", { name: "Show question" }).click();
   await expect(frameLoc.locator("#page-banner")).toBeHidden();
   await expect(frameHandle).toHaveCount(1);
 

@@ -26,6 +26,7 @@ import {
   oneFrame,
   openPage,
   panelTab,
+  panelView,
   rendered,
   resized,
   scrollSettled,
@@ -1327,6 +1328,85 @@ test("removals stand in the part of the page they left, each at its own gap", as
       tops.push((await outline.boundingBox())!.y);
     }
     expect(tops[0]).not.toBe(tops[1]);
+  });
+});
+
+test("a comment on removed blocks is about them, not the block beside their gap", async ({
+  page,
+  serve,
+}) => {
+  const quoted = async (served: Served) =>
+    (await served.readEvents())
+      .filter((e) => e.kind === "comment" && e["text"] === "Why did this go?")
+      .map((e) => [e["revision"], e["anchor"]]);
+  const send = async () => {
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Why did this go?");
+    await sending(page, "a comment on removed words", () =>
+      page.keyboard.press("Enter"),
+    );
+  };
+  const gap = page.locator(".lf-change-bar[data-lf-gap]");
+  const thread = page.locator(panelView("thread"));
+
+  await test.step("from the walk, on both blocks a gap holds", async () => {
+    const served = await serve(PAGE);
+    await revise(
+      served,
+      ['<p id="b">Beta reads one way.</p>\n', ""],
+      ['<p id="c">Gamma stays as it was.</p>\n', ""],
+    );
+    commentOn(served, "d", "Delta reads one way.", 2);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await page.keyboard.press("h");
+    await expect(
+      page.getByRole("button", { name: "2 paragraphs removed since v1", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("c");
+    const [box, delta] = await Promise.all(
+      [".lf-anchored-comment-box", "#d"].map((at) => page.locator(at).boundingBox()),
+    );
+    expect(Math.abs(box!.y - delta!.y)).toBeLessThan(100);
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: null, quote: "Beta reads one way. Gamma stays as it was." }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+    await expect(thread).toContainText("Beta reads one way. Gamma stays as it was.");
+  });
+
+  await test.step("from the Change entry whose card shows the words", async () => {
+    const served = await serve(PAGE);
+    await revise(served, ['<p id="c">Gamma stays as it was.</p>\n', ""]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await changeEntry(page, "d").click();
+    await expect(page.locator("#lf-change-card")).toBeVisible();
+    await page.keyboard.press("c");
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: "c", quote: "Gamma stays as it was." }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
+  });
+
+  await test.step("claims no other copy of the same words", async () => {
+    const source = PAGE.replace("Alpha stays", "Gamma stays").replace(' id="c"', "");
+    const served = await serve(source);
+    await revise(served, ["<p>Gamma stays as it was.</p>\n", ""]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await expect(gap).toHaveCount(1);
+    await page.keyboard.press("h");
+    await page.keyboard.press("c");
+    await send();
+    expect(await quoted(served)).toEqual([
+      [1, { element: null, quote: "Gamma stays as it was.", detached: true }],
+    ]);
+    await expect(thread).toContainText("Not on the page now");
   });
 });
 

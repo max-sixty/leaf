@@ -121,6 +121,8 @@ import { inlineText } from "../lib/inline.js";
 
 
 
+
+
 // Every act on the page's words, such as a comment, a reaction or a chosen match, starts once the shown document's words
 // are its author's: Leaf has drawn the page and the page's scripts have run over it
 // (state/page-source.js, `pageScriptsRan`). Private history can still be loading: the

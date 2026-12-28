@@ -31,6 +31,7 @@
    of a widget's walk and its end (records/walk-position.ts, `widgetPlace`), as a chart's
    keys move its point. */
 import { focused } from "../../dom/focus.js";
+import { removedTarget } from "../../features/margin-bars.js";
 import {
   aimTargetAt,
   captured,
@@ -82,7 +83,7 @@ function heldTarget(get: AtomRead) {
   if (inChrome(held) && heldThread(get)) return null;
   const place = placeOf(get, held);
   if (!place || inChrome(place)) return null;
-  if (place !== held) return aimTargetAt(place);
+  if (place !== held) return removedTarget(get, held, place) ?? aimTargetAt(place);
   const panel = selectedPanel(held);
   if (panel) return aimTargetAt(panel);
   const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;

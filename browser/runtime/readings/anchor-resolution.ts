@@ -111,6 +111,8 @@ export type AimTarget = {
   element: Element;
   anchor: Anchor;
   label: string;
+  /** The revision the anchor names it in, where that isn't the one shown. */
+  revision?: number;
   surface?: Element | null;
   controlElement?: Element;
   controlFaces?: Element[];

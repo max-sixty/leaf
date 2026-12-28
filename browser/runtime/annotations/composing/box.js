@@ -490,6 +490,7 @@ export const commentKeys = (get          ) => {
 
 
 
+
 const save = (draft       , change                 = {}) => {
   const { text, ...fields } = { ...draft, ...change };
   saveDraft(
@@ -699,11 +700,11 @@ const make = Effect.gen(function* () {
    *  the user in its field. Any visible part of the subject is enough, since the box owns
    *  its attachment; one wholly out of view, as from a stale location, is travelled to
    *  first. */
-  const commentOn = ({ anchor, element = null, point = null }        ) => {
+  const commentOn = ({ anchor, revision, element = null, point = null }        ) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
     const selection = getSelection();
     if (selection?.rangeCount) selection.removeAllRanges();
-    open(anchor, { point });
+    open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */
   const enter = () => {

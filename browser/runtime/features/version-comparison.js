@@ -44,7 +44,7 @@ import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 
 import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
-import { ADDRESSABLE } from "../readings/anchor-resolution.js";
+import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
 import {
   elementById,
   pageDocument,
@@ -90,10 +90,11 @@ export const revisionBase = ({ revision, version, url, visit, seq }             
 
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
- * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
- * block that kept that id. */
+ * word for the reader (lib/element-word.js), the id it had, and the nearest id it stood
+ * at or in (`within`), which a comment on it names (`removedAnchor`). */
 // A block a change took out, with where it stood among the base version's blocks
 // (`stood`), so its card reads it in its place (`buildChangeRedline`).
+
 
 
 
@@ -634,6 +635,22 @@ export const elementKey = (element         ) => {
 export const changeKey = ({ at, gap }                            ) =>
   `${elementKey(at)} ${gap ?? "blocks"}`;
 
+/** What a comment on the blocks a change took out is about, as the base version holds
+ *  them, or null where they held no words and stood in nothing with an id. Words the page
+ *  still shows somewhere else claim no place there (`detached`). */
+export function removedAnchor({ removed }                         )                {
+  const [first] = removed;
+  const element = removed.every(({ within }) => within === first?.within)
+    ? (first?.within ?? null)
+    : null;
+  const quote = removed.flatMap(({ words }) => words || []).join(" ");
+  if (!quote) return element && first ? { element, name: first.word } : null;
+  const anchor = { element, quote };
+  return resolveAnchor(anchor)?.kind === "passage"
+    ? { ...anchor, detached: true }
+    : anchor;
+}
+
 /** The element a change that only took blocks out stands in: the one its gap is in. */
 export const gapHolder = ({ at, gap }                            ) =>
   gap === "in" ? at : (at.parentElement ?? at);
@@ -885,6 +902,7 @@ export function diffWith(
     blocks.map((block) =>
       Object.freeze({
         id: builtIn(block, "id"),
+        within: block.closest("[id]")?.getAttribute("id") ?? null,
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : ownWords(block, opaque),

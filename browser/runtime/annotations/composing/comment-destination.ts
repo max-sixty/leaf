@@ -126,8 +126,11 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
   const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
   if (at && at !== document.body && away)
     return { here: null, threadId: null, reply: null };
+  const target = commentTarget(get);
+  // The threads beside a gap are its neighbour's, not the removed words'.
+  if (target?.revision) return { here: target, threadId: null, reply: null };
   return {
-    here: commentTarget(get),
+    here: target,
     threadId: here.threadAtCurrentLocation(get),
     // The reply box of the thread the user is at: the one they hold, else the one drawn
     // with their place.

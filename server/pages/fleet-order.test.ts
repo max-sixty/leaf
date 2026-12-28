@@ -168,7 +168,17 @@ describe("packages/fleet/scripts/order.ts", () => {
       assert.include(listing, "[3] /Users/max/workspace/aviary.q\n");
 
       assert.strictEqual(
-        yield* runOrder(fleet, "set", [], ranked(1, 1, 3, 4, 0)),
+        yield* runOrder(
+          fleet,
+          "set",
+          [],
+          JSON.stringify({
+            order: [
+              { row: 1, why: "Reason 1", summary: " It needs\n a name. " },
+              ...[1, 3, 4, 0].map((row) => ({ row, why: `Reason ${row}` })),
+            ],
+          }),
+        ),
         "1. Prose | Reason 1\n" +
           "2. /Users/max/workspace/aviary.q | Reason 3\n" +
           "Left out, so Fleet puts them after the ranked sessions: Solo\n",
@@ -184,6 +194,7 @@ describe("packages/fleet/scripts/order.ts", () => {
         session: "p",
         title: "Prose",
         why: "Reason 1",
+        summary: "It needs a name.",
         waiting: { questions: ["a:w:0", "b:w:0"], unread: ["b:m0"] },
       });
     },

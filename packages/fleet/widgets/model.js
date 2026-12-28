@@ -152,8 +152,14 @@ export { buildPageTargetUrl,               };
 
 
 
-/** A session's place in the agent's order: its rank, its reason, and what waited on
- *  the user in its pages when the agent read them. */
+/** A session's place in the agent's order: its rank, its reason, what the agent says of
+ *  it in the summary, and what waited on the user in its pages when the agent read
+ *  them. */
+
+
+
+
+
 
 
 
@@ -371,15 +377,18 @@ function bandForRank(rank        )           {
 /** The agent's order as ranks by session, from the `fleet-order` data. */
 export function agentOrder(value                                   )             {
   const order                             = {};
-  for (const [rank, { session, why, waiting }] of (value?.order ?? []).entries()) {
-    order[session] ??= { rank, why, waiting };
+  for (const [rank, place] of (value?.order ?? []).entries()) {
+    const { session, why, summary = null, waiting } = place;
+    order[session] ??= { rank, why, summary, waiting };
   }
   return order;
 }
 
-/** The agent's reason for an entry's place, while something waits on the user in it
- *  and `waiting`, what the reader saw there, is what the agent read. */
-export function agentReason(
+/** What the agent says of an entry, while something waits on the user in it and
+ *  `waiting`, what the reader saw there, is what the agent read: its reason for the
+ *  entry's place, or its sentence in the summary. */
+export function agentSays(
+  what                   ,
   key        ,
   order            ,
   waiting         ,
@@ -387,7 +396,7 @@ export function agentReason(
   const place = order[key];
   const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
   return place && somethingWaits && !waitingChanged(place.waiting, waiting)
-    ? place.why
+    ? place[what]
     : null;
 }
 
@@ -938,8 +947,57 @@ export function waitingTitle(pages                      )                {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
+/** A session as the summary shows it (`summary.ts`): the page its title opens, how it
+ *  stands in a word or two, whether that is that it asks the user something, and what
+ *  there is to say of it. */
+
+
+
+
+
+
+
+
+
+/** The summary's entries: each session that needs the user or is at work, as `sections`,
+ *  the rail in Attention grouping, orders them. One with something waiting on the user
+ *  says the agent's sentence. Until there is one, a session that asks says its questions,
+ *  one at work its own status line, and any other the threads with messages the user
+ *  hasn't read. */
+export const summaryEntries = (
+  sections                        ,
+  order            ,
+)                          =>
+  sections
+    .filter(({ id }) => id === "needs_attention" || id === "working")
+    .flatMap(({ entries }) => entries)
+    .map(({ key, title, pages, lead, waiting }) => {
+      const questions = pages.flatMap((page) => page.questions);
+      const { mark, text } = lead.standing;
+      const asks = questions.length > 0;
+      const waits = asks ? questions : pages.flatMap(dedupedUnreadThreads);
+      const titles = waits.map((item) => item.title).filter((item) => item !== null);
+      const working = mark === "running" ? lead.activity.detail : "";
+      return {
+        key,
+        pageKey: pages[0].page_key,
+        title,
+        state: asks
+          ? `asks ${questions.length}`
+          : mark === "running"
+            ? "working"
+            : mark === "idle"
+              ? "new messages"
+              : text,
+        asks,
+        says:
+          agentSays("summary", key, order, waiting) ??
+          ((asks ? "" : working) || titles.slice(0, 3).join(" · ") || null),
+      };
+    });
+
 /** A row's second line. `reason` says why the row needs the user, where it does
- *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
+ *  (`agentSays`, or else `waitingTitle`); it gives way only to a question in the
  *  agent's window and a stall, and stands in for a running agent's status line, since the
  *  row's mark already says it runs. */
 export function rowSubtitle(
@@ -1113,6 +1171,10 @@ export function pageAfterPark(
  *  put only its own origin in the address bar, and each framed page is an origin of
  *  its own, so the framed page's own address is the row menu's Open tab. */
 export const PAGE_PARAM = "page";
+
+/** What stands for the summary where a page's key would, in the Model, the rail's rows
+ *  and the address. No page's key starts so, since each is a hash. */
+export const SUMMARY = "summary";
 
 export function pageId(key        )         {
   return key.slice(0, 12);

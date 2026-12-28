@@ -22,11 +22,13 @@ import {
   rendered,
   roundTrip,
   sending,
+  told,
   waitUntilReady,
   holdMatching,
 } from "../harness/waits.ts";
 import { takeBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
+import { appendAgentReply } from "./threads/support.ts";
 
 const FLEET = leafPage(
   "Fleet",
@@ -631,7 +633,7 @@ test("a launch request stands in the list until its answer is resolved", async (
   await page.getByRole("searchbox", { name: "Filter pages" }).fill("no such page");
   await launch("Reword the docs");
 
-  await expect(page.locator(".lf-fleet-row")).toHaveText([
+  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText([
     /^Reword the docs.*Requested/,
     new RegExp(`^${PROMPT}.*Requested`),
   ]);
@@ -641,7 +643,7 @@ test("a launch request stands in the list until its answer is resolved", async (
   await expect(empty).toHaveCount(0);
 
   await undo(page);
-  await expect(page.locator(".lf-fleet-row")).toHaveText(new RegExp(`^${PROMPT}`));
+  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText(new RegExp(`^${PROMPT}`));
 
   await page.mouse.move(900, 400);
   await page.getByRole("button", { name: "New session" }).blur();
@@ -852,7 +854,7 @@ test.describe("under a finger", () => {
     await listPages(page, pages);
     await openPage(page, served.url);
     const drawer = page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]");
-    const titles = page.locator("lf-fleet .lf-fleet-row-title");
+    const titles = page.locator("lf-fleet .lf-fleet-band .lf-fleet-row-title");
     const row = (title: string) =>
       page.locator("lf-fleet .lf-fleet-row", { hasText: title });
 
@@ -1189,6 +1191,8 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
 
   // From another page's row, the Sweep goes into the page it names, still loaded...
   await page.keyboard.press("k");
+  await expect(shownRow(page)).toHaveText("Summary");
+  await page.keyboard.press("k");
   await expect(shownRow(page).last()).toContainText("Sweep the floor");
   await page.keyboard.press("s");
   const strip = page.getByRole("region", { name: "Sweep" });
@@ -1266,7 +1270,7 @@ test.describe("parks from two places", () => {
       const FILM = "Cut the film";
       const POLES = "Mount the poles";
       const pages = [listed("a".repeat(32), FILM), listed("b".repeat(32), POLES)];
-      const rows = (on: Page) => on.locator("lf-fleet .lf-fleet-row-shell");
+      const rows = (on: Page) => on.locator("lf-fleet .lf-fleet-band .lf-fleet-row-shell");
       const press = async (on: Page, name: "Park" | "Unpark", title: string) => {
         const menu = await openRowMenu(on, rows(on).filter({ hasText: title }), title);
         await menu.getByRole("button", { name, exact: true }).click();
@@ -1378,7 +1382,7 @@ test("rows hold still under the pointer through a press on one", async ({
   ];
   await listPages(page, pages);
   await openPage(page, served.url);
-  const titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title");
+  const titles = page.locator("lf-fleet .lf-fleet-band .lf-fleet-row-title");
   const held = ["Cut the importer over", "Draft the minutes", "Survey notes"];
   await expect(titles).toHaveText(held);
 
@@ -1413,7 +1417,7 @@ for (const resting of ["pointer", "focus"] as const) {
     ];
     await listPages(page, pages);
     await openPage(page, served.url);
-    const titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title");
+    const titles = page.locator("lf-fleet .lf-fleet-band .lf-fleet-row-title");
     await expect(titles).toHaveText(["Cut the importer over", "Draft the minutes"]);
 
     if (resting === "focus") {
@@ -1877,4 +1881,188 @@ test("a ring turns on a working session whose counts look like any other", async
     .last()
     .evaluate((count) => getComputedStyle(count).background);
   await expect(minutesCount).toHaveCSS("background", ground);
+});
+
+test.describe("the summary", () => {
+  const POLES = "a".repeat(32);
+  const CENSUS = "b".repeat(32);
+  const PAGES = [
+    listed(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
+    listed(CENSUS, "Winter visitors", {
+      state: "running",
+      detail: "counting the last 1,300 photos",
+    }),
+  ];
+  const ORDERED = leafPage(
+    "Fleet",
+    '<lf-fleet id="fleet" source="fleet-order" answers="fleet-answers" sessions="fleet-sessions"></lf-fleet>',
+    { layout: "workspace" },
+  );
+  const SAYS = "Eleven of 14 poles are fitted. The rest need a longer bracket, for £18.";
+
+  const summaryOf = (page: Page) => {
+    const view = page.getByRole("region", { name: "Summary" });
+    return {
+      view,
+      ask: textField(view, { name: "Question", exact: true }),
+      entry: (title: string) => view.getByRole("article").filter({ hasText: title }),
+      question: (words: string) => view.getByRole("listitem").filter({ hasText: words }),
+    };
+  };
+
+  test("a question asked beside what each session is on is answered there", async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await serve(ORDERED, ON_FLEET);
+    const order = {
+      order: [
+        {
+          session: `session-${POLES}`,
+          title: "Fit the baffles",
+          why: "One pick",
+          summary: SAYS,
+          waiting: { questions: [`${POLES}:widget:Which bracket?`], unread: [] },
+        },
+      ],
+    };
+    await runLeaf(
+      ["data", "set", served.pageDir, "fleet-order", "--text", JSON.stringify(order)],
+      isolatedSession.env,
+    );
+    await listPages(page, PAGES);
+    await openPage(page, served.url);
+    await page.getByRole("button", { name: "Summary" }).click();
+
+    const { view, ask, entry, question } = summaryOf(page);
+    await expect(view).toBeFocused();
+    await expect(entry("Fit the baffles")).toContainText("asks 1");
+    await expect(entry("Fit the baffles")).toContainText(SAYS);
+    await expect(entry("Winter visitors")).toContainText("counting the last 1,300");
+
+    await page.keyboard.press("a");
+    await expect(ask).toBeFocused();
+    await writeField(ask, "what does the bracket hold?");
+    await sending(page, "the question", () => page.keyboard.press("Enter"));
+    const row = question("what does the bracket hold?");
+    const foot = row.getByRole("button", { name: "Resolve" });
+    const stood = (await foot.boundingBox())!.y;
+    const asked = (await served.readEvents()).find(
+      (event) => event["text"] === "what does the bracket hold?",
+    ) as unknown as { readonly id: string };
+    appendAgentReply(served, asked.id, "The baffle, 40 cm under the tray.");
+    await expect(row).toContainText("40 cm under the tray");
+    expect((await foot.boundingBox())!.y).toBe(stood);
+
+    await entry("Fit the baffles").click();
+    await page.keyboard.press("c");
+    await page.keyboard.insertText("who sells it?");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    await expect(question("who sells it?").getByRole("link")).toHaveText(
+      "Fit the baffles",
+    );
+  });
+
+  /** Questions the user asked on Fleet's page, oldest first. */
+  const askEarlier = (served: ServedPage, questions: readonly string[]) => {
+    for (const [n, text] of questions.entries())
+      served.appendEvent({
+        id: `asked-${n}`,
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text,
+      });
+  };
+
+  test.describe("in the open question", () => {
+    // The question the user is in grows by what joins it, and moves those below it.
+    test.use({ watchShifts: false });
+
+    test(
+      "a reply moves nothing but its own box",
+      { tag: "@firefox" },
+      async ({ page, serve }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const served = await serve(FLEET, ON_FLEET);
+        askEarlier(served, ["did it merge?", "when does the census run?"]);
+        appendAgentReply(served, "asked-1", "Twice a night.");
+        await listPages(page, PAGES);
+        await openPage(page, withPage(served.url, "summary"));
+        const row = summaryOf(page).question("when does the census run?");
+        await row.getByRole("button", { name: "Reply" }).click();
+        const reply = textField(row, { name: "Reply", exact: true });
+        await expect(reply).toBeFocused();
+        await writeField(reply, "at weekends too?");
+
+        const middle = async (part: Locator) => {
+          const box = (await part.boundingBox())!;
+          return box.y + box.height / 2;
+        };
+        const send = row.getByRole("button", { name: "Send" });
+        expect(Math.abs((await middle(send)) - (await middle(reply)))).toBeLessThan(1);
+
+        const words = row.getByText("when does the census run?");
+        const stood = await middle(words);
+        await sending(page, "the reply", () => page.keyboard.press("Enter"));
+        await told(page);
+        expect(await middle(words)).toBe(stood);
+        appendAgentReply(served, "asked-1", "Yes. ".repeat(80));
+        await expect(row).toContainText("Yes. Yes.");
+        await told(page);
+        expect(await middle(words)).toBe(stood);
+
+        await page.keyboard.press("c");
+        await expect(reply).toBeFocused();
+        await writeField(reply, "good");
+        await sending(page, "the next reply", () => page.keyboard.press("Enter"));
+        const said = (await served.readEvents()).find(({ text }) => text === "good");
+        expect(said?.["parent"]).toBe("asked-1");
+      },
+    );
+  });
+
+  test("a step to a question shows it", async ({ page, serve }) => {
+    await page.setViewportSize({ width: 1440, height: 480 });
+    const served = await serve(FLEET, ON_FLEET);
+    const asked = ["one?", "two?", "three?", "four?", "five?"];
+    askEarlier(served, asked);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, question } = summaryOf(page);
+    await view.focus();
+    for (const _ of asked) {
+      await page.keyboard.press("t");
+      const here = view.locator("[data-lf-question]:focus-within .lf-fleet-asked");
+      await expect(here).toBeInViewport({ ratio: 1 });
+    }
+    await expect(question("one?")).toBeVisible();
+  });
+
+  test("a page shown in its place gives the threads back to Leaf's panel", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    askEarlier(served, ["is the sweep on?"]);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, question, entry } = summaryOf(page);
+    await expect(question("is the sweep on?")).toBeVisible();
+
+    await entry("Winter visitors").getByRole("button").click();
+    await expect(view).toHaveCount(0);
+    await expect(page).toHaveURL(/page=bbbb/);
+    await page.locator(".lf-fleet-row", { hasText: "Winter visitors" }).focus();
+    await page.keyboard.press("t");
+    await expect(
+      page.locator(".lf-floating-panel").getByText("is the sweep on?").first(),
+    ).toBeVisible();
+
+    // Back closes the thread, then returns to the summary.
+    await page.goBack();
+    await page.goBack();
+    await expect(question("is the sweep on?")).toBeVisible();
+  });
 });

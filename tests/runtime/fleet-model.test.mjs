@@ -14,7 +14,7 @@ import test from "node:test";
 import {
   addressedPage,
   agentOrder,
-  agentReason,
+  agentSays,
   buildPageTargetUrl,
   buildRailSections,
   dedupedUnreadThreads,
@@ -36,6 +36,7 @@ import {
   rowTooltipDetail,
   rowSubtitle,
   steppingOrder,
+  summaryEntries,
   sweepStopAnswered,
   sweepStops,
   syncRailOrder,
@@ -275,7 +276,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       { session: "s1", title: "Prose", why: "One pick", waiting: session.waiting },
     ],
   });
-  assert.equal(agentReason("s1", order, session.waiting), "One pick");
+  assert.equal(agentSays("why", "s1", order, session.waiting), "One pick");
   const [asked] = railEntries(
     normalizePages(
       pages.map((page) =>
@@ -284,7 +285,47 @@ test("a session's pages make one entry, standing where its most urgent page woul
       BASE,
     ),
   );
-  assert.equal(agentReason("s1", order, asked.waiting), null);
+  assert.equal(agentSays("why", "s1", order, asked.waiting), null);
+});
+
+test("the summary says the agent's sentence, else what waits or the work under way", () => {
+  const pages = normalizePages(
+    [
+      livePage({ page_key: "asks", title: "Asks", questions: [QUESTION] }),
+      livePage({ page_key: "told", title: "Told", questions: [QUESTION] }),
+      livePage({
+        page_key: "works",
+        title: "Works",
+        activity: { state: "running", detail: "counting photos" },
+      }),
+      livePage({ page_key: "quiet", title: "Quiet", activity: { presence: "away" } }),
+    ],
+    BASE,
+  );
+  const [told] = railEntries(pages.filter(({ page_key }) => page_key === "told"));
+  const order = agentOrder({
+    order: [
+      {
+        session: told.key,
+        title: "Told",
+        why: "One pick",
+        summary: "It needs a name.",
+        waiting: told.waiting,
+      },
+    ],
+  });
+  assert.deepEqual(
+    summaryEntries(sections(pages, {}, order), order).map(({ title, state, says }) => [
+      title,
+      state,
+      says,
+    ]),
+    [
+      ["Told", "asks 1", "It needs a name."],
+      ["Asks", "asks 1", QUESTION.title],
+      ["Works", "working", "counting photos"],
+    ],
+  );
 });
 
 const OPTIONS = {
@@ -511,19 +552,19 @@ test("a row shows the agent's reason until what waits on the user there changes"
       },
     ],
   });
-  assert.equal(agentReason(page.page_key, order, read), "Unblocks the push");
+  assert.equal(agentSays("why", page.page_key, order, read), "Unblocks the push");
   // Reading the thread keeps the reason; a new question hides it.
   assert.equal(
-    agentReason(page.page_key, order, { ...read, unread: [] }),
+    agentSays("why", page.page_key, order, { ...read, unread: [] }),
     "Unblocks the push",
   );
   assert.equal(
-    agentReason(page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
+    agentSays("why", page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
     null,
   );
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
-  assert.equal(agentReason(page.page_key, order, { questions: [], unread: [] }), null);
-  assert.equal(agentReason("other", order, read), null);
+  assert.equal(agentSays("why", page.page_key, order, { questions: [], unread: [] }), null);
+  assert.equal(agentSays("why", "other", order, read), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.
   assert.deepEqual(rowSubtitle(page, "attention", "Unblocks the push"), {

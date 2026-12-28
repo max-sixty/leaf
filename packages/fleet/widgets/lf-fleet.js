@@ -15,6 +15,12 @@
  * holds draws its own row. A press on a session's row opens the shown page where that
  * is one of its own, and its first page otherwise.
  *
+ * Summary, the rail's first row, shows what each session that needs the user or is at
+ * work is on, and the page's own threads as questions beside it, in the stage in place
+ * of a page (`summary.ts`). It is no page and no session, so grouping, parking, the
+ * agent's order and the Sweep pass it over, and it stands wherever a page's key could
+ * (`SUMMARY`).
+ *
  * State boundaries:
  * - Each parked entry (session or page key -> park signature) records through the
  *   `unsent: true` `park` verb so snoozes survive tab closes, sync across browsers
@@ -137,7 +143,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
@@ -152,7 +158,7 @@ import {
 import {
   addressedPage,
   agentOrder,
-  agentReason,
+  agentSays,
   buildRailSections,
   dedupedUnreadThreads,
   entryRows,
@@ -191,6 +197,8 @@ import {
   sessionKey,
   sessionPlace,
   steppingOrder,
+  SUMMARY,
+  summaryEntries,
   sweepStops,
   syncRailOrder,
 
@@ -204,6 +212,7 @@ import {
 
 import { GlideRows } from "./glide.js";
 import { addressedId,                    makeStageMount } from "./stage.js";
+import { Summary } from "./summary.js";
 
 const LivePages = UiAtom.share(
   Atom.make((get) => {
@@ -251,6 +260,7 @@ const WaitingSchema = Schema.Struct({
 const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
+  summary: Schema.NullOr(Schema.String),
   waiting: WaitingSchema,
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
@@ -342,6 +352,7 @@ const FleetMessage = UiSchema.TaggedEnum({
     thread: Schema.NullOr(Schema.String),
   },
   StepPage: { delta: Schema.Number, enter: Schema.Boolean },
+  ShowSummary: {},
   StepRowFocus: { delta: Schema.Number },
   FocusRowAt: { last: Schema.Boolean },
   OpenFirstMatch: {},
@@ -393,6 +404,18 @@ const SearchRef = Html.ref("Fleet.search", "input");
 const RowRef = Html.ref("Fleet.row", "button");
 const HideRailRef = Html.ref("Fleet.hideRail", "button");
 const ShowRailRef = Html.ref("Fleet.showRail", "button");
+
+// Puts the user in the summary, as picking a page puts them in its frame.
+const FocusSummary = Command.make("Fleet.focusSummary", {}, () =>
+  Effect.gen(function* () {
+    yield* nextDraw;
+    const refs = yield* Renderer.Refs;
+    const host = Option.getOrNull(yield* refs.lookup(HostRef));
+    const summary = host?.querySelector(".lf-fleet-summary");
+    if (summary) focusDestination(summary, "move");
+    return Component.noop;
+  }),
+);
 
 const FocusHostCmd = Command.make(
   "Fleet.focusHost",
@@ -709,6 +732,7 @@ function resolveSelectedKey(
   model            ,
 )                {
   if (model.selectedKey !== null) return model.selectedKey;
+  if (model.addressed === SUMMARY) return SUMMARY;
   const arrival = addressedPage(pages, model.addressed) ?? visible[0] ?? pages[0];
   return arrival?.page_key ?? null;
 }
@@ -746,21 +770,23 @@ function railOf(
     held !== null,
   );
   const ranks = held?.order ?? agentOrder(props.order?.value);
-  const sections = buildRailSections(entries, {
-    group: model.railGroup,
-    search: model.search,
-    parked,
-    railOrder: synced.order,
-    agentOrder: ranks,
-    requests,
-    heldRequests: held?.requests ?? null,
-    quietOpen: model.quietOpen,
-    strandedOpen: model.strandedOpen,
-    parkedOpen: model.parkedOpen,
-    sessions: reads.pages ? runningSessions(props) : [],
-    agent: props.sessions?.value?.agent ?? null,
-    sessionsOpen: model.sessionsOpen,
-  });
+  const sectionsBy = (group           , search        ) =>
+    buildRailSections(entries, {
+      group,
+      search,
+      parked,
+      railOrder: synced.order,
+      agentOrder: ranks,
+      requests,
+      heldRequests: held?.requests ?? null,
+      quietOpen: model.quietOpen,
+      strandedOpen: model.strandedOpen,
+      parkedOpen: model.parkedOpen,
+      sessions: reads.pages ? runningSessions(props) : [],
+      agent: props.sessions?.value?.agent ?? null,
+      sessionsOpen: model.sessionsOpen,
+    });
+  const sections = sectionsBy(model.railGroup, model.search);
   const visible = visiblePagesInSections(sections);
   return {
     ...synced,
@@ -773,6 +799,10 @@ function railOf(
     sections,
     visible,
     selectedKey: resolveSelectedKey(pages, visible, model),
+    /** The rail's rows, Summary first where no filter narrows them to pages. */
+    rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
+    /** What the summary shows, whatever the rail groups by or is filtered to. */
+    summary: () => summaryEntries(sectionsBy("attention", ""), ranks),
   };
 }
 
@@ -1913,25 +1943,31 @@ const Fleet = Html.component({
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
       return $.evolve(showing($.model, pageKey, { target, thread, focus: true }));
     },
+    ShowSummary: ($) =>
+      $.evolve(showing($.model, SUMMARY)).run(FocusSummary.make({})),
     StepPage: ($, { delta, enter }) => {
-      const { visible, selectedKey } = railOf($);
-      const order = steppingOrder(visible, selectedKey, $.model.entered);
+      const { visible, selectedKey, rows } = railOf($);
+      const order = [
+        ...rows.filter((key) => key === SUMMARY),
+        ...steppingOrder(visible, selectedKey, $.model.entered),
+      ];
       const at = selectedKey === null ? -1 : order.indexOf(selectedKey);
       const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
       const step = $.evolve(showing($.model, next, { focus: enter }));
-      return enter ? step : step.run(FocusRowCmd.make({ key: next }));
+      if (!enter) return step.run(FocusRowCmd.make({ key: next }));
+      return next === SUMMARY ? step.run(FocusSummary.make({})) : step;
     },
     StepRowFocus: ($, { delta }) =>
       $.evolve({}).run(
         StepRowFocusCmd.make({
-          keys: railRows(railOf($).sections),
+          keys: railOf($).rows,
           delta,
           toFilter: $.model.search.length > 0,
         }),
       ),
     FocusRowAt: ($, { last }) => {
-      const rows = railRows(railOf($).sections);
+      const { rows } = railOf($);
       const key = last ? rows.at(-1) : rows[0];
       return key ? $.evolve({}).run(FocusRowCmd.make({ key })) : $.model;
     },
@@ -2076,6 +2112,7 @@ const Fleet = Html.component({
     FocusPage: ($) => {
       const { selectedKey } = railOf($);
       if (selectedKey === null) return $.model;
+      if (selectedKey === SUMMARY) return $.run(FocusSummary.make({}));
       return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
     FocusHub: ($) =>
@@ -2106,6 +2143,7 @@ const Fleet = Html.component({
     PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
     AddressChanged: ($, { id, fromPage }) => {
+      if (id === SUMMARY) return $.evolve(showing($.model, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
       return named
         ? $.evolve(showing($.model, named.page_key, { focus: fromPage }))
@@ -2178,14 +2216,19 @@ const Fleet = Html.component({
       visible,
       selectedKey,
       entries,
+      rows,
+      summary,
     } = railOf({ model, props: h.props, reads: h.reads });
+    const onSummary = selectedKey === SUMMARY;
     const selected = pages.find((page) => page.page_key === selectedKey);
-    const rows = railRows(sections);
     const searching = model.search.trim().length > 0;
     const popoverKey = openPopover(sections, model)?.key ?? null;
     const popoverOpen = popoverKey !== null;
     const questions = questionTotal(pages, shut);
 
+    // Fleet's stepping keys don't reach into a framed page, nor into the summary, where
+    // the arrows scroll.
+    const inSummary = onSummary && model.focusSurface === "page";
     const fleetKeys                          = {
       title: "In Fleet",
       at: "host",
@@ -2196,7 +2239,7 @@ const Fleet = Html.component({
           keys: ["j", "ArrowDown"],
           repeat: true,
           travels: true,
-          when: visible.length > 0 && !popoverOpen,
+          when: visible.length > 0 && !popoverOpen && !inSummary,
           message: FleetMessage.StepPage({ delta: 1, enter: false }),
         },
         {
@@ -2205,7 +2248,7 @@ const Fleet = Html.component({
           keys: ["k", "ArrowUp"],
           repeat: true,
           travels: true,
-          when: visible.length > 0 && !popoverOpen,
+          when: visible.length > 0 && !popoverOpen && !inSummary,
           message: FleetMessage.StepPage({ delta: -1, enter: false }),
         },
         {
@@ -2355,6 +2398,27 @@ const Fleet = Html.component({
         ? "No matching pages"
         : "No other live pages";
 
+    const drawSummaryRow = (shownRow            ) => {
+      const row = h.button
+        .ref(RowRef.at(SUMMARY))
+        .attrs(pressAttributes("row", "lf-fleet-row"))
+        .attr("data-lf-pill", "")
+        .attr("disabled", exhibit ? "" : undefined)
+        .attr("data-lf-soft", onSummary && model.focusSurface === "page" ? "" : undefined)
+        .attr("aria-current", onSummary ? "page" : undefined)
+        .on("click", FleetMessage.ShowSummary())
+        .children(
+          h.span
+            .class("lf-fleet-row-main")
+            .children(h.span.class("lf-fleet-row-title").children("Summary")),
+        );
+      return h.div
+        .key(SUMMARY)
+        .class("lf-fleet-row-shell lf-fleet-summary-row")
+        .attr("data-lf-active", onSummary ? "1" : "0")
+        .children(onSummary ? shownRow.scope(row) : row);
+    };
+
     const drawBand = (section             , shownRow            ) => {
       const rowOptions = {
         selectedKey,
@@ -2381,7 +2445,8 @@ const Fleet = Html.component({
           showInlineUnpark: section.showInlineUnpark,
           reason:
             section.id === "needs_attention"
-              ? (agentReason(
+              ? (agentSays(
+                  "why",
                   entry.key,
                   ranks,
                   heldFor(model)?.waiting[entry.key] ?? entry.waiting,
@@ -2525,6 +2590,7 @@ const Fleet = Html.component({
                 .class("lf-fleet-list")
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
+                  rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,
                   // Where no page or request stands, the notice says so above the
                   // sessions holding no page, the one band left.
                   sections.every(
@@ -2616,7 +2682,9 @@ const Fleet = Html.component({
                         h.span
                           .class("lf-fleet-ribbon-name")
                           .children(
-                            selected
+                            onSummary
+                              ? "Summary"
+                              : selected
                               ? selected.title
                               : loading
                                 ? "Fleet"
@@ -2675,6 +2743,26 @@ const Fleet = Html.component({
                               focusSeq: model.focusSeq,
                             }),
                           ),
+                      onSummary && !exhibit && h.props.id
+                        ? Summary(h, {
+                            key: "summary",
+                            props: {
+                              widget: h.props.id,
+                              entries: summary(),
+                              answers: Object.values(
+                                h.props.answers?.value?.answers ?? {},
+                              ).map(({ thread }) => thread),
+                            },
+                            onEmit: {
+                              Opened: ({ pageKey }) =>
+                                FleetMessage.SelectPage({
+                                  pageKey,
+                                  target: null,
+                                  thread: null,
+                                }),
+                            },
+                          })
+                        : null,
                       selectedKey === null && !loading
                         ? h.div
                             .class("lf-fleet-stage-empty")

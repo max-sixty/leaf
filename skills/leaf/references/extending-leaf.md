@@ -471,10 +471,10 @@ where the page's CSS styles it. It emits `Threads` with the threads to lay out, 
 show news it held back. The widget needs an `id`.
 
 For a box that starts threads, draw a `WidgetField` with a `verb` of your choosing, which
-only names its draft, and send its words with `ThreadAction`'s `start`. Two pages to copy
-from are in `examples/developer/` under `leaf --root`: `quick-questions` lists each thread
-as a question beside its latest answer, and `lunch-chat` lays every thread out as one
-chat.
+only names its draft, and send its words with `ThreadAction`'s `start`. Two readers to copy
+from are under `leaf --root`: `examples/developer/lunch-chat.page` lays every thread out as
+one chat, and `packages/fleet/widgets/summary.ts` lists each thread as a question beside its
+latest answer.
 
 ## Themes, styling, and Leaf's chrome
 

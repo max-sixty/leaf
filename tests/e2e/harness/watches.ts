@@ -1,4 +1,8 @@
-/** Browser health watches, error collector, and WatchedBrowser wrapper. */
+/** Browser health watches, error collector, and WatchedBrowser wrapper.
+ *
+ * Ports `WatchedBrowser`, `watched`, `watch_sources`, `judge_watches`,
+ * `confirming_resize_notices`, and `consume_browser_errors` from
+ * `tests/render_harness.py` and `src/leaf/pages/render_check/scheme.py`. */
 import fs from "node:fs";
 import path from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";

@@ -1,6 +1,6 @@
 // Watches every DOM write a page makes, in its document and in each shadow root, and
 // every scroll write (at the end). The browser fixture installs it before parsing
-// (tests/e2e/harness/watches.ts). In a frame reusing its initial window it starts at
+// (render_harness.watched). In a frame reusing its initial window it starts at
 // the first ready state change, before deferred modules but after inline scripts.
 //
 // A write that changes nothing is reported as an `unchanged-write` record through the

@@ -2972,7 +2972,7 @@ export function watchShifts({
   // Which controls take text is the runtime's, read through its check API once the
   // page presents. Until that import lands, a caret key an editor handles itself
   // reads as a scroll that carried its aim, so the harness hands a page over only
-  // once the watch is connected (tests/e2e/harness/watches.ts).
+  // once the watch is connected (`render_harness.py`, `navigate`).
   let checkTypesText = null;
   let connected = Promise.resolve();
   window.lfShiftsConnected = () => connected;

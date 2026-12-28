@@ -1,5 +1,5 @@
-/* Compiled from page_holds_still.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/journeys/page-holds-still.spec.ts stands on its page
-   (contributions.ts, `stand`). */
+/* Compiled from page_holds_still.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_page_holds_still.py stands on its page (contributions.ts,
+   `stand`). */
 import {             stand } from "../../dev/leaf_dev/in_page/contributions.js";
 
 /** A widget's own action joining Page Map on the element `target`. */

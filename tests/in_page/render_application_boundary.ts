@@ -1,4 +1,5 @@
-/* What tests/e2e/browser/application-boundary/ does inside the page. */
+/* What tests/e2e/browser/application-boundary/ and
+   tests/journeys/test_render_application_boundary.py do inside the page. */
 import {
   dispatchWidget,
   getService,

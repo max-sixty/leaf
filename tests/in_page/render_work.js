@@ -1,4 +1,4 @@
-/* Compiled from render_work.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/projection/work-status.spec.ts reads inside the page: the words a work
+/* Compiled from render_work.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_render_work.py reads inside the page: the words a work
    item's generated status says, and the passages comments on it capture and resolve
    to (readings/anchor-resolution.ts). */
 import { anchorForRange, readAtom, resolveAnchor } from "/runtime/check-api.js";

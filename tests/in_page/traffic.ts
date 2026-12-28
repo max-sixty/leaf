@@ -1,6 +1,6 @@
 /* One reading of what the page has sent and how much of it has come back, off the
    ledger the runtime paints on the root for exactly this reader. It is what the suite's
-   waits ask (tests/e2e/harness/waits.ts); runtime/transport/traffic.ts says what each
+   waits ask (render_harness.py, `_until`); runtime/transport/traffic.ts says what each
    count means.
 
    The file is one function, whose source the harness hands `evaluate`

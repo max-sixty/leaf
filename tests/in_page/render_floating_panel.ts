@@ -1,4 +1,5 @@
-/* What tests/e2e/browser/floating-panel/ does inside the page. */
+/* What tests/e2e/browser/floating-panel/ and tests/journeys/test_render_floating_panel.py
+   do inside the page. */
 import {
   getService,
   notice as sayNotice,

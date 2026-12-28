@@ -1,4 +1,4 @@
-/* Compiled from render_threads.ts by build/typescript.mjs; edit that file. */ /* What a test of threads reads inside the page. */
+/* Compiled from render_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_render_threads.py reads inside the page. */
 import { readAtom, settledAway } from "/runtime/check-api.js";
 
 /** Whether a decision emptied `element` (readings/passages.ts, `settledAway`): every

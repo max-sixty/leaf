@@ -1,4 +1,4 @@
-/* Compiled from render_anchors.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/anchors/ and tests/e2e/journeys/passages.spec.ts do inside
+/* Compiled from render_anchors.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/anchors/ and tests/journeys/test_render_anchors.py do inside
    the page. */
 import {
   anchorForRange,

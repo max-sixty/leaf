@@ -106,9 +106,9 @@ export function preparationsSettled(): boolean {
   return renderingState().preparationsSettled;
 }
 
-/** The work `name` as the preparation the test page's `lf-local` widget `id` says it
- *  has under way as it mounts
- *  (tests/fixtures/widgets/local-widget.ts reads `__heldLocalPresentations`). */
+/** The work `name` as the preparation the test page's
+ *  `lf-local` widget `id` says it has under way as it mounts (`PAGE_WIDGET`,
+ *  tests/render_cases_widgets.py, reads `__heldLocalPresentations`). */
 export function prepareOnMount(id: string, name: string): void {
   const held: unknown = Reflect.get(globalThis, "__heldLocalPresentations");
   const work: Map<string, Promise<void>> = held instanceof Map ? held : new Map();

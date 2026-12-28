@@ -1,4 +1,4 @@
-/* What tests/e2e/browser/anchors/ and tests/e2e/journeys/passages.spec.ts do inside
+/* What tests/e2e/browser/anchors/ and tests/journeys/test_render_anchors.py do inside
    the page. */
 import {
   anchorForRange,

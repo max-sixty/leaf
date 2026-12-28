@@ -1,4 +1,4 @@
-/* What tests/e2e/browser/navigation/command-reference.spec.ts does inside the page: the keys it
+/* What tests/journeys/test_render_navigation.py does inside the page: the keys it
    gives an element of its own (keyboard.ts, `giveKeys`), and the boxes a page script makes scroll, each announced as a widget says its
    layout changed (`layoutChanged`). */
 import { layoutChanged } from "/runtime/lib/widget-events.js";

@@ -538,6 +538,8 @@ Each was read once, and is worth a look when its subject comes up:
 
 ## For Leaf's maintainers
 
+To try Leaf against one of these tools, or a new one, use `/compare-tools`.
+
 ### Interfaces the user can rebuild
 
 These let an agent change an app's own interface, and the change stays for every

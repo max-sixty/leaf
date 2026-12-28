@@ -2092,6 +2092,28 @@ test.describe("the summary", () => {
       await expect(entry("Fit the baffles")).toHaveCount(0);
       await expect(question("who fits it?")).toContainText("Fit the baffles");
     });
+
+    test("a quiet session that asks under the reader joins below the rest", async ({
+      page,
+      serve,
+    }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      const survey = "c".repeat(32);
+      const pages = [...PAGES, listed(survey, "Survey notes", { state: "idle" })];
+      await listPages(page, pages);
+      await openPage(page, withPage(served.url, "summary"));
+      const { entry } = summaryOf(page);
+      const title = entry("Winter visitors").getByRole("button");
+      await title.hover();
+      await expect(entry("Survey notes")).toHaveCount(0);
+      const stood = (await title.boundingBox())!.y;
+
+      pages[2] = listed(survey, "Survey notes", { questions: ["Which feeder?"] });
+      await expect(entry("Survey notes").getByLabel("1 question")).toBeVisible();
+      const joined = (await entry("Survey notes").boundingBox())!.y;
+      expect(joined).toBeGreaterThan(stood);
+      expect((await title.boundingBox())!.y).toBe(stood);
+    });
   });
 
   test("a cut answer is a preview that a press opens", async ({ page, serve }) => {

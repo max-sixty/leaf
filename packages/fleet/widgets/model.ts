@@ -974,15 +974,20 @@ export type HeldEntries = Readonly<{
  *  says the agent's sentence. Until there is one, a session that asks says its questions,
  *  one at work its own status line, and any other the threads with messages the user
  *  hasn't read. An entry goes on saying what it said as the reader went in (`held`), so
- *  its words move nothing under them. */
+ *  its words move nothing under them, and a session the rail holds in a folded band as it
+ *  starts to ask joins below the rest. */
 export const summaryEntries = (
   sections: readonly RailSection[],
   order: AgentOrder,
   held: HeldEntries | null = null,
 ): readonly SummaryEntry[] =>
   sections
-    .filter(({ id }) => id === "needs_attention" || id === "working")
-    .flatMap(({ entries }) => entries)
+    .filter(({ id }) => id !== "parked")
+    .flatMap(({ id, entries }) =>
+      entries.filter(({ band }) =>
+        [id, band].some((at) => at === "needs_attention" || at === "working"),
+      ),
+    )
     .map(({ key, title, pages, lead, waiting }) => {
       const titles = (waits: readonly { readonly title: string | null }[]) =>
         waits

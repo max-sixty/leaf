@@ -56,10 +56,13 @@ export function addTestWidgetPackage(
   );
 }
 
-const DEFAULT_SERVE_PACKAGES: readonly string[] = [
-  ...EXAMPLE_PACKAGES,
-  "./tests/fixtures/packages/work",
-];
+// The work fixture's name once installed, since Leaf ships a `work` of its own.
+const WORK_FIXTURE = "test-work";
+
+const DEFAULT_SERVE_PACKAGES: readonly string[] = [...EXAMPLE_PACKAGES, WORK_FIXTURE];
+
+const installedPackage = (env: NodeJS.ProcessEnv, name: string): string =>
+  path.join(env["XDG_STATE_HOME"]!, "leaf", "packages", "names", name);
 
 function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
@@ -166,16 +169,31 @@ export interface PageTemplateCache {
     destination: string,
     options?: { readonly packages?: readonly string[]; readonly reading?: boolean },
   ): Promise<string>;
+  /** Let a test's session select the work fixture its worker installed. */
+  shareInstalled(env: NodeJS.ProcessEnv): void;
 }
 
 /** Worker-scoped cache of `leaf page init` templates, keyed by package selection, so
- *  vendoring runs once per worker instead of once per test. */
+ *  vendoring runs once per worker instead of once per test. It also installs the work
+ *  fixture, as a person installs a package: Leaf keeps one layer for every page that
+ *  selects its packages by name, but composes one again for each page that has a package
+ *  chosen by path. */
 export function createPageTemplateCache(
   host: LeafHost,
   session: IsolatedSession,
 ): PageTemplateCache {
   const templatesDir = path.join(session.dir, "templates");
   fs.mkdirSync(templatesDir);
+  const workFixture = path.join(session.dir, WORK_FIXTURE);
+  fs.cpSync(
+    path.join(REPO_ROOT, "tests", "fixtures", "packages", "work"),
+    workFixture,
+    {
+      recursive: true,
+    },
+  );
+  execFileSync(LEAF, ["package", "install", workFixture], { env: session.env });
+  const installed = fs.realpathSync(installedPackage(session.env, WORK_FIXTURE));
   const templates = new Map<string, Promise<string>>();
   let counter = 0;
 
@@ -197,6 +215,12 @@ export function createPageTemplateCache(
       const templateDir = await pending;
       fs.cpSync(templateDir, destination, { recursive: true });
       return destination;
+    },
+    shareInstalled(env) {
+      const link = installedPackage(env, WORK_FIXTURE);
+      if (fs.existsSync(link)) return;
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(installed, link);
     },
   };
 }
@@ -512,6 +536,7 @@ export function createServeFixture(
   templates: PageTemplateCache,
   host: LeafHost,
 ): ServeFixture {
+  templates.shareInstalled(env);
   const servers: ServedPage[] = [];
   let nextPageIndex = 0;
 

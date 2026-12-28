@@ -1137,7 +1137,10 @@ function drawRows(
         rows.push({
           kind: "chrome",
           attrs,
-          html: `<div data-separator-wrapper>${hiddenLines(hunk.lines)}</div>`,
+          html: hastToHtml(node.children).replace(
+            hastText(node.children),
+            hiddenLines(hunk.lines),
+          ),
         });
         continue;
       }

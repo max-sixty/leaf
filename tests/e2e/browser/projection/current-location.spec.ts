@@ -748,7 +748,7 @@ test("focus ring tracks current location across questions, options, suggestion t
   expect(await readRing(toggle)).toEqual(rowRing);
 });
 
-test("panel thread and Questions card represent their ask and answer it with digits", async ({
+test("a panel thread represents its ask, and a Questions row goes to its own, where digits answer", async ({
   page,
   serve,
 }) => {
@@ -766,10 +766,10 @@ test("panel thread and Questions card represent their ask and answer it with dig
   const ask = page.locator("#store-ask");
   const card = page.locator(".lf-margin-preview");
 
-  await test.step("Questions card rings the ask and answers with a digit", async () => {
+  await test.step("Questions row goes to the ask, where a digit answers", async () => {
     await openQuestions(page);
     const workCard = page.locator(".lf-fp-work-item[data-lf-key='widget:store']");
-    await workCard.focus();
+    await workCard.locator(".lf-fp-work-go").press("Enter");
     await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("1");
     await expect(page.locator("#store-redis")).toHaveAttribute("selected", "");

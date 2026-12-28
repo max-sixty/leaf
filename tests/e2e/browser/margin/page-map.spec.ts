@@ -186,46 +186,36 @@ test("Page Map qualifies only duplicate subjects with their reading region", asy
   await expect(page.locator(".lf-fp-field leaf-text")).toBeFocused();
 });
 
-test("a waiting question wears a green bar until the user is in it, and chrome names it by its heading", async ({
+test("current question marks its margin reading and chrome names it by its heading", async ({
   page,
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
   await openPage(page, served.url);
-  const bars = page.locator(".lf-question-bar:not([hidden])");
-  const questions = ["jobs-decision", "bracket-decision", "tools-decision"];
-  const waiting = () =>
-    bars.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset["lfFor"]));
+  await resized(page, 1440, 900);
 
-  for (const [width, height] of [
-    [390, 760],
-    [1440, 900],
-  ] as const) {
-    await test.step(`each question has the bar and no margin row at ${width}px`, async () => {
-      await resized(page, width, height);
-      await expect.poll(waiting).toEqual(questions);
-      await expect(rowFor(page, "jobs-decision")).toHaveCount(0);
-      const [bar, question] = await Promise.all([
-        readEdges(bars.first()),
-        readEdges(page.locator("#jobs-decision")),
-      ]);
-      expect(bar.left).toBeGreaterThanOrEqual(0);
-      expect(bar.right).toBeLessThan(question.left);
-      expect(bar.top).toBeCloseTo(question.top, 0);
-      expect(bar.bottom).toBeCloseTo(question.bottom, 0);
+  await test.step("q highlights the selected question and its margin marker in the same colour", async () => {
+    await page.keyboard.press("q");
+    const first = page.locator("#jobs-decision");
+    await expect(first).toBeFocused();
+    const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
+    await expect(first).toHaveAttribute("data-lf-question", "1");
+    await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
+    const [ringStyle, , ringColor] = await first.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.outlineStyle, s.outlineWidth, s.outlineColor] as const;
     });
-  }
+    expect(ringStyle).toBe("solid");
+    expect(await firstMarker.evaluate((m) => getComputedStyle(m).borderTopColor)).toBe(
+      ringColor,
+    );
 
-  await test.step("the ring takes the bar's place, in its colour, as q goes from one to the next", async () => {
-    const green = await bars
-      .first()
-      .evaluate((el) => getComputedStyle(el).backgroundColor);
-    for (const here of questions) {
-      await page.keyboard.press("q");
-      await expect(page.locator(`#${here}`)).toBeFocused();
-      await expect(page.locator(`#${here}`)).toHaveCSS("outline-color", green);
-      await expect.poll(waiting).toEqual(questions.filter((id) => id !== here));
-    }
+    await page.keyboard.press("q");
+    await expect(page.locator("#bracket-decision")).toBeFocused();
+    await expect(firstMarker).not.toHaveAttribute("data-lf-target-selected", /.*/);
+    await expect(
+      rowFor(page, "bracket-decision").locator("> .lf-margin-marker"),
+    ).toHaveAttribute("data-lf-target-selected", "");
   });
 
   await test.step("Questions view and Page Map name the question by its heading", async () => {
@@ -250,6 +240,45 @@ test("a waiting question wears a green bar until the user is in it, and chrome n
       "inbox",
     );
   });
+});
+
+test("a question wears a green bar at every width, beside its ring, until it is answered", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const bars = page.locator(".lf-question-bar");
+  const waiting = () =>
+    bars.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset["lfFor"]));
+  const questions = ["jobs-decision", "bracket-decision", "tools-decision"];
+
+  for (const [width, height] of [
+    [390, 760],
+    [1440, 900],
+  ] as const) {
+    await resized(page, width, height);
+    await expect.poll(waiting).toEqual(questions);
+    const [bar, question] = await Promise.all([
+      readEdges(bars.first()),
+      readEdges(page.locator("#jobs-decision")),
+    ]);
+    expect(bar.left).toBeGreaterThanOrEqual(0);
+    expect(bar.right).toBeLessThan(question.left);
+    expect(bar.top).toBeCloseTo(question.top, 0);
+    expect(bar.bottom).toBeCloseTo(question.bottom, 0);
+  }
+
+  const green = await bars
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.keyboard.press("q");
+  await expect(page.locator("#jobs-decision")).toBeFocused();
+  await expect(page.locator("#jobs-decision")).toHaveCSS("outline-color", green);
+  expect(await waiting()).toEqual(questions);
+
+  await page.locator("#br-steel").click();
+  await expect.poll(waiting).toEqual(["jobs-decision", "tools-decision"]);
 });
 
 test("open Page Map uses the canonical margin entry record and live state", async ({

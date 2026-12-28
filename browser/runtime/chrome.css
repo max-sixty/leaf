@@ -1127,12 +1127,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     z-index: var(--lf-z-margin-preview);
     margin: var(--lf-sp-3);
   }
-  /* The margin's bars (features/margin-bars.js), in one lane outside the marks round their
-     block. Where a question waits on the user, in the user's green. Where the agent is at
-     work, in the work's colour its margin entry wears while it works: it comes and goes
-     with the work, whose start the margin entry's pulse acknowledges. What changed since the comparison's base, in the muted ink (tokens.css,
-     "Leaf's own marks"). Where both stand beside one block, the work's covers the
-     change's. */
+  /* The margin's bars (features/margin-bars.js), in one lane outside the marks round
+     their block. Where a question waits on the user, in the user's green. Where the
+     agent is at work, in the work's colour its margin entry wears while it works: it
+     comes and goes with the work, whose start the margin entry's pulse acknowledges.
+     What changed since the comparison's base, in the muted ink (tokens.css, "Leaf's
+     own marks"). Beside one block, the work's covers the change's, and a question's
+     covers both. */
   :is(.lf-at-work-bar, .lf-question-bar, .lf-change-bar) {
     position: absolute;
     pointer-events: none;

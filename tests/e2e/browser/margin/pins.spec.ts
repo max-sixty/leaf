@@ -1241,29 +1241,26 @@ test.describe("pin seating, folding, and controls", () => {
       '<lf-option id="opt-rollback" recommended>Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
-    const expectQueuedInRail = async (p: Page) => {
+    const expectRailKind = async (p: Page, kind: "question" | "sent") => {
       const row = rowFor(p, "eu-west-ask");
       await expect(row).toHaveAttribute("data-lf-place", "rail");
       await expect(
-        row.locator('.lf-margin-marker[data-lf-kinds="sent"]'),
+        row.locator(`.lf-margin-marker[data-lf-kinds="${kind}"]`),
       ).toBeVisible();
     };
-    const questionBar = (p: Page) =>
-      p.locator('.lf-question-bar[data-lf-for="eu-west-ask"]');
 
-    await test.step("a pick on desktop ends the question's bar and shows Queued in the rail, on the group", async () => {
+    await test.step("desktop column rail replaces question marker with Queued on the group", async () => {
       const served = await serve(leafPage("Column group receipt", groupMarkup(true)));
       const page = await openNewPage(browser, served.url, {
         viewport: { width: 1440, height: 900 },
       });
-      await expect(questionBar(page)).toBeVisible();
+      await expectRailKind(page, "question");
       await page.locator("#opt-rollback").click();
-      await expect(questionBar(page)).toHaveCount(0);
-      await expectQueuedInRail(page);
+      await expectRailKind(page, "sent");
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
 
-    await test.step("a workspace pane shows the question's bar and omits Queued off-rail", async () => {
+    await test.step("workspace pane omits status-only question and Queued rows off-rail", async () => {
       const workspace = leafPage(
         "Workspace group receipt",
         '<div id="split"><lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>' +
@@ -1276,10 +1273,9 @@ test.describe("pin seating, folding, and controls", () => {
       });
       await marginsLaidOut(page);
       const wsRow = rowFor(page, "eu-west-ask");
-      await expect(questionBar(page)).toBeVisible();
+      await expect(wsRow).toBeHidden();
       await page.locator("#opt-rollback").click();
       await marginsLaidOut(page);
-      await expect(questionBar(page)).toHaveCount(0);
       await expect(wsRow).toBeHidden();
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
@@ -1298,7 +1294,7 @@ test.describe("pin seating, folding, and controls", () => {
       await marginsLaidOut(page);
       const askRow = rowFor(page, "eu-west-ask");
       const noteRow = rowFor(page, "note");
-      await expect(questionBar(page)).toBeVisible();
+      await expect(askRow).toBeHidden();
       await expect(noteRow).toHaveAttribute("data-lf-place", "pin");
       await expect(noteRow).toBeVisible();
       const reading = await pinReading(page, "note");
@@ -1315,7 +1311,7 @@ test.describe("pin seating, folding, and controls", () => {
 
       await resized(page, 1440, 900);
       await marginsLaidOut(page);
-      await expectQueuedInRail(page);
+      await expectRailKind(page, "sent");
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
   });

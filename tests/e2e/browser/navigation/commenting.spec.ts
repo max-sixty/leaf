@@ -795,6 +795,18 @@ test("resting box beside a target opens, hides when narrow or scrolled away, and
     await expect(rest).toHaveAccessibleName("Comment…");
     await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
     const resting = (await rest.boundingBox())!;
+    const entry = (await page
+      .locator('.lf-margin-entry[data-lf-kinds~="question"]')
+      .boundingBox())!;
+    expect(resting.y).toBeLessThan(entry.y + entry.height);
+    const onTop = await page.evaluate(
+      ([x, y]: readonly [number, number]) =>
+        Boolean(
+          document.elementFromPoint(x, y)?.closest(".lf-anchored-comment-box-rest"),
+        ),
+      [entry.x + entry.width / 2, (resting.y + entry.y + entry.height) / 2] as const,
+    );
+    expect(onTop).toBe(true);
 
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toBeFocused();

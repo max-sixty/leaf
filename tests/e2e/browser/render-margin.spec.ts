@@ -24,7 +24,6 @@ import {
   waitUntilReady,
 } from "../harness/waits.ts";
 import {
-  commentOn,
   type Edges,
   expectNear,
   MARGIN_ACTIONS_PAGE,
@@ -37,6 +36,13 @@ test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const renderMargin = inPage<typeof RenderMargin>("tests/in_page/render_margin.js");
+
+const QUESTION_IN_LONG_PAGE = LONG_PAGE.replace(
+  "<p id='p20'>",
+  '<lf-group id="route-ask" label="Which route should the walk follow?"><h2 id="route-ask-h">Which route should the walk follow?</h2>' +
+    '<lf-options id="route"><lf-option id="route-garden">Through the garden</lf-option>' +
+    "<lf-option id=\"route-river\">Along the river</lf-option></lf-options></lf-group><p id='p20'>",
+);
 
 const INSET_PAGE = LONG_PAGE.replace(
   "<p id='p2'>",
@@ -335,17 +341,17 @@ test("margin target pointer ownership ends with its host", async ({ page, serve 
 });
 
 test("margin target hover requires pointer movement", async ({ page, serve }) => {
-  const served = await serve(LONG_PAGE, { events: [commentOn("p20")] });
+  const served = await serve(QUESTION_IN_LONG_PAGE);
   await openPage(page, served.url);
   await resized(page, 1280, 720);
-  await page.locator("#p20").scrollIntoViewIfNeeded();
+  await page.locator("#route-ask").scrollIntoViewIfNeeded();
 
   await page.keyboard.press("g");
-  await page.keyboard.type(await addressCode(page, "Margin entry", "p20"));
+  await page.keyboard.type(await addressCode(page, "Margin entry", "route-ask"));
   await page.keyboard.press("Escape");
   await marginsLaidOut(page);
 
-  const host = page.locator('[data-lf-margin-for="p20"]');
+  const host = page.locator('[data-lf-margin-for="route-ask"]');
   const initial = (await host.boundingBox())!;
   const pointer = {
     x: Math.trunc(initial.x + initial.width / 2),
@@ -361,20 +367,20 @@ test("margin target hover requires pointer movement", async ({ page, serve }) =>
   await scrollInstant(page, scroll);
   await page.waitForFunction(({ x, y }) => {
     const b = document
-      .querySelector('[data-lf-margin-for="p20"]')
+      .querySelector('[data-lf-margin-for="route-ask"]')
       ?.getBoundingClientRect();
     return (
       document.activeElement === document.body &&
       Boolean(b && b.left < x && x < b.right && b.top < y && y < b.bottom)
     );
   }, pointer);
-  const target = page.locator("#p20");
+  const target = page.locator("#route-ask");
   await expect(
     target,
     "moving margin under stationary pointer claimed ownership",
-  ).not.toHaveAttribute("data-lf-mark", "hover");
+  ).not.toHaveAttribute("data-lf-traced", "");
   await page.mouse.move(pointer.x + 1, pointer.y);
-  await expect(target).toHaveAttribute("data-lf-mark", "hover");
+  await expect(target).toHaveAttribute("data-lf-traced", "");
 });
 
 test("a thread card makes room for the panel as it folds, not at the next key", async ({

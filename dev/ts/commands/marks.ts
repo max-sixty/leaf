@@ -602,7 +602,7 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
   {
     id: "location",
     title: "Where am I?",
-    lede: "Only the question takes the keys. Its ring takes the place of its margin bar.",
+    lede: "Only the question takes the keys. Its margin icon also turns green.",
     items: [
       tile(
         "h-question",
@@ -610,6 +610,14 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
         "Focus ring on the question",
         question,
         QUESTION,
+      ),
+      tile(
+        "h-entry",
+        "Same press, in the margin",
+        "Thin green border on the matching icon",
+        question,
+        ".lf-margin-face[data-lf-target-selected]",
+        { shift: [-90, 0] },
       ),
       tile(
         "h-version",

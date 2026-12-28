@@ -4,10 +4,10 @@
    change's card.
 
    A widget's question waiting on the user (its entry's `question` item) wears a bar in
-   the user's green, the one mark Leaf puts beside it, the same in a column, a pane and a
-   phone. It leaves in the task that answers the question, and while the user is in the
-   question, whose ring and key badges say so. A question whose widget draws its own
-   margin entries (`represents`), as a suggestion's Accept and Reject, has those instead,
+   the user's green, in every layout, while its margin row stands only where the rail has
+   room. The user chose the bar beside the row, and beside the focus ring while they are in
+   the question. It leaves in the task that answers the question. A question whose widget
+   draws its own margin entries, as a suggestion's Accept and Reject, has those instead,
    and a thread waiting on the user has its marker.
 
    The server says what the agent has in hand: each workflow running on an update the
@@ -26,25 +26,25 @@
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
-   in the change's muted ink beside the words it holds itself. Every kind of bar stands in
-   one lane, clear of the ring and reference contours Leaf draws round the block and
-   round the boxes about it (`barLane`), so none of the user's marks there touches a bar;
-   where the agent works on a block that has already changed, its bar covers the change's
-   until the work ends, and the Change entry still names the change. What waits on the
-   user shows over both. The user chose the lane over bars nearer the block, which ran into the user's
-   marks and read as one thick line beside them. A change that only took blocks out has
-   no block to stand beside, and its bar is the same bar at zero blocks' length: a short
-   one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change in a closed `details` puts its bar beside
-   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
-   annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
-   Change entry opens which words went and came. The user chose the bar
-   over a wash of the block's own background, which hid whatever the block shades
-   itself, an option's card and the chosen option's tint among them, and over leaving
-   the Change entry in the right margin as the only mark, which is hard to pick out at a
-   glance. A widget names only which of its parts changed (its registry's `record`); how
-   the change looks is this owner's, as it is for every annotation, so no widget
-   describes its own.
+   in the change's muted ink beside the words it holds itself. Every kind of bar stands
+   in one lane, clear of the ring and reference contours Leaf draws round the block and
+   round the boxes about it (`barLane`), so none of the user's marks there touches a
+   bar; where the agent works on a block that has already changed, its bar covers the
+   change's until the work ends, and the Change entry still names the change. What waits
+   on the user shows over both. The user chose the lane over bars nearer the block,
+   which ran into the user's marks and read as one thick line beside them. A change that
+   only took blocks out has no block to stand beside, and its bar is the same bar at
+   zero blocks' length: a short one in the gap the blocks left, which the user asked for
+   so that nothing breaks where a change's new side reaches zero. A change in a closed
+   `details` puts its bar beside the disclosure's own line until it opens. A change's
+   mark is an annotation, so hiding annotations (`g H`) hides its bar. The bar marks the
+   block, not its words: its change's Change entry opens which words went and came. The
+   user chose the bar over a wash of the block's own background, which hid whatever the
+   block shades itself, an option's card and the chosen option's tint among them, and
+   over leaving the Change entry in the right margin as the only mark, which is hard to
+   pick out at a glance. A widget names only which of its parts changed (its registry's
+   `record`); how the change looks is this owner's, as it is for every annotation, so no
+   widget describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
    (margin-projection.js, `trace`), wears the trace a comment's entry draws
@@ -120,7 +120,6 @@ import {
   removedAnchor,
 } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
-import { questionHere } from "./question-view.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -361,13 +360,6 @@ const waitingAtom = Atom.make((get)                     => {
     return target?.isConnected ? [target] : [];
   });
 }).pipe(Atom.withEquality(sameFields));
-// The bar of the question the user is in, which its focus ring and key badges mark
-// instead. The view hides it where it stands, so moving between questions places no bar
-// again.
-const barHereAtom = Atom.make((get) => {
-  const here = get(questionHere);
-  return here && `question ${elementKey(here)}`;
-});
 // The open card says the change between the revisions the comparison stands on, so it
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
@@ -466,9 +458,9 @@ const round = (key                    , change        )       => ({
 });
 
 // What the view draws over the page, in paint order: the change's bars, the gaps' bars,
-// the work's bars over them in their shared lane, then the waiting questions' bars, the outline, the ring round the gap
-// `ringed` names (which gives way to its change's card, as the outline does,
-// margin-projection.js), and the card over every bar.
+// the work's bars over them in their shared lane, then the waiting questions' bars, the
+// outline, the ring round the gap `ringed` names (which gives way to its change's card,
+// as the outline does, margin-projection.js), and the card over every bar.
 const paintAtom = Atom.family((ringed               ) =>
   Atom.make((get)        => {
     const changes = get(comparisonChangesAtom);
@@ -680,7 +672,6 @@ const pressAway = Subscription.make("MarginBars.pressAway", null, () =>
 );
 
 const Homes = UiAtom.share(bars.atom, { name: "MarginBars.homes" });
-const BarHere = UiAtom.share(barHereAtom, { name: "MarginBars.barHere" });
 
 // The layer: each stand the last pass placed, its frames, outermost first, and its
 // carrier holding its boxes. The card is bound once, so one that moves between stands
@@ -694,7 +685,7 @@ const Stands = Html.component({
   }),
   model: Schema.Null,
   message: StandsMessage,
-  reads: { homes: Homes, here: BarHere },
+  reads: { homes: Homes },
   children: ({ props: { card } }) => ({
     // Keyed by its change, so another change's card opens at its own start.
     card:
@@ -717,7 +708,6 @@ const Stands = Html.component({
             .key(key)
             .attrs({
               class: face.className,
-              hidden: key === h.reads.here ? "" : undefined,
               "data-lf-for": face.for ?? undefined,
               "data-lf-gap": face.gap ?? undefined,
               "data-lf-traced": face.traced ? "" : undefined,

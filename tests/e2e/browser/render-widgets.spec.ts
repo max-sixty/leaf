@@ -83,7 +83,7 @@ test("suggestion emphasis skips generated interface between changed words", asyn
 }) => {
   const served = await serve(NESTED_PROPOSAL_PAGE);
   await openPage(page, served.url);
-  await page.keyboard.press("q");
+  await page.locator('[data-lf-margin-for="route-ask"] .lf-margin-marker').click();
   await page.locator("#route .lf-pick").first().focus();
   const badges = page.locator("#route lf-option .lf-key-badge");
   await expect(

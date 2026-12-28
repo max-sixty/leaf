@@ -307,10 +307,16 @@ export const readingChoices =                  (entry              ) => entry.ch
  *  widget's `<ThreadMark />`, which stay in `entry.choices` for thread lookup and Page Map). */
 export const railChoices =                  (entry              ) =>
   entry.choices.filter((choice) => markedOutletOf(choice) === null);
-// Status-only margin kinds (`Queued`, `Delivered`, `Stale`, `Working`):
+// Status-only margin kinds (`Question`, `Queued`, `Delivered`, `Stale`, `Working`):
 // drawn in the open desktop right rail and omitted when a row would fall back to
 // pinning over content off-rail (phone, narrow panes, workspaces, wide cards).
-const STATUS_KINDS = new Set      (["sent", "pickup", "waiting", "activity"]);
+const STATUS_KINDS = new Set      ([
+  "question",
+  "sent",
+  "pickup",
+  "waiting",
+  "activity",
+]);
 /** Whether `entry` carries only status/attention readings that draw in the open desktop
  *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
  *  threads, drafts, changes, and package readings still pin off-rail. */
@@ -379,11 +385,14 @@ export const optionsOffered =                  (
   primary                   ,
 ) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
-// The words a reading's control shows: its kind's word, plural for several items.
-// Accessible names say the subject beside it.
+// The words a reading's control shows: its kind's word, plural for several items, or
+// the one item's own label where it has one (an item's question). Accessible names keep
+// the kind's word and say the subject beside it.
 export function readingLabel(choice                                  ) {
   const face = readingFace(choice);
-  return (choice?.items.length ?? 0) > 1 ? pluralKind(face) : face.label;
+  const items = choice?.items ?? [];
+  if (items.length > 1) return pluralKind(face);
+  return items[0]?.label || face.label;
 }
 
 export function markerFace                 (entry              ) {
@@ -700,7 +709,7 @@ export function marginRow                 (
     (item) => item.marker === false && item.represents,
   );
   let items = group.items
-    .filter((item) => !represented || item.act.kind !== "question")
+    .filter((item) => !represented || item.marker === false || item.kind !== "question")
     .sort(
       (left, right) =>
         KINDS[left.kind].priority - KINDS[right.kind].priority ||

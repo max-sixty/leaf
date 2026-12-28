@@ -838,6 +838,52 @@ test("reduced motion draws focus rings immediately with no running transitions",
   expect(seen.ring.slice(0, 2)).toEqual([seen.want.split(/\s+/)[0], "solid"]);
 });
 
+test("a question margin marker wears its single focus ring whole beside trace brackets", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Decision",
+      `<lf-group id="decision" label="Ready?"><h2 id="decision-h">Ready?</h2>
+        <p>Review the evidence before choosing.</p>
+        <lf-options id="answer">
+          <lf-option id="yes">Approve</lf-option>
+          <lf-option id="no">Hold</lf-option>
+        </lf-options>
+      </lf-group>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]');
+  const decision = page.locator("#decision");
+  await marker.hover();
+  await expect(decision).toHaveAttribute("data-lf-traced", "");
+  await page.mouse.move(0, 0);
+
+  let reached = false;
+  for (let i = 0; i < 40; i += 1) {
+    await page.keyboard.press("Tab");
+    if (await marker.evaluate((node) => node === document.activeElement)) {
+      reached = true;
+      break;
+    }
+  }
+  expect(reached, "Tab did not reach the question's margin marker").toBe(true);
+  await rendered(page);
+
+  await expect(decision).toHaveAttribute("data-lf-traced", "");
+  const trace = await readMark(decision);
+  expect(trace).not.toBeNull();
+  expect([1, 1.5]).toContain(trace!.width);
+  expect(trace!.brackets).toBe(true);
+
+  const drawn = await ringsDrawn(page);
+  const markerName = await controlName.call("named", marker);
+  expect(drawn.some((ring) => ring.who === markerName)).toBe(true);
+  expect(ringFaults(drawn, "on the question's margin marker")).toEqual([]);
+});
+
 test("a scroller's continuation fade lifts for box marks without stripping nested fades", async ({
   page,
   serve,

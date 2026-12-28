@@ -1028,12 +1028,28 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
   }
 });
 
-test("design mode retires and suppresses cards", async ({ page, serve }) => {
+test("non-thread entries raise no preview and design mode retires and suppresses cards", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(QUESTION_PAGE, {
     events: [ACTION_ON_QUESTION, COMMENT_ON_QUESTION],
   });
   await openPage(page, served.url);
   const preview = page.locator(".lf-margin-preview");
+
+  await test.step("one information margin entry raises no preview", async () => {
+    await resized(page, 1600, 900);
+    const questionMarker = page
+      .locator('.lf-margin-marker[data-lf-kinds="question"]')
+      .first();
+    await expect(questionMarker).not.toHaveAttribute("aria-controls", /.+/);
+    await expect(questionMarker).not.toHaveAttribute("aria-expanded", /.+/);
+    await questionMarker.hover();
+    await expect(preview).toBeHidden();
+    await questionMarker.click();
+    await expect(preview).toBeHidden();
+  });
 
   await test.step("design mode retires and suppresses the top-layer margin preview", async () => {
     await resized(page, 1440, 900);

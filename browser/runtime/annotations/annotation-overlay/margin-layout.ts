@@ -6,8 +6,8 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
    drawings, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
-   The maintainer chose rail-only display for status-only rows (`Queued`, `Delivered`,
-   `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
+   The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
+   `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
    suggestions, changes, and package contributions while the floating panel, option state,

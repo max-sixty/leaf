@@ -317,11 +317,9 @@ test("a pick states the whole set", async ({ page, serve }) => {
     ["br-cedar"],
     [],
   ]);
-  // The last pick emptied the set, so the question waits again, with the user still in it.
-  await page.keyboard.press("Escape");
   await expect(
-    page.locator('.lf-question-bar[data-lf-for="bracket-decision"]'),
-  ).toBeVisible();
+    page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker'),
+  ).toHaveAttribute("data-lf-kinds", "question");
 });
 
 const WITHOUT_MOUNTS = QUESTION_PAGE.replace(/ *<lf-option id="job-mounts".*\n/, "");

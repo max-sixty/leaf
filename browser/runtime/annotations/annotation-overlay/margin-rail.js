@@ -284,7 +284,10 @@ function markerName(entry       , place              ) {
   // A workflow item says what the work is about, which its target's title doesn't,
   // without the workflow's word, which the face says.
   const subject = lone?.subject ?? inlineText(entry.title);
-  const reading = `${countedKind(face, count)}${userContext ? `, ${userContext}` : ""}`;
+  // A lone item's own words, such as an own task's title, which its subject does not say.
+  const own = lone?.label ?? null;
+  const said = own && !subject.includes(own) ? `, ${own}` : "";
+  const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;
   const down =
     place?.position == null
       ? ""
@@ -295,7 +298,8 @@ function markerName(entry       , place              ) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labelled by their kind alone, so the entry's title
-// says whose turn they are and what they are about.
+// says whose turn they are and what they are about. A question's label, and a titled
+// task's, is its own words, so the title adds its kind.
 function readingRecord(
   entry       ,
   choice                           ,
@@ -681,8 +685,7 @@ export function createMarginRail            (host                      ) {
         const items = choice?.items ?? [];
         return {
           relation: relation(choice, reading.opener === id),
-          selected:
-            reading.commentSelected && choice?.kind === "comment" ? "" : undefined,
+          selected: choice && reading.selected.includes(choice.kind) ? "" : undefined,
           face: {
             unread: unreadIn(items) > 0,
             unreadOnUser: unreadOnUser(items),
@@ -987,7 +990,7 @@ export function createMarginRail            (host                      ) {
           "data-lf-gen": "1",
           [KEY_SCOPE]: "margin",
           "aria-label": `Page Map, ${counted(count, "location")}`,
-          hidden: keys.length === 0 ? "" : undefined,
+          hidden: count === 0 ? "" : undefined,
         })
         .children(
           // A group, not a toolbar: a toolbar is one tab stop walked across, while each

@@ -145,7 +145,8 @@ page and never in a tooltip alone.
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
   alone. Leaf's margin bars (`runtime/features/margin-bars.ts`) are no such rule: Leaf
   keeps the lane beside a block for whose move it is there and what changed, and a bar
-  leaves once that is settled. Widgets draw nothing in that lane. A line that draws structure stays, such as a quotation's rule, a tree's
+  leaves once that is settled. Widgets draw nothing in that lane. A line that draws
+  structure stays, such as a quotation's rule, a tree's
   branches, a patch's gutter, a divider between columns, the current row's mark in a menu
   or the tick that stands a label at its time on an axis.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets

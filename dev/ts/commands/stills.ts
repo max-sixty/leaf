@@ -14,6 +14,7 @@ import {
   scopedRenderContext,
   scopedRenderPage,
 } from "../../../server/render/probes.ts";
+import { readRings } from "../../../tests/e2e/harness/ring-reader.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { isElementName } from "../../../server/source/registry.ts";
 import {
@@ -26,6 +27,7 @@ import {
 import {
   inPage,
   launchHeadlessShell,
+  rendered,
   schemeFlag,
   touchFlag,
   type ViewportWindow,
@@ -36,7 +38,6 @@ import {
 import { runDirectory, tryAsync } from "../lib/cli.ts";
 import type * as FrameEdgesMod from "../../leaf_dev/in_page/frame_edges.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { ringsDrawn } from "../lib/rings.ts";
 import { resolveStates } from "../lib/states/index.ts";
 import {
   formatTraceback,
@@ -185,14 +186,15 @@ const readGeometry = (
     );
     const browser = tab.context().browser();
     if (upgraded && browser?.browserType().name() === "chromium") {
-      for (const seen of await ringsDrawn(tab)) {
+      await rendered(tab);
+      for (const seen of await readRings(tab)) {
         const faults = [...seen.cuts, ...seen.covers];
         if (faults.length > 0) {
           findings.push({
             kind: "ring",
             side: "",
             box: seen.who,
-            frame: seen.rule,
+            frame: "",
             said: faults.join("; "),
           });
         }

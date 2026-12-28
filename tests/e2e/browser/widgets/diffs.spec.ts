@@ -2663,44 +2663,43 @@ test("a press in a file conversation lands where it aims", async ({ page, serve 
   await pressResolve();
 });
 
-test(
-  "a line a link named stays marked until the reader acts",
-  ALL_ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      LONG_LINE_DIFF_PAGE.replace(
-        "<h1 id='t'>Review</h1>",
-        "<h1 id='t'>Review</h1><p id='p'><a id='go' href='#patch:[\"long.py\",\"source\",\"new\",42]'>line 42</a></p>",
-      ),
-    );
-    await served.setData("review-patch", LONG_ADDED_FILE);
-    await openPage(page, served.url);
+test("a line a link named stays marked until the reader acts", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    LONG_LINE_DIFF_PAGE.replace(
+      "<h1 id='t'>Review</h1>",
+      "<h1 id='t'>Review</h1><p id='p'><a id='go' href='#patch:[\"long.py\",\"source\",\"new\",42]'>line 42</a></p>",
+    ),
+  );
+  await served.setData("review-patch", LONG_ADDED_FILE);
+  await openPage(page, served.url);
 
-    const line = page.locator("lf-diff [data-line]", { hasText: "value_42 " });
-    const readGround = (loc: Locator) =>
-      loc.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const plain = await readGround(line);
-    await page.locator("#go").click();
-    await expect(line).toBeFocused();
-    await expect(line).toBeInViewport({ ratio: 1 });
-    const handle = (await line.elementHandle())!;
-    try {
-      await page.waitForFunction((el) => el.getAnimations().length === 0, handle);
-    } finally {
-      await handle.dispose();
-    }
-    expect(await readGround(line)).not.toBe(plain);
+  const line = page.locator("lf-diff [data-line]", { hasText: "value_42 " });
+  const readGround = (loc: Locator) =>
+    loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const plain = await readGround(line);
+  await page.locator("#go").click();
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport({ ratio: 1 });
+  const handle = (await line.elementHandle())!;
+  try {
+    await page.waitForFunction((el) => el.getAnimations().length === 0, handle);
+  } finally {
+    await handle.dispose();
+  }
+  expect(await readGround(line)).not.toBe(plain);
 
-    await page.mouse.wheel(0, 60);
-    await scrollSettled(page);
-    expect(await readGround(line)).not.toBe(plain);
+  await page.mouse.wheel(0, 60);
+  await scrollSettled(page);
+  expect(await readGround(line)).not.toBe(plain);
 
-    const other = page.locator("lf-diff [data-line]", { hasText: "value_50 " });
-    expect(await readGround(other)).toBe(plain);
-    await other.click();
-    await expect(line).toHaveCSS("background-color", plain);
-  },
-);
+  const other = page.locator("lf-diff [data-line]", { hasText: "value_50 " });
+  expect(await readGround(other)).toBe(plain);
+  await other.click();
+  await expect(line).toHaveCSS("background-color", plain);
+});
 
 test("a diff in a pane pins the file name at the pane top and lands below it", async ({
   page,

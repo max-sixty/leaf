@@ -8,6 +8,7 @@ import {
   browserName,
   redacted,
 } from "/runtime/panel/page-about.js";
+import { shareUrl } from "/runtime/state/context.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
 
 const get = /** @type {any} */ (() => null);
@@ -59,6 +60,20 @@ test("a browser is named by its own agent string, and what it doesn't say is lef
     assert.equal(browserName(agent, touchPoints), name, agent);
 });
 
+test("a shared link carries the page's access with the view and passage the user is on", (t) => {
+  // A reload leaves the address without its access key, which the page's root keeps.
+  const at = location.href;
+  t.after(() => history.replaceState(null, "", at));
+  history.replaceState(null, "", "/versions/v1.html?view=reading#p30");
+  const link = new URL(shareUrl(`${location.origin}/?t=key`));
+  assert.equal(link.pathname, "/versions/v1.html");
+  assert.deepEqual(Object.fromEntries(link.searchParams), {
+    view: "reading",
+    t: "key",
+  });
+  assert.equal(link.hash, "#p30");
+});
+
 test("an error's words lose links, paths and the page's names, and keep the rest", () => {
   const names = ["bakery.local", "Spring prices", "Spring prices / rye", ""];
   for (const [message, left] of [
@@ -106,7 +121,9 @@ test("the longest report still fits the address GitHub opens", () =>
       rows: [],
       returnTo: null,
     });
-    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, {
+      found: true,
+    });
     s.expectMount(PresentCopy);
     const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
     // GitHub answered 8,100 characters and refused 8,190 in December 2026. What the

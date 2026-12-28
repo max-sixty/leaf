@@ -69,7 +69,7 @@ const HIDE_SESSION_CHROME_SCRIPT = `(() => {
 `;
 
 /** Whether the author in `condition` writes a Leaf page. In `html` it writes plain HTML. */
-const isLeaf = (condition: string): boolean => condition === "leaf";
+export const isLeaf = (condition: string): boolean => condition === "leaf";
 
 // ============================================================================
 // A run's files
@@ -115,7 +115,7 @@ export const savedPhase = ({ directory }: EvalRun, phase: number): string | null
   return fs.existsSync(path.join(page, "index.html")) ? page : null;
 };
 
-const record = ({ directory }: EvalRun, name: string, value: unknown): void =>
+export const record = ({ directory }: EvalRun, name: string, value: unknown): void =>
   fs.writeFileSync(
     path.join(directory, `${name}.json`),
     JSON.stringify(value, null, 2),
@@ -400,7 +400,7 @@ export type JudgeResponse<Verdict> = {
 );
 
 /** The pinned headless shell, whatever browser the caller's own environment names. */
-const pinnedShell = Effect.suspend(() =>
+export const pinnedShell = Effect.suspend(() =>
   requireValue(
     armEnvironment({}, { base: {} })[BROWSER_EXECUTABLE_VAR],
     "Playwright's headless shell is not installed; run leaf-dev setup",

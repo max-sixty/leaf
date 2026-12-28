@@ -515,8 +515,12 @@ def rows_menu(p: Person) -> None:
     for _ in range(8):
         if "Search menu" in p.press("Tab"):
             break
-    for _ in range(9):
+    for _ in range(10):
         p.press("Down")
+    print("--- the list once Versions is the item chosen")
+    p.browse()
+    p.press("NVDA+Up")
+    through(p, "Menu")
 
 
 @check

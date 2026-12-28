@@ -30,6 +30,16 @@ TRIALS = {
   line-height: 0;
 }
 """,
+    "option": """
+.lf-row-lead + .lf-fp-label::before,
+.lf-row-lead + .lf-row-main > .lf-fp-label::before,
+:not([role="option"]) > .lf-row-main:has(+ .lf-row-end)::after,
+.lf-fp-label:has(+ .lf-fp-value)::after {
+  content: "\\a0";
+  font-size: 0;
+  line-height: 0;
+}
+""",
 }
 PAGE = """<!doctype html>
 <html lang="en">

@@ -50,7 +50,7 @@ import {
   writeFailureAnswer,
 } from "./agent";
 import { startWebsiteServer } from "./http";
-import { AGENT_START_PATH } from "./manifest";
+import { AGENT_PATHS } from "./protocol";
 import {
   Publications,
   draftsHostFromPublications,
@@ -939,7 +939,7 @@ describe("worker/server/agent", () => {
             expect(postRes.ok).toBe(true);
 
             const startRes = yield* Effect.promise(() =>
-              fetch(`${server.origin}/example${AGENT_START_PATH}`, {
+              fetch(`${server.origin}/example${AGENT_PATHS.start}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ event: postRes.event.id }),
@@ -1070,7 +1070,7 @@ describe("worker/server/agent", () => {
               };
               const started: Array<string> = [];
               for (let ask = 0; ask < 2; ask += 1) {
-                const answer = (yield* post(AGENT_START_PATH, {
+                const answer = (yield* post(AGENT_PATHS.start, {
                   event: accepted.event.id,
                 })) as { readonly status: string };
                 started.push(answer.status);

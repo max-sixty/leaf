@@ -279,12 +279,17 @@ test("a hosted page shows a file its agent changed while keeping sibling frame i
   const release = "0".repeat(64);
   const manifest = {
     release,
+    scope: "1.1",
+    drafts_format: "drafts",
+    routes: { layer: [], session: [], files: [] },
     pages: {
       "/examples/designs": {
         directory: "examples/designs",
         assets: `/_leaf-release/${release}/examples--designs`,
         kind: "example",
         layer: state.layer.identity,
+        state: "/_leaf/state/examples--designs.json",
+        states: {},
         revisions: [revName],
         title: "Designs",
         description: "Designs an agent changes.",

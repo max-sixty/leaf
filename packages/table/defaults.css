@@ -9,8 +9,7 @@
  * with `--lf-ok-tint` (the maintainer's choice over a dashed blue ring), named once in
  * the header and beside each mark when a row stacks, with no check so nobody takes it
  * for a confirmed choice. The user's answer is a filled green disc with a check. A
- * changed row wears `--lf-ok-wash` and keeps the proposal ring, fainter, where the
- * agent put it. */
+ * changed row keeps the proposal ring, fainter, where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -178,9 +177,6 @@ tr[data-lf-row="changed"] > .lf-table-answer > [data-lf-proposed]::before {
   inline-size: 14px;
   block-size: 14px;
   color: light-dark(var(--lf-card), var(--lf-ground));
-}
-tr[data-lf-row="changed"] > .lf-table-answer {
-  background: var(--lf-ok-wash);
 }
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {

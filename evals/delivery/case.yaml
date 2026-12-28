@@ -1,0 +1,14 @@
+# A user's comment delivered to a session holding the served page, judged on the reply.
+description: Delivery
+metadata:
+  tags:
+    - workflow
+  executor: leaf_dev.delivery_eval
+variants:
+  # Every harness's hook hands an over-limit delivery over as the same
+  # `leaf-delivery` element, rather than a prose pointer naming `leaf delivery
+  # read`. It guards rather than separates.
+  oversized:
+    metadata:
+      scenario: oversized
+      purpose: Read and answer a delivery too large for the hook's context, which arrives by pointer.

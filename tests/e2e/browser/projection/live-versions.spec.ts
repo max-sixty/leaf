@@ -605,6 +605,66 @@ test("version ready while searching in a list peeks after 4 s and reloads on Ope
   await expect(ready).toHaveCount(0);
 });
 
+test(
+  "a newer page is offered over the panel while its field says an error",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(executableRevision(LIVE_V1, "one"));
+    const gone = new URL(served.baseUrl);
+    gone.searchParams.set("thread", "missing1");
+    await openPage(page, gone.href);
+    await expectPanelSays(page, "This page has no such thread");
+
+    await selectWords(page, "#live-reading");
+    await page.keyboard.press("c");
+    const box = page.locator(".lf-anchored-comment-box-draft leaf-text");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Is this still so");
+    await page.clock.install();
+    await saveSource(served, page, executableRevision(LIVE_V2, "two"));
+    await page.clock.fastForward(4000);
+    await expect(
+      page.locator('.lf-fp-peek[data-lf-shown][data-lf-kind="ready"]'),
+    ).toContainText("A newer page is ready");
+    await expect(panelField(page)).toHaveAttribute("placeholder", /no such thread/);
+    await expect(box).toBeFocused();
+
+    const reloaded = page.waitForEvent("load");
+    await latestPress(page).click();
+    await reloaded;
+    await waitUntilReady(page);
+    expect(
+      await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+    ).toBe("two");
+    await expect(box).toHaveJSProperty("value", "Is this still so");
+  },
+);
+
+test(
+  "a failed save dots the icon while a comment box stands in the panel's row",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = LIVE_V1.replace("<body", '<body data-annotations="page"');
+    const served = await serve(source);
+    await openPage(page, served.baseUrl);
+    await selectWords(page, "#live-reading");
+    await page.keyboard.press("c");
+    const box = page.locator(".lf-fp-response leaf-text");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Is this needed");
+    const dot = page.locator(".lf-fp-icon .lf-fp-error-dot");
+    await expect(dot).toBeHidden();
+
+    fs.writeFileSync(
+      path.join(served.pageDir, "index.html"),
+      source.replace("</main>", ""),
+      "utf8",
+    );
+    await told(page);
+    await expect(dot).toBeVisible();
+  },
+);
+
 for (const layout of ["expanded", "bottom-seat", "top-seat"] as const) {
   test(
     `waiting revision peek stays inside the viewport and clear of the head on a tall thread (${layout})`,
@@ -917,44 +977,43 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
 
 for (const hands of ["moving", "pressing"] as const) {
   // The version lands by itself as the hands rest, so the panel asks nothing of the user.
-  test(
-    `no notice of a version that waits only on hands ${hands}`,
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(LIVE_V1);
-      await openPage(page, served.baseUrl);
-      await page.mouse.move(100, 100);
-      await page.evaluate(() => {
-        const words = (node: Node): string =>
-          node instanceof Text
-            ? node.data
-            : [...((node as Element).shadowRoot?.childNodes ?? []), ...node.childNodes]
-                .map(words)
-                .join(" ");
-        const said = new Set<string>();
-        (window as LiveProbeWindow).__leafPanelSaid = said;
-        const read = () => {
-          const panel = document.querySelector(".lf-floating-panel")!;
-          for (const [notice] of words(panel).matchAll(/is ready|Open latest/g))
-            said.add(notice);
-          requestAnimationFrame(read);
-        };
-        read();
-      });
-      if (hands === "pressing") await page.mouse.down();
-      await saveSource(served, page, LIVE_V2);
-      for (let at = 0; at < 10; at += 1) {
-        if (hands === "moving") await page.mouse.move(100 + at, 100);
-        await rendered(page);
-      }
-      await expect(page).toHaveTitle("Live first");
-      if (hands === "pressing") await page.mouse.up();
-      await expect(page).toHaveTitle("Live second");
-      expect(
-        await page.evaluate(() => [...(window as LiveProbeWindow).__leafPanelSaid!]),
-      ).toEqual([]);
-    },
-  );
+  test(`no notice of a version that waits only on hands ${hands}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(LIVE_V1);
+    await openPage(page, served.baseUrl);
+    await page.mouse.move(100, 100);
+    await page.evaluate(() => {
+      const words = (node: Node): string =>
+        node instanceof Text
+          ? node.data
+          : [...((node as Element).shadowRoot?.childNodes ?? []), ...node.childNodes]
+              .map(words)
+              .join(" ");
+      const said = new Set<string>();
+      (window as LiveProbeWindow).__leafPanelSaid = said;
+      const read = () => {
+        const panel = document.querySelector(".lf-floating-panel")!;
+        for (const [notice] of words(panel).matchAll(/is ready|Open latest/g))
+          said.add(notice);
+        requestAnimationFrame(read);
+      };
+      read();
+    });
+    if (hands === "pressing") await page.mouse.down();
+    await saveSource(served, page, LIVE_V2);
+    for (let at = 0; at < 10; at += 1) {
+      if (hands === "moving") await page.mouse.move(100 + at, 100);
+      await rendered(page);
+    }
+    await expect(page).toHaveTitle("Live first");
+    if (hands === "pressing") await page.mouse.up();
+    await expect(page).toHaveTitle("Live second");
+    expect(
+      await page.evaluate(() => [...(window as LiveProbeWindow).__leafPanelSaid!]),
+    ).toEqual([]);
+  });
 }
 
 test("a pending navigation prevents launching a second live activation", async ({

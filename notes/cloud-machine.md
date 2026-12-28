@@ -2,7 +2,7 @@
 
 As of December 2026, a Claude cloud machine (Ubuntu 24.04 as root, 4 CPUs, 15 GB of
 memory) runs a builder's whole loop from a fresh clone: setup, lint, `pnpm run check`,
-the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
+the server tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
 `leaf page check --render`, and authoring evals with Claude as author and judge.
 
 Before building or testing, run `uv run --frozen leaf-dev setup`, which takes about two

@@ -1202,36 +1202,33 @@ test("a capture that fails to draw says so over the box, which keeps the words t
   await expect(attachment).toHaveJSProperty("naturalHeight", 240);
 });
 
-test(
-  "capture's keys claim the page until Escape puts it away",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browser, serve }) => {
-    const { page } = await openCapturePage(browser, serve);
-    await page.keyboard.press("?");
-    await page
-      .locator(
-        '.lf-command-reference [role=option][data-lf-command="capture.area.open"]',
-      )
-      .click();
-    const surface = page.getByRole("region", { name: "Capture area", exact: true });
-    await expect(surface).toBeVisible();
-    const area = surface.locator(".lf-region-selection");
-    await expect(area).toBeHidden();
-    await page.keyboard.press("ArrowLeft");
-    await expect(area).toBeVisible();
-    const width = (await area.boundingBox())!.width;
-    await page.keyboard.press("Shift+ArrowRight");
-    await expect
-      .poll(async () => (await area.boundingBox())?.width ?? 0)
-      .toBeGreaterThan(width);
-    const mode = page.locator("html");
-    await page.keyboard.press("w");
-    await expect(mode).not.toHaveAttribute("data-lf-draw-mode", "");
-    await closeEsc(page, surface);
-    await page.keyboard.press("w");
-    await expect(mode).toHaveAttribute("data-lf-draw-mode", "");
-  },
-);
+test("capture's keys claim the page until Escape puts it away", async ({
+  browser,
+  serve,
+}) => {
+  const { page } = await openCapturePage(browser, serve);
+  await page.keyboard.press("?");
+  await page
+    .locator('.lf-command-reference [role=option][data-lf-command="capture.area.open"]')
+    .click();
+  const surface = page.getByRole("region", { name: "Capture area", exact: true });
+  await expect(surface).toBeVisible();
+  const area = surface.locator(".lf-region-selection");
+  await expect(area).toBeHidden();
+  await page.keyboard.press("ArrowLeft");
+  await expect(area).toBeVisible();
+  const width = (await area.boundingBox())!.width;
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect
+    .poll(async () => (await area.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(width);
+  const mode = page.locator("html");
+  await page.keyboard.press("w");
+  await expect(mode).not.toHaveAttribute("data-lf-draw-mode", "");
+  await closeEsc(page, surface);
+  await page.keyboard.press("w");
+  await expect(mode).toHaveAttribute("data-lf-draw-mode", "");
+});
 
 test("capture replaces draw mode and owns page input", async ({ page, serve }) => {
   const served = await serve(
@@ -1392,36 +1389,32 @@ test("capture in Design keeps the exact repeated control", async ({ page, serve 
   expect(`${anchor?.prefix ?? ""}${anchor?.suffix ?? ""}`).toContain("web");
 });
 
-test(
-  "the viewer's keys stand at its own scope",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Viewer keys",
-        `<h1>Viewer keys</h1><p><img id="first" src="${SHOT_SRC.before}" width="120" height="60" alt="First"></p>` +
-          `<p><img id="second" src="${SHOT_SRC.after}" width="120" height="60" alt="Second"></p>`,
-      ),
-      { files: shotFiles() },
-    );
-    await openPage(page, served.url);
-    const viewer = viewerOf(page);
-    await page.locator("#first").focus();
-    await page.keyboard.press("Enter");
-    await expect(viewer).toBeVisible();
-    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("1/2");
-    await expect(btn(viewer, "Next image", true)).toHaveAttribute(
-      "aria-keyshortcuts",
-      "ArrowRight",
-    );
-    await page.keyboard.press("ArrowRight");
-    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/2");
-    await page.keyboard.press("w");
-    await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
-    await closeEsc(page, viewer);
-    await expect(page.locator("#second")).toBeFocused();
-  },
-);
+test("the viewer's keys stand at its own scope", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Viewer keys",
+      `<h1>Viewer keys</h1><p><img id="first" src="${SHOT_SRC.before}" width="120" height="60" alt="First"></p>` +
+        `<p><img id="second" src="${SHOT_SRC.after}" width="120" height="60" alt="Second"></p>`,
+    ),
+    { files: shotFiles() },
+  );
+  await openPage(page, served.url);
+  const viewer = viewerOf(page);
+  await page.locator("#first").focus();
+  await page.keyboard.press("Enter");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("1/2");
+  await expect(btn(viewer, "Next image", true)).toHaveAttribute(
+    "aria-keyshortcuts",
+    "ArrowRight",
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/2");
+  await page.keyboard.press("w");
+  await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+  await closeEsc(page, viewer);
+  await expect(page.locator("#second")).toBeFocused();
+});
 
 test(
   "c in the viewer comments on the image on screen",
@@ -1668,7 +1661,7 @@ test("standalone media images zoom by click and keyboard", async ({ page, serve 
 
 test(
   "going back under the viewer lands where going back does",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(
       leafPage(

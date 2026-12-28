@@ -601,7 +601,7 @@ export interface ManagedServerOptions {
 }
 
 export interface ManagedServerHandle extends PageServerHandle {
-  /** Wait until `service@15.json` stop/replacement, orphan timeout, or shutdown ends the server. */
+  /** Wait until `service.json` stop/replacement, orphan timeout, or shutdown ends the server. */
   readonly waitUntilEnded: Effect.Effect<string>;
 }
 
@@ -637,7 +637,7 @@ export const knownPages = Effect.fn("hosting.knownPages")(function* () {
 
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
- * acquires `server.lock` writing `serverId`, writes `service@15.json`, starts
+ * acquires `server.lock` writing `serverId`, writes `service.json`, starts
  * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
  * expires the old observation logs of every page the state home knows.
  */
@@ -1187,7 +1187,7 @@ const watchCallerExit = (
   });
 
 /**
- * Start a loopback-only temporary `PageServer` with no durable `service@15.json`
+ * Start a loopback-only temporary `PageServer` with no durable `service.json`
  * or claim. When `watchCaller` is true, shuts down automatically if the parent
  * process exits.
  */

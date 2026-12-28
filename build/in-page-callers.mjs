@@ -1,8 +1,8 @@
 /**
- * The Python a test or `leaf-dev` calls an in-page module through.
+ * The Python `leaf_dev` calls an in-page module through.
  *
- * Each value `<directory>/in_page/name.ts` exports gets a Python name in snake case in
- * `<directory>/in_page/name.py`, an `InPage` that runs it in the page
+ * Each value `dev/leaf_dev/in_page/name.ts` exports gets a Python name in snake case in
+ * `name.py` beside it, an `InPage` that runs it in the page
  * (dev/leaf_dev/in_page/__init__.py), so `ty` refuses a call to a function the module
  * no longer exports. `build/typescript.mjs` writes these beside the JavaScript it
  * compiles, and checks them the same way.
@@ -12,8 +12,8 @@ import { parseSync } from "oxc-parser";
 const snake = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
 /** The Python module that binds each value `source`, the module at `name` (its path
- * from the checkout's root), exports, or null for a script that exports none, which a
- * fixture installs before the page loads rather than a test calling it. */
+ * from the checkout's root), exports, or null for a script that exports none, which its
+ * caller installs before the page loads. */
 export function pythonCallers(source, name, banner) {
   const module = name.replace(/^.*\//, "").replace(/\.ts$/, "");
   const served = name.replace(/\.ts$/, ".js");

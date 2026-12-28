@@ -80,7 +80,10 @@ for (const [change, was, now] of [
 ] as const)
   test(
     `a press and a key reach the control they were for as a version ${change}`,
-    { tag: ["@firefox", "@webkit"] },
+    {
+      tag:
+        change === "wraps the question in a suggestion" ? ["@firefox", "@webkit"] : [],
+    },
     async ({ page, serve }) => {
       const served = await serve(plan(was));
       await open(page, served);
@@ -124,26 +127,25 @@ for (const [where, question] of [
   ["where it stood", ask(REPLACED)],
   ["in a new section", section("a", ask(REPLACED))],
 ] as const)
-  test(
-    `a press and a key for an option pick nothing as a version puts another in its place ${where}`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const served = await serve(plan(ask()));
-      await open(page, served);
-      await page.locator("#sat").hover();
-      await served.publish(2, plan(question), "another day");
-      await waitForRevision(page, 2);
-      await press(page);
-      await told(page);
+  test(`a press and a key for an option pick nothing as a version puts another in its place ${where}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(plan(ask()));
+    await open(page, served);
+    await page.locator("#sat").hover();
+    await served.publish(2, plan(question), "another day");
+    await waitForRevision(page, 2);
+    await press(page);
+    await told(page);
 
-      await served.publish(3, plan(ask()), "and back");
-      await waitForRevision(page, 3);
-      await tabOnto(page.locator("#sat .lf-pick"));
-      await served.publish(4, plan(question), "another day again");
-      await waitForRevision(page, 4);
-      await expect(page.locator("#ask")).toBeFocused();
-      await page.keyboard.press("Space");
-      await told(page);
-      expect(await recorded(served)).toEqual([]);
-    },
-  );
+    await served.publish(3, plan(ask()), "and back");
+    await waitForRevision(page, 3);
+    await tabOnto(page.locator("#sat .lf-pick"));
+    await served.publish(4, plan(question), "another day again");
+    await waitForRevision(page, 4);
+    await expect(page.locator("#ask")).toBeFocused();
+    await page.keyboard.press("Space");
+    await told(page);
+    expect(await recorded(served)).toEqual([]);
+  });

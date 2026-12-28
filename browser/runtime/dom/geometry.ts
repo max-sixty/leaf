@@ -1549,20 +1549,43 @@ export const clippedRect = (
   clips: ClipCache,
   stop?: Element,
 ) => clipped(box, item, clips, false, true, stop);
+// The axes along which the box a cut belongs to can take what it holds at `box` out of
+// sight: those it holds more than it shows on, and those `box` stands past its band on, as
+// a picture panned toward the start does, which no scroll size counts. An SVG drawing
+// hides nothing: it clips at its own edge, as a shape overrunning it is, and never scrolls.
+function hidingAxes(
+  { box: holder, band, axes }: ClipCut & { band: Box },
+  box: Box,
+  { matrix }: ClipEntry,
+) {
+  if (isSVG(holder)) return { x: false, y: false };
+  const more = windowAxes(
+    {
+      x: holder.scrollWidth > holder.clientWidth,
+      y: holder.scrollHeight > holder.clientHeight,
+    },
+    matrix,
+  );
+  // Scroll sizes are whole pixels, so less than one past the band is their rounding.
+  const past = Math.max(band.left - box.left, box.right - band.right) >= 1;
+  const over = Math.max(band.top - box.top, box.bottom - band.bottom) >= 1;
+  return { x: axes.x && (more.x || past), y: axes.y && (more.y || over) };
+}
 // What cuts paint standing over an item's `box`, by the plane each cut stands in.
 // `plane` is the one the paint stands in: the window's where a fixed box escapes every
 // clip around it, and the page's otherwise, which the root scroll carries. `bands` are
 // the boxes between it and the item whose bands cut it, outermost first, each band less
-// the headers stuck over the item's view of it (`headerInset`); each stands in the plane
-// of the box that holds it, kept where they cut the box whole. `window` is what the
-// window leaves the paint, in the window's plane: the room below a header stuck over the
-// root's top, cut, for paint stacked `aboveSurfaces`, at the edge of each box the chrome
-// covers over what the bands leave of the box (`uncovered`), or null where neither cuts
-// it, and empty where a cut hides the box whole. Paint stacked under the chrome is hidden
-// by it where it stands. The window's own edges cut nothing in the page's plane, since
-// paint past them is not drawn anyway, and cutting it there would move the cut with every
-// scroll. Paint over what `item` holds (`held`), as words inside it, is cut by its own
-// band too.
+// the headers stuck over the item's view of it (`headerInset`); each stands in the
+// plane of the box that holds it, kept where they cut the box whole, and says along
+// which axes its box can take the item out of sight (`hides`). `window` is what the
+// window leaves the paint, in the window's plane: the room below a header stuck over
+// the root's top, cut, for paint stacked `aboveSurfaces`, at the edge of each box the
+// chrome covers over what the bands leave of the box (`uncovered`), or null where
+// neither cuts it, and empty where a cut hides the box whole. Paint stacked under the
+// chrome is hidden by it where it stands. The window's own edges cut nothing in the
+// page's plane, since paint past them is not drawn anyway, and cutting it there would
+// move the cut with every scroll. Paint over what `item` holds (`held`), as words
+// inside it, is cut by its own band too.
 export function paintClips(
   item: Element,
   box: Box,
@@ -1576,11 +1599,13 @@ export function paintClips(
   const hidden = { plane, window: { left: 0, top: 0, right: 0, bottom: 0 }, bands: [] };
   // The root's band is the window's, which cuts only below a header stuck over it.
   let window = walk.cuts.find(({ box: cut, covered }) => cut === root && covered)?.band;
-  const bands: (ClipCut & { band: Box })[] = [];
+  const bands: (ClipCut & { band: Box; hides: ClipCut["axes"] })[] = [];
   for (const cut of walk.cuts) {
     const band = cut.band;
     if (!band) return hidden;
-    if (cut.box !== root) bands.unshift({ ...cut, band });
+    if (cut.box === root) continue;
+    const hides = hidingAxes({ ...cut, band }, box, clips.get(cut.box)!);
+    bands.unshift({ ...cut, band, hides });
   }
   // Cut away by the bands, the box keeps them, which a scroll may bring it into; under
   // headers that cover a band whole, it has none to keep.

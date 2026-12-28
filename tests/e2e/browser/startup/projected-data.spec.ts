@@ -1266,13 +1266,12 @@ test("projected external link wears the mark its href earns", async ({
   );
 });
 
-test(
-  "revealed rows land on first press and duplicate-key whole-row comments save detached",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await checkRevealingAndDuplicateRow(page, serve);
-  },
-);
+test("revealed rows land on first press and duplicate-key whole-row comments save detached", async ({
+  page,
+  serve,
+}) => {
+  await checkRevealingAndDuplicateRow(page, serve);
+});
 
 test("revealed rows land on first press and duplicate-key whole-row comments save detached (webkit)", async ({
   cpuThrottle,

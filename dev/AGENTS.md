@@ -1,7 +1,7 @@
 # The `leaf-dev` package
 
-`leaf_dev` is Leaf's developer tooling: the code the suite and the eval harnesses share,
-and the `leaf-dev` commands built on it.
+`leaf_dev` is Leaf's developer tooling: the code its commands and the eval harnesses
+share, and the `leaf-dev` commands built on it.
 
 Keep developer tools cheap to change: let a failed local run show what needs fixing
 rather than defending an experiment like a product, and leave to Promptfoo what it

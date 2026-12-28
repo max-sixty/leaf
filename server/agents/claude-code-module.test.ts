@@ -287,6 +287,7 @@ const serveFake = Effect.fn(function* (pageDir: string) {
   const lease = yield* (yield* FileLock).acquire(path.join(pageDir, SERVER_LOCK));
   yield* writeLeaseFd(lease.fd, serverId);
   yield* SERVICE.write(path.join(pageDir, SERVICE_FILE), {
+    page: pageDir,
     host: "127.0.0.1",
     bind: "127.0.0.1",
     port: 1,

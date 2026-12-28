@@ -255,6 +255,48 @@ test("a pick changed after Done keeps the question answered until Done sends it"
   await expectQuestionsAnswered(page, "1/3");
 });
 
+test("a settled question names the answer the agent has, and keeps a pick changed since for Done to send", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  const done = jobsDone(page);
+  await sending(page, "the first pick", () => page.locator("#job-mounts").click());
+  await sending(page, "Done", () => done.click());
+  await sending(page, "a pick not sent", () => page.locator("#job-camera").click());
+  const [mounts, camera] = ["Replace the M8 mounts", "Neither — the camera first"];
+
+  const settled = QUESTION_PAGE.replace('id="jobs"', 'id="jobs" settled');
+  await served.publish(2, settled, "Settle the jobs");
+  await waitForRevision(page, 2);
+  const row = page.locator("#jobs .lf-settled");
+  await expect(row).toHaveText(`Settled: ${mounts}`);
+
+  await row.click();
+  await expect(page.locator("#job-camera")).toHaveAttribute("selected", "");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await sending(page, "Done again", () => done.click());
+  await expect(row).toHaveText(`Settled: ${mounts}, ${camera}`);
+});
+
+test("a group that comes to take one answer shows the one the user gives it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  await sending(page, "a pick", () => page.locator("#job-mounts").click());
+  await sending(page, "Done", () => jobsDone(page).click());
+
+  const single = QUESTION_PAGE.replace(/(<lf-options id="jobs"[^>]*?) multiple/, "$1");
+  expect(single).not.toBe(QUESTION_PAGE);
+  await served.publish(2, single, "Take one job");
+  await waitForRevision(page, 2);
+  await sending(page, "the one pick", () => page.locator("#job-camera").click());
+  await expect(page.locator("#jobs lf-option[selected]")).toHaveId("job-camera");
+});
+
 test("Done can be taken back after an empty answer", async ({ page, serve }) => {
   const served = await serve(QUESTION_PAGE);
   await openPage(page, served.url);
